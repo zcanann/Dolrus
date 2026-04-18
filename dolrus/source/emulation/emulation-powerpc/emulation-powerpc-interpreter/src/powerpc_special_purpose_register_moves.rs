@@ -7,6 +7,22 @@ pub const POWERPC_FIXED_POINT_EXCEPTION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX:
 pub const POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 8;
 pub const POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 9;
 pub const POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 22;
+pub const POWERPC_INSTRUCTION_BAT0_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 528;
+pub const POWERPC_INSTRUCTION_BAT0_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 529;
+pub const POWERPC_INSTRUCTION_BAT1_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 530;
+pub const POWERPC_INSTRUCTION_BAT1_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 531;
+pub const POWERPC_INSTRUCTION_BAT2_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 532;
+pub const POWERPC_INSTRUCTION_BAT2_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 533;
+pub const POWERPC_INSTRUCTION_BAT3_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 534;
+pub const POWERPC_INSTRUCTION_BAT3_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 535;
+pub const POWERPC_DATA_BAT0_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 536;
+pub const POWERPC_DATA_BAT0_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 537;
+pub const POWERPC_DATA_BAT1_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 538;
+pub const POWERPC_DATA_BAT1_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 539;
+pub const POWERPC_DATA_BAT2_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 540;
+pub const POWERPC_DATA_BAT2_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 541;
+pub const POWERPC_DATA_BAT3_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 542;
+pub const POWERPC_DATA_BAT3_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 543;
 pub const POWERPC_PROCESSOR_VERSION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 287;
 pub const POWERPC_SPRG0_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 272;
 pub const POWERPC_SPRG1_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 273;
@@ -30,6 +46,11 @@ pub trait PowerPcSpecialPurposeRegisterMoveExecutionState {
     fn decrementer_value(&self) -> u32;
 
     fn link_register_value(&self) -> u32;
+
+    fn bat_register_value(
+        &self,
+        bat_register_index: usize,
+    ) -> Result<u32, DolrusError>;
 
     fn hid0_register_value(&self) -> u32;
 
@@ -81,6 +102,12 @@ pub trait PowerPcSpecialPurposeRegisterMoveExecutionState {
         &mut self,
         link_register: u32,
     );
+
+    fn set_bat_register_value(
+        &mut self,
+        bat_register_index: usize,
+        bat_register_value: u32,
+    ) -> Result<(), DolrusError>;
 
     fn set_hid0_register_value(
         &mut self,
@@ -154,6 +181,9 @@ where
         POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.count_register_value(),
         POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.decrementer_value(),
         POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.link_register_value(),
+        POWERPC_INSTRUCTION_BAT0_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX..=POWERPC_DATA_BAT3_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX => {
+            execution_state.bat_register_value((special_purpose_register_index - POWERPC_INSTRUCTION_BAT0_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX) as usize)?
+        }
         POWERPC_HID0_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.hid0_register_value(),
         POWERPC_HID1_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.hid1_register_value(),
         POWERPC_HID2_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.hid2_register_value(),
@@ -206,6 +236,12 @@ where
             write_powerpc_decrementer_value(execution_state, source_register_value);
         }
         POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.set_link_register_value(source_register_value),
+        POWERPC_INSTRUCTION_BAT0_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX..=POWERPC_DATA_BAT3_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX => {
+            execution_state.set_bat_register_value(
+                (special_purpose_register_index - POWERPC_INSTRUCTION_BAT0_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX) as usize,
+                source_register_value,
+            )?;
+        }
         POWERPC_HID0_SPECIAL_PURPOSE_REGISTER_INDEX => {
             execution_state.set_hid0_register_value(write_powerpc_hid0_value(source_register_value));
         }
@@ -254,7 +290,7 @@ fn unsupported_special_purpose_register_move_error(
     current_instruction_address: u32,
 ) -> DolrusError {
     DolrusError::new(format!(
-        "{execution_context} only supports fixed-point exception register, count-register, decrementer, link-register, HID0/HID1/HID2, PVR, SPRG0-3, SRR0/SRR1, and TBL/TBU special-purpose register moves today but received opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
+        "{execution_context} only supports fixed-point exception register, count-register, decrementer, link-register, IBAT0-3/DBAT0-3, HID0/HID1/HID2, PVR, SPRG0-3, SRR0/SRR1, and TBL/TBU special-purpose register moves today but received opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
     ))
 }
 
@@ -262,6 +298,22 @@ fn special_purpose_register_move_requires_supervisor_privilege(special_purpose_r
     matches!(
         special_purpose_register_index,
         POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX
+            | POWERPC_INSTRUCTION_BAT0_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX
+            | POWERPC_INSTRUCTION_BAT0_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX
+            | POWERPC_INSTRUCTION_BAT1_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX
+            | POWERPC_INSTRUCTION_BAT1_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX
+            | POWERPC_INSTRUCTION_BAT2_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX
+            | POWERPC_INSTRUCTION_BAT2_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX
+            | POWERPC_INSTRUCTION_BAT3_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX
+            | POWERPC_INSTRUCTION_BAT3_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX
+            | POWERPC_DATA_BAT0_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX
+            | POWERPC_DATA_BAT0_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX
+            | POWERPC_DATA_BAT1_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX
+            | POWERPC_DATA_BAT1_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX
+            | POWERPC_DATA_BAT2_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX
+            | POWERPC_DATA_BAT2_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX
+            | POWERPC_DATA_BAT3_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX
+            | POWERPC_DATA_BAT3_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX
             | POWERPC_HID0_SPECIAL_PURPOSE_REGISTER_INDEX
             | POWERPC_HID1_SPECIAL_PURPOSE_REGISTER_INDEX
             | POWERPC_HID2_SPECIAL_PURPOSE_REGISTER_INDEX
@@ -323,8 +375,9 @@ mod tests {
     use emulation_powerpc_core::{MachineStateRegister, PowerPcFixedPointExceptionRegister, PowerPcPrivilegeLevel};
 
     use super::{
-        POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_HID0_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_HID1_SPECIAL_PURPOSE_REGISTER_INDEX,
-        POWERPC_HID2_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_PROCESSOR_VERSION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX,
+        POWERPC_DATA_BAT3_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX,
+        POWERPC_HID0_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_HID1_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_HID2_SPECIAL_PURPOSE_REGISTER_INDEX,
+        POWERPC_INSTRUCTION_BAT0_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_PROCESSOR_VERSION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX,
         PowerPcSpecialPurposeRegisterMoveExecutionState, execute_move_from_special_purpose_register, execute_move_to_special_purpose_register,
     };
     use crate::PowerPcProgramExceptionExecutionState;
@@ -338,6 +391,7 @@ mod tests {
         pending_decrementer_exception: bool,
         count_register: u32,
         link_register: u32,
+        bat_registers: [u32; 16],
         hid0_register: u32,
         hid1_register: u32,
         hid2_register: u32,
@@ -359,6 +413,7 @@ mod tests {
                 pending_decrementer_exception: false,
                 count_register: 0,
                 link_register: 0,
+                bat_registers: [0; 16],
                 hid0_register: 0x0011_C664,
                 hid1_register: 0x8000_0000,
                 hid2_register: 0xE000_0000,
@@ -425,6 +480,16 @@ mod tests {
 
         fn link_register_value(&self) -> u32 {
             self.link_register
+        }
+
+        fn bat_register_value(
+            &self,
+            bat_register_index: usize,
+        ) -> Result<u32, DolrusError> {
+            self.bat_registers
+                .get(bat_register_index)
+                .copied()
+                .ok_or_else(|| DolrusError::new(format!("invalid block address translation register index {bat_register_index}")))
         }
 
         fn hid0_register_value(&self) -> u32 {
@@ -512,6 +577,19 @@ mod tests {
             link_register: u32,
         ) {
             self.link_register = link_register;
+        }
+
+        fn set_bat_register_value(
+            &mut self,
+            bat_register_index: usize,
+            bat_register_value: u32,
+        ) -> Result<(), DolrusError> {
+            let destination_register = self
+                .bat_registers
+                .get_mut(bat_register_index)
+                .ok_or_else(|| DolrusError::new(format!("invalid block address translation register index {bat_register_index}")))?;
+            *destination_register = bat_register_value;
+            Ok(())
         }
 
         fn set_hid0_register_value(
@@ -658,6 +736,54 @@ mod tests {
         assert_eq!(execution_state.hid1_register, 0x1000_0000);
         assert_eq!(execution_state.hid2_register, 0xAACD_0000);
         assert_eq!(execution_state.program_counter, 0x8000_3118);
+    }
+
+    #[test]
+    fn move_from_and_to_block_address_translation_registers_use_modeled_storage() {
+        let mut execution_state = TestExecutionState::default();
+        execution_state.bat_registers[0] = 0x8123_1FFE;
+        execution_state.bat_registers[15] = 0x0123_0002;
+        execution_state.general_purpose_registers[4] = 0x9000_1FFE;
+        execution_state.general_purpose_registers[5] = 0x1000_0002;
+
+        execute_move_from_special_purpose_register(
+            &mut execution_state,
+            0x8000_3100,
+            0x7D9002A6,
+            12,
+            POWERPC_INSTRUCTION_BAT0_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX,
+        )
+        .unwrap();
+        execute_move_from_special_purpose_register(
+            &mut execution_state,
+            0x8000_3104,
+            0x7DBF02A6,
+            13,
+            POWERPC_DATA_BAT3_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX,
+        )
+        .unwrap();
+        execute_move_to_special_purpose_register(
+            &mut execution_state,
+            0x8000_3108,
+            0x7C80FBA6,
+            4,
+            POWERPC_INSTRUCTION_BAT0_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX,
+        )
+        .unwrap();
+        execute_move_to_special_purpose_register(
+            &mut execution_state,
+            0x8000_310C,
+            0x7CA1FBA6,
+            5,
+            POWERPC_DATA_BAT3_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX,
+        )
+        .unwrap();
+
+        assert_eq!(execution_state.general_purpose_registers[12], 0x8123_1FFE);
+        assert_eq!(execution_state.general_purpose_registers[13], 0x0123_0002);
+        assert_eq!(execution_state.bat_registers[0], 0x9000_1FFE);
+        assert_eq!(execution_state.bat_registers[15], 0x1000_0002);
+        assert_eq!(execution_state.program_counter, 0x8000_3110);
     }
 
     #[test]

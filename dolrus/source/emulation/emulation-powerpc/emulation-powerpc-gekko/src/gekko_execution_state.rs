@@ -14,6 +14,7 @@ pub struct GekkoExecutionState {
     decrementer: u32,
     pending_decrementer_exception: bool,
     link_register: u32,
+    bat_registers: [u32; 16],
     hid0_register: u32,
     hid1_register: u32,
     hid2_register: u32,
@@ -41,6 +42,7 @@ impl GekkoExecutionState {
             decrementer: 0,
             pending_decrementer_exception: false,
             link_register,
+            bat_registers: [0; 16],
             hid0_register: GEKKO_HID0_REGISTER,
             hid1_register: GEKKO_HID1_REGISTER,
             hid2_register: GEKKO_HID2_REGISTER,
@@ -136,6 +138,16 @@ impl GekkoExecutionState {
         self.link_register
     }
 
+    pub fn bat_register(
+        &self,
+        bat_register_index: usize,
+    ) -> Result<u32, DolrusError> {
+        self.bat_registers
+            .get(bat_register_index)
+            .copied()
+            .ok_or_else(|| DolrusError::new(format!("gekko execution state BAT register index {bat_register_index} is out of range")))
+    }
+
     pub const fn hid0_register(&self) -> u32 {
         self.hid0_register
     }
@@ -201,6 +213,19 @@ impl GekkoExecutionState {
         link_register: u32,
     ) {
         self.link_register = link_register;
+    }
+
+    pub fn set_bat_register(
+        &mut self,
+        bat_register_index: usize,
+        bat_register_value: u32,
+    ) -> Result<(), DolrusError> {
+        let bat_register = self
+            .bat_registers
+            .get_mut(bat_register_index)
+            .ok_or_else(|| DolrusError::new(format!("gekko execution state BAT register index {bat_register_index} is out of range")))?;
+        *bat_register = bat_register_value;
+        Ok(())
     }
 
     pub fn set_hid0_register(

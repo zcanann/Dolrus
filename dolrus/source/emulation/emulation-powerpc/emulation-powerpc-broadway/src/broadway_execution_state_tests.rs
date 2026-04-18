@@ -46,6 +46,8 @@ fn builds_execution_state_from_a_ready_to_run_launch_snapshot() {
 
     assert_eq!(execution_state.program_counter(), 0x8000_3100);
     assert_eq!(execution_state.link_register(), 0);
+    assert_eq!(execution_state.bat_register(0).unwrap(), 0);
+    assert_eq!(execution_state.bat_register(15).unwrap(), 0);
     assert_eq!(execution_state.hid0_register(), 0x0011_C664);
     assert_eq!(execution_state.hid1_register(), 0x8000_0000);
     assert_eq!(execution_state.hid2_register(), 0xE000_0000);
@@ -74,6 +76,8 @@ fn allows_mutating_the_broadway_execution_state() {
     execution_state.set_decrementer(0x8000_0010);
     execution_state.set_pending_decrementer_exception(true);
     execution_state.set_link_register(0x9000_0000);
+    execution_state.set_bat_register(0, 0x8123_1FFE).unwrap();
+    execution_state.set_bat_register(15, 0x0000_0002).unwrap();
     execution_state.set_hid0_register(0x0011_C266);
     execution_state.set_hid1_register(0x8800_0000);
     execution_state.set_hid2_register(0xE100_0000);
@@ -97,6 +101,8 @@ fn allows_mutating_the_broadway_execution_state() {
     assert_eq!(execution_state.decrementer(), 0x8000_0010);
     assert!(execution_state.pending_decrementer_exception());
     assert_eq!(execution_state.link_register(), 0x9000_0000);
+    assert_eq!(execution_state.bat_register(0).unwrap(), 0x8123_1FFE);
+    assert_eq!(execution_state.bat_register(15).unwrap(), 0x0000_0002);
     assert_eq!(execution_state.hid0_register(), 0x0011_C266);
     assert_eq!(execution_state.hid1_register(), 0x8800_0000);
     assert_eq!(execution_state.hid2_register(), 0xE100_0000);
@@ -125,6 +131,22 @@ fn rejects_out_of_range_general_purpose_register_indexes() {
 
     assert_eq!(read_error.message(), "broadway execution state register index 32 is out of range");
     assert_eq!(write_error.message(), "broadway execution state register index 32 is out of range");
+}
+
+#[test]
+fn rejects_out_of_range_bat_register_indexes() {
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        [0; 32],
+        0,
+        0x8000_3100,
+    );
+
+    let read_error = execution_state.bat_register(16).unwrap_err();
+    let write_error = execution_state.set_bat_register(16, 0x1234_5678).unwrap_err();
+
+    assert_eq!(read_error.message(), "broadway execution state BAT register index 16 is out of range");
+    assert_eq!(write_error.message(), "broadway execution state BAT register index 16 is out of range");
 }
 
 #[test]

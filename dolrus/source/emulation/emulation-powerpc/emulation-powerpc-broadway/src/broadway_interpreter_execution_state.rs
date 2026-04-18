@@ -222,6 +222,13 @@ impl PowerPcSpecialPurposeRegisterMoveExecutionState for BroadwayExecutionState 
         self.link_register()
     }
 
+    fn bat_register_value(
+        &self,
+        bat_register_index: usize,
+    ) -> Result<u32, DolrusError> {
+        self.bat_register(bat_register_index)
+    }
+
     fn hid0_register_value(&self) -> u32 {
         self.hid0_register()
     }
@@ -301,6 +308,14 @@ impl PowerPcSpecialPurposeRegisterMoveExecutionState for BroadwayExecutionState 
         link_register: u32,
     ) {
         self.set_link_register(link_register);
+    }
+
+    fn set_bat_register_value(
+        &mut self,
+        bat_register_index: usize,
+        bat_register_value: u32,
+    ) -> Result<(), DolrusError> {
+        self.set_bat_register(bat_register_index, bat_register_value)
     }
 
     fn set_hid0_register_value(

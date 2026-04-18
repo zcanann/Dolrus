@@ -1,0 +1,34 @@
+Session: 2026-04-17 18:16:31
+Lane: gc_wii
+Capability advanced: GC/Wii boot-facing PPC MMU control-surface bring-up by modeling IBAT0-3 and DBAT0-3 across the shared interpreter and both Gekko/Broadway execution surfaces, so early console startup code can observe and rewrite the expected BAT SPR state instead of tripping an unsupported privileged-register seam before real address-translation behavior exists.
+
+Summary:
+- Added shared `mfspr`/`mtspr` support for the full contiguous BAT SPR range (`IBAT0U/L` through `DBAT3U/L`) in the existing privileged special-purpose-register path.
+- Added Gekko and Broadway execution-state storage plus accessor validation for the 16 BAT registers, keeping the current bring-up semantics deliberately simple as raw boot-facing register storage rather than prematurely inventing MMU translation behavior.
+- Added shared interpreter regressions, Broadway interpreter-entry regressions, and both GC/Wii main-RAM fetch-surface regressions for BAT reads/writes plus user-mode privileged-program-exception behavior.
+- Updated the unsupported-SPR error text to reflect the newly modeled BAT register family.
+
+Files changed this session:
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_special_purpose_register_moves.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/lib.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_execution_state_tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_interpreter_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_execution_state.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_execution_state_tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_entry/broadway_interpreter_entry_tests.rs`
+- `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_interpreter_execution_state.rs`
+- `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs`
+- `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs`
+- `session_logs_gc_wii/2026-04-17-18-16-31.txt.txt`
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Notes:
+- Kept the unrelated untracked GBA integration-test files out of this lane commit because they appear to belong to concurrent non-GC/Wii work rather than this PPC control-register unit.
+- No ADR was needed because this extends the existing shared PPC interpreter seam without changing crate boundaries or locking in a new architecture split.
+
+Most likely next step:
+- Continue the GC/Wii privileged control-surface bring-up with the next boot-adjacent MMU register family, most likely segment-register and/or SDR1 surfaces, or begin consuming the newly modeled BAT state once early boot code needs address translation behavior instead of just register storage.
