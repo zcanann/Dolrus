@@ -1,5 +1,6 @@
 use crate::GbaCartridgeEepromCommandState;
-use emulation_gba_io::{GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET};
+use emulation_arm_core::ArmProgramStatusRegister;
+use emulation_gba_io::{GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET, GbaIoRegisterBank};
 
 use super::super::owner_rom_startup_loop_test_support::{
     build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers,
@@ -662,15 +663,13 @@ fn isolated_shared_loop_entry_builder_with_startup_waitstate_surface_matches_the
 
 #[test]
 fn loaded_program_entry_with_eeprom_media_reaches_first_shared_loop_entry_with_seeded_waitstate_and_runtime_slots_aligned() {
-    let mut loaded_program_entry_machine = build_loaded_program_entry_owner_rom_machine_with_real_shared_loop_helpers_and_seeded_hardware_setup_state(true);
+    let loaded_program_entry_machine =
+        super::owner_rom_startup_path_real_entry_machine_builder::build_loaded_program_entry_owner_rom_machine_at_first_shared_loop_entry(true);
     let mut seeded_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers();
 
-    let loaded_program_entry_reached_shared_loop_entry =
-        step_machine_until_current_instruction_address(&mut loaded_program_entry_machine, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS, 262_144);
     let seeded_startup_entry_reached_shared_loop_entry =
         step_machine_until_current_instruction_address(&mut seeded_startup_entry_machine, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS, 262_144);
 
-    assert!(loaded_program_entry_reached_shared_loop_entry);
     assert!(seeded_startup_entry_reached_shared_loop_entry);
     assert_eq!(
         loaded_program_entry_machine
@@ -688,7 +687,7 @@ fn loaded_program_entry_with_eeprom_media_reaches_first_shared_loop_entry_with_s
     );
     loaded_program_entry_machine
         .memory_map
-        .with_io_register_bank(|register_bank| {
+        .with_io_register_bank(|register_bank: &GbaIoRegisterBank| {
             assert_eq!(register_bank.post_boot_flag(), 0x01);
             Ok(())
         })
@@ -743,15 +742,13 @@ fn loaded_program_entry_with_eeprom_media_reaches_first_shared_loop_entry_with_s
 
 #[test]
 fn loaded_program_entry_with_eeprom_media_isolates_the_remaining_stack_base_divergence_from_the_seeded_startup_entry_at_first_shared_loop_entry() {
-    let mut loaded_program_entry_machine = build_loaded_program_entry_owner_rom_machine_with_real_shared_loop_helpers_and_seeded_hardware_setup_state(true);
+    let loaded_program_entry_machine =
+        super::owner_rom_startup_path_real_entry_machine_builder::build_loaded_program_entry_owner_rom_machine_at_first_shared_loop_entry(true);
     let mut seeded_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers();
 
-    let loaded_program_entry_reached_shared_loop_entry =
-        step_machine_until_current_instruction_address(&mut loaded_program_entry_machine, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS, 262_144);
     let seeded_startup_entry_reached_shared_loop_entry =
         step_machine_until_current_instruction_address(&mut seeded_startup_entry_machine, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS, 262_144);
 
-    assert!(loaded_program_entry_reached_shared_loop_entry);
     assert!(seeded_startup_entry_reached_shared_loop_entry);
     assert_eq!(
         loaded_program_entry_machine
@@ -813,12 +810,12 @@ fn loaded_program_entry_with_eeprom_media_isolates_the_remaining_stack_base_dive
             .arm7tdmi_register_file()
             .saved_program_status_register()
             .ok()
-            .map(|saved_program_status_register| saved_program_status_register.bits()),
+            .map(|saved_program_status_register: ArmProgramStatusRegister| saved_program_status_register.bits()),
         seeded_startup_entry_machine
             .arm7tdmi_register_file()
             .saved_program_status_register()
             .ok()
-            .map(|saved_program_status_register| saved_program_status_register.bits()),
+            .map(|saved_program_status_register: ArmProgramStatusRegister| saved_program_status_register.bits()),
         "SPSR diverged at the first shared-loop entry"
     );
 

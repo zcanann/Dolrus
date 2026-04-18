@@ -1,0 +1,49 @@
+Session: Add real skip-BIOS owner-ROM comparison builders and isolate second-iteration reentry drift
+
+Summary
+- Followed the EXECUTION RUNBOOK inputs for this session: reviewed `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs before choosing the task.
+- Kept the pre-existing uncommitted owner-ROM startup-path cleanup in place and built on it, because it touched the same GBA startup test area and reduced churn in the exact code being iterated on.
+- Chose the next bounded GBA bootability task from the latest handoff: preserve the existing synthetic startup-entry harness, but add dedicated real skip-BIOS comparison builders for cases that need the exact loaded-program surface.
+- Landed a reusable real-entry builder module for owner-ROM startup-path tests and extended the startup regressions to cover both the first shared-loop entry and the second-iteration loop-front reentry surface.
+
+Why This Task
+- The current milestone still prioritizes GBA bootability and real launchability over GC/Wii work.
+- The latest session had already isolated the first shared-loop entry mismatch to the startup stack base and explicitly called out the next architectural choice: either realign the synthetic harness or add a separate real-entry seam.
+- Adding the separate real-entry seam was the smaller and safer enabling task because it preserves existing seeded-harness tests while giving future comparisons an exact skip-BIOS surface.
+
+Changes
+- Kept and verified the in-flight ROM-construction cleanup:
+  - Added `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_rom_builder.rs`
+  - Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`
+- Added a new real skip-BIOS comparison support module:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_real_entry_machine_builder.rs`
+- Updated first-entry progression tests so the real loaded-program comparisons now use a dedicated exact-surface builder instead of repeating manual stepping inline.
+- Added a new second-iteration regression in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_loop_reentry_surface_integration_tests.rs`
+
+Key Findings
+- The first shared-loop entry still matches the earlier conclusion: compared to the seeded startup-entry harness, the real skip-BIOS surface differs by the absolute stack base (`0x0300_7EE0` vs `0x0300_7FDC`) while preserving the relative stack-frame contents.
+- The second-iteration loop-front reentry surface is not "stack only."
+- At `0x0801_7E28`, the real skip-BIOS path still carries:
+  - `sp = 0x0300_7EE0` instead of `0x0300_7FDC`
+  - `lr = 0x0801_7E29` instead of `0x0801_7E21`
+  - `cpsr = 0x6000_003F` instead of `0x0000_003F`
+- The staged second-iteration surface still matches the real one for general registers `r0-r12`, SPSR, and the relative stack slots around the current stack pointer.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine loaded_program_entry_with_eeprom_media_isolates_the_remaining_stack_base_divergence_from_the_seeded_startup_entry_at_first_shared_loop_entry -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine loaded_program_entry_second_iteration_reentry_fallthrough_isolates_the_remaining_stack_base_divergence_from_the_staged_second_iteration_surface -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Larger Capability Advanced
+- GBA bootability / early-runtime validation.
+- More specifically, the repo now has an explicit exact-surface path for real skip-BIOS owner-ROM comparisons, which reduces ambiguity when deciding whether a mismatch belongs to the machine boot contract or to a synthetic seeded harness.
+
+Next
+- Use the new real-entry builders for any future owner-ROM stop/wake or reentry comparisons that must preserve the true skip-BIOS `sp`/`lr`/CPSR surface.
+- Decide deliberately whether the synthetic second-iteration harness should stay synthetic or gain a separate "real reentry" variant for tests that need the true callback-return link register and CPSR bits.

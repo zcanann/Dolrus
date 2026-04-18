@@ -1,0 +1,37 @@
+Session: Split repeated owner-ROM startup path ROM construction into dedicated GBA test support
+
+Summary
+- Followed the CODE CLEANUP RUNBOOK inputs for this session: reviewed `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs before choosing the task.
+- Stayed in the recent GBA startup test area touched by the last sessions instead of moving into GC/Wii internals.
+- Chose a cleanup task rather than another behavior change: `owner_rom_startup_path_integration_tests.rs` was carrying repeated owner-ROM cartridge construction logic for multiple startup-path builders and reload helpers.
+- Extracted that repeated ROM-construction logic into a dedicated support file so the parent startup-path module can stay focused on machine builders and test organization.
+
+Why this task
+- The current milestone is still GBA-first bootability and early-runtime validation.
+- The last two sessions deepened the owner-ROM startup-path coverage, which made the duplicated ROM setup sequences a real maintenance cost in the exact area being iterated on.
+- This was the next highest-leverage cleanup in the recent touch area: it reduces churn risk for future startup-path assertions without changing emulation behavior.
+
+Changes
+- Added:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_rom_builder.rs`
+- Updated:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests.rs`
+- The new support module now owns the shared owner-ROM startup-path test cartridge construction for:
+  - initialized startup-entry machines,
+  - loaded-program-entry machines,
+  - reload flows that need real flag-service bytes and restored live loop-front bytes.
+- The existing builder/reload call sites stayed stable; they now delegate to the new ROM-builder support instead of open-coding large repeated setup blocks.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Larger capability advanced
+- Workspace health and GBA bootability support.
+- More specifically, the owner-ROM startup regression area is now easier to extend safely while the project continues iterating on early-runtime skip-BIOS and shared-loop entry behavior.
+
+Notes
+- This was intentionally a cleanup-only unit of work. No GC/Wii internals were changed.
+- A future cleanup could reduce the remaining `super::*` dependency pattern in these startup-path tests, but that was left alone here to keep the refactor bounded and behavior-neutral.
