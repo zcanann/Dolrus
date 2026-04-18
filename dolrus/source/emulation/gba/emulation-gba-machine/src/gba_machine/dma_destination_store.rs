@@ -17,8 +17,6 @@ use super::dma_audio_binding::refresh_audio_dma_binding_for_channel;
 use super::mmio_addressing::{local_io_register_offset, next_halfword_address};
 use super::mmio_ownership::{GbaMachineOwnedMmioHalfwordKind, dma_channel_id_for_register_offset, machine_owned_mmio_halfword_kind_for_register_offset};
 use super::mmio_store::{store_machine_mmio_halfword, store_machine_mmio_word};
-use super::system_control::write_system_control_halfword;
-
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 const GBA_IO_END_ADDRESS: u32 = 0x0400_FFFF;
 const GBA_IO_SYSTEM_CONTROL_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_POSTFLG_OFFSET as u32;
@@ -181,17 +179,17 @@ fn is_io_address(address: u32) -> bool {
 
 fn store_system_control_dma_destination(
     register_bank: &mut GbaIoRegisterBank,
-    arm7tdmi_low_power_state: &mut Option<GbaMachineArm7tdmiLowPowerState>,
+    _arm7tdmi_low_power_state: &mut Option<GbaMachineArm7tdmiLowPowerState>,
     aligned_destination_address: u32,
     access_width: Arm7tdmiMemoryAccessWidth,
     transferred_value: u32,
 ) -> Result<(), DolrusError> {
     match access_width {
         Arm7tdmiMemoryAccessWidth::Byte => Err(unsupported_byte_io_error(aligned_destination_address)),
-        Arm7tdmiMemoryAccessWidth::Halfword => write_system_control_halfword(register_bank, transferred_value as u16, arm7tdmi_low_power_state),
+        Arm7tdmiMemoryAccessWidth::Halfword => Ok(()),
         Arm7tdmiMemoryAccessWidth::Word => {
             let [byte_0, byte_1, byte_2, byte_3] = transferred_value.to_le_bytes();
-            write_system_control_halfword(register_bank, u16::from_le_bytes([byte_0, byte_1]), arm7tdmi_low_power_state)?;
+            let _ignored_system_control_halfword = u16::from_le_bytes([byte_0, byte_1]);
             register_bank.write_halfword(
                 u32::from(local_io_register_offset(next_halfword_address(aligned_destination_address)?)?),
                 u16::from_le_bytes([byte_2, byte_3]),

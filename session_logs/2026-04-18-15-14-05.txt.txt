@@ -1,0 +1,30 @@
+Session focus: GBA hardware accuracy for system-control DMA writes, advancing GBA bootability/runtime correctness without touching GC/Wii internals.
+
+Context reviewed:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- Recent session logs `session_logs/2026-04-18-14-56-08.txt.txt` and `session_logs/2026-04-18-14-33-46.txt.txt`
+
+Why this task:
+- Recent sessions already spent two focused iterations on owner-facing visible-frame/reporting polish and one on disabled-audio MMIO masking.
+- The next highest-leverage GBA task from repo state was a small machine-layer behavior mismatch: DMA writes into `POSTFLG/HALTCNT` were still entering Halt/Stop, even though CPU-side system-control writes are BIOS-gated and mGBA only applies those side effects from BIOS execution.
+- This keeps work in the GBA porting path (`emulation-gba-machine`) and removes an inaccurate low-power transition that could distort boot/runtime behavior.
+
+Changes made:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_destination_store.rs`
+  - DMA halfword writes into `POSTFLG/HALTCNT` now no-op instead of invoking system-control side effects.
+  - DMA word writes into `0x04000300` now ignore the lower system-control halfword while still preserving the upper halfword payload at `0x04000302`, matching the existing non-BIOS CPU split-write behavior.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_runtime_dma_service_integration_tests.rs`
+  - Replaced the old expectations that DMA system-control writes enter Stop/Halt.
+  - Covered the corrected behavior: lower-halfword DMA writes leave low-power state unchanged, and word writes still preserve the upper halfword.
+
+Verification:
+- Ran from `C:\Projects\Dolrus\dolrus`:
+  - `cargo test --workspace`
+- Result: passed.
+
+Notes:
+- I briefly investigated JoyBus receive-status clearing as a possible next task, but that behavior was already implemented in `emulation-gba-memory` and already covered by tests, so I did not duplicate it.
+- No GC/Wii internals were modified.

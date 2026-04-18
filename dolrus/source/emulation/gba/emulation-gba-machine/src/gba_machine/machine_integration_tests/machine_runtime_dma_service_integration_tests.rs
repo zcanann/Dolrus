@@ -14,7 +14,7 @@ use emulation_gba_io::{
 use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialMode};
 use emulation_gba_timers::GbaTimerId;
 
-use super::super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState, arm7tdmi_timing::GbaMachineArm7tdmiFetchKind};
+use super::super::{GbaMachine, arm7tdmi_timing::GbaMachineArm7tdmiFetchKind};
 use super::machine_test_support::{
     GBA_IO_START_ADDRESS, GBA_PPU_HDRAW_CYCLE_COUNT, assert_no_pending_dma, build_test_cartridge_rom, configure_dma_registers,
     initialize_arm7tdmi_instruction_execution, read_halfword, read_io_halfword, service_dma_owned_mmio_halfword_write,
@@ -1134,7 +1134,7 @@ fn hidden_exwaitcnt_word_dma_writes_ignore_the_low_halfword_but_are_audio_replay
 }
 
 #[test]
-fn system_control_dma_writes_remain_audio_replay_unsafe_and_enter_stop() {
+fn system_control_dma_halfword_writes_remain_audio_replay_unsafe_but_do_not_enter_stop() {
     let mut machine = GbaMachine::new().unwrap();
     let source_address = 0x0200_0140;
     let destination_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_POSTFLG_OFFSET);
@@ -1152,7 +1152,7 @@ fn system_control_dma_writes_remain_audio_replay_unsafe_and_enter_stop() {
 
     assert_eq!(service_summary.serviced_transfer_count(), 1);
     assert!(!service_summary.audio_mmio_timed_replay_safe());
-    assert_eq!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop));
+    assert_eq!(machine.arm7tdmi_low_power_state, None);
     machine
         .memory_map
         .with_io_register_bank(|register_bank| {
@@ -1162,24 +1162,13 @@ fn system_control_dma_writes_remain_audio_replay_unsafe_and_enter_stop() {
         })
         .unwrap();
 
-    let stopped_step_outcome = machine.step(GBA_PPU_HDRAW_CYCLE_COUNT).unwrap();
-
-    assert_eq!(stopped_step_outcome.executed_arm7tdmi_instruction_count(), 0);
-    assert_eq!(stopped_step_outcome.ppu_step_outcome().hblank_start_count(), 0);
-    assert_eq!(stopped_step_outcome.ppu_step_outcome().vblank_entry_count(), 0);
-    assert!(!stopped_step_outcome.timer_step_outcome().any_overflowed());
-    assert!(!stopped_step_outcome.serial_step_outcome().advanced_transfer());
-    assert!(
-        !stopped_step_outcome
-            .serial_step_outcome()
-            .transfer_ready_to_finish()
-    );
-    assert_eq!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop));
+    machine.step(GBA_PPU_HDRAW_CYCLE_COUNT).unwrap();
+    assert_eq!(machine.arm7tdmi_low_power_state, None);
     assert_no_pending_dma(&machine);
 }
 
 #[test]
-fn system_control_dma_word_writes_apply_low_power_side_effects_and_preserve_upper_halfword() {
+fn system_control_dma_word_writes_ignore_low_power_side_effects_and_preserve_upper_halfword() {
     let mut machine = GbaMachine::new().unwrap();
     let source_address = 0x0200_0148;
     let destination_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_POSTFLG_OFFSET);
@@ -1198,7 +1187,7 @@ fn system_control_dma_word_writes_apply_low_power_side_effects_and_preserve_uppe
 
     assert_eq!(service_summary.serviced_transfer_count(), 1);
     assert!(!service_summary.audio_mmio_timed_replay_safe());
-    assert_eq!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Halt));
+    assert_eq!(machine.arm7tdmi_low_power_state, None);
     assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_POSTFLG_OFFSET), 0x0001);
     assert_eq!(read_io_halfword(&machine, system_control_upper_halfword_offset), 0xABCD);
     assert_no_pending_dma(&machine);
