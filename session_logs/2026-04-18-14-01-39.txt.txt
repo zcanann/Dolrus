@@ -1,0 +1,50 @@
+Session: 2026-04-18 14:01:39
+Lane: default
+
+Context reviewed:
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-18-13-46-59.txt.txt
+- session_logs/2026-04-18-13-39-19.txt.txt
+
+Task selection:
+- Followed the CODE CLEANUP runbook.
+- Started from the recent touched GBA machine test area instead of opening a new GC/Wii or frontend slice.
+- Chose the next highest-leverage cleanup task in the active GBA milestone: split the monolithic cartridge hardware integration test slab into focused modules and shared support so new cartridge bring-up coverage has clearer landing zones.
+
+Work completed:
+- Replaced `machine_cartridge_hardware_integration_tests.rs` contents with module declarations only.
+- Added `machine_cartridge_hardware_test_support.rs` for the shared cartridge ROM builders and fetch-state assertions used across the cartridge integration tests.
+- Split hardware visibility coverage into `machine_cartridge_hardware_state_integration_tests.rs`.
+- Split fetch invalidation coverage into `machine_cartridge_fetch_state_integration_tests.rs`.
+- Split IRQ invalidation coverage into `machine_cartridge_irq_state_integration_tests.rs`.
+- Kept test behavior intact; this was a file/module responsibility cleanup, not a runtime behavior change.
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests/machine_cartridge_hardware_test_support.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests/machine_cartridge_hardware_state_integration_tests.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests/machine_cartridge_fetch_state_integration_tests.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests/machine_cartridge_irq_state_integration_tests.rs
+
+Capability advanced:
+- GBA bootability / workspace health.
+- More specifically, the active GBA cartridge behavior regression surface is now split by responsibility, which should reduce churn and make future cartridge hardware and fetch/IRQ regression work easier to place and review.
+
+Architecture / scope notes:
+- Stayed inside `emulation-gba-machine` tests.
+- Did not move code across crate boundaries.
+- Kept `lib.rs` and module boundary rules intact.
+- Did not touch GC/Wii internals.
+- No ADR was needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue the same cleanup pattern in another oversized GBA machine test cluster only if it is still slowing recent bring-up work; otherwise switch back to the next concrete GBA bootability or visible-output seam that now benefits from the clearer cartridge test layout.

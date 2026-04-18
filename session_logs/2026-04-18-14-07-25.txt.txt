@@ -1,0 +1,44 @@
+Session: 2026-04-18 14:07:25
+Lane: default
+
+Context reviewed:
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-18-14-01-39.txt.txt
+- session_logs/2026-04-18-13-46-59.txt.txt
+
+Task selection:
+- Followed the EXECUTION runbook and avoided GC/Wii internals.
+- Checked the active owner-facing GBA path in `app-desktop` / `app-desktop-deprecated` rather than continuing more cleanup in the same test area.
+- Chose the next highest-leverage bounded task from repo state: prevent overlapping desktop background work so a new GBA launch cannot start while GC/Wii diagnostics or direct execution is already running.
+
+Work completed:
+- Updated the GBA launch start path in `app_desktop_main_window_state.rs` to use the shared desktop background-task guard instead of only checking for another in-flight GBA worker.
+- Preserved the existing specific error when another GBA launch is already running.
+- Added regression coverage proving the native desktop window now rejects a new GBA launch while either another GBA launch or an existing GC/Wii background task is active.
+- Left the previously uncommitted cartridge hardware test split from the earlier verified session intact; did not modify that cleanup beyond re-verifying it with the workspace.
+
+Files changed:
+- dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs
+- dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the desktop app now avoids overlapping background jobs across the GBA and GC/Wii surfaces, which reduces accidental concurrent launches and keeps the owner-facing launch loop more predictable.
+
+Architecture / scope notes:
+- Stayed in the app layer.
+- Did not touch GC/Wii emulation internals.
+- Kept the change inside the existing desktop state machine and test surface.
+- No ADR was needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Keep pushing the owner-facing GBA app path by finding the next concrete browse/open or visible-output friction point in `app-desktop`, unless a more direct GBA bootability seam becomes clearly higher leverage than another app-path improvement.

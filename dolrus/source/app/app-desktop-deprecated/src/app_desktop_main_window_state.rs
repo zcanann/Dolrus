@@ -855,8 +855,15 @@ impl AppDesktopMainWindowState {
         &mut self,
         launch_plan: AppDesktopGbaLaunchPlan,
     ) {
-        if self.pending_launch_receiver.is_some() {
-            self.last_error_message = Some("A GBA launch is already running in the native main window.".to_owned());
+        if self.background_task_in_progress() {
+            self.last_error_message = Some(
+                if self.pending_launch_receiver.is_some() {
+                    "A GBA launch is already running in the native main window."
+                } else {
+                    "A background desktop task is already running."
+                }
+                .to_owned(),
+            );
             return;
         }
 

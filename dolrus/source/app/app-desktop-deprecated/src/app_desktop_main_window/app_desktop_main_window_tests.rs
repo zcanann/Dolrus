@@ -2305,6 +2305,39 @@ fn start_launch_for_selected_rom_file_paths_persists_failures_that_happen_before
 }
 
 #[test]
+fn start_launch_for_plan_rejects_new_gba_work_while_another_gba_launch_is_running() {
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    let (_launch_result_sender, launch_result_receiver) = std::sync::mpsc::channel();
+    main_window_state.main_window_state_file_path = None;
+    main_window_state.pending_launch_receiver = Some(launch_result_receiver);
+
+    main_window_state.start_launch_for_plan(build_test_launch_result().launch_plan);
+
+    assert_eq!(
+        main_window_state.last_error_message.as_deref(),
+        Some("A GBA launch is already running in the native main window.")
+    );
+    assert!(main_window_state.pending_launch_receiver.is_some());
+}
+
+#[test]
+fn start_launch_for_plan_rejects_new_gba_work_while_gc_wii_background_work_is_running() {
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    let (_diagnostics_result_sender, diagnostics_result_receiver) = std::sync::mpsc::channel();
+    main_window_state.main_window_state_file_path = None;
+    main_window_state.pending_gc_wii_diagnostics_receiver = Some(diagnostics_result_receiver);
+
+    main_window_state.start_launch_for_plan(build_test_launch_result().launch_plan);
+
+    assert_eq!(
+        main_window_state.last_error_message.as_deref(),
+        Some("A background desktop task is already running.")
+    );
+    assert!(main_window_state.pending_launch_receiver.is_none());
+    assert!(main_window_state.pending_gc_wii_diagnostics_receiver.is_some());
+}
+
+#[test]
 fn build_persisted_state_includes_the_current_gc_wii_diagnostics_selection() {
     let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
     main_window_state.main_window_state_file_path = None;
