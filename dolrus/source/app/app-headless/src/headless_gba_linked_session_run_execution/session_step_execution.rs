@@ -59,6 +59,7 @@ pub(super) fn run_until_visible_frame_publication_count_with_scripts(
     max_session_step_count: Option<usize>,
 ) -> Result<HeadlessGbaLinkedSessionRunTermination, DolrusError> {
     if target_visible_frame_publication_count == 0 {
+        apply_owner_updates_for_current_session_step(linked_session_driver, owner_step_scripts, owner_step_cursor, run_report, owner_step_results)?;
         return Ok(HeadlessGbaLinkedSessionRunTermination::VisibleFrameTargetReached);
     }
 
@@ -107,13 +108,7 @@ pub(super) fn run_for_session_step_count_with_scripts(
     target_session_step_count: usize,
 ) -> Result<HeadlessGbaLinkedSessionRunTermination, DolrusError> {
     if target_session_step_count == 0 {
-        apply_owner_updates_for_current_session_step(
-            linked_session_driver,
-            owner_step_scripts,
-            owner_step_cursor,
-            run_report,
-            owner_step_results,
-        )?;
+        apply_owner_updates_for_current_session_step(linked_session_driver, owner_step_scripts, owner_step_cursor, run_report, owner_step_results)?;
         return Ok(HeadlessGbaLinkedSessionRunTermination::SessionStepTargetReached);
     }
 
@@ -133,6 +128,11 @@ pub(super) fn run_until_pending_joybus_host_work_batch_count_with_scripts(
     owner_step_results: &mut HeadlessGbaLinkedSessionOwnerStepResults,
     target_pending_joybus_host_work_batch_count: usize,
 ) -> Result<HeadlessGbaLinkedSessionRunTermination, DolrusError> {
+    if target_pending_joybus_host_work_batch_count == 0 {
+        apply_owner_updates_for_current_session_step(linked_session_driver, owner_step_scripts, owner_step_cursor, run_report, owner_step_results)?;
+        return Ok(HeadlessGbaLinkedSessionRunTermination::JoybusHostWorkTargetReached);
+    }
+
     while run_report.blocked_joybus_host_work_reports().len() < target_pending_joybus_host_work_batch_count {
         let session_step_index = run_report.session_step_count();
         apply_owner_updates_for_current_session_step(linked_session_driver, owner_step_scripts, owner_step_cursor, run_report, owner_step_results)?;

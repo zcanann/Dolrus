@@ -1,0 +1,38 @@
+Session: 2026-04-18 09:02:26
+
+Context:
+- Read `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, and `docs/architecture/gba-porting-order.md`.
+- Reviewed the requested recent session logs: `session_logs/2026-04-18-08-54-55.txt.txt` and `session_logs/2026-04-17-18-23-16.txt.txt`.
+- Avoided GC/Wii internals and stayed on the active GBA/app-headless bring-up seam.
+
+Work completed:
+- Extended the existing headless linked-session zero-target handling so step-zero owner updates are now applied consistently for zero visible-frame targets and zero JoyBus host-work targets.
+- Kept the matching fixed-session-step zero-target behavior in the same unit of work so the three zero-target run modes now behave consistently.
+- Added regressions that start from a real pre-run published frame, apply a step-zero program clear, and verify the stale pre-run publication is discarded even when the requested visible-frame or JoyBus host-work target count is zero.
+
+Why this task:
+- The current milestone still prioritizes a practical owner-visible launch and debug path through the GBA surfaces.
+- `app-headless` is the live execution bridge behind that path, and inconsistent zero-target behavior meant scripted step-zero media changes could be skipped silently depending on which run mode was used.
+- Fixing that inconsistency is a small but high-leverage enablement step for reliable scripted runs, especially when the owner wants to inspect or mutate state before taking any execution steps.
+
+Files changed:
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution/session_step_execution.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/basic_run_tests.rs`
+
+Capability advanced:
+- Usable launch path.
+- More specifically, headless GBA linked-session runs now honor step-zero scripted state changes consistently across zero-target modes instead of leaving stale pre-run media or loaded programs in place for some modes.
+
+Architecture / scope notes:
+- The change stayed inside the app-layer headless execution surface.
+- No GC/Wii internals were touched.
+- No ADRs were needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue auditing the remaining headless linked-session run modes and reporting surfaces for other step-zero / pre-run inconsistencies, especially any path where scripted owner mutations should invalidate queued publications or stale media snapshots before the first execution step.
