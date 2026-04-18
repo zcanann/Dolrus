@@ -1,0 +1,50 @@
+Session: Cover GBA hard-reset cartridge-state reset semantics
+Date: 2026-04-18 12:27:33
+
+Summary:
+- Followed the requested EXECUTION RUNBOOK inputs: reviewed `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs before choosing the next task.
+- Avoided GC/Wii internals and intentionally moved away from a third consecutive `app-headless` reporting-only pass.
+- Picked the next concrete GBA machine task from repo state and current milestone pressure: the no-BIOS hard-reset path already proved that execution restarted at the cartridge entry, but it did not lock down what happened to live cartridge protocol state across that reset.
+- Added a focused machine regression that seeds real cartridge-side volatile state, triggers the HLE hard reset, and verifies that reset clears volatile protocol state while preserving media and owner-visible configured hardware surfaces.
+
+Why this task:
+- The README priorities favor real bootability and hardware behavior over repeated narrow UI/report polish.
+- Recent sessions had already spent two iterations in the owner-facing `app-headless` reporting seam, and the anti-stall guidance says to switch once only minor polish remains.
+- Hard reset semantics are boot-path behavior, not just test scaffolding: if the reset path accidentally preserves stale cartridge protocol state, owner-visible startup and restart behavior will drift in ways that are difficult to diagnose later.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution_tests/no_bios_hle_software_interrupt_tests/no_bios_hle_software_interrupt_stubbed_bios_tests.rs`
+
+Implementation notes:
+- Added `thumb_skip_bios_hard_reset_clears_volatile_cartridge_state_while_preserving_loaded_media`.
+- The new regression seeds a skip-BIOS cartridge machine with:
+  - Flash-backed save media plus RTC trailer state.
+  - Provisioned e-reader, light sensor, gyro sensor, rumble, and tilt sensor hardware.
+  - Live GPIO register state and active rumble output.
+  - Activated e-reader scan state before reset.
+- The test then executes the HLE hard reset and asserts that:
+  - Execution restarts at the loaded cartridge entry point.
+  - runtime/input/IO boot surfaces reset as expected.
+  - volatile cartridge protocol state is cleared (`rumble_active`, GPIO register surface, active e-reader scan state).
+  - media and configured external hardware state are preserved (flash contents, queued e-reader card, RTC state, light/gyro/tilt samples, provisioned devices).
+
+Capability advanced:
+- GBA bootability and restart correctness.
+- More specifically, the skip-BIOS HLE hard-reset path now has regression coverage for cartridge-side reset semantics, not only CPU PC/runtime restart semantics.
+
+Architecture / scope notes:
+- The change stayed inside `emulation-gba-machine` tests and respected the documented layer direction.
+- No GC/Wii implementation internals were modified.
+- Pre-existing uncommitted `app-headless` reporting-boundary changes and the prior session log were left intact and not altered by this session.
+- No ADRs were needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine thumb_skip_bios_hard_reset_clears_volatile_cartridge_state_while_preserving_loaded_media -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Return to the next highest-leverage owner-visible GBA path outside the recent reporting churn, likely another machine/loader/startup seam or a practical browse/open improvement in `app-desktop` if it can be landed as one coherent unit.

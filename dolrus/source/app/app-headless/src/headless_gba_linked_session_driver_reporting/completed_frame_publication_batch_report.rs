@@ -5,7 +5,7 @@ use crate::headless_gba_linked_session_completed_frame_counts::{
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport {
+pub(crate) struct HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport {
     completed_frame_publications: Vec<GbaLinkedSessionCompletedFramePublication>,
     session_step_index: Option<usize>,
 }
@@ -21,19 +21,19 @@ impl HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport {
         }
     }
 
-    pub fn completed_frame_publication_count(&self) -> usize {
+    pub(crate) fn completed_frame_publication_count(&self) -> usize {
         total_completed_frame_handoff_count(&self.completed_frame_publications)
     }
 
-    pub fn first_frame_index(&self) -> Option<u64> {
+    pub(crate) fn first_frame_index(&self) -> Option<u64> {
         earliest_completed_frame_index(&self.completed_frame_publications)
     }
 
-    pub fn last_frame_index(&self) -> Option<u64> {
+    pub(crate) fn last_frame_index(&self) -> Option<u64> {
         latest_completed_frame_index(&self.completed_frame_publications)
     }
 
-    pub fn completed_frame_publications(&self) -> &[GbaLinkedSessionCompletedFramePublication] {
+    pub(crate) fn completed_frame_publications(&self) -> &[GbaLinkedSessionCompletedFramePublication] {
         &self.completed_frame_publications
     }
 

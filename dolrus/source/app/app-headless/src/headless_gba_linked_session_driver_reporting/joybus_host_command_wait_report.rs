@@ -4,7 +4,7 @@ use super::HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest;
 use crate::headless_gba_linked_session_completed_frame_counts::total_completed_frame_handoff_count;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct HeadlessGbaLinkedSessionJoybusHostCommandWaitReport {
+pub(crate) struct HeadlessGbaLinkedSessionJoybusHostCommandWaitReport {
     waited_batch: GbaLinkedSessionWaitedJoybusHostWorkBatch,
 }
 
@@ -14,18 +14,18 @@ impl HeadlessGbaLinkedSessionJoybusHostCommandWaitReport {
     }
 
     #[cfg(test)]
-    pub fn completed_frame_publication_count(&self) -> usize {
+    pub(crate) fn completed_frame_publication_count(&self) -> usize {
         total_completed_frame_handoff_count(self.waited_batch.completed_frame_publications())
     }
 
-    pub fn pending_joybus_host_command_request_count(&self) -> usize {
+    pub(crate) fn pending_joybus_host_command_request_count(&self) -> usize {
         self.waited_batch
             .blocked_joybus_host_work_batch()
             .pending_joybus_host_command_requests()
             .len()
     }
 
-    pub fn pending_joybus_host_command_requests(&self) -> &[HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest] {
+    pub(crate) fn pending_joybus_host_command_requests(&self) -> &[HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest] {
         self.waited_batch
             .blocked_joybus_host_work_batch()
             .pending_joybus_host_command_requests()

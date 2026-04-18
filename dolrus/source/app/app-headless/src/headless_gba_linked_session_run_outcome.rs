@@ -287,11 +287,11 @@ impl HeadlessGbaLinkedSessionRunOutcome {
         &self.applied_joybus_packet_updates
     }
 
-    pub fn blocked_joybus_host_work_reports(&self) -> &[HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport] {
+    pub(crate) fn blocked_joybus_host_work_reports(&self) -> &[HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport] {
         self.run_report.blocked_joybus_host_work_reports()
     }
 
-    pub fn pre_run_completed_frame_publication_batch_reports(&self) -> &[HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport] {
+    pub(crate) fn pre_run_completed_frame_publication_batch_reports(&self) -> &[HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport] {
         let completed_frame_publication_batch_reports = self.run_report.completed_frame_publication_batch_reports();
         let pre_run_report_count = self.pre_run_completed_frame_publication_batch_report_count();
 

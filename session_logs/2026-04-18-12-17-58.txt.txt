@@ -1,0 +1,46 @@
+Session: Tighten internal visibility for GBA headless reporting types
+Date: 2026-04-18 12:17:58
+
+Summary:
+- Followed the requested CODE CLEANUP RUNBOOK inputs: reviewed `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs before choosing the task.
+- Started from the recent touched `app-headless` GBA reporting area rather than branching into GC/Wii internals.
+- Picked the next cleanup unit from repo state and the current owner-facing GBA launch/report milestone: the linked-session reporting types were effectively internal implementation details, but several modules still exposed them with wider visibility than the crate needed.
+- Tightened the reporting API surface to `pub(crate)` where appropriate so the formatter and run-outcome pipeline keep the same behavior while advertising less internal structure.
+
+Why this task:
+- The current milestone is still the owner-facing GBA launch/report path, and the recent sessions were all extending detailed linked-session reporting in `app-headless`.
+- The highest-leverage cleanup in that same area was to reduce unnecessary exposure before more formatting/reporting work piles onto these types.
+- This improves module responsibility boundaries without changing behavior, avoids GC/Wii internals, and aligns with the cleanup runbook requirement to expose no more information than necessary.
+
+Files changed:
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/blocked_joybus_host_work_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/completed_frame_publication_batch_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/joybus_host_command_wait_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/run_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/step_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`
+
+Implementation notes:
+- Changed `headless_gba_linked_session_driver_reporting` re-exports and type aliases from public to crate-private because they are only consumed inside `app-headless`.
+- Tightened `HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport`, `HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport`, `HeadlessGbaLinkedSessionRunReport`, `HeadlessGbaLinkedSessionStepReport`, and the test-only `HeadlessGbaLinkedSessionJoybusHostCommandWaitReport` to crate-private visibility.
+- Tightened report accessor methods in those types, plus the `HeadlessGbaLinkedSessionRunOutcome` accessors that return those internal report types, so the crate no longer exposes internal reporting details more broadly than needed.
+- Kept behavior unchanged; this was a boundary cleanup only.
+
+Capability advanced:
+- Stabilization of the owner-facing GBA launch/report path.
+- More specifically, future GBA reporting work in `app-headless` now builds on a smaller internal API surface with clearer crate-local ownership.
+
+Architecture / scope notes:
+- The change stayed within `app-headless` and respected the documented layer direction.
+- No GC/Wii internals were modified.
+- No ADRs were needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue cleanup in the same `app-headless` GBA reporting path by splitting one of the still-large formatter modules or test-heavy files once that becomes the next highest-leverage maintenance win.

@@ -4,7 +4,7 @@ use super::{HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport, HeadlessGbaLink
 use crate::headless_gba_linked_session_completed_frame_counts::total_completed_frame_handoff_count;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct HeadlessGbaLinkedSessionRunReport {
+pub(crate) struct HeadlessGbaLinkedSessionRunReport {
     blocked_joybus_host_work_reports: Vec<HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport>,
     completed_frame_publication_batch_reports: Vec<HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport>,
     completed_frame_publications: Vec<GbaLinkedSessionCompletedFramePublication>,
@@ -52,23 +52,23 @@ impl HeadlessGbaLinkedSessionRunReport {
         self.completed_frame_publications.clear();
     }
 
-    pub fn blocked_joybus_host_work_reports(&self) -> &[HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport] {
+    pub(crate) fn blocked_joybus_host_work_reports(&self) -> &[HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport] {
         &self.blocked_joybus_host_work_reports
     }
 
-    pub fn completed_frame_publication_batch_reports(&self) -> &[HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport] {
+    pub(crate) fn completed_frame_publication_batch_reports(&self) -> &[HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport] {
         &self.completed_frame_publication_batch_reports
     }
 
-    pub fn completed_frame_publication_count(&self) -> usize {
+    pub(crate) fn completed_frame_publication_count(&self) -> usize {
         total_completed_frame_handoff_count(&self.completed_frame_publications)
     }
 
-    pub fn completed_frame_publications(&self) -> &[GbaLinkedSessionCompletedFramePublication] {
+    pub(crate) fn completed_frame_publications(&self) -> &[GbaLinkedSessionCompletedFramePublication] {
         &self.completed_frame_publications
     }
 
-    pub const fn session_step_count(&self) -> usize {
+    pub(crate) const fn session_step_count(&self) -> usize {
         self.session_step_count
     }
 }
