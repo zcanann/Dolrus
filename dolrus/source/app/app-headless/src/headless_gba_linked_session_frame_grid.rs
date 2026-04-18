@@ -1,6 +1,6 @@
 use emulation_gba_link::{GbaGameBoyPlayerJoybusCommand, GbaGameBoyPlayerJoybusResponse};
 use emulation_gba_loader::{GbaCartridgeLoadMetadata, GbaProgramLoadReport};
-use emulation_gba_machine::{GbaMachineBootPath, GbaMachineVisibleFrame};
+use emulation_gba_machine::{GbaMachineBootPath, GbaMachineDisplayState, GbaMachineVisibleFrame};
 use emulation_session_orchestrator::GbaLinkedSessionCompletedFramePublication;
 
 use crate::headless_gba_keypad_text::format_pressed_keys_labels;
@@ -20,6 +20,8 @@ pub(crate) struct HeadlessGbaLinkedSessionFrameGridConsoleView {
     pub(crate) media_label: String,
     pub(crate) provenance_label: String,
     pub(crate) rom_path_label: String,
+    pub(crate) display_label: String,
+    pub(crate) display_status_label: String,
     pub(crate) pressed_keys_label: String,
     pub(crate) last_input_step_label: String,
     pub(crate) joybus_label: String,
@@ -50,6 +52,9 @@ pub(crate) fn build_frame_grid_console_views(
             let (boot_label, media_label, provenance_label, rom_path_label) = final_machine_media_view
                 .map(build_media_labels)
                 .unwrap_or_else(|| ("None".to_owned(), "No final media snapshot.".to_owned(), "none".to_owned(), "none".to_owned()));
+            let (display_label, display_status_label) = final_machine_media_view
+                .map(build_display_labels)
+                .unwrap_or_else(|| ("none".to_owned(), "none".to_owned()));
             let (pressed_keys_label, last_input_step_label) = build_input_labels(run_outcome.last_applied_input_update(console_index));
             let (joybus_label, last_joybus_step_label) = build_joybus_labels(run_outcome.last_applied_joybus_activity(console_index));
             let (save_writeback_label, last_save_writeback_step_label) =
@@ -71,6 +76,8 @@ pub(crate) fn build_frame_grid_console_views(
                 media_label,
                 provenance_label,
                 rom_path_label,
+                display_label,
+                display_status_label,
                 pressed_keys_label,
                 last_input_step_label,
                 joybus_label,
@@ -100,6 +107,16 @@ fn build_media_labels(
         format_media_provenance_label(final_machine_media_view.machine_media_provenance()),
         format_rom_source_path_label(final_machine_media_view.cartridge_rom_source_path()),
     )
+}
+
+fn build_display_labels(
+    final_machine_media_view: crate::headless_gba_linked_session_machine_media_snapshot::HeadlessGbaLinkedSessionFinalMachineMediaView<'_>
+) -> (String, String) {
+    let Some(machine_display_state) = final_machine_media_view.machine_display_state() else {
+        return ("none".to_owned(), "none".to_owned());
+    };
+
+    (format_display_label(machine_display_state), format_display_status_label(machine_display_state))
 }
 
 fn format_boot_path(boot_path: GbaMachineBootPath) -> String {
@@ -149,6 +166,24 @@ fn format_media_provenance_label(
 
 fn format_rom_source_path_label(cartridge_rom_source_path: Option<&str>) -> String {
     cartridge_rom_source_path.unwrap_or("none").to_owned()
+}
+
+fn format_display_label(machine_display_state: GbaMachineDisplayState) -> String {
+    format!(
+        "Mode {}, frame {}, {}",
+        machine_display_state.display_mode(),
+        if machine_display_state.frame_select() { 1 } else { 0 },
+        if machine_display_state.forced_blank() { "forced blank" } else { "unblanked" }
+    )
+}
+
+fn format_display_status_label(machine_display_state: GbaMachineDisplayState) -> String {
+    format!(
+        "VCOUNT {}, DISPSTAT 0x{:04X}, backdrop 0x{:04X}",
+        machine_display_state.vertical_count(),
+        machine_display_state.display_status_raw_value(),
+        machine_display_state.backdrop_color_raw_value(),
+    )
 }
 
 fn build_input_labels(

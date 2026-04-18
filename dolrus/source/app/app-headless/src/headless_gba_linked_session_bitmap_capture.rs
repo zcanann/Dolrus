@@ -448,6 +448,8 @@ mod tests {
             media_label: "Test".to_owned(),
             provenance_label: "Synthetic".to_owned(),
             rom_path_label: "none".to_owned(),
+            display_label: "none".to_owned(),
+            display_status_label: "none".to_owned(),
             pressed_keys_label: "NONE".to_owned(),
             last_input_step_label: "none".to_owned(),
             joybus_label: "none".to_owned(),

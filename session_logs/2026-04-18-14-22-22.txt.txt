@@ -1,0 +1,46 @@
+Session: 2026-04-18 14:22:22
+Lane: default
+
+Context reviewed:
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-18-14-14-13.txt.txt
+- session_logs/2026-04-18-14-07-25.txt.txt
+
+Task selection:
+- Followed the EXECUTION runbook and avoided GC/Wii internals.
+- Did not spend a third consecutive session on narrow docked desktop browse-state polish after the last two logs stayed in that lane.
+- Checked the current owner-facing GBA artifact path in `app-headless` and chose the next bounded inspectability improvement: surface final GBA display state in the HTML session viewer so visible-output debugging shows whether a console ended in forced blank, which display mode it reached, and the final display register context.
+
+Work completed:
+- Extended `HeadlessGbaLinkedSessionFrameGridConsoleView` to carry final display metadata derived from the existing machine media snapshot.
+- Added formatting for final GBA display mode, frame-select bank, forced-blank state, VCOUNT, DISPSTAT, and backdrop color.
+- Updated the standalone HTML session viewer to show the new display-state metadata alongside the existing boot/media/input/JoyBus/save information for each console card.
+- Updated the bitmap-capture test helper to populate the new frame-grid fields.
+- Added a regression proving the HTML viewer now renders the final display-state labels for a console card.
+
+Files changed:
+- dolrus/source/app/app-headless/src/headless_gba_linked_session_bitmap_capture.rs
+- dolrus/source/app/app-headless/src/headless_gba_linked_session_frame_grid.rs
+- dolrus/source/app/app-headless/src/headless_gba_linked_session_html_viewer.rs
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the owner-facing GBA HTML artifact now exposes final display-state context directly in the viewer, which makes blank-output and mode-selection debugging practical from the same real-client surface that already shows published pixels.
+
+Architecture / scope notes:
+- Stayed in the app layer.
+- Reused existing final machine media snapshots instead of adding new cross-layer dependencies.
+- Did not touch GC/Wii emulation internals.
+- No ADR was needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Keep improving the owner-facing GBA launch/inspect loop by surfacing the next missing machine/debug detail in the artifact path or by addressing the next small GBA core seam that materially improves visible bootability without drifting into another narrow desktop-state cleanup session.
