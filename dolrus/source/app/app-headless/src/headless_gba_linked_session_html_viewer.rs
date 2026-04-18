@@ -593,10 +593,10 @@ mod tests {
     ) -> Vec<GbaLinkedSessionCompletedFramePublication> {
         let console_handle = ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance);
         (0..completed_frame_publication_count)
-            .map(|frame_offset| {
+            .map(|_| {
                 GbaLinkedSessionCompletedFramePublication::new(
                     console_handle,
-                    frame_offset as u32 + 1,
+                    1,
                     emulation_gba_machine::GbaMachineCompletedFrame::new(Default::default(), emulation_gba_machine::GbaMachineVisibleFrame::default()),
                 )
             })

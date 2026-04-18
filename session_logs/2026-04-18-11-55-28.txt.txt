@@ -1,0 +1,61 @@
+Session: Fix app-headless completed-frame target accounting for coarse GBA steps
+Date: 2026-04-18 11:55:28
+
+Summary:
+- Followed the requested EXECUTION RUNBOOK inputs: reviewed `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs before choosing the next task.
+- Avoided GC/Wii internals and recent GBA interrupt harness work that already had uncommitted edits in the tree.
+- Picked the app-headless linked-session frame-accounting path because it was the next highest-leverage owner-visible issue in the current GBA milestone work: coarse session steps could publish multiple completed frames, but the headless reporting and target accounting only counted publication entries.
+- Corrected the completed-frame and visible-frame accounting path to sum actual handoff counts, fixed first/last frame reporting for multi-handoff batches, and added coarse-step regressions plus supporting fixture cleanup.
+
+Why this task:
+- The current milestone emphasizes real browse/open usability, launchability, and visible output over low-value polish.
+- `app-headless` is the owner-facing path that powers frame-targeted GBA runs and downstream desktop launch/report flows.
+- Counting publication vectors instead of actual completed-frame handoffs meant `--completed-frame-publications` and `--visible-frame-publications` could undercount coarse steps, misreport run totals, and stop later than requested.
+
+Files changed:
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_completed_frame_counts.rs`
+- `dolrus/source/app/app-headless/src/main.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/completed_frame_publication_batch_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/joybus_host_command_wait_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/run_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/step_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/tests.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_html_viewer.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_outcome.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_summary_view.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/basic_run_tests.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_session_step_view.rs`
+
+Implementation notes:
+- Added shared helpers to total completed-frame handoff counts and derive the earliest/latest frame index across aggregated publications.
+- Switched run-report, step-report, completed-frame batch report, and blocked JoyBus wait report summaries from publication-entry count semantics to actual handoff-count semantics.
+- Updated run-outcome frame-range reporting so multi-handoff batches report the correct first and last completed frame indexes.
+- Adjusted test fixtures that only meant "N publication entries" to use one handoff per publication so unrelated expectations stayed stable.
+- Added regressions that drive a single coarse GBA step across two completed/visible frame handoffs and assert that the run stops on the requested frame target after one coarse step.
+- Updated the HTML viewer test fixture to avoid accidental multi-handoff sample data in a summary assertion.
+
+Capability advanced:
+- Owner-visible GBA headless launch/report correctness.
+- More specifically, coarse-step runs now count completed and visible frame targets by actual frame handoffs, so rendered summaries and stop conditions stay aligned with what the emulator produced.
+
+Architecture / scope notes:
+- The change stayed inside `app-headless` reporting, outcome, viewer, and tests.
+- No GC/Wii implementation internals were touched.
+- No ADRs were needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless count_multiple_frame_handoffs_from_one_coarse_step -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless count_multiple_visible_handoffs_from_one_coarse_step -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless headless_gba_linked_session_driver_reporting::tests -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless headless_gba_linked_session_run_summary_view::tests -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue the GBA owner-facing path by tightening any remaining frame-publication consumers that still assume "one publication entry equals one frame", or move back to the next browse/open or launchability blocker once this corrected accounting is safely committed.

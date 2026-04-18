@@ -8,6 +8,7 @@ use crate::headless_gba_linked_session_applied_joybus_mode_update::HeadlessGbaLi
 use crate::headless_gba_linked_session_applied_joybus_packet_update::HeadlessGbaLinkedSessionAppliedJoybusPacketUpdate;
 use crate::headless_gba_linked_session_applied_program_update::HeadlessGbaLinkedSessionAppliedProgramUpdate;
 use crate::headless_gba_linked_session_cartridge_save_writeback_capture::HeadlessGbaLinkedSessionCapturedCartridgeSaveWriteback;
+use crate::headless_gba_linked_session_completed_frame_counts::{earliest_completed_frame_index, latest_completed_frame_index};
 use crate::headless_gba_linked_session_driver_reporting::{
     HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport, HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport, HeadlessGbaLinkedSessionRunReport,
 };
@@ -323,17 +324,11 @@ impl HeadlessGbaLinkedSessionRunOutcome {
     }
 
     pub fn first_frame_index(&self) -> Option<u64> {
-        self.run_report
-            .completed_frame_publications()
-            .first()
-            .map(|completed_frame_publication| completed_frame_publication.completed_frame().frame_index().0)
+        earliest_completed_frame_index(self.run_report.completed_frame_publications())
     }
 
     pub fn last_frame_index(&self) -> Option<u64> {
-        self.run_report
-            .completed_frame_publications()
-            .last()
-            .map(|completed_frame_publication| completed_frame_publication.completed_frame().frame_index().0)
+        latest_completed_frame_index(self.run_report.completed_frame_publications())
     }
 
     pub const fn session_step_count(&self) -> usize {

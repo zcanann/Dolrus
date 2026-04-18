@@ -1,6 +1,7 @@
 use emulation_session_orchestrator::{GbaLinkedSessionBlockedJoybusHostWorkBatch, GbaLinkedSessionCompletedFramePublication};
 
 use super::{HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport, HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport};
+use crate::headless_gba_linked_session_completed_frame_counts::total_completed_frame_handoff_count;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionRunReport {
@@ -60,7 +61,7 @@ impl HeadlessGbaLinkedSessionRunReport {
     }
 
     pub fn completed_frame_publication_count(&self) -> usize {
-        self.completed_frame_publications.len()
+        total_completed_frame_handoff_count(&self.completed_frame_publications)
     }
 
     pub fn completed_frame_publications(&self) -> &[GbaLinkedSessionCompletedFramePublication] {

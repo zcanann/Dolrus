@@ -17,6 +17,7 @@ use crate::headless_gba_linked_session_program_update_script::{HeadlessGbaLinked
 use crate::headless_gba_linked_session_run_outcome::HeadlessGbaLinkedSessionRunTermination;
 
 const GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT: u32 = 1232 * 160;
+const GBA_DOUBLE_FRAME_HANDOFF_CYCLE_COUNT: u32 = 1232 * (160 + 68 + 160);
 
 #[test]
 fn run_gba_linked_session_returns_frame_details_when_publications_are_requested() {
@@ -94,6 +95,26 @@ fn run_gba_linked_session_can_stop_at_a_maximum_session_step_limit_before_reachi
 }
 
 #[test]
+fn run_gba_linked_session_completed_frame_targets_count_multiple_frame_handoffs_from_one_coarse_step() {
+    let run_outcome = run_gba_linked_session_program_load_requests(
+        HeadlessGbaLinkedSessionRunConfiguration::default()
+            .with_elapsed_cycles_per_step(GBA_DOUBLE_FRAME_HANDOFF_CYCLE_COUNT)
+            .with_target_completed_frame_publication_count(2)
+            .with_max_session_step_count(1),
+        vec![Some(
+            HeadlessOwnedGbaProgramLoadRequest::from_multiboot_ewram_payload_bytes(build_unblanked_backdrop_multiboot_payload()),
+        )],
+    )
+    .unwrap();
+
+    assert_eq!(run_outcome.completed_frame_publication_count(), 2);
+    assert_eq!(run_outcome.session_step_count(), 1);
+    assert_eq!(run_outcome.first_frame_index(), Some(0));
+    assert_eq!(run_outcome.last_frame_index(), Some(1));
+    assert_eq!(run_outcome.termination(), HeadlessGbaLinkedSessionRunTermination::CompletedFrameTargetReached);
+}
+
+#[test]
 fn default_run_configuration_targets_completed_frame_publications() {
     assert_eq!(
         HeadlessGbaLinkedSessionRunConfiguration::default().run_mode(),
@@ -124,6 +145,26 @@ fn run_gba_linked_session_visible_frame_targets_wait_for_loaded_unblanked_output
             .unwrap()
             .forced_blank()
     );
+}
+
+#[test]
+fn run_gba_linked_session_visible_frame_targets_count_multiple_visible_handoffs_from_one_coarse_step() {
+    let run_outcome = run_gba_linked_session_program_load_requests(
+        HeadlessGbaLinkedSessionRunConfiguration::default()
+            .with_elapsed_cycles_per_step(GBA_DOUBLE_FRAME_HANDOFF_CYCLE_COUNT)
+            .with_target_visible_frame_publication_count(2)
+            .with_max_session_step_count(1),
+        vec![Some(
+            HeadlessOwnedGbaProgramLoadRequest::from_multiboot_ewram_payload_bytes(build_unblanked_backdrop_multiboot_payload()),
+        )],
+    )
+    .unwrap();
+
+    assert_eq!(run_outcome.completed_frame_publication_count(), 2);
+    assert_eq!(run_outcome.session_step_count(), 1);
+    assert_eq!(run_outcome.first_frame_index(), Some(0));
+    assert_eq!(run_outcome.last_frame_index(), Some(1));
+    assert_eq!(run_outcome.termination(), HeadlessGbaLinkedSessionRunTermination::VisibleFrameTargetReached);
 }
 
 #[test]

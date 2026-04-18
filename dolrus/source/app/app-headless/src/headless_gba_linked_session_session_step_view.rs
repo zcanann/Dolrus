@@ -354,10 +354,10 @@ mod tests {
         let console_handle = ConsoleHandle::new(session_id, 0, ConsoleKind::GameBoyAdvance);
 
         (0..completed_frame_publication_count)
-            .map(|frame_offset| {
+            .map(|_publication_index| {
                 GbaLinkedSessionCompletedFramePublication::new(
                     console_handle,
-                    frame_offset as u32 + 1,
+                    1,
                     GbaMachineCompletedFrame::new(Default::default(), GbaMachineVisibleFrame::default()),
                 )
             })

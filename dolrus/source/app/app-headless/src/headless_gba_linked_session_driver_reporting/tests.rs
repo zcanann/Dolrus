@@ -268,10 +268,10 @@ fn build_step_outcome(
 fn build_completed_frame_publications(completed_frame_publication_count: usize) -> Vec<GbaLinkedSessionCompletedFramePublication> {
     let test_console_handle = ConsoleHandle::new(SessionId(999), 0, ConsoleKind::GameBoyAdvance);
     (0..completed_frame_publication_count)
-        .map(|frame_offset| {
+        .map(|_publication_index| {
             GbaLinkedSessionCompletedFramePublication::new(
                 test_console_handle,
-                frame_offset as u32 + 1,
+                1,
                 GbaMachineCompletedFrame::new(Default::default(), GbaMachineVisibleFrame::default()),
             )
         })

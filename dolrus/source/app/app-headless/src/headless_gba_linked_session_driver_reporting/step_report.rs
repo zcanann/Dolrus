@@ -1,5 +1,7 @@
 use emulation_session_orchestrator::GbaLinkedSessionStepOutcome;
 
+use crate::headless_gba_linked_session_completed_frame_counts::total_completed_frame_handoff_count;
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct HeadlessGbaLinkedSessionStepReport {
     step_outcome: GbaLinkedSessionStepOutcome,
@@ -17,7 +19,7 @@ impl HeadlessGbaLinkedSessionStepReport {
 
     #[cfg(test)]
     pub fn completed_frame_publication_count(&self) -> usize {
-        self.step_outcome.completed_frame_publications().len()
+        total_completed_frame_handoff_count(self.step_outcome.completed_frame_publications())
     }
 
     #[cfg(test)]
