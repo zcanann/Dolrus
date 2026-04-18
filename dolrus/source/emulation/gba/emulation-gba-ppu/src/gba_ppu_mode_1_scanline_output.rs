@@ -11,6 +11,9 @@ use crate::{
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
 const GBA_PPU_MODE_1_SCANLINE_OUTPUT_CANDIDATE_COUNT: usize = 4;
 const GBA_PPU_EMPTY_MODE_1_SCANLINE_OUTPUT_PIXEL: GbaPpuMode1ScanlineOutputPixel = GbaPpuMode1ScanlineOutputPixel::empty();
+const GBA_PPU_FORCED_BLANK_COLOR: GbaPpuColor = GbaPpuColor::new(0x7FFF);
+const GBA_PPU_FORCED_BLANK_MODE_1_SCANLINE_OUTPUT_PIXEL: GbaPpuMode1ScanlineOutputPixel =
+    GbaPpuMode1ScanlineOutputPixel::from_backdrop_color(GBA_PPU_FORCED_BLANK_COLOR);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GbaPpuMode1ScanlineOutputBackgroundPixel {
@@ -199,6 +202,13 @@ pub struct GbaPpuMode1ScanlineOutput {
 }
 
 impl GbaPpuMode1ScanlineOutput {
+    const fn forced_blank(scanline: u16) -> Self {
+        Self {
+            scanline,
+            pixels: [GBA_PPU_FORCED_BLANK_MODE_1_SCANLINE_OUTPUT_PIXEL; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+        }
+    }
+
     pub const fn scanline(self) -> u16 {
         self.scanline
     }
@@ -269,6 +279,9 @@ impl GbaPpuScanlinePreparation {
     ) -> Result<Option<GbaPpuMode1ScanlineOutput>, DolrusError> {
         if self.display_control().display_mode() != 1 {
             return Ok(None);
+        }
+        if self.display_control().forced_blank() {
+            return Ok(Some(GbaPpuMode1ScanlineOutput::forced_blank(self.scanline())));
         }
 
         let layer_plan = self.resolve_layer_plan();

@@ -1,0 +1,57 @@
+Session: 2026-04-18 09:33:41
+
+Summary
+- Continued on the current GBA milestone after reviewing the runbook, architecture docs, the GBA porting order, and the two latest session logs.
+- Chose a visible-output hardware behavior seam instead of more launcher polish or GC/Wii internals: forced blank now publishes white scanlines and white completed frames, matching GBA owner-visible behavior.
+- Carried the change through the headless reporting surface so frame-publication diagnostics and digest-based assertions reflect the new white-frame output.
+
+Why this task
+- The recent sessions had already improved launch/reporting flow, while the GBA milestone still benefits more from owner-visible emulation behavior.
+- Forced blank is directly observable in browse/open flows, frame capture, and headless diagnostics, so fixing it improves real usability rather than internal-only plumbing.
+- This was a small, coherent unit that advanced GBA visible output without touching GC/Wii-specific emulation work.
+
+Changes
+- Added forced-blank white scanline construction across the GBA PPU scanline output paths for tiled, affine, and bitmap modes.
+- Updated unified scanline resolution so a forced-blank display returns white pixels while still preserving the active display mode bookkeeping.
+- Added PPU and machine integration regressions proving visible and completed frames capture white pixels while forced blank is enabled.
+- Updated app-headless frame-publication expectations and stable digests so detailed output matches the new forced-blank behavior.
+- Tightened the existing visible-frame reset regression by explicitly disabling forced blank in that test setup before asserting non-white scanline contents.
+
+Files changed
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_1_scanline_output.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_affine_scanline_output.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_bitmap_scanline_output.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_output_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_display_input_integration_tests.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_tests.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_frame_output_formatter.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_output_formatter.rs`
+- `dolrus/source/app/app-headless/src/main.rs`
+
+Validation
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-ppu forced_blank_unified_dispatch_returns_white_pixels_while_preserving_the_active_display_mode`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine machine_visible_and_completed_frames_capture_white_pixels_while_forced_blank_is_enabled`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless step_queues_completed_frame_publications_until_the_owner_drains_them`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless frame_publication_batch_formatter_is_stable_and_diffable`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless detailed_output_lists_completed_frame_publication_lines`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless run_headless_app_with_arguments_reports_frame_publication_batches_for_default_detailed_runs`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine machine_visible_frame_is_cleared_when_the_ppu_starts_a_new_frame`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Capability advanced
+- GBA visible output and frame publication fidelity.
+- More specifically, forced blank now yields white pixels in live visible frames, completed-frame handoffs, and headless frame-publication reporting, which makes captured output match expected hardware-visible behavior.
+
+Next
+- Continue with the next GBA milestone seam that materially improves bootability, visible behavior, or hardware-correct execution rather than returning to narrow output polish unless a new owner-visible regression appears there.

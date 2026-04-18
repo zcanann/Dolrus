@@ -269,9 +269,48 @@ fn machine_visible_frame_captures_each_completed_scanline_within_one_step() {
 }
 
 #[test]
+fn machine_visible_and_completed_frames_capture_white_pixels_while_forced_blank_is_enabled() {
+    let mut machine = GbaMachine::new().unwrap();
+    configure_mode_3_identity_background(&mut machine);
+    machine.memory_map.write_video_ram_halfword(0, 0x001F).unwrap();
+    machine
+        .memory_map
+        .write_video_ram_halfword(159u32 * 240 * 2, 0x03E0)
+        .unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            machine
+                .ppu_controller
+                .write_display_control(register_bank, 0x0483)?;
+            Ok(())
+        })
+        .unwrap();
+
+    let step_outcome = machine.step(GBA_PPU_SCANLINE_CYCLE_COUNT * 160).unwrap();
+
+    assert_eq!(step_outcome.ppu_step_outcome().vblank_entry_count(), 1);
+    assert_eq!(step_outcome.completed_frame_handoff_count(), 1);
+    assert_eq!(machine.visible_frame().captured_scanline_count(), 160);
+    assert_eq!(machine.visible_frame().color(0, 0), Some(GbaPpuColor::new(0x7FFF)));
+    assert_eq!(machine.visible_frame().color(159, 0), Some(GbaPpuColor::new(0x7FFF)));
+    assert_eq!(machine.completed_frame().unwrap().visible_frame().color(0, 0), Some(GbaPpuColor::new(0x7FFF)));
+    assert_eq!(machine.completed_frame().unwrap().visible_frame().color(159, 0), Some(GbaPpuColor::new(0x7FFF)));
+}
+
+#[test]
 fn machine_visible_frame_is_cleared_when_the_ppu_starts_a_new_frame() {
     let mut machine = GbaMachine::new().unwrap();
     machine.memory_map.write_palette_entry(0, 0x4210).unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            machine
+                .ppu_controller
+                .write_display_control(register_bank, 0x0000)?;
+            Ok(())
+        })
+        .unwrap();
 
     let first_hblank_outcome = machine.step(GBA_PPU_HDRAW_CYCLE_COUNT).unwrap();
 

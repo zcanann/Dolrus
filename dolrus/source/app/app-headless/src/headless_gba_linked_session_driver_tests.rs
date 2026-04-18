@@ -926,7 +926,7 @@ fn step_queues_completed_frame_publications_until_the_owner_drains_them() {
             .color(0, 0)
             .unwrap()
             .raw_value(),
-        0
+        0x7FFF
     );
     assert!(driver.drain_completed_frame_publications().is_empty());
     assert_eq!(driver.queued_completed_frame_publication_count(), 0);

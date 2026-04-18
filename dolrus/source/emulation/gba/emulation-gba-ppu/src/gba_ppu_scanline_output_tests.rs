@@ -46,6 +46,22 @@ fn preserves_the_active_bitmap_display_mode_in_the_unified_dispatch_surface() {
 }
 
 #[test]
+fn forced_blank_unified_dispatch_returns_white_pixels_while_preserving_the_active_display_mode() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+    write_display_control(&ppu_controller, &mut memory_map, 0x0085);
+    write_backdrop_color(&mut memory_map, 0x1234);
+    memory_map.write_video_ram_halfword(0, 0x6B5A).unwrap();
+
+    let scanline_output = ppu_controller.resolve_scanline_output(&memory_map).unwrap();
+
+    assert!(matches!(scanline_output, GbaPpuScanlineOutput::Mode5(_)));
+    assert_eq!(scanline_output.display_mode(), 5);
+    assert_eq!(scanline_output.scanline(), 0);
+    assert_eq!(scanline_output.color(0), Some(GbaPpuColor::new(0x7FFF)));
+}
+
+#[test]
 fn reports_invalid_display_modes_from_the_unified_dispatch_surface() {
     let ppu_controller = GbaPpuController::new();
     let mut memory_map = GbaMemoryMap::new().unwrap();
