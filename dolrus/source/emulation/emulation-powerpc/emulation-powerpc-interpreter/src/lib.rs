@@ -14,6 +14,7 @@ mod powerpc_main_ram_capture_buffer;
 mod powerpc_main_ram_read_capture;
 mod powerpc_main_ram_write_capture;
 mod powerpc_program_exception;
+mod powerpc_segment_register_moves;
 mod powerpc_special_purpose_register_moves;
 mod powerpc_synchronization;
 mod powerpc_system_call;
@@ -41,6 +42,10 @@ pub use powerpc_main_ram_capture_buffer::PowerPcMainRamCaptureBuffer;
 pub use powerpc_main_ram_read_capture::PowerPcMainRamReadCapture;
 pub use powerpc_main_ram_write_capture::PowerPcMainRamWriteCapture;
 pub use powerpc_program_exception::{POWERPC_PROGRAM_VECTOR_ADDRESS, PowerPcProgramExceptionExecutionState, execute_privileged_instruction_program_exception};
+pub use powerpc_segment_register_moves::{
+    PowerPcSegmentRegisterMoveExecutionState, execute_move_from_indexed_segment_register, execute_move_from_segment_register,
+    execute_move_to_indexed_segment_register, execute_move_to_segment_register,
+};
 pub use powerpc_special_purpose_register_moves::{
     POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_DATA_BAT0_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX,
     POWERPC_DATA_BAT0_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_DATA_BAT1_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX,

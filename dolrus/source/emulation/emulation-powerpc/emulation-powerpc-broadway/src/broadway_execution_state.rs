@@ -20,6 +20,7 @@ pub struct BroadwayExecutionState {
     hid2_register: u32,
     processor_version_register: u32,
     sdr1: u32,
+    segment_registers: [u32; 16],
     sprg_registers: [u32; 4],
     srr0: u32,
     srr1: u32,
@@ -49,6 +50,7 @@ impl BroadwayExecutionState {
             hid2_register: BROADWAY_HID2_REGISTER,
             processor_version_register: BROADWAY_PROCESSOR_VERSION_REGISTER,
             sdr1: 0,
+            segment_registers: [0; 16],
             sprg_registers: [0; 4],
             srr0: 0,
             srr1: 0,
@@ -170,6 +172,20 @@ impl BroadwayExecutionState {
         self.sdr1
     }
 
+    pub fn segment_register(
+        &self,
+        segment_register_index: usize,
+    ) -> Result<u32, DolrusError> {
+        self.segment_registers
+            .get(segment_register_index)
+            .copied()
+            .ok_or_else(|| {
+                DolrusError::new(format!(
+                    "broadway execution state segment register index {segment_register_index} is out of range"
+                ))
+            })
+    }
+
     pub const fn count_register(&self) -> u32 {
         self.count_register
     }
@@ -260,6 +276,23 @@ impl BroadwayExecutionState {
         sdr1: u32,
     ) {
         self.sdr1 = sdr1;
+    }
+
+    pub fn set_segment_register(
+        &mut self,
+        segment_register_index: usize,
+        segment_register_value: u32,
+    ) -> Result<(), DolrusError> {
+        let segment_register = self
+            .segment_registers
+            .get_mut(segment_register_index)
+            .ok_or_else(|| {
+                DolrusError::new(format!(
+                    "broadway execution state segment register index {segment_register_index} is out of range"
+                ))
+            })?;
+        *segment_register = segment_register_value;
+        Ok(())
     }
 
     pub fn sprg_register(

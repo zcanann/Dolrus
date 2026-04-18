@@ -3,8 +3,8 @@ use emulation_powerpc_core::{MachineStateRegister, PowerPcFixedPointExceptionReg
 use emulation_powerpc_interpreter::{
     PowerPcConditionRegisterFieldMoveExecutionState, PowerPcConditionRegisterLogicalExecutionState, PowerPcConditionRegisterMoveExecutionState,
     PowerPcDecrementerExceptionExecutionState, PowerPcExceptionReturnExecutionState, PowerPcInstructionTimingExecutionState,
-    PowerPcMachineStateRegisterMoveExecutionState, PowerPcProgramExceptionExecutionState, PowerPcSpecialPurposeRegisterMoveExecutionState,
-    PowerPcSynchronizationExecutionState, PowerPcSystemCallExecutionState,
+    PowerPcMachineStateRegisterMoveExecutionState, PowerPcProgramExceptionExecutionState, PowerPcSegmentRegisterMoveExecutionState,
+    PowerPcSpecialPurposeRegisterMoveExecutionState, PowerPcSynchronizationExecutionState, PowerPcSystemCallExecutionState,
 };
 
 use crate::BroadwayExecutionState;
@@ -198,6 +198,38 @@ impl PowerPcProgramExceptionExecutionState for BroadwayExecutionState {
         program_counter: u32,
     ) {
         self.set_program_counter(program_counter);
+    }
+}
+
+impl PowerPcSegmentRegisterMoveExecutionState for BroadwayExecutionState {
+    fn segment_register_value(
+        &self,
+        segment_register_index: usize,
+    ) -> Result<u32, DolrusError> {
+        self.segment_register(segment_register_index)
+    }
+
+    fn general_purpose_register_value(
+        &self,
+        register_index: usize,
+    ) -> Result<u32, DolrusError> {
+        self.general_purpose_register(register_index)
+    }
+
+    fn set_segment_register_value(
+        &mut self,
+        segment_register_index: usize,
+        segment_register_value: u32,
+    ) -> Result<(), DolrusError> {
+        self.set_segment_register(segment_register_index, segment_register_value)
+    }
+
+    fn set_general_purpose_register_value(
+        &mut self,
+        register_index: usize,
+        register_value: u32,
+    ) -> Result<(), DolrusError> {
+        self.set_general_purpose_register(register_index, register_value)
     }
 }
 

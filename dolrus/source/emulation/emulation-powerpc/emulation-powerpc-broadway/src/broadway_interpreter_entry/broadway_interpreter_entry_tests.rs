@@ -473,6 +473,40 @@ fn executes_sdr1_special_purpose_register_moves_through_general_purpose_register
 }
 
 #[test]
+fn executes_segment_register_moves_through_general_purpose_registers() {
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[4] = 0xF000_000F;
+            general_purpose_registers[8] = 0xA123_4567;
+            general_purpose_registers[9] = 0x2000_0000;
+            general_purpose_registers[10] = 0x9000_0002;
+            general_purpose_registers
+        },
+        0,
+        0x8000_3100,
+    );
+    execution_state.set_segment_register(5, 0x8123_4567).unwrap();
+    execution_state.set_segment_register(10, 0x1234_000A).unwrap();
+    let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([
+        (0x8000_3100, encode_move_from_segment_register_instruction(12, 5)),
+        (0x8000_3104, encode_move_to_segment_register_instruction(4, 15)),
+        (0x8000_3108, encode_move_from_indexed_segment_register_instruction(13, 8)),
+        (0x8000_310C, encode_move_to_indexed_segment_register_instruction(10, 9)),
+    ]);
+
+    let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(4), &mut memory_access).unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(4, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0x8123_4567);
+    assert_eq!(execution_state.general_purpose_register(13).unwrap(), 0x1234_000A);
+    assert_eq!(execution_state.segment_register(2).unwrap(), 0x9000_0002);
+    assert_eq!(execution_state.segment_register(15).unwrap(), 0xF000_000F);
+    assert_eq!(execution_state.program_counter(), 0x8000_3110);
+}
+
+#[test]
 fn executes_hid_special_purpose_register_moves_through_general_purpose_registers() {
     let mut execution_state = BroadwayExecutionState::new(
         MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
@@ -1239,6 +1273,35 @@ fn takes_program_exception_for_user_mode_move_from_sdr1_special_purpose_register
 }
 
 #[test]
+fn takes_program_exception_for_user_mode_move_from_indexed_segment_register() {
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::User, true, true),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[8] = 0x3000_0000;
+            general_purpose_registers
+        },
+        0,
+        0x8000_3100,
+    );
+    execution_state.set_segment_register(3, 0x8123_4567).unwrap();
+    let mut memory_access = TestBroadwayMemoryAccess::with_word_entries([(0x8000_3100, encode_move_from_indexed_segment_register_instruction(12, 8))]);
+
+    let run_outcome = execute_broadway_instructions(&mut execution_state, InterpreterStepBudget::new(1), &mut memory_access).unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.srr0(), 0x8000_3100);
+    assert_eq!(execution_state.srr1(), 0x4030);
+    assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0);
+    assert_eq!(execution_state.segment_register(3).unwrap(), 0x8123_4567);
+    assert_eq!(
+        execution_state.machine_state_register(),
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)
+    );
+    assert_eq!(execution_state.program_counter(), POWERPC_PROGRAM_VECTOR_ADDRESS);
+}
+
+#[test]
 fn takes_program_exception_for_user_mode_move_to_sprg_special_purpose_register() {
     let mut execution_state = BroadwayExecutionState::new(
         MachineStateRegister::new(PowerPcPrivilegeLevel::User, false, false),
@@ -1808,6 +1871,20 @@ fn encode_move_from_special_purpose_register_instruction(
         | (POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE << 1)
 }
 
+fn encode_move_from_segment_register_instruction(
+    target_register_index: u32,
+    segment_register_index: u32,
+) -> u32 {
+    (POWERPC_PRIMARY_OPCODE_EXTENDED << 26) | (target_register_index << 21) | ((segment_register_index & 0xF) << 16) | (595 << 1)
+}
+
+fn encode_move_from_indexed_segment_register_instruction(
+    target_register_index: u32,
+    index_register_index: u32,
+) -> u32 {
+    (POWERPC_PRIMARY_OPCODE_EXTENDED << 26) | (target_register_index << 21) | (index_register_index << 11) | (659 << 1)
+}
+
 fn encode_move_from_condition_register_instruction(target_register_index: u32) -> u32 {
     (POWERPC_PRIMARY_OPCODE_EXTENDED << 26) | (target_register_index << 21) | (POWERPC_MOVE_FROM_CONDITION_REGISTER_SECONDARY_OPCODE << 1)
 }
@@ -1875,6 +1952,20 @@ fn encode_move_to_special_purpose_register_instruction(
         | (source_register_index << 21)
         | encode_special_purpose_register_field(special_purpose_register_index)
         | (POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE << 1)
+}
+
+fn encode_move_to_segment_register_instruction(
+    source_register_index: u32,
+    segment_register_index: u32,
+) -> u32 {
+    (POWERPC_PRIMARY_OPCODE_EXTENDED << 26) | (source_register_index << 21) | ((segment_register_index & 0xF) << 16) | (210 << 1)
+}
+
+fn encode_move_to_indexed_segment_register_instruction(
+    source_register_index: u32,
+    index_register_index: u32,
+) -> u32 {
+    (POWERPC_PRIMARY_OPCODE_EXTENDED << 26) | (source_register_index << 21) | (index_register_index << 11) | (242 << 1)
 }
 
 fn encode_move_to_machine_state_register_instruction(source_register_index: u32) -> u32 {

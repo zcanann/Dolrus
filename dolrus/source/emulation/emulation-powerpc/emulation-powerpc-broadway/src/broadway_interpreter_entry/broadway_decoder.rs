@@ -44,8 +44,12 @@ pub(super) const POWERPC_COMPARE_SECONDARY_OPCODE: u32 = 0;
 pub(super) const POWERPC_COMPARE_LOGICAL_SECONDARY_OPCODE: u32 = 32;
 pub(super) const POWERPC_MOVE_FROM_MACHINE_STATE_REGISTER_SECONDARY_OPCODE: u32 = 83;
 pub(super) const POWERPC_MOVE_FROM_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE: u32 = 339;
+pub(super) const POWERPC_MOVE_TO_SEGMENT_REGISTER_SECONDARY_OPCODE: u32 = 210;
+pub(super) const POWERPC_MOVE_TO_SEGMENT_REGISTER_INDEXED_SECONDARY_OPCODE: u32 = 242;
 pub(super) const POWERPC_MOVE_TO_CONDITION_REGISTER_FROM_FIXED_POINT_EXCEPTION_REGISTER_SECONDARY_OPCODE: u32 = 512;
+pub(super) const POWERPC_MOVE_FROM_SEGMENT_REGISTER_SECONDARY_OPCODE: u32 = 595;
 pub(super) const POWERPC_OR_SECONDARY_OPCODE: u32 = 444;
+pub(super) const POWERPC_MOVE_FROM_SEGMENT_REGISTER_INDEXED_SECONDARY_OPCODE: u32 = 659;
 pub(super) const POWERPC_MOVE_TO_MACHINE_STATE_REGISTER_SECONDARY_OPCODE: u32 = 146;
 pub(super) const POWERPC_SYNC_SECONDARY_OPCODE: u32 = 598;
 pub(super) const POWERPC_MOVE_TO_SPECIAL_PURPOSE_REGISTER_SECONDARY_OPCODE: u32 = 467;
@@ -77,6 +81,10 @@ pub(super) fn decode_base_register_index(instruction_word: u32) -> usize {
 
 pub(super) fn decode_special_purpose_register_index(instruction_word: u32) -> u32 {
     (((instruction_word >> 11) & 0x1F) << 5) | ((instruction_word >> 16) & 0x1F)
+}
+
+pub(super) fn decode_segment_register_index(instruction_word: u32) -> usize {
+    ((instruction_word >> 16) & 0xF) as usize
 }
 
 pub(super) fn decode_secondary_source_register_index(instruction_word: u32) -> usize {

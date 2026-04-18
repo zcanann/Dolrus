@@ -53,6 +53,8 @@ fn builds_execution_state_from_a_ready_to_run_launch_snapshot() {
     assert_eq!(execution_state.hid2_register(), 0xE000_0000);
     assert_eq!(execution_state.processor_version_register(), 0x0008_7000);
     assert_eq!(execution_state.sdr1(), 0);
+    assert_eq!(execution_state.segment_register(0).unwrap(), 0);
+    assert_eq!(execution_state.segment_register(15).unwrap(), 0);
     assert_eq!(execution_state.general_purpose_register(1).unwrap(), 0x816F_FFF0);
     assert_eq!(execution_state.general_purpose_register(3).unwrap(), 0x8000_3100);
     assert_eq!(execution_state.machine_state_register().privilege_level, PowerPcPrivilegeLevel::Supervisor);
@@ -83,6 +85,8 @@ fn allows_mutating_the_broadway_execution_state() {
     execution_state.set_hid1_register(0x8800_0000);
     execution_state.set_hid2_register(0xE100_0000);
     execution_state.set_sdr1(0x1234_0000);
+    execution_state.set_segment_register(1, 0x2000_0001).unwrap();
+    execution_state.set_segment_register(15, 0xF000_000F).unwrap();
     execution_state.set_sprg_register(2, 0x2468_ACE0).unwrap();
     execution_state.set_srr0(0x8000_3100);
     execution_state.set_srr1(0x0000_4030);
@@ -110,6 +114,8 @@ fn allows_mutating_the_broadway_execution_state() {
     assert_eq!(execution_state.hid2_register(), 0xE100_0000);
     assert_eq!(execution_state.processor_version_register(), 0x0008_7000);
     assert_eq!(execution_state.sdr1(), 0x1234_0000);
+    assert_eq!(execution_state.segment_register(1).unwrap(), 0x2000_0001);
+    assert_eq!(execution_state.segment_register(15).unwrap(), 0xF000_000F);
     assert_eq!(execution_state.sprg_register(2).unwrap(), 0x2468_ACE0);
     assert_eq!(execution_state.srr0(), 0x8000_3100);
     assert_eq!(execution_state.srr1(), 0x0000_4030);
@@ -150,6 +156,24 @@ fn rejects_out_of_range_bat_register_indexes() {
 
     assert_eq!(read_error.message(), "broadway execution state BAT register index 16 is out of range");
     assert_eq!(write_error.message(), "broadway execution state BAT register index 16 is out of range");
+}
+
+#[test]
+fn rejects_out_of_range_segment_register_indexes() {
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        [0; 32],
+        0,
+        0x8000_3100,
+    );
+
+    let read_error = execution_state.segment_register(16).unwrap_err();
+    let write_error = execution_state
+        .set_segment_register(16, 0x1234_5678)
+        .unwrap_err();
+
+    assert_eq!(read_error.message(), "broadway execution state segment register index 16 is out of range");
+    assert_eq!(write_error.message(), "broadway execution state segment register index 16 is out of range");
 }
 
 #[test]

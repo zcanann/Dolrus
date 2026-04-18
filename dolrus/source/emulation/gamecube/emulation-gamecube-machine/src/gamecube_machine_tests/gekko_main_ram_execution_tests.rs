@@ -742,6 +742,51 @@ fn executes_sdr1_moves_through_the_gamecube_machine_fetch_surface() {
 }
 
 #[test]
+fn executes_segment_register_moves_through_the_gamecube_machine_fetch_surface() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = GekkoExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[4] = 0xF000_000F;
+            general_purpose_registers[8] = 0xA123_4567;
+            general_purpose_registers[9] = 0x2000_0000;
+            general_purpose_registers[10] = 0x9000_0002;
+            general_purpose_registers
+        },
+        0,
+        0x8000_3400,
+    );
+    execution_state.set_segment_register(5, 0x8123_4567).unwrap();
+    execution_state.set_segment_register(10, 0x1234_000A).unwrap();
+
+    machine
+        .write_main_ram_u32(0x8000_3400, encode_move_from_segment_register_instruction(12, 5))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_3404, encode_move_to_segment_register_instruction(4, 15))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_3408, encode_move_from_indexed_segment_register_instruction(13, 8))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x8000_340C, encode_move_to_indexed_segment_register_instruction(10, 9))
+        .unwrap();
+
+    let run_outcome = machine
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, 4)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(4, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0x8123_4567);
+    assert_eq!(execution_state.general_purpose_register(13).unwrap(), 0x1234_000A);
+    assert_eq!(execution_state.segment_register(2).unwrap(), 0x9000_0002);
+    assert_eq!(execution_state.segment_register(15).unwrap(), 0xF000_000F);
+    assert_eq!(execution_state.program_counter(), 0x8000_3410);
+}
+
+#[test]
 fn executes_hid_register_moves_through_the_gamecube_machine_fetch_surface() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
@@ -1350,6 +1395,42 @@ fn takes_program_exception_for_user_mode_move_from_sdr1_special_purpose_register
 }
 
 #[test]
+fn takes_program_exception_for_user_mode_move_from_indexed_segment_register_through_the_gamecube_machine_fetch_surface() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = GekkoExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::User, false, false),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[8] = 0x3000_0000;
+            general_purpose_registers
+        },
+        0,
+        0x8000_3400,
+    );
+    execution_state.set_segment_register(3, 0x8123_4567).unwrap();
+
+    machine
+        .write_main_ram_u32(0x8000_3400, encode_move_from_indexed_segment_register_instruction(12, 8))
+        .unwrap();
+
+    let run_outcome = machine
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, 1)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.srr0(), 0x8000_3400);
+    assert_eq!(execution_state.srr1(), 0x4000);
+    assert_eq!(execution_state.general_purpose_register(12).unwrap(), 0);
+    assert_eq!(execution_state.segment_register(3).unwrap(), 0x8123_4567);
+    assert_eq!(
+        execution_state.machine_state_register(),
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)
+    );
+    assert_eq!(execution_state.program_counter(), POWERPC_PROGRAM_VECTOR_ADDRESS);
+}
+
+#[test]
 fn takes_program_exception_for_user_mode_move_from_processor_version_special_purpose_register_through_the_gamecube_machine_fetch_surface() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
@@ -1665,6 +1746,20 @@ fn encode_move_from_special_purpose_register_instruction(
     (31 << 26) | (target_register_index << 21) | encode_special_purpose_register_field(special_purpose_register_index) | (339 << 1)
 }
 
+fn encode_move_from_segment_register_instruction(
+    target_register_index: u32,
+    segment_register_index: u32,
+) -> u32 {
+    (31 << 26) | (target_register_index << 21) | ((segment_register_index & 0xF) << 16) | (595 << 1)
+}
+
+fn encode_move_from_indexed_segment_register_instruction(
+    target_register_index: u32,
+    index_register_index: u32,
+) -> u32 {
+    (31 << 26) | (target_register_index << 21) | (index_register_index << 11) | (659 << 1)
+}
+
 fn encode_move_to_condition_register_fields_instruction(
     source_register_index: u32,
     condition_register_field_mask: u8,
@@ -1709,6 +1804,20 @@ fn encode_move_to_special_purpose_register_instruction(
     special_purpose_register_index: u32,
 ) -> u32 {
     (31 << 26) | (source_register_index << 21) | encode_special_purpose_register_field(special_purpose_register_index) | (467 << 1)
+}
+
+fn encode_move_to_segment_register_instruction(
+    source_register_index: u32,
+    segment_register_index: u32,
+) -> u32 {
+    (31 << 26) | (source_register_index << 21) | ((segment_register_index & 0xF) << 16) | (210 << 1)
+}
+
+fn encode_move_to_indexed_segment_register_instruction(
+    source_register_index: u32,
+    index_register_index: u32,
+) -> u32 {
+    (31 << 26) | (source_register_index << 21) | (index_register_index << 11) | (242 << 1)
 }
 
 fn encode_move_to_machine_state_register_instruction(source_register_index: u32) -> u32 {
