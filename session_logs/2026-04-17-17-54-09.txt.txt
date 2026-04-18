@@ -1,0 +1,40 @@
+Session: Flush stale GBA Game Pak fetch state on host cartridge GPIO and tilt reprovisioning
+Date: 2026-04-17 17:54:09
+
+Summary:
+- Followed the EXECUTION RUNBOOK after rereading `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs.
+- Chose another GBA core execution seam in `emulation-gba-machine` instead of shifting back into launcher UX or GC/Wii internals.
+- Extended the existing Game Pak runtime cleanup work so host cartridge reprovisioning that changes ROM-visible GPIO or tilt intercepts now flushes machine-owned fetch state.
+
+Why this task:
+- The two immediately prior Game Pak sessions were already removing stale execution state across host-driven cartridge mutations that change the visible ROM surface.
+- `provision_cartridge_rtc_backed_gpio`, `provision_cartridge_light_sensor`, `provision_cartridge_gyro_sensor`, `provision_cartridge_rumble`, and `provision_cartridge_tilt_sensor` still allowed live ARM sequential fetch state to survive reprovisioning even though those operations can add, remove, or reshape cartridge-side ROM intercepts.
+- That made host-side hardware reprovisioning another concrete path where the ARM core could keep executing a prefetched ROM word that no longer matched the current visible cartridge surface.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/game_pak.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs`
+
+Implementation notes:
+- Kept the already-present same-area Game Pak runtime cleanup changes in place rather than rolling them back.
+- Added fetch-state invalidation for host GPIO-backed and tilt-sensor reprovisioning only when the provisioned state actually changes, so no-op reprovision calls do not disturb live execution.
+- Left Game Pak interrupt clearing scoped to the earlier save-type and e-reader mutations, because the GPIO and tilt reprovisioning seams do not create or remove the current Game Pak interrupt source.
+- Added regressions that execute across the GPIO register window and the tilt-sensor window, then reprovision rumble or tilt hardware from the host side and verify the next sequential fetch reflects the new ROM-visible surface instead of a stale prefetched opcode.
+
+Capability advanced:
+- GBA bootability.
+- More specifically, live host cartridge hardware reprovisioning no longer leaves stale sequential execution state behind when GPIO-backed or tilt-backed ROM intercepts change.
+
+Architecture / scope notes:
+- The work stayed inside `emulation-gba-machine`.
+- No GC/Wii internals were changed.
+- No ADRs were needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue auditing remaining host-driven cartridge mutations for visible-surface drift, especially live sensor-value updates or other Game Pak hardware paths that can change what ARM reads without going through a normal cartridge fetch boundary.

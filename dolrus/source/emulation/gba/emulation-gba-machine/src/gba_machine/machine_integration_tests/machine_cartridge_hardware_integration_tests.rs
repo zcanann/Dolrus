@@ -87,6 +87,113 @@ fn machine_cartridge_hardware_state_reports_live_eeprom_state_for_eeprom_backed_
 }
 
 #[test]
+fn provisioning_save_type_clears_machine_owned_game_pak_fetch_state() {
+    let initial_rom = build_arm_execution_test_cartridge_rom(0xE3A0_0001, 0xE3A0_1002);
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&initial_rom).unwrap();
+    initialize_arm7tdmi_instruction_execution(&mut machine, 0x0800_0000);
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), 0x0800_0000);
+    assert_eq!(first_instruction_step.opcode_bits(), 0xE3A0_0001);
+    assert_ne!(machine.arm7tdmi_sequential_fetch_queue, Default::default());
+    assert!(machine.arm7tdmi_next_instruction_fetch_is_sequential);
+
+    machine
+        .provision_cartridge_save_type(Some(GbaCartridgeSaveType::Sram))
+        .unwrap();
+
+    assert_eq!(machine.arm7tdmi_sequential_fetch_queue, Default::default());
+    assert_eq!(machine.arm7tdmi_game_pak_prefetch_state, None);
+    assert!(!machine.arm7tdmi_next_instruction_fetch_is_sequential);
+}
+
+#[test]
+fn provisioning_e_reader_clears_machine_owned_game_pak_fetch_state() {
+    let initial_rom = build_arm_execution_test_cartridge_rom(0xE3A0_0001, 0xE3A0_1002);
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&initial_rom).unwrap();
+    machine
+        .provision_cartridge_save_type(Some(GbaCartridgeSaveType::Flash1M))
+        .unwrap();
+    initialize_arm7tdmi_instruction_execution(&mut machine, 0x0800_0000);
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), 0x0800_0000);
+    assert_eq!(first_instruction_step.opcode_bits(), 0xE3A0_0001);
+    assert_ne!(machine.arm7tdmi_sequential_fetch_queue, Default::default());
+    assert!(machine.arm7tdmi_next_instruction_fetch_is_sequential);
+
+    machine.provision_cartridge_e_reader(true).unwrap();
+
+    assert_eq!(machine.arm7tdmi_sequential_fetch_queue, Default::default());
+    assert_eq!(machine.arm7tdmi_game_pak_prefetch_state, None);
+    assert!(!machine.arm7tdmi_next_instruction_fetch_is_sequential);
+}
+
+#[test]
+fn provisioning_gpio_backed_rumble_flushes_stale_sequential_fetch_queue_entries() {
+    let mut rom_bytes = build_test_cartridge_rom_with_fill_and_entry_branch(0x0002_0000, 0xFF, 0xEA00_0000);
+    rom_bytes[0x00C0..0x00C4].copy_from_slice(&0xE3A0_0001u32.to_le_bytes());
+    rom_bytes[0x00C4..0x00C8].copy_from_slice(&0xE3A0_1002u32.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    initialize_arm7tdmi_instruction_execution(&mut machine, 0x0800_00C0);
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), 0x0800_00C0);
+    assert_eq!(first_instruction_step.opcode_bits(), 0xE3A0_0001);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 1);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0800_00CC
+    );
+
+    machine.provision_cartridge_rumble(true).unwrap();
+
+    let second_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(second_instruction_step.instruction_address(), 0x0800_00C4);
+    assert_eq!(second_instruction_step.opcode_bits(), 0x0000_0000);
+}
+
+#[test]
+fn provisioning_tilt_sensor_flushes_stale_sequential_fetch_queue_entries() {
+    let mut rom_bytes = build_test_cartridge_rom_with_fill_and_entry_branch(0x0002_0000, 0xFF, 0xEA00_0000);
+    rom_bytes[0x81FC..0x8200].copy_from_slice(&0xE3A0_0001u32.to_le_bytes());
+    rom_bytes[0x8200..0x8204].copy_from_slice(&0xE3A0_1002u32.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    initialize_arm7tdmi_instruction_execution(&mut machine, 0x0800_81FC);
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), 0x0800_81FC);
+    assert_eq!(first_instruction_step.opcode_bits(), 0xE3A0_0001);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 1);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x0800_8208
+    );
+
+    machine.provision_cartridge_tilt_sensor(true).unwrap();
+
+    let second_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(second_instruction_step.instruction_address(), 0x0800_8200);
+    assert_eq!(second_instruction_step.opcode_bits(), 0xE3A0_10FF);
+}
+
+#[test]
 fn replacing_cartridge_rom_bytes_flushes_stale_sequential_fetch_queue_entries() {
     let initial_rom = build_arm_execution_test_cartridge_rom(0xE3A0_0001, 0xE3A0_1002);
     let replacement_rom = build_arm_execution_test_cartridge_rom(0xE3A0_0007, 0xE3A0_1009);
