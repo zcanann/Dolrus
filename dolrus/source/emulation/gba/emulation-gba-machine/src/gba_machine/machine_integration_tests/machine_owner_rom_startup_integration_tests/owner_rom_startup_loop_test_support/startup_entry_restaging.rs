@@ -3,7 +3,7 @@ use emulation_arm_core::{
 };
 
 use super::super::super::super::GbaMachine;
-use super::super::super::machine_test_support::{write_halfword, write_word};
+use super::super::super::machine_test_support::{read_word, write_halfword, write_word};
 use super::super::owner_rom_startup_addresses::{
     OWNER_ROM_CPU_SET_HLE_STUB_ADDRESS, OWNER_ROM_NON_MODE_TWO_STARTUP_DESCRIPTOR_ADDRESS, OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS,
     OWNER_ROM_RUNTIME_LOOP_TRANSFER_TABLE_ADDRESS, OWNER_ROM_RUNTIME_TABLE_BASE_ADDRESS, OWNER_ROM_RUNTIME_TABLE_POINTER_SLOT_ADDRESS,
@@ -38,6 +38,42 @@ pub(in super::super) fn stage_owner_rom_startup_entry_second_iteration_loop_fron
     stage_owner_rom_startup_entry_current_loop_front_register_and_stack_reentry_surface(machine);
     machine.arm7tdmi_sequential_fetch_queue.clear();
     machine.arm7tdmi_next_instruction_fetch_is_sequential = false;
+}
+
+pub(in super::super) fn stage_owner_rom_startup_entry_real_second_iteration_loop_front_reentry_surface(machine: &mut GbaMachine) {
+    const OWNER_ROM_REAL_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER: u32 = 0x0300_7EE0;
+    const OWNER_ROM_REAL_STARTUP_ENTRY_REENTRY_LINK_REGISTER: u32 = 0x0801_7E29;
+    const OWNER_ROM_REAL_STARTUP_ENTRY_REENTRY_PROGRAM_STATUS_REGISTER_BITS: u32 = 0x6000_003F;
+    const OWNER_ROM_STACK_SURFACE_WORD_OFFSETS: [i32; 14] = [
+        -0x20, -0x1C, -0x18, -0x14, -0x10, -0x0C, -0x08, -0x04, 0x00, 0x04, 0x08, 0x0C, 0x10, 0x14,
+    ];
+
+    stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_surface(machine);
+
+    let synthetic_stack_pointer = machine
+        .arm7tdmi_register_file()
+        .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+        .unwrap();
+
+    // Keep the staged contents identical while relocating them onto the real skip-BIOS stack base.
+    for stack_slot_offset in OWNER_ROM_STACK_SURFACE_WORD_OFFSETS {
+        let stack_slot_value = read_word(machine, synthetic_stack_pointer.wrapping_add_signed(stack_slot_offset));
+        write_word(
+            machine,
+            OWNER_ROM_REAL_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER.wrapping_add_signed(stack_slot_offset),
+            stack_slot_value,
+        );
+    }
+
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.apply_cpsr(ArmProgramStatusRegister::from_bits(
+                OWNER_ROM_REAL_STARTUP_ENTRY_REENTRY_PROGRAM_STATUS_REGISTER_BITS,
+            ))?;
+            register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, OWNER_ROM_REAL_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER)?;
+            register_file.write_register(ARM_LINK_REGISTER_INDEX, OWNER_ROM_REAL_STARTUP_ENTRY_REENTRY_LINK_REGISTER)
+        })
+        .unwrap();
 }
 
 pub(in super::super) fn stage_owner_rom_startup_entry_current_loop_front_register_and_stack_reentry_surface(machine: &mut GbaMachine) {

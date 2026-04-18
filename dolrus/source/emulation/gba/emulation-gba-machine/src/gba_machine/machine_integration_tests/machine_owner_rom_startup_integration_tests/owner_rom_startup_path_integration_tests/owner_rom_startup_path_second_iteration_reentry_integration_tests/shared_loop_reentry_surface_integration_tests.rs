@@ -1,6 +1,6 @@
 use super::super::super::owner_rom_startup_loop_test_support::{
     build_initialized_owner_rom_startup_loop_tail_machine_with_real_shared_loop_helpers, stage_owner_rom_startup_entry_callback_return_surface,
-    stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_surface,
+    stage_owner_rom_startup_entry_real_second_iteration_loop_front_reentry_surface, stage_owner_rom_startup_entry_second_iteration_loop_front_reentry_surface,
 };
 use super::super::*;
 use emulation_arm_core::ArmProgramStatusRegister;
@@ -502,4 +502,107 @@ fn loaded_program_entry_second_iteration_reentry_fallthrough_isolates_the_remain
 
     assert_no_pending_dma(&loaded_program_entry_machine);
     assert_no_pending_dma(&staged_second_iteration_machine);
+}
+
+#[test]
+fn loaded_program_entry_second_iteration_reentry_fallthrough_matches_a_restaged_real_second_iteration_surface() {
+    let loaded_program_entry_machine =
+        super::super::owner_rom_startup_path_real_entry_machine_builder::build_loaded_program_entry_owner_rom_machine_at_second_iteration_reentry_fallthrough(
+            true,
+        );
+    let mut restaged_real_second_iteration_machine = build_initialized_owner_rom_startup_loop_tail_machine_with_real_shared_loop_helpers(false, false, false);
+
+    stage_owner_rom_startup_entry_real_second_iteration_loop_front_reentry_surface(&mut restaged_real_second_iteration_machine);
+
+    assert_eq!(
+        loaded_program_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
+    );
+    assert_eq!(
+        restaged_real_second_iteration_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
+    );
+
+    for register_index in 0..16usize {
+        assert_eq!(
+            loaded_program_entry_machine
+                .arm7tdmi_register_file()
+                .read_register(register_index)
+                .unwrap(),
+            restaged_real_second_iteration_machine
+                .arm7tdmi_register_file()
+                .read_register(register_index)
+                .unwrap(),
+            "register r{register_index} diverged from the real second-iteration reentry fallthrough surface"
+        );
+    }
+
+    assert_eq!(
+        loaded_program_entry_machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .bits(),
+        0x6000_003F
+    );
+    assert_eq!(
+        loaded_program_entry_machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .bits(),
+        restaged_real_second_iteration_machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .bits(),
+        "CPSR diverged from the real second-iteration reentry fallthrough surface"
+    );
+    assert_eq!(
+        loaded_program_entry_machine
+            .arm7tdmi_register_file()
+            .saved_program_status_register()
+            .ok()
+            .map(|saved_program_status_register: ArmProgramStatusRegister| saved_program_status_register.bits()),
+        restaged_real_second_iteration_machine
+            .arm7tdmi_register_file()
+            .saved_program_status_register()
+            .ok()
+            .map(|saved_program_status_register: ArmProgramStatusRegister| saved_program_status_register.bits()),
+        "SPSR diverged from the real second-iteration reentry fallthrough surface"
+    );
+
+    let loaded_program_entry_stack_pointer = loaded_program_entry_machine
+        .arm7tdmi_register_file()
+        .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+        .unwrap();
+    let restaged_real_second_iteration_stack_pointer = restaged_real_second_iteration_machine
+        .arm7tdmi_register_file()
+        .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+        .unwrap();
+
+    assert_eq!(loaded_program_entry_stack_pointer, 0x0300_7EE0);
+    assert_eq!(loaded_program_entry_stack_pointer, restaged_real_second_iteration_stack_pointer);
+
+    for stack_slot_offset in [
+        -0x20i32, -0x1C, -0x18, -0x14, -0x10, -0x0C, -0x08, -0x04, 0x00, 0x04, 0x08, 0x0C, 0x10, 0x14,
+    ] {
+        let loaded_program_entry_stack_slot_address = loaded_program_entry_stack_pointer.wrapping_add_signed(stack_slot_offset);
+        let restaged_real_second_iteration_stack_slot_address = restaged_real_second_iteration_stack_pointer.wrapping_add_signed(stack_slot_offset);
+        assert_eq!(
+            read_word(&loaded_program_entry_machine, loaded_program_entry_stack_slot_address),
+            read_word(&restaged_real_second_iteration_machine, restaged_real_second_iteration_stack_slot_address),
+            "stack slot {stack_slot_offset:+#06X} diverged from the real second-iteration reentry fallthrough surface"
+        );
+    }
+
+    assert_eq!(
+        read_word(&loaded_program_entry_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS),
+        read_word(&restaged_real_second_iteration_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS)
+    );
+    assert_no_pending_dma(&loaded_program_entry_machine);
+    assert_no_pending_dma(&restaged_real_second_iteration_machine);
 }

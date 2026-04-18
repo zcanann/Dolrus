@@ -1,0 +1,44 @@
+Session: Add exact real-surface second-iteration reentry restaging for owner-ROM GBA startup comparisons
+
+Summary
+- Followed the EXECUTION RUNBOOK inputs for this session: reviewed `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs before choosing the task.
+- Stayed in the active GBA startup-path area from the latest handoff instead of moving into GC/Wii internals.
+- Chose the next bounded enabling task from the previous session: keep the synthetic second-iteration startup-entry restaging helper for existing loop-tail tests, but add a separate exact-surface variant for comparisons that need the true skip-BIOS second-iteration reentry state.
+
+Why This Task
+- The current milestone still prioritizes GBA bootability and visible bring-up over GC/Wii expansion.
+- The prior session already isolated the remaining second-iteration loaded-program mismatch to the exact reentry surface: the real skip-BIOS path carries a different stack base, link register, and CPSR than the synthetic staged helper.
+- Adding an exact-surface restaging seam was the smallest useful unblocker because it strengthens future real-entry comparisons without destabilizing the synthetic helper already used by existing stop/wake and loop-tail tests.
+
+Changes
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support/startup_entry_restaging.rs`
+  - Added `stage_owner_rom_startup_entry_real_second_iteration_loop_front_reentry_surface`.
+  - The new helper layers on top of the existing synthetic second-iteration staging, then relocates the staged stack surface onto the real skip-BIOS stack base and reapplies the exact loaded-program `sp`, `lr`, and CPSR bits.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+  - Re-exported the new exact-surface helper for the startup-path test modules.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_loop_reentry_surface_integration_tests.rs`
+  - Kept the existing divergence test that documents why the synthetic helper is not enough for loaded-program reentry comparisons.
+  - Added a new regression asserting that the real loaded-program second-iteration reentry fallthrough now matches the new exact-surface restaged machine across all ARM registers, CPSR/SPSR, and the current stack surface.
+
+Key Findings
+- The synthetic second-iteration restaging path still has value because it isolates the controlled startup-entry divergence surface.
+- The new exact-surface helper confirms that the loaded-program second-iteration reentry fallthrough can now be reproduced from the staged loop-tail machine without leaving unresolved `sp`/`lr`/CPSR drift.
+- This gives the repo a clearer split:
+  - synthetic staging for controlled startup-entry loop-tail tests,
+  - exact-surface restaging for real skip-BIOS second-iteration reentry comparisons.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine loaded_program_entry_second_iteration_reentry_fallthrough_matches_a_restaged_real_second_iteration_surface -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Larger Capability Advanced
+- GBA bootability / early-runtime validation.
+- More specifically, owner-ROM startup-path comparisons now have an exact second-iteration reentry restaging seam for real skip-BIOS surfaces, which reduces ambiguity in future boot-path and stop/wake validation work.
+
+Next
+- Use the exact-surface second-iteration restaging helper when loaded-program startup or stop/wake comparisons need the real skip-BIOS reentry state instead of the synthetic staged surface.
+- If a future mismatch remains after using the exact-surface helper, it is more likely to indicate real machine behavior drift rather than test harness stack/link-register setup noise.
