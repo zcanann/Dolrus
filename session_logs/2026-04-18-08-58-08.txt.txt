@@ -1,0 +1,26 @@
+Session: 2026-04-18 08:58:08
+
+Summary
+- Continued from the current GBA/headless milestone instead of returning to another launcher-only task.
+- Fixed a headless runner inconsistency where `target_session_step_count = 0` skipped step-0 owner updates entirely.
+- Added regression coverage proving a zero-step fixed-step run still applies a step-0 program clear before terminating.
+
+Why this task
+- The recent logs explicitly pushed work back toward concrete GBA/headless capability after two launcher sessions.
+- `app-headless` is still the fastest real-client GBA path in the current milestone, so keeping its owner-script/reporting behavior coherent is high leverage.
+- Zero-step dry runs are a useful automation/reporting seam; silently ignoring requested step-0 mutations made media snapshots and scripted inspection less trustworthy.
+
+Changes
+- Updated `headless_gba_linked_session_run_execution/session_step_execution.rs` so fixed-step runs apply step-0 owner updates before returning when the requested step target is zero.
+- Added `run_gba_linked_session_fixed_step_targets_apply_step_zero_program_updates_even_when_target_is_zero` in `headless_gba_linked_session_runner_tests/basic_run_tests.rs`.
+
+Validation
+- `cargo test -p app-headless run_gba_linked_session_fixed_step_targets_apply_step_zero_program_updates_even_when_target_is_zero`
+- `cargo test -p app-headless run_gba_linked_session_with_driver_and_input_script_applies_updates_once_per_successful_step`
+- `cargo test --workspace`
+
+Capability advanced
+- This improves headless GBA automation/reporting correctness by making step-scoped owner mutations behave consistently in zero-step fixed-step runs, which keeps dry-run media/state inspection trustworthy.
+
+Next
+- Continue auditing other run-mode/reporting seams for similar zero-target inconsistencies only if they affect real owner flows; otherwise return to the next concrete GBA bootability or hardware-behavior task.

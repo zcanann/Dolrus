@@ -297,6 +297,39 @@ fn run_gba_linked_session_visible_frame_targets_ignore_pre_run_publications_inva
 }
 
 #[test]
+fn run_gba_linked_session_fixed_step_targets_apply_step_zero_program_updates_even_when_target_is_zero() {
+    let session_id = SessionId(44);
+    let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+    let multiboot_payload_bytes = build_unblanked_backdrop_multiboot_payload();
+    driver
+        .load_machine_program(0, GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&multiboot_payload_bytes))
+        .unwrap();
+
+    let program_update_script = HeadlessGbaLinkedSessionProgramUpdateScript::default()
+        .with_program_update_step(HeadlessGbaLinkedSessionProgramClearStep::new(0, 0).into())
+        .unwrap();
+    let run_outcome = run_gba_linked_session_with_driver_and_owner_configuration_and_program_updates(
+        HeadlessGbaLinkedSessionRunConfiguration::default()
+            .with_session_id(session_id)
+            .with_target_session_step_count(0),
+        driver,
+        program_update_script,
+        HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+        HeadlessGbaLinkedSessionInputScript::default(),
+        HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+        HeadlessGbaLinkedSessionJoybusModeScript::default(),
+        HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+        HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+    )
+    .unwrap();
+
+    assert_eq!(run_outcome.applied_program_update_count(), 1);
+    assert_eq!(run_outcome.session_step_count(), 0);
+    assert!(run_outcome.final_machine_media_views()[0].machine_load_report().is_none());
+    assert_eq!(run_outcome.termination(), HeadlessGbaLinkedSessionRunTermination::SessionStepTargetReached);
+}
+
+#[test]
 fn run_configuration_can_target_pending_joybus_host_work() {
     assert_eq!(
         HeadlessGbaLinkedSessionRunConfiguration::default()

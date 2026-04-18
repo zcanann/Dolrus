@@ -106,6 +106,17 @@ pub(super) fn run_for_session_step_count_with_scripts(
     elapsed_cycles_per_step: u32,
     target_session_step_count: usize,
 ) -> Result<HeadlessGbaLinkedSessionRunTermination, DolrusError> {
+    if target_session_step_count == 0 {
+        apply_owner_updates_for_current_session_step(
+            linked_session_driver,
+            owner_step_scripts,
+            owner_step_cursor,
+            run_report,
+            owner_step_results,
+        )?;
+        return Ok(HeadlessGbaLinkedSessionRunTermination::SessionStepTargetReached);
+    }
+
     while run_report.session_step_count() < target_session_step_count {
         apply_owner_updates_for_current_session_step(linked_session_driver, owner_step_scripts, owner_step_cursor, run_report, owner_step_results)?;
         execute_next_session_step(linked_session_driver, run_report, elapsed_cycles_per_step)?;
