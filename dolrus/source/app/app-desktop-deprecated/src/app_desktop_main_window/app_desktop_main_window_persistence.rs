@@ -5,6 +5,7 @@ use common_errors::DolrusError;
 use serde::{Deserialize, Serialize};
 
 use super::app_desktop_main_window_gc_wii_diagnostics_selection::AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection;
+use super::app_desktop_main_window_launch_failure::AppDesktopMainWindowLaunchFailure;
 use super::app_desktop_main_window_selection_state::AppDesktopMainWindowStagedSelectionSource;
 use crate::app_desktop_repository_root::{current_executable_directory, discover_repository_root};
 use crate::{AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind, AppDesktopGcWiiDiscDiagnosticsPlan};
@@ -39,6 +40,8 @@ pub(crate) struct AppDesktopMainWindowPersistedState {
     #[serde(default)]
     pub(crate) gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection,
     pub(crate) last_successful_launch_record: Option<AppDesktopMainWindowPersistedLaunchRecord>,
+    #[serde(default)]
+    pub(crate) last_launch_failure: Option<AppDesktopMainWindowLaunchFailure>,
     #[serde(default)]
     pub(crate) last_successful_gc_wii_diagnostics_record: Option<AppDesktopMainWindowPersistedGcWiiDiagnosticsRecord>,
 }
@@ -96,6 +99,7 @@ pub(crate) fn save_persisted_main_window_state(
         && persisted_state.preferred_render_output_kind == AppDesktopGbaRenderOutputKind::BitmapCapture
         && persisted_state.gc_wii_diagnostics_selection == AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default()
         && persisted_state.last_successful_launch_record.is_none()
+        && persisted_state.last_launch_failure.is_none()
         && persisted_state
             .last_successful_gc_wii_diagnostics_record
             .is_none()
@@ -163,6 +167,7 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::super::app_desktop_main_window_gc_wii_diagnostics_selection::AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection;
+    use super::super::app_desktop_main_window_launch_failure::AppDesktopMainWindowLaunchFailure;
     use super::super::app_desktop_main_window_selection_state::AppDesktopMainWindowStagedSelectionSource;
     use super::{
         AppDesktopMainWindowPersistedGcWiiDiagnosticsRecord, AppDesktopMainWindowPersistedLaunchRecord, AppDesktopMainWindowPersistedState,
@@ -268,6 +273,16 @@ mod tests {
                 ),
                 html_viewer_open_error_message: None,
             }),
+            last_launch_failure: Some(AppDesktopMainWindowLaunchFailure::new(
+                "headless bridge failed",
+                vec![
+                    temporary_repository_root
+                        .join("game_library")
+                        .join("gba")
+                        .join("Golden Sun.gba"),
+                ],
+                Some(build_test_launch_plan(&temporary_repository_root)),
+            )),
             last_successful_gc_wii_diagnostics_record: Some(AppDesktopMainWindowPersistedGcWiiDiagnosticsRecord {
                 diagnostics_plan: build_gc_wii_diagnostics_plan(&temporary_repository_root),
                 headless_output: "Dolrus headless GC/Wii disc diagnostics bundle completed.".to_owned(),
@@ -303,6 +318,7 @@ mod tests {
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
             gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default(),
             last_successful_launch_record: None,
+            last_launch_failure: None,
             last_successful_gc_wii_diagnostics_record: None,
         };
 

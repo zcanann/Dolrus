@@ -1861,6 +1861,7 @@ fn app_new_restores_persisted_state_and_drops_stale_repo_and_direct_entries() {
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
             gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default(),
             last_successful_launch_record: None,
+            last_launch_failure: None,
             last_successful_gc_wii_diagnostics_record: None,
         },
     )
@@ -2035,6 +2036,7 @@ fn app_new_restores_repo_relative_gba_paths_from_the_current_repository_root() {
                 opened_html_viewer_file_path: None,
                 html_viewer_open_error_message: None,
             }),
+            last_launch_failure: None,
             last_successful_gc_wii_diagnostics_record: None,
         },
     )
@@ -2159,6 +2161,23 @@ fn build_persisted_state_includes_the_last_successful_launch_record() {
             html_viewer_open_error_message: last_launch_result.html_viewer_open_error_message,
         })
     );
+}
+
+#[test]
+fn build_persisted_state_includes_the_last_launch_failure() {
+    let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
+    let last_launch_failure = AppDesktopMainWindowLaunchFailure::new(
+        "headless bridge failed",
+        vec![PathBuf::from(
+            "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba",
+        )],
+        Some(build_test_html_launch_result().launch_plan),
+    );
+    main_window_state.last_launch_failure = Some(last_launch_failure.clone());
+
+    let persisted_state = main_window_state.build_persisted_state();
+
+    assert_eq!(persisted_state.last_launch_failure, Some(last_launch_failure));
 }
 
 #[test]
@@ -2317,6 +2336,7 @@ fn app_new_restores_the_last_successful_launch_result_from_persisted_state() {
                 opened_html_viewer_file_path: None,
                 html_viewer_open_error_message: None,
             }),
+            last_launch_failure: None,
             last_successful_gc_wii_diagnostics_record: None,
         },
     )
@@ -2340,6 +2360,99 @@ fn app_new_restores_the_last_successful_launch_result_from_persisted_state() {
     assert_eq!(restored_launch_result.opened_html_viewer_file_path, None);
     assert_eq!(restored_launch_result.html_viewer_open_error_message, None);
     assert_eq!(main_window_state.last_error_message, None);
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn app_new_restores_the_last_launch_failure_from_persisted_state() {
+    let temporary_repository_root = create_temporary_repository_layout("restore-last-launch-failure");
+    let nested_working_directory = temporary_repository_root.join("dolrus");
+    let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+    let rom_file_path = gba_game_library_directory.join("Golden Sun.gba");
+    let bitmap_file_path = temporary_repository_root
+        .join("captures")
+        .join("app-desktop-gba-session.bmp");
+    let expected_launch_plan = AppDesktopGbaLaunchPlan {
+        console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
+            console_index: 0,
+            bios_file_path: Some(
+                temporary_repository_root
+                    .join("game_library")
+                    .join("gba_bios.bin"),
+            ),
+            cartridge_rom_file_path: rom_file_path.clone(),
+            cartridge_save_file_path: None,
+            cartridge_save_output_file_path: gba_game_library_directory.join("Golden Sun.sav"),
+        }],
+        render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+        render_output_file_path: bitmap_file_path.clone(),
+        bitmap_output_file_path: None,
+    };
+    let expected_launch_failure =
+        AppDesktopMainWindowLaunchFailure::new("headless bridge failed", vec![rom_file_path.clone()], Some(expected_launch_plan.clone()));
+    let state_file_path = temporary_repository_root
+        .join("dolrus")
+        .join("target")
+        .join("app-desktop-main-window-state.json");
+    let browse_catalog = AppDesktopGbaBrowseCatalog {
+        rom_entries: vec![AppDesktopGbaBrowseEntry {
+            cartridge_rom_file_name: "Golden Sun.gba".to_owned(),
+            cartridge_rom_query: "Golden Sun.gba".to_owned(),
+            cartridge_rom_file_path: rom_file_path.clone(),
+            cartridge_save_file_path: rom_file_path.with_extension("sav"),
+            cartridge_save_file_exists: false,
+            inspection: None,
+            inspection_error_message: None,
+        }],
+        unavailable_reason: None,
+    };
+
+    fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+    fs::create_dir_all(bitmap_file_path.parent().unwrap()).unwrap();
+    fs::write(
+        &bitmap_file_path,
+        build_test_bitmap_bytes(2, 1, true, &[[0x01, 0x02, 0x03, 0xFF], [0x04, 0x05, 0x06, 0xFF]]),
+    )
+    .unwrap();
+    save_persisted_main_window_state(
+        &state_file_path,
+        &AppDesktopMainWindowPersistedState {
+            selected_repo_rom_file_paths: vec![rom_file_path.clone()],
+            selected_direct_rom_file_paths: Vec::new(),
+            active_staged_selection_source: Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
+            preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default(),
+            last_successful_launch_record: Some(AppDesktopMainWindowPersistedLaunchRecord {
+                launch_plan: expected_launch_plan.clone(),
+                headless_output: "Published frames: 1.".to_owned(),
+                opened_html_viewer_file_path: None,
+                html_viewer_open_error_message: None,
+            }),
+            last_launch_failure: Some(expected_launch_failure.clone()),
+            last_successful_gc_wii_diagnostics_record: None,
+        },
+    )
+    .unwrap();
+
+    let main_window_state = AppDesktopMainWindowState::new(nested_working_directory, browse_catalog);
+
+    assert_eq!(main_window_state.last_attempted_launch_plan, Some(expected_launch_plan.clone()));
+    assert_eq!(main_window_state.last_launch_failure, Some(expected_launch_failure));
+    assert_eq!(
+        main_window_state
+            .build_last_failed_gba_launch_plan_for_retry()
+            .unwrap(),
+        expected_launch_plan
+    );
+    assert_eq!(
+        main_window_state
+            .last_launch_result
+            .as_ref()
+            .unwrap()
+            .headless_output,
+        "Published frames: 1."
+    );
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();
 }
@@ -2413,6 +2526,7 @@ fn app_new_restores_persisted_html_launch_records_without_forcing_bitmap_upgrade
                 ),
                 html_viewer_open_error_message: None,
             }),
+            last_launch_failure: None,
             last_successful_gc_wii_diagnostics_record: None,
         },
     )
@@ -2508,6 +2622,7 @@ fn app_new_restores_persisted_combined_launch_records_with_browser_open_failures
                 opened_html_viewer_file_path: None,
                 html_viewer_open_error_message: Some("browser unavailable".to_owned()),
             }),
+            last_launch_failure: None,
             last_successful_gc_wii_diagnostics_record: None,
         },
     )
@@ -2566,6 +2681,7 @@ fn app_new_restores_persisted_gc_wii_selection_and_drops_stale_ipl_paths() {
                 wii_common_keys: vec![(0, [0x11; 16]), (1, [0x42; 16])],
             },
             last_successful_launch_record: None,
+            last_launch_failure: None,
             last_successful_gc_wii_diagnostics_record: None,
         },
     )
@@ -2633,6 +2749,7 @@ fn app_new_restores_persisted_gc_wii_selection_from_repo_relative_stale_paths() 
                 wii_common_keys: vec![(1, [0x42; 16])],
             },
             last_successful_launch_record: None,
+            last_launch_failure: None,
             last_successful_gc_wii_diagnostics_record: None,
         },
     )
@@ -2708,6 +2825,7 @@ fn app_new_restores_the_last_successful_gc_wii_diagnostics_result_from_persisted
                 ..AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default()
             },
             last_successful_launch_record: None,
+            last_launch_failure: None,
             last_successful_gc_wii_diagnostics_record: Some(AppDesktopMainWindowPersistedGcWiiDiagnosticsRecord {
                 diagnostics_plan: persisted_gc_wii_diagnostics_result.diagnostics_plan.clone(),
                 headless_output: persisted_gc_wii_diagnostics_result.headless_output.clone(),
@@ -2788,6 +2906,7 @@ fn app_new_restores_the_last_successful_gc_wii_diagnostics_result_from_repo_rela
                 ..AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default()
             },
             last_successful_launch_record: None,
+            last_launch_failure: None,
             last_successful_gc_wii_diagnostics_record: Some(AppDesktopMainWindowPersistedGcWiiDiagnosticsRecord {
                 diagnostics_plan: persisted_gc_wii_diagnostics_result.diagnostics_plan.clone(),
                 headless_output: persisted_gc_wii_diagnostics_result.headless_output.clone(),
@@ -2890,6 +3009,7 @@ fn app_new_drops_a_persisted_gc_wii_diagnostics_record_when_the_bundle_is_missin
                 ..AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default()
             },
             last_successful_launch_record: None,
+            last_launch_failure: None,
             last_successful_gc_wii_diagnostics_record: Some(AppDesktopMainWindowPersistedGcWiiDiagnosticsRecord {
                 diagnostics_plan: persisted_gc_wii_diagnostics_plan,
                 headless_output: "Dolrus headless GC/Wii disc diagnostics bundle completed.".to_owned(),

@@ -1,10 +1,12 @@
 use std::path::PathBuf;
 
+use serde::{Deserialize, Serialize};
+
 use crate::AppDesktopGbaLaunchPlan;
 
 use super::app_desktop_main_window_selection_state::plural_suffix;
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct AppDesktopMainWindowLaunchFailure {
     pub(crate) error_message: String,
     pub(crate) attempted_rom_file_paths: Vec<PathBuf>,

@@ -1,0 +1,40 @@
+Session: Persist failed desktop GBA launch recovery across restart
+Date: 2026-04-17 17:09:01
+
+Summary:
+- Chose the next launcher-focused task instead of doing a third narrow output-dock polish pass.
+- Persisted the last failed GBA launch in `app-desktop-deprecated` so `Retry Failed Launch` survives restarting the desktop app.
+- Kept the change scoped to desktop launcher state and tests, avoiding GC/Wii internals.
+
+Why this task:
+- The two most recent sessions already improved rerun/retry controls inside the launch output dock.
+- The next higher-leverage gap was losing failed-launch recovery state on app restart, which breaks first-launch error recovery and forces users to restage the same launch manually.
+
+Files changed:
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_launch_failure.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_persistence.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs`
+
+Implementation notes:
+- Added serde support for `AppDesktopMainWindowLaunchFailure`.
+- Extended persisted main-window state with `last_launch_failure`.
+- Treated a persisted failure as meaningful state so the persistence layer does not delete the state file when only a failure record remains.
+- Restored persisted failed-launch records through the same repo-path recovery flow used for successful launch records so stale repo-relative paths recover to the current repo root.
+- Added tests for:
+  - persisting the current failed launch record,
+  - restoring a failed launch record on app startup,
+  - persistence round-trip coverage including failure data.
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`
+- Ran `cargo fmt --manifest-path source/app/app-desktop-deprecated/Cargo.toml`
+- Ran `cargo test --workspace` from `dolrus/`
+- Ran `cargo test --manifest-path source/app/app-desktop-deprecated/Cargo.toml`
+
+Outcome:
+- Desktop launcher retry state now survives app restart when the failed attempt produced a reusable launch plan.
+- Last successful launch restoration still works alongside the restored failure record, so users keep both the retry path and the last known good output context.
+
+Likely next step:
+- Persist the non-plan launch failure case in a slightly richer way in the UI so startup can explain whether the last failure is retryable without requiring the user to inspect commands.

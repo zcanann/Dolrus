@@ -216,6 +216,9 @@ impl AppDesktopMainWindowState {
         if let Some(last_successful_launch_record) = persisted_state.last_successful_launch_record {
             self.restore_last_successful_launch_record(last_successful_launch_record);
         }
+        if let Some(last_launch_failure) = persisted_state.last_launch_failure {
+            self.restore_last_launch_failure(last_launch_failure);
+        }
         if let Some(last_successful_gc_wii_diagnostics_record) = persisted_state.last_successful_gc_wii_diagnostics_record {
             self.restore_last_successful_gc_wii_diagnostics_record(last_successful_gc_wii_diagnostics_record);
         }
@@ -237,6 +240,7 @@ impl AppDesktopMainWindowState {
                     opened_html_viewer_file_path: last_launch_result.opened_html_viewer_file_path.clone(),
                     html_viewer_open_error_message: last_launch_result.html_viewer_open_error_message.clone(),
                 }),
+            last_launch_failure: self.last_launch_failure.clone(),
             last_successful_gc_wii_diagnostics_record: self
                 .last_gc_wii_diagnostics_result
                 .as_ref()
@@ -284,6 +288,24 @@ impl AppDesktopMainWindowState {
                 ));
             }
         }
+    }
+
+    fn restore_last_launch_failure(
+        &mut self,
+        last_launch_failure: AppDesktopMainWindowLaunchFailure,
+    ) {
+        let repository_root = discover_repository_root(&self.working_directory, current_executable_directory().as_deref());
+        self.last_launch_failure = Some(AppDesktopMainWindowLaunchFailure {
+            error_message: last_launch_failure.error_message,
+            attempted_rom_file_paths: last_launch_failure
+                .attempted_rom_file_paths
+                .into_iter()
+                .map(|attempted_rom_file_path| normalize_gba_file_path(attempted_rom_file_path.as_path(), repository_root.as_deref()))
+                .collect(),
+            attempted_launch_plan: last_launch_failure
+                .attempted_launch_plan
+                .map(|attempted_launch_plan| normalize_gba_launch_plan(&attempted_launch_plan, repository_root.as_deref())),
+        });
     }
 
     fn restore_last_successful_gc_wii_diagnostics_record(
