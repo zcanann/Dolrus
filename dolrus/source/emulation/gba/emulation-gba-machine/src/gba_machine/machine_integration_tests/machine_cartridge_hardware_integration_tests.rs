@@ -550,6 +550,48 @@ fn resetting_e_reader_clears_machine_owned_game_pak_irq_state_without_dropping_h
 }
 
 #[test]
+fn resetting_e_reader_flushes_stale_sequential_fetch_queue_entries() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .load_cartridge_rom_bytes(&build_test_cartridge_rom_with_fill_and_entry_branch(0x0002_0000, 0xFF, 0xEA00_0000))
+        .unwrap();
+    machine
+        .provision_cartridge_save_type(Some(GbaCartridgeSaveType::Flash1M))
+        .unwrap();
+    machine.provision_cartridge_e_reader(true).unwrap();
+    machine
+        .queue_cartridge_e_reader_scan_card_bytes(&build_e_reader_scan_card_bytes_from_arm_blocks(
+            [0xE3A0_0001, 0xE3A0_1002],
+            [0xE3A0_0007, 0xE3A0_1009],
+        ))
+        .unwrap();
+    machine.set_cartridge_e_reader_scan_enabled(true).unwrap();
+    initialize_arm7tdmi_instruction_execution(&mut machine, 0x08FC_0000);
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), 0x08FC_0000);
+    assert_eq!(first_instruction_step.opcode_bits(), 0xE3A0_0001);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 1);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        0x08FC_000C
+    );
+
+    machine.reset_cartridge_e_reader().unwrap();
+
+    assert_machine_owned_game_pak_fetch_state_cleared(&machine);
+
+    let second_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(second_instruction_step.instruction_address(), 0x08FC_0004);
+    assert_eq!(second_instruction_step.opcode_bits(), 0x0000_0000);
+}
+
+#[test]
 fn loading_e_reader_backed_save_bytes_clears_machine_owned_game_pak_irq_state_without_dropping_live_scan_visibility() {
     let mut machine = GbaMachine::new().unwrap();
     let replacement_cartridge_save_bytes = vec![0xFF; 0x0002_0000];

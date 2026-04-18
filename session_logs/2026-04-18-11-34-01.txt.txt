@@ -1,0 +1,43 @@
+Session: Cover host e-Reader reset fetch invalidation
+Date: 2026-04-18 11:34:01
+
+Summary:
+- Followed the EXECUTION RUNBOOK inputs for this session: reviewed `AGENTS.md`, `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/gba-porting-order.md`, and the two requested recent session logs before choosing the task.
+- Continued the recent GBA Game Pak mutation audit and chose the remaining host e-Reader reset seam because it changes CPU-visible cartridge data while execution can already be staged.
+- Added a machine integration regression that proves host e-Reader reset invalidates stale sequential Game Pak fetch state instead of allowing prefetched scan-card opcodes to survive the reset.
+
+Why this task:
+- The two most recent sessions tightened other host-driven Game Pak mutation seams around save reloads and scan-height changes.
+- `reset_cartridge_e_reader` was the remaining host cartridge control path in the same area without an execution-focused stale fetch regression.
+- This keeps the current milestone focused on GBA execution correctness and bootability rather than returning to the same owner-ROM startup surface for another session.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_cartridge_hardware_integration_tests.rs`
+
+Implementation notes:
+- Added `resetting_e_reader_flushes_stale_sequential_fetch_queue_entries`, which:
+  - provisions an e-Reader-backed Flash1M cartridge,
+  - loads scan-card data into the e-Reader ROM data window,
+  - executes one ARM instruction from the live scan-card surface to seed sequential fetch state,
+  - performs a host e-Reader reset,
+  - proves the machine-owned Game Pak fetch state is cleared and the next instruction fetch re-reads reset-cleared data instead of consuming stale queued opcodes.
+
+Capability advanced:
+- GBA bootability / execution correctness.
+- More specifically, host e-Reader resets are now covered against stale Game Pak sequential fetch reuse on live e-Reader scan-card instruction surfaces.
+
+Architecture / scope notes:
+- The change stayed inside `emulation-gba-machine`.
+- No GC/Wii internals were touched.
+- No ADRs were needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine resetting_e_reader_flushes_stale_sequential_fetch_queue_entries -- --nocapture`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Continue the host-driven Game Pak mutation audit only if another live CPU-visible cartridge/media control seam still lacks execution-focused stale fetch coverage; otherwise switch to the next highest-leverage GBA bootability task outside this narrow cartridge-reset area.
