@@ -1,0 +1,46 @@
+Session: 2026-04-18 13:15:50
+Lane: default
+
+Context reviewed:
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-18-13-09-55.txt.txt
+- session_logs/2026-04-18-13-04-44.txt.txt
+
+Task selection:
+- Avoided GC/Wii internals because another agent may be working there.
+- Avoided another headless-only visible-pixel pass after the last two sessions already extended artifact and repo-library behavior underneath.
+- Chose the next small owner-path task the previous handoff pointed at: protect the real desktop browse/open flow against regression now that repo GBA ROM discovery accepts `.agb` and `.bin`, not just `.gba`.
+
+Work completed:
+- Added desktop browse-catalog coverage proving `app-desktop` surfaces repo `Boktai.agb` and `WarioWare.bin` entries with the expected save-path, title, and status metadata.
+- Added native main-window/state coverage proving a desktop refresh picks up those non-`.gba` repo entries and that staging/select-all preserves the exact repo queries used for launch commands.
+- Kept the work inside the existing app-layer desktop seams; no emulator-core or GC/Wii behavior changed.
+
+Files changed:
+- dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_browse_catalog.rs
+- dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs
+
+Capability advanced:
+- Usable launch path.
+- More specifically, the desktop browse/staging surface now has regression coverage for the same supported repo GBA ROM extensions as the lower-level game-library resolver, reducing the chance that owner-visible browse/open drifts back to `.gba`-only assumptions.
+
+Architecture / scope notes:
+- Stayed in the app layer.
+- Did not touch GC/Wii internals.
+- No ADRs were needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-desktop-deprecated load_gba_game_library_browse_catalog_returns_supported_non_gba_repo_entries`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-desktop-deprecated refresh_all_browse_catalogs_reloads_supported_non_gba_repo_entries_for_staging`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Extend the non-`.gba` coverage one step further into desktop command/launch output surfaces so repo queries and direct-pick command previews stay aligned, or switch back to the next highest-leverage owner-visible GBA boot/render task instead of spending another session only on tests.

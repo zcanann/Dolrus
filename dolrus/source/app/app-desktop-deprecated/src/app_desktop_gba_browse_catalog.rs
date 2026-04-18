@@ -304,6 +304,49 @@ mod tests {
     }
 
     #[test]
+    fn load_gba_game_library_browse_catalog_returns_supported_non_gba_repo_entries() {
+        let temporary_repository_root = create_temporary_repository_layout("browse-catalog-supported-extensions");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+        let agb_rom_file_path = gba_game_library_directory.join("Boktai.agb");
+        let agb_save_file_path = gba_game_library_directory.join("Boktai.sav");
+        let bin_rom_file_path = gba_game_library_directory.join("WarioWare.bin");
+
+        fs::write(&agb_rom_file_path, build_test_gba_rom_bytes()).unwrap();
+        fs::write(&agb_save_file_path, [0xA5; 16]).unwrap();
+        fs::write(&bin_rom_file_path, build_test_gba_rom_bytes_with_save_signature(b"FLASH1M_V")).unwrap();
+
+        let browse_catalog = load_gba_game_library_browse_catalog(&nested_working_directory).unwrap();
+
+        assert_eq!(browse_catalog.rom_entries().len(), 2);
+        assert_eq!(browse_catalog.unavailable_reason(), None);
+        assert_eq!(browse_catalog.rom_entries()[0].cartridge_rom_file_name(), "Boktai.agb");
+        assert_eq!(browse_catalog.rom_entries()[0].cartridge_rom_query(), "Boktai.agb");
+        assert_eq!(browse_catalog.rom_entries()[0].cartridge_rom_file_path(), agb_rom_file_path.as_path());
+        assert_eq!(browse_catalog.rom_entries()[0].cartridge_save_file_path(), agb_save_file_path.as_path());
+        assert!(browse_catalog.rom_entries()[0].cartridge_save_file_exists());
+        assert_eq!(browse_catalog.rom_entries()[0].browse_title(), "Boktai.agb");
+        assert_eq!(browse_catalog.rom_entries()[0].browse_status(), "No save | Save present");
+        assert!(
+            browse_catalog.rom_entries()[0]
+                .browse_hover_details()
+                .contains("Save: ")
+        );
+        assert_eq!(browse_catalog.rom_entries()[1].cartridge_rom_file_name(), "WarioWare.bin");
+        assert_eq!(browse_catalog.rom_entries()[1].cartridge_rom_query(), "WarioWare.bin");
+        assert_eq!(browse_catalog.rom_entries()[1].cartridge_rom_file_path(), bin_rom_file_path.as_path());
+        assert_eq!(
+            browse_catalog.rom_entries()[1].cartridge_save_file_path(),
+            gba_game_library_directory.join("WarioWare.sav").as_path()
+        );
+        assert!(!browse_catalog.rom_entries()[1].cartridge_save_file_exists());
+        assert_eq!(browse_catalog.rom_entries()[1].browse_title(), "WarioWare.bin");
+        assert_eq!(browse_catalog.rom_entries()[1].browse_status(), "Flash1M | Save missing");
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
     fn load_gba_game_library_browse_catalog_returns_an_empty_catalog_when_the_repo_gba_directory_is_missing() {
         let temporary_repository_root = create_repository_layout_without_gba_directory("browse-catalog-missing-gba-directory");
         let nested_working_directory = temporary_repository_root.join("dolrus");

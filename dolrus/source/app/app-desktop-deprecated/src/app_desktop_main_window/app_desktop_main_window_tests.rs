@@ -255,6 +255,46 @@ fn refresh_all_browse_catalogs_reloads_gba_and_gc_wii_repo_entries_together() {
 }
 
 #[test]
+fn refresh_all_browse_catalogs_reloads_supported_non_gba_repo_entries_for_staging() {
+    let temporary_repository_root = create_temporary_repository_layout("all-browse-catalog-supported-extensions");
+    let working_directory = temporary_repository_root.join("dolrus");
+    let mut main_window_state = AppDesktopMainWindowState::new(
+        working_directory,
+        load_gba_game_library_browse_catalog(&temporary_repository_root.join("dolrus")).unwrap(),
+    );
+    let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+    let agb_rom_file_path = gba_game_library_directory.join("Boktai.agb");
+    let bin_rom_file_path = gba_game_library_directory.join("WarioWare.bin");
+
+    assert!(main_window_state.browse_catalog.rom_entries().is_empty());
+
+    fs::write(&agb_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+    fs::write(&bin_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+    main_window_state.refresh_all_browse_catalogs_or_record_errors();
+    main_window_state.select_all_repo_roms();
+
+    assert_eq!(main_window_state.last_error_message, None);
+    assert_eq!(main_window_state.browse_catalog.rom_entries().len(), 2);
+    assert_eq!(main_window_state.browse_catalog.rom_entries()[0].cartridge_rom_query(), "Boktai.agb");
+    assert_eq!(main_window_state.browse_catalog.rom_entries()[1].cartridge_rom_query(), "WarioWare.bin");
+    assert_eq!(
+        main_window_state.selected_repo_rom_file_paths,
+        vec![agb_rom_file_path.clone(), bin_rom_file_path.clone()]
+    );
+    assert_eq!(
+        build_selected_repo_rom_queries(&main_window_state.browse_catalog, &main_window_state.selected_repo_rom_file_paths),
+        vec!["Boktai.agb", "WarioWare.bin"]
+    );
+    assert_eq!(
+        main_window_state.active_staged_selection_source(),
+        Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection)
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
 fn select_gc_wii_browse_catalog_disc_toggles_the_current_selection() {
     let temporary_repository_root = create_temporary_repository_layout("gc-wii-browse-selection-toggle");
     let working_directory = temporary_repository_root.join("dolrus");
