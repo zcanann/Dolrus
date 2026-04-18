@@ -287,7 +287,7 @@ mod tests {
         run_headless_app_with_arguments, run_headless_app_with_arguments_and_working_directory,
         run_headless_app_with_arguments_and_working_directory_and_html_viewer_opener, write_text_to_output,
     };
-    use crate::headless_gba_linked_session_bitmap_capture::GBA_BITMAP_CAPTURE_CONSOLE_TILE_HEIGHT;
+    use crate::headless_gba_linked_session_bitmap_capture::{GBA_BITMAP_CAPTURE_BANNER_HEIGHT, GBA_BITMAP_CAPTURE_CONSOLE_TILE_HEIGHT};
     use crate::headless_gba_test_media::{
         build_boktai_test_cartridge_rom, build_branch_to_self_multiboot_payload, build_branch_to_self_test_bios, build_e_reader_test_cartridge_rom,
         build_gyro_test_cartridge_rom, build_pending_joybus_host_transfer_multiboot_payload, build_pending_joybus_host_transfer_sequence_multiboot_payload,
@@ -683,6 +683,118 @@ mod tests {
                 assert_eq!(bitmap_width, 240);
                 assert_eq!(bitmap_height, GBA_BITMAP_CAPTURE_CONSOLE_TILE_HEIGHT);
                 assert_ne!(read_bgra_pixel(pixel_data, bitmap_width, bitmap_height, 0, 0), [0x00, 0xFF, 0x00, 0xFF]);
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_writes_a_mode_4_bitmap_artifact_using_the_selected_frame_and_palette() {
+        std::thread::Builder::new()
+            .name("app-headless-main-bitmap-mode-4-visible-frame-artifact-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("bitmap-mode-4-visible-frame-artifact");
+                let multiboot_ewram_file_path = temporary_directory.join("mode-4-visible.mb");
+                let bitmap_output_file_path = temporary_directory
+                    .join("captures")
+                    .join("linked-mode-4-visible-session.bmp");
+
+                fs::write(&multiboot_ewram_file_path, build_mode_4_visible_frame_multiboot_payload()).unwrap();
+
+                let arguments = vec![
+                    "gba-linked-run".to_owned(),
+                    "--visible-frame-publications".to_owned(),
+                    "2".to_owned(),
+                    "--multiboot-ewram-file".to_owned(),
+                    format!("0={}", multiboot_ewram_file_path.display()),
+                    "--render-bitmap-file".to_owned(),
+                    bitmap_output_file_path.display().to_string(),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+                let bitmap_bytes = fs::read(&bitmap_output_file_path).unwrap();
+                let bitmap_width = read_bmp_dimension(&bitmap_bytes, 18) as usize;
+                let bitmap_height = read_bmp_dimension(&bitmap_bytes, 22) as usize;
+                let pixel_data_offset = u32::from_le_bytes(bitmap_bytes[10..14].try_into().unwrap()) as usize;
+                let pixel_data = &bitmap_bytes[pixel_data_offset..];
+
+                assert!(formatted_output.contains("Dolrus headless linked-session run completed."));
+                assert!(formatted_output.contains("Completion target reached: yes."));
+                assert!(formatted_output.contains("Published frames: 2."));
+                assert!(formatted_output.contains(&format!("\nbitmap-output path={}", bitmap_output_file_path.display())));
+                assert_eq!(&bitmap_bytes[..2], b"BM");
+                assert_eq!(bitmap_width, 240);
+                assert_eq!(bitmap_height, GBA_BITMAP_CAPTURE_CONSOLE_TILE_HEIGHT);
+                assert_eq!(
+                    read_bgra_pixel(pixel_data, bitmap_width, bitmap_height, 0, GBA_BITMAP_CAPTURE_BANNER_HEIGHT),
+                    [0x00, 0x00, 0xFF, 0xFF]
+                );
+                assert_eq!(
+                    read_bgra_pixel(pixel_data, bitmap_width, bitmap_height, 1, GBA_BITMAP_CAPTURE_BANNER_HEIGHT),
+                    [0x00, 0x00, 0x00, 0xFF]
+                );
+
+                fs::remove_dir_all(&temporary_directory).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn run_headless_app_with_arguments_writes_a_mode_5_bitmap_artifact_respecting_bitmap_bounds() {
+        std::thread::Builder::new()
+            .name("app-headless-main-bitmap-mode-5-visible-frame-artifact-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_directory = create_temporary_media_directory("bitmap-mode-5-visible-frame-artifact");
+                let multiboot_ewram_file_path = temporary_directory.join("mode-5-visible.mb");
+                let bitmap_output_file_path = temporary_directory
+                    .join("captures")
+                    .join("linked-mode-5-visible-session.bmp");
+
+                fs::write(&multiboot_ewram_file_path, build_mode_5_visible_frame_multiboot_payload()).unwrap();
+
+                let arguments = vec![
+                    "gba-linked-run".to_owned(),
+                    "--visible-frame-publications".to_owned(),
+                    "2".to_owned(),
+                    "--multiboot-ewram-file".to_owned(),
+                    format!("0={}", multiboot_ewram_file_path.display()),
+                    "--render-bitmap-file".to_owned(),
+                    bitmap_output_file_path.display().to_string(),
+                ];
+
+                let formatted_output = run_headless_app_with_arguments(&arguments).unwrap().unwrap();
+                let bitmap_bytes = fs::read(&bitmap_output_file_path).unwrap();
+                let bitmap_width = read_bmp_dimension(&bitmap_bytes, 18) as usize;
+                let bitmap_height = read_bmp_dimension(&bitmap_bytes, 22) as usize;
+                let pixel_data_offset = u32::from_le_bytes(bitmap_bytes[10..14].try_into().unwrap()) as usize;
+                let pixel_data = &bitmap_bytes[pixel_data_offset..];
+
+                assert!(formatted_output.contains("Dolrus headless linked-session run completed."));
+                assert!(formatted_output.contains("Completion target reached: yes."));
+                assert!(formatted_output.contains("Published frames: 2."));
+                assert!(formatted_output.contains(&format!("\nbitmap-output path={}", bitmap_output_file_path.display())));
+                assert_eq!(&bitmap_bytes[..2], b"BM");
+                assert_eq!(bitmap_width, 240);
+                assert_eq!(bitmap_height, GBA_BITMAP_CAPTURE_CONSOLE_TILE_HEIGHT);
+                assert_eq!(
+                    read_bgra_pixel(pixel_data, bitmap_width, bitmap_height, 0, GBA_BITMAP_CAPTURE_BANNER_HEIGHT),
+                    [0xFF, 0x00, 0x00, 0xFF]
+                );
+                assert_eq!(
+                    read_bgra_pixel(pixel_data, bitmap_width, bitmap_height, 160, GBA_BITMAP_CAPTURE_BANNER_HEIGHT),
+                    [0x00, 0x00, 0x00, 0xFF]
+                );
+                assert_eq!(
+                    read_bgra_pixel(pixel_data, bitmap_width, bitmap_height, 0, GBA_BITMAP_CAPTURE_BANNER_HEIGHT + 128),
+                    [0x00, 0x00, 0x00, 0xFF]
+                );
 
                 fs::remove_dir_all(&temporary_directory).unwrap();
             })
@@ -1829,22 +1941,74 @@ mod tests {
     }
 
     fn build_mode_3_visible_frame_multiboot_payload() -> Vec<u8> {
-        [
-            0xE59F0014u32,
-            0xE59F1014u32,
-            0xE1C010B0u32,
-            0xE59F0010u32,
-            0xE59F1010u32,
-            0xE1C010B0u32,
-            0xEAFFFFFEu32,
-            0x04000000u32,
-            0x00000403u32,
-            0x05000000u32,
-            0x000003E0u32,
-        ]
-        .into_iter()
-        .flat_map(u32::to_le_bytes)
-        .collect()
+        build_halfword_store_multiboot_payload(&[(0x0400_0000, 0x0403), (0x0500_0000, 0x03E0)])
+    }
+
+    fn build_mode_4_visible_frame_multiboot_payload() -> Vec<u8> {
+        build_halfword_store_multiboot_payload(&[
+            (0x0400_0000, 0x0414),
+            (0x0500_000E, 0x001F),
+            (0x0600_A000, 0x0007),
+        ])
+    }
+
+    fn build_mode_5_visible_frame_multiboot_payload() -> Vec<u8> {
+        build_halfword_store_multiboot_payload(&[(0x0400_0000, 0x0405), (0x0600_0000, 0x7C00)])
+    }
+
+    fn build_halfword_store_multiboot_payload(halfword_writes: &[(u32, u16)]) -> Vec<u8> {
+        let instruction_word_count = halfword_writes
+            .len()
+            .checked_mul(3)
+            .and_then(|instruction_word_count| instruction_word_count.checked_add(1))
+            .unwrap();
+        let mut instruction_words = Vec::with_capacity(instruction_word_count);
+        let mut literal_words = Vec::with_capacity(halfword_writes.len() * 2);
+
+        for (write_index, (address, value)) in halfword_writes.iter().enumerate() {
+            let address_instruction_word_index = write_index * 3;
+            let value_instruction_word_index = address_instruction_word_index + 1;
+            let address_literal_word_index = instruction_word_count + write_index * 2;
+            let value_literal_word_index = address_literal_word_index + 1;
+
+            instruction_words.push(build_arm_pc_relative_literal_load_opcode(
+                0,
+                address_instruction_word_index,
+                address_literal_word_index,
+            ));
+            instruction_words.push(build_arm_pc_relative_literal_load_opcode(
+                1,
+                value_instruction_word_index,
+                value_literal_word_index,
+            ));
+            instruction_words.push(0xE1C0_10B0);
+            literal_words.push(*address);
+            literal_words.push(u32::from(*value));
+        }
+
+        instruction_words.push(0xEAFF_FFFE);
+        instruction_words
+            .into_iter()
+            .chain(literal_words)
+            .flat_map(u32::to_le_bytes)
+            .collect()
+    }
+
+    fn build_arm_pc_relative_literal_load_opcode(
+        destination_register_index: u32,
+        instruction_word_index: usize,
+        literal_word_index: usize,
+    ) -> u32 {
+        let instruction_address = instruction_word_index * 4;
+        let pc_visible_address = instruction_address + 8;
+        let literal_address = literal_word_index * 4;
+        let literal_offset = literal_address
+            .checked_sub(pc_visible_address)
+            .and_then(|literal_offset| u32::try_from(literal_offset).ok())
+            .unwrap();
+
+        debug_assert!(literal_offset <= 0x0FFF);
+        0xE59F_0000 | (destination_register_index << 12) | literal_offset
     }
 
     fn format_joybus_packet_hex(command: GbaGameBoyPlayerJoybusCommand) -> String {

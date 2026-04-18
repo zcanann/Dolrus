@@ -1,0 +1,47 @@
+Session: 2026-04-18 13:04:44
+Lane: default
+
+Context reviewed:
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-18-12-53-29.txt.txt
+- session_logs/2026-04-18-12-42-39.txt.txt
+
+Task selection:
+- Avoided another pass on the recent GBA reset/startup seam after several consecutive sessions in that area.
+- Chose the next small owner-visible GBA task instead: strengthen the real `app-headless` visible-pixel path by exercising bitmap display modes beyond the existing Mode 3 artifact coverage.
+- Focused on end-to-end rendered artifacts rather than more unit-only PPU checks so the work advances the current milestone around app entry to visible pixels.
+
+Work completed:
+- Added two `app-headless` integration tests that drive tiny multiboot payloads through the linked-session runner and assert real bitmap artifact pixels:
+  - Mode 4: verifies the selected frame buffer is used and palette index rendering resolves to the expected color.
+  - Mode 5: verifies the rendered bitmap honors the 160x128 mode bounds while still landing the programmed top-left pixel.
+- Replaced the handwritten Mode 3 payload bytes helper with a small shared ARM literal-load payload builder used by the new Mode 3/4/5 multiboot payload generators.
+- While adding the tests, discovered that the first visible publication from these minimal payloads is still too early to assert the final programmed bitmap contents. Adjusted the new tests to target the second visible publication, which reflects the real rendered frame contents.
+
+Files changed:
+- dolrus/source/app/app-headless/src/main.rs
+
+Capability advanced:
+- Usable launch path / visible pixels.
+- More specifically, the owner-facing `app-headless` artifact path now has end-to-end regression coverage for Mode 4 frame-select + palette rendering and Mode 5 bitmap bounds, not just Mode 3.
+
+Architecture / scope notes:
+- Stayed in the app layer and existing GBA headless runner path.
+- Did not touch GC/Wii internals.
+- No ADRs were needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless run_headless_app_with_arguments_writes_a_mode_4_bitmap_artifact_using_the_selected_frame_and_palette`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless run_headless_app_with_arguments_writes_a_mode_5_bitmap_artifact_respecting_bitmap_bounds`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Tighten the owner-facing visible-frame path further by turning the existing Mode 3 artifact smoke coverage into exact pixel assertions too, or by validating the same rendered bitmap modes through `app-desktop` launcher flows instead of only `app-headless`.
