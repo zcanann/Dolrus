@@ -1,0 +1,45 @@
+Session: 2026-04-18 13:09:55
+Lane: default
+
+Context reviewed:
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-18-13-04-44.txt.txt
+- session_logs/2026-04-18-12-53-29.txt.txt
+
+Task selection:
+- Avoided GC/Wii internals because another lane may be working there.
+- Avoided another narrow pass on bitmap-mode artifact assertions after the previous session already extended that area.
+- Chose the next small owner-visible launch-path task instead: make repo game-library browse/open match direct file picking by recognizing all supported GBA ROM extensions, not just `.gba`.
+
+Work completed:
+- Updated `app-gba-game-library` ROM discovery to treat `.gba`, `.agb`, and `.bin` as valid repo GBA ROM media.
+- Kept the change inside the existing app-layer game-library seam so both desktop browse catalogs and game-library-backed headless query resolution benefit automatically.
+- Added tests covering:
+  - repo ROM query resolution for `.agb` and `.bin`
+  - repo ROM entry listing, save derivation, and inspection metadata for `.agb` and `.bin`
+
+Files changed:
+- dolrus/source/app/app-gba-game-library/src/gba_game_library_media.rs
+
+Capability advanced:
+- Usable launch path.
+- More specifically, repo-backed GBA browse/open now matches the supported direct-pick file types, reducing friction when the owner keeps ROMs in `game_library/gba` with non-`.gba` extensions.
+
+Architecture / scope notes:
+- Stayed in the app layer.
+- Did not touch GC/Wii internals.
+- No ADRs were needed.
+
+Verification:
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-gba-game-library`
+  - Result: passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Result: passed.
+
+Likely next step:
+- Extend the desktop browse catalog tests to explicitly cover `.agb`/`.bin` titles too, or continue improving the real `app-desktop` owner path with another small browse/open friction removal instead of returning to headless-only coverage.

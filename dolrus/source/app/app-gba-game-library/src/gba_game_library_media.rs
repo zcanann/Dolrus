@@ -10,6 +10,7 @@ const GAME_LIBRARY_DIRECTORY_NAME: &str = "game_library";
 const GBA_GAME_LIBRARY_DIRECTORY_NAME: &str = "gba";
 const GBA_BIOS_FILE_NAME: &str = "gba_bios.bin";
 const GBA_CARTRIDGE_SAVE_FILE_EXTENSION: &str = "sav";
+const GBA_ROM_FILE_EXTENSIONS: [&str; 3] = ["gba", "agb", "bin"];
 const MAX_AMBIGUOUS_MATCH_NAMES: usize = 5;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -473,16 +474,23 @@ fn collect_game_library_gba_rom_paths(
             continue;
         }
 
-        if entry_path
-            .extension()
-            .and_then(|extension| extension.to_str())
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("gba"))
-        {
+        if has_supported_gba_rom_file_extension(&entry_path) {
             rom_paths.push(entry_path);
         }
     }
 
     Ok(())
+}
+
+fn has_supported_gba_rom_file_extension(file_path: &Path) -> bool {
+    file_path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            GBA_ROM_FILE_EXTENSIONS
+                .iter()
+                .any(|supported_extension| extension.eq_ignore_ascii_case(supported_extension))
+        })
 }
 
 fn collect_matching_rom_paths<Matcher>(
@@ -651,6 +659,27 @@ mod tests {
         let rom_file_path = resolve_game_library_gba_rom_query(&nested_working_directory, 0, "golden", "--game-library-gba-rom").unwrap();
 
         assert_eq!(rom_file_path, nested_rom_file_path.display().to_string());
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn resolves_repo_game_library_gba_rom_queries_for_supported_non_gba_extensions() {
+        let temporary_repository_root = create_temporary_repository_layout("rom-resolution-supported-extensions");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+        let agb_rom_file_path = gba_game_library_directory.join("Golden Sun.agb");
+        let bin_rom_file_path = gba_game_library_directory.join("Metroid Fusion.bin");
+
+        fs::write(&agb_rom_file_path, build_test_gba_rom_bytes()).unwrap();
+        fs::write(&bin_rom_file_path, build_test_gba_rom_bytes()).unwrap();
+
+        let resolved_agb_rom_file_path = resolve_game_library_gba_rom_query(&nested_working_directory, 0, "golden", "--game-library-gba-rom").unwrap();
+        let resolved_bin_rom_file_path =
+            resolve_game_library_gba_rom_query(&nested_working_directory, 1, "metroid fusion.bin", "--game-library-gba-rom").unwrap();
+
+        assert_eq!(resolved_agb_rom_file_path, agb_rom_file_path.display().to_string());
+        assert_eq!(resolved_bin_rom_file_path, bin_rom_file_path.display().to_string());
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }
@@ -922,6 +951,43 @@ mod tests {
         assert_eq!(rom_entries[1].cartridge_rom_file_path, second_rom_file_path);
         assert_eq!(rom_entries[1].cartridge_save_file_path, second_save_file_path);
         assert!(rom_entries[1].cartridge_save_file_exists);
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn lists_repo_game_library_gba_rom_entries_for_supported_non_gba_extensions() {
+        let temporary_repository_root = create_temporary_repository_layout("rom-listing-supported-extensions");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+        let agb_rom_file_path = gba_game_library_directory.join("Boktai.agb");
+        let agb_save_file_path = gba_game_library_directory.join("Boktai.sav");
+        let bin_rom_file_path = gba_game_library_directory.join("WarioWare.bin");
+
+        fs::write(&agb_rom_file_path, build_test_gba_rom_bytes()).unwrap();
+        fs::write(&agb_save_file_path, [0xA5; 16]).unwrap();
+        fs::write(&bin_rom_file_path, build_test_gba_rom_bytes_with_save_signature(b"FLASH1M_V")).unwrap();
+
+        let rom_entries = list_game_library_gba_rom_entries(&nested_working_directory).unwrap();
+
+        assert_eq!(rom_entries.len(), 2);
+        assert_eq!(rom_entries[0].cartridge_rom_file_name, "Boktai.agb");
+        assert_eq!(rom_entries[0].cartridge_rom_query, "Boktai.agb");
+        assert_eq!(rom_entries[0].cartridge_rom_file_path, agb_rom_file_path);
+        assert_eq!(rom_entries[0].cartridge_save_file_path, agb_save_file_path);
+        assert!(rom_entries[0].cartridge_save_file_exists);
+        assert_eq!(rom_entries[1].cartridge_rom_file_name, "WarioWare.bin");
+        assert_eq!(rom_entries[1].cartridge_rom_query, "WarioWare.bin");
+        assert_eq!(rom_entries[1].cartridge_save_file_path, gba_game_library_directory.join("WarioWare.sav"));
+        assert!(!rom_entries[1].cartridge_save_file_exists);
+        assert_eq!(
+            rom_entries[1]
+                .inspection
+                .as_ref()
+                .unwrap()
+                .provisioned_save_type(),
+            Some("Flash1M")
+        );
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }
