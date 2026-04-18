@@ -107,7 +107,7 @@ pub(super) fn format_final_machine_display_fragment(machine_display_state: Optio
     )
 }
 
-pub(super) fn format_final_machine_runtime_fragment(machine_runtime_state: Option<GbaMachineRuntimeState>) -> String {
+pub(crate) fn format_final_machine_runtime_fragment(machine_runtime_state: Option<GbaMachineRuntimeState>) -> String {
     let Some(machine_runtime_state) = machine_runtime_state else {
         return String::new();
     };
@@ -206,7 +206,7 @@ pub(super) fn format_final_machine_serial_fragment(machine_serial_port_snapshot:
     fragment
 }
 
-pub(super) fn format_final_machine_recent_hle_software_interrupt_fragment(
+pub(crate) fn format_final_machine_recent_hle_software_interrupt_fragment(
     machine_recent_hle_software_interrupt_state: Option<&GbaMachineRecentHleSoftwareInterruptState>
 ) -> String {
     let Some(machine_recent_hle_software_interrupt_state) = machine_recent_hle_software_interrupt_state else {

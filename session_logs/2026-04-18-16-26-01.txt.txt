@@ -1,0 +1,50 @@
+Session focus: surface GBA runtime halt state and recent HLE interrupt activity in the standalone HTML viewer so current no-BIOS runs are diagnosable from the owner-visible artifact instead of only from text dumps.
+
+Context reviewed:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- Recent session logs:
+  - `session_logs/2026-04-18-16-15-11.txt.txt`
+  - `session_logs/2026-04-18-16-03-25.txt.txt`
+- Current GBA capture artifacts:
+  - `captures/owner-rom-mario-no-bios-visible-current.txt`
+  - `captures/owner-rom-mario-no-bios-diag.txt`
+
+Why this task:
+- The active milestone still prioritizes owner-visible GBA launchability, visible output, and boot/debug progress over more isolated polish.
+- The current no-BIOS Mario capture already exposed a real runtime clue in diagnostics: the machine was repeatedly halting in `VBlankIntrWait` with `low_power=Halt` and a pending interrupt-wait mask.
+- That information was not surfaced in the HTML viewer, which made the primary artifact much less useful for understanding whether a run was drawing, idling, or stuck in a wait loop.
+- Adding those runtime details to the viewer is a small, architecture-aligned unlocker that improves real browse/open usability without touching GC/Wii internals.
+
+Changes made:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter.rs`
+  - Re-exported the existing runtime and recent-HLE formatter helpers for reuse by the HTML viewer path.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/machine_media_field_formatter.rs`
+  - Widened visibility for the final-runtime and recent-HLE formatting helpers to `pub(crate)`.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_frame_grid.rs`
+  - Added per-console `runtime_label` and `recent_hle_label` fields.
+  - Built those labels from the final machine runtime state and recent HLE software interrupt summary.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_html_viewer.rs`
+  - Added `CPU / IRQ` and `Recent HLE` metadata sections to each console card.
+  - Added focused tests proving the viewer emits halt-state / IRQ detail and recent `VBlankIntrWait` history.
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_bitmap_capture.rs`
+  - Extended the local test helper to populate the new console-view fields after the frame-grid shape change.
+
+Owner-visible / architecture result:
+- The HTML viewer now shows the final CPU/IRQ runtime fragment for each GBA console, including execution mode, PC, low-power state, pending interrupt-wait mask, and IRQ register state.
+- The viewer also shows the recent HLE software interrupt summary, which makes repeated `VBlankIntrWait` loops visible in the main artifact instead of requiring a separate diagnostic dump.
+- This improves current GBA bring-up/debug visibility while reusing existing formatting logic inside `app-headless` rather than introducing a second rendering path.
+
+Verification:
+- Ran from `C:\Projects\Dolrus\dolrus`:
+  - `cargo fmt --all`
+  - `cargo test -q -p app-headless html_viewer_writer_surfaces_final_runtime_state_per_console`
+  - `cargo test -q -p app-headless html_viewer_writer_surfaces_recent_hle_interrupt_history_per_console`
+  - `cargo test -q -p app-headless bitmap_capture_byte_builder_places_console_frames_in_row_major_order`
+  - `cargo test --workspace`
+- Result: passed.
+
+Capability advanced:
+- GBA visible-output / debug usability. The owner-visible HTML session artifact now exposes whether a run is halted in interrupt wait and what HLE interrupt activity led there, which makes current no-BIOS boot progress materially easier to inspect.
