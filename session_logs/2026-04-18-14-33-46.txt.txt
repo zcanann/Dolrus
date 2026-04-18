@@ -1,0 +1,44 @@
+Session: 2026-04-18 14:33:46
+
+Context
+- Reviewed AGENTS.md, README.md, docs/architecture/dependency-rules.md, and docs/architecture/gba-porting-order.md.
+- Reviewed recent session logs:
+  - session_logs/2026-04-18-14-22-22.txt.txt
+  - session_logs/2026-04-18-14-14-13.txt.txt
+- Avoided GC/Wii internals because recent work and current coordination notes indicate another agent may be active there.
+
+Chosen task
+- Port an mGBA-aligned GBA audio hardware rule into the Rust audio MMIO surface: ignore PSG and SOUNDCNT_LO writes while master audio is disabled.
+
+Why this task
+- Recent sessions focused on app-layer browse/output polish. README priorities and the anti-stall guidance pointed toward shifting back to core GBA behavior.
+- This is a small, owner-meaningful hardware-behavior fix that improves bootability correctness without opening a wide implementation lane.
+
+Implementation
+- Updated emulation-gba-audio MMIO write dispatch so byte and halfword writes in the SOUND1CNT_LO..SOUNDCNT_LO register range are ignored whenever SOUNDCNT_X master enable is off.
+- Left the allowed paths writable while audio is disabled:
+  - SOUNDCNT_HI
+  - SOUNDCNT_X
+  - SOUNDBIAS
+  - Wave RAM
+  - FIFO
+- Added controller-level regression coverage for ignored disabled-audio PSG writes and for the still-writable direct-sound control path.
+- Added machine-level regression coverage through the Arm7TDMI MMIO surface to verify CPU-visible behavior matches the controller seam.
+
+Reference
+- Matched the behavior against the in-repo mGBA reference, specifically the audio MMIO gating in mgba/src/gba/io.c.
+
+Files changed
+- dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller/register_write_dispatch.rs
+- dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller_tests.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_io_surface_integration_tests.rs
+
+Verification
+- Ran from dolrus/:
+  - cargo fmt --all
+  - cargo test -p emulation-gba-audio --lib
+  - cargo test --workspace
+
+Outcome
+- One coherent GBA hardware-behavior unit completed.
+- The audio MMIO surface now matches the intended disabled-master-write gating more closely, with controller and machine regressions locking the behavior down.

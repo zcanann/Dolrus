@@ -194,6 +194,9 @@ fn audio_mmio_halfword_writes_accept_passthrough_psg_control_registers() {
     let mut register_bank = GbaIoRegisterBank::new();
 
     audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, 0x0080)
+        .unwrap();
+    audio_controller
         .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET, 0xFFFF)
         .unwrap();
     audio_controller
@@ -211,6 +214,50 @@ fn audio_mmio_halfword_writes_accept_passthrough_psg_control_registers() {
             .read_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET))
             .unwrap(),
         0xFF77
+    );
+}
+
+#[test]
+fn audio_mmio_ignores_psg_and_soundcnt_lo_writes_while_master_audio_is_disabled() {
+    let mut audio_controller = GbaAudioController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET, 0xFFFF)
+        .unwrap();
+    audio_controller
+        .write_mmio_byte(&mut register_bank, GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET, 0xFF)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, 0xFFFF)
+        .unwrap();
+    audio_controller
+        .write_mmio_halfword(&mut register_bank, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, 0x0003)
+        .unwrap();
+
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET))
+            .unwrap(),
+        0x0000
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET))
+            .unwrap(),
+        0x0000
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET))
+            .unwrap(),
+        0x0000
+    );
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET))
+            .unwrap(),
+        0x0003
     );
 }
 

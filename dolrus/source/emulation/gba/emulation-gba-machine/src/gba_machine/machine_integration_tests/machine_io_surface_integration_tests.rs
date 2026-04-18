@@ -625,6 +625,42 @@ fn cpu_memory_view_routes_master_audio_disable_through_audio_mmio_dispatch_side_
 }
 
 #[test]
+fn cpu_memory_view_ignores_psg_and_soundcnt_lo_writes_while_master_audio_is_disabled() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0xFFFF,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Byte,
+                0xFF,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0xFFFF,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0x0003,
+            )
+        })
+        .unwrap();
+
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET), 0x0000);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SOUND3CNT_LO_OFFSET), 0x0000);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET), 0x0000);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET), 0x0003);
+    assert_eq!(read_io_halfword(&machine, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET), 0x0000);
+}
+
+#[test]
 fn machine_serial_payload_writes_are_reported_through_serial_port_state() {
     let mut machine = GbaMachine::new().unwrap();
 

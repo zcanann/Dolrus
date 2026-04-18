@@ -20,6 +20,10 @@ impl GbaAudioController {
         register_offset: u16,
         value: u8,
     ) -> Result<(), DolrusError> {
+        if self.ignore_write_while_master_audio_is_disabled(register_bank, register_offset)? {
+            return Ok(());
+        }
+
         match register_offset {
             offset if offset == GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET + 1 => {
                 let visible_control_value = compose_halfword_after_byte_write(register_bank, GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, register_offset, value)?;
@@ -256,6 +260,10 @@ impl GbaAudioController {
         register_offset: u16,
         value: u16,
     ) -> Result<(), DolrusError> {
+        if self.ignore_write_while_master_audio_is_disabled(register_bank, register_offset)? {
+            return Ok(());
+        }
+
         match register_offset {
             GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET => self
                 .write_sound1_sweep_control(register_bank, value)
@@ -336,6 +344,14 @@ impl GbaAudioController {
             ))),
         }
     }
+
+    fn ignore_write_while_master_audio_is_disabled(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+        register_offset: u16,
+    ) -> Result<bool, DolrusError> {
+        Ok(!self.read_enable_control(register_bank)?.master_enabled() && write_is_ignored_while_master_audio_is_disabled(register_offset))
+    }
 }
 
 fn compose_fifo_word_after_halfword_write(
@@ -398,6 +414,10 @@ fn fifo_channel_id_for_register_offset(register_offset: u16) -> Option<GbaAudioD
 
 fn is_passthrough_audio_control_register_offset(register_offset: u16) -> bool {
     matches!(register_offset, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET)
+}
+
+fn write_is_ignored_while_master_audio_is_disabled(register_offset: u16) -> bool {
+    (GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET..=GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET).contains(&register_offset)
 }
 
 fn read_register_word(
