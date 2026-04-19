@@ -22,6 +22,149 @@ use super::owner_rom_startup_path_stop_wake_resume_test_support::{
     build_loaded_program_entry_seeded_stop_request_restaged_exact_state_loop_front_handoff_machines,
     build_loaded_program_entry_seeded_stop_request_restaged_loop_front_handoff_machines, build_seeded_stop_request_restaged_loop_front_handoff_machines,
 };
+use crate::GbaMachine;
+
+fn assert_owner_rom_no_bios_irq_handler_window_is_blank(machine: &GbaMachine) {
+    let actual_window_words = (0..8usize)
+        .map(|window_word_index| read_word(machine, OWNER_ROM_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS + (window_word_index as u32 * 4)))
+        .collect::<Vec<_>>();
+
+    let blank_window_is_cleared = actual_window_words == vec![0x0000_0000; 8];
+    let blank_window_is_uninitialized = actual_window_words == vec![0xFFFF_FFFF; 8];
+
+    assert!(
+        blank_window_is_cleared || blank_window_is_uninitialized,
+        "unexpected no-bios IRQ handler window contents: {actual_window_words:?}"
+    );
+}
+
+#[test]
+fn owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_synthetic_no_bios_irq_return_boundary_when_the_iwram_handler_window_remains_blank()
+ {
+    let (mut full_startup_entry_machine, mut restaged_loop_front_machine) = build_seeded_stop_request_restaged_loop_front_handoff_machines();
+
+    assert_seeded_stop_request_machine_surfaces_match(
+        &full_startup_entry_machine,
+        &restaged_loop_front_machine,
+        "before entering the blank-window no-bios IRQ resume path",
+    );
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&full_startup_entry_machine);
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&restaged_loop_front_machine);
+
+    let full_reached_flag_service_stop_boundary =
+        step_machine_until_current_instruction_address(&mut full_startup_entry_machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 262_144);
+    let restaged_reached_flag_service_stop_boundary =
+        step_machine_until_current_instruction_address(&mut restaged_loop_front_machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 262_144);
+
+    assert!(full_reached_flag_service_stop_boundary);
+    assert!(restaged_reached_flag_service_stop_boundary);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &full_startup_entry_machine,
+        &restaged_loop_front_machine,
+        "at the real stop boundary before the blank-window Stop executes",
+    );
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&full_startup_entry_machine);
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&restaged_loop_front_machine);
+
+    let full_stop_instruction_step = full_startup_entry_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+    let restaged_stop_instruction_step = restaged_loop_front_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+
+    assert_eq!(full_stop_instruction_step, restaged_stop_instruction_step);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &full_startup_entry_machine,
+        &restaged_loop_front_machine,
+        "after executing Stop before the blank-window wake request",
+    );
+    assert_eq!(full_startup_entry_machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop));
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&full_startup_entry_machine);
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&restaged_loop_front_machine);
+
+    for machine in [
+        &mut full_startup_entry_machine,
+        &mut restaged_loop_front_machine,
+    ] {
+        machine.request_game_pak_interrupt().unwrap();
+    }
+
+    assert_seeded_stop_request_machine_surfaces_match(
+        &full_startup_entry_machine,
+        &restaged_loop_front_machine,
+        "after queuing the Game Pak wake request for the blank-window resume path",
+    );
+
+    let full_delayed_stop_step_outcome = full_startup_entry_machine.step(1).unwrap();
+    let restaged_delayed_stop_step_outcome = restaged_loop_front_machine.step(1).unwrap();
+
+    assert_eq!(full_delayed_stop_step_outcome, restaged_delayed_stop_step_outcome);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &full_startup_entry_machine,
+        &restaged_loop_front_machine,
+        "after the first wake-delay machine step for the blank-window resume path",
+    );
+    assert_eq!(full_startup_entry_machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop));
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&full_startup_entry_machine);
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&restaged_loop_front_machine);
+
+    let full_irq_entry_step_outcome = full_startup_entry_machine.step(6).unwrap();
+    let restaged_irq_entry_step_outcome = restaged_loop_front_machine.step(6).unwrap();
+
+    assert_eq!(full_irq_entry_step_outcome, restaged_irq_entry_step_outcome);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &full_startup_entry_machine,
+        &restaged_loop_front_machine,
+        "at the synthetic no-bios IRQ entry boundary with the blank IWRAM handler window",
+    );
+    assert_eq!(
+        read_halfword(&full_startup_entry_machine, OWNER_ROM_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_HALFWORD_ADDRESS) & GbaInterruptKind::GamePak.bit_mask(),
+        GbaInterruptKind::GamePak.bit_mask()
+    );
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&full_startup_entry_machine);
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&restaged_loop_front_machine);
+
+    for machine in [
+        &mut full_startup_entry_machine,
+        &mut restaged_loop_front_machine,
+    ] {
+        write_halfword(machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS, GbaInterruptKind::GamePak.bit_mask());
+    }
+
+    let full_reached_flag_service_resume_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut full_startup_entry_machine,
+        OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS + 2,
+        262_144,
+        1,
+    );
+    let restaged_reached_flag_service_resume_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut restaged_loop_front_machine,
+        OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS + 2,
+        262_144,
+        1,
+    );
+
+    assert!(full_reached_flag_service_resume_boundary);
+    assert!(restaged_reached_flag_service_resume_boundary);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &full_startup_entry_machine,
+        &restaged_loop_front_machine,
+        "after the synthetic no-bios IRQ handler returns into owner-rom resume code with the cleared IWRAM handler window",
+    );
+    assert_eq!(
+        full_startup_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS + 2)
+    );
+    assert_eq!(read_halfword(&full_startup_entry_machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS), 0x0000);
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&full_startup_entry_machine);
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&restaged_loop_front_machine);
+    assert_no_pending_dma(&full_startup_entry_machine);
+    assert_no_pending_dma(&restaged_loop_front_machine);
+}
 
 #[test]
 fn owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_staged_no_bios_irq_return_boundary()
@@ -275,6 +418,282 @@ fn loaded_program_entry_seeded_stop_request_current_loop_front_handoff_matches_a
         Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS + 2)
     );
     assert_eq!(read_halfword(&loaded_program_entry_machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS), 0x0000);
+    assert_no_pending_dma(&loaded_program_entry_machine);
+    assert_no_pending_dma(&restaged_real_second_iteration_machine);
+}
+
+#[test]
+fn loaded_program_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_real_second_iteration_machine_through_the_synthetic_no_bios_irq_return_boundary_when_the_iwram_handler_window_remains_blank()
+ {
+    let (mut loaded_program_entry_machine, mut restaged_real_second_iteration_machine) =
+        build_loaded_program_entry_seeded_stop_request_restaged_loop_front_handoff_machines(true);
+
+    assert_seeded_stop_request_machine_visible_register_surfaces_match(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "before entering the blank-window loaded-program no-bios IRQ resume path",
+    );
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&loaded_program_entry_machine);
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&restaged_real_second_iteration_machine);
+
+    let loaded_program_reached_flag_service_stop_boundary =
+        step_machine_until_current_instruction_address(&mut loaded_program_entry_machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 262_144);
+    let restaged_reached_flag_service_stop_boundary = step_machine_until_current_instruction_address(
+        &mut restaged_real_second_iteration_machine,
+        OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS,
+        262_144,
+    );
+
+    assert!(loaded_program_reached_flag_service_stop_boundary);
+    assert!(restaged_reached_flag_service_stop_boundary);
+    assert_seeded_stop_request_machine_visible_register_surfaces_match(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "at the loaded-program stop boundary before the blank-window Stop executes",
+    );
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&loaded_program_entry_machine);
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&restaged_real_second_iteration_machine);
+
+    let loaded_program_stop_instruction_step = loaded_program_entry_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+    let restaged_stop_instruction_step = restaged_real_second_iteration_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+
+    assert_eq!(loaded_program_stop_instruction_step, restaged_stop_instruction_step);
+    assert_seeded_stop_request_machine_visible_register_surfaces_match(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "after executing Stop before the blank-window wake request on the loaded-program resume handoff",
+    );
+    assert_eq!(
+        loaded_program_entry_machine.arm7tdmi_low_power_state,
+        Some(GbaMachineArm7tdmiLowPowerState::Stop)
+    );
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&loaded_program_entry_machine);
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&restaged_real_second_iteration_machine);
+
+    for machine in [
+        &mut loaded_program_entry_machine,
+        &mut restaged_real_second_iteration_machine,
+    ] {
+        machine.request_game_pak_interrupt().unwrap();
+    }
+
+    assert_seeded_stop_request_machine_visible_register_surfaces_match(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "after queuing the Game Pak wake request for the blank-window loaded-program resume path",
+    );
+
+    let loaded_program_delayed_stop_step_outcome = loaded_program_entry_machine.step(1).unwrap();
+    let restaged_delayed_stop_step_outcome = restaged_real_second_iteration_machine.step(1).unwrap();
+
+    assert_eq!(loaded_program_delayed_stop_step_outcome, restaged_delayed_stop_step_outcome);
+    assert_seeded_stop_request_machine_visible_register_surfaces_match(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "after the first wake-delay machine step for the blank-window loaded-program resume path",
+    );
+    assert_eq!(
+        loaded_program_entry_machine.arm7tdmi_low_power_state,
+        Some(GbaMachineArm7tdmiLowPowerState::Stop)
+    );
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&loaded_program_entry_machine);
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&restaged_real_second_iteration_machine);
+
+    let loaded_program_irq_entry_step_outcome = loaded_program_entry_machine.step(6).unwrap();
+    let restaged_irq_entry_step_outcome = restaged_real_second_iteration_machine.step(6).unwrap();
+
+    assert_eq!(loaded_program_irq_entry_step_outcome, restaged_irq_entry_step_outcome);
+    assert_seeded_stop_request_machine_visible_register_surfaces_match(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "at the synthetic no-bios IRQ entry boundary with the blank IWRAM handler window on the loaded-program resume handoff",
+    );
+    assert_eq!(
+        read_halfword(&loaded_program_entry_machine, OWNER_ROM_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_HALFWORD_ADDRESS) & GbaInterruptKind::GamePak.bit_mask(),
+        GbaInterruptKind::GamePak.bit_mask()
+    );
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&loaded_program_entry_machine);
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&restaged_real_second_iteration_machine);
+
+    for machine in [
+        &mut loaded_program_entry_machine,
+        &mut restaged_real_second_iteration_machine,
+    ] {
+        write_halfword(machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS, GbaInterruptKind::GamePak.bit_mask());
+    }
+
+    let loaded_program_reached_flag_service_resume_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut loaded_program_entry_machine,
+        OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS + 2,
+        262_144,
+        1,
+    );
+    let restaged_reached_flag_service_resume_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut restaged_real_second_iteration_machine,
+        OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS + 2,
+        262_144,
+        1,
+    );
+
+    assert!(loaded_program_reached_flag_service_resume_boundary);
+    assert!(restaged_reached_flag_service_resume_boundary);
+    assert_seeded_stop_request_machine_visible_register_surfaces_match(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "after the synthetic no-bios IRQ handler returns into loaded-program owner-ROM resume code with the blank IWRAM handler window",
+    );
+    assert_eq!(
+        loaded_program_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS + 2)
+    );
+    assert_eq!(read_halfword(&loaded_program_entry_machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS), 0x0000);
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&loaded_program_entry_machine);
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&restaged_real_second_iteration_machine);
+    assert_no_pending_dma(&loaded_program_entry_machine);
+    assert_no_pending_dma(&restaged_real_second_iteration_machine);
+}
+
+#[test]
+fn loaded_program_entry_seeded_stop_request_exact_state_handoff_matches_a_restaged_real_second_iteration_machine_through_the_synthetic_no_bios_irq_return_boundary_when_the_iwram_handler_window_remains_blank()
+ {
+    let (mut loaded_program_entry_machine, mut restaged_real_second_iteration_machine) =
+        build_loaded_program_entry_seeded_stop_request_restaged_exact_state_loop_front_handoff_machines(true);
+
+    assert_seeded_stop_request_machine_surfaces_match(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "before entering the blank-window loaded-program exact-state no-bios IRQ resume path",
+    );
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&loaded_program_entry_machine);
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&restaged_real_second_iteration_machine);
+
+    let loaded_program_reached_flag_service_stop_boundary =
+        step_machine_until_current_instruction_address(&mut loaded_program_entry_machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 262_144);
+    let restaged_reached_flag_service_stop_boundary = step_machine_until_current_instruction_address(
+        &mut restaged_real_second_iteration_machine,
+        OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS,
+        262_144,
+    );
+
+    assert!(loaded_program_reached_flag_service_stop_boundary);
+    assert!(restaged_reached_flag_service_stop_boundary);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "at the loaded-program exact-state stop boundary before the blank-window Stop executes",
+    );
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&loaded_program_entry_machine);
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&restaged_real_second_iteration_machine);
+
+    let loaded_program_stop_instruction_step = loaded_program_entry_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+    let restaged_stop_instruction_step = restaged_real_second_iteration_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+
+    assert_eq!(loaded_program_stop_instruction_step, restaged_stop_instruction_step);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "after executing Stop before the blank-window wake request on the loaded-program exact-state resume handoff",
+    );
+    assert_eq!(
+        loaded_program_entry_machine.arm7tdmi_low_power_state,
+        Some(GbaMachineArm7tdmiLowPowerState::Stop)
+    );
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&loaded_program_entry_machine);
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&restaged_real_second_iteration_machine);
+
+    for machine in [
+        &mut loaded_program_entry_machine,
+        &mut restaged_real_second_iteration_machine,
+    ] {
+        machine.request_game_pak_interrupt().unwrap();
+    }
+
+    assert_seeded_stop_request_machine_surfaces_match(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "after queuing the Game Pak wake request for the blank-window loaded-program exact-state resume path",
+    );
+
+    let loaded_program_delayed_stop_step_outcome = loaded_program_entry_machine.step(1).unwrap();
+    let restaged_delayed_stop_step_outcome = restaged_real_second_iteration_machine.step(1).unwrap();
+
+    assert_eq!(loaded_program_delayed_stop_step_outcome, restaged_delayed_stop_step_outcome);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "after the first wake-delay machine step for the blank-window loaded-program exact-state resume path",
+    );
+    assert_eq!(
+        loaded_program_entry_machine.arm7tdmi_low_power_state,
+        Some(GbaMachineArm7tdmiLowPowerState::Stop)
+    );
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&loaded_program_entry_machine);
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&restaged_real_second_iteration_machine);
+
+    let loaded_program_irq_entry_step_outcome = loaded_program_entry_machine.step(6).unwrap();
+    let restaged_irq_entry_step_outcome = restaged_real_second_iteration_machine.step(6).unwrap();
+
+    assert_eq!(loaded_program_irq_entry_step_outcome, restaged_irq_entry_step_outcome);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "at the synthetic no-bios IRQ entry boundary with the blank IWRAM handler window on the loaded-program exact-state resume handoff",
+    );
+    assert_eq!(
+        read_halfword(&loaded_program_entry_machine, OWNER_ROM_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_HALFWORD_ADDRESS) & GbaInterruptKind::GamePak.bit_mask(),
+        GbaInterruptKind::GamePak.bit_mask()
+    );
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&loaded_program_entry_machine);
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&restaged_real_second_iteration_machine);
+
+    for machine in [
+        &mut loaded_program_entry_machine,
+        &mut restaged_real_second_iteration_machine,
+    ] {
+        write_halfword(machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS, GbaInterruptKind::GamePak.bit_mask());
+    }
+
+    let loaded_program_reached_flag_service_resume_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut loaded_program_entry_machine,
+        OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS + 2,
+        262_144,
+        1,
+    );
+    let restaged_reached_flag_service_resume_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut restaged_real_second_iteration_machine,
+        OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS + 2,
+        262_144,
+        1,
+    );
+
+    assert!(loaded_program_reached_flag_service_resume_boundary);
+    assert!(restaged_reached_flag_service_resume_boundary);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "after the synthetic no-bios IRQ handler returns into loaded-program owner-ROM exact-state resume code with the blank IWRAM handler window",
+    );
+    assert_eq!(
+        loaded_program_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS + 2)
+    );
+    assert_eq!(read_halfword(&loaded_program_entry_machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS), 0x0000);
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&loaded_program_entry_machine);
+    assert_owner_rom_no_bios_irq_handler_window_is_blank(&restaged_real_second_iteration_machine);
     assert_no_pending_dma(&loaded_program_entry_machine);
     assert_no_pending_dma(&restaged_real_second_iteration_machine);
 }

@@ -1,0 +1,40 @@
+Session focus: surface exact per-step GBA input actions in the standalone HTML viewer so owner-visible launch artifacts show what scheduled keypad input was actually applied during active steps.
+
+Context reviewed:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- Recent session logs:
+  - `session_logs/2026-04-18-16-26-01.txt.txt`
+  - `session_logs/2026-04-18-16-15-11.txt.txt`
+- Current repo state and owner-visible GBA artifacts:
+  - `captures/owner-rom-mario-no-bios-visible-current.txt`
+  - `captures/owner-rom-mario-no-bios-diag.txt`
+
+Why this task:
+- The active milestone is still owner-visible GBA browse/open/launch/debug progress, and recent sessions already pushed more state into the HTML viewer artifact.
+- The current no-BIOS Mario path is now far enough along that scheduled keypad input materially affects runs, but the HTML viewer only showed final pressed keys and per-step input counts.
+- That left the main artifact unable to answer a basic owner-facing question: which exact keypad actions were applied at the active steps that changed the run.
+- Surfacing those details is a small, high-leverage follow-up that improves reproducibility and debugging without touching GC/Wii internals or overlapping the dirty desktop GC/Wii work already in the tree.
+
+Changes made:
+- Updated `dolrus/source/app/app-headless/src/headless_gba_linked_session_html_viewer.rs`
+  - Reused the existing keypad label formatter so activity rendering stays consistent with the rest of `app-headless`.
+  - Extended `HtmlViewerSessionActivityEntry` to retain rendered per-step input detail strings alongside the existing counts.
+  - Added helper formatting for applied input updates so each detail includes console index, named keys, the raw keypad mask, and whether keypad IRQ was requested.
+  - Injected an `Input details:` line into each activity card when the step applied keypad input.
+  - Extended the session-activity HTML test to prove the viewer emits the detailed input description.
+
+Owner-visible / architecture result:
+- The standalone HTML session viewer now exposes the exact scheduled keypad actions that were applied during active steps instead of only reporting that some input happened.
+- Input-driven GBA runs are more diagnosable and reproducible from the primary artifact, which is directly aligned with the current milestone's emphasis on real browse/open and launch usability.
+- The change stays within the existing `app-headless` viewer/reporting path and reuses existing keypad formatting rather than inventing a parallel representation.
+
+Verification:
+- Ran from `C:\Projects\Dolrus\dolrus`:
+  - `cargo test --workspace`
+- Result: passed.
+
+Capability advanced:
+- GBA owner-visible launch/debug usability. The HTML viewer now shows which keypad actions were applied at active session steps, making recent no-BIOS input-driven runs materially easier to inspect from the artifact the owner already opens.

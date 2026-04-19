@@ -1,0 +1,40 @@
+Session: 2026-04-19 00:08:34
+Runbook: CONTROLLED BURN RUNBOOK
+
+Context reviewed:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-19-00-00-10.txt.txt`
+- `session_logs/2026-04-18-23-45-03.txt.txt`
+
+Selected task:
+- Remove unnecessary `common-filesystem` dependency baggage from the current desktop path.
+- This was the highest-leverage controlled-burn target from repo state because the current milestone is still GBA-first owner-visible launchability, while `common-filesystem` was only needed for GC/Wii diagnostics codepaths that should stay opt-in.
+
+Why this burn:
+- `app-desktop` declared `common-filesystem` even though the crate does not use it anywhere in the current desktop/GBA path.
+- `app-desktop-deprecated` also declared `common-filesystem` unconditionally even though every real use is inside GC/Wii diagnostics restore/summary code behind the `gc-wii` feature.
+- Leaving that dependency unconditional keeps extra compile surface in the default desktop path and muddies the intended split between the GBA-first owner workflow and optional GC/Wii diagnostics.
+
+Work completed:
+- Removed the unused `common-filesystem` dependency from `dolrus/source/app/app-desktop/Cargo.toml`.
+- Changed `dolrus/source/app/app-desktop-deprecated/Cargo.toml` so `common-filesystem` is optional and only enabled by the existing `gc-wii` feature.
+- Left the GC/Wii diagnostics implementation intact and only tightened dependency wiring around it.
+- Accepted the resulting `dolrus/Cargo.lock` update from the manifest change.
+
+Verification:
+- Ran from `C:\Projects\Dolrus\dolrus`:
+  - `cargo test -p app-desktop`
+  - `cargo test -p app-desktop --features gc-wii`
+  - `cargo test --workspace`
+- Result: passed
+
+Capability advanced:
+- Usable launch path.
+- The default desktop path now carries less unnecessary dependency baggage while preserving the opt-in GC/Wii diagnostics surface.
+
+Notes:
+- I initially investigated whether the desktop feature defaults still needed trimming, but `HEAD` already had that work. The actual repo-state change for this session is the dependency pruning above.
+- The workspace still had unrelated dirty changes and untracked files when this session started. This unit was kept scoped to the two Cargo manifests, the resulting lockfile update, and this session log.

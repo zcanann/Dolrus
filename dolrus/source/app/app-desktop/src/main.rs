@@ -332,7 +332,11 @@ fn build_launch_plan_for_selected_rom_file_paths(
         return build_gba_open_bitmap_launch_plan(working_directory, selected_rom_file_paths, Some(bitmap_output_file_path));
     }
 
-    build_gba_open_launch_plan(working_directory, selected_rom_file_paths, html_viewer_output_file_path)
+    if let Some(html_viewer_output_file_path) = html_viewer_output_file_path {
+        return build_gba_open_launch_plan(working_directory, selected_rom_file_paths, Some(html_viewer_output_file_path));
+    }
+
+    build_gba_open_html_and_bitmap_launch_plan(working_directory, selected_rom_file_paths, None, None)
 }
 
 fn open_launch_plan_render_output<HtmlViewerFileOpener, BitmapViewerProcessSpawner>(
@@ -580,6 +584,30 @@ mod tests {
         assert_eq!(launch_plan.render_output_kind(), AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture);
         assert_eq!(launch_plan.html_viewer_output_file_path(), Some(html_output_file_path.as_path()));
         assert_eq!(launch_plan.bitmap_output_file_path(), Some(bitmap_output_file_path.as_path()));
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn build_launch_plan_for_selected_rom_file_paths_defaults_to_combined_html_and_bitmap_artifacts() {
+        let temporary_repository_root = create_temporary_repository_layout("default-combined-launch-plan");
+        let working_directory = temporary_repository_root.join("dolrus");
+        let rom_file_path = temporary_repository_root
+            .join("game_library")
+            .join("gba")
+            .join("Golden Sun.gba");
+        let default_html_output_file_path = temporary_repository_root
+            .join("captures")
+            .join("app-desktop-gba-session.html");
+        let default_bitmap_output_file_path = temporary_repository_root
+            .join("captures")
+            .join("app-desktop-gba-session.bmp");
+
+        let launch_plan = build_launch_plan_for_selected_rom_file_paths(&working_directory, &[rom_file_path], None, None).unwrap();
+
+        assert_eq!(launch_plan.render_output_kind(), AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture);
+        assert_eq!(launch_plan.html_viewer_output_file_path(), Some(default_html_output_file_path.as_path()));
+        assert_eq!(launch_plan.bitmap_output_file_path(), Some(default_bitmap_output_file_path.as_path()));
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }

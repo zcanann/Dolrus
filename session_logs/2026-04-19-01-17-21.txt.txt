@@ -1,0 +1,49 @@
+Session: 2026-04-19 01:17:21
+
+Reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-19-01-06-36.txt.txt
+- session_logs/2026-04-19-01-00-01.txt.txt
+
+Task chosen
+- Add owner-ROM stop/wake resume coverage for the real blank no-BIOS IRQ handler window so the current startup-entry handoff is validated through the synthetic callback-return path, not only through the staged IRQ thunk path.
+
+Why this task
+- The previous session already landed the synthetic no-BIOS IRQ thunk support for Thumb callbacks while preserving a blank canonical IWRAM handler window.
+- Repo state still had no owner-ROM stop/wake comparison test that exercised that real blank-window path through the current loop-front handoff; the existing stop/wake resume comparisons all staged an explicit IRQ thunk into IWRAM.
+- This is a small, high-leverage GBA bootability validation step that stays in the current milestone and avoids more desktop churn or GC/Wii internals.
+
+Work completed
+- Added a new regression in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_integration_tests.rs`:
+  - `owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_synthetic_no_bios_irq_return_boundary_when_the_iwram_handler_window_remains_blank`
+- Added a local helper that asserts the canonical no-BIOS IRQ handler window remains blank in either supported startup form:
+  - fully cleared (`0x0000_0000`)
+  - still uninitialized (`0xFFFF_FFFF`)
+- Validated that the seeded startup-entry stop/wake resume handoff and the restaged loop-front machine stay aligned through:
+  - the pre-Stop boundary
+  - Stop execution
+  - wake IRQ countdown
+  - synthetic no-BIOS IRQ entry
+  - return back into owner-ROM resume code
+- Confirmed during test bring-up that this specific startup surface currently keeps the handler window in the `0xFFFF_FFFF` uninitialized form rather than the zero-filled form; the new regression intentionally accepts either blank representation because the synthetic handler path supports both.
+
+Files changed
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_integration_tests.rs
+- session_logs/2026-04-19-01-17-21.txt.txt
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_synthetic_no_bios_irq_return_boundary_when_the_iwram_handler_window_remains_blank -- --nocapture`
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - The plain workspace run reported passing test blocks across the workspace.
+  - A follow-up capture through `Tee-Object` returned a non-zero shell status because PowerShell surfaced native stderr as `NativeCommandError`, but the captured log showed no failed tests and every crate/doc-test block ended with `test result: ok`.
+
+Outcome
+- The owner-ROM stop/wake resume path now has explicit regression coverage for the real blank-window no-BIOS IRQ return behavior that the recent synthetic Thumb-callback work was meant to unlock.
+- This advances GBA bootability validation by proving the current startup-entry handoff survives the synthetic callback-return path without requiring a staged thunk in canonical IWRAM.
+
+Notes
+- The worktree already contained uncommitted desktop edits, the recent no-BIOS IRQ thunk changes, capture artifacts, and prior session logs when this session started. I left those intact and scoped this session’s code change to the new owner-ROM stop/wake regression above plus this session log.

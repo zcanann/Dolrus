@@ -1,0 +1,56 @@
+Session: 2026-04-18 23:45:03
+Runbook: EXECUTION RUNBOOK
+
+Context reviewed:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-18-23-18-01.txt.txt`
+- `session_logs/2026-04-18-23-03-05.txt.txt`
+- Owner-visible GBA diagnostics gathered during task selection:
+  - `captures/owner-rom-mario-no-bios-diag.txt`
+  - `captures/owner-rom-mario-no-bios-visible-current.txt`
+
+Why this task:
+- Current README priorities still favor owner-visible GBA launchability, bootability, and practical browse/open usability.
+- The Mario no-BIOS path already reaches visible output, so the next leverage point was not another CPU/HLE guess but a usability gap in the headless owner workflow.
+- `app-headless` could load a repo-derived `.sav` via `--game-library-gba-save`, but it would not persist back to that same save unless the owner also supplied a separate output flag.
+- I avoided GC/Wii internals and chose a small GBA-first task that improves the real save/load loop owners use.
+
+Work completed:
+- Added a cartridge-save path getter to `HeadlessGbaLinkedSessionProgramLoadFiles` so the parser can reason about the already-resolved initial save path.
+- Added default repo-save writeback resolution for `--game-library-gba-save` in linked GBA runs.
+- Scoped that default conservatively:
+  - explicit final save-output flags still win
+  - explicit step-scoped save writebacks suppress the default
+  - ROM replacement/clear cases suppress the default unless the run still ends on the same ROM the save was loaded for
+- Added command parsing coverage for:
+  - default writeback to the same repo `.sav`
+  - explicit output override behavior
+  - no implicit final writeback after ROM replacement
+- Added a headless integration test proving a repo game-library save now persists back without an extra output flag.
+
+Verification blocker resolved:
+- `cargo test --workspace` initially failed on an existing stale `GbaMachineRuntimeState::new(...)` call in `app-headless` HTML viewer tests.
+- Updated that fixture to the current constructor shape with zeroed shared-callback fields so workspace verification could proceed.
+
+Verification:
+- Ran from `C:\Projects\Dolrus\dolrus`:
+  - `cargo test --workspace`
+- Result: passed
+
+Files touched for this unit:
+- `dolrus/source/app/app-headless/src/headless_app_command_gba_linked_game_library_resolution.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_gba_linked_parsing.rs`
+- `dolrus/source/app/app-headless/src/headless_app_command_tests.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_cartridge_save_writeback_script.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_html_viewer.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_program_load_files.rs`
+- `dolrus/source/app/app-headless/src/main.rs`
+
+Repo state notes:
+- There were already unrelated dirty edits in desktop/GC-Wii-adjacent areas and pre-existing untracked session logs. I did not intentionally work in those areas.
+
+Likely next follow-up:
+- Re-run the owner Mario browse/open path with the simplified repo-save flow and confirm whether the next owner-visible bottleneck is title/menu interaction timing, BIOS/HLE interrupt behavior, or a separate desktop-shell integration issue.

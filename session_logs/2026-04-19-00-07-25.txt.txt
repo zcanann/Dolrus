@@ -1,0 +1,53 @@
+Session: 2026-04-19 00:07:25
+Runbook: EXECUTION RUNBOOK
+
+Context reviewed:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `session_logs/2026-04-18-23-45-03.txt.txt`
+- `session_logs/2026-04-18-23-03-05.txt.txt`
+- `.vscode/launch.json`
+- `.vscode/tasks.json`
+
+Why this task:
+- The owner reported that `app-desktop` looked deadlocked or failed to show a usable window when launched from VS Code.
+- This is directly in the README's owner-visible desktop usability path, so it was higher leverage than more headless-only work.
+
+What I found:
+- The native window shell was created quickly, but it stayed black for a long time before the first real frame.
+- The stall happened before `App::new(...)` finished constructing the desktop state.
+- The blocking work was the eager GBA browse-catalog boot path, which synchronously listed every repo GBA ROM and fully read/inspected each ROM before the first frame.
+- In the current owner repo state, `game_library/gba` contains hundreds of ROMs, so startup was effectively doing multi-gigabyte synchronous ROM inspection on the UI boot path.
+
+Work completed:
+- Added `list_game_library_gba_rom_entries_without_inspection(...)` to `app-gba-game-library` as a fast listing path that keeps:
+  - ROM file name/query/path
+  - derived `.sav` path
+  - save-file presence
+  - no eager ROM inspection payload
+- Switched `app_desktop_gba_browse_catalog` to use that fast path during desktop startup.
+- Updated browse-entry presentation so uninspected startup entries report:
+  - `Metadata deferred | Save present/missing`
+  - hover text that explicitly says inspection is deferred
+  instead of incorrectly reporting `Inspect failed`.
+- Added regression coverage for the new fast listing path and updated desktop browse-catalog expectations accordingly.
+
+Owner-visible result:
+- `app-desktop` now reaches a populated window quickly instead of sitting on a black pre-init window while scanning the entire GBA library.
+- I re-launched the desktop app after the change and captured a populated workspace window instead of the previous blank black window.
+
+Verification:
+- Ran targeted checks:
+  - `cargo test -p app-gba-game-library`
+  - `cargo test -p app-desktop-deprecated app_desktop_gba_browse_catalog`
+- Ran full workspace verification from `C:\Projects\Dolrus\dolrus`:
+  - `cargo test --workspace`
+- Result: passed
+
+Repo state notes:
+- There were already many unrelated dirty changes in the worktree before this session, including app-headless, GBA emulation, and desktop-adjacent files. I did not revert them.
+- The desktop app still shows some existing egui debug overlay text in the populated window; I did not treat that as part of this boot-fix task.
+
+Likely next follow-up:
+- If richer browse metadata is still wanted, move ROM inspection onto an explicit background enrichment path after the first frame rather than returning to eager startup inspection.

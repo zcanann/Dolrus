@@ -1089,7 +1089,7 @@ fn parse_gba_linked_run_command_accepts_repo_game_library_media_flags() {
 }
 
 #[test]
-fn parse_gba_linked_run_command_accepts_repo_game_library_save_flags() {
+fn parse_gba_linked_run_command_defaults_repo_game_library_save_flags_to_same_writeback_path() {
     let temporary_repository_root = create_temporary_repository_layout("repo-game-library-save-flags");
     let working_directory = temporary_repository_root.join("dolrus");
     let cartridge_rom_file_path = temporary_repository_root
@@ -1110,8 +1110,6 @@ fn parse_gba_linked_run_command_accepts_repo_game_library_save_flags() {
             "--game-library-gba-rom".to_owned(),
             "0=Mario & Luigi - Superstar Saga (USA)".to_owned(),
             "--game-library-gba-save".to_owned(),
-            "0".to_owned(),
-            "--game-library-gba-save-output".to_owned(),
             "0".to_owned(),
         ],
         &working_directory,
@@ -1145,6 +1143,65 @@ fn parse_gba_linked_run_command_accepts_repo_game_library_save_flags() {
 }
 
 #[test]
+fn parse_gba_linked_run_command_keeps_explicit_cartridge_save_output_paths_over_repo_game_library_defaults() {
+    let temporary_repository_root = create_temporary_repository_layout("repo-game-library-save-flags-explicit-output");
+    let working_directory = temporary_repository_root.join("dolrus");
+    let cartridge_rom_file_path = temporary_repository_root
+        .join("game_library")
+        .join("gba")
+        .join("Mario & Luigi - Superstar Saga (USA).gba");
+    let cartridge_save_file_path = temporary_repository_root
+        .join("game_library")
+        .join("gba")
+        .join("Mario & Luigi - Superstar Saga (USA).sav");
+    let explicit_save_output_file_path = temporary_repository_root
+        .join("exports")
+        .join("session-output.sav");
+
+    fs::write(&cartridge_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+    fs::write(&cartridge_save_file_path, [0xA5; 32]).unwrap();
+
+    let command = HeadlessAppCommand::parse_with_working_directory(
+        &[
+            "gba-linked-run".to_owned(),
+            "--game-library-gba-rom".to_owned(),
+            "0=Mario & Luigi - Superstar Saga (USA)".to_owned(),
+            "--game-library-gba-save".to_owned(),
+            "0".to_owned(),
+            "--cartridge-save-output-file".to_owned(),
+            format!("0={}", explicit_save_output_file_path.display()),
+        ],
+        &working_directory,
+    )
+    .unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::RunGbaLinkedSession {
+            configuration: HeadlessGbaLinkedSessionRunConfiguration::default(),
+            output_detail: HeadlessAppOutputDetail::SummaryOnly,
+            program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default()
+                .with_cartridge_rom_file_path(0, cartridge_rom_file_path.display().to_string())
+                .unwrap()
+                .with_cartridge_save_file_path(0, cartridge_save_file_path.display().to_string())
+                .unwrap(),
+            program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default(),
+            cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default()
+                .with_cartridge_save_output_file_path(0, explicit_save_output_file_path.display().to_string())
+                .unwrap(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+            input_script: HeadlessGbaLinkedSessionInputScript::default(),
+            joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+            joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+            joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+        }
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
 fn parse_repo_game_library_save_flags_require_an_initial_cartridge_rom() {
     let temporary_repository_root = create_temporary_repository_layout("repo-game-library-save-without-rom");
     let working_directory = temporary_repository_root.join("dolrus");
@@ -1162,6 +1219,69 @@ fn parse_repo_game_library_save_flags_require_an_initial_cartridge_rom() {
     assert_eq!(
         parse_error.message(),
         "app-headless expected a cartridge ROM file for GBA console 0 before --game-library-gba-save could derive the repo game-library cartridge save path"
+    );
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
+fn parse_gba_linked_step_batch_command_does_not_default_repo_game_library_save_writebacks_after_rom_replacement() {
+    let temporary_repository_root = create_temporary_repository_layout("repo-game-library-save-step-rom-replacement");
+    let working_directory = temporary_repository_root.join("dolrus");
+    let initial_cartridge_rom_file_path = temporary_repository_root
+        .join("game_library")
+        .join("gba")
+        .join("Mario & Luigi - Superstar Saga (USA).gba");
+    let initial_cartridge_save_file_path = temporary_repository_root
+        .join("game_library")
+        .join("gba")
+        .join("Mario & Luigi - Superstar Saga (USA).sav");
+    let replacement_cartridge_rom_file_path = temporary_repository_root
+        .join("game_library")
+        .join("gba")
+        .join("Golden Sun.gba");
+
+    fs::write(&initial_cartridge_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+    fs::write(&initial_cartridge_save_file_path, [0xA5; 32]).unwrap();
+    fs::write(&replacement_cartridge_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+    let command = HeadlessAppCommand::parse_with_working_directory(
+        &[
+            "gba-linked-step-batch".to_owned(),
+            "--session-steps".to_owned(),
+            "1".to_owned(),
+            "--game-library-gba-rom".to_owned(),
+            "0=Mario & Luigi - Superstar Saga (USA)".to_owned(),
+            "--game-library-gba-save".to_owned(),
+            "0".to_owned(),
+            "--cartridge-rom-file-step".to_owned(),
+            format!("0=0={}", replacement_cartridge_rom_file_path.display()),
+        ],
+        &working_directory,
+    )
+    .unwrap();
+
+    assert_eq!(
+        command,
+        HeadlessAppCommand::RunGbaLinkedSession {
+            configuration: HeadlessGbaLinkedSessionRunConfiguration::default().with_target_session_step_count(1),
+            output_detail: HeadlessAppOutputDetail::SummaryOnly,
+            program_load_files: HeadlessGbaLinkedSessionProgramLoadFiles::default()
+                .with_cartridge_rom_file_path(0, initial_cartridge_rom_file_path.display().to_string())
+                .unwrap()
+                .with_cartridge_save_file_path(0, initial_cartridge_save_file_path.display().to_string())
+                .unwrap(),
+            program_update_files: HeadlessGbaLinkedSessionProgramUpdateFiles::default()
+                .with_cartridge_rom_file_path_step(0, 0, replacement_cartridge_rom_file_path.display().to_string())
+                .unwrap(),
+            cartridge_save_writeback_files: HeadlessGbaLinkedSessionCartridgeSaveWritebackFiles::default(),
+            cartridge_save_writeback_script: HeadlessGbaLinkedSessionCartridgeSaveWritebackScript::default(),
+            input_script: HeadlessGbaLinkedSessionInputScript::default(),
+            joybus_bootstrap: HeadlessGbaLinkedSessionJoybusBootstrap::default(),
+            joybus_mode_script: HeadlessGbaLinkedSessionJoybusModeScript::default(),
+            joybus_host_transfer_script: HeadlessGbaLinkedSessionJoybusHostTransferScript::default(),
+            joybus_packet_script: HeadlessGbaLinkedSessionJoybusPacketScript::default(),
+        }
     );
 
     fs::remove_dir_all(&temporary_repository_root).unwrap();

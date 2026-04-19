@@ -68,6 +68,12 @@ pub(in super::super) fn stage_owner_rom_startup_entry_real_current_loop_front_re
     relocate_owner_rom_startup_entry_stack_surface_to_real_skip_bios_base(machine);
 }
 
+pub(in super::super) fn stage_owner_rom_startup_entry_real_first_shared_loop_entry_surface(machine: &mut GbaMachine) {
+    // Loaded skip-BIOS boot reaches the first shared-loop entry with the same live stack contents
+    // as the seeded startup path, but anchored at the shallower real boot stack base.
+    relocate_owner_rom_startup_entry_stack_surface_to_real_skip_bios_base(machine);
+}
+
 pub(in super::super) fn stage_owner_rom_startup_entry_current_loop_front_register_and_stack_reentry_surface(machine: &mut GbaMachine) {
     const OWNER_ROM_STARTUP_ENTRY_REENTRY_FALLTHROUGH_ADDRESS: u32 = 0x0801_7E28;
     const OWNER_ROM_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER: u32 = OWNER_ROM_STARTUP_STACK_POINTER - 0x20;

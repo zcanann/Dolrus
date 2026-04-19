@@ -1,13 +1,12 @@
+#[cfg(feature = "gc-wii")]
+use crate::AppDesktopGcWiiDiagnosticsView;
 use crate::models::toolbar::toolbar_data::ToolbarData;
 use crate::models::toolbar::toolbar_header_item_data::ToolbarHeaderItemData;
 use crate::models::toolbar::toolbar_menu_item_data::ToolbarMenuItemData;
 use crate::ui::widgets::controls::toolbar_menu::toolbar_view::ToolbarView;
-use crate::{app_context::AppContext, models::docking::settings::dockable_window_settings::DockSettingsConfig};
-#[cfg(feature = "gc-wii")]
-use app_desktop_deprecated::AppDesktopGcWiiDiagnosticsView;
-use app_desktop_deprecated::{
-    AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopLaunchOutputView, AppDesktopLaunchPlanView, AppDesktopMainWindowState,
-    AppDesktopStagedSessionsView,
+use crate::{
+    AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopLaunchOutputView, AppDesktopMainWindowState, app_context::AppContext,
+    models::docking::settings::dockable_window_settings::DockSettingsConfig,
 };
 use eframe::egui::viewport::ViewportCommand;
 use eframe::egui::{Response, Ui, Widget};
@@ -25,25 +24,17 @@ pub struct MainToolbarView {
 impl MainToolbarView {
     pub const ACTION_ID_EXIT: &'static str = "exit";
     pub const ACTION_ID_REFRESH_LIBRARY: &'static str = "refresh_library";
-    pub const ACTION_ID_PICK_ROM_FILES: &'static str = "pick_rom_files";
+    pub const ACTION_ID_PICK_ROM: &'static str = "pick_rom";
     pub const ACTION_ID_RESET_LAYOUT: &'static str = "layout_reset";
-    pub const ACTION_ID_SET_REPO_ACTIVE: &'static str = "queue_repo_active";
-    pub const ACTION_ID_SET_PICKED_ACTIVE: &'static str = "queue_picked_active";
-    pub const ACTION_ID_SELECT_ALL_REPO_ROMS: &'static str = "queue_select_all_repo_roms";
-    pub const ACTION_ID_CLEAR_REPO_SELECTION: &'static str = "queue_clear_repo";
-    pub const ACTION_ID_CLEAR_PICKED_FILES: &'static str = "queue_clear_picked";
-    pub const ACTION_ID_OPEN_ACTIVE_SELECTION: &'static str = "launch_active_queue";
-    pub const ACTION_ID_OPEN_REPO_SELECTION: &'static str = "launch_repo_queue";
-    pub const ACTION_ID_OPEN_PICKED_FILES: &'static str = "launch_picked_files";
+    pub const ACTION_ID_CLEAR_GAME: &'static str = "clear_game";
+    pub const ACTION_ID_LAUNCH_GAME: &'static str = "launch_game";
 
     pub fn new(
         app_context: Arc<AppContext>,
         main_window_state: Rc<RefCell<AppDesktopMainWindowState>>,
     ) -> Self {
         let docking_manager_for_game_library = app_context.docking_manager.clone();
-        let docking_manager_for_staging = app_context.docking_manager.clone();
         let docking_manager_for_capture = app_context.docking_manager.clone();
-        let docking_manager_for_launch_plan = app_context.docking_manager.clone();
         let docking_manager_for_output = app_context.docking_manager.clone();
         #[cfg(feature = "gc-wii")]
         let docking_manager_for_gc_wii_diagnostics = app_context.docking_manager.clone();
@@ -53,7 +44,7 @@ impl MainToolbarView {
                 header: "File".into(),
                 items: vec![
                     ToolbarMenuItemData::new(Self::ACTION_ID_REFRESH_LIBRARY, "Refresh Game Library", None),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_PICK_ROM_FILES, "Browse For ROM Files", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_PICK_ROM, "Pick ROM", None),
                     ToolbarMenuItemData::new(Self::ACTION_ID_EXIT, "Exit Dolrus", None).with_separator(),
                 ]
                 .into(),
@@ -76,37 +67,11 @@ impl MainToolbarView {
                         })),
                     ),
                     ToolbarMenuItemData::new(
-                        AppDesktopStagedSessionsView::WINDOW_ID,
-                        "Selection",
-                        Some(Box::new(move || {
-                            if let Ok(docking_manager) = docking_manager_for_staging.read() {
-                                if let Some(docked_node) = docking_manager.get_node_by_id(AppDesktopStagedSessionsView::WINDOW_ID) {
-                                    return Some(docked_node.is_visible());
-                                }
-                            }
-
-                            None
-                        })),
-                    ),
-                    ToolbarMenuItemData::new(
                         AppDesktopCaptureView::WINDOW_ID,
                         "Screen",
                         Some(Box::new(move || {
                             if let Ok(docking_manager) = docking_manager_for_capture.read() {
                                 if let Some(docked_node) = docking_manager.get_node_by_id(AppDesktopCaptureView::WINDOW_ID) {
-                                    return Some(docked_node.is_visible());
-                                }
-                            }
-
-                            None
-                        })),
-                    ),
-                    ToolbarMenuItemData::new(
-                        AppDesktopLaunchPlanView::WINDOW_ID,
-                        "Launch",
-                        Some(Box::new(move || {
-                            if let Ok(docking_manager) = docking_manager_for_launch_plan.read() {
-                                if let Some(docked_node) = docking_manager.get_node_by_id(AppDesktopLaunchPlanView::WINDOW_ID) {
                                     return Some(docked_node.is_visible());
                                 }
                             }
@@ -145,16 +110,10 @@ impl MainToolbarView {
                 .into(),
             },
             ToolbarHeaderItemData {
-                header: "Launch".into(),
+                header: "Game".into(),
                 items: vec![
-                    ToolbarMenuItemData::new(Self::ACTION_ID_SET_REPO_ACTIVE, "Use Game Library", None),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_SET_PICKED_ACTIVE, "Use Picked Files", None),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_SELECT_ALL_REPO_ROMS, "Select All Game Library Games", None).with_separator(),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_CLEAR_REPO_SELECTION, "Clear Game Library Selection", None),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_CLEAR_PICKED_FILES, "Clear Picked Files", None).with_separator(),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_OPEN_ACTIVE_SELECTION, "Launch Current Selection", None),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_OPEN_REPO_SELECTION, "Launch Game Library Selection", None),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_OPEN_PICKED_FILES, "Launch Picked Files", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_LAUNCH_GAME, "Launch Game", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_CLEAR_GAME, "Clear Game", None),
                 ]
                 .into(),
             },
@@ -192,7 +151,7 @@ impl Widget for MainToolbarView {
                     .borrow_mut()
                     .refresh_browse_catalog_or_record_error();
             }
-            Self::ACTION_ID_PICK_ROM_FILES => {
+            Self::ACTION_ID_PICK_ROM => {
                 main_window_state.borrow_mut().pick_direct_rom_file_selection();
             }
             Self::ACTION_ID_RESET_LAYOUT => {
@@ -200,37 +159,13 @@ impl Widget for MainToolbarView {
                     docking_manager.set_root(DockSettingsConfig::get_default_layout());
                 }
             }
-            Self::ACTION_ID_SET_REPO_ACTIVE => {
-                main_window_state.borrow_mut().make_repo_selection_active();
+            Self::ACTION_ID_CLEAR_GAME => {
+                main_window_state.borrow_mut().clear_current_game_selection();
             }
-            Self::ACTION_ID_SET_PICKED_ACTIVE => {
-                main_window_state.borrow_mut().make_direct_selection_active();
-            }
-            Self::ACTION_ID_SELECT_ALL_REPO_ROMS => {
-                main_window_state.borrow_mut().select_all_repo_roms();
-            }
-            Self::ACTION_ID_CLEAR_REPO_SELECTION => {
-                main_window_state.borrow_mut().clear_selected_repo_roms();
-            }
-            Self::ACTION_ID_CLEAR_PICKED_FILES => {
-                main_window_state.borrow_mut().clear_selected_direct_rom_files();
-            }
-            Self::ACTION_ID_OPEN_ACTIVE_SELECTION => {
+            Self::ACTION_ID_LAUNCH_GAME => {
                 main_window_state.borrow_mut().launch_active_staged_selection();
             }
-            Self::ACTION_ID_OPEN_REPO_SELECTION => {
-                main_window_state.borrow_mut().launch_selected_repo_roms();
-            }
-            Self::ACTION_ID_OPEN_PICKED_FILES => {
-                main_window_state
-                    .borrow_mut()
-                    .launch_selected_direct_rom_files();
-            }
-            AppDesktopGameLibraryView::WINDOW_ID
-            | AppDesktopStagedSessionsView::WINDOW_ID
-            | AppDesktopCaptureView::WINDOW_ID
-            | AppDesktopLaunchPlanView::WINDOW_ID
-            | AppDesktopLaunchOutputView::WINDOW_ID => {
+            AppDesktopGameLibraryView::WINDOW_ID | AppDesktopCaptureView::WINDOW_ID | AppDesktopLaunchOutputView::WINDOW_ID => {
                 if let Ok(mut docking_manager) = app_context.docking_manager.write() {
                     if let Some(docked_node) = docking_manager.get_node_by_id_mut(selected_id) {
                         docked_node.set_visible(!docked_node.is_visible());

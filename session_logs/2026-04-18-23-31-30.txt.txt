@@ -1,0 +1,60 @@
+Session: 2026-04-18 23:31:30
+Runbook: EXECUTION RUNBOOK
+
+Context reviewed:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-18-23-18-01.txt.txt`
+- `session_logs/2026-04-18-23-03-05.txt.txt`
+
+Why this task:
+- The two most recent sessions were both diagnostics-only follow-ups on the no-BIOS Mario path.
+- A fresh live repro showed the owner-facing GBA path has moved forward again: skip-BIOS Mario now reaches a visible frame, and the BIOS-backed `app-desktop` launcher path already works end-to-end.
+- That made another diagnostics-only session lower leverage than improving the practical browse/open loop itself.
+- I avoided GC/Wii internals and chose a bounded `app-desktop` change that makes the current GBA launch path more resilient and easier to inspect from the main owner-facing app entry.
+
+Work completed:
+- Updated `dolrus/source/app/app-desktop/src/main.rs` so default desktop GBA launches now build a combined HTML + bitmap artifact plan when the user does not explicitly request a specific render-output override.
+- Kept explicit override behavior unchanged:
+  - explicit HTML path only still produces HTML only
+  - explicit bitmap path only still produces bitmap only
+  - explicit HTML + bitmap overrides still produce both
+- Added a focused `app-desktop` test proving the default no-override path now uses:
+  - `captures/app-desktop-gba-session.html`
+  - `captures/app-desktop-gba-session.bmp`
+  - `AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture`
+
+Owner-visible result:
+- `app-desktop -- --open-game-library-gba-rom ...` now emits both the browser-friendly HTML viewer artifact and the native-friendly bitmap capture by default.
+- Browser-open still prefers the HTML viewer first, but desktop launches now automatically keep the bitmap artifact alongside it, which improves fallback and post-launch inspection without making the user ask for extra flags.
+- This stays aligned with the current milestone: practical browse/open launchability from a real app entry point with visible output that is easy to inspect.
+
+Verification:
+- Ran from `C:\Projects\Dolrus\dolrus`:
+  - `cargo fmt --all`
+  - `cargo test -q -p app-desktop build_launch_plan_for_selected_rom_file_paths_defaults_to_combined_html_and_bitmap_artifacts -- --nocapture`
+  - `cargo test --workspace`
+  - `cargo run -q -p app-desktop -- --open-game-library-gba-rom "Mario & Luigi - Superstar Saga (USA)"`
+- Result: passed
+
+Smoke-check notes:
+- The desktop launch now reports both:
+  - `Render output (html): C:\Projects\Dolrus\captures\app-desktop-gba-session.html`
+  - `Render output (bitmap): C:\Projects\Dolrus\captures\app-desktop-gba-session.bmp`
+- The emitted headless command also now includes both `--render-html-file` and `--render-bitmap-file`.
+
+Repo state notes:
+- There were already unrelated dirty lane edits in:
+  - `dolrus/source/app/app-desktop-deprecated/src/app_desktop_command.rs`
+  - `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_launch_summary.rs`
+  - `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+  - the recent `app-headless` / GBA runtime-diagnostic files from the earlier uncommitted no-BIOS IRQ work
+- I did not modify or revert those files.
+- The smoke check generated:
+  - `captures/app-desktop-gba-session.html`
+  - `captures/app-desktop-gba-session.bmp`
+
+Capability advanced:
+- Usable launch path. The owner-facing desktop launcher now keeps both primary GBA output artifacts by default, which makes the current working GBA browse/open path more practical without adding new launch friction.

@@ -269,6 +269,40 @@ fn final_machine_media_formatter_reports_live_runtime_state() {
 }
 
 #[test]
+fn final_machine_media_formatter_reports_no_bios_irq_scratch_state_when_intr_wait_is_pending() {
+    let machine_media_snapshot =
+        HeadlessGbaLinkedSessionMachineMediaSnapshot::new(None, None, None).with_runtime_state(Some(emulation_gba_machine::GbaMachineRuntimeState::new(
+            true,
+            Some(0x081D_A6C4),
+            ArmExecutionMode::Thumb,
+            emulation_arm_core::ArmPrivilegeMode::System,
+            false,
+            Some(emulation_gba_machine::GbaMachineLowPowerState::Halt),
+            Some(0x0001),
+            0x0008,
+            0x0300_004C,
+            0x00,
+            0x0300_7A00,
+            0x0300_7CBC,
+            0x0000_0000,
+            0x0800_063C,
+            0x0000,
+            0x0001,
+            0x2001,
+            0x0001,
+            0x01,
+        )));
+
+    let formatted_line = format_final_machine_media_line(SessionId(230), HeadlessGbaLinkedSessionFinalMachineMediaView::new(0, &machine_media_snapshot));
+
+    assert!(formatted_line.contains("pending_intr_wait=0x0001"));
+    assert!(formatted_line.contains("irq(ime=0x0001,ie=0x2001,if=0x0001,postflg=0x01)"));
+    assert!(formatted_line.ends_with(
+        "no_bios_irq(ack=0x0008,handler=0x0300004C) callback(gate=0x00,alt_sp=0x03007A00,saved_sp=0x03007CBC,saved_ctx=0x00000000,entry=0x0800063C,count=0x0000)"
+    ));
+}
+
+#[test]
 fn final_machine_media_formatter_reports_pending_joybus_serial_state() {
     let mut machine = emulation_gba_machine::GbaMachine::new().unwrap();
     machine.write_serial_mode_control(0xC000).unwrap();

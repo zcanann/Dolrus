@@ -296,6 +296,46 @@ pub fn list_game_library_gba_rom_entries(working_directory: &Path) -> Result<Vec
         .collect()
 }
 
+pub fn list_game_library_gba_rom_entries_without_inspection(working_directory: &Path) -> Result<Vec<GbaGameLibraryRomEntry>, DolrusError> {
+    let gba_game_library_directory =
+        resolve_gba_game_library_directory(working_directory, CALLER_LABEL_GAME_LIBRARY, "while listing repo game-library GBA ROMs")?;
+    let rom_paths = list_game_library_gba_rom_paths(&gba_game_library_directory, CALLER_LABEL_GAME_LIBRARY)?;
+
+    rom_paths
+        .into_iter()
+        .map(|cartridge_rom_file_path| {
+            let cartridge_rom_file_name = cartridge_rom_file_path
+                .file_name()
+                .and_then(|file_name| file_name.to_str())
+                .ok_or_else(|| {
+                    DolrusError::new(format!(
+                        "{CALLER_LABEL_GAME_LIBRARY} could not derive a ROM file name from '{}'",
+                        cartridge_rom_file_path.display()
+                    ))
+                })?
+                .to_owned();
+            let cartridge_rom_query = build_game_library_gba_rom_query(&gba_game_library_directory, &cartridge_rom_file_path)?;
+            let cartridge_save_file_path = derive_game_library_gba_save_file_path_from_rom_path(
+                working_directory,
+                CALLER_LABEL_GAME_LIBRARY,
+                0,
+                &cartridge_rom_file_path.display().to_string(),
+                "while listing repo game-library GBA ROMs",
+            )?;
+
+            Ok(GbaGameLibraryRomEntry {
+                cartridge_rom_file_name,
+                cartridge_rom_query,
+                cartridge_rom_file_path,
+                cartridge_save_file_exists: cartridge_save_file_path.is_file(),
+                cartridge_save_file_path,
+                inspection: None,
+                inspection_error_message: None,
+            })
+        })
+        .collect()
+}
+
 fn inspect_game_library_gba_rom_entry(cartridge_rom_file_path: &Path) -> Result<GbaGameLibraryRomInspection, DolrusError> {
     let cartridge_rom_bytes = fs::read(cartridge_rom_file_path).map_err(|error| {
         DolrusError::new(format!(
@@ -581,8 +621,9 @@ mod tests {
 
     use super::{
         derive_game_library_gba_save_output_file_path_from_rom_path, discover_repository_root_from_search_roots, list_game_library_gba_rom_entries,
-        resolve_game_library_gba_bios_file_path, resolve_game_library_gba_rom_query, resolve_game_library_gba_rom_query_without_console,
-        resolve_game_library_gba_save_file_path_from_rom_path, resolve_game_library_gba_save_file_path_from_rom_path_without_console,
+        list_game_library_gba_rom_entries_without_inspection, resolve_game_library_gba_bios_file_path, resolve_game_library_gba_rom_query,
+        resolve_game_library_gba_rom_query_without_console, resolve_game_library_gba_save_file_path_from_rom_path,
+        resolve_game_library_gba_save_file_path_from_rom_path_without_console,
     };
 
     #[test]
@@ -1012,6 +1053,31 @@ mod tests {
                 .unwrap()
                 .contains("gba cartridge header requires at least")
         );
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn lists_repo_game_library_gba_rom_entries_without_inspection_for_fast_startup() {
+        let temporary_repository_root = create_temporary_repository_layout("rom-listing-without-inspection");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+        let rom_file_path = gba_game_library_directory.join("Golden Sun.gba");
+        let save_file_path = gba_game_library_directory.join("Golden Sun.sav");
+
+        fs::write(&rom_file_path, build_test_gba_rom_bytes_with_save_signature(b"FLASH1M_V")).unwrap();
+        fs::write(&save_file_path, [0xA5; 16]).unwrap();
+
+        let rom_entries = list_game_library_gba_rom_entries_without_inspection(&nested_working_directory).unwrap();
+
+        assert_eq!(rom_entries.len(), 1);
+        assert_eq!(rom_entries[0].cartridge_rom_file_name, "Golden Sun.gba");
+        assert_eq!(rom_entries[0].cartridge_rom_query, "Golden Sun.gba");
+        assert_eq!(rom_entries[0].cartridge_rom_file_path, rom_file_path);
+        assert_eq!(rom_entries[0].cartridge_save_file_path, save_file_path);
+        assert!(rom_entries[0].cartridge_save_file_exists);
+        assert!(rom_entries[0].inspection.is_none());
+        assert!(rom_entries[0].inspection_error_message.is_none());
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }

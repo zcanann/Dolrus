@@ -34,6 +34,11 @@ use super::{
 };
 
 const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
+const GBA_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS: u32 = 0x0300_004C;
+const GBA_NO_BIOS_IRQ_HANDLER_POINTER_ADDRESS: u32 = 0x03FF_FFFC;
+const GBA_NO_BIOS_IRQ_HANDLER_WINDOW_WORD_COUNT: u32 = 8;
+const GBA_NO_BIOS_IRQ_HANDLER_CALLBACK_LITERAL_ADDRESS: u32 = GBA_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS + 24;
+const GBA_SHARED_CALLBACK_ENTRY_WORD_ADDRESS: u32 = 0x0300_0C78;
 
 pub(crate) struct GbaMachineArm7tdmiMemoryView<'machine> {
     audio_controller: &'machine mut GbaAudioController,
@@ -102,7 +107,9 @@ impl Arm7tdmiMemory for GbaMachineArm7tdmiMemoryView<'_> {
     ) -> Result<u32, DolrusError> {
         self.capture_instruction_fetch_side_effects(address, access_width)?;
 
-        let loaded_value = if self.current_instruction_address.is_some() && is_bios_address(address) {
+        let loaded_value = if let Some(synthetic_no_bios_irq_handler_value) = self.synthetic_no_bios_irq_handler_data_load(address, access_width)? {
+            Ok(synthetic_no_bios_irq_handler_value)
+        } else if self.current_instruction_address.is_some() && is_bios_address(address) {
             self.memory_map
                 .load_cpu_visible_bios_value(address, access_width, self.current_instruction_executes_in_bios())
         } else {
@@ -147,6 +154,43 @@ impl Arm7tdmiMemory for GbaMachineArm7tdmiMemoryView<'_> {
 }
 
 impl GbaMachineArm7tdmiMemoryView<'_> {
+    fn synthetic_no_bios_irq_handler_data_load(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Result<Option<u32>, DolrusError> {
+        if access_width != Arm7tdmiMemoryAccessWidth::Word
+            || access_width.aligned_address(address) != GBA_NO_BIOS_IRQ_HANDLER_CALLBACK_LITERAL_ADDRESS
+            || !matches!(self.current_instruction_execution_mode, Some(ArmExecutionMode::Arm))
+        {
+            return Ok(None);
+        }
+
+        let Some(current_instruction_address) = self.current_instruction_address else {
+            return Ok(None);
+        };
+        if !no_bios_irq_handler_window_contains(current_instruction_address) || self.memory_map.bios_loaded()? {
+            return Ok(None);
+        }
+
+        let handler_pointer = self
+            .memory_map
+            .load(GBA_NO_BIOS_IRQ_HANDLER_POINTER_ADDRESS, Arm7tdmiMemoryAccessWidth::Word)?;
+        if handler_pointer != GBA_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS {
+            return Ok(None);
+        }
+
+        let handler_window_is_cleared = no_bios_irq_handler_window_matches_fill_value(self.memory_map, 0x0000_0000)?;
+        let handler_window_is_uninitialized = no_bios_irq_handler_window_matches_fill_value(self.memory_map, 0xFFFF_FFFF)?;
+        if !handler_window_is_cleared && !handler_window_is_uninitialized {
+            return Ok(None);
+        }
+
+        self.memory_map
+            .load(GBA_SHARED_CALLBACK_ENTRY_WORD_ADDRESS, Arm7tdmiMemoryAccessWidth::Word)
+            .map(Some)
+    }
+
     pub(crate) fn begin_instruction_cycle_counting(
         &mut self,
         fetch_kind: GbaMachineArm7tdmiFetchKind,
@@ -687,6 +731,26 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
 
 const fn is_bios_address(address: u32) -> bool {
     address <= GBA_BIOS_END_ADDRESS
+}
+
+fn no_bios_irq_handler_window_contains(instruction_address: u32) -> bool {
+    instruction_address >= GBA_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS
+        && instruction_address
+            < GBA_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS + GBA_NO_BIOS_IRQ_HANDLER_WINDOW_WORD_COUNT * Arm7tdmiMemoryAccessWidth::Word.byte_count()
+}
+
+fn no_bios_irq_handler_window_matches_fill_value(
+    memory_map: &mut GbaMemoryMap,
+    expected_word: u32,
+) -> Result<bool, DolrusError> {
+    for window_word_index in 0..GBA_NO_BIOS_IRQ_HANDLER_WINDOW_WORD_COUNT {
+        let window_word_address = GBA_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS + window_word_index * 4;
+        if memory_map.load(window_word_address, Arm7tdmiMemoryAccessWidth::Word)? != expected_word {
+            return Ok(false);
+        }
+    }
+
+    Ok(true)
 }
 
 const fn is_system_control_address(address: u32) -> bool {

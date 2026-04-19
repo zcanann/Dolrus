@@ -23,7 +23,14 @@ const GBA_HLE_IRQ_RETURN_INSTRUCTION_ADDRESS: u32 = 0x0000_0198;
 const GBA_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS: u32 = 0x0300_004C;
 const GBA_NO_BIOS_IRQ_HANDLER_POINTER_ADDRESS: u32 = 0x03FF_FFFC;
 const GBA_NO_BIOS_IRQ_HANDLER_WINDOW_WORD_COUNT: u32 = 8;
+const GBA_SHARED_CALLBACK_ENTRY_WORD_ADDRESS: u32 = 0x0300_0C78;
+const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_PUSH_LINK_REGISTER_OPCODE: u32 = 0xE92D_4000;
+const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_LINK_REGISTER_CALLBACK_RETURN_OPCODE: u32 = 0xE28F_E004;
+const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_LOAD_CALLBACK_POINTER_OPCODE: u32 = 0xE59F_0008;
+const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_BRANCH_TO_CALLBACK_OPCODE: u32 = 0xE12F_FF10;
+const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_POP_LINK_REGISTER_OPCODE: u32 = 0xE8BD_4000;
 const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_RETURN_OPCODE: u32 = 0xE12F_FF1E;
+const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_CALLBACK_LITERAL_OFFSET: u32 = 24;
 const THUMB_BLOCK_DATA_TRANSFER_CLASS_MASK: u16 = 0xF000;
 const THUMB_BLOCK_DATA_TRANSFER_CLASS_BITS: u16 = 0xC000;
 const THUMB_PUSH_POP_CLASS_MASK: u16 = 0xF600;
@@ -383,7 +390,7 @@ fn synthetic_no_bios_irq_handler_opcode_bits(
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
 ) -> Result<Option<u32>, DolrusError> {
-    if bios_loaded || execution_mode != ArmExecutionMode::Arm || instruction_address != GBA_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS {
+    if bios_loaded || execution_mode != ArmExecutionMode::Arm || !no_bios_irq_handler_window_contains(instruction_address) {
         return Ok(None);
     }
 
@@ -400,7 +407,20 @@ fn synthetic_no_bios_irq_handler_opcode_bits(
         return Ok(None);
     }
 
-    Ok(Some(GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_RETURN_OPCODE))
+    let callback_pointer = machine
+        .memory_map
+        .load(GBA_SHARED_CALLBACK_ENTRY_WORD_ADDRESS, Arm7tdmiMemoryAccessWidth::Word)?;
+    if callback_pointer == 0 {
+        return Ok((instruction_address == GBA_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS).then_some(GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_RETURN_OPCODE));
+    }
+
+    Ok(synthetic_no_bios_irq_callback_thunk_opcode_bits(instruction_address, callback_pointer))
+}
+
+fn no_bios_irq_handler_window_contains(instruction_address: u32) -> bool {
+    instruction_address >= GBA_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS
+        && instruction_address
+            < GBA_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS + GBA_NO_BIOS_IRQ_HANDLER_WINDOW_WORD_COUNT * Arm7tdmiMemoryAccessWidth::Word.byte_count()
 }
 
 fn no_bios_irq_handler_window_matches_fill_value(
@@ -419,4 +439,24 @@ fn no_bios_irq_handler_window_matches_fill_value(
     }
 
     Ok(true)
+}
+
+fn synthetic_no_bios_irq_callback_thunk_opcode_bits(
+    instruction_address: u32,
+    callback_pointer: u32,
+) -> Option<u32> {
+    if callback_pointer == 0 {
+        return None;
+    }
+
+    match instruction_address.wrapping_sub(GBA_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS) {
+        0 => Some(GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_PUSH_LINK_REGISTER_OPCODE),
+        4 => Some(GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_LINK_REGISTER_CALLBACK_RETURN_OPCODE),
+        8 => Some(GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_LOAD_CALLBACK_POINTER_OPCODE),
+        12 => Some(GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_BRANCH_TO_CALLBACK_OPCODE),
+        16 => Some(GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_POP_LINK_REGISTER_OPCODE),
+        20 => Some(GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_RETURN_OPCODE),
+        GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_CALLBACK_LITERAL_OFFSET => Some(callback_pointer),
+        _ => None,
+    }
 }

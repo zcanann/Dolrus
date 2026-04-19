@@ -1104,6 +1104,58 @@ mod tests {
     }
 
     #[test]
+    fn run_headless_app_with_arguments_defaults_repo_game_library_saves_to_same_writeback_path() {
+        std::thread::Builder::new()
+            .name("app-headless-main-game-library-save-default-writeback-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let temporary_repository_root = create_temporary_repository_layout("game-library-save-default-writeback");
+                let working_directory = temporary_repository_root.join("dolrus");
+                let cartridge_rom_file_path = temporary_repository_root
+                    .join("game_library")
+                    .join("gba")
+                    .join("Mario & Luigi - Superstar Saga (USA).gba");
+                let cartridge_save_file_path = temporary_repository_root
+                    .join("game_library")
+                    .join("gba")
+                    .join("Mario & Luigi - Superstar Saga (USA).sav");
+
+                let mut cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000);
+                let mut cartridge_save_bytes = vec![0xFF; 0x0000_8000];
+                cartridge_rom_bytes[0x0100..0x0106].copy_from_slice(b"SRAM_V");
+                cartridge_save_bytes[0x1234] = 0x5A;
+                cartridge_save_bytes[0x7FFF] = 0xC3;
+
+                fs::write(&cartridge_rom_file_path, &cartridge_rom_bytes).unwrap();
+                fs::write(&cartridge_save_file_path, &cartridge_save_bytes).unwrap();
+
+                let formatted_output = run_headless_app_with_arguments_and_working_directory(
+                    &[
+                        "gba-linked-run".to_owned(),
+                        "--completed-frame-publications".to_owned(),
+                        "0".to_owned(),
+                        "--game-library-gba-rom".to_owned(),
+                        "0=Mario & Luigi - Superstar Saga (USA)".to_owned(),
+                        "--game-library-gba-save".to_owned(),
+                        "0".to_owned(),
+                    ],
+                    &working_directory,
+                )
+                .unwrap()
+                .unwrap();
+
+                assert!(formatted_output.contains("Program load reports: 1."));
+                assert!(formatted_output.contains("Cartridge save write-backs: 1."));
+                assert_eq!(fs::read(&cartridge_save_file_path).unwrap(), cartridge_save_bytes);
+
+                fs::remove_dir_all(&temporary_repository_root).unwrap();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
     fn run_headless_app_with_arguments_writes_advanced_rtc_backed_cartridge_save_output_files_after_stepping() {
         const GBA_RTC_SECOND_CYCLE_COUNT: u32 = 16_777_216;
 

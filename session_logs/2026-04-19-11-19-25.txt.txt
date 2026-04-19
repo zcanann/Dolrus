@@ -1,0 +1,46 @@
+Session: 2026-04-19 11:19:25
+
+Reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-19-01-27-50.txt.txt
+- session_logs/2026-04-19-01-22-23.txt.txt
+
+Task chosen
+- Extend the loaded-program owner-ROM stop/wake resume regressions to cover the blank canonical IWRAM no-BIOS IRQ handler window, not only the staged thunk path.
+
+Why this task
+- Recent sessions already tightened the synthetic no-BIOS IRQ behavior and the seeded startup-entry blank-window resume path.
+- Repo state still lacked the same blank-window coverage on the real loaded-program skip-BIOS resume surface, which is the more relevant seam for current EEPROM-backed startup investigation.
+- This was the next small enabling task for the active GBA bootability milestone without drifting into GC/Wii internals or repeating desktop-shell polish.
+
+Work completed
+- Added two regressions in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_integration_tests.rs`:
+  - `loaded_program_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_real_second_iteration_machine_through_the_synthetic_no_bios_irq_return_boundary_when_the_iwram_handler_window_remains_blank`
+  - `loaded_program_entry_seeded_stop_request_exact_state_handoff_matches_a_restaged_real_second_iteration_machine_through_the_synthetic_no_bios_irq_return_boundary_when_the_iwram_handler_window_remains_blank`
+- Both regressions start from the real loaded-program skip-BIOS path with EEPROM media, keep the canonical IRQ handler window blank, and verify the loaded-program machine and restaged comparison machine stay aligned through:
+  - Stop entry
+  - Stop execution
+  - wake-delay countdown
+  - synthetic no-BIOS IRQ entry
+  - return into owner-ROM resume code
+- Reused the existing blank-window assertion so the tests accept either supported blank representation (`0x00000000` or `0xFFFFFFFF`) instead of staging a thunk into IWRAM.
+
+Files changed
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_integration_tests.rs
+- session_logs/2026-04-19-11-19-25.txt.txt
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine loaded_program_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_real_second_iteration_machine_through_the_synthetic_no_bios_irq_return_boundary_when_the_iwram_handler_window_remains_blank -- --nocapture`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine loaded_program_entry_seeded_stop_request_exact_state_handoff_matches_a_restaged_real_second_iteration_machine_through_the_synthetic_no_bios_irq_return_boundary_when_the_iwram_handler_window_remains_blank -- --nocapture`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+- Note:
+  - The first targeted rerun hit a transient Windows linker lock (`LNK1104`) because a stale `emulation_gba_machine` test process still held the output executable open.
+  - After stopping the stale test process and rerunning, both targeted tests passed and the full workspace test run passed.
+
+Outcome
+- The exact loaded-program skip-BIOS resume surface now has the same blank-window no-BIOS IRQ regression coverage that the seeded startup-entry harness already had.
+- This advances GBA bootability by reducing ambiguity in the EEPROM-backed startup lane: future skip-BIOS divergence work can now distinguish real loaded-program resume drift from assumptions hidden in a staged IRQ thunk path.

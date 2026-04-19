@@ -5,7 +5,7 @@ use crate::ui::widgets::docking::docked_window_view::DockedWindowView;
 use crate::views::main_window::main_footer_view::MainFooterView;
 use crate::views::main_window::main_title_bar_view::MainTitleBarView;
 use crate::views::main_window::main_toolbar_view::MainToolbarView;
-use app_desktop_deprecated::{
+use app_desktop::{
     AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopLaunchOutputView, AppDesktopLaunchPlanView, AppDesktopMainWindowState,
     AppDesktopStagedSessionsView,
 };
@@ -49,7 +49,7 @@ impl MainWindowView {
             app_context.clone(),
             dock_view_data.clone(),
             AppDesktopStagedSessionsView::new(main_window_state.clone()),
-            Rc::new("Selection".to_string()),
+            Rc::new("Current Game".to_string()),
             Rc::new(AppDesktopStagedSessionsView::WINDOW_ID.to_string()),
         );
 

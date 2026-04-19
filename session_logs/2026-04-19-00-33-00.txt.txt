@@ -1,0 +1,46 @@
+Session: 2026-04-19 00:33:00
+Runbook: EXECUTION RUNBOOK
+
+Context reviewed:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-19-00-20-57.txt.txt`
+- `session_logs/2026-04-19-00-08-34.txt.txt`
+
+Selected task:
+- Finish the in-progress desktop launch-path simplification from multi-selection semantics to a single current GBA launch target.
+
+Why this task:
+- The previous two sessions already spent their unit on desktop browse/open usability, so repeating another narrow browse polish pass would violate the anti-stall guidance unless it removed real friction.
+- Repo state already contained an uncommitted partial conversion toward a single current game, which was the smallest high-leverage unblocker for the owner-visible launch path.
+- Leaving that conversion half-finished kept dead actions and stale tests around the default GBA-first app path.
+
+Work completed:
+- Removed obsolete toolbar actions from `app-desktop` and `app-tas-studio` that still exposed `Use ...` / `Select All ...` multi-selection semantics after the current-game UI conversion.
+- Kept both desktop shells aligned on the same `Current Game` naming for the dock tab and launch menu entries.
+- Removed unused single-session helper paths from the GBA-only desktop main-window state that only existed for the old multi-selection model.
+- Updated GBA-only launch validation copy to match the single-target flow (`Choose a repo game...`, `Pick a ROM...`).
+- Updated repo-unavailable empty-state messaging to point owners at `Pick ROM` instead of the removed `Pick ROM Files` wording.
+- Reworked affected regression coverage so tests assert single-current-game behavior instead of multi-select accumulation:
+  - repo browse panel action availability
+  - staged-selection action availability
+  - supported non-`.gba` repo entries staying launchable through single-game staging
+  - repo selection replacement behavior
+  - persisted mixed repo/direct state restoring to the active single target only
+
+Verification:
+- Ran from `C:\Projects\Dolrus\dolrus`:
+  - `cargo fmt --all`
+  - `cargo test -p app-desktop-deprecated`
+  - `cargo test --workspace`
+- Result: passed
+
+Capability advanced:
+- Usable launch path.
+- The desktop and TAS desktop shells now present one consistent “current game” mental model for GBA launch, which removes stale multi-select UI affordances and keeps the owner-visible browse/open flow clearer.
+
+Notes:
+- I intentionally stayed out of GC/Wii internals. The only non-GBA touch outside the shared desktop shells was updating `app-tas-studio` to stop calling removed single-target-irrelevant actions.
+- `cargo fmt --all` reapplied formatting in several touched files while preserving behavior.

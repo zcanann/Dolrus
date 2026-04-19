@@ -1,0 +1,55 @@
+Session focus: make the real desktop GBA launch surface summarize current headless `final-media` state in a readable owner-facing form instead of collapsing display/runtime/HLE hardware detail into one opaque line.
+
+Context reviewed:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- Recent session logs:
+  - `session_logs/2026-04-18-16-26-01.txt.txt`
+  - `session_logs/2026-04-18-16-15-11.txt.txt`
+- Current owner-visible GBA diagnostics:
+  - `captures/owner-rom-mario-no-bios-diag.txt`
+  - `captures/owner-rom-mario-no-bios-visible-current.txt`
+
+Why this task:
+- The current milestone still prioritizes browse/open usability and visible launch/debug feedback through a real app surface.
+- The immediately previous lane work added richer `final-media` content in `app-headless` and the HTML viewer, including display state, CPU/IRQ runtime state, recent HLE activity, and cartridge hardware state.
+- The native desktop main window still surfaced that same `final-media` payload as one long line in the Output dock summary, which diluted the value of the new diagnostics in the owner-facing desktop path.
+- The repo already shows the no-BIOS Mario path reaching frames and then idling in `VBlankIntrWait`, so a concrete desktop readability improvement was higher leverage than speculative CPU/HLE surgery this session.
+
+Changes made:
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_launch_summary.rs`
+  - Split `final-media` payloads into separate summary rows using the existing headless formatter order instead of whitespace guessing.
+  - Added structured desktop summary rows for:
+    - base media/load state
+    - display state
+    - CPU / IRQ runtime state
+    - serial state
+    - recent HLE activity
+    - cartridge hardware state
+- Updated `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+  - Adjusted the existing summary expectations to match the new split desktop rows.
+  - Added coverage for a richer `final-media` sample that includes display, runtime, serial, HLE, and EEPROM state in one launch result.
+
+Owner-visible / architecture result:
+- The `app-desktop` Output dock now presents headless `final-media` state as readable per-console rows instead of forcing the owner to parse one giant line.
+- This carries the recent HTML/headless diagnostic improvements forward into the native desktop browse/open path without introducing any new cross-layer dependency or touching GC/Wii internals.
+- The desktop path now makes it much easier to see whether a launch is drawing, halted in low power, waiting on interrupts, emitting JoyBus-visible serial state, or exposing cartridge hardware activity.
+
+Verification:
+- Ran from `C:\Projects\Dolrus\dolrus`:
+  - `cargo fmt --all`
+  - `cargo test -q -p app-desktop-deprecated build_launch_result_summary_lines_include_structured_final_media_rows_from_headless_output`
+  - `cargo test -q -p app-desktop-deprecated build_launch_result_summary_lines_split_structured_final_media_sections_into_separate_rows`
+  - `cargo test -q -p app-desktop-deprecated build_launch_result_summary_lines_include_structured_execution_diagnostic_rows_from_headless_output`
+  - `cargo test --workspace`
+- Result: passed.
+
+Workspace state note:
+- The worktree was already dirty before this session in `dolrus/source/app/app-desktop-deprecated/src/app_desktop_command.rs` plus the untracked `dolrus/source/app/app-desktop-deprecated/src/app_desktop_command/` refactor.
+- I left that parser split untouched in this unit of work and did not fold it into the desktop launch-summary change.
+- An additional unrelated change appeared in `dolrus/source/app/app-headless/src/headless_gba_linked_session_html_viewer.rs` while this session was running; it was not modified as part of this unit of work.
+
+Capability advanced:
+- Usable launch path / desktop GBA debug usability. The owner-facing Output dock now surfaces current per-console media/runtime/HLE state in a form that is materially faster to inspect during real browse/open launches.
