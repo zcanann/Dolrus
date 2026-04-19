@@ -1,0 +1,58 @@
+Session: 2026-04-19 12:27:23
+
+Reviewed
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-19-12-16-03.txt.txt`
+- `session_logs/2026-04-19-12-00-31.txt.txt`
+
+Task chosen
+- Tighten the `app-headless` GBA visible-frame target so `--visible-frame-publications` trims only the startup publication prefix before the first meaningful non-forced-blank-white frame, instead of letting retained startup publications distort the owner-facing visible-output target.
+
+Why this task
+- The current milestone still prioritizes a usable path from app entry to visible pixels.
+- Repo state already had the repo-BIOS desktop follow-up landed, so the next highest-leverage GBA-only task was making the headless visible-output target more truthful for owner-visible runs and desktop/headless bridge behavior.
+- This stays entirely in the GBA/headless path and avoids GC/Wii internals.
+
+Work completed
+- Added prefix-trimming support to the headless run-report frame-publication bookkeeping so the retained publication list and batch reports can discard only the startup prefix instead of dropping everything.
+- Updated visible-frame targeting in `session_step_execution.rs` to:
+  - locate the first meaningful completed publication with non-forced-blank-white pixels,
+  - count only publications from that point forward for the visible-output target,
+  - trim only the leading startup publications when meaningful output has appeared,
+  - still discard the full retained set when no meaningful output exists yet.
+- Added regression coverage for:
+  - run-report prefix trimming that preserves the surviving tail of a batch,
+  - identifying the first meaningful publication after a retained white startup publication,
+  - rejecting white startup frames while still accepting colored output,
+  - clarifying that a coarse step may still contain raw frame handoffs without satisfying the visible-output target.
+
+Files changed
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/completed_frame_publication_batch_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/run_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/tests.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution/session_step_execution.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/basic_run_tests.rs`
+
+Behavior change
+- `--visible-frame-publications` no longer treats the entire retained startup history as visible output the moment one meaningful frame appears.
+- Mixed retained batches now keep only the suffix from the first meaningful non-white frame onward.
+- Raw completed-frame publication counts can still exceed the visible-frame target count; the visible-output target is intentionally stricter than raw frame handoff reporting.
+
+Larger capability advanced
+- Usable launch path.
+- This makes the owner-facing GBA visible-output target more truthful for headless runs and for desktop flows that rely on the same headless frame publications.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-headless --quiet`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+
+Notes
+- The tracked code for this unit is already present on `master` as commit `9d98efb7` (`Advance GBA BIOS launch visibility handling`).
+- I left untracked capture artifacts alone:
+  - `captures/app-desktop-gba-session.bmp`
+  - `captures/official-bios-mario-visible1.bmp`
+  - `captures/skipbios-mario5.bmp`
