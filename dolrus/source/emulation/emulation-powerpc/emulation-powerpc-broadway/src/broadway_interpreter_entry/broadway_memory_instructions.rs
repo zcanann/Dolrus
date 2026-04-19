@@ -4,7 +4,7 @@ use emulation_powerpc_interpreter::{
     try_translate_data_write_effective_address,
 };
 
-use crate::{BroadwayExecutionState, BroadwayMemoryAccess};
+use crate::{BroadwayExecutionState, BroadwayMemoryAccess, BroadwayPageTableMemoryAccess};
 
 use super::broadway_decoder::{decode_effective_address, decode_target_register_index, decode_update_base_register_index};
 
@@ -294,9 +294,7 @@ fn try_translate_data_read_address(
     effective_address: u32,
     memory_access: &mut impl BroadwayMemoryAccess,
 ) -> Result<Option<u32>, DolrusError> {
-    match try_translate_data_read_effective_address(execution_state, effective_address, |address| {
-        memory_access.read_address_translation_u32(address)
-    }) {
+    match try_translate_data_read_effective_address(execution_state, effective_address, &mut BroadwayPageTableMemoryAccess::new(memory_access)) {
         Ok(translated_address) => Ok(Some(translated_address)),
         Err(PowerPcAddressTranslationError::Fault(translation_fault)) => {
             execute_storage_exception_from_address_translation_fault(execution_state, current_instruction_address, translation_fault);
@@ -312,9 +310,7 @@ fn try_translate_data_write_address(
     effective_address: u32,
     memory_access: &mut impl BroadwayMemoryAccess,
 ) -> Result<Option<u32>, DolrusError> {
-    match try_translate_data_write_effective_address(execution_state, effective_address, |address| {
-        memory_access.read_address_translation_u32(address)
-    }) {
+    match try_translate_data_write_effective_address(execution_state, effective_address, &mut BroadwayPageTableMemoryAccess::new(memory_access)) {
         Ok(translated_address) => Ok(Some(translated_address)),
         Err(PowerPcAddressTranslationError::Fault(translation_fault)) => {
             execute_storage_exception_from_address_translation_fault(execution_state, current_instruction_address, translation_fault);

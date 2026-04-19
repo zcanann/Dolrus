@@ -23,9 +23,10 @@ mod powerpc_system_call;
 
 pub use interpreter_stop::{InterpreterStepBudget, InterpreterStopReason};
 pub use powerpc_block_address_translation::{
-    PowerPcAddressTranslationError, PowerPcAddressTranslationFault, PowerPcBlockAddressTranslationExecutionState, translate_data_read_effective_address,
-    translate_data_write_effective_address, translate_instruction_effective_address, try_translate_data_read_effective_address,
-    try_translate_data_write_effective_address, try_translate_instruction_effective_address,
+    PowerPcAddressTranslationError, PowerPcAddressTranslationFault, PowerPcBlockAddressTranslationExecutionState,
+    PowerPcBlockAddressTranslationPageTableAccess, translate_data_read_effective_address, translate_data_write_effective_address,
+    translate_instruction_effective_address, try_translate_data_read_effective_address, try_translate_data_write_effective_address,
+    try_translate_instruction_effective_address,
 };
 pub use powerpc_capture_execution::{PowerPcCaptureMemoryAccess, execute_powerpc_instructions_with_capture};
 pub use powerpc_condition_register_fixed_point_exception_moves::execute_move_condition_register_from_fixed_point_exception_register;

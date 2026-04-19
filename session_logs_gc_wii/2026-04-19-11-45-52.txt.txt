@@ -1,0 +1,45 @@
+Session: 2026-04-19 11:45:52
+Lane: gc_wii
+Branch: agent-loop/gc_wii
+Capability advanced: GC/Wii bootability through the shared PPC hashed page-table path by mutating page-table reference/changed state on real accesses, so relocated fetch/load/store traffic now updates MMU state the way GC/Wii software expects instead of treating hashed translations as read-only lookups.
+
+Summary
+- Continued the shared PPC MMU bring-up immediately after the first hashed page-table lookup seam.
+- Added page-table writeback for `R/C` bits on successful hashed translations and threaded that through both Gekko and Broadway instruction/data execution surfaces.
+- Kept the scope to one coherent MMU step and explicitly preserved owner-facing capture behavior by keeping page-table housekeeping writes out of main-RAM capture logs.
+
+Work completed
+- Added a shared `PowerPcBlockAddressTranslationPageTableAccess` seam in `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-interpreter/src/powerpc_block_address_translation.rs` so hashed translation can both read and mutate PTE words without borrow aliasing at the interpreter call sites.
+- Updated the shared hashed page-table translator to:
+  - set the referenced bit on successful instruction fetches and data reads
+  - set both referenced and changed bits on successful data writes
+  - write the updated PTE word back through the machine surface only after the access passes segment/PP protection checks
+- Added lightweight Gekko/Broadway page-table adapter wrappers in:
+  - `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-gekko/src/gekko_memory_access.rs`
+  - `dolrus/source/emulation/emulation-powerpc/emulation-powerpc-broadway/src/broadway_memory_access.rs`
+  and re-exported them so interpreter entry points can hand one mutable page-table access object into the shared translator.
+- Extended the GameCube/Wii main-RAM execution surfaces so page-table writes use dedicated translation access methods and bypass owner-visible capture buffers:
+  - `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_gekko_main_ram_execution.rs`
+  - `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_main_ram_execution.rs`
+- Tightened PPC translator tests to verify that primary hashed-page hits now persist `R/C` mutation in the backing PTE word.
+- Added GC/Wii machine-surface regressions proving:
+  - relocated hashed page-table execution updates the PTE word in MEM1
+  - capture mode still reports only owner-visible data writes rather than internal page-table bookkeeping writes
+
+Verification
+- Ran from `dolrus/`:
+  - `cargo fmt --all`
+  - `cargo test -p emulation-powerpc-interpreter -p emulation-powerpc-gekko -p emulation-powerpc-broadway -p emulation-gamecube-machine -p emulation-wii-machine`
+  - `cargo test --workspace`
+- Result: pass
+
+Notes
+- Left TLB modeling and any incremental host page-mapping refresh behavior for a later pass; this change only updates the backing hashed page-table entries and the immediate translated access path.
+- Kept the existing explicit direct-store segment rejection in place.
+- Left the unrelated pre-existing untracked GBA integration-test files untouched:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests.rs`
+
+Most likely next step
+- Continue the GC/Wii MMU path with the next smallest behavior gap exposed by real boot code now that hashed translations both resolve and mutate page-table state, most likely a TLB/cache-aware refinement or the next permission/fault accuracy gap exposed by disc/main-DOL execution.

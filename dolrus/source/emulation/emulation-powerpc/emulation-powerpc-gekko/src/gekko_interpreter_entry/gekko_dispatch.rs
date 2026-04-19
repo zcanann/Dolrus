@@ -10,7 +10,7 @@ use emulation_powerpc_interpreter::{
     try_translate_instruction_effective_address,
 };
 
-use crate::{GekkoExecutionState, GekkoMemoryAccess};
+use crate::{GekkoExecutionState, GekkoMemoryAccess, GekkoPageTableMemoryAccess};
 
 use super::gekko_branch_instructions::{execute_branch_conditional_immediate, execute_branch_conditional_to_register, execute_branch_immediate};
 use super::gekko_decoder::{
@@ -56,9 +56,11 @@ where
     let mut executed_instruction_count = 0;
     while executed_instruction_count < step_budget.instruction_count() {
         let current_instruction_address = execution_state.program_counter();
-        let translated_instruction_address = match try_translate_instruction_effective_address(execution_state, current_instruction_address, |address| {
-            memory_access.read_address_translation_u32(address)
-        }) {
+        let translated_instruction_address = match try_translate_instruction_effective_address(
+            execution_state,
+            current_instruction_address,
+            &mut GekkoPageTableMemoryAccess::new(memory_access),
+        ) {
             Ok(translated_instruction_address) => translated_instruction_address,
             Err(PowerPcAddressTranslationError::Fault(translation_fault)) => {
                 execute_storage_exception_from_address_translation_fault(execution_state, current_instruction_address, translation_fault);

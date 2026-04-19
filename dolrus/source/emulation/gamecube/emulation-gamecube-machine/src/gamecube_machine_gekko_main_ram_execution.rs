@@ -15,6 +15,14 @@ impl GekkoMemoryAccess for GameCubeMachine {
         self.read_main_ram_u32(address)
     }
 
+    fn write_address_translation_u32(
+        &mut self,
+        address: u32,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        self.write_main_ram_u32(address, value)
+    }
+
     fn read_u8(
         &mut self,
         address: u32,
@@ -122,6 +130,14 @@ impl GekkoMemoryAccess for GameCubeMachineMainRamCaptureMemoryAccess<'_> {
         address: u32,
     ) -> Result<u32, DolrusError> {
         self.machine.read_main_ram_u32(address)
+    }
+
+    fn write_address_translation_u32(
+        &mut self,
+        address: u32,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        self.machine.write_main_ram_u32(address, value)
     }
 
     fn fetch_instruction_u32(

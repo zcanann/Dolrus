@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use emulation_powerpc_interpreter::PowerPcBlockAddressTranslationPageTableAccess;
 
 /// Reads and writes Gekko-visible big-endian values for instruction and data access.
 pub trait GekkoMemoryAccess {
@@ -14,6 +15,14 @@ pub trait GekkoMemoryAccess {
         address: u32,
     ) -> Result<u32, DolrusError> {
         self.read_u32(address)
+    }
+
+    fn write_address_translation_u32(
+        &mut self,
+        address: u32,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        self.write_u32(address, value)
     }
 
     fn read_u8(
@@ -48,4 +57,34 @@ pub trait GekkoMemoryAccess {
         address: u32,
         value: u32,
     ) -> Result<(), DolrusError>;
+}
+
+pub struct GekkoPageTableMemoryAccess<'memory, MemoryAccess> {
+    memory_access: &'memory mut MemoryAccess,
+}
+
+impl<'memory, MemoryAccess> GekkoPageTableMemoryAccess<'memory, MemoryAccess> {
+    pub fn new(memory_access: &'memory mut MemoryAccess) -> Self {
+        Self { memory_access }
+    }
+}
+
+impl<MemoryAccess> PowerPcBlockAddressTranslationPageTableAccess for GekkoPageTableMemoryAccess<'_, MemoryAccess>
+where
+    MemoryAccess: GekkoMemoryAccess,
+{
+    fn read_page_table_word(
+        &mut self,
+        address: u32,
+    ) -> Result<u32, DolrusError> {
+        self.memory_access.read_address_translation_u32(address)
+    }
+
+    fn write_page_table_word(
+        &mut self,
+        address: u32,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        self.memory_access.write_address_translation_u32(address, value)
+    }
 }

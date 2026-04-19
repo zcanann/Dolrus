@@ -1772,11 +1772,67 @@ fn translates_relocated_fetches_and_data_accesses_through_hashed_page_tables_on_
     let run_outcome = machine
         .execute_broadway_instructions_from_main_ram(&mut execution_state, 2)
         .unwrap();
+    let page_table_entry_address = primary_page_table_entry_address(execution_state.sdr1(), 0x9000_3200, execution_state.segment_register(9).unwrap());
 
     assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(2, InterpreterStopReason::BudgetExhausted));
     assert_eq!(execution_state.general_purpose_register(5).unwrap(), 0xA5EF_1234);
     assert_eq!(machine.read_main_ram_u32(0x0000_3204).unwrap(), 0x1122_3344);
+    assert_eq!(
+        machine.read_main_ram_u32(page_table_entry_address + 4).unwrap(),
+        encode_page_table_entry_word_1(0x0000_3000, 0b10) | 0x0000_0180
+    );
     assert_eq!(execution_state.program_counter(), 0x9000_3408);
+}
+
+#[test]
+fn excludes_page_table_bit_updates_from_owner_visible_wii_capture_writes() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, true, true),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[3] = 0x9000_3200;
+            general_purpose_registers[4] = 0x1122_3344;
+            general_purpose_registers
+        },
+        0,
+        0x9000_3400,
+    );
+    execution_state.set_sdr1(0x0001_0000);
+    execution_state
+        .set_segment_register(9, encode_page_translation_segment_register(false, false, false, 0x12345))
+        .unwrap();
+
+    machine
+        .write_main_ram_u32(0x0000_3400, encode_load_word_and_zero_instruction(5, 3, 0))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x0000_3404, encode_store_word_instruction(4, 3, 4))
+        .unwrap();
+    machine.write_main_ram_u32(0x0000_3200, 0xA5EF_1234).unwrap();
+    seed_primary_page_table_entry_for_effective_address(
+        &mut machine,
+        execution_state.sdr1(),
+        0x9000_3200,
+        execution_state.segment_register(9).unwrap(),
+        0x0000_3000,
+        0b10,
+    );
+
+    let execution_capture = machine
+        .execute_broadway_instructions_from_main_ram_with_capture(&mut execution_state, 2, 0, 1, None)
+        .unwrap();
+
+    assert_eq!(
+        execution_capture.main_ram_write_captures(),
+        &[emulation_powerpc_interpreter::PowerPcMainRamWriteCapture::new(
+            1,
+            0x0000_3204,
+            4,
+            0x1122_3344
+        )]
+    );
 }
 
 #[test]
