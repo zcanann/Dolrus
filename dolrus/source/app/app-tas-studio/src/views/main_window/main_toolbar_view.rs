@@ -3,7 +3,7 @@ use crate::models::toolbar::toolbar_header_item_data::ToolbarHeaderItemData;
 use crate::models::toolbar::toolbar_menu_item_data::ToolbarMenuItemData;
 use crate::ui::widgets::controls::toolbar_menu::toolbar_view::ToolbarView;
 use crate::{app_context::AppContext, models::docking::settings::dockable_window_settings::DockSettingsConfig};
-use app_desktop_deprecated::{
+use app_desktop::{
     AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopLaunchOutputView, AppDesktopLaunchPlanView, AppDesktopMainWindowState,
     AppDesktopStagedSessionsView,
 };

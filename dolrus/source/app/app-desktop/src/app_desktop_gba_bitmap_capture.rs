@@ -69,9 +69,7 @@ pub fn load_gba_bitmap_capture_from_file(bitmap_file_path: &Path) -> Result<AppD
     })
 }
 
-fn normalize_single_console_bitmap_capture(
-    bitmap_capture: (usize, usize, Vec<u8>),
-) -> (usize, usize, Vec<u8>) {
+fn normalize_single_console_bitmap_capture(bitmap_capture: (usize, usize, Vec<u8>)) -> (usize, usize, Vec<u8>) {
     let (width, height, rgba_bytes) = bitmap_capture;
     if width != GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT || height != SINGLE_CONSOLE_BITMAP_CAPTURE_HEIGHT {
         return (width, height, rgba_bytes);
@@ -310,15 +308,11 @@ mod tests {
             rgba_bytes[row_start + 3] = 0xFF;
         }
 
-        let (cropped_width, cropped_height, cropped_rgba_bytes) =
-            normalize_single_console_bitmap_capture((source_width, source_height, rgba_bytes));
+        let (cropped_width, cropped_height, cropped_rgba_bytes) = normalize_single_console_bitmap_capture((source_width, source_height, rgba_bytes));
 
         assert_eq!(cropped_width, source_width);
         assert_eq!(cropped_height, source_height - super::SINGLE_CONSOLE_BITMAP_CAPTURE_BANNER_HEIGHT);
-        assert_eq!(
-            cropped_rgba_bytes[0],
-            u8::try_from(super::SINGLE_CONSOLE_BITMAP_CAPTURE_BANNER_HEIGHT).unwrap()
-        );
+        assert_eq!(cropped_rgba_bytes[0], u8::try_from(super::SINGLE_CONSOLE_BITMAP_CAPTURE_BANNER_HEIGHT).unwrap());
         assert_eq!(cropped_rgba_bytes[3], 0xFF);
     }
 

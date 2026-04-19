@@ -5,7 +5,7 @@ use crate::ui::widgets::docking::docked_window_view::DockedWindowView;
 use crate::views::main_window::main_footer_view::MainFooterView;
 use crate::views::main_window::main_title_bar_view::MainTitleBarView;
 use crate::views::main_window::main_toolbar_view::MainToolbarView;
-use app_desktop_deprecated::{
+use app_desktop::{
     AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopLaunchOutputView, AppDesktopLaunchPlanView, AppDesktopMainWindowState,
     AppDesktopStagedSessionsView,
 };

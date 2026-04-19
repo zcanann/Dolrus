@@ -1,0 +1,59 @@
+Session: 2026-04-19 11:19:58
+
+Reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-04-19-01-27-50.txt.txt
+- session_logs/2026-04-19-01-22-23.txt.txt
+
+Task chosen
+- Remove `app-desktop-deprecated` for real by moving the active desktop implementation into `app-desktop` and rewiring the remaining consumers away from the deprecated crate.
+
+Why this task
+- The owner-facing desktop path was still shipping through a crate literally named `deprecated`, which was blocking a clean architecture and making the default app entry path harder to reason about.
+- The dependency graph showed the blocker was mostly mechanical: `app-desktop` and `app-tas-studio` were importing the deprecated state, views, and launch helpers directly.
+- This advances the usable launch path milestone by making the current desktop shell own its own browse/launch/output path instead of hiding it behind a stale compatibility crate.
+
+Work completed
+- Copied the active desktop implementation modules from `dolrus/source/app/app-desktop-deprecated/src/` into `dolrus/source/app/app-desktop/src/`, including:
+  - the GBA launch/browse/output helpers,
+  - the native main-window state and helper modules,
+  - the GC/Wii diagnostics support modules,
+  - the desktop panel views that were previously only exported from the deprecated crate.
+- Updated `dolrus/source/app/app-desktop/src/lib.rs` to declare and re-export the migrated modules directly.
+- Updated `app-desktop` imports in:
+  - `dolrus/source/app/app-desktop/src/app.rs`
+  - `dolrus/source/app/app-desktop/src/views/main_window/main_window_view.rs`
+  - `dolrus/source/app/app-desktop/src/views/main_window/main_toolbar_view.rs`
+  - `dolrus/source/app/app-desktop/src/models/docking/settings/dockable_window_settings.rs`
+  so the shell now depends on its own crate exports instead of `app_desktop_deprecated`.
+- Updated `dolrus/source/app/app-desktop/Cargo.toml`:
+  - removed the `app-desktop-deprecated` dependency,
+  - added the dependencies the transplanted implementation actually uses (`platform-file-dialog`, optional GC/Wii dependencies),
+  - rewired the `gc-wii` feature directly.
+- Updated `app-tas-studio` to depend on `app-desktop` instead of `app-desktop-deprecated`, and rewired its imports accordingly.
+- Deleted `dolrus/source/app/app-desktop-deprecated/`.
+- Regenerated `dolrus/Cargo.lock` as part of the dependency removal.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-desktop --lib`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-tas-studio --lib`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+
+Outcome
+- `app-desktop` now owns the live desktop browse/launch/output implementation directly.
+- `app-tas-studio` no longer needs the deprecated crate for shared desktop state/views.
+- The deprecated desktop crate is deleted, so the default desktop app path is no longer architecturally blocked behind a compatibility shim.
+
+Notes
+- Two untracked capture artifacts were already present in the worktree and were left alone:
+  - `captures/app-desktop-gba-session.bmp`
+  - `captures/skipbios-mario5.bmp`
+- Additional unrelated source edits were present in the GBA machine integration-test area by the end of the session:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support/startup_entry_restaging.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_entry_progression_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_integration_tests.rs`
+- I did not modify or revert those unrelated GBA machine test changes as part of this desktop deprecation removal.

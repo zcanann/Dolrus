@@ -1,3 +1,5 @@
+#[cfg(feature = "gc-wii")]
+use crate::AppDesktopGcWiiDiagnosticsView;
 use crate::app_context::AppContext;
 use crate::ui::widgets::docking::dock_root_view::DockRootView;
 use crate::ui::widgets::docking::dock_root_view_data::DockRootViewData;
@@ -5,9 +7,7 @@ use crate::ui::widgets::docking::docked_window_view::DockedWindowView;
 use crate::views::main_window::main_footer_view::MainFooterView;
 use crate::views::main_window::main_title_bar_view::MainTitleBarView;
 use crate::views::main_window::main_toolbar_view::MainToolbarView;
-#[cfg(feature = "gc-wii")]
-use app_desktop_deprecated::AppDesktopGcWiiDiagnosticsView;
-use app_desktop_deprecated::{AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopLaunchOutputView, AppDesktopMainWindowState};
+use crate::{AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopLaunchOutputView, AppDesktopMainWindowState};
 use eframe::egui::{Align, Context, Id, Layout, ResizeDirection, Response, Sense, Ui, ViewportCommand, Widget};
 use epaint::CornerRadius;
 use epaint::{Rect, pos2};

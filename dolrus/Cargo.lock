@@ -202,23 +202,6 @@ checksum = "7f202df86484c868dbad7eaa557ef785d5c66295e41b460ef922eca0723b842c"
 name = "app-desktop"
 version = "0.1.0"
 dependencies = [
- "app-desktop-deprecated",
- "app-gba-game-library",
- "common-errors",
- "eframe",
- "epaint",
- "image",
- "log",
- "platform-browser-launch",
- "serde",
- "serde_json",
- "smallvec",
-]
-
-[[package]]
-name = "app-desktop-deprecated"
-version = "0.1.0"
-dependencies = [
  "app-gba-game-library",
  "app-gc-wii-game-library",
  "common-errors",
@@ -231,6 +214,7 @@ dependencies = [
  "platform-file-dialog",
  "serde",
  "serde_json",
+ "smallvec",
 ]
 
 [[package]]
@@ -281,7 +265,7 @@ dependencies = [
 name = "app-tas-studio"
 version = "0.1.0"
 dependencies = [
- "app-desktop-deprecated",
+ "app-desktop",
  "common-errors",
  "eframe",
  "epaint",

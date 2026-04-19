@@ -1,11 +1,13 @@
+#[cfg(feature = "gc-wii")]
+use crate::AppDesktopGcWiiDiagnosticsView;
 use crate::models::toolbar::toolbar_data::ToolbarData;
 use crate::models::toolbar::toolbar_header_item_data::ToolbarHeaderItemData;
 use crate::models::toolbar::toolbar_menu_item_data::ToolbarMenuItemData;
 use crate::ui::widgets::controls::toolbar_menu::toolbar_view::ToolbarView;
-use crate::{app_context::AppContext, models::docking::settings::dockable_window_settings::DockSettingsConfig};
-#[cfg(feature = "gc-wii")]
-use app_desktop_deprecated::AppDesktopGcWiiDiagnosticsView;
-use app_desktop_deprecated::{AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopLaunchOutputView, AppDesktopMainWindowState};
+use crate::{
+    AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopLaunchOutputView, AppDesktopMainWindowState, app_context::AppContext,
+    models::docking::settings::dockable_window_settings::DockSettingsConfig,
+};
 use eframe::egui::viewport::ViewportCommand;
 use eframe::egui::{Response, Ui, Widget};
 use std::cell::RefCell;
