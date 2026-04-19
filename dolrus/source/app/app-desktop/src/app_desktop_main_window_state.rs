@@ -960,10 +960,10 @@ impl AppDesktopMainWindowState {
         selected_rom_file_paths: &[PathBuf],
     ) -> Result<AppDesktopGbaLaunchPlan, DolrusError> {
         match self.preferred_render_output_kind {
-            AppDesktopGbaRenderOutputKind::BitmapCapture => build_gba_open_bitmap_launch_plan(&self.working_directory, selected_rom_file_paths, None),
-            AppDesktopGbaRenderOutputKind::HtmlViewer => build_gba_open_launch_plan(&self.working_directory, selected_rom_file_paths, None),
+            AppDesktopGbaRenderOutputKind::BitmapCapture => build_gba_open_bitmap_launch_plan(&self.working_directory, selected_rom_file_paths, false, None),
+            AppDesktopGbaRenderOutputKind::HtmlViewer => build_gba_open_launch_plan(&self.working_directory, selected_rom_file_paths, false, None),
             AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture => {
-                build_gba_open_html_and_bitmap_launch_plan(&self.working_directory, selected_rom_file_paths, None, None)
+                build_gba_open_html_and_bitmap_launch_plan(&self.working_directory, selected_rom_file_paths, false, None, None)
             }
         }
     }

@@ -37,7 +37,33 @@ fn parse_collects_multiple_open_queries_and_an_html_output_override() {
                 AppDesktopGbaOpenTarget::GameLibraryQuery("Golden Sun".to_owned()),
                 AppDesktopGbaOpenTarget::RomFilePath(PathBuf::from("C:\\roms\\Metroid Fusion.gba")),
             ],
+            use_repo_gba_bios: false,
             html_viewer_output_file_path: Some(PathBuf::from("..\\captures\\desktop-viewer.html")),
+            bitmap_output_file_path: None,
+        }
+    );
+}
+
+#[test]
+fn parse_accepts_an_explicit_repo_bios_opt_in_for_gba_launches() {
+    let command = AppDesktopCommand::parse(
+        &[
+            "--open-game-library-gba-rom".to_owned(),
+            "Golden Sun.gba".to_owned(),
+            "--use-repo-gba-bios".to_owned(),
+        ],
+        Path::new("C:/Projects/Dolrus/dolrus"),
+    )
+    .unwrap();
+
+    assert_eq!(
+        command,
+        AppDesktopCommand::OpenGbaRoms {
+            open_targets: vec![AppDesktopGbaOpenTarget::GameLibraryQuery(
+                "Golden Sun.gba".to_owned()
+            )],
+            use_repo_gba_bios: true,
+            html_viewer_output_file_path: None,
             bitmap_output_file_path: None,
         }
     );
@@ -139,7 +165,17 @@ fn parse_rejects_render_output_override_without_an_open_query() {
 
     assert_eq!(
         error.message(),
-        "app-desktop expected at least one --open-game-library-gba-rom or --open-gba-rom-file before a render output override"
+        "app-desktop expected at least one --open-game-library-gba-rom or --open-gba-rom-file before a launch override"
+    );
+}
+
+#[test]
+fn parse_rejects_a_repo_bios_opt_in_without_an_open_query() {
+    let error = AppDesktopCommand::parse(&["--use-repo-gba-bios".to_owned()], Path::new("C:/Projects/Dolrus/dolrus")).unwrap_err();
+
+    assert_eq!(
+        error.message(),
+        "app-desktop expected at least one --open-game-library-gba-rom or --open-gba-rom-file before a launch override"
     );
 }
 
@@ -206,6 +242,7 @@ fn parse_accepts_combined_render_output_overrides() {
             open_targets: vec![AppDesktopGbaOpenTarget::RomFilePath(PathBuf::from(
                 "C:\\roms\\Golden Sun.gba"
             ))],
+            use_repo_gba_bios: false,
             html_viewer_output_file_path: Some(PathBuf::from("..\\captures\\desktop-viewer.html")),
             bitmap_output_file_path: Some(PathBuf::from("..\\captures\\desktop-viewer.bmp")),
         }

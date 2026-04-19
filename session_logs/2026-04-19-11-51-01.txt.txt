@@ -1,0 +1,48 @@
+Session: 2026-04-19 11:51:01
+
+Reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-19-11-44-09.txt.txt
+- session_logs/2026-04-19-11-37-09.txt.txt
+
+Task chosen
+- Remove warning-producing default-build dead code from the owner-facing `app-desktop` GBA launch-restore path by trimming the GC/Wii-only bitmap-replay restore helpers out of the default compilation surface.
+
+Why this task
+- The current milestone still prioritizes a usable browse/open and visible-output path, and `app-desktop` remains the live owner-facing launcher.
+- Recent sessions already hardened the desktop bitmap decode and GBA startup regression surface; the next controlled-burn move was to remove code that was no longer part of the default launch path but still produced warning noise in the canonical workspace build.
+- The replay-on-restore helpers are only referenced from the `gc-wii`-feature desktop state file, while the default workspace build uses the GBA-only state file and the no-replay restore path.
+
+Work completed
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_main_window/app_desktop_main_window_launch_execution.rs` to compile the bitmap-fallback replay helpers only when the `gc-wii` feature is enabled:
+  - `restore_gba_launch_result_with_bitmap_fallback`
+  - `restore_gba_launch_result_with_bitmap_fallback_and_executor`
+- Feature-gated the matching replay-restore unit tests so the default `app-desktop` test target only carries the restore surface it actually uses.
+- Left the default GBA-only startup restore path unchanged: it still restores persisted bitmap captures without replaying launch work when the artifact is missing.
+
+Files changed
+- dolrus/source/app/app-desktop/src/app_desktop_main_window/app_desktop_main_window_launch_execution.rs
+- session_logs/2026-04-19-11-51-01.txt.txt
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-desktop --quiet`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace --quiet`
+
+Outcome
+- The canonical default workspace build no longer emits the two `dead_code` warnings from the GBA launch-restore module.
+- This advances the usable launch path and workspace-health priorities by removing stale default-build surface area from the current owner-visible desktop path without changing launch behavior.
+
+Notes
+- An extra non-canonical verification check, `cargo test -p app-desktop --features gc-wii --quiet`, still fails in pre-existing code outside this change:
+  - `app_desktop_main_window_game_library_panel.rs` and `views/main_window/main_toolbar_view.rs` call `active_game_summary_lines` and `clear_current_game_selection`, but those methods are absent on the `gc-wii`-feature `AppDesktopMainWindowState`.
+  - This blocker was discovered during verification but was not changed here to avoid drifting into concurrent GC/Wii desktop work.
+- The worktree also already contained unrelated tracked edits that were left untouched:
+  - `dolrus/source/app/app-desktop/src/app_desktop_command.rs`
+  - `dolrus/source/app/app-desktop/src/app_desktop_command/gba_command_parser.rs`
+- Two untracked capture artifacts were already present in the worktree and were left alone:
+  - `captures/app-desktop-gba-session.bmp`
+  - `captures/skipbios-mario5.bmp`

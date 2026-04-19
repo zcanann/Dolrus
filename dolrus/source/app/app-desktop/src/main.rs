@@ -128,6 +128,7 @@ where
             .map_err(|error| report_gba_failure_and_wrap_error(arguments, working_directory, output_writer, "native main window", error, None, &[], None)),
         AppDesktopCommand::OpenGbaRoms {
             open_targets,
+            use_repo_gba_bios,
             html_viewer_output_file_path,
             bitmap_output_file_path,
         } => {
@@ -146,6 +147,7 @@ where
                 current_executable_path,
                 output_writer,
                 &selected_rom_file_paths,
+                use_repo_gba_bios,
                 html_viewer_output_file_path.as_deref(),
                 bitmap_output_file_path.as_deref(),
                 None,
@@ -195,6 +197,7 @@ where
             .map_err(|error| report_gba_failure_and_wrap_error(arguments, working_directory, output_writer, "native main window", error, None, &[], None)),
         AppDesktopCommand::OpenGbaRoms {
             open_targets,
+            use_repo_gba_bios,
             html_viewer_output_file_path,
             bitmap_output_file_path,
         } => {
@@ -213,6 +216,7 @@ where
                 current_executable_path,
                 output_writer,
                 &selected_rom_file_paths,
+                use_repo_gba_bios,
                 html_viewer_output_file_path.as_deref(),
                 bitmap_output_file_path.as_deref(),
                 None,
@@ -256,6 +260,7 @@ fn execute_selected_rom_file_paths_and_write_output<OutputWriter, HeadlessBridge
     current_executable_path: &Path,
     output_writer: &mut OutputWriter,
     selected_rom_file_paths: &[PathBuf],
+    use_repo_gba_bios: bool,
     html_viewer_output_file_path: Option<&Path>,
     bitmap_output_file_path: Option<&Path>,
     browse_catalog: Option<&app_desktop::AppDesktopGbaBrowseCatalog>,
@@ -272,6 +277,7 @@ where
     let launch_plan = build_launch_plan_for_selected_rom_file_paths(
         working_directory,
         selected_rom_file_paths,
+        use_repo_gba_bios,
         html_viewer_output_file_path,
         bitmap_output_file_path,
     )
@@ -316,6 +322,7 @@ where
 fn build_launch_plan_for_selected_rom_file_paths(
     working_directory: &Path,
     selected_rom_file_paths: &[PathBuf],
+    use_repo_gba_bios: bool,
     html_viewer_output_file_path: Option<&Path>,
     bitmap_output_file_path: Option<&Path>,
 ) -> Result<AppDesktopGbaLaunchPlan, DolrusError> {
@@ -323,20 +330,26 @@ fn build_launch_plan_for_selected_rom_file_paths(
         return build_gba_open_html_and_bitmap_launch_plan(
             working_directory,
             selected_rom_file_paths,
+            use_repo_gba_bios,
             Some(html_viewer_output_file_path),
             Some(bitmap_output_file_path),
         );
     }
 
     if let Some(bitmap_output_file_path) = bitmap_output_file_path {
-        return build_gba_open_bitmap_launch_plan(working_directory, selected_rom_file_paths, Some(bitmap_output_file_path));
+        return build_gba_open_bitmap_launch_plan(working_directory, selected_rom_file_paths, use_repo_gba_bios, Some(bitmap_output_file_path));
     }
 
     if let Some(html_viewer_output_file_path) = html_viewer_output_file_path {
-        return build_gba_open_launch_plan(working_directory, selected_rom_file_paths, Some(html_viewer_output_file_path));
+        return build_gba_open_launch_plan(
+            working_directory,
+            selected_rom_file_paths,
+            use_repo_gba_bios,
+            Some(html_viewer_output_file_path),
+        );
     }
 
-    build_gba_open_html_and_bitmap_launch_plan(working_directory, selected_rom_file_paths, None, None)
+    build_gba_open_html_and_bitmap_launch_plan(working_directory, selected_rom_file_paths, use_repo_gba_bios, None, None)
 }
 
 fn open_launch_plan_render_output<HtmlViewerFileOpener, BitmapViewerProcessSpawner>(
@@ -576,6 +589,7 @@ mod tests {
         let launch_plan = build_launch_plan_for_selected_rom_file_paths(
             &working_directory,
             &[rom_file_path.clone()],
+            false,
             Some(html_output_file_path.as_path()),
             Some(bitmap_output_file_path.as_path()),
         )
@@ -603,7 +617,7 @@ mod tests {
             .join("captures")
             .join("app-desktop-gba-session.bmp");
 
-        let launch_plan = build_launch_plan_for_selected_rom_file_paths(&working_directory, &[rom_file_path], None, None).unwrap();
+        let launch_plan = build_launch_plan_for_selected_rom_file_paths(&working_directory, &[rom_file_path], false, None, None).unwrap();
 
         assert_eq!(launch_plan.render_output_kind(), AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture);
         assert_eq!(launch_plan.html_viewer_output_file_path(), Some(default_html_output_file_path.as_path()));
@@ -628,6 +642,7 @@ mod tests {
                 .join("game_library")
                 .join("gba")
                 .join("Golden Sun.gba")],
+            false,
             Some(html_output_file_path.as_path()),
             Some(bitmap_output_file_path.as_path()),
         )
@@ -672,6 +687,7 @@ mod tests {
                 .join("game_library")
                 .join("gba")
                 .join("Golden Sun.gba")],
+            false,
             Some(html_output_file_path.as_path()),
             Some(bitmap_output_file_path.as_path()),
         )

@@ -1,0 +1,55 @@
+Session: 2026-04-19 11:59:47
+
+Reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-19-11-19-58.txt.txt
+- session_logs/2026-04-19-11-19-25.txt.txt
+- session_logs/2026-04-19-11-31-53.txt.txt
+
+Task chosen
+- Add an explicit `app-desktop` GBA BIOS boot opt-in so the desktop launcher can exercise the repo BIOS path on demand without regressing the default skip-BIOS launch behavior that currently reaches visible output sooner.
+
+Why this task
+- Recent GBA sessions already hardened skip-BIOS startup and stop/wake resume behavior, but `app-desktop` still silently forced skip-BIOS even when `game_library/gba_bios.bin` existed.
+- Direct owner-visible bring-up still benefits from being able to request the real BIOS path from the desktop entry surface for diagnostics and milestone tracking, even though the default BIOS path is not yet the best browse/open experience.
+- This was the smallest high-leverage enabling task that improved launchability and reproducibility without drifting into deeper core BIOS bring-up or concurrent GC/Wii internals.
+
+Work completed
+- Extended the `app-desktop` GBA command surface with `--use-repo-gba-bios`.
+- Threaded that opt-in through argument parsing, help text, launch-plan construction, and the CLI launch execution path.
+- Updated the launch-plan builder APIs so callers choose whether to attach the repo BIOS; the desktop main-window paths now explicitly keep the default skip-BIOS behavior.
+- Changed repo BIOS discovery to resolve `game_library/gba_bios.bin` only when the new opt-in is requested and the file actually exists.
+- Updated retry command generation so desktop retry surfaces preserve the BIOS opt-in only when the recorded launch plan actually used the canonical repo BIOS path.
+- Added coverage for:
+  - parsing the BIOS opt-in
+  - rejecting the BIOS flag without a launch target
+  - launch-plan construction with and without the repo BIOS
+  - retry command generation for BIOS and skip-BIOS launches
+
+Files changed
+- dolrus/source/app/app-desktop/src/app_desktop_command.rs
+- dolrus/source/app/app-desktop/src/app_desktop_command/gba_command_parser.rs
+- dolrus/source/app/app-desktop/src/app_desktop_command/tests.rs
+- dolrus/source/app/app-desktop/src/app_desktop_gba_cli_command.rs
+- dolrus/source/app/app-desktop/src/app_desktop_gba_launch_plan.rs
+- dolrus/source/app/app-desktop/src/app_desktop_main_window_state.rs
+- dolrus/source/app/app-desktop/src/app_desktop_main_window_state_gba_only.rs
+- dolrus/source/app/app-desktop/src/main.rs
+- session_logs/2026-04-19-11-59-47.txt.txt
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-desktop`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+
+Outcome
+- `app-desktop` now exposes a real BIOS boot request for GBA launches instead of silently suppressing the repo BIOS.
+- The owner-facing default remains unchanged for main-window and regular desktop launches unless `--use-repo-gba-bios` is passed, so the current faster path to visible output is preserved.
+
+Notes
+- This session did not attempt to fix the underlying BIOS startup rendering issue; the opt-in only makes that path exercisable from the desktop surface.
+- The worktree still contains two untracked capture artifacts that predated this session and were left alone:
+  - captures/app-desktop-gba-session.bmp
+  - captures/skipbios-mario5.bmp

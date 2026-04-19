@@ -34,6 +34,7 @@ pub enum AppDesktopCommand {
     },
     OpenGbaRoms {
         open_targets: Vec<AppDesktopGbaOpenTarget>,
+        use_repo_gba_bios: bool,
         html_viewer_output_file_path: Option<PathBuf>,
         bitmap_output_file_path: Option<PathBuf>,
     },
@@ -65,7 +66,7 @@ pub fn format_app_desktop_help_text() -> String {
     help_text.push_str("Usage:\n");
     help_text.push_str("  app-desktop\n");
     help_text
-        .push_str("  app-desktop [--open-game-library-gba-rom QUERY] [--open-gba-rom-file PATH] [--render-html-file PATH] [--render-bitmap-file PATH]\n\n");
+        .push_str("  app-desktop [--open-game-library-gba-rom QUERY] [--open-gba-rom-file PATH] [--use-repo-gba-bios] [--render-html-file PATH] [--render-bitmap-file PATH]\n\n");
     #[cfg(feature = "gc-wii")]
     help_text.push_str("  app-desktop gc-wii-disc-diagnostics (--disc-file PATH | --game-library-gc-wii-disc QUERY) [--diagnostics-directory PATH] [--gamecube-ipl-file PATH] [--wii-common-key INDEX=HEXKEY] [--max-apploader-callback-instructions N] [--main-dol-instructions N] [--main-dol-trace-instructions N] [--main-dol-read-capture-limit N] [--main-dol-write-capture-limit N] [--main-dol-capture-address-start ADDRESS] [--main-dol-capture-address-end ADDRESS]\n\n");
     #[cfg(not(feature = "gc-wii"))]
@@ -80,6 +81,9 @@ pub fn format_app_desktop_help_text() -> String {
     #[cfg(feature = "gc-wii")]
     help_text.push_str(
         "  gc-wii-disc-diagnostics runs the GC/Wii diagnostics bundle through app-headless, defaults the output bundle into the repo captures directory when possible, and reports the resulting manifest/artifact paths through one desktop-facing summary.\n",
+    );
+    help_text.push_str(
+        "  --use-repo-gba-bios opts that launch into the repo GBA BIOS when game_library/gba_bios.bin exists; otherwise app-desktop keeps the default skip-BIOS startup path.\n",
     );
     help_text.push_str("  --render-html-file overrides the default HTML viewer output path for that launch plan.\n");
     help_text.push_str("  --render-bitmap-file publishes a bitmap capture for that launch plan.\n");

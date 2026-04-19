@@ -1,3 +1,5 @@
+use std::path::Path;
+
 #[cfg(feature = "gc-wii")]
 use std::path::PathBuf;
 
@@ -77,6 +79,9 @@ pub(crate) fn build_gba_launch_plan_retry_command_line(launch_plan: &AppDesktopG
                 .to_string(),
         );
     }
+    if launch_plan_uses_repo_gba_bios(launch_plan) {
+        command_arguments.push("--use-repo-gba-bios".to_owned());
+    }
     if let Some(html_viewer_output_file_path) = launch_plan.html_viewer_output_file_path() {
         command_arguments.push("--render-html-file".to_owned());
         command_arguments.push(html_viewer_output_file_path.display().to_string());
@@ -87,6 +92,36 @@ pub(crate) fn build_gba_launch_plan_retry_command_line(launch_plan: &AppDesktopG
     }
 
     build_app_desktop_cargo_command_line(&command_arguments)
+}
+
+fn launch_plan_uses_repo_gba_bios(launch_plan: &AppDesktopGbaLaunchPlan) -> bool {
+    let mut found_repo_bios = false;
+
+    for console_launch_plan in launch_plan.console_launch_plans() {
+        let Some(bios_file_path) = console_launch_plan.bios_file_path() else {
+            return false;
+        };
+
+        if !is_repo_gba_bios_file_path(bios_file_path) {
+            return false;
+        }
+
+        found_repo_bios = true;
+    }
+
+    found_repo_bios
+}
+
+fn is_repo_gba_bios_file_path(bios_file_path: &Path) -> bool {
+    bios_file_path
+        .file_name()
+        .and_then(|file_name| file_name.to_str())
+        .is_some_and(|file_name| file_name == "gba_bios.bin")
+        && bios_file_path
+            .parent()
+            .and_then(|parent_directory| parent_directory.file_name())
+            .and_then(|directory_name| directory_name.to_str())
+            .is_some_and(|directory_name| directory_name == "game_library")
 }
 
 fn build_app_desktop_cargo_command_line_from_tokens<'command_line, CommandLineTokens>(arguments: CommandLineTokens) -> String
@@ -216,7 +251,7 @@ mod tests {
 
         assert_eq!(
             command_line,
-            "cargo run -q -p app-desktop -- --open-gba-rom-file \"C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\" --open-gba-rom-file \"C:/Projects/Dolrus/external-roms/Metroid Fusion.gba\" --render-html-file C:/Projects/Dolrus/captures/app-desktop-gba-session.html"
+            "cargo run -q -p app-desktop -- --open-gba-rom-file \"C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\" --open-gba-rom-file \"C:/Projects/Dolrus/external-roms/Metroid Fusion.gba\" --use-repo-gba-bios --render-html-file C:/Projects/Dolrus/captures/app-desktop-gba-session.html"
         );
     }
 
@@ -258,7 +293,28 @@ mod tests {
 
         assert_eq!(
             command_line,
-            "cargo run -q -p app-desktop -- --open-gba-rom-file \"C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\" --render-html-file C:/Projects/Dolrus/captures/app-desktop-gba-session.html --render-bitmap-file C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"
+            "cargo run -q -p app-desktop -- --open-gba-rom-file \"C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\" --use-repo-gba-bios --render-html-file C:/Projects/Dolrus/captures/app-desktop-gba-session.html --render-bitmap-file C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"
+        );
+    }
+
+    #[test]
+    fn build_gba_launch_plan_retry_command_line_keeps_skip_bios_launches_on_the_default_path() {
+        let command_line = build_gba_launch_plan_retry_command_line(&AppDesktopGbaLaunchPlan {
+            console_launch_plans: vec![AppDesktopGbaConsoleLaunchPlan {
+                console_index: 0,
+                bios_file_path: None,
+                cartridge_rom_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
+                cartridge_save_file_path: None,
+                cartridge_save_output_file_path: PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.sav"),
+            }],
+            render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            render_output_file_path: PathBuf::from("C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"),
+            bitmap_output_file_path: None,
+        });
+
+        assert_eq!(
+            command_line,
+            "cargo run -q -p app-desktop -- --open-gba-rom-file \"C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\" --render-bitmap-file C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp"
         );
     }
 }
