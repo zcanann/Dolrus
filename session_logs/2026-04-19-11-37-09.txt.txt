@@ -1,0 +1,46 @@
+Session: 2026-04-19 11:37:09
+
+Reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-19-11-31-53.txt.txt
+- session_logs/2026-04-19-11-19-58.txt.txt
+
+Task chosen
+- Harden the active `app-desktop` GBA bitmap-capture decode path so malformed or truncated capture artifacts return structured errors instead of panicking the desktop launch/restore surface.
+
+Why this task
+- The current milestone still prioritizes a usable browse/open and visible-output path, and `app-desktop` is now the live owner-facing launcher.
+- The bitmap capture loader sits directly on that path for native launch output and persisted launch restore, so a malformed `.bmp` artifact can break owner-visible use even when the underlying emulation run succeeded.
+- The decoder still had unchecked header slices and `unwrap()` in non-test code, which violates repo conventions and made malformed captures a real crash vector instead of a recoverable failure.
+
+Work completed
+- Updated `dolrus/source/app/app-desktop/src/app_desktop_gba_bitmap_capture.rs` to replace unchecked BMP header field reads with explicit bounded helper readers for:
+  - `u16` fields,
+  - `u32` fields,
+  - `i32` fields.
+- Removed the remaining non-test `unwrap()`-based BMP header decoding from the desktop bitmap-capture loader.
+- Added validation that rejects BMP files whose pixel payload offset points back inside the BMP header instead of silently decoding header bytes as image data.
+- Added regression tests covering:
+  - truncated info-header-size field reads,
+  - invalid pixel payload offsets that begin inside the header.
+
+Files changed
+- dolrus/source/app/app-desktop/src/app_desktop_gba_bitmap_capture.rs
+- session_logs/2026-04-19-11-37-09.txt.txt
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-desktop load_gba_bitmap_capture_from_file -- --nocapture`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+
+Outcome
+- The live desktop GBA capture decode path now fails cleanly on malformed BMP headers instead of panicking during launch output load or persisted-launch restore.
+- This advances the usable launch path milestone by making the current owner-facing desktop viewer path more resilient to corrupted or partially written capture artifacts.
+
+Notes
+- Two untracked capture artifacts were already present in the worktree and were left alone:
+  - `captures/app-desktop-gba-session.bmp`
+  - `captures/skipbios-mario5.bmp`

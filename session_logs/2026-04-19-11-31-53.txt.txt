@@ -1,0 +1,54 @@
+Session: 2026-04-19 11:31:53
+
+Reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-19-11-19-58.txt.txt
+- session_logs/2026-04-19-11-19-25.txt.txt
+
+Task chosen
+- Extend the loaded-program owner-ROM stop/wake reentry coverage through the callback-return suffix and fix the real skip-BIOS restaging helper so its hidden ARM banked stack/register surface matches the real machine.
+
+Why this task
+- The current GBA bootability work was already focused on the loaded-program skip-BIOS stop/wake path, and the next untested seam was the transition from the second-iteration reentry surface into the callback-return suffix that the later loop-front handoff builder depends on.
+- That seam sits directly on the active EEPROM-backed owner-ROM startup lane and is more relevant to current bootability work than more desktop polish or GC/Wii internals.
+- Exercising it exposed a real hidden-state mismatch instead of a test-only gap, so fixing it improved the fidelity of the skip-BIOS restaging path itself.
+
+Work completed
+- Added a new regression in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_reentry_integration_tests.rs`:
+  - `loaded_program_entry_seeded_stop_request_reentry_matches_a_restaged_real_second_iteration_surface_through_the_next_callback_return_suffix`
+- The new regression steps the real loaded-program skip-BIOS stop/wake reentry surface and the independently restaged real second-iteration surface together through:
+  - the callback-return boundary,
+  - the callback-return halfword suffix,
+  - the sixth hardware-setup init stub,
+  - the post-suffix return state that the later loop-front handoff builder consumes.
+- The first version of that regression failed because the real-surface restaging helper was relocating only the live stack pointer and stack contents onto the real skip-BIOS base while leaving the hidden banked ARM stack-pointer surface synthetic.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support/startup_entry_restaging.rs` so `relocate_owner_rom_startup_entry_stack_surface_to_real_skip_bios_base` now also stages the real skip-BIOS banked stack-pointer surface:
+  - preserves the real system-banked link-register slot,
+  - relocates the system/shared-loop stack base to `0x0300_7EE0`,
+  - seeds the real supervisor-banked stack pointer at `0x0300_7FE0`.
+- After that helper fix, the new regression passed and the later loaded-program blank-window stop/wake resume regression still passed, confirming the restaged surface stays coherent through the builder chain.
+
+Files changed
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support/startup_entry_restaging.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_reentry_integration_tests.rs
+- session_logs/2026-04-19-11-31-53.txt.txt
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine loaded_program_entry_seeded_stop_request_reentry_matches_a_restaged_real_second_iteration_surface_through_the_next_callback_return_suffix -- --nocapture`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine loaded_program_entry_second_iteration_reentry_fallthrough_matches_a_restaged_real_second_iteration_surface -- --nocapture`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine loaded_program_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_real_second_iteration_machine_through_the_synthetic_no_bios_irq_return_boundary_when_the_iwram_handler_window_remains_blank -- --nocapture`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+
+Outcome
+- The loaded-program skip-BIOS stop/wake lane now has direct regression coverage across the callback-return suffix seam that feeds the later loop-front restaging path.
+- The real skip-BIOS restaging helper now reproduces the hidden banked ARM stack/register state closely enough for the callback-return suffix regression to hold instead of relying on later exact-state copying to mask the mismatch.
+- This advances GBA bootability by tightening the loaded-program owner-ROM startup harness around a real hidden-state divergence in the active EEPROM-backed startup path.
+
+Notes
+- Two untracked capture artifacts were already present in the worktree and were left alone:
+  - `captures/app-desktop-gba-session.bmp`
+  - `captures/skipbios-mario5.bmp`

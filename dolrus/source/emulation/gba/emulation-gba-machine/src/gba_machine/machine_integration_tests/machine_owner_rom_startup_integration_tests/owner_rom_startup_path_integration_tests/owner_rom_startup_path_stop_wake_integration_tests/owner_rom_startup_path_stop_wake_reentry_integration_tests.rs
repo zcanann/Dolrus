@@ -421,3 +421,105 @@ fn loaded_program_entry_seeded_stop_request_second_iteration_reentry_fallthrough
     assert_no_pending_dma(&loaded_program_entry_machine);
     assert_no_pending_dma(&restaged_real_second_iteration_machine);
 }
+
+#[test]
+fn loaded_program_entry_seeded_stop_request_reentry_matches_a_restaged_real_second_iteration_surface_through_the_next_callback_return_suffix() {
+    let (mut loaded_program_entry_machine, mut restaged_real_second_iteration_machine) =
+        build_loaded_program_entry_seeded_stop_request_real_second_iteration_reentry_machines(true);
+
+    step_seeded_stop_request_machines_to_callback_return_suffix_boundary(&mut loaded_program_entry_machine, &mut restaged_real_second_iteration_machine);
+
+    for expected_instruction_address in [
+        OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS,
+        OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS + 2,
+        OWNER_ROM_SIXTH_HARDWARE_SETUP_INIT_STUB_ADDRESS,
+    ] {
+        assert_eq!(
+            loaded_program_entry_machine
+                .runtime_state()
+                .unwrap()
+                .current_instruction_address(),
+            Some(expected_instruction_address)
+        );
+        assert_eq!(
+            restaged_real_second_iteration_machine
+                .runtime_state()
+                .unwrap()
+                .current_instruction_address(),
+            Some(expected_instruction_address)
+        );
+
+        assert_seeded_stop_request_machine_surfaces_match(
+            &loaded_program_entry_machine,
+            &restaged_real_second_iteration_machine,
+            "after loaded-program seeded stop-request reentry alignment",
+        );
+        assert_eq!(read_halfword(&loaded_program_entry_machine, OWNER_ROM_IO_SOUNDBIAS_HALFWORD_ADDRESS), 0x0200);
+        assert_eq!(
+            read_halfword(&restaged_real_second_iteration_machine, OWNER_ROM_IO_SOUNDBIAS_HALFWORD_ADDRESS),
+            0x0200
+        );
+
+        loaded_program_entry_machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap();
+        restaged_real_second_iteration_machine
+            .execute_next_arm7tdmi_instruction()
+            .unwrap();
+    }
+
+    assert_eq!(
+        loaded_program_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS)
+    );
+    assert_eq!(
+        restaged_real_second_iteration_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_SIXTH_HARDWARE_SETUP_INIT_STUB_ADDRESS + 2)
+    );
+    assert_eq!(
+        loaded_program_entry_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_LINK_REGISTER_INDEX)
+            .unwrap(),
+        OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS | 1
+    );
+    assert_eq!(
+        restaged_real_second_iteration_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_LINK_REGISTER_INDEX)
+            .unwrap(),
+        OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS | 1
+    );
+    assert_eq!(
+        loaded_program_entry_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS)
+            .unwrap(),
+        0x70
+    );
+    assert_eq!(
+        restaged_real_second_iteration_machine
+            .memory_map
+            .read_u8(OWNER_ROM_RUNTIME_HARDWARE_FLAG_BYTE_ADDRESS)
+            .unwrap(),
+        0x70
+    );
+    assert_eq!(read_word(&loaded_program_entry_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS), 0x0000_0000);
+    assert_eq!(
+        read_word(&restaged_real_second_iteration_machine, OWNER_ROM_RUNTIME_LOOP_COUNTER_ADDRESS),
+        0x0000_0000
+    );
+    assert_eq!(read_halfword(&loaded_program_entry_machine, OWNER_ROM_IO_SOUNDBIAS_HALFWORD_ADDRESS), 0x0200);
+    assert_eq!(
+        read_halfword(&restaged_real_second_iteration_machine, OWNER_ROM_IO_SOUNDBIAS_HALFWORD_ADDRESS),
+        0x0200
+    );
+    assert_no_pending_dma(&loaded_program_entry_machine);
+    assert_no_pending_dma(&restaged_real_second_iteration_machine);
+}

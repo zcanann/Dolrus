@@ -101,8 +101,8 @@ fn decode_gba_bitmap_capture_bytes(
         )));
     }
 
-    let pixel_data_offset = u32::from_le_bytes(bitmap_bytes[10..14].try_into().unwrap()) as usize;
-    let info_header_size = u32::from_le_bytes(bitmap_bytes[14..18].try_into().unwrap());
+    let pixel_data_offset = read_bitmap_u32(bitmap_bytes, 10, bitmap_file_path, "pixel data offset")? as usize;
+    let info_header_size = read_bitmap_u32(bitmap_bytes, 14, bitmap_file_path, "info header size")?;
     if info_header_size < BMP_INFO_HEADER_SIZE {
         return Err(DolrusError::new(format!(
             "app-desktop could not decode the GBA bitmap capture '{}' because it uses an unsupported BMP info header size of {} bytes",
@@ -118,11 +118,11 @@ fn decode_gba_bitmap_capture_bytes(
         )));
     }
 
-    let bitmap_width = i32::from_le_bytes(bitmap_bytes[18..22].try_into().unwrap());
-    let bitmap_height = i32::from_le_bytes(bitmap_bytes[22..26].try_into().unwrap());
-    let plane_count = u16::from_le_bytes(bitmap_bytes[26..28].try_into().unwrap());
-    let bits_per_pixel = u16::from_le_bytes(bitmap_bytes[28..30].try_into().unwrap());
-    let compression = u32::from_le_bytes(bitmap_bytes[30..34].try_into().unwrap());
+    let bitmap_width = read_bitmap_i32(bitmap_bytes, 18, bitmap_file_path, "width")?;
+    let bitmap_height = read_bitmap_i32(bitmap_bytes, 22, bitmap_file_path, "height")?;
+    let plane_count = read_bitmap_u16(bitmap_bytes, 26, bitmap_file_path, "plane count")?;
+    let bits_per_pixel = read_bitmap_u16(bitmap_bytes, 28, bitmap_file_path, "bits per pixel")?;
+    let compression = read_bitmap_u32(bitmap_bytes, 30, bitmap_file_path, "compression")?;
 
     if bitmap_width <= 0 {
         return Err(DolrusError::new(format!(
@@ -196,6 +196,14 @@ fn decode_gba_bitmap_capture_bytes(
                 bitmap_file_path.display()
             ))
         })?;
+    let minimum_pixel_data_offset = BMP_FILE_HEADER_SIZE + info_header_size as usize;
+
+    if pixel_data_offset < minimum_pixel_data_offset {
+        return Err(DolrusError::new(format!(
+            "app-desktop could not decode the GBA bitmap capture '{}' because the BMP pixel payload starts inside the header",
+            bitmap_file_path.display()
+        )));
+    }
 
     if source_pixel_data_end > bitmap_bytes.len() {
         return Err(DolrusError::new(format!(
@@ -226,6 +234,57 @@ fn decode_gba_bitmap_capture_bytes(
     }
 
     Ok((bitmap_width, bitmap_height_absolute, rgba_bytes))
+}
+
+fn read_bitmap_u16(
+    bitmap_bytes: &[u8],
+    offset: usize,
+    bitmap_file_path: &Path,
+    field_name: &str,
+) -> Result<u16, DolrusError> {
+    let field_bytes = bitmap_bytes.get(offset..offset + 2).ok_or_else(|| {
+        DolrusError::new(format!(
+            "app-desktop could not decode the GBA bitmap capture '{}' because the BMP {} field is truncated",
+            bitmap_file_path.display(),
+            field_name,
+        ))
+    })?;
+
+    Ok(u16::from_le_bytes([field_bytes[0], field_bytes[1]]))
+}
+
+fn read_bitmap_u32(
+    bitmap_bytes: &[u8],
+    offset: usize,
+    bitmap_file_path: &Path,
+    field_name: &str,
+) -> Result<u32, DolrusError> {
+    let field_bytes = bitmap_bytes.get(offset..offset + 4).ok_or_else(|| {
+        DolrusError::new(format!(
+            "app-desktop could not decode the GBA bitmap capture '{}' because the BMP {} field is truncated",
+            bitmap_file_path.display(),
+            field_name,
+        ))
+    })?;
+
+    Ok(u32::from_le_bytes([field_bytes[0], field_bytes[1], field_bytes[2], field_bytes[3]]))
+}
+
+fn read_bitmap_i32(
+    bitmap_bytes: &[u8],
+    offset: usize,
+    bitmap_file_path: &Path,
+    field_name: &str,
+) -> Result<i32, DolrusError> {
+    let field_bytes = bitmap_bytes.get(offset..offset + 4).ok_or_else(|| {
+        DolrusError::new(format!(
+            "app-desktop could not decode the GBA bitmap capture '{}' because the BMP {} field is truncated",
+            bitmap_file_path.display(),
+            field_name,
+        ))
+    })?;
+
+    Ok(i32::from_le_bytes([field_bytes[0], field_bytes[1], field_bytes[2], field_bytes[3]]))
 }
 
 #[cfg(test)]
@@ -290,6 +349,40 @@ mod tests {
             error
                 .message()
                 .contains("only 32-bit BMP captures are supported")
+        );
+
+        fs::remove_file(bitmap_file_path).unwrap();
+    }
+
+    #[test]
+    fn load_gba_bitmap_capture_from_file_rejects_truncated_info_header_size_fields() {
+        let bitmap_file_path = create_temporary_bitmap_file_path("decode-truncated-info-header-size");
+        fs::write(&bitmap_file_path, [b'B', b'M', 0, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0, 40, 0, 0]).unwrap();
+
+        let error = load_gba_bitmap_capture_from_file(&bitmap_file_path).unwrap_err();
+
+        assert!(
+            error
+                .message()
+                .contains("BMP info header size field is truncated")
+        );
+
+        fs::remove_file(bitmap_file_path).unwrap();
+    }
+
+    #[test]
+    fn load_gba_bitmap_capture_from_file_rejects_pixel_payload_offsets_inside_the_header() {
+        let bitmap_file_path = create_temporary_bitmap_file_path("decode-invalid-pixel-offset");
+        let mut bitmap_bytes = build_test_bitmap_bytes(1, 1, true, &[[0x11, 0x22, 0x33, 0xFF]]);
+        bitmap_bytes[10..14].copy_from_slice(&16u32.to_le_bytes());
+        fs::write(&bitmap_file_path, bitmap_bytes).unwrap();
+
+        let error = load_gba_bitmap_capture_from_file(&bitmap_file_path).unwrap_err();
+
+        assert!(
+            error
+                .message()
+                .contains("BMP pixel payload starts inside the header")
         );
 
         fs::remove_file(bitmap_file_path).unwrap();
