@@ -89,6 +89,66 @@ pub(crate) fn restore_gba_launch_result_with_bitmap_fallback(
     )
 }
 
+pub(crate) fn restore_gba_launch_result_without_replay(
+    launch_plan: AppDesktopGbaLaunchPlan,
+    persisted_headless_output: String,
+    persisted_opened_html_viewer_file_path: Option<PathBuf>,
+    persisted_html_viewer_open_error_message: Option<String>,
+) -> Result<AppDesktopMainWindowLaunchResult, DolrusError> {
+    restore_gba_launch_result_without_replay_and_loader(
+        launch_plan,
+        persisted_headless_output,
+        persisted_opened_html_viewer_file_path,
+        persisted_html_viewer_open_error_message,
+        load_gba_bitmap_capture_from_file,
+    )
+}
+
+pub(crate) fn restore_gba_launch_result_without_replay_and_loader<BitmapCaptureLoader>(
+    launch_plan: AppDesktopGbaLaunchPlan,
+    persisted_headless_output: String,
+    persisted_opened_html_viewer_file_path: Option<PathBuf>,
+    persisted_html_viewer_open_error_message: Option<String>,
+    mut bitmap_capture_loader: BitmapCaptureLoader,
+) -> Result<AppDesktopMainWindowLaunchResult, DolrusError>
+where
+    BitmapCaptureLoader: FnMut(&Path) -> Result<AppDesktopGbaBitmapCapture, DolrusError>,
+{
+    if !launch_plan.publishes_bitmap_capture() {
+        return Ok(AppDesktopMainWindowLaunchResult {
+            launch_plan,
+            headless_output: persisted_headless_output,
+            bitmap_capture: None,
+            bitmap_viewer_open_error_message: None,
+            opened_html_viewer_file_path: persisted_opened_html_viewer_file_path,
+            html_viewer_open_error_message: persisted_html_viewer_open_error_message,
+        });
+    }
+
+    let bitmap_capture = launch_plan
+        .bitmap_output_file_path()
+        .and_then(|bitmap_output_file_path| match bitmap_capture_loader(bitmap_output_file_path) {
+            Ok(bitmap_capture) => Some(bitmap_capture),
+            Err(bitmap_load_error) => {
+                log::warn!(
+                    "app-desktop could not restore the persisted GBA bitmap capture from '{}': {}. Startup will keep the shell idle instead of replaying the launch.",
+                    bitmap_output_file_path.display(),
+                    bitmap_load_error
+                );
+                None
+            }
+        });
+
+    Ok(AppDesktopMainWindowLaunchResult {
+        launch_plan,
+        headless_output: persisted_headless_output,
+        bitmap_capture,
+        bitmap_viewer_open_error_message: None,
+        opened_html_viewer_file_path: persisted_opened_html_viewer_file_path,
+        html_viewer_open_error_message: persisted_html_viewer_open_error_message,
+    })
+}
+
 pub(crate) fn restore_gba_launch_result_with_bitmap_fallback_and_executor<HeadlessBridgeExecutor, BitmapCaptureLoader, HtmlViewerFileOpener>(
     working_directory: &Path,
     launch_plan: AppDesktopGbaLaunchPlan,
@@ -202,7 +262,10 @@ mod tests {
 
     use common_errors::DolrusError;
 
-    use super::{execute_gba_launch_plan_for_native_main_window_with_executor, restore_gba_launch_result_with_bitmap_fallback_and_executor};
+    use super::{
+        execute_gba_launch_plan_for_native_main_window_with_executor, restore_gba_launch_result_with_bitmap_fallback_and_executor,
+        restore_gba_launch_result_without_replay_and_loader,
+    };
     use crate::{AppDesktopGbaBitmapCapture, AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind};
 
     #[test]
@@ -408,6 +471,32 @@ mod tests {
         assert_eq!(restored_launch_result.bitmap_capture.as_ref().unwrap().height(), 320);
         assert_eq!(restored_launch_result.bitmap_viewer_open_error_message, None);
         assert_eq!(bitmap_load_call_count.get(), 2);
+    }
+
+    #[test]
+    fn restore_gba_launch_result_without_replay_keeps_the_startup_restore_idle_when_the_bitmap_is_missing() {
+        let launch_plan = build_test_launch_plan();
+        let bitmap_load_call_count = Cell::new(0);
+
+        let restored_launch_result = restore_gba_launch_result_without_replay_and_loader(
+            launch_plan.clone(),
+            "Persisted frames: 1.".to_owned(),
+            None,
+            None,
+            |bitmap_file_path| {
+                bitmap_load_call_count.set(bitmap_load_call_count.get() + 1);
+                Err(DolrusError::new(format!("missing bitmap '{}'", bitmap_file_path.display())))
+            },
+        )
+        .unwrap();
+
+        assert_eq!(restored_launch_result.launch_plan, launch_plan);
+        assert_eq!(restored_launch_result.headless_output, "Persisted frames: 1.");
+        assert_eq!(restored_launch_result.bitmap_capture, None);
+        assert_eq!(restored_launch_result.bitmap_viewer_open_error_message, None);
+        assert_eq!(restored_launch_result.opened_html_viewer_file_path, None);
+        assert_eq!(restored_launch_result.html_viewer_open_error_message, None);
+        assert_eq!(bitmap_load_call_count.get(), 1);
     }
 
     #[test]

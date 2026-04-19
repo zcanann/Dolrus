@@ -1,0 +1,20 @@
+Session date: 2026-04-19 01:00:01
+
+Context:
+- Follow-up desktop startup behavior cleanup after the owner reported that simply launching `app-desktop` from VS Code was auto-booting a game.
+- The owner explicitly wanted the desktop shell to open inertly, with no automatic replay of prior launches.
+
+What changed:
+- Traced the startup path in the default GBA-only desktop state and confirmed that persisted launch restoration was replaying the last launch plan when the saved bitmap capture was missing.
+- Added a startup-only restore helper in `app_desktop_main_window_launch_execution.rs` that restores persisted launch metadata without replaying the launch plan.
+- Switched `AppDesktopMainWindowState` startup restoration in `app_desktop_main_window_state_gba_only.rs` to use that no-replay restore path instead of the replay-on-missing-bitmap path.
+- Kept the normal manual launch path unchanged; only startup restoration behavior was altered.
+- Added a unit test covering the no-replay startup restore behavior when the persisted bitmap capture is missing.
+
+Verification:
+- Ran `cargo test --workspace` from `dolrus/`.
+- Smoke-launched `dolrus/target/debug/app-desktop.exe` from the VS Code working directory for 5 seconds; it stayed alive and produced no stderr output during startup.
+
+Notes:
+- The root cause was the persisted launch restore helper logging `Replaying the last launch plan once` on missing bitmap output and being called during desktop startup.
+- There are unrelated uncommitted worktree changes outside this fix already present in the repository; this session intentionally kept the commit scoped to the startup auto-boot fix.
