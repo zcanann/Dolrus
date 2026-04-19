@@ -250,6 +250,7 @@ dependencies = [
  "emulation-gba-link",
  "emulation-gba-loader",
  "emulation-gba-machine",
+ "emulation-gba-ppu",
  "emulation-gba-serial",
  "emulation-powerpc-interpreter",
  "emulation-session-orchestrator",

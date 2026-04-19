@@ -16,6 +16,7 @@ emulation-gba-input.workspace = true
 emulation-gba-machine.workspace = true
 emulation-gba-loader.workspace = true
 emulation-gba-link.workspace = true
+emulation-gba-ppu.workspace = true
 emulation-gamecube-loader.workspace = true
 emulation-gamecube-machine.workspace = true
 emulation-gba-serial.workspace = true

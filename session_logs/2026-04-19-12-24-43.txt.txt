@@ -1,0 +1,47 @@
+Session: 2026-04-19 12:24:43
+
+Summary
+- Tightened `app-headless` visible-frame targeting so official-BIOS startup frames that are merely unblanked white do not count as owner-visible output.
+- Kept the immediately previous uncommitted desktop GBA BIOS-toggle work in place because it is the same milestone seam, already has a matching draft session log, and passed workspace tests.
+
+Why this task
+- The current GBA milestone still prioritizes launchability, visible output, and real owner-facing bring-up over polish.
+- The two most recent committed session logs were both concentrated on BIOS-path wiring, and the worktree already contained the next desktop toggle step for that seam.
+- The next highest-leverage unblocker from current repo state was making `gba-linked-run --visible-frame-publications` stop reporting success on bogus all-white official-BIOS startup frames, because that distorts real boot/output progress when validating GBA launches.
+
+Files changed this session
+- `dolrus/source/app/app-headless/Cargo.toml`
+- `dolrus/source/app/app-headless/src/headless_app_command_help.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/completed_frame_publication_batch_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/run_report.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_driver_reporting/tests.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_run_execution/session_step_execution.rs`
+- `dolrus/source/app/app-headless/src/headless_gba_linked_session_runner_tests/basic_run_tests.rs`
+
+Carried-forward existing workspace changes
+- `dolrus/source/app/app-desktop/src/app_desktop_main_window/app_desktop_main_window_persistence.rs`
+- `dolrus/source/app/app-desktop/src/app_desktop_main_window/app_desktop_main_window_persistence_gba_only.rs`
+- `dolrus/source/app/app-desktop/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+- `dolrus/source/app/app-desktop/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop/src/app_desktop_main_window_state_gba_only.rs`
+- `session_logs/2026-04-19-12-16-03.txt.txt`
+
+Behavior change
+- Visible-frame targeting now requires both an unblanked loaded machine and at least one retained completed frame containing a pixel that is not the forced-blank white color `0x7FFF`.
+- Retained startup completed-frame publications are pruned until the first genuinely visible frame, including pre-run retained publications and multi-handoff coarse steps.
+- Desktop BIOS-toggle work remains intact: the desktop shells now expose `Skip BIOS` versus `Use Repo BIOS`, persist the choice, and pass it through to the existing GBA launch-plan builders.
+
+Verification
+- Ran `cargo fmt --all` from `C:\Projects\Dolrus\dolrus`
+- Ran `cargo test -p app-headless visible_frame_targets_ignore_unblanked -- --nocapture` from `C:\Projects\Dolrus\dolrus`
+- Ran `cargo test --workspace` from `C:\Projects\Dolrus\dolrus`
+- Reproduced the owner-facing run with:
+  `cargo run -q -p app-headless -- gba-linked-run --visible-frame-publications 1 --max-session-steps 19 --diagnostic-report --game-library-gba-bios 0 --game-library-gba-rom "0=Mario & Luigi - Superstar Saga"`
+
+Outcome
+- The repro above now ends with `Completion target reached: no`, `Published frames: 0`, and `Session steps: 19`, confirming that the white official-BIOS startup frame no longer satisfies the visible-output target.
+- This moves the GBA milestone forward in a real owner-facing way by making visible-frame completion reflect meaningful output instead of a false-positive startup screen.
+
+Notes
+- I intentionally avoided GC/Wii internals.
+- I left untracked BMP capture artifacts in `captures/` alone because they were already in the workspace and are not required for the code change.

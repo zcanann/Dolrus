@@ -148,7 +148,7 @@ fn run_gba_linked_session_visible_frame_targets_wait_for_loaded_unblanked_output
 }
 
 #[test]
-fn run_gba_linked_session_visible_frame_targets_count_multiple_visible_handoffs_from_one_coarse_step() {
+fn run_gba_linked_session_visible_frame_targets_do_not_treat_every_raw_handoff_from_one_coarse_step_as_visible_output() {
     let run_outcome = run_gba_linked_session_program_load_requests(
         HeadlessGbaLinkedSessionRunConfiguration::default()
             .with_elapsed_cycles_per_step(GBA_DOUBLE_FRAME_HANDOFF_CYCLE_COUNT)
@@ -164,7 +164,7 @@ fn run_gba_linked_session_visible_frame_targets_count_multiple_visible_handoffs_
     assert_eq!(run_outcome.session_step_count(), 1);
     assert_eq!(run_outcome.first_frame_index(), Some(0));
     assert_eq!(run_outcome.last_frame_index(), Some(1));
-    assert_eq!(run_outcome.termination(), HeadlessGbaLinkedSessionRunTermination::VisibleFrameTargetReached);
+    assert_eq!(run_outcome.termination(), HeadlessGbaLinkedSessionRunTermination::MaxSessionStepCountReached);
 }
 
 #[test]
@@ -184,6 +184,79 @@ fn run_gba_linked_session_visible_frame_targets_ignore_blank_probe_publications(
     );
     assert_eq!(run_outcome.session_step_count(), 1);
     assert_eq!(run_outcome.termination(), HeadlessGbaLinkedSessionRunTermination::MaxSessionStepCountReached);
+}
+
+#[test]
+fn run_gba_linked_session_visible_frame_targets_ignore_unblanked_startup_white_publications() {
+    let run_outcome = run_gba_linked_session_program_load_requests(
+        HeadlessGbaLinkedSessionRunConfiguration::default()
+            .with_target_visible_frame_publication_count(1)
+            .with_max_session_step_count(1),
+        vec![Some(
+            HeadlessOwnedGbaProgramLoadRequest::from_multiboot_ewram_payload_bytes(build_unblanked_white_backdrop_multiboot_payload()),
+        )],
+    )
+    .unwrap();
+
+    assert_eq!(run_outcome.completed_frame_publication_count(), 0);
+    assert!(
+        run_outcome
+            .completed_frame_publication_batch_reports()
+            .is_empty()
+    );
+    assert_eq!(run_outcome.session_step_count(), 1);
+    assert_eq!(run_outcome.termination(), HeadlessGbaLinkedSessionRunTermination::MaxSessionStepCountReached);
+    assert!(
+        !run_outcome.final_machine_media_views()[0]
+            .machine_display_state()
+            .unwrap()
+            .forced_blank()
+    );
+}
+
+#[test]
+fn run_gba_linked_session_visible_frame_targets_ignore_pre_run_unblanked_startup_white_publications() {
+    std::thread::Builder::new()
+        .name("app-headless-gba-runner-initial-white-visible-frame-target-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(48);
+            let configuration = HeadlessGbaLinkedSessionRunConfiguration::default()
+                .with_session_id(session_id)
+                .with_target_visible_frame_publication_count(1)
+                .with_max_session_step_count(0);
+            let mut driver = HeadlessGbaLinkedSessionDriver::new(session_id, 1).unwrap();
+            let multiboot_payload_bytes = build_unblanked_white_backdrop_multiboot_payload();
+            driver
+                .load_machine_program(0, GbaProgramLoadRequest::new().with_multiboot_ewram_payload_bytes(&multiboot_payload_bytes))
+                .unwrap();
+            driver.step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT).unwrap();
+
+            assert_eq!(driver.queued_completed_frame_publication_count(), 1);
+            assert!(
+                !driver
+                    .linked_session()
+                    .machine(0)
+                    .unwrap()
+                    .display_state()
+                    .unwrap()
+                    .forced_blank()
+            );
+
+            let run_outcome = run_gba_linked_session_with_driver(configuration, driver).unwrap();
+
+            assert_eq!(run_outcome.completed_frame_publication_count(), 0);
+            assert!(
+                run_outcome
+                    .pre_run_completed_frame_publication_batch_reports()
+                    .is_empty()
+            );
+            assert_eq!(run_outcome.session_step_count(), 0);
+            assert_eq!(run_outcome.termination(), HeadlessGbaLinkedSessionRunTermination::MaxSessionStepCountReached);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
 }
 
 #[test]
@@ -581,6 +654,24 @@ fn build_unblanked_backdrop_multiboot_payload() -> Vec<u8> {
         0x04000000u32,
         0x05000000u32,
         0x000003E0u32,
+    ]
+    .into_iter()
+    .flat_map(u32::to_le_bytes)
+    .collect()
+}
+
+fn build_unblanked_white_backdrop_multiboot_payload() -> Vec<u8> {
+    [
+        0xE59F0014u32,
+        0xE3A01000u32,
+        0xE1C010B0u32,
+        0xE59F000Cu32,
+        0xE59F100Cu32,
+        0xE1C010B0u32,
+        0xEAFFFFFEu32,
+        0x04000000u32,
+        0x05000000u32,
+        0x00007FFFu32,
     ]
     .into_iter()
     .flat_map(u32::to_le_bytes)

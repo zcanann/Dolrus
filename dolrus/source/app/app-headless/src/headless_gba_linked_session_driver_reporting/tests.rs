@@ -234,6 +234,22 @@ fn run_reports_can_discard_pre_run_completed_frame_publications_before_any_sessi
     assert_eq!(run_report.session_step_count(), 1);
 }
 
+#[test]
+fn run_reports_can_discard_a_completed_frame_publication_prefix_without_losing_the_retained_batch_tail() {
+    let mut run_report = HeadlessGbaLinkedSessionRunReport::default();
+
+    run_report.record_completed_frame_publication_batch(None, build_completed_frame_publications(2));
+    run_report.record_completed_frame_publication_batch(Some(0), build_completed_frame_publications(2));
+
+    run_report.discard_completed_frame_publication_prefix(3);
+
+    assert_eq!(run_report.completed_frame_publication_count(), 1);
+    assert_eq!(run_report.completed_frame_publications().len(), 1);
+    assert_eq!(run_report.completed_frame_publication_batch_reports().len(), 1);
+    assert_eq!(run_report.completed_frame_publication_batch_reports()[0].session_step_index(), Some(0));
+    assert_eq!(run_report.completed_frame_publication_batch_reports()[0].completed_frame_publication_count(), 1);
+}
+
 fn expect_game_boy_player_blocked_request(
     blocked_request: HeadlessGbaLinkedSessionBlockedJoybusHostCommandRequest
 ) -> HeadlessGbaLinkedSessionGameBoyPlayerBlockedJoybusHostCommandRequest {

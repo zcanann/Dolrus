@@ -132,12 +132,15 @@ pub struct AppDesktopMainWindowState {
     pending_gc_wii_direct_execution_kind: Option<AppDesktopMainWindowGcWiiDirectExecutionKind>,
     texture: Option<TextureHandle>,
     preferred_render_output_kind: AppDesktopGbaRenderOutputKind,
+    use_repo_gba_bios: bool,
 }
 
 impl AppDesktopMainWindowState {
     const GBA_RENDER_OUTPUT_BITMAP_LABEL: &'static str = "Bitmap";
     const GBA_RENDER_OUTPUT_HTML_LABEL: &'static str = "HTML";
     const GBA_RENDER_OUTPUT_HTML_AND_BITMAP_LABEL: &'static str = "HTML + Bitmap";
+    const GBA_STARTUP_SKIP_BIOS_LABEL: &'static str = "Skip BIOS";
+    const GBA_STARTUP_REPO_BIOS_LABEL: &'static str = "Use Repo BIOS";
 
     pub fn new(
         working_directory: PathBuf,
@@ -177,6 +180,7 @@ impl AppDesktopMainWindowState {
             pending_gc_wii_direct_execution_kind: None,
             texture: None,
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture,
+            use_repo_gba_bios: false,
         };
         if let Some(state_file_path) = main_window_state.main_window_state_file_path.clone() {
             match load_persisted_main_window_state(&state_file_path) {
@@ -214,6 +218,7 @@ impl AppDesktopMainWindowState {
             !self.selected_direct_rom_file_paths.is_empty(),
         );
         self.preferred_render_output_kind = persisted_state.preferred_render_output_kind;
+        self.use_repo_gba_bios = persisted_state.use_repo_gba_bios;
         self.gc_wii_diagnostics_selection =
             AppDesktopMainWindowGcWiiDiagnosticsSelection::from_persisted_selection(&self.working_directory, persisted_state.gc_wii_diagnostics_selection);
         if let Some(last_successful_launch_record) = persisted_state.last_successful_launch_record {
@@ -233,6 +238,7 @@ impl AppDesktopMainWindowState {
             selected_direct_rom_file_paths: self.selected_direct_rom_file_paths.clone(),
             active_staged_selection_source: self.active_staged_selection_source(),
             preferred_render_output_kind: self.preferred_render_output_kind,
+            use_repo_gba_bios: self.use_repo_gba_bios,
             gc_wii_diagnostics_selection: self.gc_wii_diagnostics_selection.to_persisted_selection(),
             last_successful_launch_record: self
                 .last_launch_result
@@ -955,15 +961,36 @@ impl AppDesktopMainWindowState {
         self.persist_current_state_or_record_error();
     }
 
+    pub fn use_repo_gba_bios(&self) -> bool {
+        self.use_repo_gba_bios
+    }
+
+    pub fn set_use_repo_gba_bios(
+        &mut self,
+        use_repo_gba_bios: bool,
+    ) {
+        if self.use_repo_gba_bios == use_repo_gba_bios {
+            return;
+        }
+
+        self.use_repo_gba_bios = use_repo_gba_bios;
+        self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
+    }
+
     fn build_launch_plan_for_selected_rom_file_paths(
         &self,
         selected_rom_file_paths: &[PathBuf],
     ) -> Result<AppDesktopGbaLaunchPlan, DolrusError> {
         match self.preferred_render_output_kind {
-            AppDesktopGbaRenderOutputKind::BitmapCapture => build_gba_open_bitmap_launch_plan(&self.working_directory, selected_rom_file_paths, false, None),
-            AppDesktopGbaRenderOutputKind::HtmlViewer => build_gba_open_launch_plan(&self.working_directory, selected_rom_file_paths, false, None),
+            AppDesktopGbaRenderOutputKind::BitmapCapture => {
+                build_gba_open_bitmap_launch_plan(&self.working_directory, selected_rom_file_paths, self.use_repo_gba_bios, None)
+            }
+            AppDesktopGbaRenderOutputKind::HtmlViewer => {
+                build_gba_open_launch_plan(&self.working_directory, selected_rom_file_paths, self.use_repo_gba_bios, None)
+            }
             AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture => {
-                build_gba_open_html_and_bitmap_launch_plan(&self.working_directory, selected_rom_file_paths, false, None, None)
+                build_gba_open_html_and_bitmap_launch_plan(&self.working_directory, selected_rom_file_paths, self.use_repo_gba_bios, None, None)
             }
         }
     }
@@ -1649,6 +1676,14 @@ impl AppDesktopMainWindowState {
             );
             user_interface.add_space(8.0);
             self.show_gba_render_output_controls(user_interface);
+            user_interface.add_space(12.0);
+            show_workspace_section_header(
+                user_interface,
+                "Startup",
+                "Choose whether launches keep the default skip-BIOS startup path or opt into game_library/gba_bios.bin when it exists.",
+            );
+            user_interface.add_space(8.0);
+            self.show_gba_startup_controls(user_interface);
             user_interface.separator();
 
             let rendered_preview_section = show_active_main_window_command_preview_section(
@@ -1725,6 +1760,42 @@ impl AppDesktopMainWindowState {
             AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture => [
                 "Current mode: HTML viewer + bitmap capture.".to_owned(),
                 "Launches publish both the external browser view and a docked bitmap capture for quick desktop inspection.".to_owned(),
+            ],
+        }
+    }
+
+    fn show_gba_startup_controls(
+        &mut self,
+        user_interface: &mut egui::Ui,
+    ) {
+        let workspace_theme = AppDesktopWorkspaceTheme::default();
+        let use_repo_gba_bios = self.use_repo_gba_bios();
+
+        user_interface.horizontal_wrapped(|user_interface| {
+            if draw_workspace_action_button(user_interface, Self::GBA_STARTUP_SKIP_BIOS_LABEL, true, !use_repo_gba_bios).clicked() {
+                self.set_use_repo_gba_bios(false);
+            }
+
+            if draw_workspace_action_button(user_interface, Self::GBA_STARTUP_REPO_BIOS_LABEL, true, use_repo_gba_bios).clicked() {
+                self.set_use_repo_gba_bios(true);
+            }
+        });
+        user_interface.add_space(8.0);
+
+        for detail_line in self.gba_startup_detail_lines() {
+            user_interface.label(RichText::new(detail_line).color(workspace_theme.foreground_preview));
+        }
+    }
+
+    fn gba_startup_detail_lines(&self) -> [String; 2] {
+        match self.use_repo_gba_bios() {
+            true => [
+                "Current startup: repo BIOS when available.".to_owned(),
+                "Launches use game_library/gba_bios.bin when it exists; otherwise they fall back to the default skip-BIOS startup path.".to_owned(),
+            ],
+            false => [
+                "Current startup: skip BIOS.".to_owned(),
+                "Launches keep the faster default startup path and ignore game_library/gba_bios.bin until repo BIOS is explicitly enabled.".to_owned(),
             ],
         }
     }

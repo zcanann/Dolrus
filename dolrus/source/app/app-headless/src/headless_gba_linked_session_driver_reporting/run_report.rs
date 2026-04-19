@@ -56,6 +56,40 @@ impl HeadlessGbaLinkedSessionRunReport {
         self.completed_frame_publications.clear();
     }
 
+    pub(crate) fn discard_completed_frame_publication_prefix(
+        &mut self,
+        discard_count: usize,
+    ) {
+        let discard_count = discard_count.min(self.completed_frame_publications.len());
+        if discard_count == 0 {
+            return;
+        }
+
+        self.completed_frame_publications.drain(..discard_count);
+
+        let mut remaining_discard_count = discard_count;
+        let mut retained_batch_reports = Vec::with_capacity(self.completed_frame_publication_batch_reports.len());
+
+        for mut batch_report in self.completed_frame_publication_batch_reports.drain(..) {
+            if remaining_discard_count == 0 {
+                retained_batch_reports.push(batch_report);
+                continue;
+            }
+
+            let batch_publication_count = batch_report.completed_frame_publications().len();
+            if remaining_discard_count >= batch_publication_count {
+                remaining_discard_count -= batch_publication_count;
+                continue;
+            }
+
+            batch_report.discard_completed_frame_publication_prefix(remaining_discard_count);
+            remaining_discard_count = 0;
+            retained_batch_reports.push(batch_report);
+        }
+
+        self.completed_frame_publication_batch_reports = retained_batch_reports;
+    }
+
     pub(crate) fn blocked_joybus_host_work_reports(&self) -> &[HeadlessGbaLinkedSessionBlockedJoybusHostWorkReport] {
         &self.blocked_joybus_host_work_reports
     }

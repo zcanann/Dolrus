@@ -1,0 +1,31 @@
+Session: 2026-04-19 12:16:03
+
+Summary
+- Exposed the existing repo-GBA-BIOS launch path in the `app-desktop` GBA UI instead of leaving the desktop flows hardcoded to skip BIOS.
+- Persisted the new startup preference in both native desktop state variants so the choice survives restart and still defaults to skip BIOS.
+- Added focused tests that prove the desktop state now builds launch plans with `game_library/gba_bios.bin` when the toggle is enabled.
+
+Why this task
+- The two most recent session logs finished the CLI and launch-plan plumbing for `--use-repo-gba-bios` but explicitly left GUI callers pinned to `false`.
+- Surfacing that path in the desktop UI is the next small owner-visible capability on the GBA milestone without stepping into GC/Wii internals.
+
+Files changed
+- `dolrus/source/app/app-desktop/src/app_desktop_main_window_state.rs`
+- `dolrus/source/app/app-desktop/src/app_desktop_main_window_state_gba_only.rs`
+- `dolrus/source/app/app-desktop/src/app_desktop_main_window/app_desktop_main_window_persistence.rs`
+- `dolrus/source/app/app-desktop/src/app_desktop_main_window/app_desktop_main_window_persistence_gba_only.rs`
+- `dolrus/source/app/app-desktop/src/app_desktop_main_window/app_desktop_main_window_tests.rs`
+
+Behavior change
+- Full desktop and GBA-only desktop now show a `Startup` control with `Skip BIOS` and `Use Repo BIOS`.
+- The default remains skip-BIOS.
+- When `Use Repo BIOS` is selected, desktop launch-plan building now passes the existing `use_repo_gba_bios` flag through to the GBA launch-plan builders.
+- Persisted desktop state now records `use_repo_gba_bios`, while empty/default state cleanup still deletes the JSON when the toggle is back at `false`.
+
+Verification
+- Ran `cargo fmt --all` from `C:\\Projects\\Dolrus\\dolrus`
+- Ran `cargo test --workspace` from `C:\\Projects\\Dolrus\\dolrus`
+
+Notes
+- I left unrelated pre-existing worktree changes alone, including tracked edits under `dolrus/source/app/app-headless/...`, `dolrus/Cargo.lock`, and untracked capture BMPs in `captures/`.
+- I stopped after this one coherent desktop-BIOS-toggle unit of work.

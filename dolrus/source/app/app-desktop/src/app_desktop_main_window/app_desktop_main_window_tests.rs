@@ -1975,6 +1975,7 @@ fn app_new_restores_persisted_state_and_drops_stale_repo_and_direct_entries() {
             ],
             active_staged_selection_source: Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            use_repo_gba_bios: false,
             gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default(),
             last_successful_launch_record: None,
             last_launch_failure: None,
@@ -2095,6 +2096,59 @@ fn set_preferred_render_output_kind_removes_the_persisted_state_when_returning_t
 }
 
 #[test]
+fn set_use_repo_gba_bios_updates_launch_plan_building_and_persists_the_choice() {
+    let temporary_repository_root = create_temporary_repository_layout("set-use-repo-gba-bios");
+    let nested_working_directory = temporary_repository_root.join("dolrus");
+    let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+    let rom_file_path = gba_game_library_directory.join("Golden Sun.gba");
+    let state_file_path = temporary_repository_root
+        .join("dolrus")
+        .join("target")
+        .join("app-desktop-main-window-state.json");
+    let browse_catalog = AppDesktopGbaBrowseCatalog {
+        rom_entries: vec![AppDesktopGbaBrowseEntry {
+            cartridge_rom_file_name: "Golden Sun.gba".to_owned(),
+            cartridge_rom_query: "Golden Sun.gba".to_owned(),
+            cartridge_rom_file_path: rom_file_path.clone(),
+            cartridge_save_file_path: rom_file_path.with_extension("sav"),
+            cartridge_save_file_exists: false,
+            inspection: None,
+            inspection_error_message: None,
+        }],
+        unavailable_reason: None,
+    };
+
+    fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+    let mut main_window_state = AppDesktopMainWindowState::new(nested_working_directory, browse_catalog);
+    main_window_state.last_copied_command_label = Some("desktop-selection");
+    main_window_state.set_use_repo_gba_bios(true);
+
+    let launch_plan = main_window_state
+        .build_launch_plan_for_selected_rom_file_paths(&[rom_file_path])
+        .unwrap();
+    let persisted_state = load_persisted_main_window_state(&state_file_path)
+        .unwrap()
+        .unwrap();
+
+    assert!(main_window_state.use_repo_gba_bios());
+    assert_eq!(main_window_state.last_copied_command_label, None);
+    assert_eq!(
+        launch_plan.console_launch_plans()[0].bios_file_path(),
+        Some(
+            temporary_repository_root
+                .join("game_library")
+                .join("gba_bios.bin")
+                .as_path()
+        )
+    );
+    assert!(persisted_state.use_repo_gba_bios);
+    assert_eq!(main_window_state.last_error_message, None);
+
+    fs::remove_dir_all(&temporary_repository_root).unwrap();
+}
+
+#[test]
 fn app_new_restores_repo_relative_gba_paths_from_the_current_repository_root() {
     let temporary_repository_root = create_temporary_repository_layout("restore-gba-stale-repo-paths");
     let nested_working_directory = temporary_repository_root.join("dolrus");
@@ -2148,6 +2202,7 @@ fn app_new_restores_repo_relative_gba_paths_from_the_current_repository_root() {
             selected_direct_rom_file_paths: Vec::new(),
             active_staged_selection_source: Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            use_repo_gba_bios: false,
             gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default(),
             last_successful_launch_record: Some(AppDesktopMainWindowPersistedLaunchRecord {
                 launch_plan: persisted_launch_plan,
@@ -2566,6 +2621,7 @@ fn app_new_restores_the_last_successful_launch_result_from_persisted_state() {
             selected_direct_rom_file_paths: Vec::new(),
             active_staged_selection_source: Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            use_repo_gba_bios: false,
             gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default(),
             last_successful_launch_record: Some(AppDesktopMainWindowPersistedLaunchRecord {
                 launch_plan: expected_launch_plan.clone(),
@@ -2659,6 +2715,7 @@ fn app_new_restores_the_last_launch_failure_from_persisted_state() {
             selected_direct_rom_file_paths: Vec::new(),
             active_staged_selection_source: Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            use_repo_gba_bios: false,
             gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default(),
             last_successful_launch_record: Some(AppDesktopMainWindowPersistedLaunchRecord {
                 launch_plan: expected_launch_plan.clone(),
@@ -2752,6 +2809,7 @@ fn app_new_restores_persisted_html_launch_records_without_forcing_bitmap_upgrade
             selected_direct_rom_file_paths: Vec::new(),
             active_staged_selection_source: Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewer,
+            use_repo_gba_bios: false,
             gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default(),
             last_successful_launch_record: Some(AppDesktopMainWindowPersistedLaunchRecord {
                 launch_plan: persisted_html_launch_plan.clone(),
@@ -2852,6 +2910,7 @@ fn app_new_restores_persisted_combined_launch_records_with_browser_open_failures
             selected_direct_rom_file_paths: Vec::new(),
             active_staged_selection_source: Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture,
+            use_repo_gba_bios: false,
             gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default(),
             last_successful_launch_record: Some(AppDesktopMainWindowPersistedLaunchRecord {
                 launch_plan: persisted_launch_plan,
@@ -2906,6 +2965,7 @@ fn app_new_restores_persisted_gc_wii_selection_and_drops_stale_ipl_paths() {
             selected_direct_rom_file_paths: Vec::new(),
             active_staged_selection_source: None,
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            use_repo_gba_bios: false,
             gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection {
                 selected_disc_file_path: Some(existing_disc_file_path.clone()),
                 selected_gamecube_ipl_file_path: Some(stale_ipl_file_path),
@@ -2974,6 +3034,7 @@ fn app_new_restores_persisted_gc_wii_selection_from_repo_relative_stale_paths() 
             selected_direct_rom_file_paths: Vec::new(),
             active_staged_selection_source: None,
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            use_repo_gba_bios: false,
             gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection {
                 selected_disc_file_path: Some(PathBuf::from("X:/old-root/discs/Mario Galaxy.iso")),
                 selected_gamecube_ipl_file_path: Some(PathBuf::from("X:/old-root/bios/gc-ipl.bin")),
@@ -3057,6 +3118,7 @@ fn app_new_restores_the_last_successful_gc_wii_diagnostics_result_from_persisted
             selected_direct_rom_file_paths: Vec::new(),
             active_staged_selection_source: None,
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            use_repo_gba_bios: false,
             gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection {
                 selected_disc_file_path: Some(existing_disc_file_path),
                 ..AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default()
@@ -3137,6 +3199,7 @@ fn app_new_restores_the_last_successful_gc_wii_diagnostics_result_from_repo_rela
             selected_direct_rom_file_paths: Vec::new(),
             active_staged_selection_source: None,
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            use_repo_gba_bios: false,
             gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection {
                 selected_disc_file_path: Some(stale_disc_file_path),
                 selected_gamecube_ipl_file_path: Some(stale_gamecube_ipl_file_path),
@@ -3241,6 +3304,7 @@ fn app_new_drops_a_persisted_gc_wii_diagnostics_record_when_the_bundle_is_missin
             selected_direct_rom_file_paths: Vec::new(),
             active_staged_selection_source: None,
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            use_repo_gba_bios: false,
             gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection {
                 selected_disc_file_path: Some(existing_disc_file_path),
                 ..AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default()

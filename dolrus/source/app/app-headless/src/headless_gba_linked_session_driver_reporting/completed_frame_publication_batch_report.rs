@@ -37,6 +37,18 @@ impl HeadlessGbaLinkedSessionCompletedFramePublicationBatchReport {
         &self.completed_frame_publications
     }
 
+    pub(crate) fn discard_completed_frame_publication_prefix(
+        &mut self,
+        discard_count: usize,
+    ) {
+        let discard_count = discard_count.min(self.completed_frame_publications.len());
+        if discard_count == 0 {
+            return;
+        }
+
+        self.completed_frame_publications.drain(..discard_count);
+    }
+
     pub const fn session_step_index(&self) -> Option<usize> {
         self.session_step_index
     }
