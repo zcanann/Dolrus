@@ -3,6 +3,24 @@ use super::app_desktop_main_window_selection_state::plural_suffix;
 
 const FINAL_MEDIA_LINE_PREFIX: &str = "final-media ";
 const FINAL_MEDIA_KIND_FRAGMENT: &str = " kind=GameBoyAdvance ";
+const FINAL_MEDIA_DISPLAY_FRAGMENT_PREFIX: &str = " display(";
+const FINAL_MEDIA_RUNTIME_FRAGMENT_PREFIX: &str = " cpu(";
+const FINAL_MEDIA_SERIAL_FRAGMENT_PREFIX: &str = " serial(";
+const FINAL_MEDIA_HLE_FRAGMENT_PREFIX: &str = " hle=";
+const FINAL_MEDIA_HARDWARE_FRAGMENT_PREFIXES: [&str; 12] = [
+    " provisioned_hardware=",
+    " eeprom=",
+    " e_reader_scan=",
+    " rumble=",
+    " rtc-control=",
+    " rtc-date=",
+    " gpio-control=",
+    " gpio-direction=",
+    " gpio-data=",
+    " light-sensor-luminance=",
+    " gyro-sensor-sample=",
+    " tilt-sensor-x-sample=",
+];
 const EXECUTION_DIAG_LINE_PREFIX: &str = "execution-diag ";
 
 pub(crate) fn build_launch_result_summary_lines(last_launch_result: &AppDesktopMainWindowLaunchResult) -> Vec<String> {
@@ -43,10 +61,13 @@ pub(crate) fn build_launch_result_summary_lines(last_launch_result: &AppDesktopM
 }
 
 fn build_headless_final_media_summary_lines(headless_output: &str) -> Vec<String> {
-    headless_output
-        .lines()
-        .filter_map(parse_headless_final_media_summary_line)
-        .collect()
+    let mut summary_lines = Vec::new();
+
+    for line in headless_output.lines() {
+        summary_lines.extend(parse_headless_final_media_summary_lines(line));
+    }
+
+    summary_lines
 }
 
 fn build_headless_execution_diagnostic_summary_lines(headless_output: &str) -> Vec<String> {
@@ -83,20 +104,77 @@ fn build_headless_execution_diagnostic_summary_lines(headless_output: &str) -> V
     summary_lines
 }
 
-fn parse_headless_final_media_summary_line(line: &str) -> Option<String> {
+fn parse_headless_final_media_summary_lines(line: &str) -> Vec<String> {
     if !line.starts_with(FINAL_MEDIA_LINE_PREFIX) {
-        return None;
+        return Vec::new();
     }
 
-    let console_index = line
+    let Some(console_index) = line
         .split_whitespace()
-        .find_map(|field| field.strip_prefix("console="))?;
+        .find_map(|field| field.strip_prefix("console="))
+    else {
+        return Vec::new();
+    };
     let payload = line
         .split_once(FINAL_MEDIA_KIND_FRAGMENT)
         .map(|(_, payload)| payload)
         .unwrap_or(line);
 
-    Some(format!("Final media console {console_index}: {payload}"))
+    let mut fragment_start_indices = Vec::new();
+    push_fragment_start_index(&mut fragment_start_indices, payload, FINAL_MEDIA_DISPLAY_FRAGMENT_PREFIX, "Display");
+    push_fragment_start_index(&mut fragment_start_indices, payload, FINAL_MEDIA_RUNTIME_FRAGMENT_PREFIX, "CPU / IRQ");
+    push_fragment_start_index(&mut fragment_start_indices, payload, FINAL_MEDIA_SERIAL_FRAGMENT_PREFIX, "Serial");
+    push_fragment_start_index(&mut fragment_start_indices, payload, FINAL_MEDIA_HLE_FRAGMENT_PREFIX, "Recent HLE");
+    if let Some(hardware_fragment_start_index) = find_first_fragment_start_index(payload, &FINAL_MEDIA_HARDWARE_FRAGMENT_PREFIXES) {
+        fragment_start_indices.push((hardware_fragment_start_index, "Cartridge hardware"));
+    }
+    fragment_start_indices.sort_by_key(|(fragment_start_index, _)| *fragment_start_index);
+
+    let mut summary_lines = Vec::new();
+    let media_summary_end = fragment_start_indices
+        .first()
+        .map(|(fragment_start_index, _)| *fragment_start_index)
+        .unwrap_or(payload.len());
+    let media_summary = payload[..media_summary_end].trim();
+    if !media_summary.is_empty() {
+        summary_lines.push(format!("Final media console {console_index}: {media_summary}"));
+    }
+
+    for (fragment_index, (fragment_start_index, fragment_label)) in fragment_start_indices.iter().enumerate() {
+        let next_fragment_start_index = fragment_start_indices
+            .get(fragment_index + 1)
+            .map(|(next_fragment_start_index, _)| *next_fragment_start_index)
+            .unwrap_or(payload.len());
+        let fragment_payload = payload[*fragment_start_index..next_fragment_start_index].trim();
+        if fragment_payload.is_empty() {
+            continue;
+        }
+
+        summary_lines.push(format!("{fragment_label} console {console_index}: {fragment_payload}"));
+    }
+
+    summary_lines
+}
+
+fn push_fragment_start_index(
+    fragment_start_indices: &mut Vec<(usize, &'static str)>,
+    payload: &str,
+    fragment_prefix: &str,
+    fragment_label: &'static str,
+) {
+    if let Some(fragment_start_index) = payload.find(fragment_prefix) {
+        fragment_start_indices.push((fragment_start_index, fragment_label));
+    }
+}
+
+fn find_first_fragment_start_index(
+    payload: &str,
+    fragment_prefixes: &[&str],
+) -> Option<usize> {
+    fragment_prefixes
+        .iter()
+        .filter_map(|fragment_prefix| payload.find(fragment_prefix))
+        .min()
 }
 
 fn parse_headless_execution_diagnostic_payload(line: &str) -> Option<(&str, &str)> {

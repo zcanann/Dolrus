@@ -5,8 +5,8 @@ use common_errors::DolrusError;
 use emulation_session_types::SessionId;
 
 use super::headless_app_command_gba_linked_game_library_resolution::{
-    resolve_pending_game_library_gba_save_flags, resolve_pending_game_library_gba_save_output_flags, resolve_pending_game_library_gba_save_output_step_flags,
-    resolve_pending_game_library_gba_save_step_flags,
+    resolve_default_game_library_gba_save_writeback_files, resolve_pending_game_library_gba_save_flags, resolve_pending_game_library_gba_save_output_flags,
+    resolve_pending_game_library_gba_save_output_step_flags, resolve_pending_game_library_gba_save_step_flags,
 };
 use super::headless_app_command_gba_linked_parsing_shared::{
     GbaLinkedRenderOutputs, build_gba_linked_command_with_outputs, parse_step_enabled_state, reject_conflicting_frame_target_flag,
@@ -405,6 +405,13 @@ fn parse_gba_linked_command_arguments(
         &program_update_files,
         cartridge_save_writeback_script,
         &pending_game_library_gba_save_output_steps,
+    )?;
+    cartridge_save_writeback_files = resolve_default_game_library_gba_save_writeback_files(
+        &program_load_files,
+        &program_update_files,
+        cartridge_save_writeback_files,
+        &cartridge_save_writeback_script,
+        &pending_game_library_gba_save_console_indices,
     )?;
     configuration = finalize_machine_count_from_owner_configuration(
         configuration,

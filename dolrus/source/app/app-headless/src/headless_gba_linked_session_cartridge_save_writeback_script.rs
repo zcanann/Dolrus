@@ -86,6 +86,15 @@ impl HeadlessGbaLinkedSessionCartridgeSaveWritebackScript {
             .max()
     }
 
+    pub fn has_writeback_step_for_console(
+        &self,
+        console_index: usize,
+    ) -> bool {
+        self.writeback_steps
+            .iter()
+            .any(|writeback_step| writeback_step.console_index() == console_index)
+    }
+
     pub fn validate_for_machine_count(
         &self,
         machine_count: usize,

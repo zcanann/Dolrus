@@ -532,6 +532,33 @@ impl GbaMemoryMap {
         self.mapped_bus.read_u8(address)
     }
 
+    pub fn read_halfword(
+        &self,
+        address: u32,
+    ) -> Result<u16, DolrusError> {
+        let aligned_address = address & !1;
+        let lower_byte = self.read_u8(aligned_address)?;
+        let upper_byte = self.read_u8(offset_address(aligned_address, 1)?)?;
+
+        Ok(u16::from_le_bytes([lower_byte, upper_byte]))
+    }
+
+    pub fn read_word(
+        &self,
+        address: u32,
+    ) -> Result<u32, DolrusError> {
+        let aligned_address = address & !3;
+        let lower_halfword = self.read_halfword(aligned_address)?;
+        let upper_halfword = self.read_halfword(offset_address(aligned_address, 2)?)?;
+
+        Ok(u32::from_le_bytes([
+            lower_halfword as u8,
+            (lower_halfword >> 8) as u8,
+            upper_halfword as u8,
+            (upper_halfword >> 8) as u8,
+        ]))
+    }
+
     pub fn write_u8(
         &mut self,
         address: u32,

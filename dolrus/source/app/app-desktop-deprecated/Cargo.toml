@@ -7,7 +7,7 @@ rust-version.workspace = true
 autobins = false
 
 [features]
-default = ["gc-wii"]
+default = []
 gc-wii = ["dep:app-gc-wii-game-library"]
 
 [dependencies]

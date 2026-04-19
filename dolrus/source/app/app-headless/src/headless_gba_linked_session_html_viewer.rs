@@ -4,6 +4,7 @@ use std::path::Path;
 
 use common_errors::DolrusError;
 
+use crate::headless_gba_keypad_text::format_pressed_keys_labels;
 use crate::headless_gba_linked_session_cartridge_save_writeback_files::HeadlessGbaLinkedSessionCartridgeSaveWritebackReport;
 use crate::headless_gba_linked_session_frame_grid::{GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT, GBA_VISIBLE_SCANLINE_COUNT, build_frame_grid_console_views};
 use crate::headless_gba_linked_session_run_outcome::HeadlessGbaLinkedSessionRunTermination;
@@ -140,12 +141,14 @@ fn build_gba_linked_session_html_viewer_document(
             } else {
                 "Owner-driven state changed without publishing a completed frame.".to_owned()
             };
+            let input_update_summary_html = format_html_viewer_input_update_summary_html(&activity_entry.input_update_details);
 
             let _ = write!(
                 html_document,
-                "<article class=\"activity-entry\"><div class=\"activity-entry__header\"><h3 class=\"activity-entry__title\">Step {}</h3><div class=\"activity-entry__tag\">Active</div></div><p class=\"activity-entry__status\">{}</p><div class=\"activity-entry__counts\"><div class=\"activity-entry__count\"><span class=\"activity-entry__count-label\">Program updates</span><span class=\"activity-entry__count-value\">{}</span></div><div class=\"activity-entry__count\"><span class=\"activity-entry__count-label\">Input updates</span><span class=\"activity-entry__count-value\">{}</span></div><div class=\"activity-entry__count\"><span class=\"activity-entry__count-label\">JoyBus modes</span><span class=\"activity-entry__count-value\">{}</span></div><div class=\"activity-entry__count\"><span class=\"activity-entry__count-label\">JoyBus host transfers</span><span class=\"activity-entry__count-value\">{}</span></div><div class=\"activity-entry__count\"><span class=\"activity-entry__count-label\">JoyBus packets</span><span class=\"activity-entry__count-value\">{}</span></div><div class=\"activity-entry__count\"><span class=\"activity-entry__count-label\">Blocked waits</span><span class=\"activity-entry__count-value\">{}</span></div><div class=\"activity-entry__count\"><span class=\"activity-entry__count-label\">Serviced JoyBus commands</span><span class=\"activity-entry__count-value\">{}</span></div><div class=\"activity-entry__count\"><span class=\"activity-entry__count-label\">Published frames</span><span class=\"activity-entry__count-value\">{}</span></div></div></article>\n",
+                "<article class=\"activity-entry\"><div class=\"activity-entry__header\"><h3 class=\"activity-entry__title\">Step {}</h3><div class=\"activity-entry__tag\">Active</div></div><p class=\"activity-entry__status\">{}</p>{}<div class=\"activity-entry__counts\"><div class=\"activity-entry__count\"><span class=\"activity-entry__count-label\">Program updates</span><span class=\"activity-entry__count-value\">{}</span></div><div class=\"activity-entry__count\"><span class=\"activity-entry__count-label\">Input updates</span><span class=\"activity-entry__count-value\">{}</span></div><div class=\"activity-entry__count\"><span class=\"activity-entry__count-label\">JoyBus modes</span><span class=\"activity-entry__count-value\">{}</span></div><div class=\"activity-entry__count\"><span class=\"activity-entry__count-label\">JoyBus host transfers</span><span class=\"activity-entry__count-value\">{}</span></div><div class=\"activity-entry__count\"><span class=\"activity-entry__count-label\">JoyBus packets</span><span class=\"activity-entry__count-value\">{}</span></div><div class=\"activity-entry__count\"><span class=\"activity-entry__count-label\">Blocked waits</span><span class=\"activity-entry__count-value\">{}</span></div><div class=\"activity-entry__count\"><span class=\"activity-entry__count-label\">Serviced JoyBus commands</span><span class=\"activity-entry__count-value\">{}</span></div><div class=\"activity-entry__count\"><span class=\"activity-entry__count-label\">Published frames</span><span class=\"activity-entry__count-value\">{}</span></div></div></article>\n",
                 activity_entry.session_step_index,
                 escape_html_text(&step_status),
+                input_update_summary_html,
                 activity_entry.applied_program_update_count,
                 activity_entry.applied_input_update_count,
                 activity_entry.applied_joybus_mode_update_count,
@@ -190,11 +193,12 @@ fn build_gba_linked_session_html_viewer_document(
     html_document
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct HtmlViewerSessionActivityEntry {
     session_step_index: usize,
     applied_program_update_count: usize,
     applied_input_update_count: usize,
+    input_update_details: Vec<String>,
     applied_joybus_mode_update_count: usize,
     applied_joybus_host_transfer_update_count: usize,
     applied_joybus_packet_update_count: usize,
@@ -220,6 +224,11 @@ impl HtmlViewerSessionActivityEntry {
             session_step_index,
             applied_program_update_count: session_step_view.applied_program_updates().len(),
             applied_input_update_count: session_step_view.applied_input_updates().len(),
+            input_update_details: session_step_view
+                .applied_input_updates()
+                .iter()
+                .map(format_html_viewer_input_update_detail)
+                .collect(),
             applied_joybus_mode_update_count: session_step_view.applied_joybus_mode_updates().len(),
             applied_joybus_host_transfer_update_count: session_step_view.applied_joybus_host_transfer_updates().len(),
             applied_joybus_packet_update_count: session_step_view.applied_joybus_packet_updates().len(),
@@ -250,6 +259,35 @@ fn build_html_viewer_session_activity_entries(run_outcome: &HeadlessGbaLinkedSes
         .map(|(session_step_index, session_step_view)| HtmlViewerSessionActivityEntry::from_session_step_view(session_step_index, session_step_view))
         .filter(HtmlViewerSessionActivityEntry::has_visible_activity)
         .collect()
+}
+
+fn format_html_viewer_input_update_summary_html(input_update_details: &[String]) -> String {
+    if input_update_details.is_empty() {
+        return String::new();
+    }
+
+    format!(
+        "<p class=\"activity-entry__status\">Input details: {}</p>",
+        escape_html_text(&input_update_details.join(" | "))
+    )
+}
+
+fn format_html_viewer_input_update_detail(
+    applied_input_update: &crate::headless_gba_linked_session_applied_input_update::HeadlessGbaLinkedSessionAppliedInputUpdate
+) -> String {
+    let keypad_irq_status = if applied_input_update.keypad_irq_requested() {
+        "requested"
+    } else {
+        "not requested"
+    };
+
+    format!(
+        "Console {}: {} (0x{:04X}, keypad IRQ {}).",
+        applied_input_update.console_index(),
+        format_pressed_keys_labels(applied_input_update.pressed_keys_mask()),
+        applied_input_update.pressed_keys_mask(),
+        keypad_irq_status,
+    )
 }
 
 fn format_html_viewer_termination_label(termination: HeadlessGbaLinkedSessionRunTermination) -> &'static str {
@@ -464,6 +502,14 @@ mod tests {
                 false,
                 Some(emulation_gba_machine::GbaMachineLowPowerState::Halt),
                 Some(0x0001),
+                0x0008,
+                0x0300_004C,
+                0x00,
+                0x0000_0000,
+                0x0000_0000,
+                0x0000_0000,
+                0x0000_0000,
+                0x0000,
                 0x0001,
                 0x2001,
                 0x0001,
@@ -477,7 +523,7 @@ mod tests {
         let html_document = fs::read_to_string(&output_file_path).unwrap();
         assert!(html_document.contains("console-card__meta-label\">CPU / IRQ</span>"));
         assert!(html_document.contains(
-            "console-card__meta-label\">CPU / IRQ</span><span class=\"console-card__meta-value\">cpu(exec=1,pc=0x081DA6C4,mode=Thumb,priv=System,irq_disabled=0,low_power=Halt,pending_intr_wait=0x0001) irq(ime=0x0001,ie=0x2001,if=0x0001,postflg=0x01)</span>"
+            "console-card__meta-label\">CPU / IRQ</span><span class=\"console-card__meta-value\">cpu(exec=1,pc=0x081DA6C4,mode=Thumb,priv=System,irq_disabled=0,low_power=Halt,pending_intr_wait=0x0001) irq(ime=0x0001,ie=0x2001,if=0x0001,postflg=0x01) no_bios_irq(ack=0x0008,handler=0x0300004C)</span>"
         ));
 
         fs::remove_file(output_file_path).unwrap();
@@ -659,6 +705,7 @@ mod tests {
         assert!(html_document.contains("Step 1"));
         assert!(html_document.contains("Program updates</span><span class=\"activity-entry__count-value\">0</span>"));
         assert!(html_document.contains("Input updates</span><span class=\"activity-entry__count-value\">1</span>"));
+        assert!(html_document.contains("Input details: Console 0: A (0x0001, keypad IRQ not requested)."));
         assert!(html_document.contains("Published frames</span><span class=\"activity-entry__count-value\">2</span>"));
 
         fs::remove_file(output_file_path).unwrap();

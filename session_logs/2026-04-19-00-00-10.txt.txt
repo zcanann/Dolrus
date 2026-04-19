@@ -1,0 +1,44 @@
+Session: 2026-04-19 00:00:10
+
+Context reviewed:
+- AGENTS.md EXECUTION RUNBOOK
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-18-23-45-03.txt.txt
+- session_logs/2026-04-18-23-03-05.txt.txt
+
+Selected task:
+- Continue the GBA no-BIOS IRQ path work instead of touching GC/Wii internals.
+- Highest-leverage blocker from repo state and recent logs was the owner-visible no-BIOS startup stall around `VBlankIntrWait`, where the canonical IWRAM IRQ handler window at `0x0300004C` can be blank while the shared callback surface is still populated.
+
+Work completed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`.
+- Kept the existing synthetic `bx lr` fallback for blank canonical no-BIOS IRQ handler windows with no usable shared callback pointer.
+- Added a synthetic no-BIOS IRQ callback thunk when the canonical handler window is blank/uninitialized and the shared callback pointer at `0x03000C78` is valid.
+- The thunk is synthesized across the blank handler window, not just at `0x0300004C`, so execution can complete:
+  - `push {lr}`
+  - `mov lr, pc`
+  - `b callback`
+  - `pop {lr}`
+  - `bx lr`
+- Fixed the initial bug in this work: the synthetic override was originally gated to the entry address only, which caused execution to fall through into zero-filled IWRAM after the first synthetic instruction.
+- Added regression coverage in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_no_bios_irq_integration_tests.rs`:
+  - `pending_irqs_without_a_loaded_bios_can_execute_a_synthetic_callback_thunk_through_the_blank_canonical_iwram_irq_handler_window`
+
+Verification:
+- `cargo test -p emulation-gba-machine pending_irqs_without_a_loaded_bios_can_execute_a_synthetic_callback_thunk_through_the_blank_canonical_iwram_irq_handler_window`
+- `cargo test -p emulation-gba-machine pending_irqs_without_a_loaded_bios_can_return_through_the_blank_canonical_iwram_irq_handler_window`
+- `cargo test -p emulation-gba-machine no_bios_intr_wait_consumes_acknowledged_irq_bits_after_the_hle_trampoline_returns_to_mainline`
+- `cargo test --workspace`
+
+Outcome:
+- Blank canonical no-BIOS IRQ handler windows can now drive a configured shared callback instead of only synthesizing an immediate return.
+- This is a more faithful fit for the no-BIOS startup/callback shape already present in the owner-ROM startup tests and should remove one concrete cause of the Mario `VBlankIntrWait` stall.
+
+Recommended next follow-up:
+- Re-run the owner-ROM or Mario no-BIOS startup path and inspect whether it now escapes the repeated interrupt wait loop.
+- If it still stalls, the next smallest likely unblocker is modeling more of the shared callback contract around the startup callback gate/state bytes near `0x03000C28`.
+
+Notes:
+- The workspace already had unrelated dirty changes outside this unit when the session started, so this session was kept scoped to the two GBA files above plus this log.

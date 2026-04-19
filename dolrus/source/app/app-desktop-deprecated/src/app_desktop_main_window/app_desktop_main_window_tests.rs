@@ -502,7 +502,7 @@ fn build_launch_result_summary_lines_include_structured_final_media_rows_from_he
     let mut launch_result = build_test_html_and_bitmap_launch_result();
     launch_result.headless_output = [
         "Published frames: 1.",
-        "final-media session=77 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=Golden Sun source=owner cartridge-source-path=\"C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\" cpu(exec=1,pc=0x08000000,mode=Thumb,priv=System,irq_disabled=0,low_power=none,pending_intr_wait=none)",
+        "final-media session=77 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=Golden Sun source=owner cartridge-source-path=\"C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\" cpu(exec=1,pc=0x08000000,mode=Thumb,priv=System,irq_disabled=0,low_power=none,pending_intr_wait=none) irq(ime=0x0001,ie=0x2001,if=0x0001,postflg=0x01)",
     ]
     .join("\n");
 
@@ -513,7 +513,36 @@ fn build_launch_result_summary_lines_include_structured_final_media_rows_from_he
             "Console 0: C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".to_owned(),
             "Render output (html): C:/Projects/Dolrus/captures/app-desktop-gba-session.html".to_owned(),
             "Render output (bitmap): C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".to_owned(),
-            "Final media console 0: boot=SkipBios firmware=none cartridge=Golden Sun source=owner cartridge-source-path=\"C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\" cpu(exec=1,pc=0x08000000,mode=Thumb,priv=System,irq_disabled=0,low_power=none,pending_intr_wait=none)".to_owned(),
+            "Final media console 0: boot=SkipBios firmware=none cartridge=Golden Sun source=owner cartridge-source-path=\"C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\"".to_owned(),
+            "CPU / IRQ console 0: cpu(exec=1,pc=0x08000000,mode=Thumb,priv=System,irq_disabled=0,low_power=none,pending_intr_wait=none) irq(ime=0x0001,ie=0x2001,if=0x0001,postflg=0x01)".to_owned(),
+            "Bitmap capture: 480 x 320 pixels.".to_owned(),
+            "Browser open: use the Launch Output action to reopen the published viewer.".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn build_launch_result_summary_lines_split_structured_final_media_sections_into_separate_rows() {
+    let mut launch_result = build_test_html_and_bitmap_launch_result();
+    launch_result.headless_output = [
+        "Published frames: 1.",
+        "final-media session=77 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=Golden Sun source=owner cartridge-source-path=\"C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\" display(dispcnt=0x0140,mode=0,frame=0,blank=0,bg=1000,obj=0,win=000,backdrop=0xFFDF,dispstat=0x0008,vcount=79) cpu(exec=1,pc=0x081DA6C4,mode=Thumb,priv=System,irq_disabled=0,low_power=Halt,pending_intr_wait=0x0001) irq(ime=0x0001,ie=0x2001,if=0x0001,postflg=0x01) serial(mode=JoyBus,joybus_control=0x0001,joybus_status=0x0002,joybus_tx=0x00000003) hle=Thumb@0x081DA6C2:VBlankIntrWait(x3) eeprom=(cmd=None,busy=0,settle=0,read_bits_remaining=0,read_bit_addr=0x0000FFC0,write_bit_addr=0x00000000,size=8192B)",
+    ]
+    .join("\n");
+
+    assert_eq!(
+        build_launch_result_summary_lines(&launch_result),
+        vec![
+            "Last launch: 1 game.".to_owned(),
+            "Console 0: C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".to_owned(),
+            "Render output (html): C:/Projects/Dolrus/captures/app-desktop-gba-session.html".to_owned(),
+            "Render output (bitmap): C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".to_owned(),
+            "Final media console 0: boot=SkipBios firmware=none cartridge=Golden Sun source=owner cartridge-source-path=\"C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\"".to_owned(),
+            "Display console 0: display(dispcnt=0x0140,mode=0,frame=0,blank=0,bg=1000,obj=0,win=000,backdrop=0xFFDF,dispstat=0x0008,vcount=79)".to_owned(),
+            "CPU / IRQ console 0: cpu(exec=1,pc=0x081DA6C4,mode=Thumb,priv=System,irq_disabled=0,low_power=Halt,pending_intr_wait=0x0001) irq(ime=0x0001,ie=0x2001,if=0x0001,postflg=0x01)".to_owned(),
+            "Serial console 0: serial(mode=JoyBus,joybus_control=0x0001,joybus_status=0x0002,joybus_tx=0x00000003)".to_owned(),
+            "Recent HLE console 0: hle=Thumb@0x081DA6C2:VBlankIntrWait(x3)".to_owned(),
+            "Cartridge hardware console 0: eeprom=(cmd=None,busy=0,settle=0,read_bits_remaining=0,read_bit_addr=0x0000FFC0,write_bit_addr=0x00000000,size=8192B)".to_owned(),
             "Bitmap capture: 480 x 320 pixels.".to_owned(),
             "Browser open: use the Launch Output action to reopen the published viewer.".to_owned(),
         ]
@@ -525,7 +554,7 @@ fn build_launch_result_summary_lines_include_structured_execution_diagnostic_row
     let mut launch_result = build_test_html_and_bitmap_launch_result();
     launch_result.headless_output = [
         "Published frames: 1.",
-        "final-media session=77 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=Golden Sun source=owner cartridge-source-path=\"C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\" cpu(exec=1,pc=0x08000000,mode=Thumb,priv=System,irq_disabled=0,low_power=none,pending_intr_wait=none)",
+        "final-media session=77 console=0 kind=GameBoyAdvance boot=SkipBios firmware=none cartridge=Golden Sun source=owner cartridge-source-path=\"C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\" display(dispcnt=0x0080,mode=0,frame=0,blank=1,bg=0000,obj=0,win=000,backdrop=0x7FFF,dispstat=0x0001,vcount=19) cpu(exec=1,pc=0x08000000,mode=Thumb,priv=System,irq_disabled=0,low_power=none,pending_intr_wait=none)",
         "execution-diag session=77 console=0 registers: r0=0x00000001 r1=0x00000000 cpsr=0x6000001F",
         "execution-diag session=77 console=0 current fetch window (Thumb, current=0x081DA756):",
         "execution-diag session=77 console=0 => 0x081DA756: 0x1C20",
@@ -541,7 +570,9 @@ fn build_launch_result_summary_lines_include_structured_execution_diagnostic_row
             "Console 0: C:/Projects/Dolrus/game_library/gba/Golden Sun.gba".to_owned(),
             "Render output (html): C:/Projects/Dolrus/captures/app-desktop-gba-session.html".to_owned(),
             "Render output (bitmap): C:/Projects/Dolrus/captures/app-desktop-gba-session.bmp".to_owned(),
-            "Final media console 0: boot=SkipBios firmware=none cartridge=Golden Sun source=owner cartridge-source-path=\"C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\" cpu(exec=1,pc=0x08000000,mode=Thumb,priv=System,irq_disabled=0,low_power=none,pending_intr_wait=none)".to_owned(),
+            "Final media console 0: boot=SkipBios firmware=none cartridge=Golden Sun source=owner cartridge-source-path=\"C:/Projects/Dolrus/game_library/gba/Golden Sun.gba\"".to_owned(),
+            "Display console 0: display(dispcnt=0x0080,mode=0,frame=0,blank=1,bg=0000,obj=0,win=000,backdrop=0x7FFF,dispstat=0x0001,vcount=19)".to_owned(),
+            "CPU / IRQ console 0: cpu(exec=1,pc=0x08000000,mode=Thumb,priv=System,irq_disabled=0,low_power=none,pending_intr_wait=none)".to_owned(),
             "Execution diag console 0: registers: r0=0x00000001 r1=0x00000000 cpsr=0x6000001F".to_owned(),
             "Execution diag console 0: => 0x081DA756: 0x1C20".to_owned(),
             "Bitmap capture: 480 x 320 pixels.".to_owned(),

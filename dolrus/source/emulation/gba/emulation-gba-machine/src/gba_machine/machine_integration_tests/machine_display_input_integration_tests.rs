@@ -20,6 +20,9 @@ use super::machine_test_support::{
     initialize_arm7tdmi_instruction_execution, read_halfword, read_io_halfword, write_word,
 };
 
+const GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS: u32 = 0x03FF_FFF8;
+const GBA_NO_BIOS_IRQ_HANDLER_POINTER_ADDRESS: u32 = 0x03FF_FFFC;
+
 #[test]
 fn machine_key_presses_update_the_active_low_keyinput_register() {
     let mut machine = GbaMachine::new().unwrap();
@@ -429,6 +432,12 @@ fn machine_runtime_state_reports_current_cpu_and_irq_state() {
     machine.arm7tdmi_execution_enabled = true;
     machine.arm7tdmi_low_power_state = Some(GbaMachineArm7tdmiLowPowerState::Halt);
     machine.pending_no_bios_intr_wait_interrupt_mask = Some(GbaInterruptKind::VBlank.bit_mask());
+    write_word(
+        &mut machine,
+        GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS,
+        GbaInterruptKind::Timer0.bit_mask().into(),
+    );
+    write_word(&mut machine, GBA_NO_BIOS_IRQ_HANDLER_POINTER_ADDRESS, 0x0300_004C);
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
             let mut program_status_register = register_file.program_status_register();
@@ -460,6 +469,8 @@ fn machine_runtime_state_reports_current_cpu_and_irq_state() {
         runtime_state.pending_no_bios_intr_wait_interrupt_mask(),
         Some(GbaInterruptKind::VBlank.bit_mask())
     );
+    assert_eq!(runtime_state.no_bios_irq_acknowledge_flags_raw_value(), GbaInterruptKind::Timer0.bit_mask());
+    assert_eq!(runtime_state.no_bios_irq_handler_pointer_raw_value(), 0x0300_004C);
     assert_eq!(runtime_state.master_interrupt_enable_raw_value(), 1);
     assert_eq!(runtime_state.interrupt_enable_raw_value(), GbaInterruptKind::VBlank.bit_mask());
     assert_eq!(runtime_state.interrupt_request_raw_value(), GbaInterruptKind::Timer0.bit_mask());

@@ -122,9 +122,11 @@ pub(crate) fn format_final_machine_runtime_fragment(machine_runtime_state: Optio
     let pending_intr_wait_mask = machine_runtime_state
         .pending_no_bios_intr_wait_interrupt_mask()
         .map_or_else(|| "none".to_owned(), |pending_intr_wait_mask| format!("0x{pending_intr_wait_mask:04X}"));
+    let no_bios_irq_fragment = format_no_bios_irq_fragment(machine_runtime_state);
+    let shared_callback_surface_fragment = format_shared_callback_surface_fragment(machine_runtime_state);
 
     format!(
-        " cpu(exec={},pc={},mode={:?},priv={:?},irq_disabled={},low_power={},pending_intr_wait={}) irq(ime=0x{:04X},ie=0x{:04X},if=0x{:04X},postflg=0x{:02X})",
+        " cpu(exec={},pc={},mode={:?},priv={:?},irq_disabled={},low_power={},pending_intr_wait={}) irq(ime=0x{:04X},ie=0x{:04X},if=0x{:04X},postflg=0x{:02X}){}{}",
         enabled_to_binary_digit(machine_runtime_state.execution_enabled()),
         current_instruction_address,
         machine_runtime_state.execution_mode(),
@@ -136,6 +138,8 @@ pub(crate) fn format_final_machine_runtime_fragment(machine_runtime_state: Optio
         machine_runtime_state.interrupt_enable_raw_value(),
         machine_runtime_state.interrupt_request_raw_value(),
         machine_runtime_state.post_boot_flag(),
+        no_bios_irq_fragment,
+        shared_callback_surface_fragment,
     )
 }
 
@@ -244,6 +248,43 @@ fn format_low_power_state(low_power_state: GbaMachineLowPowerState) -> &'static 
         GbaMachineLowPowerState::Halt => "Halt",
         GbaMachineLowPowerState::Stop => "Stop",
     }
+}
+
+fn format_no_bios_irq_fragment(machine_runtime_state: GbaMachineRuntimeState) -> String {
+    let no_bios_irq_acknowledge_flags_raw_value = machine_runtime_state.no_bios_irq_acknowledge_flags_raw_value();
+    let no_bios_irq_handler_pointer_raw_value = machine_runtime_state.no_bios_irq_handler_pointer_raw_value();
+    if machine_runtime_state
+        .pending_no_bios_intr_wait_interrupt_mask()
+        .is_none()
+        && no_bios_irq_acknowledge_flags_raw_value == 0
+        && no_bios_irq_handler_pointer_raw_value == 0
+    {
+        return String::new();
+    }
+
+    format!(" no_bios_irq(ack=0x{no_bios_irq_acknowledge_flags_raw_value:04X},handler=0x{no_bios_irq_handler_pointer_raw_value:08X})")
+}
+
+fn format_shared_callback_surface_fragment(machine_runtime_state: GbaMachineRuntimeState) -> String {
+    let shared_callback_gate_byte_raw_value = machine_runtime_state.shared_callback_gate_byte_raw_value();
+    let shared_callback_alternate_stack_word_raw_value = machine_runtime_state.shared_callback_alternate_stack_word_raw_value();
+    let shared_callback_saved_stack_word_raw_value = machine_runtime_state.shared_callback_saved_stack_word_raw_value();
+    let shared_callback_saved_context_word_raw_value = machine_runtime_state.shared_callback_saved_context_word_raw_value();
+    let shared_callback_entry_word_raw_value = machine_runtime_state.shared_callback_entry_word_raw_value();
+    let shared_callback_counter_halfword_raw_value = machine_runtime_state.shared_callback_counter_halfword_raw_value();
+    if shared_callback_gate_byte_raw_value == 0
+        && shared_callback_alternate_stack_word_raw_value == 0
+        && shared_callback_saved_stack_word_raw_value == 0
+        && shared_callback_saved_context_word_raw_value == 0
+        && shared_callback_entry_word_raw_value == 0
+        && shared_callback_counter_halfword_raw_value == 0
+    {
+        return String::new();
+    }
+
+    format!(
+        " callback(gate=0x{shared_callback_gate_byte_raw_value:02X},alt_sp=0x{shared_callback_alternate_stack_word_raw_value:08X},saved_sp=0x{shared_callback_saved_stack_word_raw_value:08X},saved_ctx=0x{shared_callback_saved_context_word_raw_value:08X},entry=0x{shared_callback_entry_word_raw_value:08X},count=0x{shared_callback_counter_halfword_raw_value:04X})"
+    )
 }
 
 fn serial_port_snapshot_has_owner_visible_surface(machine_serial_port_snapshot: &GbaSerialPortState) -> bool {

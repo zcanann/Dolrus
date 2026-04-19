@@ -1,0 +1,51 @@
+Session: 2026-04-18 23:18:01
+Runbook: EXECUTION RUNBOOK
+
+Context reviewed:
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-18-23-03-05.txt.txt
+- session_logs/2026-04-18-23-01-26.txt.txt
+
+Why this task:
+- Recent sessions were both UI/output readability work.
+- Current README priorities still point at owner-visible GBA launch/debug progress.
+- Owner capture state for skip-BIOS Mario showed repeated VBlankIntrWait/Halt behavior with no direct surface for the no-BIOS IRQ scratch words at 0x03FFFFF8/0x03FFFFFC.
+- I avoided GC/Wii internals and chose a small enabling task that improves diagnosis of the active GBA skip-BIOS milestone without reopening desktop shell work.
+
+Work completed:
+- Added immutable `read_halfword` and `read_word` helpers to `emulation-gba-memory` so runtime snapshots can inspect raw IWRAM scratch state without widening the generic mutable ARM load API.
+- Extended `GbaMachineRuntimeState` with raw no-BIOS IRQ acknowledge flags and handler pointer fields plus getters.
+- Populated those fields in `gba_machine/runtime_state.rs`.
+- Updated the headless final-media CPU/IRQ formatter to append `no_bios_irq(ack=...,handler=...)` when the no-BIOS wait path is active or the scratch words are non-zero.
+- Updated the standalone HTML viewer runtime-state surface to show the same no-BIOS IRQ fragment.
+- Added/updated focused tests covering:
+  - runtime-state scratch-word capture
+  - final-media formatting of the no-BIOS IRQ fragment
+  - HTML viewer rendering of the fragment
+
+Implementation note:
+- `GbaMachineRuntimeState` equality now ignores the new raw scratch-word diagnostics fields.
+- This keeps existing owner-ROM state-equivalence tests stable while still exposing the new values explicitly through getters and owner-facing output.
+
+Verification:
+- Ran from `C:\Projects\Dolrus\dolrus`:
+  - `cargo test --workspace`
+- Result: passed
+
+Files touched:
+- dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_runtime_state.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/runtime_state.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_display_input_integration_tests.rs
+- dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/machine_media_field_formatter.rs
+- dolrus/source/app/app-headless/src/headless_gba_linked_session_program_media_output_formatter/tests.rs
+- dolrus/source/app/app-headless/src/headless_gba_linked_session_html_viewer.rs
+
+Repo state notes:
+- There were already unrelated dirty desktop-lane edits in `app-desktop-deprecated` and pre-existing untracked session logs. I left them untouched.
+
+Likely next follow-up:
+- Re-run the owner Mario skip-BIOS capture path and inspect the new `no_bios_irq(...)` fragment to determine whether the immediate next blocker is missing acknowledge semantics, handler-pointer staging, or a mismatch between pending interrupt masks and the owner ROM’s expected scratch-word protocol.

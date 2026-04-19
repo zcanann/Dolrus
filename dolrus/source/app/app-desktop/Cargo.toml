@@ -6,7 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [features]
-default = ["gc-wii"]
+default = []
 gc-wii = ["app-desktop-deprecated/gc-wii"]
 
 [dependencies]

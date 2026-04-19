@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use app_gba_game_library::{GbaGameLibraryRomInspection, list_game_library_gba_rom_entries};
+use app_gba_game_library::{GbaGameLibraryRomInspection, list_game_library_gba_rom_entries_without_inspection};
 use common_errors::DolrusError;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -87,8 +87,8 @@ impl AppDesktopGbaBrowseEntry {
     pub fn browse_status(&self) -> String {
         let save_file_status = if self.cartridge_save_file_exists() { "Save present" } else { "Save missing" };
 
-        match self.inspection() {
-            Some(inspection) => format!(
+        match (self.inspection(), self.inspection_error_message()) {
+            (Some(inspection), _) => format!(
                 "{} | {}",
                 inspection
                     .provisioned_save_type()
@@ -96,7 +96,8 @@ impl AppDesktopGbaBrowseEntry {
                     .unwrap_or("No save"),
                 save_file_status
             ),
-            None => format!("Inspect failed | {save_file_status}"),
+            (None, Some(_)) => format!("Inspect failed | {save_file_status}"),
+            (None, None) => format!("Metadata deferred | {save_file_status}"),
         }
     }
 
@@ -144,6 +145,8 @@ impl AppDesktopGbaBrowseEntry {
             ));
         } else if let Some(inspection_error_message) = self.inspection_error_message() {
             lines.push(format!("Inspection: failed: {inspection_error_message}"));
+        } else {
+            lines.push("Inspection: deferred until an explicit metadata load path exists.".to_owned());
         }
 
         lines.join("\n")
@@ -151,7 +154,7 @@ impl AppDesktopGbaBrowseEntry {
 }
 
 pub fn load_gba_game_library_browse_catalog(working_directory: &Path) -> Result<AppDesktopGbaBrowseCatalog, DolrusError> {
-    let (rom_entries, unavailable_reason) = match list_game_library_gba_rom_entries(working_directory) {
+    let (rom_entries, unavailable_reason) = match list_game_library_gba_rom_entries_without_inspection(working_directory) {
         Ok(rom_entries) => (rom_entries, None),
         Err(error) if browse_catalog_unavailable_reason(&error).is_some() => {
             let unavailable_reason = browse_catalog_unavailable_reason(&error);
@@ -235,29 +238,27 @@ mod tests {
         assert_eq!(
             browse_catalog.rom_entries()[0]
                 .inspection()
-                .unwrap()
-                .header_title(),
-            "TEST GAME"
+                .is_none(),
+            true
         );
-        assert_eq!(browse_catalog.rom_entries()[0].browse_subtitle(), "Header TEST GAME | code ABCE | maker 01");
-        assert_eq!(browse_catalog.rom_entries()[0].browse_status(), "No save | Save missing");
+        assert_eq!(browse_catalog.rom_entries()[0].browse_status(), "Metadata deferred | Save missing");
         assert!(
             browse_catalog.rom_entries()[0]
                 .browse_hover_details()
-                .contains("Header checksum: valid")
+                .contains("Inspection: deferred until an explicit metadata load path exists.")
         );
         assert_eq!(browse_catalog.rom_entries()[1].cartridge_rom_file_name(), "Metroid Fusion.gba");
         assert_eq!(browse_catalog.rom_entries()[1].cartridge_rom_query(), "Metroid Fusion.gba");
         assert_eq!(browse_catalog.rom_entries()[1].cartridge_rom_file_path(), second_rom_file_path.as_path());
         assert_eq!(browse_catalog.rom_entries()[1].cartridge_save_file_path(), second_save_file_path.as_path());
         assert!(browse_catalog.rom_entries()[1].cartridge_save_file_exists());
-        assert_eq!(browse_catalog.rom_entries()[1].browse_status(), "Flash1M | Save present");
+        assert_eq!(browse_catalog.rom_entries()[1].browse_status(), "Metadata deferred | Save present");
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }
 
     #[test]
-    fn load_gba_game_library_browse_catalog_keeps_entries_when_inspection_fails() {
+    fn load_gba_game_library_browse_catalog_defers_inspection_during_startup() {
         let temporary_repository_root = create_temporary_repository_layout("browse-catalog-inspection-failure");
         let nested_working_directory = temporary_repository_root.join("dolrus");
         let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
@@ -270,11 +271,11 @@ mod tests {
         assert_eq!(browse_catalog.rom_entries().len(), 1);
         assert_eq!(browse_catalog.unavailable_reason(), None);
         assert!(browse_catalog.rom_entries()[0].inspection().is_none());
-        assert_eq!(browse_catalog.rom_entries()[0].browse_status(), "Inspect failed | Save missing");
+        assert_eq!(browse_catalog.rom_entries()[0].browse_status(), "Metadata deferred | Save missing");
         assert!(
             browse_catalog.rom_entries()[0]
                 .browse_hover_details()
-                .contains("Inspection: failed:")
+                .contains("Inspection: deferred until an explicit metadata load path exists.")
         );
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
@@ -326,7 +327,7 @@ mod tests {
         assert_eq!(browse_catalog.rom_entries()[0].cartridge_save_file_path(), agb_save_file_path.as_path());
         assert!(browse_catalog.rom_entries()[0].cartridge_save_file_exists());
         assert_eq!(browse_catalog.rom_entries()[0].browse_title(), "Boktai.agb");
-        assert_eq!(browse_catalog.rom_entries()[0].browse_status(), "No save | Save present");
+        assert_eq!(browse_catalog.rom_entries()[0].browse_status(), "Metadata deferred | Save present");
         assert!(
             browse_catalog.rom_entries()[0]
                 .browse_hover_details()
@@ -341,7 +342,7 @@ mod tests {
         );
         assert!(!browse_catalog.rom_entries()[1].cartridge_save_file_exists());
         assert_eq!(browse_catalog.rom_entries()[1].browse_title(), "WarioWare.bin");
-        assert_eq!(browse_catalog.rom_entries()[1].browse_status(), "Flash1M | Save missing");
+        assert_eq!(browse_catalog.rom_entries()[1].browse_status(), "Metadata deferred | Save missing");
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }
