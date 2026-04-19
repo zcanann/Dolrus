@@ -478,17 +478,12 @@ mod tests {
         let launch_plan = build_test_launch_plan();
         let bitmap_load_call_count = Cell::new(0);
 
-        let restored_launch_result = restore_gba_launch_result_without_replay_and_loader(
-            launch_plan.clone(),
-            "Persisted frames: 1.".to_owned(),
-            None,
-            None,
-            |bitmap_file_path| {
+        let restored_launch_result =
+            restore_gba_launch_result_without_replay_and_loader(launch_plan.clone(), "Persisted frames: 1.".to_owned(), None, None, |bitmap_file_path| {
                 bitmap_load_call_count.set(bitmap_load_call_count.get() + 1);
                 Err(DolrusError::new(format!("missing bitmap '{}'", bitmap_file_path.display())))
-            },
-        )
-        .unwrap();
+            })
+            .unwrap();
 
         assert_eq!(restored_launch_result.launch_plan, launch_plan);
         assert_eq!(restored_launch_result.headless_output, "Persisted frames: 1.");

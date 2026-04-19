@@ -1,0 +1,39 @@
+Session: 2026-04-19 00:52:42
+
+Reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-19-00-45-25.txt.txt
+- session_logs/2026-04-19-00-41-19.txt.txt
+
+Task chosen
+- Clean up the deprecated desktop launcher warning surface left by the recent panel removals, without changing the current browse/open flow or reaching into GC/Wii runtime internals.
+
+Why this task
+- The two most recent sessions already narrowed the active desktop shell to the owner-facing browse/library plus output path.
+- The last session explicitly left dead-code warnings behind in `app-desktop-deprecated`, which adds friction to the current launch-path milestone and obscures real regressions.
+- From repo state, the highest-leverage cleanup was to remove or isolate now-unused preview helpers in the recently touched desktop area rather than polish the same UI further.
+
+Work completed
+- Moved stale command-preview-only helpers in `app-desktop-deprecated` behind the `gc-wii` feature so the normal GBA-only desktop build no longer compiles unused preview plumbing.
+- Gated the matching direct multi-open CLI helper and selected-repo query helper to the same feature path, since their non-test callers now only exist in the GC/Wii-enabled main-window code.
+- Removed the unused `staged_selection_activity_lines` helper from the GBA-only main-window state after the launcher simplification made it unreachable.
+- Kept the cleanup scoped to deprecated desktop code only; unrelated formatter spillover in active `app-desktop` files was dropped from the final diff.
+
+Files changed
+- dolrus/source/app/app-desktop-deprecated/src/app_desktop_gba_cli_command.rs
+- dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_command_preview.rs
+- dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_selection_state.rs
+- dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state_gba_only.rs
+
+Verification
+- From `dolrus/`: `cargo build -p app-desktop`
+- From `dolrus/`: `cargo test -p app-desktop-deprecated --lib`
+- From `dolrus/`: `cargo fmt --all`
+- From `dolrus/`: `cargo test --workspace`
+
+Outcome
+- The normal desktop/deprecated desktop build path is quieter and easier to maintain after the recent browse/open simplification.
+- This advances the usable launch path milestone by keeping the current desktop cleanup honest and reducing warning noise around the owner-visible launcher path.

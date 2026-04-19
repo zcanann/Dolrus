@@ -7,6 +7,9 @@ const BMP_FILE_HEADER_SIZE: usize = 14;
 const BMP_INFO_HEADER_SIZE: u32 = 40;
 const BMP_BITS_PER_PIXEL: u16 = 32;
 const BMP_COMPRESSION_RGB: u32 = 0;
+const GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
+const SINGLE_CONSOLE_BITMAP_CAPTURE_HEIGHT: usize = 172;
+const SINGLE_CONSOLE_BITMAP_CAPTURE_BANNER_HEIGHT: usize = 12;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AppDesktopGbaBitmapCapture {
@@ -56,7 +59,7 @@ pub fn load_gba_bitmap_capture_from_file(bitmap_file_path: &Path) -> Result<AppD
             bitmap_file_path.display()
         ))
     })?;
-    let (width, height, rgba_bytes) = decode_gba_bitmap_capture_bytes(&bitmap_bytes, bitmap_file_path)?;
+    let (width, height, rgba_bytes) = normalize_single_console_bitmap_capture(decode_gba_bitmap_capture_bytes(&bitmap_bytes, bitmap_file_path)?);
 
     Ok(AppDesktopGbaBitmapCapture {
         file_path: bitmap_file_path.to_path_buf(),
@@ -64,6 +67,22 @@ pub fn load_gba_bitmap_capture_from_file(bitmap_file_path: &Path) -> Result<AppD
         height,
         rgba_bytes,
     })
+}
+
+fn normalize_single_console_bitmap_capture(
+    bitmap_capture: (usize, usize, Vec<u8>),
+) -> (usize, usize, Vec<u8>) {
+    let (width, height, rgba_bytes) = bitmap_capture;
+    if width != GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT || height != SINGLE_CONSOLE_BITMAP_CAPTURE_HEIGHT {
+        return (width, height, rgba_bytes);
+    }
+
+    let cropped_height = height - SINGLE_CONSOLE_BITMAP_CAPTURE_BANNER_HEIGHT;
+    let source_row_stride = width * 4;
+    let source_start = SINGLE_CONSOLE_BITMAP_CAPTURE_BANNER_HEIGHT * source_row_stride;
+    let source_end = source_start + (cropped_height * source_row_stride);
+
+    (width, cropped_height, rgba_bytes[source_start..source_end].to_vec())
 }
 
 fn decode_gba_bitmap_capture_bytes(
@@ -216,7 +235,7 @@ mod tests {
     use std::fs;
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    use super::load_gba_bitmap_capture_from_file;
+    use super::{load_gba_bitmap_capture_from_file, normalize_single_console_bitmap_capture};
 
     #[test]
     fn load_gba_bitmap_capture_from_file_decodes_bottom_up_32_bit_bmps_into_top_down_rgba() {
@@ -276,6 +295,31 @@ mod tests {
         );
 
         fs::remove_file(bitmap_file_path).unwrap();
+    }
+
+    #[test]
+    fn normalize_single_console_bitmap_capture_crops_the_headless_banner_for_single_console_frames() {
+        let source_height = super::SINGLE_CONSOLE_BITMAP_CAPTURE_HEIGHT;
+        let source_width = super::GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
+        let mut rgba_bytes = vec![0u8; source_width * source_height * 4];
+        let source_row_stride = source_width * 4;
+
+        for row in 0..source_height {
+            let row_start = row * source_row_stride;
+            rgba_bytes[row_start] = u8::try_from(row).unwrap();
+            rgba_bytes[row_start + 3] = 0xFF;
+        }
+
+        let (cropped_width, cropped_height, cropped_rgba_bytes) =
+            normalize_single_console_bitmap_capture((source_width, source_height, rgba_bytes));
+
+        assert_eq!(cropped_width, source_width);
+        assert_eq!(cropped_height, source_height - super::SINGLE_CONSOLE_BITMAP_CAPTURE_BANNER_HEIGHT);
+        assert_eq!(
+            cropped_rgba_bytes[0],
+            u8::try_from(super::SINGLE_CONSOLE_BITMAP_CAPTURE_BANNER_HEIGHT).unwrap()
+        );
+        assert_eq!(cropped_rgba_bytes[3], 0xFF);
     }
 
     fn build_test_bitmap_bytes(

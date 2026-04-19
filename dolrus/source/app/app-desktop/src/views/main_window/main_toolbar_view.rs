@@ -5,9 +5,7 @@ use crate::ui::widgets::controls::toolbar_menu::toolbar_view::ToolbarView;
 use crate::{app_context::AppContext, models::docking::settings::dockable_window_settings::DockSettingsConfig};
 #[cfg(feature = "gc-wii")]
 use app_desktop_deprecated::AppDesktopGcWiiDiagnosticsView;
-use app_desktop_deprecated::{
-    AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopLaunchOutputView, AppDesktopMainWindowState,
-};
+use app_desktop_deprecated::{AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopLaunchOutputView, AppDesktopMainWindowState};
 use eframe::egui::viewport::ViewportCommand;
 use eframe::egui::{Response, Ui, Widget};
 use std::cell::RefCell;

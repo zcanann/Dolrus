@@ -1,19 +1,26 @@
-use std::path::{Path, PathBuf};
-
 use eframe::egui::{self, Align, Frame, Label, Layout, Margin, RichText, Stroke};
 use epaint::CornerRadius;
 
+#[cfg(feature = "gc-wii")]
+use std::path::{Path, PathBuf};
+
+#[cfg(feature = "gc-wii")]
 use super::app_desktop_main_window_selection_state::{AppDesktopMainWindowStagedSelectionSource, build_selected_repo_rom_queries, plural_suffix};
+use crate::AppDesktopGbaLaunchPlan;
+use crate::app_desktop_gba_cli_command::build_gba_launch_plan_retry_command_line;
+#[cfg(feature = "gc-wii")]
 use crate::app_desktop_gba_cli_command::{
-    build_direct_gba_cartridge_inspect_command_line, build_direct_gba_multi_open_command_line, build_gba_launch_plan_retry_command_line,
-    build_repo_gba_cartridge_inspect_command_line, build_repo_gba_multi_open_command_line,
+    build_direct_gba_cartridge_inspect_command_line, build_direct_gba_multi_open_command_line, build_repo_gba_cartridge_inspect_command_line,
+    build_repo_gba_multi_open_command_line,
 };
+#[cfg(feature = "gc-wii")]
 use crate::app_desktop_gba_launch_plan::{
     build_gba_open_bitmap_launch_plan_with_search_root, build_gba_open_html_and_bitmap_launch_plan_with_search_root,
     build_gba_open_launch_plan_with_search_root,
 };
 use crate::app_desktop_headless_bridge::build_gba_headless_bridge_command_line;
-use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind};
+#[cfg(feature = "gc-wii")]
+use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaRenderOutputKind};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct AppDesktopMainWindowCommandLine {
@@ -21,6 +28,7 @@ pub(crate) struct AppDesktopMainWindowCommandLine {
     pub(crate) command_line: String,
 }
 
+#[cfg(feature = "gc-wii")]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct AppDesktopMainWindowCommandPreview {
     pub(crate) selection_summary_lines: Vec<String>,
@@ -28,6 +36,7 @@ pub(crate) struct AppDesktopMainWindowCommandPreview {
     pub(crate) preview_message: Option<String>,
 }
 
+#[cfg(feature = "gc-wii")]
 pub(crate) fn build_selected_repo_command_preview(
     working_directory: &Path,
     browse_catalog: &AppDesktopGbaBrowseCatalog,
@@ -83,6 +92,7 @@ pub(crate) fn build_selected_repo_command_preview(
     }
 }
 
+#[cfg(feature = "gc-wii")]
 pub(crate) fn build_selected_direct_rom_file_command_preview(
     working_directory: &Path,
     selected_direct_rom_file_paths: &[PathBuf],
@@ -133,6 +143,7 @@ pub(crate) fn build_selected_direct_rom_file_command_preview(
     }
 }
 
+#[cfg(feature = "gc-wii")]
 pub(crate) fn build_selection_source_summary_lines(
     selection_label: &str,
     selected_sources: &[String],
@@ -151,6 +162,7 @@ pub(crate) fn build_selection_source_summary_lines(
     selection_summary_lines
 }
 
+#[cfg(feature = "gc-wii")]
 pub(crate) fn build_launch_plan_selection_summary_lines(
     selection_label: &str,
     launch_plan: &AppDesktopGbaLaunchPlan,
@@ -176,6 +188,7 @@ pub(crate) fn build_launch_plan_selection_summary_lines(
     selection_summary_lines
 }
 
+#[cfg(feature = "gc-wii")]
 pub(crate) fn build_active_staged_selection_command_preview(
     active_staged_selection_source: Option<AppDesktopMainWindowStagedSelectionSource>,
     working_directory: &Path,
@@ -269,6 +282,7 @@ pub(crate) fn show_main_window_selection_summary(
         });
 }
 
+#[cfg(feature = "gc-wii")]
 pub(crate) fn build_active_command_preview_section_heading(active_staged_selection_source: AppDesktopMainWindowStagedSelectionSource) -> &'static str {
     match active_staged_selection_source {
         AppDesktopMainWindowStagedSelectionSource::RepoSelection => "Game Library",
@@ -276,6 +290,7 @@ pub(crate) fn build_active_command_preview_section_heading(active_staged_selecti
     }
 }
 
+#[cfg(feature = "gc-wii")]
 pub(crate) fn build_active_command_preview_commands_heading(active_staged_selection_source: AppDesktopMainWindowStagedSelectionSource) -> &'static str {
     match active_staged_selection_source {
         AppDesktopMainWindowStagedSelectionSource::RepoSelection => "Commands",
@@ -283,6 +298,7 @@ pub(crate) fn build_active_command_preview_commands_heading(active_staged_select
     }
 }
 
+#[cfg(feature = "gc-wii")]
 fn build_single_repo_selection_inspect_command_line(
     browse_catalog: &AppDesktopGbaBrowseCatalog,
     selected_repo_rom_file_paths: &[PathBuf],
@@ -302,6 +318,7 @@ fn build_single_repo_selection_inspect_command_line(
     Some(build_repo_gba_cartridge_inspect_command_line(selected_repo_rom_queries[0], include_save_file))
 }
 
+#[cfg(feature = "gc-wii")]
 fn build_single_direct_selection_inspect_command_line(selected_direct_rom_file_paths: &[PathBuf]) -> Option<String> {
     let [selected_rom_file_path] = selected_direct_rom_file_paths else {
         return None;
@@ -315,6 +332,7 @@ fn build_single_direct_selection_inspect_command_line(selected_direct_rom_file_p
     Some(build_direct_gba_cartridge_inspect_command_line(selected_rom_file_path, existing_save_file_path))
 }
 
+#[cfg(feature = "gc-wii")]
 pub(crate) fn show_active_main_window_command_preview_section(
     ui: &mut egui::Ui,
     context: &egui::Context,
@@ -361,6 +379,7 @@ pub(crate) fn show_active_main_window_command_preview_section(
     true
 }
 
+#[cfg(feature = "gc-wii")]
 fn build_launch_plan_for_preview(
     working_directory: &Path,
     selected_rom_file_paths: &[PathBuf],

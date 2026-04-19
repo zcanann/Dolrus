@@ -1,0 +1,50 @@
+Session: 2026-04-19 01:06:36
+
+Reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-19-00-52-42.txt.txt
+- session_logs/2026-04-19-00-45-25.txt.txt
+
+Task chosen
+- Improve the no-BIOS GBA IRQ callback path so a blank canonical IWRAM IRQ handler window can execute shared callback pointers that target Thumb code, not just ARM code or an immediate synthetic return.
+
+Why this task
+- The recent sessions already spent two iterations on desktop-shell cleanup, so the next highest-leverage move was back in GBA boot/runtime behavior.
+- The README and GBA porting priorities still favor owner-visible bootability and interrupt/runtime correctness over more UI churn.
+- Repo state already had strong owner-ROM and no-BIOS IRQ coverage around the shared callback surface, which made this a small, concrete follow-up that could unblock real startup paths without touching GC/Wii internals.
+
+Work completed
+- Updated the synthetic no-BIOS IRQ callback thunk in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs` to mirror the staged owner-ROM thunk shape more closely:
+  - `push {lr}`
+  - `add lr, pc, #4`
+  - `ldr r0, [pc, #8]`
+  - `bx r0`
+  - `pop {lr}`
+  - `bx lr`
+- Added a matching synthetic data-load seam in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs` so the thunk's literal callback load resolves to the shared callback entry word even while the canonical handler window remains blank or `0xFFFF_FFFF`.
+- Added focused regression coverage in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_no_bios_irq_integration_tests.rs`:
+  - `pending_irqs_without_a_loaded_bios_can_execute_a_thumb_callback_through_the_blank_canonical_iwram_irq_handler_window`
+- Kept the existing ARM synthetic callback thunk path working and verified the owner-ROM stop/wake handoff test that stages the same callback contract still passes.
+
+Files changed
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_interrupt_integration_tests/machine_interrupt_no_bios_irq_integration_tests.rs
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine pending_irqs_without_a_loaded_bios_can_execute_a_thumb_callback_through_the_blank_canonical_iwram_irq_handler_window -- --nocapture`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine pending_irqs_without_a_loaded_bios_can_execute_a_synthetic_callback_thunk_through_the_blank_canonical_iwram_irq_handler_window -- --nocapture`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_staged_no_bios_irq_return_boundary -- --nocapture`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine no_bios_intr_wait_consumes_acknowledged_irq_bits_after_the_hle_trampoline_returns_to_mainline -- --nocapture`
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+
+Outcome
+- The synthetic no-BIOS IRQ path now supports shared callback entry pointers that branch into Thumb code while preserving the blank canonical IWRAM handler surface.
+- This advances GBA bootability by closing a real interrupt/callback correctness gap in the current no-BIOS startup path instead of adding more desktop-only polish.
+
+Notes
+- The workspace already contained unrelated dirty desktop files and the prior session log when this session started. I left those untouched and scoped this unit to the three GBA machine files above plus this session log.

@@ -1,3 +1,4 @@
+#[cfg(feature = "gc-wii")]
 use std::path::PathBuf;
 
 use crate::AppDesktopGbaLaunchPlan;
@@ -21,6 +22,7 @@ pub fn build_repo_gba_multi_open_command_line(rom_queries: &[&str]) -> String {
     build_app_desktop_cargo_command_line_from_tokens(command_arguments.into_iter())
 }
 
+#[cfg(feature = "gc-wii")]
 pub fn build_direct_gba_multi_open_command_line(rom_file_paths: &[PathBuf]) -> String {
     let mut command_arguments = Vec::with_capacity(rom_file_paths.len() * 2);
     for rom_file_path in rom_file_paths {
@@ -110,10 +112,11 @@ fn build_app_headless_cargo_command_line(arguments: &[String]) -> String {
 mod tests {
     use std::path::PathBuf;
 
+    #[cfg(feature = "gc-wii")]
+    use super::build_direct_gba_multi_open_command_line;
     use super::{
-        build_app_desktop_cargo_command_line, build_direct_gba_cartridge_inspect_command_line, build_direct_gba_multi_open_command_line,
-        build_gba_launch_plan_retry_command_line, build_repo_gba_cartridge_inspect_command_line, build_repo_gba_multi_open_command_line,
-        build_repo_gba_open_command_line,
+        build_app_desktop_cargo_command_line, build_direct_gba_cartridge_inspect_command_line, build_gba_launch_plan_retry_command_line,
+        build_repo_gba_cartridge_inspect_command_line, build_repo_gba_multi_open_command_line, build_repo_gba_open_command_line,
     };
     use crate::{AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind};
 
@@ -147,6 +150,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "gc-wii")]
     #[test]
     fn build_direct_gba_multi_open_command_line_repeats_exact_file_paths_for_each_console() {
         let first_rom_file_path = PathBuf::from("C:/Projects/Dolrus/external-roms/Golden Sun.gba");

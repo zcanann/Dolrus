@@ -7,9 +7,7 @@ use crate::views::main_window::main_title_bar_view::MainTitleBarView;
 use crate::views::main_window::main_toolbar_view::MainToolbarView;
 #[cfg(feature = "gc-wii")]
 use app_desktop_deprecated::AppDesktopGcWiiDiagnosticsView;
-use app_desktop_deprecated::{
-    AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopLaunchOutputView, AppDesktopMainWindowState,
-};
+use app_desktop_deprecated::{AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopLaunchOutputView, AppDesktopMainWindowState};
 use eframe::egui::{Align, Context, Id, Layout, ResizeDirection, Response, Sense, Ui, ViewportCommand, Widget};
 use epaint::CornerRadius;
 use epaint::{Rect, pos2};

@@ -56,6 +56,7 @@ pub(crate) fn build_direct_rom_file_selection_details(rom_file_path: &Path) -> A
     }
 }
 
+#[cfg(feature = "gc-wii")]
 pub(crate) fn build_selected_repo_rom_queries<'browse_catalog>(
     browse_catalog: &'browse_catalog AppDesktopGbaBrowseCatalog,
     selected_repo_rom_file_paths: &[PathBuf],

@@ -31,10 +31,7 @@ impl DockSettingsConfig {
         let output_tabs = output_tabs.push_tab(DockBuilder::window(AppDesktopGcWiiDiagnosticsView::WINDOW_ID));
 
         let default_layout = DockBuilder::split_node(DockSplitDirection::VerticalDivider)
-            .push_child(
-                0.34,
-                DockBuilder::window(AppDesktopGameLibraryView::WINDOW_ID),
-            )
+            .push_child(0.34, DockBuilder::window(AppDesktopGameLibraryView::WINDOW_ID))
             .push_child(
                 0.66,
                 DockBuilder::split_node(DockSplitDirection::HorizontalDivider)

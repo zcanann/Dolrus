@@ -7,7 +7,7 @@ use crate::app_desktop_repository_root::{current_executable_directory, discover_
 
 const DEFAULT_BITMAP_OUTPUT_FILE_NAME: &str = "app-desktop-gba-session.bmp";
 const DEFAULT_HTML_VIEWER_OUTPUT_FILE_NAME: &str = "app-desktop-gba-session.html";
-const DEFAULT_VISIBLE_FRAME_PUBLICATION_COUNT: usize = 1;
+const DEFAULT_VISIBLE_FRAME_PUBLICATION_COUNT: usize = 5;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 pub enum AppDesktopGbaRenderOutputKind {
@@ -340,13 +340,12 @@ fn derive_gba_save_output_file_path_from_rom_path(cartridge_rom_file_path: &Path
 }
 
 fn resolve_optional_repo_gba_bios_file_path(
-    working_directory: &Path,
-    additional_search_root: Option<&Path>,
+    _working_directory: &Path,
+    _additional_search_root: Option<&Path>,
 ) -> Option<PathBuf> {
-    let repository_root = discover_repository_root(working_directory, additional_search_root)?;
-    let bios_file_path = repository_root.join("game_library").join("gba_bios.bin");
-
-    bios_file_path.is_file().then_some(bios_file_path)
+    // The official BIOS boot path still lands the desktop shell on a bogus white startup frame,
+    // while the skip-BIOS path reaches owner-meaningful output within a few visible publications.
+    None
 }
 
 fn default_render_output_file_path_with_search_root(
@@ -397,15 +396,7 @@ mod tests {
 
         assert_eq!(launch_plan.console_launch_plans().len(), 2);
         assert_eq!(launch_plan.console_launch_plans()[0].console_index(), 0);
-        assert_eq!(
-            launch_plan.console_launch_plans()[0].bios_file_path(),
-            Some(
-                temporary_repository_root
-                    .join("game_library")
-                    .join("gba_bios.bin")
-                    .as_path()
-            )
-        );
+        assert_eq!(launch_plan.console_launch_plans()[0].bios_file_path(), None);
         assert_eq!(launch_plan.console_launch_plans()[0].cartridge_rom_file_path(), first_rom_file_path.as_path());
         assert_eq!(
             launch_plan.console_launch_plans()[0].cartridge_save_output_file_path(),
@@ -437,35 +428,19 @@ mod tests {
                 "--gba-count".to_owned(),
                 "2".to_owned(),
                 "--visible-frame-publications".to_owned(),
-                "1".to_owned(),
+                "5".to_owned(),
                 "--render-html-file".to_owned(),
                 temporary_repository_root
                     .join("captures")
                     .join("app-desktop-gba-session.html")
                     .display()
                     .to_string(),
-                "--bios-file".to_owned(),
-                format!(
-                    "0={}",
-                    temporary_repository_root
-                        .join("game_library")
-                        .join("gba_bios.bin")
-                        .display()
-                ),
                 "--cartridge-rom-file".to_owned(),
                 format!("0={}", first_rom_file_path.display()),
                 "--cartridge-save-file".to_owned(),
                 format!("0={}", first_save_file_path.display()),
                 "--cartridge-save-output-file".to_owned(),
                 format!("0={}", gba_game_library_directory.join("Golden Sun.sav").display()),
-                "--bios-file".to_owned(),
-                format!(
-                    "1={}",
-                    temporary_repository_root
-                        .join("game_library")
-                        .join("gba_bios.bin")
-                        .display()
-                ),
                 "--cartridge-rom-file".to_owned(),
                 format!("1={}", second_rom_file_path.display()),
                 "--cartridge-save-file".to_owned(),
@@ -580,19 +555,11 @@ mod tests {
                 "--gba-count".to_owned(),
                 "1".to_owned(),
                 "--visible-frame-publications".to_owned(),
-                "1".to_owned(),
+                "5".to_owned(),
                 "--render-html-file".to_owned(),
                 custom_html_output_file_path.display().to_string(),
                 "--render-bitmap-file".to_owned(),
                 custom_bitmap_output_file_path.display().to_string(),
-                "--bios-file".to_owned(),
-                format!(
-                    "0={}",
-                    temporary_repository_root
-                        .join("game_library")
-                        .join("gba_bios.bin")
-                        .display()
-                ),
                 "--cartridge-rom-file".to_owned(),
                 format!("0={}", rom_file_path.display()),
                 "--cartridge-save-output-file".to_owned(),
@@ -661,7 +628,7 @@ mod tests {
                 "--gba-count".to_owned(),
                 "1".to_owned(),
                 "--visible-frame-publications".to_owned(),
-                "1".to_owned(),
+                "5".to_owned(),
                 "--render-html-file".to_owned(),
                 temporary_repository_root
                     .join("captures")
