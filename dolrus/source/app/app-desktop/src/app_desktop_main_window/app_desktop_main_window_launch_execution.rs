@@ -70,6 +70,7 @@ where
     })
 }
 
+#[cfg(feature = "gc-wii")]
 pub(crate) fn restore_gba_launch_result_with_bitmap_fallback(
     working_directory: &Path,
     launch_plan: AppDesktopGbaLaunchPlan,
@@ -149,6 +150,7 @@ where
     })
 }
 
+#[cfg(feature = "gc-wii")]
 pub(crate) fn restore_gba_launch_result_with_bitmap_fallback_and_executor<HeadlessBridgeExecutor, BitmapCaptureLoader, HtmlViewerFileOpener>(
     working_directory: &Path,
     launch_plan: AppDesktopGbaLaunchPlan,
@@ -262,10 +264,9 @@ mod tests {
 
     use common_errors::DolrusError;
 
-    use super::{
-        execute_gba_launch_plan_for_native_main_window_with_executor, restore_gba_launch_result_with_bitmap_fallback_and_executor,
-        restore_gba_launch_result_without_replay_and_loader,
-    };
+    #[cfg(feature = "gc-wii")]
+    use super::restore_gba_launch_result_with_bitmap_fallback_and_executor;
+    use super::{execute_gba_launch_plan_for_native_main_window_with_executor, restore_gba_launch_result_without_replay_and_loader};
     use crate::{AppDesktopGbaBitmapCapture, AppDesktopGbaConsoleLaunchPlan, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind};
 
     #[test]
@@ -389,6 +390,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "gc-wii")]
     #[test]
     fn restore_gba_launch_result_with_bitmap_fallback_keeps_the_persisted_headless_output_when_the_bitmap_still_exists() {
         let launch_plan = build_test_launch_plan();
@@ -430,6 +432,7 @@ mod tests {
         assert_eq!(restored_launch_result.html_viewer_open_error_message, None);
     }
 
+    #[cfg(feature = "gc-wii")]
     #[test]
     fn restore_gba_launch_result_with_bitmap_fallback_replays_the_launch_plan_when_the_persisted_bitmap_is_missing() {
         let launch_plan = build_test_launch_plan();
@@ -494,6 +497,7 @@ mod tests {
         assert_eq!(bitmap_load_call_count.get(), 1);
     }
 
+    #[cfg(feature = "gc-wii")]
     #[test]
     fn restore_gba_launch_result_with_bitmap_fallback_keeps_persisted_html_launches_as_html() {
         let restored_launch_result = restore_gba_launch_result_with_bitmap_fallback_and_executor(
@@ -528,6 +532,7 @@ mod tests {
         assert_eq!(restored_launch_result.html_viewer_open_error_message, None);
     }
 
+    #[cfg(feature = "gc-wii")]
     #[test]
     fn restore_gba_launch_result_with_bitmap_fallback_reports_both_restore_and_replay_failures() {
         let launch_plan = build_test_launch_plan();
