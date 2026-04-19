@@ -25,11 +25,18 @@ const EXECUTION_DIAG_LINE_PREFIX: &str = "execution-diag ";
 
 pub(crate) fn build_launch_result_summary_lines(last_launch_result: &AppDesktopMainWindowLaunchResult) -> Vec<String> {
     let console_launch_plans = last_launch_result.launch_plan.console_launch_plans();
-    let mut summary_lines = vec![format!(
-        "Last launch: {} game{}.",
-        console_launch_plans.len(),
-        plural_suffix(console_launch_plans.len()),
-    )];
+    let mut summary_lines = if console_launch_plans.len() == 1 {
+        vec![format!(
+            "Last launch: {}.",
+            console_launch_plans[0].cartridge_rom_file_path().display()
+        )]
+    } else {
+        vec![format!(
+            "Last launch: {} game{}.",
+            console_launch_plans.len(),
+            plural_suffix(console_launch_plans.len()),
+        )]
+    };
 
     summary_lines.extend(console_launch_plans.iter().map(|console_launch_plan| {
         format!(

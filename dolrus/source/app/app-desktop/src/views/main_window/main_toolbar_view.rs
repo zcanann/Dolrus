@@ -53,7 +53,7 @@ impl MainToolbarView {
                 header: "File".into(),
                 items: vec![
                     ToolbarMenuItemData::new(Self::ACTION_ID_REFRESH_LIBRARY, "Refresh Game Library", None),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_PICK_ROM_FILES, "Browse For ROM Files", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_PICK_ROM_FILES, "Browse For ROM", None),
                     ToolbarMenuItemData::new(Self::ACTION_ID_EXIT, "Exit Dolrus", None).with_separator(),
                 ]
                 .into(),
@@ -77,7 +77,7 @@ impl MainToolbarView {
                     ),
                     ToolbarMenuItemData::new(
                         AppDesktopStagedSessionsView::WINDOW_ID,
-                        "Selection",
+                        "Current Game",
                         Some(Box::new(move || {
                             if let Ok(docking_manager) = docking_manager_for_staging.read() {
                                 if let Some(docked_node) = docking_manager.get_node_by_id(AppDesktopStagedSessionsView::WINDOW_ID) {
@@ -147,14 +147,11 @@ impl MainToolbarView {
             ToolbarHeaderItemData {
                 header: "Launch".into(),
                 items: vec![
-                    ToolbarMenuItemData::new(Self::ACTION_ID_SET_REPO_ACTIVE, "Use Game Library", None),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_SET_PICKED_ACTIVE, "Use Picked Files", None),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_SELECT_ALL_REPO_ROMS, "Select All Game Library Games", None).with_separator(),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_CLEAR_REPO_SELECTION, "Clear Game Library Selection", None),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_CLEAR_PICKED_FILES, "Clear Picked Files", None).with_separator(),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_OPEN_ACTIVE_SELECTION, "Launch Current Selection", None),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_OPEN_REPO_SELECTION, "Launch Game Library Selection", None),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_OPEN_PICKED_FILES, "Launch Picked Files", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_OPEN_ACTIVE_SELECTION, "Launch Current Game", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_OPEN_REPO_SELECTION, "Launch Game Library Game", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_OPEN_PICKED_FILES, "Launch Picked ROM", None).with_separator(),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_CLEAR_REPO_SELECTION, "Clear Game Library Game", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_CLEAR_PICKED_FILES, "Clear Picked ROM", None),
                 ]
                 .into(),
             },

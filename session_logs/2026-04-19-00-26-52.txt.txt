@@ -1,0 +1,24 @@
+Session date: 2026-04-19 00:26:52
+
+Context:
+- Continued from the desktop startup and controlled-burn sessions earlier on 2026-04-19.
+- The owner reported that the VS Code desktop launch path was non-functional, emitted duplicate scroll-area ID warnings, still talked like a multi-app/staged workflow, and did not feel like a normal user-facing launcher.
+
+What changed:
+- Simplified the default `app-desktop` GBA-only launch flow toward a single current game instead of a staged multi-selection workflow.
+- Updated the GBA-only desktop state to normalize persisted selections down to one active launch target and to reset the desktop launch surface back to in-window bitmap capture on startup.
+- Changed direct ROM picking to use the single-file picker and clear the repo selection when a picked ROM becomes the current target.
+- Changed repo row selection to replace the current game instead of appending additional launches.
+- Simplified desktop copy in the shared Game Library and Current Game panels so the UI speaks in terms of one current game and one picked ROM.
+- Removed the desktop render-mode chooser from the default GBA-only launch panel and replaced it with fixed in-window launch-surface messaging.
+- Updated the dock/tab label from `Selection` to `Current Game` and simplified the toolbar launch labels accordingly.
+- Added unique `ScrollArea` salts to the default desktop GBA panels that were triggering the repeated duplicate-ID warnings.
+- Adjusted the launch summary line so single-game launches read like a single launch instead of `N games`.
+
+Verification:
+- Ran `cargo build -p app-desktop` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- Smoke-launched `dolrus/target/debug/app-desktop.exe` from the VS Code working directory for 5 seconds; it stayed running and produced no stdout/stderr warnings during that startup window.
+
+Notes:
+- The GC/Wii desktop state still has older multi-surface wording and unsalted scroll areas in its separate feature-gated path. The owner-facing VS Code launch path uses the default GBA-only build, so this session fixed that path first.

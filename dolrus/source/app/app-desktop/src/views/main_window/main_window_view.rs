@@ -51,7 +51,7 @@ impl MainWindowView {
             app_context.clone(),
             dock_view_data.clone(),
             AppDesktopStagedSessionsView::new(main_window_state.clone()),
-            Rc::new("Selection".to_string()),
+            Rc::new("Current Game".to_string()),
             Rc::new(AppDesktopStagedSessionsView::WINDOW_ID.to_string()),
         );
 

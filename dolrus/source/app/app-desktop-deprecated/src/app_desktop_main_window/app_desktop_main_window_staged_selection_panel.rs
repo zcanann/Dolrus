@@ -17,7 +17,7 @@ impl AppDesktopMainWindowState {
 
         show_workspace_section_header(
             user_interface,
-            "Staged Selections",
+            "Current Game",
             &self.active_staged_selection_summary_line(active_staged_selection_source),
         );
         user_interface.add_space(8.0);
@@ -55,29 +55,18 @@ impl AppDesktopMainWindowState {
     ) {
         show_workspace_section_header(
             user_interface,
-            "Game Library Selection",
+            "Game Library Game",
             if active_staged_selection_source == Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection) {
-                "Games currently selected from the repo library. This source is active for launch."
+                "The repo game that will launch from the desktop right now."
             } else {
-                "Games currently selected from the repo library."
+                "Choose a repo game in Game Library to replace this launch target."
             },
         );
         user_interface.add_space(8.0);
         user_interface.horizontal_wrapped(|user_interface| {
             if draw_workspace_action_button(
                 user_interface,
-                "Use Repo Selection",
-                staged_selection_can_use_repo_selection(self, background_task_in_progress),
-                active_staged_selection_source == Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
-            )
-            .clicked()
-            {
-                self.make_repo_selection_active();
-            }
-
-            if draw_workspace_action_button(
-                user_interface,
-                "Launch Repo",
+                "Launch Game",
                 staged_selection_can_launch_repo_selection(self, background_task_in_progress),
                 false,
             )
@@ -88,7 +77,7 @@ impl AppDesktopMainWindowState {
 
             if draw_workspace_action_button(
                 user_interface,
-                "Clear Repo",
+                "Clear Game",
                 staged_selection_can_clear_repo_selection(self, background_task_in_progress),
                 false,
             )
@@ -101,14 +90,14 @@ impl AppDesktopMainWindowState {
 
         if self.selected_repo_rom_file_paths.is_empty() {
             user_interface
-                .label(RichText::new("No games are currently selected in Game Library.").color(AppDesktopWorkspaceTheme::default().foreground_preview));
+                .label(RichText::new("No repo game is currently selected.").color(AppDesktopWorkspaceTheme::default().foreground_preview));
             return;
         }
 
         let selected_repo_rom_file_paths = self.selected_repo_rom_file_paths.clone();
         let mut removed_repo_rom_file_path = None;
 
-        egui::ScrollArea::vertical().show(user_interface, |user_interface| {
+        egui::ScrollArea::vertical().id_salt("current_game_repo_selection").show(user_interface, |user_interface| {
             user_interface.spacing_mut().item_spacing.y = 6.0;
 
             for rom_file_path in &selected_repo_rom_file_paths {
@@ -166,33 +155,22 @@ impl AppDesktopMainWindowState {
     ) {
         show_workspace_section_header(
             user_interface,
-            "Picked Files",
+            "Picked ROM",
             if active_staged_selection_source == Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles) {
-                "ROM files chosen outside the repo library. This source is active for launch."
+                "The direct ROM file that will launch from the desktop right now."
             } else {
-                "ROM files chosen outside the repo library."
+                "Pick a ROM outside the repo library to replace the current launch target."
             },
         );
         user_interface.add_space(8.0);
         user_interface.horizontal_wrapped(|user_interface| {
-            if draw_workspace_action_button(user_interface, "Pick ROM Files", !background_task_in_progress, false).clicked() {
+            if draw_workspace_action_button(user_interface, "Pick ROM", !background_task_in_progress, false).clicked() {
                 self.pick_direct_rom_file_selection();
             }
 
             if draw_workspace_action_button(
                 user_interface,
-                "Use Picked Files",
-                staged_selection_can_use_direct_selection(self, background_task_in_progress),
-                active_staged_selection_source == Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles),
-            )
-            .clicked()
-            {
-                self.make_direct_selection_active();
-            }
-
-            if draw_workspace_action_button(
-                user_interface,
-                "Launch Picked Files",
+                "Launch Picked ROM",
                 staged_selection_can_launch_direct_selection(self, background_task_in_progress),
                 false,
             )
@@ -203,7 +181,7 @@ impl AppDesktopMainWindowState {
 
             if draw_workspace_action_button(
                 user_interface,
-                "Clear Picked Files",
+                "Clear Picked ROM",
                 staged_selection_can_clear_direct_selection(self, background_task_in_progress),
                 false,
             )
@@ -216,13 +194,13 @@ impl AppDesktopMainWindowState {
 
         if self.selected_direct_rom_file_paths.is_empty() {
             let workspace_theme = AppDesktopWorkspaceTheme::default();
-            user_interface.label(RichText::new("No ROM files have been picked yet.").color(workspace_theme.foreground_preview));
-            user_interface.label(RichText::new("Use Pick ROM Files to choose a ROM outside the game library.").color(workspace_theme.foreground_preview));
+            user_interface.label(RichText::new("No picked ROM is currently selected.").color(workspace_theme.foreground_preview));
+            user_interface.label(RichText::new("Use Pick ROM to choose one file outside the game library.").color(workspace_theme.foreground_preview));
             return;
         }
 
         let mut removed_rom_file_path = None;
-        egui::ScrollArea::vertical().show(user_interface, |user_interface| {
+        egui::ScrollArea::vertical().id_salt("current_game_direct_selection").show(user_interface, |user_interface| {
             user_interface.spacing_mut().item_spacing.y = 6.0;
 
             for rom_file_path in &self.selected_direct_rom_file_paths {
@@ -257,6 +235,7 @@ fn staged_selection_can_launch_active_selection(
     !background_task_in_progress && main_window_state.has_active_selection()
 }
 
+#[cfg(test)]
 fn staged_selection_can_use_repo_selection(
     main_window_state: &AppDesktopMainWindowState,
     background_task_in_progress: bool,
@@ -278,6 +257,7 @@ fn staged_selection_can_clear_repo_selection(
     !background_task_in_progress && main_window_state.has_repo_selection()
 }
 
+#[cfg(test)]
 fn staged_selection_can_use_direct_selection(
     main_window_state: &AppDesktopMainWindowState,
     background_task_in_progress: bool,

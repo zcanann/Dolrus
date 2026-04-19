@@ -28,7 +28,7 @@ use std::time::Duration;
 use common_errors::DolrusError;
 use eframe::egui::{self, ColorImage, CornerRadius, Frame, Margin, RichText, Stroke, TextureHandle};
 use platform_browser_launch::open_html_viewer_file_path_in_default_browser;
-use platform_file_dialog::pick_gba_rom_file_paths;
+use platform_file_dialog::pick_gba_rom_file_path;
 
 use self::app_desktop_main_window_command_preview::{
     build_main_window_command_lines, show_active_main_window_command_preview_section, show_main_window_command_line, show_main_window_selection_summary,
@@ -42,7 +42,7 @@ use self::app_desktop_main_window_persistence_gba_only::{
     save_persisted_main_window_state,
 };
 use self::app_desktop_main_window_selection_state::{
-    AppDesktopMainWindowStagedSelectionSource, build_active_staged_selection_rom_file_paths, plural_suffix, resolve_active_staged_selection_source,
+    AppDesktopMainWindowStagedSelectionSource, build_active_staged_selection_rom_file_paths, resolve_active_staged_selection_source,
     retain_existing_direct_rom_file_paths, retain_selected_repo_rom_file_paths_in_catalog,
 };
 use self::app_desktop_main_window_workspace_theme::AppDesktopWorkspaceTheme;
@@ -75,10 +75,6 @@ pub struct AppDesktopMainWindowState {
 }
 
 impl AppDesktopMainWindowState {
-    const GBA_RENDER_OUTPUT_BITMAP_LABEL: &'static str = "Bitmap";
-    const GBA_RENDER_OUTPUT_HTML_LABEL: &'static str = "HTML";
-    const GBA_RENDER_OUTPUT_HTML_AND_BITMAP_LABEL: &'static str = "HTML + Bitmap";
-
     pub fn new(
         working_directory: PathBuf,
         browse_catalog: AppDesktopGbaBrowseCatalog,
@@ -105,6 +101,8 @@ impl AppDesktopMainWindowState {
             match load_persisted_main_window_state(&state_file_path) {
                 Ok(Some(persisted_state)) => {
                     main_window_state.apply_persisted_state(persisted_state);
+                    main_window_state.normalize_selection_to_single_launch_target();
+                    main_window_state.preferred_render_output_kind = AppDesktopGbaRenderOutputKind::BitmapCapture;
                     if let Err(error) = main_window_state.persist_current_state() {
                         main_window_state.last_error_message = Some(error.message().to_owned());
                     }
@@ -142,6 +140,35 @@ impl AppDesktopMainWindowState {
         }
         if let Some(last_launch_failure) = persisted_state.last_launch_failure {
             self.restore_last_launch_failure(last_launch_failure);
+        }
+    }
+
+    fn normalize_selection_to_single_launch_target(&mut self) {
+        self.selected_repo_rom_file_paths.truncate(1);
+        self.selected_direct_rom_file_paths.truncate(1);
+
+        match self.active_staged_selection_source() {
+            Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection) => {
+                self.selected_direct_rom_file_paths.clear();
+                self.active_staged_selection_source = Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection);
+            }
+            Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles) => {
+                self.selected_repo_rom_file_paths.clear();
+                self.active_staged_selection_source = Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles);
+            }
+            None => {
+                if self.selected_repo_rom_file_paths.is_empty() {
+                    self.selected_direct_rom_file_paths.truncate(1);
+                    if self.selected_direct_rom_file_paths.is_empty() {
+                        self.active_staged_selection_source = None;
+                    } else {
+                        self.active_staged_selection_source = Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles);
+                    }
+                } else {
+                    self.selected_direct_rom_file_paths.clear();
+                    self.active_staged_selection_source = Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection);
+                }
+            }
         }
     }
 
@@ -267,16 +294,14 @@ impl AppDesktopMainWindowState {
         &mut self,
         selected_rom_file_path: &Path,
     ) {
-        if self
-            .selected_repo_rom_file_paths
-            .iter()
-            .any(|existing_rom_file_path| existing_rom_file_path == selected_rom_file_path)
+        if self.selected_repo_rom_file_paths.first().is_some_and(|existing_rom_file_path| existing_rom_file_path == selected_rom_file_path)
+            && self.selected_direct_rom_file_paths.is_empty()
         {
             return;
         }
 
-        self.selected_repo_rom_file_paths
-            .push(selected_rom_file_path.to_path_buf());
+        self.selected_repo_rom_file_paths = vec![selected_rom_file_path.to_path_buf()];
+        self.selected_direct_rom_file_paths.clear();
         self.set_active_staged_selection_source(AppDesktopMainWindowStagedSelectionSource::RepoSelection);
         self.last_error_message = None;
         self.last_copied_command_label = None;
@@ -295,9 +320,10 @@ impl AppDesktopMainWindowState {
     }
 
     pub fn pick_direct_rom_file_selection(&mut self) {
-        match pick_gba_rom_file_paths(&self.working_directory) {
-            Ok(Some(selected_rom_file_paths)) => {
-                self.selected_direct_rom_file_paths = selected_rom_file_paths;
+        match pick_gba_rom_file_path(&self.working_directory) {
+            Ok(Some(selected_rom_file_path)) => {
+                self.selected_direct_rom_file_paths = vec![selected_rom_file_path];
+                self.selected_repo_rom_file_paths.clear();
                 self.set_active_staged_selection_source(AppDesktopMainWindowStagedSelectionSource::PickedFiles);
                 self.last_error_message = None;
                 self.last_copied_command_label = None;
@@ -677,17 +703,9 @@ impl AppDesktopMainWindowState {
         active_staged_selection_source: Option<AppDesktopMainWindowStagedSelectionSource>,
     ) -> String {
         match active_staged_selection_source {
-            Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection) => format!(
-                "Current selection: Game Library ({} game{}).",
-                self.selected_repo_rom_file_paths.len(),
-                plural_suffix(self.selected_repo_rom_file_paths.len()),
-            ),
-            Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles) => format!(
-                "Current selection: Picked Files ({} game{}).",
-                self.selected_direct_rom_file_paths.len(),
-                plural_suffix(self.selected_direct_rom_file_paths.len()),
-            ),
-            None => "Current selection: none.".to_owned(),
+            Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection) => "Current game: Game Library.".to_owned(),
+            Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles) => "Current game: Picked ROM.".to_owned(),
+            None => "Current game: none.".to_owned(),
         }
     }
 
@@ -696,13 +714,13 @@ impl AppDesktopMainWindowState {
             return vec![
                 "Repo GBA library is currently unavailable.".to_owned(),
                 unavailable_reason.to_owned(),
-                "Use Pick ROM Files for direct ROM opens, then Refresh Library after the repo library is restored.".to_owned(),
+                "Use Pick ROM to open one ROM directly, then Refresh Library after the repo library is restored.".to_owned(),
             ];
         }
 
         vec![
             "No repo GBA ROMs are currently available.".to_owned(),
-            "Use Pick ROM Files to open ROMs outside the game library.".to_owned(),
+            "Use Pick ROM to open one ROM outside the game library.".to_owned(),
         ]
     }
 
@@ -712,24 +730,16 @@ impl AppDesktopMainWindowState {
     ) -> Vec<String> {
         match active_staged_selection_source {
             Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection) => vec![
-                format!(
-                    "Current selection: Game Library ({} game{}).",
-                    self.selected_repo_rom_file_paths.len(),
-                    plural_suffix(self.selected_repo_rom_file_paths.len()),
-                ),
-                "Choose games in Game Library to launch from the repo.".to_owned(),
+                "Current game: Game Library.".to_owned(),
+                "Selecting a different repo row replaces the current launch target.".to_owned(),
             ],
             Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles) => vec![
-                format!(
-                    "Current selection: Picked Files ({} game{}).",
-                    self.selected_direct_rom_file_paths.len(),
-                    plural_suffix(self.selected_direct_rom_file_paths.len()),
-                ),
-                "Use Pick ROM Files to launch a ROM outside the repo library.".to_owned(),
+                "Current game: Picked ROM.".to_owned(),
+                "Use Pick ROM to replace the current launch target with a file outside the repo library.".to_owned(),
             ],
             None => vec![
                 "No game selected yet.".to_owned(),
-                "Choose a game from Game Library or Pick ROM Files.".to_owned(),
+                "Choose a game from Game Library or use Pick ROM.".to_owned(),
             ],
         }
     }
@@ -953,10 +963,10 @@ impl AppDesktopMainWindowState {
         let active_staged_selection_source = self.active_staged_selection_source();
         let workspace_theme = AppDesktopWorkspaceTheme::default();
 
-        egui::ScrollArea::vertical().show(user_interface, |user_interface| {
+        egui::ScrollArea::vertical().id_salt("launch_plan").show(user_interface, |user_interface| {
             show_workspace_section_header(
                 user_interface,
-                "Current Selection",
+                "Current Game",
                 &self.active_staged_selection_summary_line(active_staged_selection_source),
             );
             user_interface.add_space(8.0);
@@ -977,8 +987,8 @@ impl AppDesktopMainWindowState {
             user_interface.add_space(12.0);
             show_workspace_section_header(
                 user_interface,
-                "Render Output",
-                "Choose whether GBA launches populate the Screen dock, an external browser viewer, or both surfaces together.",
+                "Launch Surface",
+                "Desktop launches always publish to the Screen dock so opening a game stays in the app.",
             );
             user_interface.add_space(8.0);
             self.show_gba_render_output_controls(user_interface);
@@ -1022,23 +1032,6 @@ impl AppDesktopMainWindowState {
         user_interface: &mut egui::Ui,
     ) {
         let workspace_theme = AppDesktopWorkspaceTheme::default();
-        let selected_render_output_kind = self.preferred_render_output_kind();
-
-        user_interface.horizontal_wrapped(|user_interface| {
-            for (render_output_kind, label) in [
-                (AppDesktopGbaRenderOutputKind::BitmapCapture, Self::GBA_RENDER_OUTPUT_BITMAP_LABEL),
-                (AppDesktopGbaRenderOutputKind::HtmlViewer, Self::GBA_RENDER_OUTPUT_HTML_LABEL),
-                (
-                    AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture,
-                    Self::GBA_RENDER_OUTPUT_HTML_AND_BITMAP_LABEL,
-                ),
-            ] {
-                if draw_workspace_action_button(user_interface, label, true, selected_render_output_kind == render_output_kind).clicked() {
-                    self.set_preferred_render_output_kind(render_output_kind);
-                }
-            }
-        });
-        user_interface.add_space(8.0);
 
         for detail_line in self.gba_render_output_detail_lines() {
             user_interface.label(RichText::new(detail_line).color(workspace_theme.foreground_preview));
@@ -1046,20 +1039,10 @@ impl AppDesktopMainWindowState {
     }
 
     fn gba_render_output_detail_lines(&self) -> [String; 2] {
-        match self.preferred_render_output_kind() {
-            AppDesktopGbaRenderOutputKind::BitmapCapture => [
-                "Current mode: bitmap capture.".to_owned(),
-                "Launches keep owner-visible output docked in Screen and publish a reopenable BMP capture.".to_owned(),
-            ],
-            AppDesktopGbaRenderOutputKind::HtmlViewer => [
-                "Current mode: HTML viewer.".to_owned(),
-                "Launches publish browser output only, so the Screen dock stays text-only until a bitmap mode is chosen.".to_owned(),
-            ],
-            AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture => [
-                "Current mode: HTML viewer + bitmap capture.".to_owned(),
-                "Launches publish both the external browser view and a docked bitmap capture for quick desktop inspection.".to_owned(),
-            ],
-        }
+        [
+            "Current mode: in-window bitmap capture.".to_owned(),
+            "Launching a game keeps the visible result docked in Screen and also publishes a reopenable BMP capture.".to_owned(),
+        ]
     }
 }
 

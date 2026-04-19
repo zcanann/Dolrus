@@ -32,13 +32,13 @@ impl AppDesktopMainWindowState {
         browse_catalog_metadata_enrichment_in_progress: bool,
     ) {
         user_interface.horizontal_wrapped(|user_interface| {
-            if draw_workspace_action_button(user_interface, "Pick ROM Files", !background_task_in_progress, true).clicked() {
+            if draw_workspace_action_button(user_interface, "Pick ROM", !background_task_in_progress, true).clicked() {
                 self.pick_direct_rom_file_selection();
             }
 
             if draw_workspace_action_button(
                 user_interface,
-                "Refresh Repo ROMs",
+                "Refresh Library",
                 !background_task_in_progress && !browse_catalog_metadata_enrichment_in_progress,
                 false,
             )
@@ -49,18 +49,7 @@ impl AppDesktopMainWindowState {
 
             if draw_workspace_action_button(
                 user_interface,
-                "Select All",
-                gba_game_library_can_select_all(self, background_task_in_progress),
-                false,
-            )
-            .clicked()
-            {
-                self.select_all_repo_roms();
-            }
-
-            if draw_workspace_action_button(
-                user_interface,
-                "Clear Selection",
+                "Clear Game",
                 gba_game_library_can_clear_selection(self, background_task_in_progress),
                 false,
             )
@@ -71,7 +60,7 @@ impl AppDesktopMainWindowState {
 
             if draw_workspace_action_button(
                 user_interface,
-                "Launch Selection",
+                "Launch Game",
                 gba_game_library_can_launch_selection(self, background_task_in_progress),
                 false,
             )
@@ -90,7 +79,7 @@ impl AppDesktopMainWindowState {
         show_workspace_section_header(
             user_interface,
             "Repo GBA ROMs",
-            "Choose one or more repo ROMs to stage or launch directly from the docked desktop workspace.",
+            "Choose a repo game to make it the current launch target.",
         );
         user_interface.add_space(8.0);
 
@@ -102,7 +91,7 @@ impl AppDesktopMainWindowState {
         }
 
         let browse_entries = self.browse_catalog.rom_entries().to_vec();
-        egui::ScrollArea::vertical().show(user_interface, |user_interface| {
+        egui::ScrollArea::vertical().id_salt("game_library_repo_roms").show(user_interface, |user_interface| {
             user_interface.spacing_mut().item_spacing.y = 4.0;
 
             for browse_entry in browse_entries {
@@ -130,6 +119,7 @@ impl AppDesktopMainWindowState {
     }
 }
 
+#[cfg(test)]
 fn gba_game_library_can_select_all(
     main_window_state: &AppDesktopMainWindowState,
     background_task_in_progress: bool,
