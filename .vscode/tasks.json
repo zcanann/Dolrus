@@ -22,13 +22,14 @@
       }
     },
     {
-      "label": "cargo build -p app-tas-studio",
+      "label": "cargo build --release -p app-desktop",
       "type": "shell",
       "command": "cargo",
       "args": [
         "build",
+        "--release",
         "-p",
-        "app-tas-studio"
+        "app-desktop"
       ],
       "options": {
         "cwd": "${workspaceFolder}/dolrus"

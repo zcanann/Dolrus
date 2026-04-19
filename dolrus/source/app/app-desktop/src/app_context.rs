@@ -1,4 +1,10 @@
-use crate::{models::docking::docking_manager::DockingManager, ui::theme::Theme};
+use crate::{
+    models::{
+        desktop::desktop_app_state::{DesktopAppState, DesktopLaunchOptions},
+        docking::docking_manager::DockingManager,
+    },
+    ui::theme::Theme,
+};
 use eframe::egui::Context;
 use std::sync::{Arc, RwLock};
 
@@ -8,6 +14,7 @@ pub struct AppContext {
     pub context: Context,
     pub theme: Arc<Theme>,
     pub docking_manager: Arc<RwLock<DockingManager>>,
+    pub desktop_app_state: Arc<RwLock<DesktopAppState>>,
 }
 
 impl AppContext {
@@ -15,11 +22,13 @@ impl AppContext {
         context: Context,
         theme: Arc<Theme>,
         docking_manager: Arc<RwLock<DockingManager>>,
+        launch_options: DesktopLaunchOptions,
     ) -> Self {
         Self {
             context,
             theme,
             docking_manager,
+            desktop_app_state: Arc::new(RwLock::new(DesktopAppState::load_with_launch_options(launch_options))),
         }
     }
 }

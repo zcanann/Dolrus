@@ -5,7 +5,6 @@ use crate::ui::widgets::controls::data_type_selector::data_type_item_view::DataT
 use crate::ui::widgets::controls::data_type_selector::data_type_selection::DataTypeSelection;
 use crate::{app_context::AppContext, ui::converters::data_type_to_icon_converter::DataTypeToIconConverter};
 use eframe::egui::{Grid, Id, Response, Ui, Widget, vec2};
-use epaint::TextureHandle;
 use squalr_engine_api::structures::data_types::{
     built_in_types::{
         f32::data_type_f32::DataTypeF32, f32be::data_type_f32be::DataTypeF32be, f64::data_type_f64::DataTypeF64, f64be::data_type_f64be::DataTypeF64be,
@@ -16,13 +15,8 @@ use squalr_engine_api::structures::data_types::{
     },
     data_type_ref::DataTypeRef,
 };
+use squalr_engine_api::structures::data_values::anonymous_value_string_format::AnonymousValueStringFormat;
 use std::sync::Arc;
-
-#[derive(Clone, Copy)]
-enum PlaceholderDataTypeEntry {
-    String,
-    Custom,
-}
 
 #[derive(Clone, Copy)]
 enum DataTypeSelectorLabelMode {
@@ -41,14 +35,15 @@ pub struct DataTypeSelectorView<'lifetime> {
     label_mode: DataTypeSelectorLabelMode,
     available_data_types: Option<Vec<DataTypeRef>>,
     selectable_data_type_column_count: usize,
-    show_placeholder_entries: bool,
     show_preview_text: bool,
+    enforce_format_compatibility: bool,
+    single_select: bool,
 }
 
 impl<'lifetime> DataTypeSelectorView<'lifetime> {
     const SELECTABLE_DATA_TYPE_COLUMN_COUNT: usize = 2;
-    const SELECTABLE_DATA_TYPE_ITEM_WIDTH: f32 = 120.0;
-    const SELECTABLE_DATA_TYPE_COLUMN_SPACING: f32 = 8.0;
+    const SELECTABLE_DATA_TYPE_ITEM_WIDTH: f32 = 128.0;
+    const SELECTABLE_DATA_TYPE_COLUMN_SPACING: f32 = 4.0;
     const SELECTABLE_DATA_TYPE_ROWS: [[&'static str; 2]; 9] = [
         [DataTypeU8::DATA_TYPE_ID, DataTypeI8::DATA_TYPE_ID],
         [DataTypeI16::DATA_TYPE_ID, DataTypeI16be::DATA_TYPE_ID],
@@ -59,10 +54,6 @@ impl<'lifetime> DataTypeSelectorView<'lifetime> {
         [DataTypeU64::DATA_TYPE_ID, DataTypeU64be::DATA_TYPE_ID],
         [DataTypeF32::DATA_TYPE_ID, DataTypeF32be::DATA_TYPE_ID],
         [DataTypeF64::DATA_TYPE_ID, DataTypeF64be::DATA_TYPE_ID],
-    ];
-    const PLACEHOLDER_DATA_TYPE_ROW: [PlaceholderDataTypeEntry; 2] = [
-        PlaceholderDataTypeEntry::String,
-        PlaceholderDataTypeEntry::Custom,
     ];
 
     pub fn new(
@@ -80,8 +71,9 @@ impl<'lifetime> DataTypeSelectorView<'lifetime> {
             label_mode: DataTypeSelectorLabelMode::Text,
             available_data_types: None,
             selectable_data_type_column_count: Self::SELECTABLE_DATA_TYPE_COLUMN_COUNT,
-            show_placeholder_entries: true,
             show_preview_text: true,
+            enforce_format_compatibility: false,
+            single_select: false,
         }
     }
 
@@ -127,13 +119,18 @@ impl<'lifetime> DataTypeSelectorView<'lifetime> {
         self
     }
 
-    pub fn hide_placeholder_entries(mut self) -> Self {
-        self.show_placeholder_entries = false;
+    pub fn hide_preview_text(mut self) -> Self {
+        self.show_preview_text = false;
         self
     }
 
-    pub fn hide_preview_text(mut self) -> Self {
-        self.show_preview_text = false;
+    pub fn enforce_format_compatibility(mut self) -> Self {
+        self.enforce_format_compatibility = true;
+        self
+    }
+
+    pub fn single_select(mut self) -> Self {
+        self.single_select = true;
         self
     }
 
@@ -204,10 +201,6 @@ impl<'lifetime> DataTypeSelectorView<'lifetime> {
         Id::new(("selectable_data_type_grid", menu_id))
     }
 
-    fn placeholder_data_type_grid_id(menu_id: &str) -> Id {
-        Id::new(("placeholder_data_type_grid", menu_id))
-    }
-
     fn is_pointer_over_item(
         user_interface: &Ui,
         item_response: &Response,
@@ -271,30 +264,6 @@ impl<'lifetime> DataTypeSelectorView<'lifetime> {
         }
     }
 
-    fn placeholder_entry(
-        app_context: &Arc<AppContext>,
-        placeholder_data_type_entry: PlaceholderDataTypeEntry,
-    ) -> (&'static str, TextureHandle) {
-        match placeholder_data_type_entry {
-            PlaceholderDataTypeEntry::String => (
-                "String...",
-                app_context
-                    .theme
-                    .icon_library
-                    .icon_handle_data_type_string
-                    .clone(),
-            ),
-            PlaceholderDataTypeEntry::Custom => (
-                "Custom...",
-                app_context
-                    .theme
-                    .icon_library
-                    .icon_handle_data_type_purple_blocks_array
-                    .clone(),
-            ),
-        }
-    }
-
     fn default_selectable_data_types() -> Vec<DataTypeRef> {
         Self::SELECTABLE_DATA_TYPE_ROWS
             .iter()
@@ -324,6 +293,55 @@ impl<'lifetime> DataTypeSelectorView<'lifetime> {
 
         ordered_selectable_data_types
     }
+
+    fn anonymous_value_string_format_sort_key(anonymous_value_string_format: AnonymousValueStringFormat) -> u8 {
+        match anonymous_value_string_format {
+            AnonymousValueStringFormat::Bool => 0,
+            AnonymousValueStringFormat::String => 1,
+            AnonymousValueStringFormat::Binary => 2,
+            AnonymousValueStringFormat::Decimal => 3,
+            AnonymousValueStringFormat::Hexadecimal => 4,
+            AnonymousValueStringFormat::Address => 5,
+            AnonymousValueStringFormat::DataTypeRef => 6,
+            AnonymousValueStringFormat::Enumeration => 7,
+        }
+    }
+
+    fn normalize_supported_formats(supported_formats: &[AnonymousValueStringFormat]) -> Vec<AnonymousValueStringFormat> {
+        let mut normalized_supported_formats = supported_formats.to_vec();
+        normalized_supported_formats.sort_by_key(|anonymous_value_string_format| Self::anonymous_value_string_format_sort_key(*anonymous_value_string_format));
+        normalized_supported_formats.dedup();
+
+        normalized_supported_formats
+    }
+
+    fn has_matching_supported_formats(
+        app_context: &AppContext,
+        reference_data_type_ref: &DataTypeRef,
+        candidate_data_type_ref: &DataTypeRef,
+    ) -> bool {
+        let reference_supported_formats = Self::normalize_supported_formats(
+            &app_context
+                .engine_unprivileged_state
+                .get_supported_anonymous_value_string_formats(reference_data_type_ref),
+        );
+        let candidate_supported_formats = Self::normalize_supported_formats(
+            &app_context
+                .engine_unprivileged_state
+                .get_supported_anonymous_value_string_formats(candidate_data_type_ref),
+        );
+
+        reference_supported_formats == candidate_supported_formats
+    }
+
+    fn is_data_type_compatible_from_match_state(
+        selected_data_type_count: usize,
+        is_candidate_selected: bool,
+        has_matching_supported_formats: bool,
+        enforce_format_compatibility: bool,
+    ) -> bool {
+        !enforce_format_compatibility || selected_data_type_count == 0 || is_candidate_selected || has_matching_supported_formats
+    }
 }
 
 impl<'lifetime> Widget for DataTypeSelectorView<'lifetime> {
@@ -340,8 +358,9 @@ impl<'lifetime> Widget for DataTypeSelectorView<'lifetime> {
         let label_mode = self.label_mode;
         let available_data_types = self.available_data_types;
         let selectable_data_type_column_count = self.selectable_data_type_column_count.max(1);
-        let show_placeholder_entries = self.show_placeholder_entries;
         let show_preview_text = self.show_preview_text;
+        let enforce_format_compatibility = self.enforce_format_compatibility;
+        let single_select = self.single_select;
         let popup_width = Self::selectable_popup_width(selectable_data_type_column_count);
         let combo_data_type_id = data_type_selection.visible_data_type().get_data_type_id();
         let combo_icon = if Self::should_render_combo_icon(data_type_selection, label_mode) {
@@ -370,6 +389,12 @@ impl<'lifetime> Widget for DataTypeSelectorView<'lifetime> {
                         .min_col_width(Self::SELECTABLE_DATA_TYPE_ITEM_WIDTH)
                         .show(user_interface, |user_interface| {
                             for (data_type_index, data_type_ref) in selectable_data_types.iter().enumerate() {
+                                let is_data_type_compatible = Self::is_data_type_compatible_from_match_state(
+                                    data_type_selection.selected_data_type_count(),
+                                    data_type_selection.is_data_type_selected(data_type_ref),
+                                    Self::has_matching_supported_formats(&app_context, data_type_selection.visible_data_type(), data_type_ref),
+                                    enforce_format_compatibility,
+                                );
                                 let data_type_item_response = user_interface.add(
                                     DataTypeItemView::new(
                                         app_context.clone(),
@@ -380,16 +405,22 @@ impl<'lifetime> Widget for DataTypeSelectorView<'lifetime> {
                                         )),
                                         Self::SELECTABLE_DATA_TYPE_ITEM_WIDTH,
                                     )
-                                    .with_check_state(CheckState::from_bool(data_type_selection.is_data_type_selected(data_type_ref))),
+                                    .with_check_state(CheckState::from_bool(data_type_selection.is_data_type_selected(data_type_ref)))
+                                    .disabled(!is_data_type_compatible),
                                 );
 
-                                Self::handle_selectable_data_type_interaction(
-                                    user_interface,
-                                    menu_id,
-                                    data_type_selection,
-                                    data_type_ref.clone(),
-                                    &data_type_item_response,
-                                );
+                                if is_data_type_compatible && single_select && data_type_item_response.clicked() {
+                                    data_type_selection.select_single_data_type(data_type_ref.clone());
+                                    *should_close = true;
+                                } else if is_data_type_compatible {
+                                    Self::handle_selectable_data_type_interaction(
+                                        user_interface,
+                                        menu_id,
+                                        data_type_selection,
+                                        data_type_ref.clone(),
+                                        &data_type_item_response,
+                                    );
+                                }
 
                                 if (data_type_index + 1) % selectable_data_type_column_count == 0 {
                                     user_interface.end_row();
@@ -400,37 +431,6 @@ impl<'lifetime> Widget for DataTypeSelectorView<'lifetime> {
                                 user_interface.end_row();
                             }
                         });
-
-                    if show_placeholder_entries {
-                        user_interface.separator();
-                        Grid::new(Self::placeholder_data_type_grid_id(menu_id))
-                            .spacing(vec2(Self::SELECTABLE_DATA_TYPE_COLUMN_SPACING, 0.0))
-                            .min_col_width(Self::SELECTABLE_DATA_TYPE_ITEM_WIDTH)
-                            .show(user_interface, |user_interface| {
-                                for (placeholder_index, placeholder_data_type_entry) in Self::PLACEHOLDER_DATA_TYPE_ROW.iter().enumerate() {
-                                    let (label, icon) = Self::placeholder_entry(&app_context, *placeholder_data_type_entry);
-                                    if user_interface
-                                        .add(DataTypeItemView::new(
-                                            app_context.clone(),
-                                            label,
-                                            Some(icon),
-                                            Self::SELECTABLE_DATA_TYPE_ITEM_WIDTH,
-                                        ))
-                                        .clicked()
-                                    {
-                                        *should_close = true;
-                                    }
-
-                                    if (placeholder_index + 1) % selectable_data_type_column_count == 0 {
-                                        user_interface.end_row();
-                                    }
-                                }
-
-                                if Self::PLACEHOLDER_DATA_TYPE_ROW.len() % selectable_data_type_column_count != 0 {
-                                    user_interface.end_row();
-                                }
-                            });
-                    }
                 });
             },
         )
@@ -447,7 +447,7 @@ impl<'lifetime> Widget for DataTypeSelectorView<'lifetime> {
 mod tests {
     use super::{DataTypeSelectorLabelMode, DataTypeSelectorView};
     use crate::ui::widgets::controls::data_type_selector::data_type_selection::DataTypeSelection;
-    use squalr_engine_api::structures::data_types::data_type_ref::DataTypeRef;
+    use squalr_engine_api::structures::{data_types::data_type_ref::DataTypeRef, data_values::anonymous_value_string_format::AnonymousValueStringFormat};
 
     #[test]
     fn combo_label_includes_extra_selection_count() {
@@ -505,7 +505,7 @@ mod tests {
 
     #[test]
     fn selectable_popup_width_accounts_for_two_columns_and_spacing() {
-        assert_eq!(DataTypeSelectorView::selectable_popup_width(2), 248.0);
+        assert_eq!(DataTypeSelectorView::selectable_popup_width(2), 260.0);
     }
 
     #[test]
@@ -520,6 +520,44 @@ mod tests {
                 DataTypeRef::new("i8"),
                 DataTypeRef::new("u16"),
                 DataTypeRef::new("u32"),
+            ]
+        );
+    }
+
+    #[test]
+    fn normalize_supported_formats_sorts_and_deduplicates() {
+        assert_eq!(
+            DataTypeSelectorView::normalize_supported_formats(&[
+                AnonymousValueStringFormat::Hexadecimal,
+                AnonymousValueStringFormat::String,
+                AnonymousValueStringFormat::Hexadecimal,
+                AnonymousValueStringFormat::Decimal,
+            ]),
+            vec![
+                AnonymousValueStringFormat::String,
+                AnonymousValueStringFormat::Decimal,
+                AnonymousValueStringFormat::Hexadecimal,
+            ]
+        );
+    }
+
+    #[test]
+    fn empty_selection_keeps_all_data_types_compatible() {
+        assert!(DataTypeSelectorView::is_data_type_compatible_from_match_state(0, false, false, true));
+    }
+
+    #[test]
+    fn normalize_supported_formats_preserves_hexadecimal_compatibility() {
+        assert_eq!(
+            DataTypeSelectorView::normalize_supported_formats(&[
+                AnonymousValueStringFormat::Binary,
+                AnonymousValueStringFormat::Decimal,
+                AnonymousValueStringFormat::Hexadecimal,
+            ]),
+            vec![
+                AnonymousValueStringFormat::Binary,
+                AnonymousValueStringFormat::Decimal,
+                AnonymousValueStringFormat::Hexadecimal,
             ]
         );
     }

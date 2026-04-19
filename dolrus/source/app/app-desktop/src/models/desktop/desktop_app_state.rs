@@ -1,0 +1,450 @@
+use crate::models::desktop::desktop_gba_session::DesktopGbaSession;
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Debug, Default)]
+pub struct DesktopLaunchOptions {
+    pub auto_boot_rom_path: Option<PathBuf>,
+}
+
+#[derive(Clone, Debug)]
+pub struct GameLibraryEntry {
+    pub name: String,
+    pub path: PathBuf,
+    pub is_directory: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct OutputEntry {
+    pub message: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct DesktopSettings {
+    pub game_library_path: String,
+}
+
+impl Default for DesktopSettings {
+    fn default() -> Self {
+        Self {
+            game_library_path: find_default_game_library_path().display().to_string(),
+        }
+    }
+}
+
+pub struct DesktopAppState {
+    settings: DesktopSettings,
+    settings_file_path: PathBuf,
+    game_library_entries: Vec<GameLibraryEntry>,
+    selected_entry_path: Option<PathBuf>,
+    launched_entry_path: Option<PathBuf>,
+    gba_session: Option<DesktopGbaSession>,
+    output_entries: Vec<OutputEntry>,
+}
+
+impl DesktopAppState {
+    pub fn load() -> Self {
+        Self::load_with_launch_options(DesktopLaunchOptions::default())
+    }
+
+    pub fn load_with_launch_options(launch_options: DesktopLaunchOptions) -> Self {
+        let settings_file_path = default_settings_file_path();
+        let settings = fs::read_to_string(&settings_file_path)
+            .ok()
+            .and_then(|json| serde_json::from_str::<DesktopSettings>(&json).ok())
+            .unwrap_or_default();
+
+        let mut desktop_app_state = Self {
+            settings,
+            settings_file_path,
+            game_library_entries: Vec::new(),
+            selected_entry_path: None,
+            launched_entry_path: None,
+            gba_session: None,
+            output_entries: Vec::new(),
+        };
+
+        desktop_app_state.log(format!(
+            "Dolrus desktop started. Game library path: {}",
+            desktop_app_state.settings.game_library_path
+        ));
+        desktop_app_state.refresh_game_library();
+        if let Some(auto_boot_rom_path) = launch_options.auto_boot_rom_path {
+            desktop_app_state.auto_boot_rom_path(auto_boot_rom_path);
+        }
+
+        desktop_app_state
+    }
+
+    pub fn settings(&self) -> &DesktopSettings {
+        &self.settings
+    }
+
+    pub fn settings_file_path(&self) -> &Path {
+        &self.settings_file_path
+    }
+
+    pub fn game_library_entries(&self) -> &[GameLibraryEntry] {
+        &self.game_library_entries
+    }
+
+    pub fn output_entries(&self) -> &[OutputEntry] {
+        &self.output_entries
+    }
+
+    pub fn selected_entry(&self) -> Option<&GameLibraryEntry> {
+        self.selected_entry_path
+            .as_ref()
+            .and_then(|selected_entry_path| self.game_library_entries.iter().find(|entry| &entry.path == selected_entry_path))
+    }
+
+    pub fn launched_entry(&self) -> Option<&GameLibraryEntry> {
+        self.launched_entry_path
+            .as_ref()
+            .and_then(|launched_entry_path| self.game_library_entries.iter().find(|entry| &entry.path == launched_entry_path))
+    }
+
+    pub fn has_active_gba_session(&self) -> bool {
+        self.gba_session.is_some()
+    }
+
+    pub fn with_gba_frame_state<ResultValue>(
+        &self,
+        callback: impl FnOnce(u64, &[u8]) -> ResultValue,
+    ) -> Option<ResultValue> {
+        self.gba_session
+            .as_ref()
+            .and_then(|gba_session| gba_session.with_frame_state(callback))
+    }
+
+    pub fn set_game_library_path(
+        &mut self,
+        game_library_path: String,
+    ) {
+        self.settings.game_library_path = game_library_path;
+    }
+
+    pub fn reset_game_library_path_to_default(&mut self) {
+        self.settings.game_library_path = find_default_game_library_path().display().to_string();
+        self.log(format!(
+            "Reset game library path to {}",
+            self.settings.game_library_path
+        ));
+    }
+
+    pub fn refresh_game_library(&mut self) {
+        let configured_path = self.settings.game_library_path.trim();
+        let game_library_path = PathBuf::from(configured_path);
+
+        if configured_path.is_empty() {
+            self.game_library_entries.clear();
+            self.selected_entry_path = None;
+            self.log("Game library path is empty.".to_string());
+            return;
+        }
+
+        match fs::read_dir(&game_library_path) {
+            Ok(read_dir) => {
+                let mut entries = read_dir
+                    .filter_map(|entry| {
+                        let entry = entry.ok()?;
+                        let metadata = entry.metadata().ok()?;
+                        Some(GameLibraryEntry {
+                            name: entry.file_name().to_string_lossy().to_string(),
+                            path: entry.path(),
+                            is_directory: metadata.is_dir(),
+                        })
+                    })
+                    .collect::<Vec<_>>();
+
+                entries.sort_by(|left, right| {
+                    right
+                        .is_directory
+                        .cmp(&left.is_directory)
+                        .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
+                });
+
+                let selected_entry_path = self.selected_entry_path.clone();
+                let launched_entry_path = self.launched_entry_path.clone();
+                self.game_library_entries = entries;
+                self.selected_entry_path = selected_entry_path.filter(|selected_entry_path| {
+                    self.game_library_entries
+                        .iter()
+                        .any(|entry| &entry.path == selected_entry_path)
+                });
+                self.launched_entry_path = launched_entry_path.filter(|launched_entry_path| {
+                    self.game_library_entries
+                        .iter()
+                        .any(|entry| &entry.path == launched_entry_path)
+                });
+                if let Some(gba_session) = &self.gba_session {
+                    if self
+                        .launched_entry_path
+                        .as_ref()
+                        .map(|launched_entry_path| launched_entry_path != gba_session.rom_path())
+                        .unwrap_or(true)
+                    {
+                        self.gba_session = None;
+                    }
+                }
+
+                self.log(format!(
+                    "Loaded {} game library entries from {}",
+                    self.game_library_entries.len(),
+                    game_library_path.display()
+                ));
+            }
+            Err(error) => {
+                self.game_library_entries.clear();
+                self.selected_entry_path = None;
+                self.log(format!(
+                    "Failed to read game library path {}: {}",
+                    game_library_path.display(),
+                    error
+                ));
+            }
+        }
+    }
+
+    pub fn select_entry(
+        &mut self,
+        selected_entry_path: Option<PathBuf>,
+    ) {
+        self.selected_entry_path = selected_entry_path;
+    }
+
+    pub fn activate_entry(
+        &mut self,
+        entry_path: PathBuf,
+    ) {
+        self.selected_entry_path = Some(entry_path.clone());
+
+        let Some(entry) = self.game_library_entries.iter().find(|entry| entry.path == entry_path).cloned() else {
+            self.log("Tried to activate a game library entry that is no longer present.".to_string());
+            return;
+        };
+
+        if entry.is_directory {
+            self.settings.game_library_path = entry.path.display().to_string();
+            self.save_settings();
+            self.refresh_game_library();
+            self.log(format!("Opened library folder {}", entry.path.display()));
+        } else {
+            self.start_gba_session(entry.path.clone(), entry.name);
+        }
+    }
+
+    pub fn advance_gba_session(&mut self) {
+        let Some(worker_error_message) = self
+            .gba_session
+            .as_ref()
+            .and_then(|gba_session| gba_session.take_error_message())
+        else {
+            return;
+        };
+
+        let rom_path = self
+            .gba_session
+            .as_ref()
+            .map(|gba_session| gba_session.rom_path().display().to_string())
+            .unwrap_or_else(|| "<unknown>".to_string());
+        self.gba_session = None;
+        self.log(format!(
+            "Live GBA session failed while running {}: {}",
+            rom_path, worker_error_message
+        ));
+    }
+
+    pub fn set_gba_pressed_keys_mask(
+        &mut self,
+        pressed_keys_mask: u16,
+    ) {
+        if let Some(gba_session) = &self.gba_session {
+            gba_session.set_pressed_keys_mask(pressed_keys_mask);
+        }
+    }
+
+    pub fn save_settings(&mut self) {
+        match serde_json::to_string_pretty(&self.settings) {
+            Ok(json) => {
+                if let Err(error) = fs::write(&self.settings_file_path, json) {
+                    self.log(format!(
+                        "Failed to save desktop settings to {}: {}",
+                        self.settings_file_path.display(),
+                        error
+                    ));
+                }
+            }
+            Err(error) => {
+                self.log(format!("Failed to serialize desktop settings: {}", error));
+            }
+        }
+    }
+
+    pub fn save_settings_and_refresh(&mut self) {
+        self.save_settings();
+        self.refresh_game_library();
+    }
+
+    pub fn log_message(
+        &mut self,
+        message: impl Into<String>,
+    ) {
+        self.log(message.into());
+    }
+
+    fn log(
+        &mut self,
+        message: String,
+    ) {
+        self.output_entries.push(OutputEntry { message });
+    }
+
+    fn auto_boot_rom_path(
+        &mut self,
+        rom_path: PathBuf,
+    ) {
+        let rom_path = resolve_launch_path(rom_path);
+        if !rom_path.exists() {
+            self.log(format!(
+                "Auto-boot ROM path does not exist: {}",
+                rom_path.display()
+            ));
+            return;
+        }
+
+        if !rom_path.is_file() {
+            self.log(format!(
+                "Auto-boot ROM path is not a file: {}",
+                rom_path.display()
+            ));
+            return;
+        }
+
+        self.selected_entry_path = self
+            .game_library_entries
+            .iter()
+            .find(|entry| entry.path == rom_path)
+            .map(|entry| entry.path.clone());
+        self.log(format!("Auto-boot requested for {}", rom_path.display()));
+
+        let display_name = rom_path
+            .file_name()
+            .and_then(|file_name| file_name.to_str())
+            .map(ToOwned::to_owned)
+            .unwrap_or_else(|| rom_path.display().to_string());
+        self.start_gba_session(rom_path, display_name);
+    }
+
+    fn start_gba_session(
+        &mut self,
+        rom_path: PathBuf,
+        display_name: String,
+    ) {
+        self.launched_entry_path = Some(rom_path.clone());
+        self.log(format!("Launch requested for {}", display_name));
+
+        match DesktopGbaSession::load_from_rom_path(&rom_path) {
+            Ok(gba_session) => {
+                self.gba_session = Some(gba_session);
+                self.log(format!("Started live GBA session for {}", display_name));
+            }
+            Err(error) => {
+                self.gba_session = None;
+                self.log(format!(
+                    "Failed to start a live GBA session for {}: {}",
+                    display_name,
+                    error.message()
+                ));
+            }
+        }
+    }
+}
+
+fn default_settings_file_path() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|path| path.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("desktop_settings.json")
+}
+
+fn find_default_game_library_path() -> PathBuf {
+    let current_directory = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+
+    for ancestor in current_directory.ancestors() {
+        let candidate = ancestor.join("game_library");
+        if candidate.is_dir() {
+            return candidate;
+        }
+    }
+
+    current_directory.join("game_library")
+}
+
+fn resolve_launch_path(launch_path: PathBuf) -> PathBuf {
+    if launch_path.is_absolute() {
+        launch_path
+    } else {
+        std::env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join(launch_path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DesktopAppState, DesktopLaunchOptions, GameLibraryEntry, find_default_game_library_path, resolve_launch_path};
+    use std::path::PathBuf;
+
+    #[test]
+    fn default_game_library_path_is_not_empty() {
+        assert!(!find_default_game_library_path().as_os_str().is_empty());
+    }
+
+    #[test]
+    fn activate_file_entry_tracks_launched_entry() {
+        let mut desktop_app_state = DesktopAppState::load();
+        let rom_path = PathBuf::from("C:/roms/test.gba");
+        desktop_app_state.game_library_entries = vec![GameLibraryEntry {
+            name: "test.gba".to_string(),
+            path: rom_path.clone(),
+            is_directory: false,
+        }];
+
+        desktop_app_state.activate_entry(rom_path);
+
+        assert_eq!(
+            desktop_app_state
+                .launched_entry()
+                .map(|entry| entry.name.as_str()),
+            Some("test.gba")
+        );
+    }
+
+    #[test]
+    fn resolve_launch_path_makes_relative_paths_absolute() {
+        let relative_path = PathBuf::from("game_library/gba/test.gba");
+
+        let resolved_path = resolve_launch_path(relative_path.clone());
+
+        assert!(resolved_path.is_absolute());
+        assert!(resolved_path.ends_with(relative_path));
+    }
+
+    #[test]
+    fn load_with_auto_boot_missing_file_logs_failure() {
+        let mut desktop_app_state = DesktopAppState::load_with_launch_options(DesktopLaunchOptions {
+            auto_boot_rom_path: Some(PathBuf::from("missing_auto_boot_game.gba")),
+        });
+
+        assert!(!desktop_app_state.has_active_gba_session());
+        assert!(desktop_app_state
+            .output_entries()
+            .iter()
+            .any(|entry| entry.message.contains("Auto-boot ROM path does not exist")));
+
+        desktop_app_state.output_entries.clear();
+    }
+}

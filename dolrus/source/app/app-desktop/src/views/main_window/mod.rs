@@ -1,11 +1,6 @@
-pub mod app_desktop_capture_view;
-pub mod app_desktop_game_library_view;
-#[cfg(feature = "gc-wii")]
-pub mod app_desktop_gc_wii_diagnostics_view;
-pub mod app_desktop_launch_output_view;
-pub mod app_desktop_launch_plan_view;
-pub mod app_desktop_staged_sessions_view;
+pub mod about_take_over_view;
 pub mod main_footer_view;
 pub mod main_title_bar_view;
 pub mod main_toolbar_view;
+pub mod main_window_take_over_state;
 pub mod main_window_view;

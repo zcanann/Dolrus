@@ -2,7 +2,7 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Dolrus Desktop",
+      "name": "Dolrus Desktop (Debug)",
       "type": "cppvsdbg",
       "request": "launch",
       "program": "${workspaceFolder}/dolrus/target/debug/app-desktop.exe",
@@ -13,15 +13,51 @@
       "stopAtEntry": false
     },
     {
-      "name": "Dolrus TAS Studio",
+      "name": "Dolrus Desktop (Debug, Boot Game)",
       "type": "cppvsdbg",
       "request": "launch",
-      "program": "${workspaceFolder}/dolrus/target/debug/app-tas-studio.exe",
-      "args": [],
+      "program": "${workspaceFolder}/dolrus/target/debug/app-desktop.exe",
+      "args": [
+        "--boot",
+        "${input:dolrusBootGamePath}"
+      ],
       "cwd": "${workspaceFolder}/dolrus",
-      "preLaunchTask": "cargo build -p app-tas-studio",
+      "preLaunchTask": "cargo build -p app-desktop",
       "console": "integratedTerminal",
       "stopAtEntry": false
+    },
+    {
+      "name": "Dolrus Desktop (Release)",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/dolrus/target/release/app-desktop.exe",
+      "args": [],
+      "cwd": "${workspaceFolder}/dolrus",
+      "preLaunchTask": "cargo build --release -p app-desktop",
+      "console": "integratedTerminal",
+      "stopAtEntry": false
+    },
+    {
+      "name": "Dolrus Desktop (Release, Boot Game)",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/dolrus/target/release/app-desktop.exe",
+      "args": [
+        "--boot",
+        "${input:dolrusBootGamePath}"
+      ],
+      "cwd": "${workspaceFolder}/dolrus",
+      "preLaunchTask": "cargo build --release -p app-desktop",
+      "console": "integratedTerminal",
+      "stopAtEntry": false
+    }
+  ],
+  "inputs": [
+    {
+      "id": "dolrusBootGamePath",
+      "type": "promptString",
+      "description": "ROM path to auto-boot",
+      "default": "${workspaceFolder}/game_library/gba"
     }
   ]
 }

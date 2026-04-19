@@ -411,13 +411,6 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
         previous_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
         current_general_register_values: &[u32; ARM_GENERAL_REGISTER_COUNT],
     ) {
-        let tracked_loads = self
-            .tracked_data_load_history
-            .loads_for_instruction_sequence_number(instruction_sequence_number);
-        if tracked_loads.is_empty() {
-            return;
-        }
-
         for register_index in [11usize, 13usize] {
             let previous_value = previous_general_register_values[register_index];
             let current_value = current_general_register_values[register_index];
@@ -425,11 +418,17 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
                 continue;
             }
 
-            let Some(source_load) = tracked_loads.iter().copied().find(|tracked_load| {
-                tracked_load.value == current_value
-                    && tracked_data_load_destination_register_index_from_opcode_bits(execution_mode, opcode_bits, tracked_load.instruction_load_index)
-                        == Some(register_index)
-            }) else {
+            let Some(source_load) = self.tracked_data_load_history.latest_matching_load_for_instruction_sequence_number(
+                instruction_sequence_number,
+                |tracked_load| {
+                    tracked_load.value == current_value
+                        && tracked_data_load_destination_register_index_from_opcode_bits(
+                            execution_mode,
+                            opcode_bits,
+                            tracked_load.instruction_load_index,
+                        ) == Some(register_index)
+                },
+            ) else {
                 continue;
             };
 
@@ -1295,14 +1294,16 @@ impl GbaMachineArm7tdmiTrackedDataLoadHistory {
             .find(|entry| entry.instruction_sequence_number == instruction_sequence_number)
     }
 
-    fn loads_for_instruction_sequence_number(
+    fn latest_matching_load_for_instruction_sequence_number(
         &self,
         instruction_sequence_number: u64,
-    ) -> Vec<&GbaMachineArm7tdmiRecentDataLoad> {
+        mut predicate: impl FnMut(&GbaMachineArm7tdmiRecentDataLoad) -> bool,
+    ) -> Option<&GbaMachineArm7tdmiRecentDataLoad> {
         self.entries
             .iter()
+            .rev()
             .filter(|entry| entry.instruction_sequence_number == instruction_sequence_number)
-            .collect()
+            .find(|entry| predicate(entry))
     }
 
     fn latest_load_for_canonical_address(
@@ -4170,9 +4171,9 @@ impl GbaMachine {
     ) -> Option<&GbaMachineArm7tdmiRecentDataLoad> {
         self.arm7tdmi_execution_diagnostics
             .tracked_data_load_history
-            .loads_for_instruction_sequence_number(register_write.instruction_sequence_number)
-            .into_iter()
-            .find(|tracked_load| self.arm7tdmi_data_load_matches_register_write(tracked_load, register_write))
+            .latest_matching_load_for_instruction_sequence_number(register_write.instruction_sequence_number, |tracked_load| {
+                self.arm7tdmi_data_load_matches_register_write(tracked_load, register_write)
+            })
             .or_else(|| {
                 self.arm7tdmi_execution_diagnostics
                     .tracked_data_load_history

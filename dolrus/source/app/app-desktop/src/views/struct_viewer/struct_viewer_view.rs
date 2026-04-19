@@ -1,0 +1,541 @@
+use crate::views::struct_viewer::struct_viewer_entry_view::StructViewerEntryView;
+use crate::views::struct_viewer::view_data::struct_viewer_field_presentation::{StructViewerFieldEditorKind, StructViewerFieldPresentation};
+use crate::views::struct_viewer::view_data::struct_viewer_frame_action::StructViewerFrameAction;
+use crate::{
+    app_context::AppContext,
+    views::{
+        code_viewer::{code_viewer_view::CodeViewerView, view_data::code_viewer_view_data::CodeViewerViewData},
+        memory_viewer::{memory_viewer_view::MemoryViewerView, view_data::memory_viewer_view_data::MemoryViewerViewData},
+        struct_viewer::view_data::struct_viewer_view_data::StructViewerViewData,
+    },
+};
+use eframe::egui::{Align, CursorIcon, Layout, Response, ScrollArea, Sense, Ui, Widget};
+use epaint::{Rect, pos2};
+use squalr_engine_api::commands::privileged_command_request::PrivilegedCommandRequest;
+use squalr_engine_api::commands::privileged_command_response::TypedPrivilegedCommandResponse;
+use squalr_engine_api::dependency_injection::dependency::Dependency;
+use squalr_engine_api::{
+    engine::engine_execution_context::EngineExecutionContext,
+    structures::{
+        data_values::container_type::ContainerType,
+        memory::pointer::Pointer,
+        pointer_scans::pointer_scan_pointer_size::PointerScanPointerSize,
+        projects::project_items::built_in_types::{project_item_type_address::ProjectItemTypeAddress, project_item_type_pointer::ProjectItemTypePointer},
+        structs::{symbolic_field_definition::SymbolicFieldDefinition, valued_struct::ValuedStruct, valued_struct_field::ValuedStructField},
+    },
+};
+use std::str::FromStr;
+use std::sync::Arc;
+
+#[derive(Clone)]
+pub struct StructViewerView {
+    app_context: Arc<AppContext>,
+    struct_viewer_view_data: Dependency<StructViewerViewData>,
+    code_viewer_view_data: Dependency<CodeViewerViewData>,
+    memory_viewer_view_data: Dependency<MemoryViewerViewData>,
+}
+
+impl StructViewerView {
+    pub const WINDOW_ID: &'static str = "window_struct_viewer";
+
+    pub fn new(app_context: Arc<AppContext>) -> Self {
+        let struct_viewer_view_data = if app_context
+            .dependency_container
+            .get_existing::<StructViewerViewData>()
+            .is_ok()
+        {
+            app_context
+                .dependency_container
+                .get_dependency::<StructViewerViewData>()
+        } else {
+            app_context
+                .dependency_container
+                .register(StructViewerViewData::new())
+        };
+        let code_viewer_view_data = app_context
+            .dependency_container
+            .get_dependency::<CodeViewerViewData>();
+        let memory_viewer_view_data = app_context
+            .dependency_container
+            .get_dependency::<MemoryViewerViewData>();
+
+        Self {
+            app_context: app_context.clone(),
+            struct_viewer_view_data,
+            code_viewer_view_data,
+            memory_viewer_view_data,
+        }
+    }
+
+    fn resolve_memory_viewer_target_for_field(
+        &self,
+        field_name: &str,
+    ) -> Option<(u64, String, u64)> {
+        let struct_viewer_view_data = self
+            .struct_viewer_view_data
+            .read("Struct viewer resolve memory viewer target")?;
+        let source_struct_under_view = struct_viewer_view_data
+            .source_struct_under_view
+            .as_ref()
+            .as_ref()?;
+
+        if field_name != ProjectItemTypeAddress::PROPERTY_FREEZE_DISPLAY_VALUE && field_name != ProjectItemTypePointer::PROPERTY_FREEZE_DISPLAY_VALUE {
+            return None;
+        }
+
+        let symbolic_field_definition = StructViewerViewData::read_symbolic_field_definition_reference_from_field_set(
+            source_struct_under_view.get_field(ProjectItemTypeAddress::PROPERTY_SYMBOLIC_STRUCT_DEFINITION_REFERENCE)?,
+        )?;
+
+        if !matches!(
+            symbolic_field_definition.get_container_type(),
+            ContainerType::Array | ContainerType::ArrayFixed(_)
+        ) {
+            return None;
+        }
+
+        let selection_byte_count = Self::resolve_symbolic_field_definition_byte_count(&self.app_context.engine_unprivileged_state, &symbolic_field_definition)?;
+        let engine_execution_context: Arc<dyn EngineExecutionContext> = self.app_context.engine_unprivileged_state.clone();
+
+        Self::resolve_struct_runtime_value_target(&engine_execution_context, source_struct_under_view)
+            .map(|(address, module_name)| (address, module_name, selection_byte_count.max(1)))
+    }
+
+    fn resolve_struct_runtime_value_target(
+        engine_execution_context: &Arc<dyn EngineExecutionContext>,
+        source_struct_under_view: &ValuedStruct,
+    ) -> Option<(u64, String)> {
+        if let Some(address_field) = source_struct_under_view.get_field(ProjectItemTypeAddress::PROPERTY_ADDRESS) {
+            let address = Self::read_u64_field_value(address_field)?;
+            let module_name = source_struct_under_view
+                .get_field(ProjectItemTypeAddress::PROPERTY_MODULE)
+                .map(StructViewerViewData::read_utf8_field_text)
+                .unwrap_or_default();
+
+            return Some((address, module_name));
+        }
+
+        let pointer_offset_field = source_struct_under_view.get_field(ProjectItemTypePointer::PROPERTY_OFFSET)?;
+        let pointer_module_field = source_struct_under_view.get_field(ProjectItemTypePointer::PROPERTY_MODULE)?;
+        let pointer_offsets_field = source_struct_under_view.get_field(ProjectItemTypePointer::PROPERTY_POINTER_OFFSETS)?;
+        let pointer_size_field = source_struct_under_view.get_field(ProjectItemTypePointer::PROPERTY_POINTER_SIZE)?;
+        let pointer_offsets_json = StructViewerViewData::read_utf8_field_text(pointer_offsets_field);
+        let pointer_offsets = serde_json::from_str::<Vec<i64>>(&pointer_offsets_json).ok()?;
+        let pointer_size_text = StructViewerViewData::read_utf8_field_text(pointer_size_field);
+        let pointer_size = PointerScanPointerSize::from_str(&pointer_size_text).ok()?;
+        let pointer = Pointer::new_with_size(
+            Self::read_u64_field_value(pointer_offset_field)?,
+            pointer_offsets,
+            StructViewerViewData::read_utf8_field_text(pointer_module_field),
+            pointer_size,
+        );
+
+        Self::resolve_pointer_write_target(engine_execution_context, &pointer)
+    }
+
+    fn resolve_pointer_write_target(
+        engine_execution_context: &Arc<dyn EngineExecutionContext>,
+        pointer: &Pointer,
+    ) -> Option<(u64, String)> {
+        let mut current_address = pointer.get_address();
+        let mut current_module_name = pointer.get_module_name().to_string();
+
+        for pointer_offset in pointer.get_offsets() {
+            let pointer_value = Self::read_pointer_value(engine_execution_context, current_address, &current_module_name, pointer.get_pointer_size())?;
+            current_address = Pointer::apply_pointer_offset(pointer_value, *pointer_offset)?;
+            current_module_name.clear();
+        }
+
+        Some((current_address, current_module_name))
+    }
+
+    fn read_pointer_value(
+        engine_execution_context: &Arc<dyn EngineExecutionContext>,
+        address: u64,
+        module_name: &str,
+        pointer_size: PointerScanPointerSize,
+    ) -> Option<u64> {
+        let symbolic_struct_definition =
+            squalr_engine_api::structures::structs::symbolic_struct_definition::SymbolicStructDefinition::new_anonymous(vec![SymbolicFieldDefinition::new(
+                pointer_size.to_data_type_ref(),
+                ContainerType::None,
+            )]);
+        let memory_read_request = squalr_engine_api::commands::memory::read::memory_read_request::MemoryReadRequest {
+            address,
+            module_name: module_name.to_string(),
+            symbolic_struct_definition,
+            suppress_logging: true,
+        };
+        let (memory_read_response_sender, memory_read_response_receiver) = std::sync::mpsc::channel();
+        let memory_read_command = memory_read_request.to_engine_command();
+        let dispatch_result = match engine_execution_context.get_bindings().read() {
+            Ok(engine_bindings) => engine_bindings.dispatch_privileged_command(
+                memory_read_command,
+                Box::new(move |engine_response| {
+                    let conversion_result = squalr_engine_api::commands::memory::read::memory_read_response::MemoryReadResponse::from_engine_response(
+                        engine_response,
+                    )
+                    .map_err(|unexpected_response| format!("Unexpected response variant for Struct Viewer memory read request: {:?}", unexpected_response));
+                    let _ = memory_read_response_sender.send(conversion_result);
+                }),
+            ),
+            Err(error) => {
+                log::error!("Failed to acquire engine bindings lock for Struct Viewer memory read request: {}", error);
+                return None;
+            }
+        };
+
+        if let Err(error) = dispatch_result {
+            log::error!("Failed to dispatch Struct Viewer memory read request: {}", error);
+            return None;
+        }
+
+        let memory_read_response = match memory_read_response_receiver.recv_timeout(std::time::Duration::from_secs(2)) {
+            Ok(Ok(memory_read_response)) => memory_read_response,
+            Ok(Err(error)) => {
+                log::error!("Failed to convert Struct Viewer memory read response: {}", error);
+                return None;
+            }
+            Err(error) => {
+                log::error!("Timed out waiting for Struct Viewer memory read response: {}", error);
+                return None;
+            }
+        };
+
+        if !memory_read_response.success {
+            return None;
+        }
+
+        let data_value = memory_read_response
+            .valued_struct
+            .get_fields()
+            .first()
+            .and_then(|valued_struct_field: &ValuedStructField| valued_struct_field.get_data_value())?;
+
+        pointer_size.read_address_value(data_value)
+    }
+
+    fn read_u64_field_value(valued_struct_field: &ValuedStructField) -> Option<u64> {
+        let data_value = valued_struct_field.get_data_value()?;
+        let value_bytes = data_value.get_value_bytes();
+
+        match value_bytes.len() {
+            8 => <[u8; 8]>::try_from(value_bytes.as_slice())
+                .ok()
+                .map(u64::from_le_bytes),
+            4 => <[u8; 4]>::try_from(value_bytes.as_slice())
+                .ok()
+                .map(|value_bytes| u32::from_le_bytes(value_bytes) as u64),
+            _ => None,
+        }
+    }
+
+    fn resolve_symbolic_field_definition_byte_count(
+        engine_unprivileged_state: &Arc<squalr_engine_session::engine_unprivileged_state::EngineUnprivilegedState>,
+        symbolic_field_definition: &SymbolicFieldDefinition,
+    ) -> Option<u64> {
+        let unit_size_in_bytes = engine_unprivileged_state
+            .get_default_value(symbolic_field_definition.get_data_type_ref())
+            .map(|default_value| default_value.get_size_in_bytes())
+            .unwrap_or(1);
+
+        Some(
+            symbolic_field_definition
+                .get_container_type()
+                .get_total_size_in_bytes(unit_size_in_bytes),
+        )
+    }
+
+    fn focus_memory_viewer_for_address_range(
+        &self,
+        address: u64,
+        module_name: &str,
+        selection_byte_count: u64,
+    ) {
+        MemoryViewerViewData::request_focus_address_range(
+            self.memory_viewer_view_data.clone(),
+            self.app_context.engine_unprivileged_state.clone(),
+            address,
+            module_name.to_string(),
+            selection_byte_count,
+        );
+
+        match self.app_context.docking_manager.write() {
+            Ok(mut docking_manager) => {
+                docking_manager.set_window_visibility(MemoryViewerView::WINDOW_ID, true);
+                docking_manager.select_tab_by_window_id(MemoryViewerView::WINDOW_ID);
+            }
+            Err(error) => {
+                log::error!(
+                    "Failed to acquire docking manager while opening the memory viewer from the Struct Viewer: {}",
+                    error
+                );
+            }
+        }
+    }
+
+    fn focus_code_viewer_for_address(
+        &self,
+        address: u64,
+        module_name: &str,
+    ) {
+        CodeViewerViewData::request_focus_address(
+            self.code_viewer_view_data.clone(),
+            self.app_context.engine_unprivileged_state.clone(),
+            address,
+            module_name.to_string(),
+        );
+
+        match self.app_context.docking_manager.write() {
+            Ok(mut docking_manager) => {
+                docking_manager.set_window_visibility(CodeViewerView::WINDOW_ID, true);
+                docking_manager.select_tab_by_window_id(CodeViewerView::WINDOW_ID);
+            }
+            Err(error) => {
+                log::error!(
+                    "Failed to acquire docking manager while opening the code viewer from the Struct Viewer: {}",
+                    error
+                );
+            }
+        }
+    }
+}
+
+impl Widget for StructViewerView {
+    fn ui(
+        self,
+        user_interface: &mut Ui,
+    ) -> Response {
+        const ICON_COLUMN_WIDTH: f32 = 32.0;
+        const BAR_THICKNESS: f32 = 4.0;
+        const MINIMUM_COLUMN_PIXEL_WIDTH: f32 = 80.0;
+
+        let theme = &self.app_context.theme;
+        let mut frame_action = StructViewerFrameAction::None;
+
+        let mut new_value_splitter_ratio: Option<f32> = None;
+
+        let response = user_interface
+            .allocate_ui_with_layout(user_interface.available_size(), Layout::top_down(Align::Min), |mut user_interface| {
+                let mut struct_viewer_view_data = match self.struct_viewer_view_data.write("Struct viewer view") {
+                    Some(data) => data,
+                    None => return,
+                };
+                let mut value_splitter_ratio = struct_viewer_view_data.value_splitter_ratio;
+                let content_rect = user_interface.available_rect_before_wrap();
+                let content_width = content_rect.width();
+                let content_min_x = content_rect.min.x;
+
+                if content_width <= 0.0 {
+                    return;
+                }
+
+                if value_splitter_ratio <= 0.0 {
+                    value_splitter_ratio = StructViewerViewData::DEFAULT_NAME_SPLITTER_RATIO;
+
+                    new_value_splitter_ratio = Some(value_splitter_ratio);
+                }
+
+                let value_splitter_x = content_min_x + content_width * value_splitter_ratio;
+
+                let splitter_min_y = content_rect.min.y;
+                let splitter_max_y = content_rect.max.y;
+
+                let value_splitter_rect = Rect::from_min_max(
+                    pos2(value_splitter_x - BAR_THICKNESS * 0.5, splitter_min_y),
+                    pos2(value_splitter_x + BAR_THICKNESS * 0.5, splitter_max_y),
+                );
+
+                // Rows
+                ScrollArea::vertical()
+                    .id_salt("struct_viewer")
+                    .auto_shrink([false, false])
+                    .show(&mut user_interface, |inner_ui| {
+                        if let Some(struct_under_view) = struct_viewer_view_data.struct_under_view.as_ref() {
+                            let struct_fields = struct_under_view.get_fields().to_vec();
+                            let selected_field_name = struct_viewer_view_data.selected_field_name.as_ref().clone();
+                            let field_display_values_map = struct_viewer_view_data.field_display_values.clone();
+                            let field_presentations_map = struct_viewer_view_data.field_presentations.clone();
+
+                            for (field_row_index, field) in struct_fields.into_iter().enumerate() {
+                                let is_selected = selected_field_name.as_deref().unwrap_or_default() == field.get_name();
+                                let validation_data_type_ref = struct_viewer_view_data
+                                    .field_validation_data_type_refs
+                                    .get(field.get_name())
+                                    .cloned();
+                                let field_display_values = field_display_values_map
+                                    .get(field.get_name())
+                                    .map(Vec::as_slice);
+                                let field_presentation = field_presentations_map
+                                    .get(field.get_name())
+                                    .cloned()
+                                    .unwrap_or_else(|| StructViewerFieldPresentation::new(field.get_name().to_string(), StructViewerFieldEditorKind::ValueBox));
+
+                                match field_presentation.editor_kind() {
+                                    StructViewerFieldEditorKind::ValueBox => {
+                                        let field_edit_value = struct_viewer_view_data
+                                            .field_edit_values
+                                            .get_mut(field.get_name());
+
+                                        inner_ui.add(StructViewerEntryView::new(
+                                            self.app_context.clone(),
+                                            &field,
+                                            &field_presentation,
+                                            field_row_index,
+                                            is_selected,
+                                            &mut frame_action,
+                                            field_edit_value,
+                                            field_display_values,
+                                            None,
+                                            validation_data_type_ref.as_ref(),
+                                            ICON_COLUMN_WIDTH + BAR_THICKNESS,
+                                            value_splitter_x + BAR_THICKNESS,
+                                        ));
+                                    }
+                                    StructViewerFieldEditorKind::MemoryViewerButton | StructViewerFieldEditorKind::CodeViewerButton => {
+                                        inner_ui.add(StructViewerEntryView::new(
+                                            self.app_context.clone(),
+                                            &field,
+                                            &field_presentation,
+                                            field_row_index,
+                                            is_selected,
+                                            &mut frame_action,
+                                            None,
+                                            field_display_values,
+                                            None,
+                                            validation_data_type_ref.as_ref(),
+                                            ICON_COLUMN_WIDTH + BAR_THICKNESS,
+                                            value_splitter_x + BAR_THICKNESS,
+                                        ));
+                                    }
+                                    StructViewerFieldEditorKind::DataTypeSelector => {
+                                        let field_data_type_selection = struct_viewer_view_data
+                                            .field_data_type_selections
+                                            .get_mut(field.get_name());
+
+                                        inner_ui.add(StructViewerEntryView::new(
+                                            self.app_context.clone(),
+                                            &field,
+                                            &field_presentation,
+                                            field_row_index,
+                                            is_selected,
+                                            &mut frame_action,
+                                            None,
+                                            field_display_values,
+                                            field_data_type_selection,
+                                            validation_data_type_ref.as_ref(),
+                                            ICON_COLUMN_WIDTH + BAR_THICKNESS,
+                                            value_splitter_x + BAR_THICKNESS,
+                                        ));
+                                    }
+                                    StructViewerFieldEditorKind::ContainerTypeSelector => {
+                                        inner_ui.add(StructViewerEntryView::new(
+                                            self.app_context.clone(),
+                                            &field,
+                                            &field_presentation,
+                                            field_row_index,
+                                            is_selected,
+                                            &mut frame_action,
+                                            None,
+                                            field_display_values,
+                                            None,
+                                            validation_data_type_ref.as_ref(),
+                                            ICON_COLUMN_WIDTH + BAR_THICKNESS,
+                                            value_splitter_x + BAR_THICKNESS,
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                    });
+
+                // Draw non-resizable icon/name divider.
+                let icon_divider_x = content_min_x + ICON_COLUMN_WIDTH;
+                let icon_divider_rect = Rect::from_min_max(
+                    pos2(icon_divider_x - BAR_THICKNESS * 0.5, splitter_min_y),
+                    pos2(icon_divider_x + BAR_THICKNESS * 0.5, splitter_max_y),
+                );
+
+                user_interface
+                    .painter()
+                    .rect_filled(icon_divider_rect, 0.0, theme.background_control);
+
+                // Draw the name/value divider.
+                let value_splitter_response = user_interface
+                    .interact(value_splitter_rect, user_interface.id().with("value_splitter"), Sense::drag())
+                    .on_hover_cursor(CursorIcon::ResizeHorizontal);
+
+                user_interface
+                    .painter()
+                    .rect_filled(value_splitter_rect, 0.0, theme.background_control);
+
+                if value_splitter_response.dragged() {
+                    let drag_delta = value_splitter_response.drag_delta();
+                    let mut new_x = value_splitter_x + drag_delta.x;
+                    let min_x = content_min_x + ICON_COLUMN_WIDTH + MINIMUM_COLUMN_PIXEL_WIDTH;
+                    let max_x = content_min_x + content_width - MINIMUM_COLUMN_PIXEL_WIDTH;
+
+                    new_x = new_x.clamp(min_x, max_x);
+                    new_value_splitter_ratio = Some((new_x - content_min_x) / content_width);
+                }
+            })
+            .response;
+
+        // Commit splitter changes.
+        if new_value_splitter_ratio.is_some() {
+            if let Some(mut data) = self.struct_viewer_view_data.write("Struct viewer view") {
+                if let Some(ratio) = new_value_splitter_ratio {
+                    data.value_splitter_ratio = ratio;
+                }
+            }
+        }
+
+        match frame_action {
+            StructViewerFrameAction::None => {}
+            StructViewerFrameAction::SelectField(field_name) => {
+                StructViewerViewData::set_selected_field(self.struct_viewer_view_data.clone(), field_name);
+            }
+            StructViewerFrameAction::EditValue(edited_field) => {
+                if let Some(mut struct_viewer_view_data) = self.struct_viewer_view_data.write("Struct viewer edit value") {
+                    let Some(source_edited_field) = struct_viewer_view_data.resolve_source_field_edit(&edited_field) else {
+                        return response;
+                    };
+
+                    if let Some(source_struct_under_view) = Arc::make_mut(&mut struct_viewer_view_data.source_struct_under_view).as_mut() {
+                        if let Some(field_under_view) = source_struct_under_view.get_field_mut(source_edited_field.get_name()) {
+                            field_under_view.set_field_data(source_edited_field.get_field_data().clone());
+                        } else {
+                            source_struct_under_view.set_field_data(
+                                source_edited_field.get_name(),
+                                source_edited_field.get_field_data().clone(),
+                                source_edited_field.get_is_read_only(),
+                            );
+                        }
+                    }
+
+                    struct_viewer_view_data.refresh_cached_field_state(&self.app_context.engine_unprivileged_state);
+
+                    if let Some(struct_field_modified_callback) = struct_viewer_view_data.struct_field_modified_callback.clone() {
+                        struct_field_modified_callback(source_edited_field);
+                    }
+                }
+            }
+            StructViewerFrameAction::OpenInMemoryViewer(field_name) => {
+                if let Some((address, module_name, selection_byte_count)) = self.resolve_memory_viewer_target_for_field(&field_name) {
+                    self.focus_memory_viewer_for_address_range(address, &module_name, selection_byte_count);
+                } else {
+                    log::warn!("Failed to resolve Struct Viewer memory viewer target for field: {}.", field_name);
+                }
+            }
+            StructViewerFrameAction::OpenInCodeViewer(field_name) => {
+                if let Some((address, module_name, _selection_byte_count)) = self.resolve_memory_viewer_target_for_field(&field_name) {
+                    self.focus_code_viewer_for_address(address, &module_name);
+                } else {
+                    log::warn!("Failed to resolve Struct Viewer code viewer target for field: {}.", field_name);
+                }
+            }
+        }
+
+        response
+    }
+}
