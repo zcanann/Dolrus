@@ -21,10 +21,7 @@ Changes
 Verification
 - `cargo fmt --all` from `dolrus/`: passed.
 - `cargo test -p emulation-powerpc-interpreter -p emulation-powerpc-gekko -p emulation-powerpc-broadway -p emulation-gamecube-machine -p emulation-wii-machine` from `dolrus/`: passed.
-- `cargo test --workspace` from `dolrus/`: still fails in unrelated pre-existing desktop code:
-  - crate: `app-desktop-deprecated`
-  - test: `app_desktop_main_window_state::app_desktop_main_window_launch_output_panel::tests::launch_output_can_rerun_last_launch_requires_a_last_successful_launch_and_idle_workspace`
-  - file: `source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_launch_output_panel.rs:307`
+- Pulled current `master` into the lane branch and reran `cargo test --workspace` from `dolrus/`: passed on the merged head.
 
 Notes
 - Left page-table R/C bit updates and any TLB-style caching for a later pass.
