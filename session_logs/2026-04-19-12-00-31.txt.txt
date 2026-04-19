@@ -1,0 +1,56 @@
+Session: 2026-04-19 12:00:31
+
+Reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-19-11-51-01.txt.txt
+- session_logs/2026-04-19-11-44-09.txt.txt
+
+Task chosen
+- Finish the partially landed `--use-repo-gba-bios` desktop GBA launch path so the owner-facing app-desktop surface can opt into the repo BIOS without breaking the canonical workspace build.
+
+Why this task
+- The current milestone still prioritizes a usable browse/open and visible-output path, and `app-desktop` remains the owner-facing entry point for that path.
+- Repo state showed an unfinished GBA-only change already in flight: command parsing, launch-plan construction, and retry-command formatting had been partially updated for a repo BIOS opt-in, but the workspace no longer compiled cleanly through all desktop call sites.
+- Finishing that path was the smallest real unblocker that restored `cargo test --workspace` while staying entirely inside current GBA desktop work and avoiding GC/Wii internals.
+
+Work completed
+- Finished threading the new `use_repo_gba_bios` flag through the non-GC/Wii `app-desktop` launch surface:
+  - CLI command parsing now records the opt-in and rejects it when no ROM open target is supplied.
+  - `main.rs` now carries the flag into launch-plan construction for direct CLI launches.
+  - Both desktop main-window state variants now pass `false` explicitly so the native GUI keeps the current skip-BIOS default until a GUI control is intentionally added later.
+- Completed and verified the repo-BIOS-aware launch-plan builder surface in `app_desktop_gba_launch_plan.rs`, including coverage for:
+  - using the canonical repo BIOS when requested,
+  - omitting BIOS media when the repo BIOS is missing,
+  - preserving the default skip-BIOS path when the opt-in is false.
+- Tightened `app_desktop_gba_cli_command.rs` so retry command lines only emit `--use-repo-gba-bios` when the persisted launch plan actually used the canonical `game_library/gba_bios.bin` path, rather than any arbitrary BIOS file path.
+- Updated desktop command and retry-command tests to cover the new opt-in behavior and the non-replay/skip-BIOS cases correctly.
+
+Files changed
+- dolrus/source/app/app-desktop/src/app_desktop_command.rs
+- dolrus/source/app/app-desktop/src/app_desktop_command/gba_command_parser.rs
+- dolrus/source/app/app-desktop/src/app_desktop_command/tests.rs
+- dolrus/source/app/app-desktop/src/app_desktop_gba_cli_command.rs
+- dolrus/source/app/app-desktop/src/app_desktop_gba_launch_plan.rs
+- dolrus/source/app/app-desktop/src/app_desktop_main_window_state.rs
+- dolrus/source/app/app-desktop/src/app_desktop_main_window_state_gba_only.rs
+- dolrus/source/app/app-desktop/src/main.rs
+- session_logs/2026-04-19-12-00-31.txt.txt
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-desktop --quiet`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace --quiet`
+
+Outcome
+- The partially landed repo-BIOS opt-in is now coherent across command parsing, launch-plan construction, retry command generation, and default desktop launch callers.
+- `app-desktop` keeps its current default skip-BIOS behavior for normal GUI launches, but the CLI now has a truthful, verified path to opt into `game_library/gba_bios.bin`.
+- Canonical Rust workspace verification is green again, which advances both the usable launch path and workspace-health priorities.
+
+Notes
+- An initial `cargo test --workspace --quiet` invocation hit the command timeout window in this environment; rerunning the same canonical command with a longer timeout completed successfully without code changes.
+- Two untracked capture artifacts were already present and were left untouched:
+  - captures/app-desktop-gba-session.bmp
+  - captures/skipbios-mario5.bmp
