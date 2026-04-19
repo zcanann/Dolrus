@@ -13,6 +13,8 @@ use super::super::owner_rom_startup_addresses::{
 use super::super::owner_rom_startup_machine_state_support::seed_owner_rom_shared_startup_loop_entry_waitstate_surface;
 
 const OWNER_ROM_REAL_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER: u32 = 0x0300_7EE0;
+const OWNER_ROM_REAL_STARTUP_ENTRY_SYSTEM_BANKED_LINK_REGISTER: u32 = 0x0801_7B07;
+const OWNER_ROM_REAL_STARTUP_ENTRY_SUPERVISOR_STACK_POINTER: u32 = OWNER_ROM_REAL_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER + 0x100;
 const OWNER_ROM_REAL_STARTUP_ENTRY_STACK_SURFACE_WORD_OFFSETS: [i32; 14] = [
     -0x20, -0x1C, -0x18, -0x14, -0x10, -0x0C, -0x08, -0x04, 0x00, 0x04, 0x08, 0x0C, 0x10, 0x14,
 ];
@@ -156,7 +158,17 @@ fn relocate_owner_rom_startup_entry_stack_surface_to_real_skip_bios_base(machine
 
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
-            register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, OWNER_ROM_REAL_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER)
+            let current_program_status_register = register_file.program_status_register();
+            let current_link_register = register_file.read_register(ARM_LINK_REGISTER_INDEX)?;
+            let mut supervisor_program_status_register = current_program_status_register;
+            supervisor_program_status_register.set_privilege_mode(ArmPrivilegeMode::Supervisor);
+
+            register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, OWNER_ROM_REAL_STARTUP_ENTRY_SHARED_LOOP_STACK_POINTER)?;
+            register_file.write_register(ARM_LINK_REGISTER_INDEX, OWNER_ROM_REAL_STARTUP_ENTRY_SYSTEM_BANKED_LINK_REGISTER)?;
+            register_file.apply_cpsr(supervisor_program_status_register)?;
+            register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, OWNER_ROM_REAL_STARTUP_ENTRY_SUPERVISOR_STACK_POINTER)?;
+            register_file.apply_cpsr(current_program_status_register)?;
+            register_file.write_register(ARM_LINK_REGISTER_INDEX, current_link_register)
         })
         .unwrap();
 }
