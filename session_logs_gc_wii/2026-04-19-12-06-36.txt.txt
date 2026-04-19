@@ -1,0 +1,34 @@
+Session: 2026-04-19 12:06:36
+Lane: gc_wii
+Branch: agent-loop/gc_wii
+Capability advanced: GC/Wii bootability and MMU correctness by locking down hashed page-table fault routing on the real machine execution surfaces, including owner-visible exception state and non-mutation of page-table R/C bits on failed accesses.
+
+Summary
+- Continued the shared PPC MMU bring-up immediately after the recent hashed page-table lookup and R/C writeback work.
+- Added GC/Wii machine-surface regressions for hashed page-table protection faults so the next MMU/boot steps can build on verified exception semantics instead of only the successful translation path.
+- Kept the scope to one coherent MMU hardening step focused on GC/Wii and the shared PPC fault path.
+
+Work completed
+- Added GameCube machine execution tests in `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs` covering:
+  - no-execute hashed page-table fetches taking ISI
+  - write-protected hashed page-table stores taking DSI
+  - backing PTE word 1 staying unchanged when the access faults, proving failed accesses do not set `R/C`
+- Added equivalent Wii machine execution tests in `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs` covering the same no-execute and write-protection cases plus unchanged PTE state on failure.
+- Verified the new tests exercise the real machine execution surfaces, not only the shared translator unit layer, so GC/Wii exception registers and vectors stay honest when the hashed path faults.
+
+Verification
+- Ran from `dolrus/`:
+  - `cargo fmt --all`
+  - `cargo test -p emulation-gamecube-machine -p emulation-wii-machine`
+  - `cargo test --workspace`
+- Result: pass
+
+Notes
+- `cargo test --workspace` still emits the existing `app-desktop` dead-code warnings for `restore_gba_launch_result_with_bitmap_fallback*`; this session did not touch that area.
+- Left the unrelated pre-existing untracked GBA integration-test files untouched:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests.rs`
+
+Most likely next step
+- Continue the GC/Wii MMU path with the next smallest behavior gap exposed by real boot code now that both successful hashed translations and hashed protection faults are covered, most likely a missing hashed page-fault edge on the machine surface or the next permission/fault accuracy seam boot code depends on.

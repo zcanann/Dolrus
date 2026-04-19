@@ -1756,6 +1756,113 @@ fn translates_relocated_fetches_and_data_accesses_through_hashed_page_tables_on_
 }
 
 #[test]
+fn takes_instruction_storage_protection_faults_for_no_execute_hashed_page_table_fetches_on_the_gamecube_machine_surface() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = GekkoExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, true, false),
+        [0; 32],
+        0,
+        0x9000_3400,
+    );
+    execution_state.set_sdr1(0x0001_0000);
+    execution_state
+        .set_segment_register(9, encode_page_translation_segment_register(false, false, true, 0x12345))
+        .unwrap();
+
+    machine
+        .write_main_ram_u32(0x0000_3400, encode_add_immediate_instruction(5, 0, 0x1234))
+        .unwrap();
+    seed_primary_page_table_entry_for_effective_address(
+        &mut machine,
+        execution_state.sdr1(),
+        0x9000_3400,
+        execution_state.segment_register(9).unwrap(),
+        0x0000_3000,
+        0b10,
+    );
+
+    let run_outcome = machine
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, 1)
+        .unwrap();
+    let page_table_entry_address = primary_page_table_entry_address(execution_state.sdr1(), 0x9000_3400, execution_state.segment_register(9).unwrap());
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.general_purpose_register(5).unwrap(), 0);
+    assert_eq!(execution_state.srr0(), 0x9000_3400);
+    assert_eq!(
+        execution_state.srr1(),
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, true, false).to_powerpc_bits()
+    );
+    assert_eq!(execution_state.program_counter(), POWERPC_INSTRUCTION_STORAGE_VECTOR_ADDRESS);
+    assert_eq!(
+        machine.read_main_ram_u32(page_table_entry_address + 4).unwrap(),
+        encode_page_table_entry_word_1(0x0000_3000, 0b10)
+    );
+    assert_eq!(
+        execution_state.machine_state_register(),
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)
+    );
+}
+
+#[test]
+fn takes_data_storage_protection_faults_for_write_protected_hashed_page_tables_on_the_gamecube_machine_surface() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = GekkoExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, true),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[3] = 0x9000_3200;
+            general_purpose_registers[4] = 0x1122_3344;
+            general_purpose_registers
+        },
+        0,
+        0x8000_3400,
+    );
+    execution_state.set_sdr1(0x0001_0000);
+    execution_state
+        .set_segment_register(9, encode_page_translation_segment_register(true, false, false, 0x12345))
+        .unwrap();
+
+    machine
+        .write_main_ram_u32(0x8000_3400, encode_store_word_instruction(4, 3, 0))
+        .unwrap();
+    seed_primary_page_table_entry_for_effective_address(
+        &mut machine,
+        execution_state.sdr1(),
+        0x9000_3200,
+        execution_state.segment_register(9).unwrap(),
+        0x0000_3000,
+        0b01,
+    );
+
+    let run_outcome = machine
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, 1)
+        .unwrap();
+    let page_table_entry_address = primary_page_table_entry_address(execution_state.sdr1(), 0x9000_3200, execution_state.segment_register(9).unwrap());
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(machine.read_main_ram_u32(0x0000_3200).unwrap(), 0);
+    assert_eq!(execution_state.data_storage_interrupt_status_register(), 0x0200_0000);
+    assert_eq!(execution_state.data_address_register(), 0x9000_3200);
+    assert_eq!(execution_state.srr0(), 0x8000_3400);
+    assert_eq!(
+        execution_state.srr1(),
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, true).to_powerpc_bits()
+    );
+    assert_eq!(execution_state.program_counter(), POWERPC_DATA_STORAGE_VECTOR_ADDRESS);
+    assert_eq!(
+        machine.read_main_ram_u32(page_table_entry_address + 4).unwrap(),
+        encode_page_table_entry_word_1(0x0000_3000, 0b01)
+    );
+    assert_eq!(
+        execution_state.machine_state_register(),
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)
+    );
+}
+
+#[test]
 fn excludes_page_table_bit_updates_from_owner_visible_gamecube_capture_writes() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
