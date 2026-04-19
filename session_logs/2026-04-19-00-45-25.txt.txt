@@ -1,0 +1,33 @@
+Session: 2026-04-19 00:45:25
+
+Reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-19-00-33-00.txt.txt
+- session_logs/2026-04-19-00-26-52.txt.txt
+
+Task chosen
+- Fix GBA system-control low-power gating so Halt/Stop entry follows the current visible POSTFLG/HALTCNT halfword instead of only the POSTFLG low byte.
+
+Why this task
+- The two most recent sessions already spent time on desktop launch flow cleanup.
+- Current README and GBA porting priorities still favor real emulation behavior and owner-visible boot/runtime correctness.
+- This was a small, isolated machine-behavior task that advanced GBA fidelity without touching GC/Wii internals.
+
+Work completed
+- Updated emulation-gba-machine system-control writes to gate BIOS-only low-power side effects on the full current system-control halfword being nonzero.
+- Added focused regression tests covering stale visible HALTCNT bits with a cleared POSTFLG byte for both byte and halfword writes.
+- Restored unrelated formatter-only desktop file churn so the change stayed scoped to one coherent unit.
+
+Files changed
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/system_control.rs
+
+Verification
+- From dolrus/: cargo fmt --all
+- From dolrus/: cargo test -p emulation-gba-machine system_control::tests -- --nocapture
+- From dolrus/: cargo test --workspace
+
+Outcome
+- GBA low-power state entry now matches the current visible system-control register state more closely, reducing a correctness gap in BIOS-gated Halt/Stop behavior.
