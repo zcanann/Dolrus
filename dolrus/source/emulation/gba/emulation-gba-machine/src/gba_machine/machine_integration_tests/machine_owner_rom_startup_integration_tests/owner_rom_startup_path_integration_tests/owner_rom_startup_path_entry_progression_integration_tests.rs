@@ -5,6 +5,7 @@ use emulation_gba_io::{GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET, GBA_IO_HIDDEN_EXWAITCN
 use super::super::owner_rom_startup_loop_test_support::{
     build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers,
     build_initialized_owner_rom_startup_loop_front_machine_with_real_shared_loop_helpers_and_startup_waitstate_surface,
+    stage_owner_rom_startup_entry_real_first_shared_loop_entry_surface,
 };
 use super::super::owner_rom_startup_machine_state_support::step_machine_until_current_instruction_address_with_previous_address;
 use super::super::owner_rom_startup_rom_support::{OWNER_ROM_CPU_SET_HLE_STUB_ADDRESS, OWNER_ROM_REGISTER_RAM_RESET_HLE_STUB_ADDRESS};
@@ -848,6 +849,98 @@ fn loaded_program_entry_with_eeprom_media_isolates_the_remaining_stack_base_dive
 
     assert_no_pending_dma(&loaded_program_entry_machine);
     assert_no_pending_dma(&seeded_startup_entry_machine);
+}
+
+#[test]
+fn loaded_program_entry_with_eeprom_media_matches_a_restaged_real_startup_entry_surface_at_first_shared_loop_entry() {
+    let loaded_program_entry_machine =
+        super::owner_rom_startup_path_real_entry_machine_builder::build_loaded_program_entry_owner_rom_machine_at_first_shared_loop_entry(true);
+    let mut restaged_real_startup_entry_machine = build_initialized_owner_rom_startup_entry_machine_with_real_shared_loop_helpers();
+
+    let restaged_startup_entry_reached_shared_loop_entry =
+        step_machine_until_current_instruction_address(&mut restaged_real_startup_entry_machine, OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS, 262_144);
+
+    assert!(restaged_startup_entry_reached_shared_loop_entry);
+    stage_owner_rom_startup_entry_real_first_shared_loop_entry_surface(&mut restaged_real_startup_entry_machine);
+
+    assert_eq!(
+        loaded_program_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS)
+    );
+    assert_eq!(
+        restaged_real_startup_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS)
+    );
+
+    for register_index in 0..16usize {
+        assert_eq!(
+            loaded_program_entry_machine
+                .arm7tdmi_register_file()
+                .read_register(register_index)
+                .unwrap(),
+            restaged_real_startup_entry_machine
+                .arm7tdmi_register_file()
+                .read_register(register_index)
+                .unwrap(),
+            "register r{register_index} diverged from the real first shared-loop-entry surface"
+        );
+    }
+
+    assert_eq!(
+        loaded_program_entry_machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .bits(),
+        restaged_real_startup_entry_machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .bits(),
+        "CPSR diverged from the real first shared-loop-entry surface"
+    );
+    assert_eq!(
+        loaded_program_entry_machine
+            .arm7tdmi_register_file()
+            .saved_program_status_register()
+            .ok()
+            .map(|saved_program_status_register: ArmProgramStatusRegister| saved_program_status_register.bits()),
+        restaged_real_startup_entry_machine
+            .arm7tdmi_register_file()
+            .saved_program_status_register()
+            .ok()
+            .map(|saved_program_status_register: ArmProgramStatusRegister| saved_program_status_register.bits()),
+        "SPSR diverged from the real first shared-loop-entry surface"
+    );
+
+    let loaded_program_entry_stack_pointer = loaded_program_entry_machine
+        .arm7tdmi_register_file()
+        .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+        .unwrap();
+    let restaged_real_startup_entry_stack_pointer = restaged_real_startup_entry_machine
+        .arm7tdmi_register_file()
+        .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+        .unwrap();
+
+    assert_eq!(loaded_program_entry_stack_pointer, 0x0300_7EE0);
+    assert_eq!(loaded_program_entry_stack_pointer, restaged_real_startup_entry_stack_pointer);
+
+    for stack_slot_offset in [-0x20i32, -0x1C, -0x18, -0x14, -0x10, -0x0C, -0x08, -0x04, 0x00] {
+        let loaded_program_entry_stack_slot_address = loaded_program_entry_stack_pointer.wrapping_add_signed(stack_slot_offset);
+        let restaged_real_startup_entry_stack_slot_address = restaged_real_startup_entry_stack_pointer.wrapping_add_signed(stack_slot_offset);
+        assert_eq!(
+            read_word(&loaded_program_entry_machine, loaded_program_entry_stack_slot_address),
+            read_word(&restaged_real_startup_entry_machine, restaged_real_startup_entry_stack_slot_address),
+            "stack slot {stack_slot_offset:+#06X} diverged from the real first shared-loop-entry surface"
+        );
+    }
+
+    assert_no_pending_dma(&loaded_program_entry_machine);
+    assert_no_pending_dma(&restaged_real_startup_entry_machine);
 }
 
 #[test]

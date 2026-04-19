@@ -1,0 +1,52 @@
+Session: 2026-04-19 11:16:36
+
+Reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-19-01-27-50.txt.txt
+- session_logs/2026-04-19-01-22-23.txt.txt
+
+Task chosen
+- Tighten the GBA owner-ROM skip-BIOS startup-path test seam by restaging the first shared-loop entry onto the real loaded-program stack base and verifying exact alignment there.
+
+Why this task
+- The last two sessions were both narrow desktop launch-path work, so the next highest-leverage move was back in GBA core bring-up rather than more launcher polish.
+- The owner-ROM startup-path tests already isolated a remaining loaded-entry mismatch at first shared-loop entry: the real skip-BIOS path matched the seeded startup surface except for the shallower live stack base.
+- This is not end-user polish, but it is a small enabling task for GBA bootability work because it makes the loaded-program startup surface easier to compare exactly against restaged test machines.
+
+Work completed
+- Added a reusable first-shared-loop restaging helper in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support/startup_entry_restaging.rs`
+  - This relocates the seeded startup-entry shared-loop stack contents onto the real skip-BIOS stack base used by loaded-program entry.
+- Re-exported that helper from:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+- Added an exact loaded-entry comparison test in:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_entry_progression_integration_tests.rs`
+  - The new test verifies that a loaded-program owner-ROM machine at first shared-loop entry matches a restaged real startup-entry surface across all registers, CPSR/SPSR, and the surrounding stack slots.
+
+Files changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_loop_test_support/startup_entry_restaging.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_entry_progression_integration_tests.rs`
+- `session_logs/2026-04-19-11-16-36.txt.txt`
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine loaded_program_entry_with_eeprom_media_matches_a_restaged_real_startup_entry_surface_at_first_shared_loop_entry -- --nocapture`
+  - Passed.
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+  - Failed in unrelated `app-desktop` bring-up work already present in the worktree.
+  - Current errors include unresolved `platform_file_dialog`, missing re-exports/modules under `source/app/app-desktop/src/lib.rs`, and a type inference error in `app_desktop_main_window_state_gba_only.rs`.
+- Additional crate sanity check:
+  - From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine --lib`
+  - This ran deep into the existing suite and then exited abnormally in older prefetch coverage around `arm_game_pak_prefetch_exception_tests::arm_game_pak_prefetch_does_not_carry_across_rom0_to_rom1_software_interrupt_exception_transfer_into_the_bios_vector`. This did not appear to come from the new first-shared-loop restaging test.
+
+Outcome
+- The owner-ROM startup path now has an explicit way to restage the first shared-loop entry onto the real skip-BIOS stack base, and the real loaded-program entry is covered by an exact comparison test at that boundary.
+- This advances the GBA bootability milestone by making loaded-entry startup-state comparisons less synthetic and easier to extend in later owner-ROM startup bring-up work.
+
+Notes
+- The repo was already in a large dirty state when this session started, including ongoing `app-desktop` / `app-tas-studio` migration work and existing capture artifacts under `captures/`. I left those in place.
+- `cargo fmt --all` touched line endings / formatting in the current dirty tree; I did not attempt to separate or revert unrelated worktree changes.
