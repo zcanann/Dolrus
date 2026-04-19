@@ -1,0 +1,22 @@
+Session date: 2026-04-19 00:41:19
+
+Context:
+- Follow-up desktop shell cleanup after the owner rejected the previous launcher simplification as still too tool-like.
+- The owner explicitly wanted the desktop reduced to game browsing plus viewport/output, wanted `Pick ROM` to launch through the same obvious path, and wanted all desktop text to use the foreground color.
+
+What changed:
+- Removed the `Current Game` and `Launch` dock panels from the active `app-desktop` shell by cutting them out of the registered dock windows, toolbar view toggles, and default docking layout.
+- Changed the default dock layout to only show `Game Library`, `Screen`, and `Output`.
+- Bumped the docking layout cache path to `docking_settings_v2.json` so the next startup ignores old cached layouts that still referenced the removed panels.
+- Updated the Game Library panel so `Launch Game` and `Clear Game` operate on the active launch target, whether it came from a repo row or `Pick ROM`.
+- Added a selected-game summary directly inside the Game Library panel so the owner can see and launch the picked ROM without needing a second panel.
+- Simplified the leftover launch-plan view implementation into a readable selected-game summary with launch/clear buttons in case it is ever wired back in later.
+- Set the deprecated desktop workspace `foreground_preview` color to the same value as `foreground`, so the default desktop text no longer fades into a low-contrast secondary color.
+
+Verification:
+- Ran `cargo build -p app-desktop` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- Smoke-launched `dolrus/target/debug/app-desktop.exe` from the VS Code working directory for 5 seconds; it stayed alive and produced no stderr output during startup.
+
+Notes:
+- The build still reports some dead-code warnings in now-unused command-preview helpers that belonged to the deleted panels. They do not block the desktop shell changes from building or running.

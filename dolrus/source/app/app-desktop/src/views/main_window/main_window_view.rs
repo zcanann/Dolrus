@@ -8,8 +8,7 @@ use crate::views::main_window::main_toolbar_view::MainToolbarView;
 #[cfg(feature = "gc-wii")]
 use app_desktop_deprecated::AppDesktopGcWiiDiagnosticsView;
 use app_desktop_deprecated::{
-    AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopLaunchOutputView, AppDesktopLaunchPlanView, AppDesktopMainWindowState,
-    AppDesktopStagedSessionsView,
+    AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopLaunchOutputView, AppDesktopMainWindowState,
 };
 use eframe::egui::{Align, Context, Id, Layout, ResizeDirection, Response, Sense, Ui, ViewportCommand, Widget};
 use epaint::CornerRadius;
@@ -47,28 +46,12 @@ impl MainWindowView {
             Rc::new(AppDesktopGameLibraryView::WINDOW_ID.to_string()),
         );
 
-        let staging_view = DockedWindowView::new(
-            app_context.clone(),
-            dock_view_data.clone(),
-            AppDesktopStagedSessionsView::new(main_window_state.clone()),
-            Rc::new("Current Game".to_string()),
-            Rc::new(AppDesktopStagedSessionsView::WINDOW_ID.to_string()),
-        );
-
         let capture_view = DockedWindowView::new(
             app_context.clone(),
             dock_view_data.clone(),
             AppDesktopCaptureView::new(main_window_state.clone()),
             Rc::new("Screen".to_string()),
             Rc::new(AppDesktopCaptureView::WINDOW_ID.to_string()),
-        );
-
-        let launch_plan_view = DockedWindowView::new(
-            app_context.clone(),
-            dock_view_data.clone(),
-            AppDesktopLaunchPlanView::new(main_window_state.clone()),
-            Rc::new("Launch".to_string()),
-            Rc::new(AppDesktopLaunchPlanView::WINDOW_ID.to_string()),
         );
 
         let output_view = DockedWindowView::new(
@@ -81,9 +64,7 @@ impl MainWindowView {
 
         let docked_windows: Vec<Box<dyn crate::ui::widgets::docking::dockable_window::DockableWindow>> = vec![
             Box::new(game_library_view),
-            Box::new(staging_view),
             Box::new(capture_view),
-            Box::new(launch_plan_view),
             Box::new(output_view),
         ];
 

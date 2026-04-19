@@ -25,7 +25,7 @@ impl Default for AppDesktopWorkspaceTheme {
             background_control_primary_dark: Color32::from_rgb(0x0A, 0x25, 0x48),
             background_control_secondary_dark: Color32::from_rgb(0x27, 0x2C, 0x2F),
             foreground: Color32::WHITE,
-            foreground_preview: Color32::from_rgb(0xC1, 0xC6, 0xCA),
+            foreground_preview: Color32::WHITE,
             selected_background: Color32::from_rgba_unmultiplied(0x26, 0xA0, 0xDA, 0x52),
             selected_border: Color32::from_rgb(0x26, 0xA0, 0xDA),
             danger: Color32::from_rgb(0xE7, 0x20, 0x20),

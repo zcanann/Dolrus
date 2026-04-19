@@ -3,9 +3,7 @@ use crate::models::docking::hierarchy::dock_node::DockNode;
 use crate::models::docking::hierarchy::types::dock_split_direction::DockSplitDirection;
 #[cfg(feature = "gc-wii")]
 use app_desktop_deprecated::AppDesktopGcWiiDiagnosticsView;
-use app_desktop_deprecated::{
-    AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopLaunchOutputView, AppDesktopLaunchPlanView, AppDesktopStagedSessionsView,
-};
+use app_desktop_deprecated::{AppDesktopCaptureView, AppDesktopGameLibraryView, AppDesktopLaunchOutputView};
 use serde::{Deserialize, Serialize};
 use serde_json::to_string_pretty;
 use std::fs;
@@ -28,24 +26,20 @@ impl Default for DockSettingsConfig {
 
 impl DockSettingsConfig {
     pub fn get_default_layout() -> DockNode {
-        let launch_tabs = DockBuilder::tab_node(AppDesktopLaunchPlanView::WINDOW_ID)
-            .push_tab(DockBuilder::window(AppDesktopLaunchPlanView::WINDOW_ID))
-            .push_tab(DockBuilder::window(AppDesktopLaunchOutputView::WINDOW_ID));
+        let output_tabs = DockBuilder::tab_node(AppDesktopLaunchOutputView::WINDOW_ID).push_tab(DockBuilder::window(AppDesktopLaunchOutputView::WINDOW_ID));
         #[cfg(feature = "gc-wii")]
-        let launch_tabs = launch_tabs.push_tab(DockBuilder::window(AppDesktopGcWiiDiagnosticsView::WINDOW_ID));
+        let output_tabs = output_tabs.push_tab(DockBuilder::window(AppDesktopGcWiiDiagnosticsView::WINDOW_ID));
 
         let default_layout = DockBuilder::split_node(DockSplitDirection::VerticalDivider)
             .push_child(
-                0.28,
-                DockBuilder::tab_node(AppDesktopGameLibraryView::WINDOW_ID)
-                    .push_tab(DockBuilder::window(AppDesktopGameLibraryView::WINDOW_ID))
-                    .push_tab(DockBuilder::window(AppDesktopStagedSessionsView::WINDOW_ID)),
+                0.34,
+                DockBuilder::window(AppDesktopGameLibraryView::WINDOW_ID),
             )
             .push_child(
-                0.72,
+                0.66,
                 DockBuilder::split_node(DockSplitDirection::HorizontalDivider)
-                    .push_child(0.7, DockBuilder::window(AppDesktopCaptureView::WINDOW_ID))
-                    .push_child(0.3, launch_tabs),
+                    .push_child(0.74, DockBuilder::window(AppDesktopCaptureView::WINDOW_ID))
+                    .push_child(0.26, output_tabs),
             )
             .build();
 
@@ -96,7 +90,7 @@ impl DockableWindowSettings {
             .unwrap_or_default()
             .parent()
             .unwrap_or(&Path::new(""))
-            .join("docking_settings.json")
+            .join("docking_settings_v2.json")
     }
 
     fn save_config() {

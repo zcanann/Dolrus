@@ -31,7 +31,7 @@ use platform_browser_launch::open_html_viewer_file_path_in_default_browser;
 use platform_file_dialog::pick_gba_rom_file_path;
 
 use self::app_desktop_main_window_command_preview::{
-    build_main_window_command_lines, show_active_main_window_command_preview_section, show_main_window_command_line, show_main_window_selection_summary,
+    show_main_window_selection_summary,
 };
 use self::app_desktop_main_window_launch_execution::{
     AppDesktopMainWindowLaunchResult, execute_gba_launch_plan_for_native_main_window, restore_gba_launch_result_with_bitmap_fallback,
@@ -788,6 +788,22 @@ impl AppDesktopMainWindowState {
         self.persist_current_state_or_record_error();
     }
 
+    pub fn clear_current_game_selection(&mut self) {
+        match self.active_staged_selection_source() {
+            Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection) => self.selected_repo_rom_file_paths.clear(),
+            Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles) => self.selected_direct_rom_file_paths.clear(),
+            None => {
+                self.selected_repo_rom_file_paths.clear();
+                self.selected_direct_rom_file_paths.clear();
+            }
+        }
+
+        self.refresh_active_staged_selection_source();
+        self.last_error_message = None;
+        self.last_copied_command_label = None;
+        self.persist_current_state_or_record_error();
+    }
+
     pub fn has_repo_selection(&self) -> bool {
         !self.selected_repo_rom_file_paths.is_empty()
     }
@@ -798,6 +814,53 @@ impl AppDesktopMainWindowState {
 
     pub fn has_active_selection(&self) -> bool {
         self.active_staged_selection_source().is_some()
+    }
+
+    pub(crate) fn active_game_summary_lines(&self) -> Vec<String> {
+        match self.active_staged_selection_source() {
+            Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection) => {
+                let Some(selected_repo_rom_file_path) = self.selected_repo_rom_file_paths.first() else {
+                    return vec!["No game selected yet.".to_owned(), "Choose a game from Game Library or use Pick ROM.".to_owned()];
+                };
+                let browse_entry = self
+                    .browse_catalog
+                    .rom_entries()
+                    .iter()
+                    .find(|browse_entry| browse_entry.cartridge_rom_file_path() == selected_repo_rom_file_path.as_path());
+
+                let title = browse_entry
+                    .map(|browse_entry| browse_entry.browse_title().to_owned())
+                    .unwrap_or_else(|| selected_repo_rom_file_path.display().to_string());
+                let subtitle = browse_entry
+                    .map(|browse_entry| browse_entry.browse_subtitle())
+                    .unwrap_or_else(|| selected_repo_rom_file_path.display().to_string());
+                let status = browse_entry
+                    .map(|browse_entry| browse_entry.browse_status())
+                    .unwrap_or_else(|| "Ready to launch.".to_owned());
+
+                vec![format!("Selected game: {title}"), subtitle, status]
+            }
+            Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles) => {
+                let Some(selected_direct_rom_file_path) = self.selected_direct_rom_file_paths.first() else {
+                    return vec!["No game selected yet.".to_owned(), "Choose a game from Game Library or use Pick ROM.".to_owned()];
+                };
+                let save_file_path = selected_direct_rom_file_path.with_extension("sav");
+                let save_status = if save_file_path.is_file() { "Save present" } else { "Save missing" };
+
+                vec![
+                    format!(
+                        "Selected ROM: {}",
+                        selected_direct_rom_file_path
+                            .file_name()
+                            .and_then(|file_name| file_name.to_str())
+                            .unwrap_or("Unnamed ROM")
+                    ),
+                    format!("ROM: {}", selected_direct_rom_file_path.display()),
+                    format!("Save: {} ({save_status})", save_file_path.display()),
+                ]
+            }
+            None => vec!["No game selected yet.".to_owned(), "Choose a game from Game Library or use Pick ROM.".to_owned()],
+        }
     }
 
     pub fn launch_in_progress(&self) -> bool {
@@ -932,7 +995,7 @@ impl AppDesktopMainWindowState {
     pub(crate) fn show_launch_plan_contents(
         &mut self,
         user_interface: &mut egui::Ui,
-        context: &egui::Context,
+        _context: &egui::Context,
     ) {
         let active_staged_selection_source = self.active_staged_selection_source();
         let workspace_theme = AppDesktopWorkspaceTheme::default();
@@ -942,8 +1005,8 @@ impl AppDesktopMainWindowState {
             .show(user_interface, |user_interface| {
                 show_workspace_section_header(
                     user_interface,
-                    "Current Game",
-                    &self.active_staged_selection_summary_line(active_staged_selection_source),
+                    "Selected Game",
+                    "Game Library already drives launch selection. This panel just shows the current launch target.",
                 );
                 user_interface.add_space(8.0);
 
@@ -959,7 +1022,19 @@ impl AppDesktopMainWindowState {
                     user_interface.add_space(8.0);
                 }
 
-                show_main_window_selection_summary(user_interface, &self.staged_selection_activity_lines(active_staged_selection_source));
+                user_interface.horizontal_wrapped(|user_interface| {
+                    if draw_workspace_action_button(user_interface, "Launch Game", self.has_active_selection() && !self.background_task_in_progress(), true).clicked()
+                    {
+                        self.launch_active_staged_selection();
+                    }
+
+                    if draw_workspace_action_button(user_interface, "Clear Game", self.has_active_selection() && !self.background_task_in_progress(), false).clicked()
+                    {
+                        self.clear_current_game_selection();
+                    }
+                });
+                user_interface.add_space(12.0);
+                show_main_window_selection_summary(user_interface, &self.active_game_summary_lines());
                 user_interface.add_space(12.0);
                 show_workspace_section_header(
                     user_interface,
@@ -968,38 +1043,17 @@ impl AppDesktopMainWindowState {
                 );
                 user_interface.add_space(8.0);
                 self.show_gba_render_output_controls(user_interface);
-                user_interface.separator();
-
-                let rendered_preview_section = show_active_main_window_command_preview_section(
-                    user_interface,
-                    context,
-                    active_staged_selection_source,
-                    &self.working_directory,
-                    &self.browse_catalog,
-                    &self.selected_repo_rom_file_paths,
-                    &self.selected_direct_rom_file_paths,
-                    self.preferred_render_output_kind,
-                    &mut self.last_copied_command_label,
-                );
-
-                let command_lines = build_main_window_command_lines(self.last_attempted_launch_plan.as_ref());
-                if !command_lines.is_empty() {
-                    if rendered_preview_section {
-                        user_interface.separator();
+                user_interface.add_space(8.0);
+                let source_label = match active_staged_selection_source {
+                    Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection) => {
+                        "Repo launches come directly from the Game Library list."
                     }
-                    show_workspace_section_header(user_interface, "Launch Commands", "Commands for the most recent launch.");
-                    user_interface.add_space(8.0);
-                    for command_line in command_lines {
-                        show_main_window_command_line(user_interface, context, &command_line, &mut self.last_copied_command_label);
+                    Some(AppDesktopMainWindowStagedSelectionSource::PickedFiles) => {
+                        "Picked ROM launches come directly from the Pick ROM action in Game Library."
                     }
-                }
-
-                if let Some(last_copied_command_label) = self.last_copied_command_label {
-                    user_interface.label(
-                        RichText::new(format!("Copied {last_copied_command_label} to the system clipboard."))
-                            .color(AppDesktopWorkspaceTheme::default().foreground_preview),
-                    );
-                }
+                    None => "Select a game before launching.",
+                };
+                user_interface.label(RichText::new(source_label).color(workspace_theme.foreground));
             });
     }
 

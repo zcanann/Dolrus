@@ -22,6 +22,12 @@ impl AppDesktopMainWindowState {
             );
         }
         user_interface.add_space(8.0);
+        show_workspace_section_header(user_interface, "Selected Game", "Pick ROM or click a repo game below, then launch from here.");
+        user_interface.add_space(8.0);
+        for summary_line in self.active_game_summary_lines() {
+            user_interface.label(RichText::new(summary_line).color(workspace_theme.foreground));
+        }
+        user_interface.add_space(12.0);
         self.show_repo_gba_rom_browser(user_interface, workspace_theme);
     }
 
@@ -55,7 +61,7 @@ impl AppDesktopMainWindowState {
             )
             .clicked()
             {
-                self.clear_selected_repo_roms();
+                self.clear_current_game_selection();
             }
 
             if draw_workspace_action_button(
@@ -66,7 +72,7 @@ impl AppDesktopMainWindowState {
             )
             .clicked()
             {
-                self.launch_selected_repo_roms();
+                self.launch_active_staged_selection();
             }
         });
     }
@@ -121,14 +127,14 @@ fn gba_game_library_can_clear_selection(
     main_window_state: &AppDesktopMainWindowState,
     background_task_in_progress: bool,
 ) -> bool {
-    !background_task_in_progress && !main_window_state.selected_repo_rom_file_paths.is_empty()
+    !background_task_in_progress && main_window_state.has_active_selection()
 }
 
 fn gba_game_library_can_launch_selection(
     main_window_state: &AppDesktopMainWindowState,
     background_task_in_progress: bool,
 ) -> bool {
-    !background_task_in_progress && !main_window_state.selected_repo_rom_file_paths.is_empty()
+    !background_task_in_progress && main_window_state.has_active_selection()
 }
 
 #[cfg(test)]
