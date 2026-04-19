@@ -4,8 +4,8 @@ use emulation_powerpc_interpreter::{
     PowerPcBlockAddressTranslationExecutionState, PowerPcConditionRegisterFieldMoveExecutionState, PowerPcConditionRegisterLogicalExecutionState,
     PowerPcConditionRegisterMoveExecutionState, PowerPcDecrementerExceptionExecutionState, PowerPcExceptionReturnExecutionState,
     PowerPcInstructionTimingExecutionState, PowerPcMachineStateRegisterMoveExecutionState, PowerPcProgramExceptionExecutionState,
-    PowerPcSegmentRegisterMoveExecutionState, PowerPcSpecialPurposeRegisterMoveExecutionState, PowerPcSynchronizationExecutionState,
-    PowerPcSystemCallExecutionState,
+    PowerPcSegmentRegisterMoveExecutionState, PowerPcSpecialPurposeRegisterMoveExecutionState, PowerPcStorageExceptionExecutionState,
+    PowerPcSynchronizationExecutionState, PowerPcSystemCallExecutionState,
 };
 
 use crate::BroadwayExecutionState;
@@ -264,6 +264,14 @@ impl PowerPcSpecialPurposeRegisterMoveExecutionState for BroadwayExecutionState 
         self.count_register()
     }
 
+    fn data_storage_interrupt_status_register_value(&self) -> u32 {
+        self.data_storage_interrupt_status_register()
+    }
+
+    fn data_address_register_value(&self) -> u32 {
+        self.data_address_register()
+    }
+
     fn decrementer_value(&self) -> u32 {
         self.decrementer()
     }
@@ -337,6 +345,20 @@ impl PowerPcSpecialPurposeRegisterMoveExecutionState for BroadwayExecutionState 
         count_register: u32,
     ) {
         self.set_count_register(count_register);
+    }
+
+    fn set_data_storage_interrupt_status_register_value(
+        &mut self,
+        data_storage_interrupt_status_register: u32,
+    ) {
+        self.set_data_storage_interrupt_status_register(data_storage_interrupt_status_register);
+    }
+
+    fn set_data_address_register_value(
+        &mut self,
+        data_address_register: u32,
+    ) {
+        self.set_data_address_register(data_address_register);
     }
 
     fn set_decrementer_value(
@@ -470,6 +492,54 @@ impl PowerPcMachineStateRegisterMoveExecutionState for BroadwayExecutionState {
         register_value: u32,
     ) -> Result<(), DolrusError> {
         self.set_general_purpose_register(register_index, register_value)
+    }
+
+    fn set_program_counter_value(
+        &mut self,
+        program_counter: u32,
+    ) {
+        self.set_program_counter(program_counter);
+    }
+}
+
+impl PowerPcStorageExceptionExecutionState for BroadwayExecutionState {
+    fn machine_state_register_value(&self) -> MachineStateRegister {
+        self.machine_state_register()
+    }
+
+    fn set_data_storage_interrupt_status_register_value(
+        &mut self,
+        data_storage_interrupt_status_register: u32,
+    ) {
+        self.set_data_storage_interrupt_status_register(data_storage_interrupt_status_register);
+    }
+
+    fn set_data_address_register_value(
+        &mut self,
+        data_address_register: u32,
+    ) {
+        self.set_data_address_register(data_address_register);
+    }
+
+    fn set_srr0_value(
+        &mut self,
+        srr0: u32,
+    ) {
+        self.set_srr0(srr0);
+    }
+
+    fn set_srr1_value(
+        &mut self,
+        srr1: u32,
+    ) {
+        self.set_srr1(srr1);
+    }
+
+    fn set_machine_state_register_value(
+        &mut self,
+        machine_state_register: MachineStateRegister,
+    ) {
+        self.set_machine_state_register(machine_state_register);
     }
 
     fn set_program_counter_value(

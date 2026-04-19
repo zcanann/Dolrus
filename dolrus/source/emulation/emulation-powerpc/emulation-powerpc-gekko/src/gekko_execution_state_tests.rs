@@ -53,6 +53,8 @@ fn builds_execution_state_from_a_ready_to_run_launch_snapshot() {
     assert_eq!(execution_state.hid2_register(), 0xE000_0000);
     assert_eq!(execution_state.processor_version_register(), 0x0008_3214);
     assert_eq!(execution_state.sdr1(), 0);
+    assert_eq!(execution_state.data_storage_interrupt_status_register(), 0);
+    assert_eq!(execution_state.data_address_register(), 0);
     assert_eq!(execution_state.segment_register(0).unwrap(), 0);
     assert_eq!(execution_state.segment_register(15).unwrap(), 0);
     assert_eq!(execution_state.general_purpose_register(1).unwrap(), 0x817F_FFE0);
@@ -76,6 +78,8 @@ fn allows_mutating_the_gekko_execution_state() {
     execution_state.set_condition_register(0x2468_0000);
     execution_state.set_fixed_point_exception_register(PowerPcFixedPointExceptionRegister::new(true, false, true, 0x12));
     execution_state.set_count_register(0x8123_4567);
+    execution_state.set_data_storage_interrupt_status_register(0x4200_0000);
+    execution_state.set_data_address_register(0x9000_3200);
     execution_state.set_decrementer(0x8000_0010);
     execution_state.set_pending_decrementer_exception(true);
     execution_state.set_link_register(0x9000_0000);
@@ -104,6 +108,8 @@ fn allows_mutating_the_gekko_execution_state() {
         PowerPcFixedPointExceptionRegister::new(true, false, true, 0x12)
     );
     assert_eq!(execution_state.count_register(), 0x8123_4567);
+    assert_eq!(execution_state.data_storage_interrupt_status_register(), 0x4200_0000);
+    assert_eq!(execution_state.data_address_register(), 0x9000_3200);
     assert_eq!(execution_state.decrementer(), 0x8000_0010);
     assert!(execution_state.pending_decrementer_exception());
     assert_eq!(execution_state.link_register(), 0x9000_0000);

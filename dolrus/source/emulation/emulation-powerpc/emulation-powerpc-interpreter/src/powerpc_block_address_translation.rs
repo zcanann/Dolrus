@@ -15,6 +15,44 @@ pub trait PowerPcBlockAddressTranslationExecutionState {
     ) -> Result<u32, DolrusError>;
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PowerPcAddressTranslationFault {
+    InstructionPageFault { effective_address: u32 },
+    InstructionProtectionFault { effective_address: u32 },
+    DataPageFault { effective_address: u32, is_write: bool },
+    DataProtectionFault { effective_address: u32, is_write: bool },
+}
+
+#[derive(Debug)]
+pub enum PowerPcAddressTranslationError {
+    Fault(PowerPcAddressTranslationFault),
+    Fatal(DolrusError),
+}
+
+impl PowerPcAddressTranslationError {
+    fn into_dolrus_error(self) -> DolrusError {
+        match self {
+            Self::Fault(translation_fault) => DolrusError::new(match translation_fault {
+                PowerPcAddressTranslationFault::InstructionPageFault { effective_address } => {
+                    format!("instruction storage page fault at effective address 0x{effective_address:08X}")
+                }
+                PowerPcAddressTranslationFault::InstructionProtectionFault { effective_address } => {
+                    format!("instruction storage protection fault at effective address 0x{effective_address:08X}")
+                }
+                PowerPcAddressTranslationFault::DataPageFault { effective_address, is_write } => format!(
+                    "data storage page fault during {} at effective address 0x{effective_address:08X}",
+                    if is_write { "write" } else { "read" }
+                ),
+                PowerPcAddressTranslationFault::DataProtectionFault { effective_address, is_write } => format!(
+                    "data storage protection fault during {} at effective address 0x{effective_address:08X}",
+                    if is_write { "write" } else { "read" }
+                ),
+            }),
+            Self::Fatal(error) => error,
+        }
+    }
+}
+
 pub fn translate_instruction_effective_address<ExecutionState>(
     execution_state: &ExecutionState,
     effective_address: u32,
@@ -22,7 +60,7 @@ pub fn translate_instruction_effective_address<ExecutionState>(
 where
     ExecutionState: PowerPcBlockAddressTranslationExecutionState,
 {
-    translate_effective_address(execution_state, effective_address, PowerPcBlockAddressTranslationAccessKind::InstructionFetch)
+    try_translate_instruction_effective_address(execution_state, effective_address).map_err(PowerPcAddressTranslationError::into_dolrus_error)
 }
 
 pub fn translate_data_read_effective_address<ExecutionState>(
@@ -32,13 +70,43 @@ pub fn translate_data_read_effective_address<ExecutionState>(
 where
     ExecutionState: PowerPcBlockAddressTranslationExecutionState,
 {
-    translate_effective_address(execution_state, effective_address, PowerPcBlockAddressTranslationAccessKind::DataRead)
+    try_translate_data_read_effective_address(execution_state, effective_address).map_err(PowerPcAddressTranslationError::into_dolrus_error)
 }
 
 pub fn translate_data_write_effective_address<ExecutionState>(
     execution_state: &ExecutionState,
     effective_address: u32,
 ) -> Result<u32, DolrusError>
+where
+    ExecutionState: PowerPcBlockAddressTranslationExecutionState,
+{
+    try_translate_data_write_effective_address(execution_state, effective_address).map_err(PowerPcAddressTranslationError::into_dolrus_error)
+}
+
+pub fn try_translate_instruction_effective_address<ExecutionState>(
+    execution_state: &ExecutionState,
+    effective_address: u32,
+) -> Result<u32, PowerPcAddressTranslationError>
+where
+    ExecutionState: PowerPcBlockAddressTranslationExecutionState,
+{
+    translate_effective_address(execution_state, effective_address, PowerPcBlockAddressTranslationAccessKind::InstructionFetch)
+}
+
+pub fn try_translate_data_read_effective_address<ExecutionState>(
+    execution_state: &ExecutionState,
+    effective_address: u32,
+) -> Result<u32, PowerPcAddressTranslationError>
+where
+    ExecutionState: PowerPcBlockAddressTranslationExecutionState,
+{
+    translate_effective_address(execution_state, effective_address, PowerPcBlockAddressTranslationAccessKind::DataRead)
+}
+
+pub fn try_translate_data_write_effective_address<ExecutionState>(
+    execution_state: &ExecutionState,
+    effective_address: u32,
+) -> Result<u32, PowerPcAddressTranslationError>
 where
     ExecutionState: PowerPcBlockAddressTranslationExecutionState,
 {
@@ -80,11 +148,37 @@ impl PowerPcBlockAddressTranslationAccessKind {
         }
     }
 
-    const fn label(self) -> &'static str {
+    const fn page_fault(
+        self,
+        effective_address: u32,
+    ) -> PowerPcAddressTranslationFault {
         match self {
-            Self::InstructionFetch => "instruction fetch",
-            Self::DataRead => "data read",
-            Self::DataWrite => "data write",
+            Self::InstructionFetch => PowerPcAddressTranslationFault::InstructionPageFault { effective_address },
+            Self::DataRead => PowerPcAddressTranslationFault::DataPageFault {
+                effective_address,
+                is_write: false,
+            },
+            Self::DataWrite => PowerPcAddressTranslationFault::DataPageFault {
+                effective_address,
+                is_write: true,
+            },
+        }
+    }
+
+    const fn protection_fault(
+        self,
+        effective_address: u32,
+    ) -> PowerPcAddressTranslationFault {
+        match self {
+            Self::InstructionFetch => PowerPcAddressTranslationFault::InstructionProtectionFault { effective_address },
+            Self::DataRead => PowerPcAddressTranslationFault::DataProtectionFault {
+                effective_address,
+                is_write: false,
+            },
+            Self::DataWrite => PowerPcAddressTranslationFault::DataProtectionFault {
+                effective_address,
+                is_write: true,
+            },
         }
     }
 }
@@ -93,7 +187,7 @@ fn translate_effective_address<ExecutionState>(
     execution_state: &ExecutionState,
     effective_address: u32,
     access_kind: PowerPcBlockAddressTranslationAccessKind,
-) -> Result<u32, DolrusError>
+) -> Result<u32, PowerPcAddressTranslationError>
 where
     ExecutionState: PowerPcBlockAddressTranslationExecutionState,
 {
@@ -105,14 +199,19 @@ where
     for bat_pair_index in 0..4 {
         let upper_register_index = access_kind.bat_array_base_index() + (bat_pair_index * 2);
         let lower_register_index = upper_register_index + 1;
-        let upper_register_value = execution_state.bat_register_value(upper_register_index)?;
-        let lower_register_value = execution_state.bat_register_value(lower_register_index)?;
+        let upper_register_value = execution_state
+            .bat_register_value(upper_register_index)
+            .map_err(PowerPcAddressTranslationError::Fatal)?;
+        let lower_register_value = execution_state
+            .bat_register_value(lower_register_index)
+            .map_err(PowerPcAddressTranslationError::Fatal)?;
 
         if !bat_entry_is_valid_for_privilege(upper_register_value, machine_state_register.privilege_level) {
             continue;
         }
 
-        let block_mask = decode_bat_block_compare_mask(execution_state, upper_register_index, upper_register_value)?;
+        let block_mask =
+            decode_bat_block_compare_mask(execution_state, upper_register_index, upper_register_value).map_err(PowerPcAddressTranslationError::Fatal)?;
         let effective_block_index = effective_address >> 17;
         let effective_base_block_index = decode_bat_upper_block_index(upper_register_value) & block_mask;
         if (effective_block_index & block_mask) != effective_base_block_index {
@@ -121,15 +220,10 @@ where
 
         let protection_bits = lower_register_value & 0b11;
         if !access_kind.allows_protection_check(protection_bits) {
-            return Err(DolrusError::new(format!(
-                "{} BAT entry {} denies {} at effective address 0x{effective_address:08X} with PP={protection_bits:02b}",
-                execution_state.block_address_translation_context(),
-                upper_register_index / 2,
-                access_kind.label(),
-            )));
+            return Err(PowerPcAddressTranslationError::Fault(access_kind.protection_fault(effective_address)));
         }
 
-        let block_offset_mask = decode_bat_block_offset_mask(upper_register_value)?;
+        let block_offset_mask = decode_bat_block_offset_mask(upper_register_value).map_err(PowerPcAddressTranslationError::Fatal)?;
         let physical_base_address = (decode_bat_lower_block_index(lower_register_value) & block_mask) << 17;
         return Ok(physical_base_address | (effective_address & block_offset_mask));
     }
@@ -138,11 +232,8 @@ where
         return Ok(effective_address);
     }
 
-    Err(DolrusError::new(format!(
-        "{} does not yet implement page-table translation for {} effective address 0x{effective_address:08X} after BAT lookup",
-        execution_state.block_address_translation_context(),
-        access_kind.label(),
-    )))
+    let _ = execution_state;
+    Err(PowerPcAddressTranslationError::Fault(access_kind.page_fault(effective_address)))
 }
 
 fn decode_bat_block_compare_mask<ExecutionState>(
@@ -200,8 +291,9 @@ mod tests {
     use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
 
     use super::{
-        PowerPcBlockAddressTranslationExecutionState, translate_data_read_effective_address, translate_data_write_effective_address,
-        translate_instruction_effective_address,
+        PowerPcAddressTranslationError, PowerPcAddressTranslationFault, PowerPcBlockAddressTranslationExecutionState, translate_data_read_effective_address,
+        translate_data_write_effective_address, translate_instruction_effective_address, try_translate_data_write_effective_address,
+        try_translate_instruction_effective_address,
     };
 
     #[derive(Clone, Debug, Eq, PartialEq)]
@@ -302,12 +394,15 @@ mod tests {
         execution_state.bat_registers[8] = bat_upper_register(0x9000_0000, 0, true, false);
         execution_state.bat_registers[9] = bat_lower_register(0x0000_0000, 0b01);
 
-        let translation_error = translate_data_write_effective_address(&execution_state, 0x9000_3200).unwrap_err();
+        let translation_error = try_translate_data_write_effective_address(&execution_state, 0x9000_3200).unwrap_err();
 
-        assert_eq!(
-            translation_error.message(),
-            "test powerpc interpreter BAT entry 4 denies data write at effective address 0x90003200 with PP=01"
-        );
+        assert!(matches!(
+            translation_error,
+            PowerPcAddressTranslationError::Fault(PowerPcAddressTranslationFault::DataProtectionFault {
+                effective_address: 0x9000_3200,
+                is_write: true,
+            })
+        ));
     }
 
     #[test]
@@ -317,12 +412,14 @@ mod tests {
             ..TestExecutionState::default()
         };
 
-        let translation_error = translate_instruction_effective_address(&execution_state, 0x9000_3400).unwrap_err();
+        let translation_error = try_translate_instruction_effective_address(&execution_state, 0x9000_3400).unwrap_err();
 
-        assert_eq!(
-            translation_error.message(),
-            "test powerpc interpreter does not yet implement page-table translation for instruction fetch effective address 0x90003400 after BAT lookup"
-        );
+        assert!(matches!(
+            translation_error,
+            PowerPcAddressTranslationError::Fault(PowerPcAddressTranslationFault::InstructionPageFault {
+                effective_address: 0x9000_3400,
+            })
+        ));
     }
 
     #[test]

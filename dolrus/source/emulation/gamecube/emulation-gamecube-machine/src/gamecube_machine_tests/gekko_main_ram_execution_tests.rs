@@ -1,13 +1,14 @@
 use emulation_powerpc_core::{MachineStateRegister, PowerPcFixedPointExceptionRegister, PowerPcPrivilegeLevel};
 use emulation_powerpc_gekko::GekkoExecutionState;
 use emulation_powerpc_interpreter::{
-    InterpreterStopReason, POWERPC_DATA_BAT3_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX,
-    POWERPC_DECREMENTER_VECTOR_ADDRESS, POWERPC_HID0_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_HID1_SPECIAL_PURPOSE_REGISTER_INDEX,
-    POWERPC_HID2_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_INSTRUCTION_BAT0_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX,
-    POWERPC_PROCESSOR_VERSION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_PROGRAM_VECTOR_ADDRESS, POWERPC_SDR1_SPECIAL_PURPOSE_REGISTER_INDEX,
-    POWERPC_SPRG0_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SPRG1_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SPRG2_SPECIAL_PURPOSE_REGISTER_INDEX,
-    POWERPC_SPRG3_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SRR0_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SRR1_SPECIAL_PURPOSE_REGISTER_INDEX,
-    POWERPC_TIME_BASE_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_TIME_BASE_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX, PowerPcInterpreterRunOutcome,
+    InterpreterStopReason, POWERPC_DATA_BAT3_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_DATA_STORAGE_VECTOR_ADDRESS,
+    POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_DECREMENTER_VECTOR_ADDRESS, POWERPC_HID0_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_HID1_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_HID2_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_INSTRUCTION_BAT0_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_INSTRUCTION_STORAGE_VECTOR_ADDRESS, POWERPC_PROCESSOR_VERSION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_PROGRAM_VECTOR_ADDRESS,
+    POWERPC_SDR1_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SPRG0_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SPRG1_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_SPRG2_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SPRG3_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SRR0_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_SRR1_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_TIME_BASE_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_TIME_BASE_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX, PowerPcInterpreterRunOutcome,
 };
 
 use crate::{GameCubeMachine, GameCubeMachineApploaderMainLoopDisposition, GameCubeMachineApploaderTransferRequest};
@@ -1704,7 +1705,7 @@ fn translates_relocated_fetches_and_data_accesses_through_bats_on_the_gamecube_m
 }
 
 #[test]
-fn reports_missing_page_translation_for_relocated_gekko_fetches_without_a_matching_bat() {
+fn takes_instruction_storage_page_faults_for_relocated_gekko_fetches_without_a_matching_bat() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
     let mut execution_state = GekkoExecutionState::new(
@@ -1718,15 +1719,97 @@ fn reports_missing_page_translation_for_relocated_gekko_fetches_without_a_matchi
         .write_main_ram_u32(0x0000_3400, encode_add_immediate_instruction(5, 0, 0x1234))
         .unwrap();
 
-    let execution_error = machine
+    let run_outcome = machine
         .execute_gekko_instructions_from_main_ram(&mut execution_state, 1)
-        .unwrap_err();
+        .unwrap();
 
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.srr0(), 0x9000_3400);
+    assert_eq!(execution_state.srr1(), 0x4000_0020);
+    assert_eq!(execution_state.program_counter(), POWERPC_INSTRUCTION_STORAGE_VECTOR_ADDRESS);
     assert_eq!(
-        execution_error.message(),
-        "gekko interpreter does not yet implement page-table translation for instruction fetch effective address 0x90003400 after BAT lookup"
+        execution_state.machine_state_register(),
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)
     );
-    assert_eq!(execution_state.program_counter(), 0x9000_3400);
+}
+
+#[test]
+fn takes_data_storage_page_faults_for_relocated_gekko_loads_without_a_matching_bat() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = GekkoExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, true),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[3] = 0x9000_3200;
+            general_purpose_registers
+        },
+        0,
+        0x8000_3400,
+    );
+
+    machine
+        .write_main_ram_u32(0x8000_3400, encode_load_word_and_zero_instruction(5, 3, 0))
+        .unwrap();
+
+    let run_outcome = machine
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, 1)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.general_purpose_register(5).unwrap(), 0);
+    assert_eq!(execution_state.data_storage_interrupt_status_register(), 0x4000_0000);
+    assert_eq!(execution_state.data_address_register(), 0x9000_3200);
+    assert_eq!(execution_state.srr0(), 0x8000_3400);
+    assert_eq!(execution_state.srr1(), 0x0000_0010);
+    assert_eq!(execution_state.program_counter(), POWERPC_DATA_STORAGE_VECTOR_ADDRESS);
+    assert_eq!(
+        execution_state.machine_state_register(),
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)
+    );
+}
+
+#[test]
+fn takes_data_storage_protection_faults_for_write_protected_gekko_bats() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = GekkoExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, true),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[3] = 0x9000_3200;
+            general_purpose_registers[4] = 0x1122_3344;
+            general_purpose_registers
+        },
+        0,
+        0x8000_3400,
+    );
+    execution_state
+        .set_bat_register(8, encode_bat_upper_register(0x9000_0000, 0, true, false))
+        .unwrap();
+    execution_state
+        .set_bat_register(9, encode_bat_lower_register(0x0000_0000, 0b01))
+        .unwrap();
+
+    machine
+        .write_main_ram_u32(0x8000_3400, encode_store_word_instruction(4, 3, 0))
+        .unwrap();
+
+    let run_outcome = machine
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, 1)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(1, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(machine.read_main_ram_u32(0x0000_3200).unwrap(), 0);
+    assert_eq!(execution_state.data_storage_interrupt_status_register(), 0x0200_0000);
+    assert_eq!(execution_state.data_address_register(), 0x9000_3200);
+    assert_eq!(execution_state.srr0(), 0x8000_3400);
+    assert_eq!(execution_state.srr1(), 0x0000_0010);
+    assert_eq!(execution_state.program_counter(), POWERPC_DATA_STORAGE_VECTOR_ADDRESS);
+    assert_eq!(
+        execution_state.machine_state_register(),
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false)
+    );
 }
 
 #[test]

@@ -1,12 +1,13 @@
 use common_errors::DolrusError;
 use emulation_powerpc_interpreter::{
-    InterpreterStepBudget, InterpreterStopReason, PowerPcConditionRegisterLogicalExecution, PowerPcInterpreterRunOutcome, advance_powerpc_instruction_timing,
-    execute_condition_register_logical, execute_move_condition_register_field, execute_move_condition_register_from_fixed_point_exception_register,
-    execute_move_from_condition_register, execute_move_from_indexed_segment_register, execute_move_from_machine_state_register,
-    execute_move_from_segment_register, execute_move_from_special_purpose_register, execute_move_to_condition_register_fields,
-    execute_move_to_indexed_segment_register, execute_move_to_machine_state_register, execute_move_to_segment_register,
-    execute_move_to_special_purpose_register, execute_pending_decrementer_exception, execute_return_from_interrupt, execute_synchronization_barrier,
-    execute_system_call, translate_instruction_effective_address,
+    InterpreterStepBudget, InterpreterStopReason, PowerPcAddressTranslationError, PowerPcConditionRegisterLogicalExecution, PowerPcInterpreterRunOutcome,
+    advance_powerpc_instruction_timing, execute_condition_register_logical, execute_move_condition_register_field,
+    execute_move_condition_register_from_fixed_point_exception_register, execute_move_from_condition_register, execute_move_from_indexed_segment_register,
+    execute_move_from_machine_state_register, execute_move_from_segment_register, execute_move_from_special_purpose_register,
+    execute_move_to_condition_register_fields, execute_move_to_indexed_segment_register, execute_move_to_machine_state_register,
+    execute_move_to_segment_register, execute_move_to_special_purpose_register, execute_pending_decrementer_exception, execute_return_from_interrupt,
+    execute_storage_exception_from_address_translation_fault, execute_synchronization_barrier, execute_system_call,
+    try_translate_instruction_effective_address,
 };
 
 use crate::{BroadwayExecutionState, BroadwayMemoryAccess};
@@ -55,7 +56,20 @@ where
     let mut executed_instruction_count = 0;
     while executed_instruction_count < step_budget.instruction_count() {
         let current_instruction_address = execution_state.program_counter();
-        let translated_instruction_address = translate_instruction_effective_address(execution_state, current_instruction_address)?;
+        let translated_instruction_address = match try_translate_instruction_effective_address(execution_state, current_instruction_address) {
+            Ok(translated_instruction_address) => translated_instruction_address,
+            Err(PowerPcAddressTranslationError::Fault(translation_fault)) => {
+                execute_storage_exception_from_address_translation_fault(execution_state, current_instruction_address, translation_fault);
+                let decrementer_value_before_timing_tick = execution_state.decrementer();
+                advance_powerpc_instruction_timing(execution_state);
+                execute_pending_decrementer_exception(execution_state, decrementer_value_before_timing_tick);
+                executed_instruction_count += 1;
+                continue;
+            }
+            Err(PowerPcAddressTranslationError::Fatal(error)) => {
+                return Err(error);
+            }
+        };
         let instruction_word = memory_access.fetch_instruction_u32(translated_instruction_address)?;
         execute_broadway_instruction_word(execution_state, current_instruction_address, instruction_word, memory_access)?;
         let decrementer_value_before_timing_tick = execution_state.decrementer();

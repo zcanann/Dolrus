@@ -1,0 +1,41 @@
+Session: 2026-04-18 23:16:50
+Lane: gc_wii
+Branch: agent-loop/gc_wii
+
+Summary
+- Replaced relocated BAT/page-translation aborts with modeled PPC storage exceptions for Gekko and Broadway.
+- Added DSISR/DAR state to Gekko/Broadway execution state and exposed them through SPR moves.
+- Added GC/Wii machine-surface coverage for instruction-storage page faults, data-storage page faults, and data-storage protection faults.
+
+Work completed
+- Added `emulation-powerpc-interpreter/src/powerpc_storage_exception.rs` with shared ISI/DSI exception handling and regression coverage.
+- Split address translation results into modeled faults vs fatal errors in `powerpc_block_address_translation.rs`.
+- Updated Gekko/Broadway dispatch to take ISI on relocated fetch translation faults instead of aborting the run.
+- Updated Gekko/Broadway load/store helpers to take DSI on relocated data translation/protection faults instead of mutating state or aborting.
+- Added DSISR/DAR fields and trait plumbing in:
+  - `emulation-powerpc-gekko`
+  - `emulation-powerpc-broadway`
+  - `powerpc_special_purpose_register_moves.rs`
+- Updated Broadway interpreter-entry unsupported-SPR wording to include `DAR, DSISR`.
+- Added machine tests in GameCube and Wii crates covering:
+  - relocated fetch miss -> ISI vector/state
+  - relocated data miss -> DSI vector/state
+  - write-protected BAT store -> DSI protection state
+
+Notes
+- Local Dolphin reference was used only to confirm high-level exception-state behavior:
+  - ISI saves the effective address in `SRR0` and sets `SRR1` page-fault status bit 30.
+  - DSI saves the current instruction address in `SRR0`, writes the effective address to `DAR`, and records page-fault/store status in `DSISR`.
+- Protection-fault handling without the page-fault bit is an inference from that behavior and from existing BAT permission modeling in this repo.
+
+Verification
+- Ran from `dolrus/`:
+  - `cargo fmt --all`
+  - `cargo test --workspace`
+- Result: pass
+
+Git/worktree notes
+- Left unrelated pre-existing untracked GBA test files untouched:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests.rs`

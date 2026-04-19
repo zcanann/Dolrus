@@ -6,6 +6,8 @@ use crate::{PowerPcProgramExceptionExecutionState, execute_privileged_instructio
 pub const POWERPC_FIXED_POINT_EXCEPTION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 1;
 pub const POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 8;
 pub const POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 9;
+pub const POWERPC_DATA_STORAGE_INTERRUPT_STATUS_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 18;
+pub const POWERPC_DATA_ADDRESS_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 19;
 pub const POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 22;
 pub const POWERPC_SDR1_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 25;
 pub const POWERPC_INSTRUCTION_BAT0_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX: u32 = 528;
@@ -43,6 +45,10 @@ pub trait PowerPcSpecialPurposeRegisterMoveExecutionState {
     fn fixed_point_exception_register_value(&self) -> PowerPcFixedPointExceptionRegister;
 
     fn count_register_value(&self) -> u32;
+
+    fn data_storage_interrupt_status_register_value(&self) -> u32;
+
+    fn data_address_register_value(&self) -> u32;
 
     fn decrementer_value(&self) -> u32;
 
@@ -87,6 +93,16 @@ pub trait PowerPcSpecialPurposeRegisterMoveExecutionState {
     fn set_count_register_value(
         &mut self,
         count_register: u32,
+    );
+
+    fn set_data_storage_interrupt_status_register_value(
+        &mut self,
+        data_storage_interrupt_status_register: u32,
+    );
+
+    fn set_data_address_register_value(
+        &mut self,
+        data_address_register: u32,
     );
 
     fn set_decrementer_value(
@@ -187,6 +203,8 @@ where
             .fixed_point_exception_register_value()
             .to_powerpc_bits(),
         POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.count_register_value(),
+        POWERPC_DATA_STORAGE_INTERRUPT_STATUS_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.data_storage_interrupt_status_register_value(),
+        POWERPC_DATA_ADDRESS_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.data_address_register_value(),
         POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.decrementer_value(),
         POWERPC_LINK_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.link_register_value(),
         POWERPC_INSTRUCTION_BAT0_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX..=POWERPC_DATA_BAT3_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX => {
@@ -241,6 +259,12 @@ where
             execution_state.set_fixed_point_exception_register_value(PowerPcFixedPointExceptionRegister::from_powerpc_bits(source_register_value));
         }
         POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => execution_state.set_count_register_value(source_register_value),
+        POWERPC_DATA_STORAGE_INTERRUPT_STATUS_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => {
+            execution_state.set_data_storage_interrupt_status_register_value(source_register_value);
+        }
+        POWERPC_DATA_ADDRESS_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX => {
+            execution_state.set_data_address_register_value(source_register_value);
+        }
         POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX => {
             write_powerpc_decrementer_value(execution_state, source_register_value);
         }
@@ -302,14 +326,16 @@ fn unsupported_special_purpose_register_move_error(
     current_instruction_address: u32,
 ) -> DolrusError {
     DolrusError::new(format!(
-        "{execution_context} only supports fixed-point exception register, count-register, decrementer, link-register, IBAT0-3/DBAT0-3, HID0/HID1/HID2, PVR, SDR1, SPRG0-3, SRR0/SRR1, and TBL/TBU special-purpose register moves today but received opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
+        "{execution_context} only supports fixed-point exception register, count-register, DAR, DSISR, decrementer, link-register, IBAT0-3/DBAT0-3, HID0/HID1/HID2, PVR, SDR1, SPRG0-3, SRR0/SRR1, and TBL/TBU special-purpose register moves today but received opcode 0x{instruction_word:08X} at 0x{current_instruction_address:08X}"
     ))
 }
 
 fn special_purpose_register_move_requires_supervisor_privilege(special_purpose_register_index: u32) -> bool {
     matches!(
         special_purpose_register_index,
-        POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX
+        POWERPC_DATA_STORAGE_INTERRUPT_STATUS_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX
+            | POWERPC_DATA_ADDRESS_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX
+            | POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX
             | POWERPC_INSTRUCTION_BAT0_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX
             | POWERPC_INSTRUCTION_BAT0_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX
             | POWERPC_INSTRUCTION_BAT1_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX
@@ -388,7 +414,8 @@ mod tests {
     use emulation_powerpc_core::{MachineStateRegister, PowerPcFixedPointExceptionRegister, PowerPcPrivilegeLevel};
 
     use super::{
-        POWERPC_DATA_BAT3_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX,
+        POWERPC_DATA_ADDRESS_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_DATA_BAT3_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX,
+        POWERPC_DATA_STORAGE_INTERRUPT_STATUS_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX,
         POWERPC_HID0_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_HID1_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_HID2_SPECIAL_PURPOSE_REGISTER_INDEX,
         POWERPC_INSTRUCTION_BAT0_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_PROCESSOR_VERSION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX,
         POWERPC_SDR1_SPECIAL_PURPOSE_REGISTER_INDEX, PowerPcSpecialPurposeRegisterMoveExecutionState, execute_move_from_special_purpose_register,
@@ -401,6 +428,8 @@ mod tests {
         machine_state_register: MachineStateRegister,
         fixed_point_exception_register: PowerPcFixedPointExceptionRegister,
         general_purpose_registers: [u32; 32],
+        data_storage_interrupt_status_register: u32,
+        data_address_register: u32,
         decrementer: u32,
         pending_decrementer_exception: bool,
         count_register: u32,
@@ -424,6 +453,8 @@ mod tests {
                 machine_state_register: MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
                 fixed_point_exception_register: PowerPcFixedPointExceptionRegister::new(false, false, false, 0),
                 general_purpose_registers: [0; 32],
+                data_storage_interrupt_status_register: 0,
+                data_address_register: 0,
                 decrementer: 0,
                 pending_decrementer_exception: false,
                 count_register: 0,
@@ -488,6 +519,14 @@ mod tests {
 
         fn count_register_value(&self) -> u32 {
             self.count_register
+        }
+
+        fn data_storage_interrupt_status_register_value(&self) -> u32 {
+            self.data_storage_interrupt_status_register
+        }
+
+        fn data_address_register_value(&self) -> u32 {
+            self.data_address_register
         }
 
         fn decrementer_value(&self) -> u32 {
@@ -572,6 +611,20 @@ mod tests {
             count_register: u32,
         ) {
             self.count_register = count_register;
+        }
+
+        fn set_data_storage_interrupt_status_register_value(
+            &mut self,
+            data_storage_interrupt_status_register: u32,
+        ) {
+            self.data_storage_interrupt_status_register = data_storage_interrupt_status_register;
+        }
+
+        fn set_data_address_register_value(
+            &mut self,
+            data_address_register: u32,
+        ) {
+            self.data_address_register = data_address_register;
         }
 
         fn set_decrementer_value(
@@ -827,6 +880,56 @@ mod tests {
         assert_eq!(execution_state.general_purpose_registers[12], 0x1234_0000);
         assert_eq!(execution_state.sdr1, 0x5678_0000);
         assert_eq!(execution_state.program_counter, 0x8000_3108);
+    }
+
+    #[test]
+    fn move_from_and_to_dar_and_dsisr_use_modeled_storage() {
+        let mut execution_state = TestExecutionState {
+            data_storage_interrupt_status_register: 0x4200_0000,
+            data_address_register: 0x9000_3200,
+            ..TestExecutionState::default()
+        };
+        execution_state.general_purpose_registers[4] = 0x0200_0000;
+        execution_state.general_purpose_registers[5] = 0x8000_1234;
+
+        execute_move_from_special_purpose_register(
+            &mut execution_state,
+            0x8000_3100,
+            0x7D9902A6,
+            12,
+            POWERPC_DATA_STORAGE_INTERRUPT_STATUS_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX,
+        )
+        .unwrap();
+        execute_move_from_special_purpose_register(
+            &mut execution_state,
+            0x8000_3104,
+            0x7DB902A6,
+            13,
+            POWERPC_DATA_ADDRESS_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX,
+        )
+        .unwrap();
+        execute_move_to_special_purpose_register(
+            &mut execution_state,
+            0x8000_3108,
+            0x7C99FBA6,
+            4,
+            POWERPC_DATA_STORAGE_INTERRUPT_STATUS_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX,
+        )
+        .unwrap();
+        execute_move_to_special_purpose_register(
+            &mut execution_state,
+            0x8000_310C,
+            0x7CB9FBA6,
+            5,
+            POWERPC_DATA_ADDRESS_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX,
+        )
+        .unwrap();
+
+        assert_eq!(execution_state.general_purpose_registers[12], 0x4200_0000);
+        assert_eq!(execution_state.general_purpose_registers[13], 0x9000_3200);
+        assert_eq!(execution_state.data_storage_interrupt_status_register, 0x0200_0000);
+        assert_eq!(execution_state.data_address_register, 0x8000_1234);
+        assert_eq!(execution_state.program_counter, 0x8000_3110);
     }
 
     #[test]

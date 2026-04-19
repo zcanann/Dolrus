@@ -1030,7 +1030,7 @@ fn rejects_unmodeled_special_purpose_register_moves_until_more_sprs_are_supporte
 
     assert_eq!(
         execution_error.message(),
-        "broadway interpreter only supports fixed-point exception register, count-register, decrementer, link-register, IBAT0-3/DBAT0-3, HID0/HID1/HID2, PVR, SDR1, SPRG0-3, SRR0/SRR1, and TBL/TBU special-purpose register moves today but received opcode 0x7C8A02A6 at 0x80003100"
+        "broadway interpreter only supports fixed-point exception register, count-register, DAR, DSISR, decrementer, link-register, IBAT0-3/DBAT0-3, HID0/HID1/HID2, PVR, SDR1, SPRG0-3, SRR0/SRR1, and TBL/TBU special-purpose register moves today but received opcode 0x7C8A02A6 at 0x80003100"
     );
 }
 

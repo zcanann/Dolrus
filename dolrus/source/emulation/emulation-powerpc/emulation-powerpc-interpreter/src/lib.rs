@@ -17,13 +17,15 @@ mod powerpc_main_ram_write_capture;
 mod powerpc_program_exception;
 mod powerpc_segment_register_moves;
 mod powerpc_special_purpose_register_moves;
+mod powerpc_storage_exception;
 mod powerpc_synchronization;
 mod powerpc_system_call;
 
 pub use interpreter_stop::{InterpreterStepBudget, InterpreterStopReason};
 pub use powerpc_block_address_translation::{
-    PowerPcBlockAddressTranslationExecutionState, translate_data_read_effective_address, translate_data_write_effective_address,
-    translate_instruction_effective_address,
+    PowerPcAddressTranslationError, PowerPcAddressTranslationFault, PowerPcBlockAddressTranslationExecutionState, translate_data_read_effective_address,
+    translate_data_write_effective_address, translate_instruction_effective_address, try_translate_data_read_effective_address,
+    try_translate_data_write_effective_address, try_translate_instruction_effective_address,
 };
 pub use powerpc_capture_execution::{PowerPcCaptureMemoryAccess, execute_powerpc_instructions_with_capture};
 pub use powerpc_condition_register_fixed_point_exception_moves::execute_move_condition_register_from_fixed_point_exception_register;
@@ -52,11 +54,12 @@ pub use powerpc_segment_register_moves::{
     execute_move_to_indexed_segment_register, execute_move_to_segment_register,
 };
 pub use powerpc_special_purpose_register_moves::{
-    POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_DATA_BAT0_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX,
-    POWERPC_DATA_BAT0_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_DATA_BAT1_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX,
-    POWERPC_DATA_BAT1_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_DATA_BAT2_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX,
-    POWERPC_DATA_BAT2_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_DATA_BAT3_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX,
-    POWERPC_DATA_BAT3_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_COUNT_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_DATA_ADDRESS_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_DATA_BAT0_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_DATA_BAT0_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_DATA_BAT1_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_DATA_BAT1_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_DATA_BAT2_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_DATA_BAT2_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_DATA_BAT3_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_DATA_BAT3_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX,
+    POWERPC_DATA_STORAGE_INTERRUPT_STATUS_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_DECREMENTER_SPECIAL_PURPOSE_REGISTER_INDEX,
     POWERPC_FIXED_POINT_EXCEPTION_REGISTER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_HID0_SPECIAL_PURPOSE_REGISTER_INDEX,
     POWERPC_HID1_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_HID2_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_INSTRUCTION_BAT0_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX,
     POWERPC_INSTRUCTION_BAT0_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_INSTRUCTION_BAT1_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX,
@@ -68,6 +71,10 @@ pub use powerpc_special_purpose_register_moves::{
     POWERPC_SPRG3_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SRR0_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_SRR1_SPECIAL_PURPOSE_REGISTER_INDEX,
     POWERPC_TIME_BASE_LOWER_SPECIAL_PURPOSE_REGISTER_INDEX, POWERPC_TIME_BASE_UPPER_SPECIAL_PURPOSE_REGISTER_INDEX,
     PowerPcSpecialPurposeRegisterMoveExecutionState, execute_move_from_special_purpose_register, execute_move_to_special_purpose_register,
+};
+pub use powerpc_storage_exception::{
+    POWERPC_DATA_STORAGE_VECTOR_ADDRESS, POWERPC_INSTRUCTION_STORAGE_VECTOR_ADDRESS, PowerPcStorageExceptionExecutionState,
+    execute_storage_exception_from_address_translation_fault,
 };
 pub use powerpc_synchronization::{PowerPcSynchronizationExecutionState, execute_synchronization_barrier};
 pub use powerpc_system_call::{POWERPC_SYSTEM_CALL_VECTOR_ADDRESS, PowerPcSystemCallExecutionState, execute_system_call};

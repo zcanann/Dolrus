@@ -11,6 +11,8 @@ pub struct BroadwayExecutionState {
     condition_register: PowerPcConditionRegister,
     fixed_point_exception_register: PowerPcFixedPointExceptionRegister,
     count_register: u32,
+    data_storage_interrupt_status_register: u32,
+    data_address_register: u32,
     decrementer: u32,
     pending_decrementer_exception: bool,
     link_register: u32,
@@ -41,6 +43,8 @@ impl BroadwayExecutionState {
             condition_register: PowerPcConditionRegister::new(),
             fixed_point_exception_register: PowerPcFixedPointExceptionRegister::new(false, false, false, 0),
             count_register: 0,
+            data_storage_interrupt_status_register: 0,
+            data_address_register: 0,
             decrementer: 0,
             pending_decrementer_exception: false,
             link_register,
@@ -190,6 +194,14 @@ impl BroadwayExecutionState {
         self.count_register
     }
 
+    pub const fn data_storage_interrupt_status_register(&self) -> u32 {
+        self.data_storage_interrupt_status_register
+    }
+
+    pub const fn data_address_register(&self) -> u32 {
+        self.data_address_register
+    }
+
     pub const fn fixed_point_exception_register(&self) -> PowerPcFixedPointExceptionRegister {
         self.fixed_point_exception_register
     }
@@ -214,6 +226,20 @@ impl BroadwayExecutionState {
         count_register: u32,
     ) {
         self.count_register = count_register;
+    }
+
+    pub fn set_data_storage_interrupt_status_register(
+        &mut self,
+        data_storage_interrupt_status_register: u32,
+    ) {
+        self.data_storage_interrupt_status_register = data_storage_interrupt_status_register;
+    }
+
+    pub fn set_data_address_register(
+        &mut self,
+        data_address_register: u32,
+    ) {
+        self.data_address_register = data_address_register;
     }
 
     pub fn set_decrementer(
