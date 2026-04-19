@@ -2082,9 +2082,12 @@ fn set_preferred_render_output_kind_removes_the_persisted_state_when_returning_t
     main_window_state.set_preferred_render_output_kind(AppDesktopGbaRenderOutputKind::HtmlViewer);
     assert!(state_file_path.is_file());
 
-    main_window_state.set_preferred_render_output_kind(AppDesktopGbaRenderOutputKind::BitmapCapture);
+    main_window_state.set_preferred_render_output_kind(AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture);
 
-    assert_eq!(main_window_state.preferred_render_output_kind(), AppDesktopGbaRenderOutputKind::BitmapCapture);
+    assert_eq!(
+        main_window_state.preferred_render_output_kind(),
+        AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture
+    );
     assert!(!state_file_path.exists());
     assert_eq!(main_window_state.last_error_message, None);
 

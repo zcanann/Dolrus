@@ -1,0 +1,54 @@
+Session: 2026-04-19 01:27:50
+
+Reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-19-01-17-21.txt.txt
+- session_logs/2026-04-19-01-06-36.txt.txt
+
+Task chosen
+- Align the native desktop GBA launch default with the current desktop CLI default so the normal app entry path publishes both the docked bitmap capture and the HTML artifact by default.
+
+Why this task
+- The README still prioritizes a practical owner-facing browse/open -> launch -> visible-output path over more narrow runtime polishing.
+- Recent commits already moved the CLI desktop path to combined HTML+bitmap artifacts, but repo state still had the native main-window state defaulting to bitmap-only.
+- This was a small, coherent desktop-path improvement that increases launch visibility without touching GC/Wii internals or spending another session on the recent no-BIOS IRQ test seam.
+
+Work completed
+- Updated the GBA-only native desktop main-window state in `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state_gba_only.rs`:
+  - defaulted new sessions to `HtmlViewerAndBitmapCapture`
+  - migrated restored persisted bitmap-only defaults forward to the combined default
+  - updated the launch-surface copy to describe the bitmap + HTML behavior
+  - added focused tests for the new default and the migration path
+- Updated the GC/Wii-capable desktop main-window state in `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs` to use the same combined GBA launch default.
+- Updated persisted-state pruning in:
+  - `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_persistence.rs`
+  - `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_persistence_gba_only.rs`
+  so the state file is treated as empty again when the launch preference is the new combined default.
+- Updated the existing desktop-state regression in `dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs` so “returning to default mode” now means returning to `HtmlViewerAndBitmapCapture`.
+
+Files changed
+- dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_persistence.rs
+- dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_persistence_gba_only.rs
+- dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_tests.rs
+- dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state.rs
+- dolrus/source/app/app-desktop-deprecated/src/app_desktop_main_window_state_gba_only.rs
+- session_logs/2026-04-19-01-27-50.txt.txt
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-desktop-deprecated new_defaults_to_combined_html_and_bitmap_output -- --nocapture`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p app-desktop-deprecated new_migrates_persisted_bitmap_default_to_combined_output -- --nocapture`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+- Additional optional smoke-check:
+  - `cargo test -p app-desktop-deprecated --features gc-wii set_preferred_render_output_kind_removes_the_persisted_state_when_returning_to_the_default_mode -- --nocapture`
+  - This failed before reaching the touched default-mode assertion because the existing GC/Wii desktop feature path currently does not compile: `app_desktop_main_window_game_library_panel.rs` references missing methods `active_game_summary_lines` and `clear_current_game_selection` on the feature-enabled main-window state.
+
+Outcome
+- The default native desktop app entry path now matches the newer desktop CLI behavior: launching a GBA game publishes a docked bitmap capture for in-app visibility and an HTML artifact for external inspection by default.
+- This advances the usable launch path milestone by reducing behavior drift between the owner-facing desktop surfaces instead of adding more isolated runtime-only validation.
+
+Notes
+- The workspace still had an untracked capture artifact at `captures/app-desktop-gba-session.bmp` when this session ended. I left it untouched.

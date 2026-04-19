@@ -93,14 +93,14 @@ impl AppDesktopMainWindowState {
             pending_browse_catalog_metadata_receiver: None,
             pending_launch_receiver: None,
             texture: None,
-            preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            preferred_render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture,
         };
         if let Some(state_file_path) = main_window_state.main_window_state_file_path.clone() {
             match load_persisted_main_window_state(&state_file_path) {
                 Ok(Some(persisted_state)) => {
                     main_window_state.apply_persisted_state(persisted_state);
                     main_window_state.normalize_selection_to_single_launch_target();
-                    main_window_state.preferred_render_output_kind = AppDesktopGbaRenderOutputKind::BitmapCapture;
+                    main_window_state.preferred_render_output_kind = AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture;
                     if let Err(error) = main_window_state.persist_current_state() {
                         main_window_state.last_error_message = Some(error.message().to_owned());
                     }
@@ -1036,7 +1036,7 @@ impl AppDesktopMainWindowState {
                 show_workspace_section_header(
                     user_interface,
                     "Launch Surface",
-                    "Desktop launches always publish to the Screen dock so opening a game stays in the app.",
+                    "Desktop launches keep a bitmap in Screen and also publish an HTML artifact for browser inspection.",
                 );
                 user_interface.add_space(8.0);
                 self.show_gba_render_output_controls(user_interface);
@@ -1065,8 +1065,8 @@ impl AppDesktopMainWindowState {
 
     fn gba_render_output_detail_lines(&self) -> [String; 2] {
         [
-            "Current mode: in-window bitmap capture.".to_owned(),
-            "Launching a game keeps the visible result docked in Screen and also publishes a reopenable BMP capture.".to_owned(),
+            "Current mode: HTML viewer + bitmap capture.".to_owned(),
+            "Launching a game keeps the visible result docked in Screen and also publishes a reopenable HTML artifact and BMP capture.".to_owned(),
         ]
     }
 }
@@ -1078,6 +1078,10 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::AppDesktopMainWindowState;
+    use super::app_desktop_main_window_persistence_gba_only::{
+        AppDesktopMainWindowPersistedState, load_persisted_main_window_state, save_persisted_main_window_state,
+    };
+    use crate::AppDesktopGbaRenderOutputKind;
     use crate::load_gba_game_library_browse_catalog;
 
     #[test]
@@ -1093,6 +1097,53 @@ mod tests {
         let main_window_state = AppDesktopMainWindowState::new(nested_working_directory, browse_catalog);
 
         assert!(main_window_state.browse_catalog_metadata_enrichment_in_progress());
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn new_defaults_to_combined_html_and_bitmap_output() {
+        let temporary_repository_root = create_temporary_repository_layout("main-window-default-render-output");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let browse_catalog = load_gba_game_library_browse_catalog(&nested_working_directory).unwrap();
+
+        let main_window_state = AppDesktopMainWindowState::new(nested_working_directory, browse_catalog);
+
+        assert_eq!(
+            main_window_state.preferred_render_output_kind(),
+            AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture
+        );
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn new_migrates_persisted_bitmap_default_to_combined_output() {
+        let temporary_repository_root = create_temporary_repository_layout("main-window-migrate-render-output");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let state_file_path = temporary_repository_root
+            .join("dolrus")
+            .join("target")
+            .join("app-desktop-main-window-state.json");
+        let browse_catalog = load_gba_game_library_browse_catalog(&nested_working_directory).unwrap();
+
+        save_persisted_main_window_state(
+            &state_file_path,
+            &AppDesktopMainWindowPersistedState {
+                preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+                ..AppDesktopMainWindowPersistedState::default()
+            },
+        )
+        .unwrap();
+
+        let main_window_state = AppDesktopMainWindowState::new(nested_working_directory, browse_catalog);
+        let persisted_state = load_persisted_main_window_state(&state_file_path).unwrap();
+
+        assert_eq!(
+            main_window_state.preferred_render_output_kind(),
+            AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture
+        );
+        assert_eq!(persisted_state, None);
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }

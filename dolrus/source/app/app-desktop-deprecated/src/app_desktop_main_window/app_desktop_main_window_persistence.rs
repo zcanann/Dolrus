@@ -96,7 +96,7 @@ pub(crate) fn save_persisted_main_window_state(
     if persisted_state.selected_repo_rom_file_paths.is_empty()
         && persisted_state.selected_direct_rom_file_paths.is_empty()
         && persisted_state.active_staged_selection_source.is_none()
-        && persisted_state.preferred_render_output_kind == AppDesktopGbaRenderOutputKind::BitmapCapture
+        && persisted_state.preferred_render_output_kind == AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture
         && persisted_state.gc_wii_diagnostics_selection == AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default()
         && persisted_state.last_successful_launch_record.is_none()
         && persisted_state.last_launch_failure.is_none()
@@ -315,7 +315,7 @@ mod tests {
             ],
             selected_direct_rom_file_paths: Vec::new(),
             active_staged_selection_source: Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection),
-            preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            preferred_render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture,
             gc_wii_diagnostics_selection: AppDesktopMainWindowPersistedGcWiiDiagnosticsSelection::default(),
             last_successful_launch_record: None,
             last_launch_failure: None,

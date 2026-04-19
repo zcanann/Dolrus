@@ -176,7 +176,7 @@ impl AppDesktopMainWindowState {
             pending_gc_wii_direct_execution_receiver: None,
             pending_gc_wii_direct_execution_kind: None,
             texture: None,
-            preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
+            preferred_render_output_kind: AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture,
         };
         if let Some(state_file_path) = main_window_state.main_window_state_file_path.clone() {
             match load_persisted_main_window_state(&state_file_path) {
