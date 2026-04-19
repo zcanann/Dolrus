@@ -1,0 +1,50 @@
+Session: 2026-04-19 11:44:09
+
+Reviewed
+- AGENTS.md
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-porting-order.md
+- session_logs/2026-04-19-11-37-09.txt.txt
+- session_logs/2026-04-19-11-31-53.txt.txt
+
+Task chosen
+- Extend the real loaded-program owner-ROM stop/wake exact-state handoff coverage past the immediate IRQ-return seam through the next shared-loop callback-return boundary.
+
+Why this task
+- Recent sessions already hardened the loaded-program stop/wake reentry and loop-front handoff surfaces, but the exact-state handoff path still stopped at the first no-BIOS IRQ return boundary.
+- That exact-state handoff is the tighter loaded-program comparison surface for the active skip-BIOS EEPROM-backed startup lane, so carrying it one more real seam forward reduces ambiguity in future bootability investigations.
+- This stays on the current GBA bootability milestone and avoids drifting into GC/Wii work or another round of desktop-path polish.
+
+Work completed
+- Added a new regression in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_integration_tests.rs`:
+  - `loaded_program_entry_seeded_stop_request_exact_state_handoff_matches_a_restaged_real_second_iteration_machine_through_the_next_shared_loop_reentry_callback_return_boundary_after_stop_wake_resume`
+- The new regression starts from the real loaded-program exact-state loop-front handoff, stages the no-BIOS IRQ thunk, and verifies the loaded-program machine and the restaged comparison machine stay aligned through:
+  - the real stop boundary,
+  - Stop execution,
+  - wake-delay countdown,
+  - staged no-BIOS IRQ entry and return,
+  - the following iteration-return boundary,
+  - the next shared-loop reentry,
+  - the next shared-loop callback-return boundary after resume.
+
+Files changed
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests/owner_rom_startup_path_stop_wake_resume_integration_tests.rs
+- session_logs/2026-04-19-11-44-09.txt.txt
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test -p emulation-gba-machine loaded_program_entry_seeded_stop_request_exact_state_handoff_matches_a_restaged_real_second_iteration_machine_through_the_next_shared_loop_reentry_callback_return_boundary_after_stop_wake_resume -- --nocapture`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+
+Outcome
+- The loaded-program exact-state stop/wake resume lane now has direct regression coverage beyond the immediate IRQ-return seam and into the next real shared-loop callback-return boundary.
+- This advances GBA bootability by making the active skip-BIOS owner-ROM comparison surface more trustworthy when later resume or shared-loop regressions appear.
+
+Notes
+- `cargo test --workspace` passed, with pre-existing `dead_code` warnings in `app-desktop` for:
+  - `restore_gba_launch_result_with_bitmap_fallback`
+  - `restore_gba_launch_result_with_bitmap_fallback_and_executor`
+- Two untracked capture artifacts were already present in the worktree and were left alone:
+  - `captures/app-desktop-gba-session.bmp`
+  - `captures/skipbios-mario5.bmp`

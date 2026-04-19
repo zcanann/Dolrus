@@ -832,6 +832,136 @@ fn loaded_program_entry_seeded_stop_request_exact_state_handoff_matches_a_restag
 }
 
 #[test]
+fn loaded_program_entry_seeded_stop_request_exact_state_handoff_matches_a_restaged_real_second_iteration_machine_through_the_next_shared_loop_reentry_callback_return_boundary_after_stop_wake_resume()
+ {
+    let (mut loaded_program_entry_machine, mut restaged_real_second_iteration_machine) =
+        build_loaded_program_entry_seeded_stop_request_restaged_exact_state_loop_front_handoff_machines(true);
+
+    for machine in [
+        &mut loaded_program_entry_machine,
+        &mut restaged_real_second_iteration_machine,
+    ] {
+        stage_owner_rom_no_bios_irq_handler_callback_thunk(machine);
+    }
+
+    let loaded_program_reached_flag_service_stop_boundary =
+        step_machine_until_current_instruction_address(&mut loaded_program_entry_machine, OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS, 262_144);
+    let restaged_reached_flag_service_stop_boundary = step_machine_until_current_instruction_address(
+        &mut restaged_real_second_iteration_machine,
+        OWNER_ROM_STARTUP_LOOP_FLAG_SERVICE_STOP_ADDRESS,
+        262_144,
+    );
+
+    assert!(loaded_program_reached_flag_service_stop_boundary);
+    assert!(restaged_reached_flag_service_stop_boundary);
+
+    let loaded_program_stop_instruction_step = loaded_program_entry_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+    let restaged_stop_instruction_step = restaged_real_second_iteration_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+
+    assert_eq!(loaded_program_stop_instruction_step, restaged_stop_instruction_step);
+
+    for machine in [
+        &mut loaded_program_entry_machine,
+        &mut restaged_real_second_iteration_machine,
+    ] {
+        machine.request_game_pak_interrupt().unwrap();
+    }
+
+    let loaded_program_delayed_stop_step_outcome = loaded_program_entry_machine.step(1).unwrap();
+    let restaged_delayed_stop_step_outcome = restaged_real_second_iteration_machine.step(1).unwrap();
+
+    assert_eq!(loaded_program_delayed_stop_step_outcome, restaged_delayed_stop_step_outcome);
+
+    let loaded_program_irq_entry_step_outcome = loaded_program_entry_machine.step(6).unwrap();
+    let restaged_irq_entry_step_outcome = restaged_real_second_iteration_machine.step(6).unwrap();
+
+    assert_eq!(loaded_program_irq_entry_step_outcome, restaged_irq_entry_step_outcome);
+
+    for machine in [
+        &mut loaded_program_entry_machine,
+        &mut restaged_real_second_iteration_machine,
+    ] {
+        write_halfword(machine, OWNER_ROM_IO_IF_HALFWORD_ADDRESS, GbaInterruptKind::GamePak.bit_mask());
+    }
+
+    let loaded_program_reached_iteration_return_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut loaded_program_entry_machine,
+        OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS,
+        262_144,
+        1,
+    );
+    let restaged_reached_iteration_return_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut restaged_real_second_iteration_machine,
+        OWNER_ROM_STARTUP_LOOP_ITERATION_RETURN_ADDRESS,
+        262_144,
+        1,
+    );
+
+    assert!(loaded_program_reached_iteration_return_boundary);
+    assert!(restaged_reached_iteration_return_boundary);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "at the loaded-program exact-state iteration-return boundary before the next shared-loop reentry",
+    );
+
+    let loaded_program_iteration_return_step = loaded_program_entry_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+    let restaged_iteration_return_step = restaged_real_second_iteration_machine
+        .execute_next_arm7tdmi_instruction()
+        .unwrap();
+
+    assert_eq!(loaded_program_iteration_return_step, restaged_iteration_return_step);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "at the loaded-program exact-state next shared-loop entry boundary after the iteration return",
+    );
+    assert_eq!(
+        loaded_program_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_STARTUP_SHARED_LOOP_ENTRY_ADDRESS)
+    );
+
+    let loaded_program_reached_next_callback_return_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut loaded_program_entry_machine,
+        OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS,
+        262_144,
+        1,
+    );
+    let restaged_reached_next_callback_return_boundary = step_machine_until_current_instruction_address_with_machine_steps(
+        &mut restaged_real_second_iteration_machine,
+        OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS,
+        262_144,
+        1,
+    );
+
+    assert!(loaded_program_reached_next_callback_return_boundary);
+    assert!(restaged_reached_next_callback_return_boundary);
+    assert_seeded_stop_request_machine_surfaces_match(
+        &loaded_program_entry_machine,
+        &restaged_real_second_iteration_machine,
+        "at the loaded-program exact-state next shared-loop callback-return boundary after stop-wake resume",
+    );
+    assert_eq!(
+        loaded_program_entry_machine
+            .runtime_state()
+            .unwrap()
+            .current_instruction_address(),
+        Some(OWNER_ROM_SHARED_STARTUP_LOOP_CALLBACK_RETURN_ADDRESS)
+    );
+    assert_no_pending_dma(&loaded_program_entry_machine);
+    assert_no_pending_dma(&restaged_real_second_iteration_machine);
+}
+
+#[test]
 fn owner_rom_startup_entry_seeded_stop_request_current_loop_front_handoff_matches_a_restaged_loop_front_machine_through_the_following_real_tail_prepare_return_boundary_after_the_next_real_shared_loop_callback_return_after_stop_wake_resume()
  {
     let (mut full_startup_entry_machine, mut restaged_loop_front_machine) = build_seeded_stop_request_restaged_loop_front_handoff_machines();
