@@ -205,7 +205,6 @@ dependencies = [
  "app-desktop-deprecated",
  "app-gba-game-library",
  "common-errors",
- "common-filesystem",
  "eframe",
  "epaint",
  "image",

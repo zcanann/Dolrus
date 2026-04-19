@@ -417,8 +417,7 @@ fn synthetic_no_bios_irq_handler_opcode_bits(
 fn no_bios_irq_handler_window_contains(instruction_address: u32) -> bool {
     instruction_address >= GBA_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS
         && instruction_address
-            < GBA_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS
-                + GBA_NO_BIOS_IRQ_HANDLER_WINDOW_WORD_COUNT * Arm7tdmiMemoryAccessWidth::Word.byte_count()
+            < GBA_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS + GBA_NO_BIOS_IRQ_HANDLER_WINDOW_WORD_COUNT * Arm7tdmiMemoryAccessWidth::Word.byte_count()
 }
 
 fn no_bios_irq_handler_window_matches_fill_value(

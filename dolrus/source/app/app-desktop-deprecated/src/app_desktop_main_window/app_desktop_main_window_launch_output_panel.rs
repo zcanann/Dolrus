@@ -292,7 +292,9 @@ fn launch_output_rerun_button_label(main_window_state: &AppDesktopMainWindowStat
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::super::app_desktop_main_window_launch_failure::AppDesktopMainWindowLaunchFailure;
     use super::*;
@@ -302,18 +304,22 @@ mod tests {
 
     #[test]
     fn launch_output_can_rerun_last_launch_requires_a_last_successful_launch_and_idle_workspace() {
-        let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_empty_browse_catalog());
+        let temporary_repository_root = create_temporary_repository_layout("launch-output-rerun-last-launch");
+        let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_empty_browse_catalog());
 
         assert!(!launch_output_can_rerun_last_launch(&main_window_state, false));
 
         main_window_state.last_launch_result = Some(build_test_launch_result());
         assert!(launch_output_can_rerun_last_launch(&main_window_state, false));
         assert!(!launch_output_can_rerun_last_launch(&main_window_state, true));
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
     }
 
     #[test]
     fn launch_output_can_retry_failed_launch_requires_a_failed_launch_plan_and_idle_workspace() {
-        let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_empty_browse_catalog());
+        let temporary_repository_root = create_temporary_repository_layout("launch-output-retry-failed");
+        let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_empty_browse_catalog());
 
         assert!(!launch_output_can_retry_failed_launch(&main_window_state, false));
 
@@ -335,11 +341,14 @@ mod tests {
         ));
         assert!(launch_output_can_retry_failed_launch(&main_window_state, false));
         assert!(!launch_output_can_retry_failed_launch(&main_window_state, true));
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
     }
 
     #[test]
     fn launch_output_rerun_button_label_mentions_the_last_successful_launch_after_a_failure() {
-        let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_empty_browse_catalog());
+        let temporary_repository_root = create_temporary_repository_layout("launch-output-rerun-button-label");
+        let mut main_window_state = AppDesktopMainWindowState::new(temporary_repository_root.join("dolrus"), build_empty_browse_catalog());
         main_window_state.last_launch_result = Some(build_test_launch_result());
 
         assert_eq!(launch_output_rerun_button_label(&main_window_state), "Rerun Last Launch");
@@ -353,6 +362,8 @@ mod tests {
         ));
 
         assert_eq!(launch_output_rerun_button_label(&main_window_state), "Rerun Last Successful Launch");
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
     }
 
     fn build_empty_browse_catalog() -> AppDesktopGbaBrowseCatalog {
@@ -360,6 +371,29 @@ mod tests {
             rom_entries: Vec::new(),
             unavailable_reason: None,
         }
+    }
+
+    fn create_temporary_repository_layout(test_name: &str) -> PathBuf {
+        let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let temporary_repository_root =
+            std::env::temp_dir().join(format!("dolrus-app-desktop-launch-output-{test_name}-{}-{unique_suffix}", std::process::id()));
+
+        if temporary_repository_root.exists() {
+            fs::remove_dir_all(&temporary_repository_root).unwrap();
+        }
+
+        fs::create_dir_all(temporary_repository_root.join("game_library").join("gba")).unwrap();
+        fs::create_dir_all(temporary_repository_root.join("dolrus").join("source")).unwrap();
+        fs::write(temporary_repository_root.join("AGENTS.md"), "# test").unwrap();
+        fs::write(
+            temporary_repository_root
+                .join("game_library")
+                .join("gba_bios.bin"),
+            [0u8; 16],
+        )
+        .unwrap();
+
+        temporary_repository_root
     }
 
     fn build_test_launch_plan() -> AppDesktopGbaLaunchPlan {

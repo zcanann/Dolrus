@@ -10,9 +10,17 @@ impl AppDesktopMainWindowState {
         user_interface: &mut egui::Ui,
     ) {
         let background_task_in_progress = self.background_task_in_progress();
+        let browse_catalog_metadata_enrichment_in_progress = self.browse_catalog_metadata_enrichment_in_progress();
         let workspace_theme = AppDesktopWorkspaceTheme::default();
 
-        self.show_game_library_action_bar(user_interface, background_task_in_progress);
+        self.show_game_library_action_bar(user_interface, background_task_in_progress, browse_catalog_metadata_enrichment_in_progress);
+        if browse_catalog_metadata_enrichment_in_progress {
+            user_interface.add_space(8.0);
+            user_interface.label(
+                RichText::new("Repo metadata is loading in the background. Launching remains available while details populate.")
+                    .color(workspace_theme.foreground_preview),
+            );
+        }
         user_interface.add_space(8.0);
         self.show_repo_gba_rom_browser(user_interface, workspace_theme);
     }
@@ -21,13 +29,21 @@ impl AppDesktopMainWindowState {
         &mut self,
         user_interface: &mut egui::Ui,
         background_task_in_progress: bool,
+        browse_catalog_metadata_enrichment_in_progress: bool,
     ) {
         user_interface.horizontal_wrapped(|user_interface| {
             if draw_workspace_action_button(user_interface, "Pick ROM Files", !background_task_in_progress, true).clicked() {
                 self.pick_direct_rom_file_selection();
             }
 
-            if draw_workspace_action_button(user_interface, "Refresh Repo ROMs", !background_task_in_progress, false).clicked() {
+            if draw_workspace_action_button(
+                user_interface,
+                "Refresh Repo ROMs",
+                !background_task_in_progress && !browse_catalog_metadata_enrichment_in_progress,
+                false,
+            )
+            .clicked()
+            {
                 self.refresh_browse_catalog_or_record_error();
             }
 

@@ -254,18 +254,10 @@ fn pending_irqs_without_a_loaded_bios_can_execute_a_synthetic_callback_thunk_thr
     let mut machine = GbaMachine::new().unwrap();
     write_word(&mut machine, MAINLINE_INSTRUCTION_ADDRESS, ARM_OPCODE_MOV_R5_IMMEDIATE_0X05);
     write_word(&mut machine, MAINLINE_INSTRUCTION_ADDRESS + 8, ARM_OPCODE_MOV_R6_IMMEDIATE_0X06);
-    write_word(
-        &mut machine,
-        GBA_HLE_IRQ_HANDLER_POINTER_ADDRESS,
-        CANONICAL_IWRAM_IRQ_HANDLER_ADDRESS,
-    );
+    write_word(&mut machine, GBA_HLE_IRQ_HANDLER_POINTER_ADDRESS, CANONICAL_IWRAM_IRQ_HANDLER_ADDRESS);
     write_word(&mut machine, SHARED_CALLBACK_POINTER_ADDRESS, SYNTHETIC_CALLBACK_ADDRESS);
     write_word(&mut machine, SYNTHETIC_CALLBACK_ADDRESS, ARM_OPCODE_MOV_R4_IMMEDIATE_0X44);
-    write_word(
-        &mut machine,
-        SYNTHETIC_CALLBACK_ADDRESS + 4,
-        ARM_OPCODE_BRANCH_EXCHANGE_LINK_REGISTER,
-    );
+    write_word(&mut machine, SYNTHETIC_CALLBACK_ADDRESS + 4, ARM_OPCODE_BRANCH_EXCHANGE_LINK_REGISTER);
     initialize_arm7tdmi_instruction_execution(&mut machine, MAINLINE_INSTRUCTION_ADDRESS);
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {

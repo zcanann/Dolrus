@@ -1,0 +1,44 @@
+Session: 2026-04-19 00:20:57
+Runbook: EXECUTION RUNBOOK
+
+Context reviewed:
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `docs/architecture/gba-porting-order.md`
+- `session_logs/2026-04-19-00-08-34.txt.txt`
+- `session_logs/2026-04-19-00-07-25.txt.txt`
+
+Selected task:
+- Finish the desktop repo GBA browse path so startup stays fast while metadata still becomes available after first paint.
+
+Why this task:
+- The previous session removed the blocking startup inspection pass, which fixed the dead-looking desktop boot path.
+- That left the repo browser permanently stuck at `Metadata deferred`, which reduced the usefulness of the owner-visible browse/open surface.
+- A background metadata enrichment pass was the next smallest high-leverage step because it improves the real browse workflow without returning to the pre-window startup stall.
+
+Work completed:
+- Added `load_gba_game_library_browse_catalog_with_inspection(...)` in `app-desktop-deprecated` so the desktop path can explicitly request a fully inspected browse catalog when it wants to.
+- Kept the normal desktop startup path on the fast no-inspection loader.
+- Added a background browse-metadata worker to both desktop main-window state variants so repo GBA metadata inspection starts after window construction instead of before it.
+- Added polling for that worker in `app-desktop`'s main update loop so the browse catalog swaps from deferred entries to inspected entries once the worker finishes.
+- Updated the Game Library panel to tell the owner that repo metadata is still loading in the background while leaving launch actions usable.
+- Added regression coverage for:
+  - inspected browse catalog loading
+  - default main-window startup beginning background metadata enrichment
+- Tightened launch-output-panel tests so they use isolated temporary repo layouts instead of ambient persisted state from the real workspace.
+
+Verification:
+- Ran from `C:\Projects\Dolrus\dolrus`:
+  - `cargo fmt --all`
+  - `cargo test --workspace`
+  - `cargo test -p app-desktop-deprecated --features gc-wii`
+- Result: passed
+
+Capability advanced:
+- Usable launch path.
+- The desktop app now reaches a usable window quickly and still fills in real repo GBA metadata shortly afterward, which improves browse/open practicality without reintroducing startup dead time.
+
+Notes:
+- The workspace already contained uncommitted desktop dependency-pruning changes from the immediately previous session (`app-desktop`, `app-desktop-deprecated`, and `Cargo.lock`). I kept them because they align with the same owner-visible desktop-path cleanup and verified cleanly.
+- `cargo fmt --all` also reformatted two already-dirty GBA machine files. Those diffs are formatting-only line-wrap changes with no behavioral delta.

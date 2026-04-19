@@ -94,7 +94,7 @@ use crate::app_desktop_repository_root::{current_executable_directory, discover_
 use crate::{
     AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind, AppDesktopGcWiiBrowseCatalog, AppDesktopGcWiiDiscDiagnosticsPlan,
     build_gba_open_bitmap_launch_plan, build_gba_open_html_and_bitmap_launch_plan, build_gba_open_launch_plan, build_gc_wii_disc_diagnostics_plan,
-    load_gba_game_library_browse_catalog, load_gc_wii_game_library_browse_catalog,
+    load_gba_game_library_browse_catalog, load_gba_game_library_browse_catalog_with_inspection, load_gc_wii_game_library_browse_catalog,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -125,6 +125,7 @@ pub struct AppDesktopMainWindowState {
     last_gc_wii_direct_boot_state_artifact_file_path: Option<PathBuf>,
     last_gc_wii_direct_main_dol_step_artifact_file_path: Option<PathBuf>,
     last_copied_command_label: Option<&'static str>,
+    pending_browse_catalog_metadata_receiver: Option<Receiver<Result<AppDesktopGbaBrowseCatalog, DolrusError>>>,
     pending_launch_receiver: Option<Receiver<Result<AppDesktopMainWindowLaunchResult, DolrusError>>>,
     pending_gc_wii_diagnostics_receiver: Option<Receiver<Result<AppDesktopMainWindowGcWiiDiagnosticsResult, DolrusError>>>,
     pending_gc_wii_direct_execution_receiver: Option<Receiver<Result<AppDesktopMainWindowGcWiiDirectExecutionResult, DolrusError>>>,
@@ -169,6 +170,7 @@ impl AppDesktopMainWindowState {
             last_gc_wii_direct_boot_state_artifact_file_path: None,
             last_gc_wii_direct_main_dol_step_artifact_file_path: None,
             last_copied_command_label: None,
+            pending_browse_catalog_metadata_receiver: None,
             pending_launch_receiver: None,
             pending_gc_wii_diagnostics_receiver: None,
             pending_gc_wii_direct_execution_receiver: None,
@@ -189,6 +191,7 @@ impl AppDesktopMainWindowState {
             }
         }
 
+        main_window_state.start_browse_catalog_metadata_enrichment();
         main_window_state
     }
 
@@ -353,6 +356,7 @@ impl AppDesktopMainWindowState {
         self.refresh_active_staged_selection_source();
         self.last_error_message = None;
         self.last_copied_command_label = None;
+        self.start_browse_catalog_metadata_enrichment();
         self.persist_current_state_or_record_error();
         Ok(())
     }
@@ -1177,6 +1181,46 @@ impl AppDesktopMainWindowState {
         }
     }
 
+    pub fn poll_pending_browse_catalog_metadata(
+        &mut self,
+        context: &egui::Context,
+    ) {
+        let Some(pending_browse_catalog_metadata_receiver) = self.pending_browse_catalog_metadata_receiver.as_ref() else {
+            return;
+        };
+
+        match pending_browse_catalog_metadata_receiver.try_recv() {
+            Ok(Ok(browse_catalog)) => {
+                self.browse_catalog = browse_catalog;
+                retain_selected_repo_rom_file_paths_in_catalog(&mut self.selected_repo_rom_file_paths, &self.browse_catalog);
+                self.refresh_active_staged_selection_source();
+                self.pending_browse_catalog_metadata_receiver = None;
+                self.persist_current_state_or_record_error();
+                context.request_repaint();
+            }
+            Ok(Err(error)) => {
+                log::warn!(
+                    "app-desktop could not enrich repo GBA browse metadata in the background from '{}': {}",
+                    self.working_directory.display(),
+                    error
+                );
+                self.pending_browse_catalog_metadata_receiver = None;
+                context.request_repaint();
+            }
+            Err(TryRecvError::Empty) => {
+                context.request_repaint_after(Duration::from_millis(50));
+            }
+            Err(TryRecvError::Disconnected) => {
+                log::warn!(
+                    "app-desktop lost its background repo GBA browse metadata worker from '{}'",
+                    self.working_directory.display()
+                );
+                self.pending_browse_catalog_metadata_receiver = None;
+                context.request_repaint();
+            }
+        }
+    }
+
     fn poll_pending_gc_wii_diagnostics_result(
         &mut self,
         context: &egui::Context,
@@ -1443,8 +1487,37 @@ impl AppDesktopMainWindowState {
         self.background_task_in_progress()
     }
 
+    fn browse_catalog_metadata_enrichment_in_progress(&self) -> bool {
+        self.pending_browse_catalog_metadata_receiver.is_some()
+    }
+
     fn background_task_in_progress(&self) -> bool {
         self.pending_launch_receiver.is_some() || self.pending_gc_wii_diagnostics_receiver.is_some() || self.pending_gc_wii_direct_execution_receiver.is_some()
+    }
+
+    fn start_browse_catalog_metadata_enrichment(&mut self) {
+        self.pending_browse_catalog_metadata_receiver = None;
+
+        if !self.browse_catalog_needs_metadata_enrichment() {
+            return;
+        }
+
+        let working_directory = self.working_directory.clone();
+        let (browse_catalog_sender, browse_catalog_receiver) = mpsc::channel();
+        std::thread::spawn(move || {
+            let browse_catalog = load_gba_game_library_browse_catalog_with_inspection(&working_directory);
+            let _ = browse_catalog_sender.send(browse_catalog);
+        });
+        self.pending_browse_catalog_metadata_receiver = Some(browse_catalog_receiver);
+    }
+
+    fn browse_catalog_needs_metadata_enrichment(&self) -> bool {
+        self.browse_catalog.unavailable_reason().is_none()
+            && self
+                .browse_catalog
+                .rom_entries()
+                .iter()
+                .any(|browse_entry| browse_entry.inspection().is_none() && browse_entry.inspection_error_message().is_none())
     }
 
     fn texture_handle(

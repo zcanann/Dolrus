@@ -8,13 +8,13 @@ autobins = false
 
 [features]
 default = []
-gc-wii = ["dep:app-gc-wii-game-library"]
+gc-wii = ["dep:app-gc-wii-game-library", "dep:common-filesystem"]
 
 [dependencies]
 app-gba-game-library.workspace = true
 app-gc-wii-game-library = { workspace = true, optional = true }
 common-errors.workspace = true
-common-filesystem.workspace = true
+common-filesystem = { workspace = true, optional = true }
 epaint = "0.31"
 eframe = "0.31"
 image = "0.25"

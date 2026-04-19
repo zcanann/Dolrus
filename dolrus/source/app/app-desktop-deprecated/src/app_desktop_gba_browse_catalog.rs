@@ -1,6 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use app_gba_game_library::{GbaGameLibraryRomInspection, list_game_library_gba_rom_entries_without_inspection};
+use app_gba_game_library::{
+    GbaGameLibraryRomEntry, GbaGameLibraryRomInspection, list_game_library_gba_rom_entries, list_game_library_gba_rom_entries_without_inspection,
+};
 use common_errors::DolrusError;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -154,7 +156,21 @@ impl AppDesktopGbaBrowseEntry {
 }
 
 pub fn load_gba_game_library_browse_catalog(working_directory: &Path) -> Result<AppDesktopGbaBrowseCatalog, DolrusError> {
-    let (rom_entries, unavailable_reason) = match list_game_library_gba_rom_entries_without_inspection(working_directory) {
+    load_gba_game_library_browse_catalog_with_loader(working_directory, list_game_library_gba_rom_entries_without_inspection)
+}
+
+pub fn load_gba_game_library_browse_catalog_with_inspection(working_directory: &Path) -> Result<AppDesktopGbaBrowseCatalog, DolrusError> {
+    load_gba_game_library_browse_catalog_with_loader(working_directory, list_game_library_gba_rom_entries)
+}
+
+fn load_gba_game_library_browse_catalog_with_loader<RomEntryLoader>(
+    working_directory: &Path,
+    rom_entry_loader: RomEntryLoader,
+) -> Result<AppDesktopGbaBrowseCatalog, DolrusError>
+where
+    RomEntryLoader: FnOnce(&Path) -> Result<Vec<GbaGameLibraryRomEntry>, DolrusError>,
+{
+    let (rom_entries, unavailable_reason) = match rom_entry_loader(working_directory) {
         Ok(rom_entries) => (rom_entries, None),
         Err(error) if browse_catalog_unavailable_reason(&error).is_some() => {
             let unavailable_reason = browse_catalog_unavailable_reason(&error);
@@ -167,6 +183,14 @@ pub fn load_gba_game_library_browse_catalog(working_directory: &Path) -> Result<
         }
         Err(error) => return Err(error),
     };
+
+    Ok(build_browse_catalog_from_rom_entries(rom_entries, unavailable_reason))
+}
+
+fn build_browse_catalog_from_rom_entries(
+    rom_entries: Vec<GbaGameLibraryRomEntry>,
+    unavailable_reason: Option<String>,
+) -> AppDesktopGbaBrowseCatalog {
     let rom_entries = rom_entries
         .into_iter()
         .map(|rom_entry| AppDesktopGbaBrowseEntry {
@@ -180,10 +204,10 @@ pub fn load_gba_game_library_browse_catalog(working_directory: &Path) -> Result<
         })
         .collect();
 
-    Ok(AppDesktopGbaBrowseCatalog {
+    AppDesktopGbaBrowseCatalog {
         rom_entries,
         unavailable_reason,
-    })
+    }
 }
 
 fn browse_catalog_unavailable_reason(error: &DolrusError) -> Option<String> {
@@ -208,7 +232,7 @@ mod tests {
 
     use common_errors::DolrusError;
 
-    use super::{browse_catalog_unavailable_reason, load_gba_game_library_browse_catalog};
+    use super::{browse_catalog_unavailable_reason, load_gba_game_library_browse_catalog, load_gba_game_library_browse_catalog_with_inspection};
 
     #[test]
     fn load_gba_game_library_browse_catalog_returns_repo_entries_with_save_metadata() {
@@ -235,12 +259,7 @@ mod tests {
             gba_game_library_directory.join("Golden Sun.sav").as_path()
         );
         assert!(!browse_catalog.rom_entries()[0].cartridge_save_file_exists());
-        assert_eq!(
-            browse_catalog.rom_entries()[0]
-                .inspection()
-                .is_none(),
-            true
-        );
+        assert_eq!(browse_catalog.rom_entries()[0].inspection().is_none(), true);
         assert_eq!(browse_catalog.rom_entries()[0].browse_status(), "Metadata deferred | Save missing");
         assert!(
             browse_catalog.rom_entries()[0]
@@ -343,6 +362,31 @@ mod tests {
         assert!(!browse_catalog.rom_entries()[1].cartridge_save_file_exists());
         assert_eq!(browse_catalog.rom_entries()[1].browse_title(), "WarioWare.bin");
         assert_eq!(browse_catalog.rom_entries()[1].browse_status(), "Metadata deferred | Save missing");
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn load_gba_game_library_browse_catalog_with_inspection_populates_repo_metadata_after_deferred_startup() {
+        let temporary_repository_root = create_temporary_repository_layout("browse-catalog-inspected");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+        let rom_file_path = gba_game_library_directory.join("Metroid Fusion.gba");
+        let save_file_path = gba_game_library_directory.join("Metroid Fusion.sav");
+
+        fs::write(&rom_file_path, build_test_gba_rom_bytes_with_save_signature(b"FLASH1M_V")).unwrap();
+        fs::write(&save_file_path, [0x5A; 16]).unwrap();
+
+        let browse_catalog = load_gba_game_library_browse_catalog_with_inspection(&nested_working_directory).unwrap();
+
+        assert_eq!(browse_catalog.rom_entries().len(), 1);
+        assert_eq!(browse_catalog.rom_entries()[0].browse_status(), "Flash1M | Save present");
+        assert_eq!(browse_catalog.rom_entries()[0].browse_subtitle(), "Header TEST GAME | code ABCE | maker 01");
+        assert!(
+            browse_catalog.rom_entries()[0]
+                .browse_hover_details()
+                .contains("Required hardware: none")
+        );
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }

@@ -53,6 +53,7 @@ use crate::app_desktop_repository_root::{current_executable_directory, discover_
 use crate::{
     AppDesktopGbaBrowseCatalog, AppDesktopGbaLaunchPlan, AppDesktopGbaRenderOutputKind, build_gba_open_bitmap_launch_plan,
     build_gba_open_html_and_bitmap_launch_plan, build_gba_open_launch_plan, load_gba_game_library_browse_catalog,
+    load_gba_game_library_browse_catalog_with_inspection,
 };
 
 pub struct AppDesktopMainWindowState {
@@ -67,6 +68,7 @@ pub struct AppDesktopMainWindowState {
     last_launch_failure: Option<AppDesktopMainWindowLaunchFailure>,
     last_error_message: Option<String>,
     last_copied_command_label: Option<&'static str>,
+    pending_browse_catalog_metadata_receiver: Option<Receiver<Result<AppDesktopGbaBrowseCatalog, DolrusError>>>,
     pending_launch_receiver: Option<Receiver<Result<AppDesktopMainWindowLaunchResult, DolrusError>>>,
     texture: Option<TextureHandle>,
     preferred_render_output_kind: AppDesktopGbaRenderOutputKind,
@@ -94,6 +96,7 @@ impl AppDesktopMainWindowState {
             last_launch_failure: None,
             last_error_message: None,
             last_copied_command_label: None,
+            pending_browse_catalog_metadata_receiver: None,
             pending_launch_receiver: None,
             texture: None,
             preferred_render_output_kind: AppDesktopGbaRenderOutputKind::BitmapCapture,
@@ -111,6 +114,7 @@ impl AppDesktopMainWindowState {
             }
         }
 
+        main_window_state.start_browse_catalog_metadata_enrichment();
         main_window_state
     }
 
@@ -237,6 +241,7 @@ impl AppDesktopMainWindowState {
         self.refresh_active_staged_selection_source();
         self.last_error_message = None;
         self.last_copied_command_label = None;
+        self.start_browse_catalog_metadata_enrichment();
         self.persist_current_state_or_record_error();
         Ok(())
     }
@@ -593,6 +598,46 @@ impl AppDesktopMainWindowState {
         }
     }
 
+    pub fn poll_pending_browse_catalog_metadata(
+        &mut self,
+        context: &egui::Context,
+    ) {
+        let Some(pending_browse_catalog_metadata_receiver) = self.pending_browse_catalog_metadata_receiver.as_ref() else {
+            return;
+        };
+
+        match pending_browse_catalog_metadata_receiver.try_recv() {
+            Ok(Ok(browse_catalog)) => {
+                self.browse_catalog = browse_catalog;
+                retain_selected_repo_rom_file_paths_in_catalog(&mut self.selected_repo_rom_file_paths, &self.browse_catalog);
+                self.refresh_active_staged_selection_source();
+                self.pending_browse_catalog_metadata_receiver = None;
+                self.persist_current_state_or_record_error();
+                context.request_repaint();
+            }
+            Ok(Err(error)) => {
+                log::warn!(
+                    "app-desktop could not enrich repo GBA browse metadata in the background from '{}': {}",
+                    self.working_directory.display(),
+                    error
+                );
+                self.pending_browse_catalog_metadata_receiver = None;
+                context.request_repaint();
+            }
+            Err(TryRecvError::Empty) => {
+                context.request_repaint_after(Duration::from_millis(50));
+            }
+            Err(TryRecvError::Disconnected) => {
+                log::warn!(
+                    "app-desktop lost its background repo GBA browse metadata worker from '{}'",
+                    self.working_directory.display()
+                );
+                self.pending_browse_catalog_metadata_receiver = None;
+                context.request_repaint();
+            }
+        }
+    }
+
     fn record_failed_launch_attempt(
         &mut self,
         error_message: String,
@@ -775,8 +820,37 @@ impl AppDesktopMainWindowState {
         self.background_task_in_progress()
     }
 
+    fn browse_catalog_metadata_enrichment_in_progress(&self) -> bool {
+        self.pending_browse_catalog_metadata_receiver.is_some()
+    }
+
     fn background_task_in_progress(&self) -> bool {
         self.pending_launch_receiver.is_some()
+    }
+
+    fn start_browse_catalog_metadata_enrichment(&mut self) {
+        self.pending_browse_catalog_metadata_receiver = None;
+
+        if !self.browse_catalog_needs_metadata_enrichment() {
+            return;
+        }
+
+        let working_directory = self.working_directory.clone();
+        let (browse_catalog_sender, browse_catalog_receiver) = mpsc::channel();
+        std::thread::spawn(move || {
+            let browse_catalog = load_gba_game_library_browse_catalog_with_inspection(&working_directory);
+            let _ = browse_catalog_sender.send(browse_catalog);
+        });
+        self.pending_browse_catalog_metadata_receiver = Some(browse_catalog_receiver);
+    }
+
+    fn browse_catalog_needs_metadata_enrichment(&self) -> bool {
+        self.browse_catalog.unavailable_reason().is_none()
+            && self
+                .browse_catalog
+                .rom_entries()
+                .iter()
+                .any(|browse_entry| browse_entry.inspection().is_none() && browse_entry.inspection_error_message().is_none())
     }
 
     fn texture_handle(
@@ -986,5 +1060,79 @@ impl AppDesktopMainWindowState {
                 "Launches publish both the external browser view and a docked bitmap capture for quick desktop inspection.".to_owned(),
             ],
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use super::AppDesktopMainWindowState;
+    use crate::load_gba_game_library_browse_catalog;
+
+    #[test]
+    fn new_starts_background_repo_metadata_enrichment_for_deferred_entries() {
+        let temporary_repository_root = create_temporary_repository_layout("main-window-starts-background-metadata");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+        let rom_file_path = gba_game_library_directory.join("Metroid Fusion.gba");
+
+        fs::write(&rom_file_path, build_test_gba_rom_bytes_with_save_signature(b"FLASH1M_V")).unwrap();
+
+        let browse_catalog = load_gba_game_library_browse_catalog(&nested_working_directory).unwrap();
+        let main_window_state = AppDesktopMainWindowState::new(nested_working_directory, browse_catalog);
+
+        assert!(main_window_state.browse_catalog_metadata_enrichment_in_progress());
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    fn create_temporary_repository_layout(test_name: &str) -> PathBuf {
+        let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let temporary_repository_root = std::env::temp_dir().join(format!("dolrus-app-desktop-main-window-{test_name}-{}-{unique_suffix}", std::process::id()));
+
+        if temporary_repository_root.exists() {
+            fs::remove_dir_all(&temporary_repository_root).unwrap();
+        }
+
+        fs::create_dir_all(temporary_repository_root.join("game_library").join("gba")).unwrap();
+        fs::create_dir_all(temporary_repository_root.join("dolrus").join("source")).unwrap();
+        fs::write(temporary_repository_root.join("AGENTS.md"), "# test").unwrap();
+        fs::write(
+            temporary_repository_root
+                .join("game_library")
+                .join("gba_bios.bin"),
+            [0u8; 16],
+        )
+        .unwrap();
+
+        temporary_repository_root
+    }
+
+    fn build_test_gba_rom_bytes_with_save_signature(save_signature: &[u8]) -> Vec<u8> {
+        let mut rom_bytes = vec![0xFF; 0x0002_0000];
+
+        rom_bytes[0x0000..0x0004].copy_from_slice(&0xEAFF_FFFEu32.to_le_bytes());
+        rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
+        rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
+        rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
+        rom_bytes[0x00B2] = 0x96;
+        rom_bytes[0x00BC] = 3;
+        rom_bytes[0x00BD] = compute_test_cartridge_complement_check(&rom_bytes);
+        if !save_signature.is_empty() {
+            rom_bytes[0x0100..0x0100 + save_signature.len()].copy_from_slice(save_signature);
+        }
+
+        rom_bytes
+    }
+
+    fn compute_test_cartridge_complement_check(rom_bytes: &[u8]) -> u8 {
+        let header_sum = rom_bytes[0x00A0..=0x00BC]
+            .iter()
+            .fold(0u8, |running_sum, byte_value| running_sum.wrapping_add(*byte_value));
+
+        0u8.wrapping_sub(header_sum).wrapping_sub(0x19)
     }
 }

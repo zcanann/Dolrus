@@ -63,6 +63,9 @@ impl eframe::App for App {
         self.main_window_state
             .borrow_mut()
             .poll_pending_launch_result(context);
+        self.main_window_state
+            .borrow_mut()
+            .poll_pending_browse_catalog_metadata(context);
 
         let app_frame = Frame::new()
             .corner_radius(self.corner_radius)

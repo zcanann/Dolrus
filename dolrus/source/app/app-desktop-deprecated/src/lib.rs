@@ -37,7 +37,9 @@ pub(crate) use app_desktop_gba_bitmap_capture::{AppDesktopGbaBitmapCapture, load
 pub use app_desktop_gba_bitmap_viewer::show_gba_bitmap_capture_in_native_viewer;
 #[cfg(test)]
 pub(crate) use app_desktop_gba_browse_catalog::AppDesktopGbaBrowseEntry;
-pub use app_desktop_gba_browse_catalog::{AppDesktopGbaBrowseCatalog, load_gba_game_library_browse_catalog};
+pub use app_desktop_gba_browse_catalog::{
+    AppDesktopGbaBrowseCatalog, load_gba_game_library_browse_catalog, load_gba_game_library_browse_catalog_with_inspection,
+};
 pub use app_desktop_gba_failure_report::AppDesktopGbaFailureSurfaceSpec;
 pub(crate) use app_desktop_gba_launch_plan::AppDesktopGbaConsoleLaunchPlan;
 pub use app_desktop_gba_launch_plan::{
