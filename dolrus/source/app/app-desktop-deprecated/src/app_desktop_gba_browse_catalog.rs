@@ -214,7 +214,7 @@ fn browse_catalog_unavailable_reason(error: &DolrusError) -> Option<String> {
     let error_message = error.message();
 
     if error_message.starts_with("app-gba-game-library could not find the repo root while resolving while listing repo game-library GBA ROMs") {
-        return Some("Launch Dolrus from inside the repository to browse repo GBA ROMs, or use Pick ROM Files for direct opens.".to_owned());
+        return Some("Launch Dolrus from inside the repository to browse repo GBA ROMs, or use Pick ROM for direct opens.".to_owned());
     }
 
     if error_message.starts_with("app-gba-game-library could not find the repo game-library GBA directory at '") {
@@ -413,7 +413,7 @@ mod tests {
             browse_catalog_unavailable_reason(&DolrusError::new(
                 "app-gba-game-library could not find the repo root while resolving while listing repo game-library GBA ROMs"
             )),
-            Some("Launch Dolrus from inside the repository to browse repo GBA ROMs, or use Pick ROM Files for direct opens.".to_owned())
+            Some("Launch Dolrus from inside the repository to browse repo GBA ROMs, or use Pick ROM for direct opens.".to_owned())
         );
     }
 

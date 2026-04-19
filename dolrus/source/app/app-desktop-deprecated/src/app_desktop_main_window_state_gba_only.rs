@@ -282,7 +282,7 @@ impl AppDesktopMainWindowState {
     pub fn launch_selected_repo_roms(&mut self) {
         let selected_rom_file_paths = self.selected_repo_rom_file_paths.clone();
         if selected_rom_file_paths.is_empty() {
-            self.last_error_message = Some("Select at least one repo GBA ROM before launching.".to_owned());
+            self.last_error_message = Some("Choose a repo game before launching.".to_owned());
             return;
         }
 
@@ -294,7 +294,10 @@ impl AppDesktopMainWindowState {
         &mut self,
         selected_rom_file_path: &Path,
     ) {
-        if self.selected_repo_rom_file_paths.first().is_some_and(|existing_rom_file_path| existing_rom_file_path == selected_rom_file_path)
+        if self
+            .selected_repo_rom_file_paths
+            .first()
+            .is_some_and(|existing_rom_file_path| existing_rom_file_path == selected_rom_file_path)
             && self.selected_direct_rom_file_paths.is_empty()
         {
             return;
@@ -336,7 +339,7 @@ impl AppDesktopMainWindowState {
 
     pub fn launch_selected_direct_rom_files(&mut self) {
         if self.selected_direct_rom_file_paths.is_empty() {
-            self.last_error_message = Some("Pick at least one direct GBA ROM file before launching.".to_owned());
+            self.last_error_message = Some("Pick a ROM before launching.".to_owned());
             return;
         }
 
@@ -771,14 +774,6 @@ impl AppDesktopMainWindowState {
         );
     }
 
-    pub(crate) fn make_staged_selection_source_active(
-        &mut self,
-        staged_selection_source: AppDesktopMainWindowStagedSelectionSource,
-    ) {
-        self.set_active_staged_selection_source(staged_selection_source);
-        self.persist_current_state_or_record_error();
-    }
-
     pub fn clear_selected_repo_roms(&mut self) {
         self.selected_repo_rom_file_paths.clear();
         self.refresh_active_staged_selection_source();
@@ -791,27 +786,6 @@ impl AppDesktopMainWindowState {
         self.refresh_active_staged_selection_source();
         self.last_copied_command_label = None;
         self.persist_current_state_or_record_error();
-    }
-
-    pub fn select_all_repo_roms(&mut self) {
-        self.selected_repo_rom_file_paths = self
-            .browse_catalog
-            .rom_entries()
-            .iter()
-            .map(|browse_entry| browse_entry.cartridge_rom_file_path().to_path_buf())
-            .collect();
-        self.set_active_staged_selection_source(AppDesktopMainWindowStagedSelectionSource::RepoSelection);
-        self.last_error_message = None;
-        self.last_copied_command_label = None;
-        self.persist_current_state_or_record_error();
-    }
-
-    pub fn make_repo_selection_active(&mut self) {
-        self.make_staged_selection_source_active(AppDesktopMainWindowStagedSelectionSource::RepoSelection);
-    }
-
-    pub fn make_direct_selection_active(&mut self) {
-        self.make_staged_selection_source_active(AppDesktopMainWindowStagedSelectionSource::PickedFiles);
     }
 
     pub fn has_repo_selection(&self) -> bool {
@@ -963,68 +937,70 @@ impl AppDesktopMainWindowState {
         let active_staged_selection_source = self.active_staged_selection_source();
         let workspace_theme = AppDesktopWorkspaceTheme::default();
 
-        egui::ScrollArea::vertical().id_salt("launch_plan").show(user_interface, |user_interface| {
-            show_workspace_section_header(
-                user_interface,
-                "Current Game",
-                &self.active_staged_selection_summary_line(active_staged_selection_source),
-            );
-            user_interface.add_space(8.0);
-
-            if let Some(error_message) = &self.last_error_message {
-                Frame::new()
-                    .fill(user_interface.visuals().faint_bg_color)
-                    .stroke(Stroke::new(1.0, workspace_theme.danger))
-                    .corner_radius(CornerRadius::ZERO)
-                    .inner_margin(Margin::same(10))
-                    .show(user_interface, |user_interface| {
-                        user_interface.colored_label(workspace_theme.danger, RichText::new(error_message).strong());
-                    });
-                user_interface.add_space(8.0);
-            }
-
-            show_main_window_selection_summary(user_interface, &self.staged_selection_activity_lines(active_staged_selection_source));
-            user_interface.add_space(12.0);
-            show_workspace_section_header(
-                user_interface,
-                "Launch Surface",
-                "Desktop launches always publish to the Screen dock so opening a game stays in the app.",
-            );
-            user_interface.add_space(8.0);
-            self.show_gba_render_output_controls(user_interface);
-            user_interface.separator();
-
-            let rendered_preview_section = show_active_main_window_command_preview_section(
-                user_interface,
-                context,
-                active_staged_selection_source,
-                &self.working_directory,
-                &self.browse_catalog,
-                &self.selected_repo_rom_file_paths,
-                &self.selected_direct_rom_file_paths,
-                self.preferred_render_output_kind,
-                &mut self.last_copied_command_label,
-            );
-
-            let command_lines = build_main_window_command_lines(self.last_attempted_launch_plan.as_ref());
-            if !command_lines.is_empty() {
-                if rendered_preview_section {
-                    user_interface.separator();
-                }
-                show_workspace_section_header(user_interface, "Launch Commands", "Commands for the most recent launch.");
-                user_interface.add_space(8.0);
-                for command_line in command_lines {
-                    show_main_window_command_line(user_interface, context, &command_line, &mut self.last_copied_command_label);
-                }
-            }
-
-            if let Some(last_copied_command_label) = self.last_copied_command_label {
-                user_interface.label(
-                    RichText::new(format!("Copied {last_copied_command_label} to the system clipboard."))
-                        .color(AppDesktopWorkspaceTheme::default().foreground_preview),
+        egui::ScrollArea::vertical()
+            .id_salt("launch_plan")
+            .show(user_interface, |user_interface| {
+                show_workspace_section_header(
+                    user_interface,
+                    "Current Game",
+                    &self.active_staged_selection_summary_line(active_staged_selection_source),
                 );
-            }
-        });
+                user_interface.add_space(8.0);
+
+                if let Some(error_message) = &self.last_error_message {
+                    Frame::new()
+                        .fill(user_interface.visuals().faint_bg_color)
+                        .stroke(Stroke::new(1.0, workspace_theme.danger))
+                        .corner_radius(CornerRadius::ZERO)
+                        .inner_margin(Margin::same(10))
+                        .show(user_interface, |user_interface| {
+                            user_interface.colored_label(workspace_theme.danger, RichText::new(error_message).strong());
+                        });
+                    user_interface.add_space(8.0);
+                }
+
+                show_main_window_selection_summary(user_interface, &self.staged_selection_activity_lines(active_staged_selection_source));
+                user_interface.add_space(12.0);
+                show_workspace_section_header(
+                    user_interface,
+                    "Launch Surface",
+                    "Desktop launches always publish to the Screen dock so opening a game stays in the app.",
+                );
+                user_interface.add_space(8.0);
+                self.show_gba_render_output_controls(user_interface);
+                user_interface.separator();
+
+                let rendered_preview_section = show_active_main_window_command_preview_section(
+                    user_interface,
+                    context,
+                    active_staged_selection_source,
+                    &self.working_directory,
+                    &self.browse_catalog,
+                    &self.selected_repo_rom_file_paths,
+                    &self.selected_direct_rom_file_paths,
+                    self.preferred_render_output_kind,
+                    &mut self.last_copied_command_label,
+                );
+
+                let command_lines = build_main_window_command_lines(self.last_attempted_launch_plan.as_ref());
+                if !command_lines.is_empty() {
+                    if rendered_preview_section {
+                        user_interface.separator();
+                    }
+                    show_workspace_section_header(user_interface, "Launch Commands", "Commands for the most recent launch.");
+                    user_interface.add_space(8.0);
+                    for command_line in command_lines {
+                        show_main_window_command_line(user_interface, context, &command_line, &mut self.last_copied_command_label);
+                    }
+                }
+
+                if let Some(last_copied_command_label) = self.last_copied_command_label {
+                    user_interface.label(
+                        RichText::new(format!("Copied {last_copied_command_label} to the system clipboard."))
+                            .color(AppDesktopWorkspaceTheme::default().foreground_preview),
+                    );
+                }
+            });
     }
 
     fn show_gba_render_output_controls(

@@ -255,7 +255,7 @@ fn refresh_all_browse_catalogs_reloads_gba_and_gc_wii_repo_entries_together() {
 }
 
 #[test]
-fn refresh_all_browse_catalogs_reloads_supported_non_gba_repo_entries_for_staging() {
+fn refresh_all_browse_catalogs_reloads_supported_non_gba_repo_entries_for_single_game_staging() {
     let temporary_repository_root = create_temporary_repository_layout("all-browse-catalog-supported-extensions");
     let working_directory = temporary_repository_root.join("dolrus");
     let mut main_window_state = AppDesktopMainWindowState::new(
@@ -272,19 +272,16 @@ fn refresh_all_browse_catalogs_reloads_supported_non_gba_repo_entries_for_stagin
     fs::write(&bin_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
 
     main_window_state.refresh_all_browse_catalogs_or_record_errors();
-    main_window_state.select_all_repo_roms();
+    main_window_state.add_selected_repo_rom_file_path(&agb_rom_file_path);
 
     assert_eq!(main_window_state.last_error_message, None);
     assert_eq!(main_window_state.browse_catalog.rom_entries().len(), 2);
     assert_eq!(main_window_state.browse_catalog.rom_entries()[0].cartridge_rom_query(), "Boktai.agb");
     assert_eq!(main_window_state.browse_catalog.rom_entries()[1].cartridge_rom_query(), "WarioWare.bin");
-    assert_eq!(
-        main_window_state.selected_repo_rom_file_paths,
-        vec![agb_rom_file_path.clone(), bin_rom_file_path.clone()]
-    );
+    assert_eq!(main_window_state.selected_repo_rom_file_paths, vec![agb_rom_file_path.clone()]);
     assert_eq!(
         build_selected_repo_rom_queries(&main_window_state.browse_catalog, &main_window_state.selected_repo_rom_file_paths),
-        vec!["Boktai.agb", "WarioWare.bin"]
+        vec!["Boktai.agb"]
     );
     assert_eq!(
         main_window_state.active_staged_selection_source(),
@@ -1889,22 +1886,23 @@ fn remove_selected_direct_rom_file_path_falls_back_to_repo_selection_when_no_pic
 }
 
 #[test]
-fn add_selected_repo_rom_file_path_appends_new_selection_and_clears_copied_preview_feedback() {
+fn add_selected_repo_rom_file_path_replaces_the_current_repo_game_and_clears_copied_preview_feedback() {
     let mut main_window_state = AppDesktopMainWindowState::new(PathBuf::from("C:/Projects/Dolrus/dolrus"), build_test_browse_catalog());
     main_window_state.selected_repo_rom_file_paths = vec![PathBuf::from(
         "C:/Projects/Dolrus/game_library/gba/Golden Sun.gba",
     )];
+    main_window_state.selected_direct_rom_file_paths = vec![PathBuf::from("C:/Projects/Dolrus/external-roms/Golden Sun.gba")];
     main_window_state.last_copied_command_label = Some("desktop-selection");
 
     main_window_state.add_selected_repo_rom_file_path(Path::new("C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba"));
 
     assert_eq!(
         main_window_state.selected_repo_rom_file_paths,
-        vec![
-            PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba"),
-            PathBuf::from("C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba"),
-        ]
+        vec![PathBuf::from(
+            "C:/Projects/Dolrus/game_library/gba/Metroid Fusion.gba"
+        )]
     );
+    assert!(main_window_state.selected_direct_rom_file_paths.is_empty());
     assert_eq!(
         main_window_state.active_staged_selection_source(),
         Some(AppDesktopMainWindowStagedSelectionSource::RepoSelection)
@@ -1987,7 +1985,7 @@ fn app_new_restores_persisted_state_and_drops_stale_repo_and_direct_entries() {
 
     let main_window_state = AppDesktopMainWindowState::new(nested_working_directory, browse_catalog);
 
-    assert_eq!(main_window_state.selected_repo_rom_file_paths, vec![existing_repo_rom_file_path]);
+    assert!(main_window_state.selected_repo_rom_file_paths.is_empty());
     assert_eq!(main_window_state.selected_direct_rom_file_paths, vec![existing_direct_rom_file_path]);
     assert_eq!(
         main_window_state.active_staged_selection_source(),
@@ -2285,7 +2283,7 @@ fn game_library_empty_state_lines_report_repo_unavailability_when_the_catalog_fe
         vec![
             "Repo GBA library is currently unavailable.".to_owned(),
             "The repo `game_library/gba` directory is missing. Create or restore it, then refresh the library.".to_owned(),
-            "Use Pick ROM Files for direct ROM opens, then Refresh Library after the repo library is restored.".to_owned(),
+            "Use Pick ROM to open one ROM directly, then Refresh Library after the repo library is restored.".to_owned(),
         ]
     );
 }
@@ -2304,7 +2302,7 @@ fn game_library_empty_state_lines_keep_the_generic_message_for_a_real_empty_repo
         main_window_state.game_library_empty_state_lines(),
         vec![
             "No repo GBA ROMs are currently available.".to_owned(),
-            "Use Pick ROM Files to open ROMs outside the game library.".to_owned(),
+            "Use Pick ROM to open one ROM outside the game library.".to_owned(),
         ]
     );
 }

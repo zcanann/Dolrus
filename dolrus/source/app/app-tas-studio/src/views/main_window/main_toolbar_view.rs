@@ -25,9 +25,6 @@ impl MainToolbarView {
     pub const ACTION_ID_REFRESH_LIBRARY: &'static str = "refresh_library";
     pub const ACTION_ID_PICK_ROM_FILES: &'static str = "pick_rom_files";
     pub const ACTION_ID_RESET_LAYOUT: &'static str = "layout_reset";
-    pub const ACTION_ID_SET_REPO_ACTIVE: &'static str = "queue_repo_active";
-    pub const ACTION_ID_SET_PICKED_ACTIVE: &'static str = "queue_picked_active";
-    pub const ACTION_ID_SELECT_ALL_REPO_ROMS: &'static str = "queue_select_all_repo_roms";
     pub const ACTION_ID_CLEAR_REPO_SELECTION: &'static str = "queue_clear_repo";
     pub const ACTION_ID_CLEAR_PICKED_FILES: &'static str = "queue_clear_picked";
     pub const ACTION_ID_OPEN_ACTIVE_SELECTION: &'static str = "launch_active_queue";
@@ -49,7 +46,7 @@ impl MainToolbarView {
                 header: "File".into(),
                 items: vec![
                     ToolbarMenuItemData::new(Self::ACTION_ID_REFRESH_LIBRARY, "Refresh Game Library", None),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_PICK_ROM_FILES, "Browse For ROM Files", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_PICK_ROM_FILES, "Browse For ROM", None),
                     ToolbarMenuItemData::new(Self::ACTION_ID_EXIT, "Exit Dolrus", None).with_separator(),
                 ]
                 .into(),
@@ -73,7 +70,7 @@ impl MainToolbarView {
                     ),
                     ToolbarMenuItemData::new(
                         AppDesktopStagedSessionsView::WINDOW_ID,
-                        "Selection",
+                        "Current Game",
                         Some(Box::new(move || {
                             if let Ok(docking_manager) = docking_manager_for_staging.read() {
                                 if let Some(docked_node) = docking_manager.get_node_by_id(AppDesktopStagedSessionsView::WINDOW_ID) {
@@ -129,14 +126,11 @@ impl MainToolbarView {
             ToolbarHeaderItemData {
                 header: "Launch".into(),
                 items: vec![
-                    ToolbarMenuItemData::new(Self::ACTION_ID_SET_REPO_ACTIVE, "Use Game Library", None),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_SET_PICKED_ACTIVE, "Use Picked Files", None),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_SELECT_ALL_REPO_ROMS, "Select All Game Library Games", None).with_separator(),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_CLEAR_REPO_SELECTION, "Clear Game Library Selection", None),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_CLEAR_PICKED_FILES, "Clear Picked Files", None).with_separator(),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_OPEN_ACTIVE_SELECTION, "Launch Current Selection", None),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_OPEN_REPO_SELECTION, "Launch Game Library Selection", None),
-                    ToolbarMenuItemData::new(Self::ACTION_ID_OPEN_PICKED_FILES, "Launch Picked Files", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_OPEN_ACTIVE_SELECTION, "Launch Current Game", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_OPEN_REPO_SELECTION, "Launch Game Library Game", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_OPEN_PICKED_FILES, "Launch Picked ROM", None).with_separator(),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_CLEAR_REPO_SELECTION, "Clear Game Library Game", None),
+                    ToolbarMenuItemData::new(Self::ACTION_ID_CLEAR_PICKED_FILES, "Clear Picked ROM", None),
                 ]
                 .into(),
             },
@@ -176,15 +170,6 @@ impl Widget for MainToolbarView {
                 if let Ok(mut docking_manager) = app_context.docking_manager.write() {
                     docking_manager.set_root(DockSettingsConfig::get_default_layout());
                 }
-            }
-            Self::ACTION_ID_SET_REPO_ACTIVE => {
-                main_window_state.borrow_mut().make_repo_selection_active();
-            }
-            Self::ACTION_ID_SET_PICKED_ACTIVE => {
-                main_window_state.borrow_mut().make_direct_selection_active();
-            }
-            Self::ACTION_ID_SELECT_ALL_REPO_ROMS => {
-                main_window_state.borrow_mut().select_all_repo_roms();
             }
             Self::ACTION_ID_CLEAR_REPO_SELECTION => {
                 main_window_state.borrow_mut().clear_selected_repo_roms();

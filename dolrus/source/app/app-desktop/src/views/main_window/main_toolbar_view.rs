@@ -27,9 +27,6 @@ impl MainToolbarView {
     pub const ACTION_ID_REFRESH_LIBRARY: &'static str = "refresh_library";
     pub const ACTION_ID_PICK_ROM_FILES: &'static str = "pick_rom_files";
     pub const ACTION_ID_RESET_LAYOUT: &'static str = "layout_reset";
-    pub const ACTION_ID_SET_REPO_ACTIVE: &'static str = "queue_repo_active";
-    pub const ACTION_ID_SET_PICKED_ACTIVE: &'static str = "queue_picked_active";
-    pub const ACTION_ID_SELECT_ALL_REPO_ROMS: &'static str = "queue_select_all_repo_roms";
     pub const ACTION_ID_CLEAR_REPO_SELECTION: &'static str = "queue_clear_repo";
     pub const ACTION_ID_CLEAR_PICKED_FILES: &'static str = "queue_clear_picked";
     pub const ACTION_ID_OPEN_ACTIVE_SELECTION: &'static str = "launch_active_queue";
@@ -196,15 +193,6 @@ impl Widget for MainToolbarView {
                 if let Ok(mut docking_manager) = app_context.docking_manager.write() {
                     docking_manager.set_root(DockSettingsConfig::get_default_layout());
                 }
-            }
-            Self::ACTION_ID_SET_REPO_ACTIVE => {
-                main_window_state.borrow_mut().make_repo_selection_active();
-            }
-            Self::ACTION_ID_SET_PICKED_ACTIVE => {
-                main_window_state.borrow_mut().make_direct_selection_active();
-            }
-            Self::ACTION_ID_SELECT_ALL_REPO_ROMS => {
-                main_window_state.borrow_mut().select_all_repo_roms();
             }
             Self::ACTION_ID_CLEAR_REPO_SELECTION => {
                 main_window_state.borrow_mut().clear_selected_repo_roms();

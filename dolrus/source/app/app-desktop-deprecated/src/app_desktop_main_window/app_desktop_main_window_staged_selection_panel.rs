@@ -36,7 +36,7 @@ impl AppDesktopMainWindowState {
         user_interface.horizontal_wrapped(|user_interface| {
             if draw_workspace_action_button(
                 user_interface,
-                "Launch Active Selection",
+                "Launch Current Game",
                 staged_selection_can_launch_active_selection(self, background_task_in_progress),
                 self.has_active_selection(),
             )
@@ -89,58 +89,59 @@ impl AppDesktopMainWindowState {
         user_interface.add_space(8.0);
 
         if self.selected_repo_rom_file_paths.is_empty() {
-            user_interface
-                .label(RichText::new("No repo game is currently selected.").color(AppDesktopWorkspaceTheme::default().foreground_preview));
+            user_interface.label(RichText::new("No repo game is currently selected.").color(AppDesktopWorkspaceTheme::default().foreground_preview));
             return;
         }
 
         let selected_repo_rom_file_paths = self.selected_repo_rom_file_paths.clone();
         let mut removed_repo_rom_file_path = None;
 
-        egui::ScrollArea::vertical().id_salt("current_game_repo_selection").show(user_interface, |user_interface| {
-            user_interface.spacing_mut().item_spacing.y = 6.0;
+        egui::ScrollArea::vertical()
+            .id_salt("current_game_repo_selection")
+            .show(user_interface, |user_interface| {
+                user_interface.spacing_mut().item_spacing.y = 6.0;
 
-            for rom_file_path in &selected_repo_rom_file_paths {
-                let browse_entry = self
-                    .browse_catalog
-                    .rom_entries()
-                    .iter()
-                    .find(|browse_entry| browse_entry.cartridge_rom_file_path() == rom_file_path.as_path());
+                for rom_file_path in &selected_repo_rom_file_paths {
+                    let browse_entry = self
+                        .browse_catalog
+                        .rom_entries()
+                        .iter()
+                        .find(|browse_entry| browse_entry.cartridge_rom_file_path() == rom_file_path.as_path());
 
-                let save_file_path = browse_entry.map(|entry| entry.cartridge_save_file_path().to_path_buf());
-                let save_status = browse_entry
-                    .map(|entry| entry.cartridge_save_file_exists())
-                    .unwrap_or(false);
-                let display_title = browse_entry
-                    .map(|entry| entry.browse_title().to_owned())
-                    .unwrap_or_else(|| rom_file_path.display().to_string());
-                let display_subtitle = browse_entry
-                    .map(|entry| entry.browse_subtitle())
-                    .unwrap_or_else(|| rom_file_path.display().to_string());
-                let display_trailing_text = browse_entry
-                    .map(|entry| entry.browse_status())
-                    .unwrap_or_else(|| if save_status { "Save present" } else { "Save missing" }.to_owned());
+                    let save_file_path = browse_entry.map(|entry| entry.cartridge_save_file_path().to_path_buf());
+                    let save_status = browse_entry
+                        .map(|entry| entry.cartridge_save_file_exists())
+                        .unwrap_or(false);
+                    let display_title = browse_entry
+                        .map(|entry| entry.browse_title().to_owned())
+                        .unwrap_or_else(|| rom_file_path.display().to_string());
+                    let display_subtitle = browse_entry
+                        .map(|entry| entry.browse_subtitle())
+                        .unwrap_or_else(|| rom_file_path.display().to_string());
+                    let display_trailing_text = browse_entry
+                        .map(|entry| entry.browse_status())
+                        .unwrap_or_else(|| if save_status { "Save present" } else { "Save missing" }.to_owned());
 
-                let actions = [WorkspaceActionButton::new("Remove", true, true)];
-                let row_response = draw_workspace_detail_row(
-                    user_interface,
-                    &display_title,
-                    &display_subtitle,
-                    save_file_path
-                        .as_ref()
-                        .map(|path| format!("Save: {}", path.display()))
-                        .as_deref(),
-                    &display_trailing_text,
-                    false,
-                    save_status,
-                    &actions,
-                );
+                    let actions = [WorkspaceActionButton::new("Remove", true, true)];
+                    let row_response = draw_workspace_detail_row(
+                        user_interface,
+                        &display_title,
+                        &display_subtitle,
+                        save_file_path
+                            .as_ref()
+                            .map(|path| format!("Save: {}", path.display()))
+                            .as_deref(),
+                        &display_trailing_text,
+                        false,
+                        save_status,
+                        &actions,
+                    );
 
-                if row_response.button_clicked("Remove") {
-                    removed_repo_rom_file_path = Some(rom_file_path.clone());
+                    if row_response.button_clicked("Remove") {
+                        removed_repo_rom_file_path = Some(rom_file_path.clone());
+                    }
                 }
-            }
-        });
+            });
 
         if let Some(removed_repo_rom_file_path) = removed_repo_rom_file_path {
             self.remove_selected_repo_rom_file_path(&removed_repo_rom_file_path);
@@ -200,28 +201,30 @@ impl AppDesktopMainWindowState {
         }
 
         let mut removed_rom_file_path = None;
-        egui::ScrollArea::vertical().id_salt("current_game_direct_selection").show(user_interface, |user_interface| {
-            user_interface.spacing_mut().item_spacing.y = 6.0;
+        egui::ScrollArea::vertical()
+            .id_salt("current_game_direct_selection")
+            .show(user_interface, |user_interface| {
+                user_interface.spacing_mut().item_spacing.y = 6.0;
 
-            for rom_file_path in &self.selected_direct_rom_file_paths {
-                let direct_rom_selection_details = build_direct_rom_file_selection_details(rom_file_path);
-                let actions = [WorkspaceActionButton::new("Remove", true, true)];
-                let row_response = draw_workspace_detail_row(
-                    user_interface,
-                    &direct_rom_selection_details.display_title,
-                    &direct_rom_selection_details.primary_detail,
-                    Some(&direct_rom_selection_details.secondary_detail),
-                    &direct_rom_selection_details.trailing_text,
-                    false,
-                    direct_rom_selection_details.save_file_exists,
-                    &actions,
-                );
+                for rom_file_path in &self.selected_direct_rom_file_paths {
+                    let direct_rom_selection_details = build_direct_rom_file_selection_details(rom_file_path);
+                    let actions = [WorkspaceActionButton::new("Remove", true, true)];
+                    let row_response = draw_workspace_detail_row(
+                        user_interface,
+                        &direct_rom_selection_details.display_title,
+                        &direct_rom_selection_details.primary_detail,
+                        Some(&direct_rom_selection_details.secondary_detail),
+                        &direct_rom_selection_details.trailing_text,
+                        false,
+                        direct_rom_selection_details.save_file_exists,
+                        &actions,
+                    );
 
-                if row_response.button_clicked("Remove") {
-                    removed_rom_file_path = Some(rom_file_path.clone());
+                    if row_response.button_clicked("Remove") {
+                        removed_rom_file_path = Some(rom_file_path.clone());
+                    }
                 }
-            }
-        });
+            });
         if let Some(removed_rom_file_path) = removed_rom_file_path {
             self.remove_selected_direct_rom_file_path(&removed_rom_file_path);
         }
@@ -233,14 +236,6 @@ fn staged_selection_can_launch_active_selection(
     background_task_in_progress: bool,
 ) -> bool {
     !background_task_in_progress && main_window_state.has_active_selection()
-}
-
-#[cfg(test)]
-fn staged_selection_can_use_repo_selection(
-    main_window_state: &AppDesktopMainWindowState,
-    background_task_in_progress: bool,
-) -> bool {
-    !background_task_in_progress && main_window_state.has_repo_selection()
 }
 
 fn staged_selection_can_launch_repo_selection(
@@ -255,14 +250,6 @@ fn staged_selection_can_clear_repo_selection(
     background_task_in_progress: bool,
 ) -> bool {
     !background_task_in_progress && main_window_state.has_repo_selection()
-}
-
-#[cfg(test)]
-fn staged_selection_can_use_direct_selection(
-    main_window_state: &AppDesktopMainWindowState,
-    background_task_in_progress: bool,
-) -> bool {
-    !background_task_in_progress && main_window_state.has_direct_selection()
 }
 
 fn staged_selection_can_launch_direct_selection(
@@ -297,7 +284,7 @@ mod tests {
 
         assert!(!staged_selection_can_launch_active_selection(&main_window_state, false));
 
-        main_window_state.select_all_repo_roms();
+        main_window_state.add_selected_repo_rom_file_path(PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba").as_path());
         assert!(staged_selection_can_launch_active_selection(&main_window_state, false));
         assert!(!staged_selection_can_launch_active_selection(&main_window_state, true));
 
@@ -305,25 +292,26 @@ mod tests {
     }
 
     #[test]
-    fn staged_selection_can_use_repo_selection_requires_repo_entries_and_idle_workspace() {
-        let temporary_repository_root = create_temporary_repository_layout("staged-selection-use-repo");
+    fn staged_selection_repo_actions_require_a_selected_repo_game_and_idle_workspace() {
+        let temporary_repository_root = create_temporary_repository_layout("staged-selection-repo-actions");
         let working_directory = temporary_repository_root.join("dolrus");
         let mut main_window_state = AppDesktopMainWindowState::new(working_directory, build_test_browse_catalog());
 
-        assert!(!staged_selection_can_use_repo_selection(&main_window_state, false));
+        assert!(!staged_selection_can_launch_repo_selection(&main_window_state, false));
+        assert!(!staged_selection_can_clear_repo_selection(&main_window_state, false));
 
-        main_window_state.select_all_repo_roms();
-        assert!(staged_selection_can_use_repo_selection(&main_window_state, false));
+        main_window_state.add_selected_repo_rom_file_path(PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba").as_path());
         assert!(staged_selection_can_launch_repo_selection(&main_window_state, false));
         assert!(staged_selection_can_clear_repo_selection(&main_window_state, false));
-        assert!(!staged_selection_can_use_repo_selection(&main_window_state, true));
+        assert!(!staged_selection_can_launch_repo_selection(&main_window_state, true));
+        assert!(!staged_selection_can_clear_repo_selection(&main_window_state, true));
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
     }
 
     #[test]
-    fn staged_selection_can_use_direct_selection_requires_picked_files_and_idle_workspace() {
-        let temporary_repository_root = create_temporary_repository_layout("staged-selection-use-direct");
+    fn staged_selection_direct_actions_require_a_picked_rom_and_idle_workspace() {
+        let temporary_repository_root = create_temporary_repository_layout("staged-selection-direct-actions");
         let working_directory = temporary_repository_root.join("dolrus");
         let mut main_window_state = AppDesktopMainWindowState::new(working_directory, build_test_browse_catalog());
         let direct_rom_file_path = temporary_repository_root
@@ -333,14 +321,12 @@ mod tests {
         fs::write(&direct_rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
         main_window_state.selected_direct_rom_file_paths = vec![direct_rom_file_path];
 
-        assert!(staged_selection_can_use_direct_selection(&main_window_state, false));
         assert!(staged_selection_can_launch_direct_selection(&main_window_state, false));
         assert!(staged_selection_can_clear_direct_selection(&main_window_state, false));
 
         let (_sender, receiver) = mpsc::channel();
         main_window_state.pending_launch_receiver = Some(receiver);
 
-        assert!(!staged_selection_can_use_direct_selection(&main_window_state, true));
         assert!(!staged_selection_can_launch_direct_selection(&main_window_state, true));
         assert!(!staged_selection_can_clear_direct_selection(&main_window_state, true));
 

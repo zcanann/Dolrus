@@ -76,11 +76,7 @@ impl AppDesktopMainWindowState {
         user_interface: &mut egui::Ui,
         workspace_theme: AppDesktopWorkspaceTheme,
     ) {
-        show_workspace_section_header(
-            user_interface,
-            "Repo GBA ROMs",
-            "Choose a repo game to make it the current launch target.",
-        );
+        show_workspace_section_header(user_interface, "Repo GBA ROMs", "Choose a repo game to make it the current launch target.");
         user_interface.add_space(8.0);
 
         if self.browse_catalog.rom_entries().is_empty() {
@@ -91,42 +87,34 @@ impl AppDesktopMainWindowState {
         }
 
         let browse_entries = self.browse_catalog.rom_entries().to_vec();
-        egui::ScrollArea::vertical().id_salt("game_library_repo_roms").show(user_interface, |user_interface| {
-            user_interface.spacing_mut().item_spacing.y = 4.0;
+        egui::ScrollArea::vertical()
+            .id_salt("game_library_repo_roms")
+            .show(user_interface, |user_interface| {
+                user_interface.spacing_mut().item_spacing.y = 4.0;
 
-            for browse_entry in browse_entries {
-                let rom_file_path = browse_entry.cartridge_rom_file_path().to_path_buf();
-                let selected = self.selected_repo_rom_file_paths.contains(&rom_file_path);
-                if draw_workspace_list_row(
-                    user_interface,
-                    browse_entry.browse_title(),
-                    &browse_entry.browse_subtitle(),
-                    &browse_entry.browse_status(),
-                    selected,
-                    browse_entry.cartridge_save_file_exists(),
-                )
-                .on_hover_text(browse_entry.browse_hover_details())
-                .clicked()
-                {
-                    if selected {
-                        self.remove_selected_repo_rom_file_path(&rom_file_path);
-                    } else {
-                        self.add_selected_repo_rom_file_path(&rom_file_path);
+                for browse_entry in browse_entries {
+                    let rom_file_path = browse_entry.cartridge_rom_file_path().to_path_buf();
+                    let selected = self.selected_repo_rom_file_paths.contains(&rom_file_path);
+                    if draw_workspace_list_row(
+                        user_interface,
+                        browse_entry.browse_title(),
+                        &browse_entry.browse_subtitle(),
+                        &browse_entry.browse_status(),
+                        selected,
+                        browse_entry.cartridge_save_file_exists(),
+                    )
+                    .on_hover_text(browse_entry.browse_hover_details())
+                    .clicked()
+                    {
+                        if selected {
+                            self.remove_selected_repo_rom_file_path(&rom_file_path);
+                        } else {
+                            self.add_selected_repo_rom_file_path(&rom_file_path);
+                        }
                     }
                 }
-            }
-        });
+            });
     }
-}
-
-#[cfg(test)]
-fn gba_game_library_can_select_all(
-    main_window_state: &AppDesktopMainWindowState,
-    background_task_in_progress: bool,
-) -> bool {
-    !background_task_in_progress
-        && !main_window_state.browse_catalog.rom_entries().is_empty()
-        && main_window_state.selected_repo_rom_file_paths.len() < main_window_state.browse_catalog.rom_entries().len()
 }
 
 fn gba_game_library_can_clear_selection(
@@ -151,24 +139,8 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::*;
-    use super::{gba_game_library_can_clear_selection, gba_game_library_can_launch_selection, gba_game_library_can_select_all};
+    use super::{gba_game_library_can_clear_selection, gba_game_library_can_launch_selection};
     use crate::{AppDesktopGbaBrowseCatalog, AppDesktopGbaBrowseEntry};
-
-    #[test]
-    fn gba_game_library_can_select_all_requires_remaining_repo_entries() {
-        let temporary_repository_root = create_temporary_repository_layout("gba-browser-select-all");
-        let working_directory = temporary_repository_root.join("dolrus");
-        let mut main_window_state = AppDesktopMainWindowState::new(working_directory, build_test_browse_catalog());
-
-        assert!(gba_game_library_can_select_all(&main_window_state, false));
-
-        main_window_state.select_all_repo_roms();
-
-        assert!(!gba_game_library_can_select_all(&main_window_state, false));
-        assert!(!gba_game_library_can_select_all(&main_window_state, true));
-
-        fs::remove_dir_all(&temporary_repository_root).unwrap();
-    }
 
     #[test]
     fn gba_game_library_can_clear_selection_requires_existing_selection() {
@@ -178,7 +150,7 @@ mod tests {
 
         assert!(!gba_game_library_can_clear_selection(&main_window_state, false));
 
-        main_window_state.select_all_repo_roms();
+        main_window_state.add_selected_repo_rom_file_path(PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba").as_path());
 
         assert!(gba_game_library_can_clear_selection(&main_window_state, false));
         assert!(!gba_game_library_can_clear_selection(&main_window_state, true));
@@ -195,7 +167,7 @@ mod tests {
         main_window_state.clear_selected_repo_roms();
         assert!(!gba_game_library_can_launch_selection(&main_window_state, false));
 
-        main_window_state.select_all_repo_roms();
+        main_window_state.add_selected_repo_rom_file_path(PathBuf::from("C:/Projects/Dolrus/game_library/gba/Golden Sun.gba").as_path());
         assert!(gba_game_library_can_launch_selection(&main_window_state, false));
 
         let (_sender, receiver) = mpsc::channel();
