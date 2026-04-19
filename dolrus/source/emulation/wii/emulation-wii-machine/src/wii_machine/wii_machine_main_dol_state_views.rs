@@ -24,8 +24,8 @@ impl WiiMachine {
 
     pub fn read_main_dol_execution_state(&self) -> Result<BroadwayExecutionState, DolrusError> {
         let mut execution_state = BroadwayExecutionState::from(self.read_main_dol_launch_state()?);
-        execution_state.set_condition_register(self.broadway_boot_state.condition_register());
-        execution_state.set_count_register(self.broadway_boot_state.count_register());
+        self.broadway_boot_state
+            .apply_captured_control_state_to_execution_state(&mut execution_state);
         Ok(execution_state)
     }
 

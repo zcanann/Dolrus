@@ -1,0 +1,43 @@
+Session: 2026-04-18 23:29:58
+Lane: gc_wii
+Branch: agent-loop/gc_wii
+Capability advanced: GC/Wii bootability through the shared PPC machine-state handoff seam by preserving modeled MMU, exception, and other control-register state across GameCube/Wii boot callback and main-DOL execution-state materialization instead of silently dropping that state whenever the machine reconstructs a fresh Gekko/Broadway execution state.
+
+Summary
+- Extended both GameCube and Wii boot-state snapshots to retain the currently modeled mutable PPC control surfaces, including FXER, DSISR/DAR, decrementer state, BATs, HIDs, SDR1, segment registers, SPRGs, SRR0/SRR1, and time base.
+- Updated the GC/Wii boot execution-state views and main-DOL execution-state views to reapply those retained fields when materializing fresh `GekkoExecutionState` / `BroadwayExecutionState` values from machine boot state.
+- Added GC and Wii regressions covering both boot-callback execution-state round trips and main-DOL execution-state round trips so the new PPC control/MMU state does not regress back to default zeros between machine-owned steps.
+
+Work completed
+- Expanded `GameCubeMachineGekkoBootState` in `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_gekko_boot_state.rs` to store and restore the modeled mutable PPC control/MMU/exception fields captured from `GekkoExecutionState`.
+- Expanded `WiiMachineBroadwayBootState` in `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_broadway_boot_state.rs` to store and restore the same modeled mutable PPC control/MMU/exception fields captured from `BroadwayExecutionState`.
+- Rewired:
+  - `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_gekko_boot_execution_state_views.rs`
+  - `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine/gamecube_machine_main_dol_state_views.rs`
+  - `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_broadway_boot_execution_state_views.rs`
+  - `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine/wii_machine_main_dol_state_views.rs`
+  so reconstructed boot/main-DOL execution states reapply the retained PPC control surfaces instead of only restoring GPRs, CR/CTR, LR, and PC.
+- Added a small test-only Wii helper mirroring the existing GameCube helper so Wii boot-state round-trip tests can capture a prepared live execution state without reaching through private machine fields.
+- Added regression coverage in:
+  - `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/apploader_state_validation_tests.rs`
+  - `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/main_dol_execution_state_tests.rs`
+  - `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/apploader_state_validation_tests.rs`
+  - `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/main_dol_execution_state_tests.rs`
+  to verify that BAT/SDR1/SR/DSISR/DAR/SRR/FXER/HID/SPRG/time-base/decrementer state survives GC/Wii machine-owned round trips.
+
+Verification
+- Ran from `dolrus/`:
+  - `cargo fmt --all`
+  - `cargo test --workspace`
+- Result: pass
+
+Notes
+- This was a smaller real unblocker than starting hashed page-table translation: the repo already modeled GC/Wii MMU and storage-exception state, but the machine layer was discarding it at every boot/main-DOL execution-state boundary.
+- Left the unrelated pre-existing untracked GBA integration-test files untouched:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests.rs`
+- No ADR was needed because this stays within the existing GC/Wii machine-layer boundary and tightens an already-modeled execution-state handoff seam rather than introducing a new architectural dependency direction.
+
+Most likely next step
+- Continue GC/Wii MMU bring-up with the first narrow page-table/segment-based translation seam beyond BAT hits, now that machine-owned callback and main-DOL execution-state transitions no longer discard the control state that page-table work will need.

@@ -6,6 +6,16 @@ use emulation_powerpc_core::MachineStateRegister;
 use super::WiiMachine;
 
 impl WiiMachine {
+    #[cfg(test)]
+    pub(crate) fn capture_broadway_boot_execution_state_for_test(
+        &mut self,
+        execution_state: &BroadwayExecutionState,
+        call_return_value_is_available: bool,
+    ) {
+        self.broadway_boot_state
+            .capture_execution_state(execution_state, call_return_value_is_available);
+    }
+
     pub(crate) fn read_broadway_boot_execution_state(&self) -> Result<BroadwayExecutionState, DolrusError> {
         let mut execution_state = BroadwayExecutionState::new(
             self.broadway_boot_state.machine_state_register(),
@@ -13,8 +23,8 @@ impl WiiMachine {
             self.broadway_boot_state.link_register(),
             self.broadway_boot_state.program_counter(),
         );
-        execution_state.set_condition_register(self.broadway_boot_state.condition_register());
-        execution_state.set_count_register(self.broadway_boot_state.count_register());
+        self.broadway_boot_state
+            .apply_captured_control_state_to_execution_state(&mut execution_state);
 
         Ok(execution_state)
     }

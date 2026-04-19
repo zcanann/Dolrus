@@ -31,8 +31,8 @@ impl GameCubeMachine {
             self.gekko_boot_state.link_register(),
             self.gekko_boot_state.program_counter(),
         );
-        execution_state.set_condition_register(self.gekko_boot_state.condition_register());
-        execution_state.set_count_register(self.gekko_boot_state.count_register());
+        self.gekko_boot_state
+            .apply_captured_control_state_to_execution_state(&mut execution_state);
 
         Ok(execution_state)
     }

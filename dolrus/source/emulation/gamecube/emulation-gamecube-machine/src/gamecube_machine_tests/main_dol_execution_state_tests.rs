@@ -19,6 +19,24 @@ fn materializes_a_cpu_owned_gekko_execution_state_after_main_dol_staging() {
         .unwrap();
     execution_state.set_condition_register(0x4000_2000);
     execution_state.set_count_register(0x1357_9BDF);
+    execution_state.set_fixed_point_exception_register(emulation_powerpc_core::PowerPcFixedPointExceptionRegister::new(true, false, true, 0x12));
+    execution_state.set_data_storage_interrupt_status_register(0x4200_0000);
+    execution_state.set_data_address_register(0x9000_3200);
+    execution_state.set_decrementer(0xCAFE_BABE);
+    execution_state.set_pending_decrementer_exception(true);
+    execution_state.set_hid0_register(0x1357_0001);
+    execution_state.set_hid1_register(0x2468_0002);
+    execution_state.set_hid2_register(0x369C_0003);
+    execution_state.set_sdr1(0x1234_0000);
+    execution_state.set_segment_register(2, 0x9000_0002).unwrap();
+    execution_state.set_segment_register(15, 0xF000_000F).unwrap();
+    execution_state.set_bat_register(0, 0x9123_1FFE).unwrap();
+    execution_state.set_bat_register(9, 0x0123_0002).unwrap();
+    execution_state.set_sprg_register(0, 0x1111_0000).unwrap();
+    execution_state.set_sprg_register(3, 0x4444_0003).unwrap();
+    execution_state.set_srr0(0x8000_3400);
+    execution_state.set_srr1(0x4000_0020);
+    execution_state.set_time_base(0x0123_4567_89AB_CDEF);
     machine.capture_main_dol_execution_state(&execution_state);
 
     let captured_boot_state = machine.gekko_boot_state();
@@ -36,6 +54,27 @@ fn materializes_a_cpu_owned_gekko_execution_state_after_main_dol_staging() {
     assert_eq!(recaptured_execution_state.general_purpose_register(5).unwrap(), 0x1234_5678);
     assert_eq!(recaptured_execution_state.condition_register(), 0x4000_2000);
     assert_eq!(recaptured_execution_state.count_register(), 0x1357_9BDF);
+    assert_eq!(
+        recaptured_execution_state.fixed_point_exception_register(),
+        emulation_powerpc_core::PowerPcFixedPointExceptionRegister::new(true, false, true, 0x12)
+    );
+    assert_eq!(recaptured_execution_state.data_storage_interrupt_status_register(), 0x4200_0000);
+    assert_eq!(recaptured_execution_state.data_address_register(), 0x9000_3200);
+    assert_eq!(recaptured_execution_state.decrementer(), 0xCAFE_BABE);
+    assert!(recaptured_execution_state.pending_decrementer_exception());
+    assert_eq!(recaptured_execution_state.hid0_register(), 0x1357_0001);
+    assert_eq!(recaptured_execution_state.hid1_register(), 0x2468_0002);
+    assert_eq!(recaptured_execution_state.hid2_register(), 0x369C_0003);
+    assert_eq!(recaptured_execution_state.sdr1(), 0x1234_0000);
+    assert_eq!(recaptured_execution_state.segment_register(2).unwrap(), 0x9000_0002);
+    assert_eq!(recaptured_execution_state.segment_register(15).unwrap(), 0xF000_000F);
+    assert_eq!(recaptured_execution_state.bat_register(0).unwrap(), 0x9123_1FFE);
+    assert_eq!(recaptured_execution_state.bat_register(9).unwrap(), 0x0123_0002);
+    assert_eq!(recaptured_execution_state.sprg_register(0).unwrap(), 0x1111_0000);
+    assert_eq!(recaptured_execution_state.sprg_register(3).unwrap(), 0x4444_0003);
+    assert_eq!(recaptured_execution_state.srr0(), 0x8000_3400);
+    assert_eq!(recaptured_execution_state.srr1(), 0x4000_0020);
+    assert_eq!(recaptured_execution_state.time_base(), 0x0123_4567_89AB_CDEF);
 }
 
 #[test]

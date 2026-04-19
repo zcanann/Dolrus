@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 use emulation_common_loader::{GcWiiApploaderCallbackKind, gc_wii_apploader_callback_register_update};
 use emulation_powerpc_broadway::{BroadwayExecutionState, BroadwayModel};
-use emulation_powerpc_core::MachineStateRegister;
+use emulation_powerpc_core::{MachineStateRegister, PowerPcFixedPointExceptionRegister};
 
 use crate::{WiiMachineApploaderBootstrapSurface, WiiMachineApploaderPhase};
 
@@ -21,13 +21,29 @@ pub(crate) struct WiiMachineBroadwayBootState {
     general_purpose_registers: [u32; 32],
     call_return_value_is_available: bool,
     condition_register: u32,
+    fixed_point_exception_register: PowerPcFixedPointExceptionRegister,
     count_register: u32,
+    data_storage_interrupt_status_register: u32,
+    data_address_register: u32,
+    decrementer: u32,
+    pending_decrementer_exception: bool,
     link_register: u32,
+    bat_registers: [u32; 16],
+    hid0_register: u32,
+    hid1_register: u32,
+    hid2_register: u32,
+    sdr1: u32,
+    segment_registers: [u32; 16],
+    sprg_registers: [u32; 4],
+    srr0: u32,
+    srr1: u32,
+    time_base: u64,
     program_counter: u32,
 }
 
 impl WiiMachineBroadwayBootState {
     pub(crate) fn new(cpu_model: BroadwayModel) -> Self {
+        let default_execution_state = BroadwayExecutionState::new(cpu_model.default_machine_state_register, [0; 32], 0, 0);
         Self {
             apploader_phase: WiiMachineApploaderPhase::NotStarted,
             boot_machine_state_register: cpu_model.default_machine_state_register,
@@ -36,8 +52,23 @@ impl WiiMachineBroadwayBootState {
             general_purpose_registers: [0; 32],
             call_return_value_is_available: false,
             condition_register: 0,
+            fixed_point_exception_register: default_execution_state.fixed_point_exception_register(),
             count_register: 0,
+            data_storage_interrupt_status_register: 0,
+            data_address_register: 0,
+            decrementer: 0,
+            pending_decrementer_exception: false,
             link_register: 0,
+            bat_registers: [0; 16],
+            hid0_register: default_execution_state.hid0_register(),
+            hid1_register: default_execution_state.hid1_register(),
+            hid2_register: default_execution_state.hid2_register(),
+            sdr1: 0,
+            segment_registers: [0; 16],
+            sprg_registers: [0; 4],
+            srr0: 0,
+            srr1: 0,
+            time_base: 0,
             program_counter: 0,
         }
     }
@@ -148,9 +179,64 @@ impl WiiMachineBroadwayBootState {
         self.general_purpose_registers = *execution_state.general_purpose_registers();
         self.call_return_value_is_available = call_return_value_is_available;
         self.condition_register = execution_state.condition_register();
+        self.fixed_point_exception_register = execution_state.fixed_point_exception_register();
         self.count_register = execution_state.count_register();
+        self.data_storage_interrupt_status_register = execution_state.data_storage_interrupt_status_register();
+        self.data_address_register = execution_state.data_address_register();
+        self.decrementer = execution_state.decrementer();
+        self.pending_decrementer_exception = execution_state.pending_decrementer_exception();
         self.link_register = execution_state.link_register();
+        for bat_register_index in 0..self.bat_registers.len() {
+            self.bat_registers[bat_register_index] = execution_state.bat_register(bat_register_index).unwrap_or(0);
+        }
+        self.hid0_register = execution_state.hid0_register();
+        self.hid1_register = execution_state.hid1_register();
+        self.hid2_register = execution_state.hid2_register();
+        self.sdr1 = execution_state.sdr1();
+        for segment_register_index in 0..self.segment_registers.len() {
+            self.segment_registers[segment_register_index] = execution_state
+                .segment_register(segment_register_index)
+                .unwrap_or(0);
+        }
+        for sprg_register_index in 0..self.sprg_registers.len() {
+            self.sprg_registers[sprg_register_index] = execution_state.sprg_register(sprg_register_index).unwrap_or(0);
+        }
+        self.srr0 = execution_state.srr0();
+        self.srr1 = execution_state.srr1();
+        self.time_base = execution_state.time_base();
         self.program_counter = execution_state.program_counter();
+    }
+
+    pub(crate) fn apply_captured_control_state_to_execution_state(
+        &self,
+        execution_state: &mut BroadwayExecutionState,
+    ) {
+        execution_state.set_condition_register(self.condition_register);
+        execution_state.set_fixed_point_exception_register(self.fixed_point_exception_register);
+        execution_state.set_count_register(self.count_register);
+        execution_state.set_data_storage_interrupt_status_register(self.data_storage_interrupt_status_register);
+        execution_state.set_data_address_register(self.data_address_register);
+        execution_state.set_decrementer(self.decrementer);
+        execution_state.set_pending_decrementer_exception(self.pending_decrementer_exception);
+        execution_state.set_hid0_register(self.hid0_register);
+        execution_state.set_hid1_register(self.hid1_register);
+        execution_state.set_hid2_register(self.hid2_register);
+        execution_state.set_sdr1(self.sdr1);
+        execution_state.set_srr0(self.srr0);
+        execution_state.set_srr1(self.srr1);
+        execution_state.set_time_base(self.time_base);
+
+        for bat_register_index in 0..self.bat_registers.len() {
+            let _ = execution_state.set_bat_register(bat_register_index, self.bat_registers[bat_register_index]);
+        }
+
+        for segment_register_index in 0..self.segment_registers.len() {
+            let _ = execution_state.set_segment_register(segment_register_index, self.segment_registers[segment_register_index]);
+        }
+
+        for sprg_register_index in 0..self.sprg_registers.len() {
+            let _ = execution_state.set_sprg_register(sprg_register_index, self.sprg_registers[sprg_register_index]);
+        }
     }
 
     pub(crate) const fn apploader_phase(&self) -> WiiMachineApploaderPhase {
@@ -173,10 +259,12 @@ impl WiiMachineBroadwayBootState {
         self.link_register
     }
 
+    #[cfg(test)]
     pub(crate) const fn condition_register(&self) -> u32 {
         self.condition_register
     }
 
+    #[cfg(test)]
     pub(crate) const fn count_register(&self) -> u32 {
         self.count_register
     }
@@ -393,7 +481,25 @@ mod tests {
             .set_general_purpose_register(7, 0x2468_ACE0)
             .unwrap();
         execution_state.set_condition_register(0x4000_2000);
+        execution_state.set_fixed_point_exception_register(emulation_powerpc_core::PowerPcFixedPointExceptionRegister::new(true, false, true, 0x12));
         execution_state.set_count_register(0x1357_9BDF);
+        execution_state.set_data_storage_interrupt_status_register(0x4200_0000);
+        execution_state.set_data_address_register(0x9000_3200);
+        execution_state.set_decrementer(0xCAFE_BABE);
+        execution_state.set_pending_decrementer_exception(true);
+        execution_state.set_hid0_register(0x1357_0001);
+        execution_state.set_hid1_register(0x2468_0002);
+        execution_state.set_hid2_register(0x369C_0003);
+        execution_state.set_sdr1(0x1234_0000);
+        execution_state.set_segment_register(2, 0x9000_0002).unwrap();
+        execution_state.set_segment_register(15, 0xF000_000F).unwrap();
+        execution_state.set_bat_register(0, 0x9123_1FFE).unwrap();
+        execution_state.set_bat_register(9, 0x0123_0002).unwrap();
+        execution_state.set_sprg_register(0, 0x1111_0000).unwrap();
+        execution_state.set_sprg_register(3, 0x4444_0003).unwrap();
+        execution_state.set_srr0(0x8000_3400);
+        execution_state.set_srr1(0x4000_0020);
+        execution_state.set_time_base(0x0123_4567_89AB_CDEF);
 
         boot_state.capture_execution_state(&execution_state, true);
 
@@ -412,6 +518,27 @@ mod tests {
         assert_eq!(boot_state.count_register(), 0x1357_9BDF);
         assert_eq!(boot_state.link_register(), 0x8123_4567);
         assert_eq!(boot_state.program_counter(), 0);
+        assert_eq!(
+            boot_state.fixed_point_exception_register,
+            emulation_powerpc_core::PowerPcFixedPointExceptionRegister::new(true, false, true, 0x12)
+        );
+        assert_eq!(boot_state.data_storage_interrupt_status_register, 0x4200_0000);
+        assert_eq!(boot_state.data_address_register, 0x9000_3200);
+        assert_eq!(boot_state.decrementer, 0xCAFE_BABE);
+        assert!(boot_state.pending_decrementer_exception);
+        assert_eq!(boot_state.hid0_register, 0x1357_0001);
+        assert_eq!(boot_state.hid1_register, 0x2468_0002);
+        assert_eq!(boot_state.hid2_register, 0x369C_0003);
+        assert_eq!(boot_state.sdr1, 0x1234_0000);
+        assert_eq!(boot_state.segment_registers[2], 0x9000_0002);
+        assert_eq!(boot_state.segment_registers[15], 0xF000_000F);
+        assert_eq!(boot_state.bat_registers[0], 0x9123_1FFE);
+        assert_eq!(boot_state.bat_registers[9], 0x0123_0002);
+        assert_eq!(boot_state.sprg_registers[0], 0x1111_0000);
+        assert_eq!(boot_state.sprg_registers[3], 0x4444_0003);
+        assert_eq!(boot_state.srr0, 0x8000_3400);
+        assert_eq!(boot_state.srr1, 0x4000_0020);
+        assert_eq!(boot_state.time_base, 0x0123_4567_89AB_CDEF);
         assert_eq!(boot_state.try_call_return_value().unwrap(), 0x8000_3100);
     }
 }
