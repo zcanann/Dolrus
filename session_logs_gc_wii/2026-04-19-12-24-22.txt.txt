@@ -1,0 +1,31 @@
+Session: 2026-04-19 12:24:22
+Lane: gc_wii
+Branch: agent-loop/gc_wii
+Capability advanced: GC/Wii bootability and MMU correctness by proving secondary hashed page-table fallback on the real Gekko and Broadway machine execution surfaces, including page-table mutation semantics after real fetch/load/store traffic.
+
+Summary
+- Continued the shared PPC MMU bring-up from the recent hashed page-table work.
+- Added GameCube and Wii machine-surface regressions for secondary hashed page-table fallback so real MEM1 execution now has end-to-end coverage for both primary and secondary PTEG placement, not just the shared translator unit layer.
+- Kept the scope to one coherent MMU hardening step focused on GC/Wii and the shared hashed page-table plumbing exercised through the real machine surfaces.
+
+Work completed
+- Added GameCube machine execution coverage in `dolrus/source/emulation/gamecube/emulation-gamecube-machine/src/gamecube_machine_tests/gekko_main_ram_execution_tests.rs` for relocated fetch/load/store execution through a secondary hashed page-table entry.
+- Added equivalent Wii machine execution coverage in `dolrus/source/emulation/wii/emulation-wii-machine/src/wii_machine_tests/broadway_main_ram_execution_tests.rs` for the same secondary hashed fallback path.
+- Extended the GC/Wii test helpers in those files so lane tests can seed and address either primary or secondary hashed page-table entries without duplicating hash computation logic.
+- Tightened the new assertions around shared-page behavior so a fetch and store that land in the same translated 4 KB page correctly expect one secondary PTE to end with both `R` and `C` set.
+
+Verification
+- Ran from `dolrus/`:
+  - `cargo fmt --all`
+  - `cargo test --workspace`
+- Result: pass
+
+Notes
+- The first verification pass exposed a test setup error where the secondary-mapped instruction page was seeded at the right physical page number but the instruction words were written to the wrong MEM1 offsets; fixed before the final green run.
+- Left the unrelated pre-existing untracked GBA integration-test files untouched:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_callback_surface_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_second_iteration_reentry_integration_tests/shared_prepare_reentry_integration_tests.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_integration_tests/machine_owner_rom_startup_integration_tests/owner_rom_startup_path_integration_tests/owner_rom_startup_path_stop_wake_integration_tests.rs`
+
+Most likely next step
+- Continue the GC/Wii MMU path with the next missing real-machine seam after hashed fallback coverage, most likely a machine-surface regression around a remaining hashed page-fault edge or the next privilege/translation behavior boot code depends on once lookup placement is fully covered.

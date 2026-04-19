@@ -1785,6 +1785,70 @@ fn translates_relocated_fetches_and_data_accesses_through_hashed_page_tables_on_
 }
 
 #[test]
+fn translates_relocated_fetches_and_data_accesses_through_secondary_hashed_page_tables_on_the_wii_machine_surface() {
+    let load_report = build_standard_wii_load_report();
+    let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = BroadwayExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, true, true),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[3] = 0xA000_3200;
+            general_purpose_registers[4] = 0x5566_7788;
+            general_purpose_registers
+        },
+        0,
+        0xA000_3400,
+    );
+    execution_state.set_sdr1(0x0001_0000);
+    execution_state
+        .set_segment_register(10, encode_page_translation_segment_register(false, false, false, 0x00CAFE))
+        .unwrap();
+
+    machine
+        .write_main_ram_u32(0x0000_5400, encode_load_word_and_zero_instruction(5, 3, 0))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x0000_5404, encode_store_word_instruction(4, 3, 4))
+        .unwrap();
+    machine.write_main_ram_u32(0x0000_5200, 0x1234_5678).unwrap();
+    seed_secondary_page_table_entry_for_effective_address(
+        &mut machine,
+        execution_state.sdr1(),
+        0xA000_3200,
+        execution_state.segment_register(10).unwrap(),
+        0x0000_5000,
+        0b10,
+    );
+    seed_secondary_page_table_entry_for_effective_address(
+        &mut machine,
+        execution_state.sdr1(),
+        0xA000_3400,
+        execution_state.segment_register(10).unwrap(),
+        0x0000_5000,
+        0b10,
+    );
+
+    let run_outcome = machine
+        .execute_broadway_instructions_from_main_ram(&mut execution_state, 2)
+        .unwrap();
+    let data_page_table_entry_address = secondary_page_table_entry_address(execution_state.sdr1(), 0xA000_3200, execution_state.segment_register(10).unwrap());
+    let instruction_page_table_entry_address =
+        secondary_page_table_entry_address(execution_state.sdr1(), 0xA000_3400, execution_state.segment_register(10).unwrap());
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(2, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.general_purpose_register(5).unwrap(), 0x1234_5678);
+    assert_eq!(machine.read_main_ram_u32(0x0000_5204).unwrap(), 0x5566_7788);
+    assert_eq!(data_page_table_entry_address, instruction_page_table_entry_address);
+    assert_eq!(
+        machine
+            .read_main_ram_u32(data_page_table_entry_address + 4)
+            .unwrap(),
+        encode_page_table_entry_word_1(0x0000_5000, 0b10) | 0x0000_0180
+    );
+    assert_eq!(execution_state.program_counter(), 0xA000_3408);
+}
+
+#[test]
 fn takes_instruction_storage_protection_faults_for_no_execute_hashed_page_table_fetches_on_the_wii_machine_surface() {
     let load_report = build_standard_wii_load_report();
     let mut machine = WiiMachine::from_program_load_report(&load_report).unwrap();
@@ -2250,11 +2314,50 @@ fn seed_primary_page_table_entry_for_effective_address(
     physical_base_address: u32,
     page_protection_bits: u32,
 ) {
-    let page_table_entry_address = primary_page_table_entry_address(sdr1, effective_address, segment_register_value);
+    seed_page_table_entry_for_effective_address(
+        machine,
+        sdr1,
+        effective_address,
+        segment_register_value,
+        false,
+        physical_base_address,
+        page_protection_bits,
+    );
+}
+
+fn seed_secondary_page_table_entry_for_effective_address(
+    machine: &mut WiiMachine,
+    sdr1: u32,
+    effective_address: u32,
+    segment_register_value: u32,
+    physical_base_address: u32,
+    page_protection_bits: u32,
+) {
+    seed_page_table_entry_for_effective_address(
+        machine,
+        sdr1,
+        effective_address,
+        segment_register_value,
+        true,
+        physical_base_address,
+        page_protection_bits,
+    );
+}
+
+fn seed_page_table_entry_for_effective_address(
+    machine: &mut WiiMachine,
+    sdr1: u32,
+    effective_address: u32,
+    segment_register_value: u32,
+    uses_secondary_hash: bool,
+    physical_base_address: u32,
+    page_protection_bits: u32,
+) {
+    let page_table_entry_address = page_table_entry_address(sdr1, effective_address, segment_register_value, uses_secondary_hash);
     machine
         .write_main_ram_u32(
             page_table_entry_address,
-            encode_page_table_entry_word_0(effective_address, segment_register_value, false),
+            encode_page_table_entry_word_0(effective_address, segment_register_value, uses_secondary_hash),
         )
         .unwrap();
     machine
@@ -2270,11 +2373,29 @@ fn primary_page_table_entry_address(
     effective_address: u32,
     segment_register_value: u32,
 ) -> u32 {
+    page_table_entry_address(sdr1, effective_address, segment_register_value, false)
+}
+
+fn secondary_page_table_entry_address(
+    sdr1: u32,
+    effective_address: u32,
+    segment_register_value: u32,
+) -> u32 {
+    page_table_entry_address(sdr1, effective_address, segment_register_value, true)
+}
+
+fn page_table_entry_address(
+    sdr1: u32,
+    effective_address: u32,
+    segment_register_value: u32,
+    uses_secondary_hash: bool,
+) -> u32 {
     let virtual_segment_id = segment_register_value & 0x00FF_FFFF;
     let page_index = (effective_address >> 12) & 0xFFFF;
     let primary_hash = ((virtual_segment_id & 0x7FFFF) ^ page_index) & 0x7FFFF;
+    let hash_value = if uses_secondary_hash { (!primary_hash) & 0x7FFFF } else { primary_hash };
     let page_table_entry_group_index_mask = ((sdr1 & 0x1FF) << 10) | 0x3FF;
-    (sdr1 & 0xFFFF_0000) | ((primary_hash & page_table_entry_group_index_mask) << 6)
+    (sdr1 & 0xFFFF_0000) | ((hash_value & page_table_entry_group_index_mask) << 6)
 }
 
 fn encode_page_table_entry_word_0(
