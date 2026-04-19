@@ -8,6 +8,7 @@ use crate::app_desktop_repository_root::{current_executable_directory, discover_
 const DEFAULT_BITMAP_OUTPUT_FILE_NAME: &str = "app-desktop-gba-session.bmp";
 const DEFAULT_HTML_VIEWER_OUTPUT_FILE_NAME: &str = "app-desktop-gba-session.html";
 const DEFAULT_VISIBLE_FRAME_PUBLICATION_COUNT: usize = 5;
+const GBA_BIOS_FILE_NAME: &str = "gba_bios.bin";
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 pub enum AppDesktopGbaRenderOutputKind {
@@ -164,11 +165,13 @@ impl AppDesktopGbaConsoleLaunchPlan {
 pub fn build_gba_open_launch_plan(
     working_directory: &Path,
     selected_cartridge_rom_file_paths: &[PathBuf],
+    use_repo_gba_bios: bool,
     html_viewer_output_file_path: Option<&Path>,
 ) -> Result<AppDesktopGbaLaunchPlan, DolrusError> {
     build_gba_open_launch_plan_with_search_root(
         working_directory,
         selected_cartridge_rom_file_paths,
+        use_repo_gba_bios,
         html_viewer_output_file_path,
         current_executable_directory().as_deref(),
     )
@@ -177,12 +180,14 @@ pub fn build_gba_open_launch_plan(
 pub(crate) fn build_gba_open_launch_plan_with_search_root(
     working_directory: &Path,
     selected_cartridge_rom_file_paths: &[PathBuf],
+    use_repo_gba_bios: bool,
     html_viewer_output_file_path: Option<&Path>,
     additional_search_root: Option<&Path>,
 ) -> Result<AppDesktopGbaLaunchPlan, DolrusError> {
     build_gba_open_launch_plan_with_render_output(
         working_directory,
         selected_cartridge_rom_file_paths,
+        use_repo_gba_bios,
         AppDesktopGbaRenderOutputKind::HtmlViewer,
         html_viewer_output_file_path,
         additional_search_root,
@@ -192,11 +197,13 @@ pub(crate) fn build_gba_open_launch_plan_with_search_root(
 pub fn build_gba_open_bitmap_launch_plan(
     working_directory: &Path,
     selected_cartridge_rom_file_paths: &[PathBuf],
+    use_repo_gba_bios: bool,
     bitmap_output_file_path: Option<&Path>,
 ) -> Result<AppDesktopGbaLaunchPlan, DolrusError> {
     build_gba_open_bitmap_launch_plan_with_search_root(
         working_directory,
         selected_cartridge_rom_file_paths,
+        use_repo_gba_bios,
         bitmap_output_file_path,
         current_executable_directory().as_deref(),
     )
@@ -205,12 +212,14 @@ pub fn build_gba_open_bitmap_launch_plan(
 pub(crate) fn build_gba_open_bitmap_launch_plan_with_search_root(
     working_directory: &Path,
     selected_cartridge_rom_file_paths: &[PathBuf],
+    use_repo_gba_bios: bool,
     bitmap_output_file_path: Option<&Path>,
     additional_search_root: Option<&Path>,
 ) -> Result<AppDesktopGbaLaunchPlan, DolrusError> {
     build_gba_open_launch_plan_with_render_output(
         working_directory,
         selected_cartridge_rom_file_paths,
+        use_repo_gba_bios,
         AppDesktopGbaRenderOutputKind::BitmapCapture,
         bitmap_output_file_path,
         additional_search_root,
@@ -220,12 +229,14 @@ pub(crate) fn build_gba_open_bitmap_launch_plan_with_search_root(
 pub fn build_gba_open_html_and_bitmap_launch_plan(
     working_directory: &Path,
     selected_cartridge_rom_file_paths: &[PathBuf],
+    use_repo_gba_bios: bool,
     html_viewer_output_file_path: Option<&Path>,
     bitmap_output_file_path: Option<&Path>,
 ) -> Result<AppDesktopGbaLaunchPlan, DolrusError> {
     build_gba_open_html_and_bitmap_launch_plan_with_search_root(
         working_directory,
         selected_cartridge_rom_file_paths,
+        use_repo_gba_bios,
         html_viewer_output_file_path,
         bitmap_output_file_path,
         current_executable_directory().as_deref(),
@@ -235,6 +246,7 @@ pub fn build_gba_open_html_and_bitmap_launch_plan(
 pub(crate) fn build_gba_open_html_and_bitmap_launch_plan_with_search_root(
     working_directory: &Path,
     selected_cartridge_rom_file_paths: &[PathBuf],
+    use_repo_gba_bios: bool,
     html_viewer_output_file_path: Option<&Path>,
     bitmap_output_file_path: Option<&Path>,
     additional_search_root: Option<&Path>,
@@ -242,6 +254,7 @@ pub(crate) fn build_gba_open_html_and_bitmap_launch_plan_with_search_root(
     build_gba_open_launch_plan_with_optional_bitmap_output(
         working_directory,
         selected_cartridge_rom_file_paths,
+        use_repo_gba_bios,
         AppDesktopGbaRenderOutputKind::HtmlViewerAndBitmapCapture,
         html_viewer_output_file_path,
         bitmap_output_file_path,
@@ -252,6 +265,7 @@ pub(crate) fn build_gba_open_html_and_bitmap_launch_plan_with_search_root(
 fn build_gba_open_launch_plan_with_render_output(
     working_directory: &Path,
     selected_cartridge_rom_file_paths: &[PathBuf],
+    use_repo_gba_bios: bool,
     render_output_kind: AppDesktopGbaRenderOutputKind,
     render_output_file_path: Option<&Path>,
     additional_search_root: Option<&Path>,
@@ -259,6 +273,7 @@ fn build_gba_open_launch_plan_with_render_output(
     build_gba_open_launch_plan_with_optional_bitmap_output(
         working_directory,
         selected_cartridge_rom_file_paths,
+        use_repo_gba_bios,
         render_output_kind,
         render_output_file_path,
         None,
@@ -269,6 +284,7 @@ fn build_gba_open_launch_plan_with_render_output(
 fn build_gba_open_launch_plan_with_optional_bitmap_output(
     working_directory: &Path,
     selected_cartridge_rom_file_paths: &[PathBuf],
+    use_repo_gba_bios: bool,
     render_output_kind: AppDesktopGbaRenderOutputKind,
     render_output_file_path: Option<&Path>,
     bitmap_output_file_path: Option<&Path>,
@@ -284,7 +300,7 @@ fn build_gba_open_launch_plan_with_optional_bitmap_output(
         .iter()
         .enumerate()
         .map(|(console_index, cartridge_rom_file_path)| {
-            let bios_file_path = resolve_optional_repo_gba_bios_file_path(working_directory, additional_search_root);
+            let bios_file_path = resolve_optional_repo_gba_bios_file_path(working_directory, additional_search_root, use_repo_gba_bios);
             let cartridge_save_output_file_path = derive_gba_save_output_file_path_from_rom_path(cartridge_rom_file_path)?;
             let cartridge_save_file_path = cartridge_save_output_file_path
                 .is_file()
@@ -340,12 +356,17 @@ fn derive_gba_save_output_file_path_from_rom_path(cartridge_rom_file_path: &Path
 }
 
 fn resolve_optional_repo_gba_bios_file_path(
-    _working_directory: &Path,
-    _additional_search_root: Option<&Path>,
+    working_directory: &Path,
+    additional_search_root: Option<&Path>,
+    use_repo_gba_bios: bool,
 ) -> Option<PathBuf> {
-    // The official BIOS boot path still lands the desktop shell on a bogus white startup frame,
-    // while the skip-BIOS path reaches owner-meaningful output within a few visible publications.
-    None
+    if !use_repo_gba_bios {
+        return None;
+    }
+
+    discover_repository_root(working_directory, additional_search_root)
+        .map(|repository_root| repository_root.join("game_library").join(GBA_BIOS_FILE_NAME))
+        .filter(|bios_file_path| bios_file_path.is_file())
 }
 
 fn default_render_output_file_path_with_search_root(
@@ -392,7 +413,13 @@ mod tests {
         fs::write(&first_save_file_path, [0x5A; 16]).unwrap();
         fs::write(&second_save_file_path, [0xA5; 16]).unwrap();
 
-        let launch_plan = build_gba_open_launch_plan(&nested_working_directory, &[first_rom_file_path.clone(), second_rom_file_path.clone()], None).unwrap();
+        let launch_plan = build_gba_open_launch_plan(
+            &nested_working_directory,
+            &[first_rom_file_path.clone(), second_rom_file_path.clone()],
+            false,
+            None,
+        )
+        .unwrap();
 
         assert_eq!(launch_plan.console_launch_plans().len(), 2);
         assert_eq!(launch_plan.console_launch_plans()[0].console_index(), 0);
@@ -498,7 +525,13 @@ mod tests {
 
         fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
 
-        let launch_plan = build_gba_open_launch_plan(&nested_working_directory, &[rom_file_path.clone()], Some(custom_output_file_path.as_path())).unwrap();
+        let launch_plan = build_gba_open_launch_plan(
+            &nested_working_directory,
+            &[rom_file_path.clone()],
+            false,
+            Some(custom_output_file_path.as_path()),
+        )
+        .unwrap();
 
         assert_eq!(launch_plan.render_output_kind(), AppDesktopGbaRenderOutputKind::HtmlViewer);
         assert_eq!(launch_plan.render_output_file_path(), custom_output_file_path.as_path());
@@ -517,8 +550,13 @@ mod tests {
 
         fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
 
-        let launch_plan =
-            build_gba_open_bitmap_launch_plan(&nested_working_directory, &[rom_file_path.clone()], Some(custom_output_file_path.as_path())).unwrap();
+        let launch_plan = build_gba_open_bitmap_launch_plan(
+            &nested_working_directory,
+            &[rom_file_path.clone()],
+            false,
+            Some(custom_output_file_path.as_path()),
+        )
+        .unwrap();
 
         assert_eq!(launch_plan.render_output_kind(), AppDesktopGbaRenderOutputKind::BitmapCapture);
         assert_eq!(launch_plan.bitmap_output_file_path(), Some(custom_output_file_path.as_path()));
@@ -540,6 +578,7 @@ mod tests {
         let launch_plan = build_gba_open_html_and_bitmap_launch_plan(
             &nested_working_directory,
             &[rom_file_path.clone()],
+            false,
             Some(custom_html_output_file_path.as_path()),
             Some(custom_bitmap_output_file_path.as_path()),
         )
@@ -580,13 +619,37 @@ mod tests {
         fs::create_dir_all(&external_rom_directory).unwrap();
         fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
 
-        let launch_plan = build_gba_open_launch_plan(&nested_working_directory, &[rom_file_path.clone()], None).unwrap();
+        let launch_plan = build_gba_open_launch_plan(&nested_working_directory, &[rom_file_path.clone()], false, None).unwrap();
 
         assert_eq!(launch_plan.console_launch_plans()[0].cartridge_rom_file_path(), rom_file_path.as_path());
         assert_eq!(launch_plan.console_launch_plans()[0].cartridge_save_file_path(), None);
         assert_eq!(
             launch_plan.console_launch_plans()[0].cartridge_save_output_file_path(),
             external_rom_directory.join("Golden Sun.sav").as_path()
+        );
+
+        fs::remove_dir_all(&temporary_repository_root).unwrap();
+    }
+
+    #[test]
+    fn build_gba_open_launch_plan_can_opt_into_the_repo_bios() {
+        let temporary_repository_root = create_temporary_repository_layout("launch-plan-with-bios");
+        let nested_working_directory = temporary_repository_root.join("dolrus");
+        let gba_game_library_directory = temporary_repository_root.join("game_library").join("gba");
+        let rom_file_path = gba_game_library_directory.join("Golden Sun.gba");
+        let bios_file_path = temporary_repository_root
+            .join("game_library")
+            .join("gba_bios.bin");
+
+        fs::write(&rom_file_path, [0xEA, 0x00, 0x00, 0x00]).unwrap();
+
+        let launch_plan = build_gba_open_launch_plan(&nested_working_directory, &[rom_file_path], true, None).unwrap();
+
+        assert_eq!(launch_plan.console_launch_plans()[0].bios_file_path(), Some(bios_file_path.as_path()));
+        assert!(
+            launch_plan
+                .to_headless_command_arguments()
+                .contains(&format!("0={}", bios_file_path.display()))
         );
 
         fs::remove_dir_all(&temporary_repository_root).unwrap();
@@ -609,7 +672,7 @@ mod tests {
         )
         .unwrap();
 
-        let launch_plan = build_gba_open_launch_plan(&nested_working_directory, &[rom_file_path.clone()], None).unwrap();
+        let launch_plan = build_gba_open_launch_plan(&nested_working_directory, &[rom_file_path.clone()], true, None).unwrap();
 
         assert_eq!(launch_plan.console_launch_plans()[0].bios_file_path(), None);
         assert_eq!(launch_plan.console_launch_plans()[0].cartridge_save_file_path(), Some(save_file_path.as_path()));
@@ -649,7 +712,7 @@ mod tests {
 
     #[test]
     fn build_gba_open_launch_plan_rejects_empty_rom_selections() {
-        let error = build_gba_open_launch_plan(Path::new("C:/Projects/Dolrus/dolrus"), &[], None).unwrap_err();
+        let error = build_gba_open_launch_plan(Path::new("C:/Projects/Dolrus/dolrus"), &[], false, None).unwrap_err();
 
         assert_eq!(
             error.message(),

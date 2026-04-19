@@ -28,6 +28,7 @@ pub(super) fn parse_gba_command_arguments(arguments: &[String]) -> Result<AppDes
     }
 
     let mut open_targets = Vec::new();
+    let mut use_repo_gba_bios = false;
     let mut html_viewer_output_file_path = None;
     let mut bitmap_output_file_path = None;
     let mut argument_index = 0;
@@ -72,6 +73,10 @@ pub(super) fn parse_gba_command_arguments(arguments: &[String]) -> Result<AppDes
                 html_viewer_output_file_path = Some(PathBuf::from(output_file_path));
                 argument_index = value_index + 1;
             }
+            "--use-repo-gba-bios" => {
+                use_repo_gba_bios = true;
+                argument_index += 1;
+            }
             "--render-bitmap-file" => {
                 let value_index = argument_index + 1;
                 let output_file_path = arguments
@@ -96,9 +101,9 @@ pub(super) fn parse_gba_command_arguments(arguments: &[String]) -> Result<AppDes
     }
 
     if open_targets.is_empty() {
-        if html_viewer_output_file_path.is_some() || bitmap_output_file_path.is_some() {
+        if use_repo_gba_bios || html_viewer_output_file_path.is_some() || bitmap_output_file_path.is_some() {
             return Err(DolrusError::new(
-                "app-desktop expected at least one --open-game-library-gba-rom or --open-gba-rom-file before a render output override",
+                "app-desktop expected at least one --open-game-library-gba-rom or --open-gba-rom-file before a launch override",
             ));
         }
 
@@ -107,6 +112,7 @@ pub(super) fn parse_gba_command_arguments(arguments: &[String]) -> Result<AppDes
 
     Ok(AppDesktopCommand::OpenGbaRoms {
         open_targets,
+        use_repo_gba_bios,
         html_viewer_output_file_path,
         bitmap_output_file_path,
     })
