@@ -1,0 +1,35 @@
+Session: First GC/Wii hashed page-table translation seam
+
+Summary
+- Continued the shared PPC MMU bring-up for GC/Wii after the recent BAT fault-state and execution-state preservation work.
+- Added the first hashed page-table translation path in the shared PPC interpreter so relocated Gekko/Broadway fetches and data accesses can resolve beyond BAT hits.
+- Kept the existing MEM1 cached fallback path intact and limited the scope to one coherent MMU seam.
+
+Changes
+- Extended `PowerPcBlockAddressTranslationExecutionState` with `sdr1_value()` and `segment_register_value()` so shared translation code can inspect SDR1 and segment registers.
+- Threaded a physical page-table word reader through the shared instruction/data translation helpers.
+- Implemented hashed page-table lookup after BAT miss handling:
+  - decodes segment register state and rejects direct-store segments for now
+  - decodes and validates SDR1 hash-table configuration
+  - searches primary and secondary PTEGs
+  - applies segment no-execute and a first PP/Ks/Kp permission model
+  - returns mapped physical addresses from matched PTEs
+- Added shared translator tests for primary hits, secondary hits, execute protection, write protection, direct-store rejection, and invalid SDR1 handling.
+- Added Gekko and Broadway machine-surface coverage proving relocated `0x9000_xxxx` fetch/load/store flows through hashed page tables on both GameCube and Wii main-RAM execution surfaces.
+- Exposed `read_address_translation_u32()` on Gekko/Broadway memory access traits and implemented machine-side physical page-table reads without polluting first-access capture buffers.
+
+Verification
+- `cargo fmt --all` from `dolrus/`: passed.
+- `cargo test -p emulation-powerpc-interpreter -p emulation-powerpc-gekko -p emulation-powerpc-broadway -p emulation-gamecube-machine -p emulation-wii-machine` from `dolrus/`: passed.
+- `cargo test --workspace` from `dolrus/`: still fails in unrelated pre-existing desktop code:
+  - crate: `app-desktop-deprecated`
+  - test: `app_desktop_main_window_state::app_desktop_main_window_launch_output_panel::tests::launch_output_can_rerun_last_launch_requires_a_last_successful_launch_and_idle_workspace`
+  - file: `source/app/app-desktop-deprecated/src/app_desktop_main_window/app_desktop_main_window_launch_output_panel.rs:307`
+
+Notes
+- Left page-table R/C bit updates and any TLB-style caching for a later pass.
+- Left direct-store segment support unsupported on purpose; it now fails explicitly instead of silently falling through.
+- Did not touch unrelated untracked GBA test files already present in the worktree.
+
+Next step
+- Continue the GC/Wii MMU path by deciding whether the next owner-visible increment should be page-table state mutation semantics (R/C updates), broader permission accuracy, or the next boot blocker exposed by real disc/main-DOL execution once hashed translations are available.

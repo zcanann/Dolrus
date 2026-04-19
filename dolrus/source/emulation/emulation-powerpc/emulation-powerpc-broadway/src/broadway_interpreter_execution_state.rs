@@ -40,6 +40,17 @@ impl PowerPcBlockAddressTranslationExecutionState for BroadwayExecutionState {
         self.machine_state_register()
     }
 
+    fn sdr1_value(&self) -> u32 {
+        self.sdr1()
+    }
+
+    fn segment_register_value(
+        &self,
+        segment_register_index: usize,
+    ) -> Result<u32, DolrusError> {
+        self.segment_register(segment_register_index)
+    }
+
     fn bat_register_value(
         &self,
         bat_register_index: usize,

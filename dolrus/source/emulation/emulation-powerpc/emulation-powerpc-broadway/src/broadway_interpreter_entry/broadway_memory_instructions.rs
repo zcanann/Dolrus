@@ -19,7 +19,7 @@ where
 {
     let target_register_index = decode_target_register_index(instruction_word);
     let effective_address = decode_effective_address(execution_state, instruction_word)?;
-    let Some(translated_address) = try_translate_data_read_address(execution_state, current_instruction_address, effective_address)? else {
+    let Some(translated_address) = try_translate_data_read_address(execution_state, current_instruction_address, effective_address, memory_access)? else {
         return Ok(());
     };
     let loaded_word = memory_access.read_u32(translated_address)?;
@@ -41,7 +41,7 @@ where
     let source_register_index = decode_target_register_index(instruction_word);
     let source_register_value = execution_state.general_purpose_register(source_register_index)?;
     let effective_address = decode_effective_address(execution_state, instruction_word)?;
-    let Some(translated_address) = try_translate_data_write_address(execution_state, current_instruction_address, effective_address)? else {
+    let Some(translated_address) = try_translate_data_write_address(execution_state, current_instruction_address, effective_address, memory_access)? else {
         return Ok(());
     };
 
@@ -61,7 +61,7 @@ where
 {
     let target_register_index = decode_target_register_index(instruction_word);
     let effective_address = decode_effective_address(execution_state, instruction_word)?;
-    let Some(translated_address) = try_translate_data_read_address(execution_state, current_instruction_address, effective_address)? else {
+    let Some(translated_address) = try_translate_data_read_address(execution_state, current_instruction_address, effective_address, memory_access)? else {
         return Ok(());
     };
     let loaded_byte = memory_access.read_u8(translated_address)?;
@@ -83,7 +83,7 @@ where
     let source_register_index = decode_target_register_index(instruction_word);
     let source_register_value = execution_state.general_purpose_register(source_register_index)?;
     let effective_address = decode_effective_address(execution_state, instruction_word)?;
-    let Some(translated_address) = try_translate_data_write_address(execution_state, current_instruction_address, effective_address)? else {
+    let Some(translated_address) = try_translate_data_write_address(execution_state, current_instruction_address, effective_address, memory_access)? else {
         return Ok(());
     };
 
@@ -104,7 +104,7 @@ where
     let target_register_index = decode_target_register_index(instruction_word);
     let base_register_index = decode_load_update_base_register_index("lbzu", target_register_index, current_instruction_address, instruction_word)?;
     let effective_address = decode_effective_address(execution_state, instruction_word)?;
-    let Some(translated_address) = try_translate_data_read_address(execution_state, current_instruction_address, effective_address)? else {
+    let Some(translated_address) = try_translate_data_read_address(execution_state, current_instruction_address, effective_address, memory_access)? else {
         return Ok(());
     };
     let loaded_byte = memory_access.read_u8(translated_address)?;
@@ -128,7 +128,7 @@ where
     let source_register_value = execution_state.general_purpose_register(source_register_index)?;
     let base_register_index = decode_update_base_register_index(instruction_word, current_instruction_address, instruction_word)?;
     let effective_address = decode_effective_address(execution_state, instruction_word)?;
-    let Some(translated_address) = try_translate_data_write_address(execution_state, current_instruction_address, effective_address)? else {
+    let Some(translated_address) = try_translate_data_write_address(execution_state, current_instruction_address, effective_address, memory_access)? else {
         return Ok(());
     };
 
@@ -149,7 +149,7 @@ where
 {
     let target_register_index = decode_target_register_index(instruction_word);
     let effective_address = decode_effective_address(execution_state, instruction_word)?;
-    let Some(translated_address) = try_translate_data_read_address(execution_state, current_instruction_address, effective_address)? else {
+    let Some(translated_address) = try_translate_data_read_address(execution_state, current_instruction_address, effective_address, memory_access)? else {
         return Ok(());
     };
     let loaded_halfword = memory_access.read_u16(translated_address)?;
@@ -171,7 +171,7 @@ where
     let source_register_index = decode_target_register_index(instruction_word);
     let source_register_value = execution_state.general_purpose_register(source_register_index)?;
     let effective_address = decode_effective_address(execution_state, instruction_word)?;
-    let Some(translated_address) = try_translate_data_write_address(execution_state, current_instruction_address, effective_address)? else {
+    let Some(translated_address) = try_translate_data_write_address(execution_state, current_instruction_address, effective_address, memory_access)? else {
         return Ok(());
     };
 
@@ -192,7 +192,7 @@ where
     let target_register_index = decode_target_register_index(instruction_word);
     let base_register_index = decode_load_update_base_register_index("lhzu", target_register_index, current_instruction_address, instruction_word)?;
     let effective_address = decode_effective_address(execution_state, instruction_word)?;
-    let Some(translated_address) = try_translate_data_read_address(execution_state, current_instruction_address, effective_address)? else {
+    let Some(translated_address) = try_translate_data_read_address(execution_state, current_instruction_address, effective_address, memory_access)? else {
         return Ok(());
     };
     let loaded_halfword = memory_access.read_u16(translated_address)?;
@@ -216,7 +216,7 @@ where
     let source_register_value = execution_state.general_purpose_register(source_register_index)?;
     let base_register_index = decode_update_base_register_index(instruction_word, current_instruction_address, instruction_word)?;
     let effective_address = decode_effective_address(execution_state, instruction_word)?;
-    let Some(translated_address) = try_translate_data_write_address(execution_state, current_instruction_address, effective_address)? else {
+    let Some(translated_address) = try_translate_data_write_address(execution_state, current_instruction_address, effective_address, memory_access)? else {
         return Ok(());
     };
 
@@ -238,7 +238,7 @@ where
     let target_register_index = decode_target_register_index(instruction_word);
     let base_register_index = decode_load_update_base_register_index("lwzu", target_register_index, current_instruction_address, instruction_word)?;
     let effective_address = decode_effective_address(execution_state, instruction_word)?;
-    let Some(translated_address) = try_translate_data_read_address(execution_state, current_instruction_address, effective_address)? else {
+    let Some(translated_address) = try_translate_data_read_address(execution_state, current_instruction_address, effective_address, memory_access)? else {
         return Ok(());
     };
     let loaded_word = memory_access.read_u32(translated_address)?;
@@ -262,7 +262,7 @@ where
     let source_register_value = execution_state.general_purpose_register(source_register_index)?;
     let base_register_index = decode_update_base_register_index(instruction_word, current_instruction_address, instruction_word)?;
     let effective_address = decode_effective_address(execution_state, instruction_word)?;
-    let Some(translated_address) = try_translate_data_write_address(execution_state, current_instruction_address, effective_address)? else {
+    let Some(translated_address) = try_translate_data_write_address(execution_state, current_instruction_address, effective_address, memory_access)? else {
         return Ok(());
     };
 
@@ -292,8 +292,11 @@ fn try_translate_data_read_address(
     execution_state: &mut BroadwayExecutionState,
     current_instruction_address: u32,
     effective_address: u32,
+    memory_access: &mut impl BroadwayMemoryAccess,
 ) -> Result<Option<u32>, DolrusError> {
-    match try_translate_data_read_effective_address(execution_state, effective_address) {
+    match try_translate_data_read_effective_address(execution_state, effective_address, |address| {
+        memory_access.read_address_translation_u32(address)
+    }) {
         Ok(translated_address) => Ok(Some(translated_address)),
         Err(PowerPcAddressTranslationError::Fault(translation_fault)) => {
             execute_storage_exception_from_address_translation_fault(execution_state, current_instruction_address, translation_fault);
@@ -307,8 +310,11 @@ fn try_translate_data_write_address(
     execution_state: &mut BroadwayExecutionState,
     current_instruction_address: u32,
     effective_address: u32,
+    memory_access: &mut impl BroadwayMemoryAccess,
 ) -> Result<Option<u32>, DolrusError> {
-    match try_translate_data_write_effective_address(execution_state, effective_address) {
+    match try_translate_data_write_effective_address(execution_state, effective_address, |address| {
+        memory_access.read_address_translation_u32(address)
+    }) {
         Ok(translated_address) => Ok(Some(translated_address)),
         Err(PowerPcAddressTranslationError::Fault(translation_fault)) => {
             execute_storage_exception_from_address_translation_fault(execution_state, current_instruction_address, translation_fault);

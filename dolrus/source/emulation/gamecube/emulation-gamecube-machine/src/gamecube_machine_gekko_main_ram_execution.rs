@@ -8,6 +8,13 @@ use emulation_powerpc_interpreter::{
 use crate::GameCubeMachine;
 
 impl GekkoMemoryAccess for GameCubeMachine {
+    fn read_address_translation_u32(
+        &mut self,
+        address: u32,
+    ) -> Result<u32, DolrusError> {
+        self.read_main_ram_u32(address)
+    }
+
     fn read_u8(
         &mut self,
         address: u32,
@@ -110,6 +117,13 @@ impl<'machine> GameCubeMachineMainRamCaptureMemoryAccess<'machine> {
 }
 
 impl GekkoMemoryAccess for GameCubeMachineMainRamCaptureMemoryAccess<'_> {
+    fn read_address_translation_u32(
+        &mut self,
+        address: u32,
+    ) -> Result<u32, DolrusError> {
+        self.machine.read_main_ram_u32(address)
+    }
+
     fn fetch_instruction_u32(
         &mut self,
         address: u32,

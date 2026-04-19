@@ -1705,6 +1705,52 @@ fn translates_relocated_fetches_and_data_accesses_through_bats_on_the_gamecube_m
 }
 
 #[test]
+fn translates_relocated_fetches_and_data_accesses_through_hashed_page_tables_on_the_gamecube_machine_surface() {
+    let load_report = build_standard_gamecube_load_report();
+    let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
+    let mut execution_state = GekkoExecutionState::new(
+        MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, true, true),
+        {
+            let mut general_purpose_registers = [0; 32];
+            general_purpose_registers[3] = 0x9000_3200;
+            general_purpose_registers[4] = 0x1122_3344;
+            general_purpose_registers
+        },
+        0,
+        0x9000_3400,
+    );
+    execution_state.set_sdr1(0x0001_0000);
+    execution_state
+        .set_segment_register(9, encode_page_translation_segment_register(false, false, false, 0x12345))
+        .unwrap();
+
+    machine
+        .write_main_ram_u32(0x0000_3400, encode_load_word_and_zero_instruction(5, 3, 0))
+        .unwrap();
+    machine
+        .write_main_ram_u32(0x0000_3404, encode_store_word_instruction(4, 3, 4))
+        .unwrap();
+    machine.write_main_ram_u32(0x0000_3200, 0xA5EF_1234).unwrap();
+    seed_primary_page_table_entry_for_effective_address(
+        &mut machine,
+        execution_state.sdr1(),
+        0x9000_3200,
+        execution_state.segment_register(9).unwrap(),
+        0x0000_3000,
+        0b10,
+    );
+
+    let run_outcome = machine
+        .execute_gekko_instructions_from_main_ram(&mut execution_state, 2)
+        .unwrap();
+
+    assert_eq!(run_outcome, PowerPcInterpreterRunOutcome::new(2, InterpreterStopReason::BudgetExhausted));
+    assert_eq!(execution_state.general_purpose_register(5).unwrap(), 0xA5EF_1234);
+    assert_eq!(machine.read_main_ram_u32(0x0000_3204).unwrap(), 0x1122_3344);
+    assert_eq!(execution_state.program_counter(), 0x9000_3408);
+}
+
+#[test]
 fn takes_instruction_storage_page_faults_for_relocated_gekko_fetches_without_a_matching_bat() {
     let load_report = build_standard_gamecube_load_report();
     let mut machine = GameCubeMachine::from_program_load_report(&load_report).unwrap();
@@ -2017,6 +2063,68 @@ const fn encode_bat_lower_register(
     protection_bits: u32,
 ) -> u32 {
     (physical_base_address & 0xFFFE_0000) | protection_bits
+}
+
+const fn encode_page_translation_segment_register(
+    supervisor_key: bool,
+    user_key: bool,
+    no_execute: bool,
+    virtual_segment_id: u32,
+) -> u32 {
+    ((supervisor_key as u32) << 30) | ((user_key as u32) << 29) | ((no_execute as u32) << 28) | (virtual_segment_id & 0x00FF_FFFF)
+}
+
+fn seed_primary_page_table_entry_for_effective_address(
+    machine: &mut GameCubeMachine,
+    sdr1: u32,
+    effective_address: u32,
+    segment_register_value: u32,
+    physical_base_address: u32,
+    page_protection_bits: u32,
+) {
+    let page_table_entry_address = primary_page_table_entry_address(sdr1, effective_address, segment_register_value);
+    machine
+        .write_main_ram_u32(
+            page_table_entry_address,
+            encode_page_table_entry_word_0(effective_address, segment_register_value, false),
+        )
+        .unwrap();
+    machine
+        .write_main_ram_u32(
+            page_table_entry_address + 4,
+            encode_page_table_entry_word_1(physical_base_address, page_protection_bits),
+        )
+        .unwrap();
+}
+
+fn primary_page_table_entry_address(
+    sdr1: u32,
+    effective_address: u32,
+    segment_register_value: u32,
+) -> u32 {
+    let virtual_segment_id = segment_register_value & 0x00FF_FFFF;
+    let page_index = (effective_address >> 12) & 0xFFFF;
+    let primary_hash = ((virtual_segment_id & 0x7FFFF) ^ page_index) & 0x7FFFF;
+    let page_table_entry_group_index_mask = ((sdr1 & 0x1FF) << 10) | 0x3FF;
+    let page_table_entry_group_address = (sdr1 & 0xFFFF_0000) | ((primary_hash & page_table_entry_group_index_mask) << 6);
+    page_table_entry_group_address
+}
+
+fn encode_page_table_entry_word_0(
+    effective_address: u32,
+    segment_register_value: u32,
+    uses_secondary_hash: bool,
+) -> u32 {
+    let virtual_segment_id = segment_register_value & 0x00FF_FFFF;
+    let abbreviated_page_index = (effective_address >> 22) & 0x3F;
+    0x8000_0000 | (virtual_segment_id << 7) | ((uses_secondary_hash as u32) << 6) | abbreviated_page_index
+}
+
+const fn encode_page_table_entry_word_1(
+    physical_base_address: u32,
+    page_protection_bits: u32,
+) -> u32 {
+    (physical_base_address & 0xFFFF_F000) | page_protection_bits
 }
 
 fn encode_special_purpose_register_field(special_purpose_register_index: u32) -> u32 {

@@ -9,6 +9,13 @@ pub trait GekkoMemoryAccess {
         self.read_u32(address)
     }
 
+    fn read_address_translation_u32(
+        &mut self,
+        address: u32,
+    ) -> Result<u32, DolrusError> {
+        self.read_u32(address)
+    }
+
     fn read_u8(
         &mut self,
         address: u32,

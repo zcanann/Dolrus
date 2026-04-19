@@ -3,11 +3,34 @@ use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
 
 const POWERPC_CURRENT_MEM1_CACHED_BASE_ADDRESS: u32 = 0x8000_0000;
 const POWERPC_CURRENT_MEM1_CACHED_END_ADDRESS: u32 = 0x8180_0000;
+const POWERPC_SEGMENT_REGISTER_DIRECT_STORE_BIT: u32 = 0x8000_0000;
+const POWERPC_SEGMENT_REGISTER_SUPERVISOR_KEY_BIT: u32 = 0x4000_0000;
+const POWERPC_SEGMENT_REGISTER_USER_KEY_BIT: u32 = 0x2000_0000;
+const POWERPC_SEGMENT_REGISTER_NO_EXECUTE_BIT: u32 = 0x1000_0000;
+const POWERPC_SEGMENT_REGISTER_VIRTUAL_SEGMENT_ID_MASK: u32 = 0x00FF_FFFF;
+const POWERPC_PAGE_INDEX_MASK: u32 = 0xFFFF;
+const POWERPC_ABBREVIATED_PAGE_INDEX_MASK: u32 = 0x3F;
+const POWERPC_PRIMARY_HASH_MASK: u32 = 0x7FFFF;
+const POWERPC_PAGE_TABLE_ENTRY_BYTE_COUNT: u32 = 8;
+const POWERPC_PAGE_TABLE_ENTRY_WORD_0_VALID_BIT: u32 = 0x8000_0000;
+const POWERPC_PAGE_TABLE_ENTRY_WORD_0_HASH_IDENTIFIER_BIT: u32 = 0x40;
+const POWERPC_PAGE_TABLE_ENTRY_WORD_0_ABBREVIATED_PAGE_INDEX_MASK: u32 = 0x3F;
+const POWERPC_PAGE_TABLE_ENTRY_WORD_1_PHYSICAL_PAGE_NUMBER_MASK: u32 = 0xFFFF_F000;
+const POWERPC_PAGE_TABLE_ENTRY_WORD_1_PAGE_PROTECTION_MASK: u32 = 0x3;
+const POWERPC_SDR1_HASH_TABLE_ORIGIN_MASK: u32 = 0xFFFF_0000;
+const POWERPC_SDR1_HASH_TABLE_MASK_MASK: u32 = 0x1FF;
 
 pub trait PowerPcBlockAddressTranslationExecutionState {
     fn block_address_translation_context(&self) -> &'static str;
 
     fn machine_state_register_value(&self) -> MachineStateRegister;
+
+    fn sdr1_value(&self) -> u32;
+
+    fn segment_register_value(
+        &self,
+        segment_register_index: usize,
+    ) -> Result<u32, DolrusError>;
 
     fn bat_register_value(
         &self,
@@ -56,61 +79,85 @@ impl PowerPcAddressTranslationError {
 pub fn translate_instruction_effective_address<ExecutionState>(
     execution_state: &ExecutionState,
     effective_address: u32,
+    read_page_table_word: impl FnMut(u32) -> Result<u32, DolrusError>,
 ) -> Result<u32, DolrusError>
 where
     ExecutionState: PowerPcBlockAddressTranslationExecutionState,
 {
-    try_translate_instruction_effective_address(execution_state, effective_address).map_err(PowerPcAddressTranslationError::into_dolrus_error)
+    try_translate_instruction_effective_address(execution_state, effective_address, read_page_table_word)
+        .map_err(PowerPcAddressTranslationError::into_dolrus_error)
 }
 
 pub fn translate_data_read_effective_address<ExecutionState>(
     execution_state: &ExecutionState,
     effective_address: u32,
+    read_page_table_word: impl FnMut(u32) -> Result<u32, DolrusError>,
 ) -> Result<u32, DolrusError>
 where
     ExecutionState: PowerPcBlockAddressTranslationExecutionState,
 {
-    try_translate_data_read_effective_address(execution_state, effective_address).map_err(PowerPcAddressTranslationError::into_dolrus_error)
+    try_translate_data_read_effective_address(execution_state, effective_address, read_page_table_word)
+        .map_err(PowerPcAddressTranslationError::into_dolrus_error)
 }
 
 pub fn translate_data_write_effective_address<ExecutionState>(
     execution_state: &ExecutionState,
     effective_address: u32,
+    read_page_table_word: impl FnMut(u32) -> Result<u32, DolrusError>,
 ) -> Result<u32, DolrusError>
 where
     ExecutionState: PowerPcBlockAddressTranslationExecutionState,
 {
-    try_translate_data_write_effective_address(execution_state, effective_address).map_err(PowerPcAddressTranslationError::into_dolrus_error)
+    try_translate_data_write_effective_address(execution_state, effective_address, read_page_table_word)
+        .map_err(PowerPcAddressTranslationError::into_dolrus_error)
 }
 
 pub fn try_translate_instruction_effective_address<ExecutionState>(
     execution_state: &ExecutionState,
     effective_address: u32,
+    read_page_table_word: impl FnMut(u32) -> Result<u32, DolrusError>,
 ) -> Result<u32, PowerPcAddressTranslationError>
 where
     ExecutionState: PowerPcBlockAddressTranslationExecutionState,
 {
-    translate_effective_address(execution_state, effective_address, PowerPcBlockAddressTranslationAccessKind::InstructionFetch)
+    translate_effective_address(
+        execution_state,
+        effective_address,
+        PowerPcBlockAddressTranslationAccessKind::InstructionFetch,
+        read_page_table_word,
+    )
 }
 
 pub fn try_translate_data_read_effective_address<ExecutionState>(
     execution_state: &ExecutionState,
     effective_address: u32,
+    read_page_table_word: impl FnMut(u32) -> Result<u32, DolrusError>,
 ) -> Result<u32, PowerPcAddressTranslationError>
 where
     ExecutionState: PowerPcBlockAddressTranslationExecutionState,
 {
-    translate_effective_address(execution_state, effective_address, PowerPcBlockAddressTranslationAccessKind::DataRead)
+    translate_effective_address(
+        execution_state,
+        effective_address,
+        PowerPcBlockAddressTranslationAccessKind::DataRead,
+        read_page_table_word,
+    )
 }
 
 pub fn try_translate_data_write_effective_address<ExecutionState>(
     execution_state: &ExecutionState,
     effective_address: u32,
+    read_page_table_word: impl FnMut(u32) -> Result<u32, DolrusError>,
 ) -> Result<u32, PowerPcAddressTranslationError>
 where
     ExecutionState: PowerPcBlockAddressTranslationExecutionState,
 {
-    translate_effective_address(execution_state, effective_address, PowerPcBlockAddressTranslationAccessKind::DataWrite)
+    translate_effective_address(
+        execution_state,
+        effective_address,
+        PowerPcBlockAddressTranslationAccessKind::DataWrite,
+        read_page_table_word,
+    )
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -187,6 +234,7 @@ fn translate_effective_address<ExecutionState>(
     execution_state: &ExecutionState,
     effective_address: u32,
     access_kind: PowerPcBlockAddressTranslationAccessKind,
+    mut read_page_table_word: impl FnMut(u32) -> Result<u32, DolrusError>,
 ) -> Result<u32, PowerPcAddressTranslationError>
 where
     ExecutionState: PowerPcBlockAddressTranslationExecutionState,
@@ -232,8 +280,69 @@ where
         return Ok(effective_address);
     }
 
-    let _ = execution_state;
-    Err(PowerPcAddressTranslationError::Fault(access_kind.page_fault(effective_address)))
+    match try_translate_hashed_page_table_address(execution_state, effective_address, access_kind, &mut read_page_table_word)? {
+        Some(translated_address) => Ok(translated_address),
+        None => Err(PowerPcAddressTranslationError::Fault(access_kind.page_fault(effective_address))),
+    }
+}
+
+fn try_translate_hashed_page_table_address<ExecutionState>(
+    execution_state: &ExecutionState,
+    effective_address: u32,
+    access_kind: PowerPcBlockAddressTranslationAccessKind,
+    read_page_table_word: &mut impl FnMut(u32) -> Result<u32, DolrusError>,
+) -> Result<Option<u32>, PowerPcAddressTranslationError>
+where
+    ExecutionState: PowerPcBlockAddressTranslationExecutionState,
+{
+    let segment_register_index = ((effective_address >> 28) & 0xF) as usize;
+    let segment_register_value = execution_state
+        .segment_register_value(segment_register_index)
+        .map_err(PowerPcAddressTranslationError::Fatal)?;
+    let segment_descriptor =
+        decode_segment_descriptor(execution_state, segment_register_index, segment_register_value).map_err(PowerPcAddressTranslationError::Fatal)?;
+    let page_index = (effective_address >> 12) & POWERPC_PAGE_INDEX_MASK;
+    let abbreviated_page_index = (page_index >> 10) & POWERPC_ABBREVIATED_PAGE_INDEX_MASK;
+    let primary_hash = ((segment_descriptor.virtual_segment_id & POWERPC_PRIMARY_HASH_MASK) ^ page_index) & POWERPC_PRIMARY_HASH_MASK;
+    let secondary_hash = (!primary_hash) & POWERPC_PRIMARY_HASH_MASK;
+
+    for (hash_value, uses_secondary_hash) in [(primary_hash, false), (secondary_hash, true)] {
+        let page_table_entry_group_address =
+            decode_page_table_entry_group_address(execution_state, hash_value).map_err(PowerPcAddressTranslationError::Fatal)?;
+        for page_table_entry_index in 0..8u32 {
+            let page_table_entry_address = page_table_entry_group_address + (page_table_entry_index * POWERPC_PAGE_TABLE_ENTRY_BYTE_COUNT);
+            let page_table_entry_word_0 = read_page_table_word(page_table_entry_address).map_err(PowerPcAddressTranslationError::Fatal)?;
+            if !page_table_entry_matches(
+                page_table_entry_word_0,
+                segment_descriptor.virtual_segment_id,
+                abbreviated_page_index,
+                uses_secondary_hash,
+            ) {
+                continue;
+            }
+
+            let page_table_entry_word_1 = read_page_table_word(page_table_entry_address + 4).map_err(PowerPcAddressTranslationError::Fatal)?;
+            if access_kind == PowerPcBlockAddressTranslationAccessKind::InstructionFetch && segment_descriptor.no_execute {
+                return Err(PowerPcAddressTranslationError::Fault(access_kind.protection_fault(effective_address)));
+            }
+
+            let page_protection_bits = page_table_entry_word_1 & POWERPC_PAGE_TABLE_ENTRY_WORD_1_PAGE_PROTECTION_MASK;
+            if !page_translation_access_is_allowed(
+                access_kind,
+                segment_descriptor,
+                execution_state.machine_state_register_value(),
+                page_protection_bits,
+            ) {
+                return Err(PowerPcAddressTranslationError::Fault(access_kind.protection_fault(effective_address)));
+            }
+
+            return Ok(Some(
+                (page_table_entry_word_1 & POWERPC_PAGE_TABLE_ENTRY_WORD_1_PHYSICAL_PAGE_NUMBER_MASK) | (effective_address & 0xFFF),
+            ));
+        }
+    }
+
+    Ok(None)
 }
 
 fn decode_bat_block_compare_mask<ExecutionState>(
@@ -248,6 +357,91 @@ where
     let _ = execution_state;
     let _ = bat_upper_register_index;
     Ok((!block_length_mask) & 0x7FFF)
+}
+
+fn decode_page_table_entry_group_address<ExecutionState>(
+    execution_state: &ExecutionState,
+    hash_value: u32,
+) -> Result<u32, DolrusError>
+where
+    ExecutionState: PowerPcBlockAddressTranslationExecutionState,
+{
+    let sdr1 = execution_state.sdr1_value();
+    let hash_table_mask = sdr1 & POWERPC_SDR1_HASH_TABLE_MASK_MASK;
+    if hash_table_mask != 0 && (hash_table_mask & (hash_table_mask + 1)) != 0 {
+        return Err(DolrusError::new(format!(
+            "{} has unsupported SDR1 HTABMASK 0b{hash_table_mask:09b} in SDR1 value 0x{sdr1:08X}",
+            execution_state.block_address_translation_context()
+        )));
+    }
+
+    let page_table_entry_group_index_mask = (hash_table_mask << 10) | 0x3FF;
+    Ok((sdr1 & POWERPC_SDR1_HASH_TABLE_ORIGIN_MASK) | ((hash_value & page_table_entry_group_index_mask) << 6))
+}
+
+fn decode_segment_descriptor<ExecutionState>(
+    execution_state: &ExecutionState,
+    segment_register_index: usize,
+    segment_register_value: u32,
+) -> Result<PowerPcSegmentDescriptor, DolrusError>
+where
+    ExecutionState: PowerPcBlockAddressTranslationExecutionState,
+{
+    if (segment_register_value & POWERPC_SEGMENT_REGISTER_DIRECT_STORE_BIT) != 0 {
+        return Err(DolrusError::new(format!(
+            "{} does not yet support page translation through direct-store segment register {} value 0x{segment_register_value:08X}",
+            execution_state.block_address_translation_context(),
+            segment_register_index,
+        )));
+    }
+
+    Ok(PowerPcSegmentDescriptor {
+        supervisor_key: (segment_register_value & POWERPC_SEGMENT_REGISTER_SUPERVISOR_KEY_BIT) != 0,
+        user_key: (segment_register_value & POWERPC_SEGMENT_REGISTER_USER_KEY_BIT) != 0,
+        no_execute: (segment_register_value & POWERPC_SEGMENT_REGISTER_NO_EXECUTE_BIT) != 0,
+        virtual_segment_id: segment_register_value & POWERPC_SEGMENT_REGISTER_VIRTUAL_SEGMENT_ID_MASK,
+    })
+}
+
+fn page_table_entry_matches(
+    page_table_entry_word_0: u32,
+    virtual_segment_id: u32,
+    abbreviated_page_index: u32,
+    uses_secondary_hash: bool,
+) -> bool {
+    (page_table_entry_word_0 & POWERPC_PAGE_TABLE_ENTRY_WORD_0_VALID_BIT) != 0
+        && ((page_table_entry_word_0 >> 7) & POWERPC_SEGMENT_REGISTER_VIRTUAL_SEGMENT_ID_MASK) == virtual_segment_id
+        && (page_table_entry_word_0 & POWERPC_PAGE_TABLE_ENTRY_WORD_0_ABBREVIATED_PAGE_INDEX_MASK) == abbreviated_page_index
+        && ((page_table_entry_word_0 & POWERPC_PAGE_TABLE_ENTRY_WORD_0_HASH_IDENTIFIER_BIT) != 0) == uses_secondary_hash
+}
+
+fn page_translation_access_is_allowed(
+    access_kind: PowerPcBlockAddressTranslationAccessKind,
+    segment_descriptor: PowerPcSegmentDescriptor,
+    machine_state_register: MachineStateRegister,
+    page_protection_bits: u32,
+) -> bool {
+    let selected_key = match machine_state_register.privilege_level {
+        PowerPcPrivilegeLevel::Supervisor => segment_descriptor.supervisor_key,
+        PowerPcPrivilegeLevel::User => segment_descriptor.user_key,
+    };
+
+    match access_kind {
+        PowerPcBlockAddressTranslationAccessKind::InstructionFetch | PowerPcBlockAddressTranslationAccessKind::DataRead => {
+            if selected_key {
+                page_protection_bits != 0b00
+            } else {
+                true
+            }
+        }
+        PowerPcBlockAddressTranslationAccessKind::DataWrite => {
+            if selected_key {
+                page_protection_bits == 0b10
+            } else {
+                page_protection_bits != 0b11
+            }
+        }
+    }
 }
 
 fn decode_bat_block_offset_mask(upper_register_value: u32) -> Result<u32, DolrusError> {
@@ -285,20 +479,32 @@ const fn bat_entry_is_valid_for_privilege(
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct PowerPcSegmentDescriptor {
+    supervisor_key: bool,
+    user_key: bool,
+    no_execute: bool,
+    virtual_segment_id: u32,
+}
+
 #[cfg(test)]
 mod tests {
     use common_errors::DolrusError;
     use emulation_powerpc_core::{MachineStateRegister, PowerPcPrivilegeLevel};
 
     use super::{
-        PowerPcAddressTranslationError, PowerPcAddressTranslationFault, PowerPcBlockAddressTranslationExecutionState, translate_data_read_effective_address,
-        translate_data_write_effective_address, translate_instruction_effective_address, try_translate_data_write_effective_address,
-        try_translate_instruction_effective_address,
+        POWERPC_ABBREVIATED_PAGE_INDEX_MASK, POWERPC_PAGE_INDEX_MASK, POWERPC_PAGE_TABLE_ENTRY_WORD_0_VALID_BIT,
+        POWERPC_PAGE_TABLE_ENTRY_WORD_1_PHYSICAL_PAGE_NUMBER_MASK, POWERPC_PRIMARY_HASH_MASK, POWERPC_SDR1_HASH_TABLE_MASK_MASK,
+        POWERPC_SDR1_HASH_TABLE_ORIGIN_MASK, POWERPC_SEGMENT_REGISTER_VIRTUAL_SEGMENT_ID_MASK, PowerPcAddressTranslationError, PowerPcAddressTranslationFault,
+        PowerPcBlockAddressTranslationExecutionState, translate_data_read_effective_address, translate_data_write_effective_address,
+        translate_instruction_effective_address, try_translate_data_write_effective_address, try_translate_instruction_effective_address,
     };
 
     #[derive(Clone, Debug, Eq, PartialEq)]
     struct TestExecutionState {
         machine_state_register: MachineStateRegister,
+        sdr1: u32,
+        segment_registers: [u32; 16],
         bat_registers: [u32; 16],
     }
 
@@ -306,6 +512,8 @@ mod tests {
         fn default() -> Self {
             Self {
                 machine_state_register: MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, false),
+                sdr1: 0,
+                segment_registers: [0; 16],
                 bat_registers: [0; 16],
             }
         }
@@ -318,6 +526,20 @@ mod tests {
 
         fn machine_state_register_value(&self) -> MachineStateRegister {
             self.machine_state_register
+        }
+
+        fn sdr1_value(&self) -> u32 {
+            self.sdr1
+        }
+
+        fn segment_register_value(
+            &self,
+            segment_register_index: usize,
+        ) -> Result<u32, DolrusError> {
+            self.segment_registers
+                .get(segment_register_index)
+                .copied()
+                .ok_or_else(|| DolrusError::new(format!("invalid segment register index {segment_register_index}")))
         }
 
         fn bat_register_value(
@@ -335,9 +557,18 @@ mod tests {
     fn leaves_addresses_untranslated_when_relocation_is_disabled() {
         let execution_state = TestExecutionState::default();
 
-        assert_eq!(translate_instruction_effective_address(&execution_state, 0x9000_3400).unwrap(), 0x9000_3400);
-        assert_eq!(translate_data_read_effective_address(&execution_state, 0x9000_3200).unwrap(), 0x9000_3200);
-        assert_eq!(translate_data_write_effective_address(&execution_state, 0x9000_3204).unwrap(), 0x9000_3204);
+        assert_eq!(
+            translate_instruction_effective_address(&execution_state, 0x9000_3400, |_| unreachable!()).unwrap(),
+            0x9000_3400
+        );
+        assert_eq!(
+            translate_data_read_effective_address(&execution_state, 0x9000_3200, |_| unreachable!()).unwrap(),
+            0x9000_3200
+        );
+        assert_eq!(
+            translate_data_write_effective_address(&execution_state, 0x9000_3204, |_| unreachable!()).unwrap(),
+            0x9000_3204
+        );
     }
 
     #[test]
@@ -351,9 +582,18 @@ mod tests {
         execution_state.bat_registers[8] = bat_upper_register(0x9000_0000, 0, true, false);
         execution_state.bat_registers[9] = bat_lower_register(0x0000_0000, 0b10);
 
-        assert_eq!(translate_instruction_effective_address(&execution_state, 0x9000_3400).unwrap(), 0x0000_3400);
-        assert_eq!(translate_data_read_effective_address(&execution_state, 0x9000_3200).unwrap(), 0x0000_3200);
-        assert_eq!(translate_data_write_effective_address(&execution_state, 0x9000_3204).unwrap(), 0x0000_3204);
+        assert_eq!(
+            translate_instruction_effective_address(&execution_state, 0x9000_3400, |_| unreachable!()).unwrap(),
+            0x0000_3400
+        );
+        assert_eq!(
+            translate_data_read_effective_address(&execution_state, 0x9000_3200, |_| unreachable!()).unwrap(),
+            0x0000_3200
+        );
+        assert_eq!(
+            translate_data_write_effective_address(&execution_state, 0x9000_3204, |_| unreachable!()).unwrap(),
+            0x0000_3204
+        );
     }
 
     #[test]
@@ -365,7 +605,10 @@ mod tests {
         execution_state.bat_registers[0] = bat_upper_register(0x9000_0000, 0, false, true);
         execution_state.bat_registers[1] = bat_lower_register(0x0000_0000, 0b01);
 
-        assert_eq!(translate_instruction_effective_address(&execution_state, 0x9000_1234).unwrap(), 0x0000_1234);
+        assert_eq!(
+            translate_instruction_effective_address(&execution_state, 0x9000_1234, |_| unreachable!()).unwrap(),
+            0x0000_1234
+        );
     }
 
     #[test]
@@ -377,7 +620,7 @@ mod tests {
         execution_state.bat_registers[0] = (0x9000_0000 & 0xFFFE_0000) | (0b000_0000_0101 << 2) | 0b10;
         execution_state.bat_registers[1] = bat_lower_register(0x0000_0000, 0b10);
 
-        let translation_error = translate_instruction_effective_address(&execution_state, 0x9000_0100).unwrap_err();
+        let translation_error = translate_instruction_effective_address(&execution_state, 0x9000_0100, |_| unreachable!()).unwrap_err();
 
         assert_eq!(
             translation_error.message(),
@@ -394,7 +637,7 @@ mod tests {
         execution_state.bat_registers[8] = bat_upper_register(0x9000_0000, 0, true, false);
         execution_state.bat_registers[9] = bat_lower_register(0x0000_0000, 0b01);
 
-        let translation_error = try_translate_data_write_effective_address(&execution_state, 0x9000_3200).unwrap_err();
+        let translation_error = try_translate_data_write_effective_address(&execution_state, 0x9000_3200, |_| unreachable!()).unwrap_err();
 
         assert!(matches!(
             translation_error,
@@ -412,7 +655,7 @@ mod tests {
             ..TestExecutionState::default()
         };
 
-        let translation_error = try_translate_instruction_effective_address(&execution_state, 0x9000_3400).unwrap_err();
+        let translation_error = try_translate_instruction_effective_address(&execution_state, 0x9000_3400, |_| Ok(0)).unwrap_err();
 
         assert!(matches!(
             translation_error,
@@ -429,9 +672,164 @@ mod tests {
             ..TestExecutionState::default()
         };
 
-        assert_eq!(translate_instruction_effective_address(&execution_state, 0x8000_3400).unwrap(), 0x8000_3400);
-        assert_eq!(translate_data_read_effective_address(&execution_state, 0x8000_3200).unwrap(), 0x8000_3200);
-        assert_eq!(translate_data_write_effective_address(&execution_state, 0x8000_3204).unwrap(), 0x8000_3204);
+        assert_eq!(
+            translate_instruction_effective_address(&execution_state, 0x8000_3400, |_| unreachable!()).unwrap(),
+            0x8000_3400
+        );
+        assert_eq!(
+            translate_data_read_effective_address(&execution_state, 0x8000_3200, |_| unreachable!()).unwrap(),
+            0x8000_3200
+        );
+        assert_eq!(
+            translate_data_write_effective_address(&execution_state, 0x8000_3204, |_| unreachable!()).unwrap(),
+            0x8000_3204
+        );
+    }
+
+    #[test]
+    fn translates_relocated_addresses_through_primary_page_table_entries() {
+        let mut execution_state = TestExecutionState {
+            machine_state_register: MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, true, true),
+            sdr1: 0x0001_0000,
+            ..TestExecutionState::default()
+        };
+        execution_state.segment_registers[9] = page_translation_segment_register(false, false, false, 0x12345);
+        let page_table_word_entries = hashed_page_table_entries(
+            execution_state.sdr1,
+            0x9000_3200,
+            execution_state.segment_registers[9],
+            false,
+            0x0000_7000,
+            0b10,
+        );
+
+        assert_eq!(
+            translate_instruction_effective_address(&execution_state, 0x9000_3400, |address| read_test_word(&page_table_word_entries, address)).unwrap(),
+            0x0000_7400
+        );
+        assert_eq!(
+            translate_data_read_effective_address(&execution_state, 0x9000_3200, |address| read_test_word(&page_table_word_entries, address)).unwrap(),
+            0x0000_7200
+        );
+        assert_eq!(
+            translate_data_write_effective_address(&execution_state, 0x9000_3204, |address| read_test_word(&page_table_word_entries, address)).unwrap(),
+            0x0000_7204
+        );
+    }
+
+    #[test]
+    fn falls_back_to_secondary_page_table_entries_when_the_primary_group_misses() {
+        let mut execution_state = TestExecutionState {
+            machine_state_register: MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, true, false),
+            sdr1: 0x0001_0000,
+            ..TestExecutionState::default()
+        };
+        execution_state.segment_registers[10] = page_translation_segment_register(false, false, false, 0x00CAFE);
+        let page_table_word_entries = hashed_page_table_entries(
+            execution_state.sdr1,
+            0xA000_1234,
+            execution_state.segment_registers[10],
+            true,
+            0x0000_5000,
+            0b10,
+        );
+
+        assert_eq!(
+            translate_instruction_effective_address(&execution_state, 0xA000_1234, |address| read_test_word(&page_table_word_entries, address)).unwrap(),
+            0x0000_5234
+        );
+    }
+
+    #[test]
+    fn reports_instruction_protection_faults_for_no_execute_segments_after_a_page_table_hit() {
+        let mut execution_state = TestExecutionState {
+            machine_state_register: MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, true, false),
+            sdr1: 0x0001_0000,
+            ..TestExecutionState::default()
+        };
+        execution_state.segment_registers[9] = page_translation_segment_register(false, false, true, 0x12345);
+        let page_table_word_entries = hashed_page_table_entries(
+            execution_state.sdr1,
+            0x9000_3400,
+            execution_state.segment_registers[9],
+            false,
+            0x0000_7000,
+            0b10,
+        );
+
+        let translation_error =
+            try_translate_instruction_effective_address(&execution_state, 0x9000_3400, |address| read_test_word(&page_table_word_entries, address))
+                .unwrap_err();
+
+        assert!(matches!(
+            translation_error,
+            PowerPcAddressTranslationError::Fault(PowerPcAddressTranslationFault::InstructionProtectionFault {
+                effective_address: 0x9000_3400,
+            })
+        ));
+    }
+
+    #[test]
+    fn reports_data_protection_faults_when_page_keys_and_protection_bits_disallow_writes() {
+        let mut execution_state = TestExecutionState {
+            machine_state_register: MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, false, true),
+            sdr1: 0x0001_0000,
+            ..TestExecutionState::default()
+        };
+        execution_state.segment_registers[9] = page_translation_segment_register(true, false, false, 0x12345);
+        let page_table_word_entries = hashed_page_table_entries(
+            execution_state.sdr1,
+            0x9000_3200,
+            execution_state.segment_registers[9],
+            false,
+            0x0000_7000,
+            0b01,
+        );
+
+        let translation_error =
+            try_translate_data_write_effective_address(&execution_state, 0x9000_3200, |address| read_test_word(&page_table_word_entries, address)).unwrap_err();
+
+        assert!(matches!(
+            translation_error,
+            PowerPcAddressTranslationError::Fault(PowerPcAddressTranslationFault::DataProtectionFault {
+                effective_address: 0x9000_3200,
+                is_write: true,
+            })
+        ));
+    }
+
+    #[test]
+    fn rejects_direct_store_segment_registers_during_page_translation() {
+        let mut execution_state = TestExecutionState {
+            machine_state_register: MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, true, false),
+            sdr1: 0x0001_0000,
+            ..TestExecutionState::default()
+        };
+        execution_state.segment_registers[9] = 0x8000_0000;
+
+        let translation_error = translate_instruction_effective_address(&execution_state, 0x9000_3400, |_| Ok(0)).unwrap_err();
+
+        assert_eq!(
+            translation_error.message(),
+            "test powerpc interpreter does not yet support page translation through direct-store segment register 9 value 0x80000000"
+        );
+    }
+
+    #[test]
+    fn rejects_sdr1_hash_table_masks_that_are_not_contiguous_low_bits() {
+        let mut execution_state = TestExecutionState {
+            machine_state_register: MachineStateRegister::new(PowerPcPrivilegeLevel::Supervisor, true, false),
+            sdr1: 0x0001_0005,
+            ..TestExecutionState::default()
+        };
+        execution_state.segment_registers[9] = page_translation_segment_register(false, false, false, 0x12345);
+
+        let translation_error = translate_instruction_effective_address(&execution_state, 0x9000_3400, |_| Ok(0)).unwrap_err();
+
+        assert_eq!(
+            translation_error.message(),
+            "test powerpc interpreter has unsupported SDR1 HTABMASK 0b000000101 in SDR1 value 0x00010005"
+        );
     }
 
     const fn bat_upper_register(
@@ -448,5 +846,63 @@ mod tests {
         protection_bits: u32,
     ) -> u32 {
         (physical_base_address & 0xFFFE_0000) | protection_bits
+    }
+
+    const fn page_translation_segment_register(
+        supervisor_key: bool,
+        user_key: bool,
+        no_execute: bool,
+        virtual_segment_id: u32,
+    ) -> u32 {
+        ((supervisor_key as u32) << 30)
+            | ((user_key as u32) << 29)
+            | ((no_execute as u32) << 28)
+            | (virtual_segment_id & POWERPC_SEGMENT_REGISTER_VIRTUAL_SEGMENT_ID_MASK)
+    }
+
+    fn hashed_page_table_entries(
+        sdr1: u32,
+        effective_address: u32,
+        segment_register_value: u32,
+        uses_secondary_hash: bool,
+        physical_base_address: u32,
+        page_protection_bits: u32,
+    ) -> Vec<(u32, u32)> {
+        let virtual_segment_id = segment_register_value & POWERPC_SEGMENT_REGISTER_VIRTUAL_SEGMENT_ID_MASK;
+        let page_index = (effective_address >> 12) & POWERPC_PAGE_INDEX_MASK;
+        let primary_hash = ((virtual_segment_id & POWERPC_PRIMARY_HASH_MASK) ^ page_index) & POWERPC_PRIMARY_HASH_MASK;
+        let hash_value = if uses_secondary_hash {
+            (!primary_hash) & POWERPC_PRIMARY_HASH_MASK
+        } else {
+            primary_hash
+        };
+        let page_table_entry_group_index_mask = ((sdr1 & POWERPC_SDR1_HASH_TABLE_MASK_MASK) << 10) | 0x3FF;
+        let page_table_entry_group_address = (sdr1 & POWERPC_SDR1_HASH_TABLE_ORIGIN_MASK) | ((hash_value & page_table_entry_group_index_mask) << 6);
+        let abbreviated_page_index = (page_index >> 10) & POWERPC_ABBREVIATED_PAGE_INDEX_MASK;
+
+        vec![
+            (
+                page_table_entry_group_address,
+                POWERPC_PAGE_TABLE_ENTRY_WORD_0_VALID_BIT
+                    | ((virtual_segment_id & POWERPC_SEGMENT_REGISTER_VIRTUAL_SEGMENT_ID_MASK) << 7)
+                    | ((uses_secondary_hash as u32) << 6)
+                    | abbreviated_page_index,
+            ),
+            (
+                page_table_entry_group_address + 4,
+                (physical_base_address & POWERPC_PAGE_TABLE_ENTRY_WORD_1_PHYSICAL_PAGE_NUMBER_MASK) | page_protection_bits,
+            ),
+        ]
+    }
+
+    fn read_test_word(
+        word_entries: &[(u32, u32)],
+        address: u32,
+    ) -> Result<u32, DolrusError> {
+        Ok(word_entries
+            .iter()
+            .find(|(entry_address, _)| *entry_address == address)
+            .map(|(_, word_value)| *word_value)
+            .unwrap_or(0))
     }
 }

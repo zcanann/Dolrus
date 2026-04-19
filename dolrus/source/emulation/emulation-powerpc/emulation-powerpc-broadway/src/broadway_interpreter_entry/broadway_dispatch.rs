@@ -56,7 +56,9 @@ where
     let mut executed_instruction_count = 0;
     while executed_instruction_count < step_budget.instruction_count() {
         let current_instruction_address = execution_state.program_counter();
-        let translated_instruction_address = match try_translate_instruction_effective_address(execution_state, current_instruction_address) {
+        let translated_instruction_address = match try_translate_instruction_effective_address(execution_state, current_instruction_address, |address| {
+            memory_access.read_address_translation_u32(address)
+        }) {
             Ok(translated_instruction_address) => translated_instruction_address,
             Err(PowerPcAddressTranslationError::Fault(translation_fault)) => {
                 execute_storage_exception_from_address_translation_fault(execution_state, current_instruction_address, translation_fault);

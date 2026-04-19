@@ -8,6 +8,13 @@ use emulation_powerpc_interpreter::{
 use crate::WiiMachine;
 
 impl BroadwayMemoryAccess for WiiMachine {
+    fn read_address_translation_u32(
+        &mut self,
+        address: u32,
+    ) -> Result<u32, DolrusError> {
+        self.read_main_ram_u32(address)
+    }
+
     fn read_u8(
         &mut self,
         address: u32,
@@ -110,6 +117,13 @@ impl<'machine> WiiMachineMainRamCaptureMemoryAccess<'machine> {
 }
 
 impl BroadwayMemoryAccess for WiiMachineMainRamCaptureMemoryAccess<'_> {
+    fn read_address_translation_u32(
+        &mut self,
+        address: u32,
+    ) -> Result<u32, DolrusError> {
+        self.machine.read_main_ram_u32(address)
+    }
+
     fn fetch_instruction_u32(
         &mut self,
         address: u32,
