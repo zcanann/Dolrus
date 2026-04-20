@@ -1,0 +1,41 @@
+Session Summary
+
+- Reduced repeated GBA IRQ synchronization overhead by caching the machine-visible `IE`, `IF`, and `IME` state on `GbaMachine` and refreshing that snapshot only when the IO register bank reports an interrupt-control generation change.
+- Added interrupt-control generation tracking to the GBA IO register bank so direct subsystem-owned writes to interrupt registers invalidate the machine cache without relying on machine-specific setter paths.
+- Reworked machine-level IRQ delay sync, low-power wake checks, and pending IRQ service preflight to consume the cached interrupt snapshot instead of reopening the IO register bank on every hot-path call.
+
+Files Changed
+
+- `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank.rs`
+- `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_access.rs`
+- `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_reset.rs`
+- `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_irq_delivery.rs`
+
+Details
+
+- Added `interrupt_control_state_generation` to `GbaIoRegisterBank`, plus helpers to read, increment, and reset that generation.
+- Updated `write_byte_unchecked(...)` to bump the generation whenever a visible `IE`, `IF`, or `IME` byte actually changes, which also covers `request_interrupts(...)` and other direct register-bank mutations.
+- Added cached interrupt-control snapshot fields to `GbaMachine` for `IE`, `IF`, `IME`, and the last observed interrupt-control generation.
+- Replaced repeated `with_io_register_bank(...)` polling in `arm7tdmi_irq_delivery.rs` with a shared raw-state synchronization path driven either from a live register bank or the cached machine snapshot.
+- Tightened `service_pending_arm7tdmi_interrupt_request(...)` so it can skip the IO bank service call entirely when cached `IE & IF` is already zero.
+- Added IO register-bank regression tests covering interrupt-control generation updates and reset behavior.
+- Added a machine regression test proving `synchronize_arm7tdmi_irq_entry_delay(...)` refreshes the cached interrupt snapshot even after direct `with_io_register_bank_mut(...)` writes outside the machine-owned MMIO path.
+
+Capability Advanced
+
+- GBA CPU/runtime throughput on the repeated IRQ delay synchronization and low-power wake polling path.
+- This specifically targets the profile hotspot around `synchronize_arm7tdmi_irq_entry_delay(...)` without weakening correctness for direct subsystem-owned interrupt register writes.
+
+Verification
+
+- `cargo test -p emulation-gba-io`
+- `cargo test -p emulation-gba-machine synchronize_irq_entry_delay_refreshes_cached_interrupt_state_after_direct_io_writes -- --nocapture`
+- `cargo fmt --all`
+- `cargo test --workspace`
+
+Notes
+
+- Existing untracked temp files were left untouched: `tmp_app_desktop_stdout.txt`, `tmp_app_desktop_stderr.txt`.
+- The next likely high-value target is still the broader ARM execution-context/session overhead, with the sequential fetch queue remaining a strong secondary hotspot once the repeated IRQ polling cost is reduced.

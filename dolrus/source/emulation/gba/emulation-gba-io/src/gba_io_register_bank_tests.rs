@@ -447,6 +447,40 @@ fn visible_readback_halfword_write_updates_timer_counter_storage_directly() {
 }
 
 #[test]
+fn interrupt_control_generation_advances_when_ie_if_and_ime_change() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let initial_generation = register_bank.interrupt_control_state_generation();
+
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), 0x0001)
+        .unwrap();
+    let generation_after_ie_write = register_bank.interrupt_control_state_generation();
+    register_bank.request_interrupts(0x0001);
+    let generation_after_if_write = register_bank.interrupt_control_state_generation();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 0x0001)
+        .unwrap();
+
+    assert!(generation_after_ie_write > initial_generation);
+    assert!(generation_after_if_write > generation_after_ie_write);
+    assert!(register_bank.interrupt_control_state_generation() > generation_after_if_write);
+}
+
+#[test]
+fn resetting_to_power_on_defaults_resets_interrupt_control_generation() {
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), 0x0001)
+        .unwrap();
+    assert!(register_bank.interrupt_control_state_generation() > 0);
+
+    register_bank.reset_to_power_on_defaults();
+
+    assert_eq!(register_bank.interrupt_control_state_generation(), 0);
+}
+
+#[test]
 fn masks_dma_control_register_bits_by_channel() {
     let mut register_bank = GbaIoRegisterBank::new();
 

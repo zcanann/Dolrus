@@ -4,7 +4,8 @@ use emulation_common_bus::BusDevice;
 use crate::gba_io_register_bank::GbaIoRegisterBank;
 use crate::{
     GBA_IO_ADDRESSABLE_WINDOW_BYTE_COUNT, GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET, GBA_IO_INTERNAL_EXWAITCNT_HI_OFFSET,
-    GBA_IO_INTERNAL_EXWAITCNT_LO_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET, GBA_IO_REGISTER_WINDOW_BYTE_COUNT,
+    GBA_IO_INTERNAL_EXWAITCNT_LO_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET,
+    GBA_IO_REGISTER_WINDOW_BYTE_COUNT,
 };
 
 const GBA_IO_REGION_NAME: &str = "gba io";
@@ -85,7 +86,11 @@ impl GbaIoRegisterBank {
         local_address: u16,
         value: u8,
     ) {
+        let previous_value = self.bytes[usize::from(local_address)];
         self.bytes[usize::from(local_address)] = value;
+        if previous_value != value && touches_interrupt_control_byte(local_address) {
+            self.mark_interrupt_control_state_changed();
+        }
         if local_address == GBA_IO_REGISTER_WAITCNT_OFFSET || local_address == GBA_IO_REGISTER_WAITCNT_OFFSET + 1 {
             self.refresh_waitstate_control_register();
         }
@@ -231,4 +236,13 @@ fn hidden_exwait_halfword_read_target(local_address: u16) -> Option<u16> {
         GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET => Some(GBA_IO_INTERNAL_EXWAITCNT_HI_OFFSET),
         _ => None,
     }
+}
+
+const fn touches_interrupt_control_byte(local_address: u16) -> bool {
+    local_address == GBA_IO_REGISTER_IE_OFFSET
+        || local_address == GBA_IO_REGISTER_IE_OFFSET + 1
+        || local_address == GBA_IO_REGISTER_IF_OFFSET
+        || local_address == GBA_IO_REGISTER_IF_OFFSET + 1
+        || local_address == GBA_IO_REGISTER_IME_OFFSET
+        || local_address == GBA_IO_REGISTER_IME_OFFSET + 1
 }

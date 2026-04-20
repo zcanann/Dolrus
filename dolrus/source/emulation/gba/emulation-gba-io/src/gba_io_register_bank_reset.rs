@@ -15,6 +15,7 @@ const GBA_IO_INTERNAL_EXWAITCNT_HI_RESET_VALUE: u16 = 0x0D00;
 impl GbaIoRegisterBank {
     pub fn reset_to_power_on_defaults(&mut self) {
         self.bytes.fill(0);
+        self.reset_interrupt_control_state_generation();
         self.initialize_reset_values();
     }
 
