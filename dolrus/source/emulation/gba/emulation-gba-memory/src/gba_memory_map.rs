@@ -532,6 +532,25 @@ impl GbaMemoryMap {
         }
     }
 
+    pub fn load_sequential_fetch_opcode_bits(
+        &mut self,
+        instruction_address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Result<u32, DolrusError> {
+        if is_game_pak_save_address(instruction_address) {
+            return self.load_game_pak_save_value(instruction_address, access_width);
+        }
+        if is_bios_address(instruction_address) {
+            return self.load_cpu_visible_bios_value(instruction_address, access_width, true);
+        }
+
+        match access_width {
+            Arm7tdmiMemoryAccessWidth::Word => self.load_word_aligned(instruction_address),
+            Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(self.load_halfword_aligned(instruction_address)?)),
+            Arm7tdmiMemoryAccessWidth::Byte => self.load_byte_value(instruction_address),
+        }
+    }
+
     pub fn read_u8(
         &self,
         address: u32,

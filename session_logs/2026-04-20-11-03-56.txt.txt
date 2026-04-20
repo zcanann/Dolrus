@@ -1,0 +1,30 @@
+Session date: 2026-04-20 11:03:56
+
+Summary:
+- Took another pass at a remaining CPU/fetch-side hotspot from the last profile instead of reprofiling immediately.
+- Focused on aligned instruction fetch work shared by the ARM7TDMI sequential fetch queue and aligned cartridge ROM reads.
+
+Changes made:
+- Added `GbaMemoryMap::load_sequential_fetch_opcode_bits(...)` so the sequential fetch queue can fetch aligned opcode bits directly without routing through the fully generic rotated load path.
+- Kept the helper faithful to existing behavior for BIOS-visible fetches and Game Pak save-window reads, so the optimization does not change the odd edge-case fetch semantics.
+- Simplified sequential fetch queue refills for the fixed three-entry queue by writing the three aligned fetches directly instead of looping through the generic load path.
+- Optimized `GbaCartridge::read_rom_halfword_aligned(...)` and `read_rom_word_aligned(...)` so fully visible aligned ROM reads assemble directly from contiguous ROM bytes, while still falling back to mixed visible/open-bus composition at the visibility edge and to bytewise fallback for GPIO, tilt-sensor, and e-Reader windows.
+- Added a regression proving aligned reads at the exact visible-ROM edge still compose the correct mixed visible/open-bus result.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_sequential_fetch_queue.rs`
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests/rom_and_save_tests.rs`
+
+Verification:
+- Ran `cargo fmt --all`
+- Ran `cargo test -p emulation-gba-machine changing_e_reader_scan_height_flushes_stale_sequential_fetch_queue_entries_for_save_window_control_bytes -- --nocapture`
+- Ran `cargo test -p emulation-gba-machine sequential_fetch_queue -- --nocapture`
+- Ran `cargo test -p emulation-gba-memory -- --nocapture`
+- Ran `cargo test -p emulation-gba-cartridge rom_and_save_tests -- --nocapture`
+- Ran `cargo test --workspace`
+
+Notes:
+- An initial version of the new sequential fetch helper incorrectly skipped the Game Pak save-window load semantics; an existing machine integration test caught that immediately, and the final helper now preserves that behavior.
+- Left the existing untracked temp files alone: `tmp_app_desktop_stdout.txt` and `tmp_app_desktop_stderr.txt`.

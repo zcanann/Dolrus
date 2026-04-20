@@ -701,9 +701,7 @@ impl GbaCartridge {
             ]));
         }
 
-        let lower_byte = self.read_visible_rom_byte_or_open_bus(local_address);
-        let upper_byte = self.read_visible_rom_byte_or_open_bus(local_address + 1);
-        Ok(u16::from_le_bytes([lower_byte, upper_byte]))
+        Ok(self.read_visible_rom_halfword_or_open_bus(local_address))
     }
 
     pub fn read_rom_word_aligned(
@@ -720,11 +718,7 @@ impl GbaCartridge {
             ]));
         }
 
-        let byte0 = self.read_visible_rom_byte_or_open_bus(local_address);
-        let byte1 = self.read_visible_rom_byte_or_open_bus(local_address + 1);
-        let byte2 = self.read_visible_rom_byte_or_open_bus(local_address + 2);
-        let byte3 = self.read_visible_rom_byte_or_open_bus(local_address + 3);
-        Ok(u32::from_le_bytes([byte0, byte1, byte2, byte3]))
+        Ok(self.read_visible_rom_word_or_open_bus(local_address))
     }
 
     pub fn read_eeprom_halfword(&mut self) -> Option<u16> {
@@ -893,6 +887,46 @@ impl GbaCartridge {
         }
 
         open_bus_byte(local_address)
+    }
+
+    fn read_visible_rom_halfword_or_open_bus(
+        &self,
+        local_address: u32,
+    ) -> u16 {
+        let local_address_index = local_address as usize;
+        if local_address_index + 1 < self.visible_rom_byte_count {
+            return u16::from_le_bytes([
+                self.rom_bytes[local_address_index],
+                self.rom_bytes[local_address_index + 1],
+            ]);
+        }
+
+        u16::from_le_bytes([
+            self.read_visible_rom_byte_or_open_bus(local_address),
+            self.read_visible_rom_byte_or_open_bus(local_address + 1),
+        ])
+    }
+
+    fn read_visible_rom_word_or_open_bus(
+        &self,
+        local_address: u32,
+    ) -> u32 {
+        let local_address_index = local_address as usize;
+        if local_address_index + 3 < self.visible_rom_byte_count {
+            return u32::from_le_bytes([
+                self.rom_bytes[local_address_index],
+                self.rom_bytes[local_address_index + 1],
+                self.rom_bytes[local_address_index + 2],
+                self.rom_bytes[local_address_index + 3],
+            ]);
+        }
+
+        u32::from_le_bytes([
+            self.read_visible_rom_byte_or_open_bus(local_address),
+            self.read_visible_rom_byte_or_open_bus(local_address + 1),
+            self.read_visible_rom_byte_or_open_bus(local_address + 2),
+            self.read_visible_rom_byte_or_open_bus(local_address + 3),
+        ])
     }
 }
 

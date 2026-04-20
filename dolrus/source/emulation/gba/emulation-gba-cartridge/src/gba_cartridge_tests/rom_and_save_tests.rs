@@ -148,6 +148,29 @@ fn composes_open_bus_bytes_for_aligned_reads_past_visible_rom_size() {
 }
 
 #[test]
+fn composes_mixed_visible_and_open_bus_bytes_for_aligned_reads_at_the_visible_rom_edge() {
+    let mut cartridge = GbaCartridge::new();
+    let mut rom_bytes = build_test_rom(0x0002_0001);
+    rom_bytes[0x0002_0000] = 0x5A;
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    assert_eq!(
+        cartridge.read_rom_halfword_aligned(0x0002_0000).unwrap(),
+        u16::from_le_bytes([0x5A, expected_open_bus_byte(0x0002_0001)])
+    );
+    assert_eq!(
+        cartridge.read_rom_word_aligned(0x0002_0000).unwrap(),
+        u32::from_le_bytes([
+            0x5A,
+            expected_open_bus_byte(0x0002_0001),
+            expected_open_bus_byte(0x0002_0002),
+            expected_open_bus_byte(0x0002_0003),
+        ])
+    );
+}
+
+#[test]
 fn routes_aligned_gpio_window_reads_through_gpio_registers() {
     let mut cartridge = GbaCartridge::new();
     let mut rom_bytes = build_test_rtc_rom(0x0002_0000);

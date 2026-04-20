@@ -1,9 +1,8 @@
-use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
+use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::ArmExecutionMode;
 use emulation_gba_memory::GbaMemoryMap;
 
 const GBA_ARM7TDMI_SEQUENTIAL_FETCH_QUEUE_DEPTH: usize = 3;
-const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiSequentialFetchQueueEntry {
@@ -72,10 +71,15 @@ impl GbaMachineArm7tdmiSequentialFetchQueue {
         instruction_address: u32,
     ) {
         let instruction_width_bytes = execution_mode.instruction_width_bytes();
-        for queue_index in 0..GBA_ARM7TDMI_SEQUENTIAL_FETCH_QUEUE_DEPTH {
-            let queued_instruction_address = instruction_address.wrapping_add(instruction_width_bytes.wrapping_mul(queue_index as u32));
-            self.entries[queue_index] = load_sequential_fetch_queue_entry(memory_map, execution_mode, queued_instruction_address);
-        }
+        self.entries = [
+            load_sequential_fetch_queue_entry(memory_map, execution_mode, instruction_address),
+            load_sequential_fetch_queue_entry(memory_map, execution_mode, instruction_address.wrapping_add(instruction_width_bytes)),
+            load_sequential_fetch_queue_entry(
+                memory_map,
+                execution_mode,
+                instruction_address.wrapping_add(instruction_width_bytes.wrapping_mul(2)),
+            ),
+        ];
     }
 
     pub(super) fn advance_after_sequential_execution(
@@ -111,23 +115,15 @@ fn load_sequential_fetch_queue_entry(
         ArmExecutionMode::Arm => Arm7tdmiMemoryAccessWidth::Word,
         ArmExecutionMode::Thumb => Arm7tdmiMemoryAccessWidth::Halfword,
     };
-    let opcode_bits = if is_bios_address(instruction_address) {
-        memory_map
-            .load_cpu_visible_bios_value(instruction_address, access_width, true)
-            .ok()?
-    } else {
-        memory_map.load(instruction_address, access_width).ok()?
-    };
+    let opcode_bits = memory_map
+        .load_sequential_fetch_opcode_bits(instruction_address, access_width)
+        .ok()?;
 
     Some(GbaMachineArm7tdmiSequentialFetchQueueEntry {
         execution_mode,
         instruction_address,
         opcode_bits,
     })
-}
-
-const fn is_bios_address(address: u32) -> bool {
-    address <= GBA_BIOS_END_ADDRESS
 }
 
 #[cfg(test)]
