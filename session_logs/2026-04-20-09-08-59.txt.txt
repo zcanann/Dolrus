@@ -1,0 +1,50 @@
+Session date: 2026-04-20 09:08:59
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the two most recent existing session logs:
+  - `session_logs/2026-04-20-08-53-08.txt.txt`
+  - `session_logs/2026-04-20-01-14-48.txt.txt`
+- Continued from the desktop frame conversion regression fix after the repo owner explicitly asked to retry the optimization because all work is checkpointed anyway.
+
+Decision:
+- Retry the frame-copy optimization, but not by restoring the exact previous packed-`u32` lookup-table path.
+- Use a safer cached `Color32` lookup table for the runtime conversion path instead.
+- Keep the SIMD converter as an independently testable reference path so future optimizations can still be checked against both scalar and SIMD implementations.
+
+Implemented:
+- Updated `source/app/app-desktop/src/models/desktop/desktop_gba_session.rs` so the desktop runtime path now converts 15-bit GBA colors through a cached `LazyLock<[Color32; 0x8000]>`.
+- Replaced the previous restored runtime loop with direct `Color32` table lookups:
+  - `copy_raw_gba_scanline_to_color_image_row` now writes `Color32` values from the lookup table directly.
+- Kept the packed SIMD converter available under `#[cfg(test)]`:
+  - `copy_raw_gba_scanline_to_color_image_row_simd`
+  - `pack_gba_colors_to_color32`
+  - `expand_gba_color_component_simd`
+  - `pack_gba_color_to_color32`
+- Added a new runtime-path regression test:
+  - `lookup_scanline_conversion_matches_scalar_reference`
+- Preserved the earlier SIMD guardrail:
+  - `simd_scanline_conversion_matches_scalar_reference`
+
+Why this shape:
+- The earlier white-screen regression showed that a faster conversion path without a stronger correctness harness was too risky.
+- A cached `Color32` table removes repeated per-pixel color expansion while avoiding dependence on the runtime path writing prepacked integer pixels directly.
+- Keeping the SIMD converter in tests preserves a second implementation for cross-checking without making the runtime path more fragile.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p app-desktop`
+- `cargo test --workspace`
+
+Result:
+- All tests passed.
+- The desktop frame conversion path is optimized again, but now behind stronger parity coverage:
+  - lookup-table runtime path vs scalar reference
+  - SIMD path vs scalar reference
+- I have not re-observed the desktop boot visually in this session, so the correctness claim is based on code structure plus the expanded tests rather than a fresh live render check.
+- The workspace still contains the same preexisting untracked temp files:
+  - `tmp_app_desktop_stdout.txt`
+  - `tmp_app_desktop_stderr.txt`
+
+Likely next follow-up:
+- Reprofile and/or re-run a live desktop boot to confirm this safer lookup-table path both renders correctly and meaningfully improves the visible-frame conversion hotspot.
+- If this holds up, continue with the remaining PPU mode 0 or runtime bookkeeping hotspots from the latest profiles.
