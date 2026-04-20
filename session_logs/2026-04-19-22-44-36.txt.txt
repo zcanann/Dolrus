@@ -1,0 +1,39 @@
+Session date: 2026-04-19 22:44:36
+
+Summary:
+- Extended the ZII model beyond `ScratchArena` into `ScratchVec` and several hot GBA step-summary types.
+- Added a shared zero-encoded `u32` helper so internal "maybe cycle count" state can use zero/default initialization instead of `Option<u32>`.
+- Kept public APIs stable where useful by decoding back to `Option<u32>` at the boundary, while removing optional state from the internal storage model.
+
+Files changed:
+- dolrus/source/common/common-types/src/lib.rs
+- dolrus/source/common/common-types/src/scratch_vec.rs
+- dolrus/source/common/common-types/src/zero_is_none_u32.rs
+- dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_timer_step_outcome.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/audio_dma_request.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs
+- dolrus/source/emulation/gba/emulation-gba-serial/Cargo.toml
+- dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_step_outcome.rs
+- dolrus/source/emulation/gba/emulation-gba-timers/src/gba_timer_step_outcome.rs
+- dolrus/Cargo.lock
+
+Why this change:
+- The prior scratch/container cleanup fixed `ScratchArena`, but the broader hot-path model still used `Option` for a number of "missing or cycle count" cases that naturally fit zero/default sentinel state better.
+- `ScratchVec` also still had an optional tail-access shape, even though the intended direction is ZII-friendly scratch storage where dead/default access can be tolerated by many callers.
+- This pass pushes the model toward "default means inactive/dead" without forcing fake elements into sequence slices or changing owner-visible semantics.
+
+Behavior change:
+- `ScratchVec<T>` now requires `T: Default`, stores dummy fallback values, and exposes non-optional `last()` / `last_mut()` access that resolve to default-backed dummy storage when the vector is empty.
+- Added `ZeroIsNoneU32` in `common-types` as a reusable zero-encoded optional `u32` helper that can represent all `u32` values while preserving ZII semantics.
+- Converted internal cycle-marker state in GBA audio direct sound summaries, serial step outcomes, PPU runtime step outcomes, and audio DMA refill summaries to use `ZeroIsNoneU32`.
+- Public getters such as `first_dma_refill_post_trigger_cycle_count()` and `transfer_ready_post_event_cycle_count()` still return `Option<u32>` for compatibility.
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`
+- Ran `cargo test --workspace` from `dolrus/`
+- Both commands completed successfully.
+
+Notes:
+- `emulation-gba-serial` now depends on `common-types` so it can use the shared zero-encoded helper instead of keeping a local duplicate model.
+- I left `tmp_app_desktop_stdout.txt` and `tmp_app_desktop_stderr.txt` untracked.
+- A sensible next pass would be to keep applying zero/default state to other hot "present or cycle count" fields, especially in the machine step loop and timer/audio control caching code.

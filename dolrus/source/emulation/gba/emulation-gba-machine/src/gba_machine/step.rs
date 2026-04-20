@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use common_types::ScratchVec;
+use common_types::{ScratchVec, ZeroIsNoneU32};
 use emulation_arm_core::ArmPrivilegeMode;
 use emulation_gba_audio::{GbaAudioController, GbaAudioStereoSample, GbaAudioTimerStepChunk, GbaAudioTimerStepOutcome};
 use emulation_gba_dma::GbaDmaTransferTiming;
@@ -76,7 +76,9 @@ impl GbaMachine {
                 self,
                 GbaDmaTransferTiming::HBlank,
                 ppu_step_outcome.hblank_start_count(),
-                ppu_runtime_step_outcome.first_hblank_post_edge_cycle_count,
+                ppu_runtime_step_outcome
+                    .first_hblank_post_edge_cycle_count
+                    .get(),
             )?
         };
         let (vblank_dma_activation_count, vblank_dma_transfer_count) = if machine_active_cycle_count == 0 {
@@ -86,7 +88,9 @@ impl GbaMachine {
                 self,
                 GbaDmaTransferTiming::VBlank,
                 ppu_step_outcome.vblank_entry_count(),
-                ppu_runtime_step_outcome.first_vblank_post_edge_cycle_count,
+                ppu_runtime_step_outcome
+                    .first_vblank_post_edge_cycle_count
+                    .get(),
             )?
         };
         let serviced_dma_transfer_count = arm7tdmi_serviced_dma_transfer_count
@@ -200,7 +204,7 @@ impl GbaMachineRuntimeStepChunkRecorder {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaMachineRuntimeStepChunk {
     active_cycle_count: u32,
     audio_step_chunk: GbaAudioTimerStepChunk,
@@ -237,8 +241,8 @@ impl GbaMachineRuntimeStepChunk {
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 struct GbaMachinePpuRuntimeStepOutcome {
-    first_hblank_post_edge_cycle_count: Option<u32>,
-    first_vblank_post_edge_cycle_count: Option<u32>,
+    first_hblank_post_edge_cycle_count: ZeroIsNoneU32,
+    first_vblank_post_edge_cycle_count: ZeroIsNoneU32,
     ppu_step_outcome: GbaPpuStepOutcome,
 }
 
@@ -249,10 +253,12 @@ impl GbaMachinePpuRuntimeStepOutcome {
         remaining_cycles_after_phase_edge: u32,
     ) {
         if ppu_step_outcome.hblank_start_count() != 0 && self.first_hblank_post_edge_cycle_count.is_none() {
-            self.first_hblank_post_edge_cycle_count = Some(remaining_cycles_after_phase_edge);
+            self.first_hblank_post_edge_cycle_count
+                .set(remaining_cycles_after_phase_edge);
         }
         if ppu_step_outcome.vblank_entry_count() != 0 && self.first_vblank_post_edge_cycle_count.is_none() {
-            self.first_vblank_post_edge_cycle_count = Some(remaining_cycles_after_phase_edge);
+            self.first_vblank_post_edge_cycle_count
+                .set(remaining_cycles_after_phase_edge);
         }
 
         self.ppu_step_outcome.accumulate(ppu_step_outcome);
@@ -264,8 +270,8 @@ impl GbaMachinePpuRuntimeStepOutcome {
         trailing_active_cycle_count: u32,
     ) -> Result<(), DolrusError> {
         if self.first_hblank_post_edge_cycle_count.is_none() {
-            if let Some(first_hblank_post_edge_cycle_count) = other.first_hblank_post_edge_cycle_count {
-                self.first_hblank_post_edge_cycle_count = Some(
+            if let Some(first_hblank_post_edge_cycle_count) = other.first_hblank_post_edge_cycle_count.get() {
+                self.first_hblank_post_edge_cycle_count.set(
                     first_hblank_post_edge_cycle_count
                         .checked_add(trailing_active_cycle_count)
                         .ok_or_else(|| DolrusError::new("gba machine PPU HBlank post-edge cycle count accumulation overflowed"))?,
@@ -273,8 +279,8 @@ impl GbaMachinePpuRuntimeStepOutcome {
             }
         }
         if self.first_vblank_post_edge_cycle_count.is_none() {
-            if let Some(first_vblank_post_edge_cycle_count) = other.first_vblank_post_edge_cycle_count {
-                self.first_vblank_post_edge_cycle_count = Some(
+            if let Some(first_vblank_post_edge_cycle_count) = other.first_vblank_post_edge_cycle_count.get() {
+                self.first_vblank_post_edge_cycle_count.set(
                     first_vblank_post_edge_cycle_count
                         .checked_add(trailing_active_cycle_count)
                         .ok_or_else(|| DolrusError::new("gba machine PPU VBlank post-edge cycle count accumulation overflowed"))?,

@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use common_types::ZeroIsNoneU32;
 use emulation_gba_audio::GbaAudioDirectSoundChannelId;
 use emulation_gba_audio::GbaAudioTimerStepOutcome;
 use emulation_gba_dma::{GbaDmaActivationOptions, GbaDmaAddressControl, GbaDmaChannelId, GbaDmaController, GbaDmaTransferWidth};
@@ -12,7 +13,7 @@ const GBA_AUDIO_FIFO_DMA_ACTIVATION_OPTIONS: GbaDmaActivationOptions = GbaDmaAct
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaAudioDmaRefillRequestOutcome {
     activation_count: u32,
-    first_activation_post_trigger_cycle_count: Option<u32>,
+    first_activation_post_trigger_cycle_count: ZeroIsNoneU32,
 }
 
 impl GbaAudioDmaRefillRequestOutcome {
@@ -21,7 +22,7 @@ impl GbaAudioDmaRefillRequestOutcome {
     }
 
     pub(super) const fn first_activation_post_trigger_cycle_count(self) -> Option<u32> {
-        self.first_activation_post_trigger_cycle_count
+        self.first_activation_post_trigger_cycle_count.get()
     }
 }
 
@@ -51,10 +52,14 @@ pub(super) fn request_audio_dma_refills(
             if dma_controller.request_special_with_options(register_bank, bound_dma_channel_id, GBA_AUDIO_FIFO_DMA_ACTIVATION_OPTIONS)? {
                 request_outcome.activation_count += 1;
                 if let Some(first_dma_refill_post_trigger_cycle_count) = direct_sound_summary.first_dma_refill_post_trigger_cycle_count() {
-                    request_outcome.first_activation_post_trigger_cycle_count = request_outcome
+                    let updated_first_activation_post_trigger_cycle_count = request_outcome
                         .first_activation_post_trigger_cycle_count
+                        .get()
                         .map(|recorded_cycle_count| recorded_cycle_count.max(first_dma_refill_post_trigger_cycle_count))
-                        .or(Some(first_dma_refill_post_trigger_cycle_count));
+                        .unwrap_or(first_dma_refill_post_trigger_cycle_count);
+                    request_outcome
+                        .first_activation_post_trigger_cycle_count
+                        .set(updated_first_activation_post_trigger_cycle_count);
                 }
             }
         }

@@ -1493,6 +1493,7 @@ name = "emulation-gba-serial"
 version = "0.1.0"
 dependencies = [
  "common-errors",
+ "common-types",
  "emulation-gba-interrupts",
  "emulation-gba-io",
 ]

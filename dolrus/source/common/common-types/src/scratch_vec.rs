@@ -2,22 +2,30 @@ use crate::ScratchSpan;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ScratchVec<T> {
+    dummy_value: T,
+    mutable_dummy_value: T,
     values: Vec<T>,
 }
 
-impl<T> Default for ScratchVec<T> {
+impl<T: Default> Default for ScratchVec<T> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<T> ScratchVec<T> {
-    pub const fn new() -> Self {
-        Self { values: Vec::new() }
+impl<T: Default> ScratchVec<T> {
+    pub fn new() -> Self {
+        Self {
+            dummy_value: T::default(),
+            mutable_dummy_value: T::default(),
+            values: Vec::new(),
+        }
     }
 
     pub fn reset(&mut self) {
         self.values.clear();
+        self.dummy_value = T::default();
+        self.mutable_dummy_value = T::default();
     }
 
     pub fn reset_with_min_capacity(
@@ -41,12 +49,29 @@ impl<T> ScratchVec<T> {
         &self.values
     }
 
-    pub fn last_mut(&mut self) -> Option<&mut T> {
-        self.values.last_mut()
+    pub fn len(&self) -> usize {
+        self.values.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.values.is_empty()
+    }
+
+    pub fn last(&self) -> &T {
+        self.values.last().unwrap_or(&self.dummy_value)
+    }
+
+    pub fn last_mut(&mut self) -> &mut T {
+        if let Some(last_value) = self.values.last_mut() {
+            return last_value;
+        }
+
+        self.mutable_dummy_value = T::default();
+        &mut self.mutable_dummy_value
     }
 }
 
-impl<T: Clone> ScratchVec<T> {
+impl<T: Clone + Default> ScratchVec<T> {
     pub fn extend_from_slice(
         &mut self,
         values: &[T],
@@ -59,5 +84,38 @@ impl<T: Clone> ScratchVec<T> {
         self.values.extend_from_slice(values);
 
         ScratchSpan { start, len: values.len() }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ScratchVec;
+
+    #[test]
+    fn empty_last_returns_default_value() {
+        let values = ScratchVec::<u32>::new();
+
+        assert_eq!(values.last(), &0);
+    }
+
+    #[test]
+    fn empty_last_mut_returns_reset_dummy_value() {
+        let mut values = ScratchVec::<u32>::new();
+
+        *values.last_mut() = 7;
+        assert_eq!(values.last(), &0);
+
+        *values.last_mut() = 11;
+        assert_eq!(values.last(), &0);
+    }
+
+    #[test]
+    fn last_mut_updates_live_tail_value() {
+        let mut values = ScratchVec::<u32>::new();
+        values.push(3);
+
+        *values.last_mut() = 9;
+
+        assert_eq!(values.as_slice(), &[9]);
     }
 }

@@ -3,7 +3,7 @@ use common_types::{ScratchSpan, ScratchVec};
 
 use crate::{GBA_TIMER_COUNT, GbaTimerId};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct GbaTimerStepChunk {
     overflow_counts: [u32; GBA_TIMER_COUNT],
     overflow_post_event_cycle_count_spans: [ScratchSpan; GBA_TIMER_COUNT],
@@ -185,7 +185,7 @@ pub fn record_timer_overflow_in_scratch(
     overflow_counts[timer_id.index()] += 1;
     let span = &mut overflow_post_event_cycle_count_spans[timer_id.index()];
     if span.len == 0 {
-        span.start = overflow_post_event_cycle_count_scratch.as_slice().len();
+        span.start = overflow_post_event_cycle_count_scratch.len();
     }
     span.len += 1;
     overflow_post_event_cycle_count_scratch.push(remaining_cycles_after_overflow);

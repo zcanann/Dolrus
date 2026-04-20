@@ -1,11 +1,11 @@
 use common_errors::DolrusError;
-use common_types::{ScratchSpan, ScratchVec};
+use common_types::{ScratchSpan, ScratchVec, ZeroIsNoneU32};
 
 use crate::{GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT, GbaAudioDirectSoundChannelId, GbaAudioDirectSoundSampleOutcome, GbaAudioStereoSample};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct GbaAudioDirectSoundStepSummary {
-    first_dma_refill_post_trigger_cycle_count: Option<u32>,
+    first_dma_refill_post_trigger_cycle_count: ZeroIsNoneU32,
     dma_refill_requested: bool,
     last_output_sample: i8,
     sample_count: u32,
@@ -13,7 +13,7 @@ pub struct GbaAudioDirectSoundStepSummary {
 
 impl GbaAudioDirectSoundStepSummary {
     pub const fn first_dma_refill_post_trigger_cycle_count(self) -> Option<u32> {
-        self.first_dma_refill_post_trigger_cycle_count
+        self.first_dma_refill_post_trigger_cycle_count.get()
     }
 
     pub const fn dma_refill_requested(self) -> bool {
@@ -35,7 +35,7 @@ pub struct GbaAudioTimerStepOutcome {
     produced_stereo_samples: ScratchVec<GbaAudioStereoSample>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct GbaAudioTimerStepChunk {
     direct_sound_summaries: [GbaAudioDirectSoundStepSummary; GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT],
     produced_stereo_sample_span: ScratchSpan,
@@ -137,8 +137,8 @@ impl GbaAudioTimerStepOutcome {
             let summary = &mut self.direct_sound_summaries[channel_id.index()];
             let other_summary = audio_step_chunk.direct_sound_summary(channel_id);
             if summary.first_dma_refill_post_trigger_cycle_count.is_none() {
-                if let Some(other_first_cycle_count) = other_summary.first_dma_refill_post_trigger_cycle_count {
-                    summary.first_dma_refill_post_trigger_cycle_count = Some(
+                if let Some(other_first_cycle_count) = other_summary.first_dma_refill_post_trigger_cycle_count() {
+                    summary.first_dma_refill_post_trigger_cycle_count.set(
                         other_first_cycle_count
                             .checked_add(trailing_active_cycle_count)
                             .ok_or_else(|| DolrusError::new("GBA audio DMA refill cycle count accumulation overflowed"))?,
@@ -170,7 +170,7 @@ pub fn record_audio_sample_summary(
 ) {
     let summary = &mut direct_sound_summaries[channel_id.index()];
     if !summary.dma_refill_requested && sample_outcome.dma_refill_requested() {
-        summary.first_dma_refill_post_trigger_cycle_count = sample_post_trigger_cycle_count;
+        summary.first_dma_refill_post_trigger_cycle_count = ZeroIsNoneU32::from_option(sample_post_trigger_cycle_count);
     }
     summary.dma_refill_requested |= sample_outcome.dma_refill_requested();
     summary.last_output_sample = sample_outcome.output_sample();
@@ -183,7 +183,7 @@ pub fn record_produced_stereo_sample_in_scratch(
     stereo_sample: GbaAudioStereoSample,
 ) {
     if produced_stereo_sample_span.len == 0 {
-        produced_stereo_sample_span.start = produced_stereo_sample_scratch.as_slice().len();
+        produced_stereo_sample_span.start = produced_stereo_sample_scratch.len();
     }
     produced_stereo_sample_span.len += 1;
     produced_stereo_sample_scratch.push(stereo_sample);
