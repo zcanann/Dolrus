@@ -1,0 +1,40 @@
+Session date: 2026-04-20 08:53:08
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the two most recent existing session logs:
+  - `session_logs/2026-04-20-01-14-48.txt.txt`
+  - `session_logs/2026-04-20-01-05-07.txt.txt`
+- Continued immediately after the desktop frame-color conversion optimization in `9a187cf3`.
+- The repo owner reported a visible regression after that change: boot showed a white screen instead of real frame data.
+
+Decision:
+- Do not keep the lookup-table conversion path.
+- Restore the previously working SIMD conversion path first, then add a scalar reference implementation and a regression test so future frame-copy optimizations can be checked against a known-correct baseline.
+
+Implemented:
+- Restored the pre-regression SIMD row conversion in `source/app/app-desktop/src/models/desktop/desktop_gba_session.rs`.
+- Removed the lookup-table based runtime conversion path that caused the white-screen regression.
+- Added a scalar reference helper for raw GBA scanline conversion under `#[cfg(test)]`.
+- Added `simd_scanline_conversion_matches_scalar_reference`, which feeds a deterministic spread of 15-bit GBA colors through both paths and asserts byte-for-byte identical `Color32` output.
+- Cleaned up the tail section of `desktop_gba_session.rs` while restoring the SIMD helpers so the file is back in a consistent known-good shape.
+
+Why this shape:
+- The user specifically asked for a scalar version and a test for the SIMD path rather than simply deleting the optimization work.
+- The scalar helper gives a straightforward correctness oracle for future hot-path experiments in the desktop frame uploader.
+- Restoring the old runtime path keeps the app on the known-good rendering behavior while still improving future iteration safety.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p app-desktop`
+- `cargo test --workspace`
+
+Result:
+- All tests passed.
+- The new desktop test coverage now includes SIMD parity against a scalar reference.
+- The workspace still contains the same preexisting untracked temp files:
+  - `tmp_app_desktop_stdout.txt`
+  - `tmp_app_desktop_stderr.txt`
+
+Likely next follow-up:
+- Reconfirm at runtime that the desktop GBA view is back to rendering correctly after the SIMD-path restore.
+- After that, revisit desktop frame conversion only behind the new scalar-parity guardrail, or shift focus back to the remaining PPU mode 0 and runtime bookkeeping hotspots from the latest profiles.
