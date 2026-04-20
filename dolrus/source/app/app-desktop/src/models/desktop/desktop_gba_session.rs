@@ -29,7 +29,7 @@ const SESSION_IDLE_SLEEP: Duration = Duration::from_millis(1);
 #[cfg(test)]
 const GBA_COLOR_SIMD_LANE_COUNT: usize = 16;
 const OPAQUE_BLACK_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
-const GBA_COLOR_LOOKUP_TABLE: [Color32; 0x8000] = build_gba_color_lookup_table();
+static GBA_COLOR_LOOKUP_TABLE: [Color32; 0x8000] = build_gba_color_lookup_table();
 #[cfg(test)]
 const OPAQUE_ALPHA_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
 

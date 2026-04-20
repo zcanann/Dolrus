@@ -1,0 +1,46 @@
+Session date: 2026-04-20 09:39:38
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the two most recent existing session logs:
+  - `session_logs/2026-04-20-09-29-25.txt.txt`
+  - `session_logs/2026-04-20-09-08-59.txt.txt`
+- Followed up after the repo owner reported that the "compile-time table" change alone brought back the white-screen behavior.
+
+Diagnosis:
+- The likely problem was not the lookup-table values, but the storage class.
+- The previous change used:
+  - `const GBA_COLOR_LOOKUP_TABLE: [Color32; 0x8000] = ...`
+- In Rust, a `const` does not guarantee one shared storage location. On a hot path, it can be inlined at each use rather than behaving like a single global table.
+- For a 32,768-entry desktop frame conversion table, that is a plausible explanation for a dramatic slowdown that looks like the app has stopped making visible progress.
+
+Implemented:
+- Updated `source/app/app-desktop/src/models/desktop/desktop_gba_session.rs` so the table is now:
+  - `static GBA_COLOR_LOOKUP_TABLE: [Color32; 0x8000] = build_gba_color_lookup_table();`
+- Kept the table compile-time initialized by preserving `build_gba_color_lookup_table` as a `const fn`.
+- This preserves the optimized lookup-table path while ensuring the runtime indexes one shared table instead of repeatedly materializing a giant `const`.
+
+Why this shape:
+- This is the smallest possible correction to the optimization.
+- It keeps the owner-requested optimization attempt alive instead of discarding it.
+- It preserves the stronger parity coverage already added:
+  - lookup-table runtime path vs scalar reference
+  - SIMD path vs scalar reference
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p app-desktop`
+- `cargo test --workspace`
+
+Result:
+- All tests passed.
+- The desktop GBA color lookup path is now:
+  - compile-time initialized,
+  - shared static storage,
+  - still covered by scalar and SIMD parity tests.
+- The workspace still contains the same preexisting untracked temp files:
+  - `tmp_app_desktop_stdout.txt`
+  - `tmp_app_desktop_stderr.txt`
+
+Likely next follow-up:
+- Re-run the desktop app live with this exact `static` table version to confirm whether the white-screen symptom disappears.
+- If it still does not, the problem is probably not table materialization cost, and the next investigation should compare the lookup-table runtime path against the old per-pixel path inside the actual texture upload/present loop.
