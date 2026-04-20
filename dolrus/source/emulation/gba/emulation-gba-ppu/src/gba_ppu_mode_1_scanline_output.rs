@@ -9,7 +9,6 @@ use crate::{
 };
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
-const GBA_PPU_MODE_1_SCANLINE_OUTPUT_CANDIDATE_COUNT: usize = 4;
 const GBA_PPU_EMPTY_MODE_1_SCANLINE_OUTPUT_PIXEL: GbaPpuMode1ScanlineOutputPixel = GbaPpuMode1ScanlineOutputPixel::empty();
 const GBA_PPU_FORCED_BLANK_COLOR: GbaPpuColor = GbaPpuColor::new(0x7FFF);
 const GBA_PPU_FORCED_BLANK_MODE_1_SCANLINE_OUTPUT_PIXEL: GbaPpuMode1ScanlineOutputPixel =
@@ -272,6 +271,13 @@ impl GbaPpuResolvedMode1OutputCandidate {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct GbaPpuResolvedMode1Candidates {
+    frontmost: Option<GbaPpuResolvedMode1OutputCandidate>,
+    object_alpha_target_2: Option<GbaPpuResolvedMode1OutputCandidate>,
+    background_alpha_target_2: Option<GbaPpuResolvedMode1OutputCandidate>,
+}
+
 impl GbaPpuScanlinePreparation {
     pub fn resolve_mode_1_scanline_output(
         self,
@@ -369,7 +375,7 @@ fn resolve_mode_1_scanline_output_pixel(
     pixel: u16,
 ) -> Result<GbaPpuMode1ScanlineOutputPixel, DolrusError> {
     let backdrop_color = backdrop_segment.backdrop_color();
-    let (resolved_candidates, resolved_candidate_count) = resolve_mode_1_output_candidates(
+    let resolved_candidates = resolve_mode_1_output_candidates(
         scanline_preparation,
         memory_map,
         layer_plan,
@@ -378,7 +384,7 @@ fn resolve_mode_1_scanline_output_pixel(
         text_background_caches,
         pixel,
     )?;
-    let Some(frontmost_candidate) = first_mode_1_resolved_candidate(&resolved_candidates, resolved_candidate_count) else {
+    let Some(frontmost_candidate) = resolved_candidates.frontmost else {
         return Err(DolrusError::new(format!(
             "mode 1 scanline output resolved no visible candidate for pixel {pixel}"
         )));
@@ -404,7 +410,7 @@ fn resolve_mode_1_scanline_output_pixel(
             ));
         }
 
-        let alpha_target_2_candidate = next_mode_1_alpha_target_2_candidate(&resolved_candidates, resolved_candidate_count, 0);
+        let alpha_target_2_candidate = resolved_candidates.object_alpha_target_2;
 
         return Ok(GbaPpuMode1ScanlineOutputPixel::from_frontmost_object(
             frontmost_object,
@@ -437,7 +443,7 @@ fn resolve_mode_1_scanline_output_pixel(
         ));
     }
 
-    let alpha_target_2_candidate = next_mode_1_alpha_target_2_candidate(&resolved_candidates, resolved_candidate_count, 1);
+    let alpha_target_2_candidate = resolved_candidates.background_alpha_target_2;
 
     Ok(GbaPpuMode1ScanlineOutputPixel::from_frontmost_background(
         frontmost_background,
@@ -461,21 +467,14 @@ fn resolve_mode_1_output_candidates(
     backdrop_color: GbaPpuColor,
     text_background_caches: &mut [GbaPpuTextBackgroundPixelCache; GBA_BACKGROUND_COUNT],
     pixel: u16,
-) -> Result<
-    (
-        [Option<GbaPpuResolvedMode1OutputCandidate>; GBA_PPU_MODE_1_SCANLINE_OUTPUT_CANDIDATE_COUNT],
-        usize,
-    ),
-    DolrusError,
-> {
-    let mut resolved_candidates = [None; GBA_PPU_MODE_1_SCANLINE_OUTPUT_CANDIDATE_COUNT];
-    let mut resolved_candidate_count = 0;
+) -> Result<GbaPpuResolvedMode1Candidates, DolrusError> {
+    let mut resolved_candidates = GbaPpuResolvedMode1Candidates::default();
 
     for compositing_candidate_index in 0..compositing_segment.candidate_count() {
         let Some(compositing_candidate) = compositing_segment.candidate(compositing_candidate_index) else {
             continue;
         };
-        match compositing_candidate {
+        let resolved_candidate = match compositing_candidate {
             GbaPpuScanlineCompositingCandidate::Background(background_layer) => {
                 let background = match background_layer.render_kind() {
                     crate::GbaPpuBackgroundRenderKind::Text => scanline_preparation
@@ -504,52 +503,23 @@ fn resolve_mode_1_output_candidates(
                 let Some(background) = background else {
                     continue;
                 };
-                resolved_candidates[resolved_candidate_count] = Some(GbaPpuResolvedMode1OutputCandidate::from_background(compositing_candidate, background));
-                resolved_candidate_count += 1;
+                GbaPpuResolvedMode1OutputCandidate::from_background(compositing_candidate, background)
             }
-            GbaPpuScanlineCompositingCandidate::Backdrop(_) => {
-                resolved_candidates[resolved_candidate_count] = Some(GbaPpuResolvedMode1OutputCandidate::from_backdrop(compositing_candidate, backdrop_color));
-                resolved_candidate_count += 1;
-            }
+            GbaPpuScanlineCompositingCandidate::Backdrop(_) => GbaPpuResolvedMode1OutputCandidate::from_backdrop(compositing_candidate, backdrop_color),
+        };
+
+        if resolved_candidates.frontmost.is_none() {
+            resolved_candidates.frontmost = Some(resolved_candidate);
+        } else if resolved_candidate.target_2_color_effect_enabled() && resolved_candidates.background_alpha_target_2.is_none() {
+            resolved_candidates.background_alpha_target_2 = Some(resolved_candidate);
+        }
+
+        if resolved_candidate.target_2_color_effect_enabled() && resolved_candidates.object_alpha_target_2.is_none() {
+            resolved_candidates.object_alpha_target_2 = Some(resolved_candidate);
         }
     }
 
-    Ok((resolved_candidates, resolved_candidate_count))
-}
-
-fn first_mode_1_resolved_candidate(
-    resolved_candidates: &[Option<GbaPpuResolvedMode1OutputCandidate>; GBA_PPU_MODE_1_SCANLINE_OUTPUT_CANDIDATE_COUNT],
-    resolved_candidate_count: usize,
-) -> Option<GbaPpuResolvedMode1OutputCandidate> {
-    next_mode_1_candidate_from_index(resolved_candidates, resolved_candidate_count, 0)
-}
-
-fn next_mode_1_alpha_target_2_candidate(
-    resolved_candidates: &[Option<GbaPpuResolvedMode1OutputCandidate>; GBA_PPU_MODE_1_SCANLINE_OUTPUT_CANDIDATE_COUNT],
-    resolved_candidate_count: usize,
-    starting_candidate_index: usize,
-) -> Option<GbaPpuResolvedMode1OutputCandidate> {
-    let mut candidate_index = starting_candidate_index;
-    while let Some(candidate) = next_mode_1_candidate_from_index(resolved_candidates, resolved_candidate_count, candidate_index) {
-        if candidate.target_2_color_effect_enabled() {
-            return Some(candidate);
-        }
-        candidate_index += 1;
-    }
-
-    None
-}
-
-fn next_mode_1_candidate_from_index(
-    resolved_candidates: &[Option<GbaPpuResolvedMode1OutputCandidate>; GBA_PPU_MODE_1_SCANLINE_OUTPUT_CANDIDATE_COUNT],
-    resolved_candidate_count: usize,
-    candidate_index: usize,
-) -> Option<GbaPpuResolvedMode1OutputCandidate> {
-    if candidate_index >= resolved_candidate_count {
-        return None;
-    }
-
-    resolved_candidates[candidate_index]
+    Ok(resolved_candidates)
 }
 
 const fn affine_background_id(background_id: GbaBackgroundId) -> Option<GbaAffineBackgroundId> {

@@ -1,0 +1,29 @@
+Session date: 2026-04-20 10:24:39
+
+Summary:
+- Continued the profile-free GBA PPU optimization batch with two more passes focused on obvious per-pixel redundant work in mode 0/mode 1 scanline rendering.
+
+Changes made:
+- Removed the per-pixel resolved-candidate array build in the mode 0 and mode 1 scanline output paths.
+- Replaced the old "build candidate list, then walk it again" flow with a single-pass resolver that directly tracks:
+  - the frontmost visible candidate
+  - the first visible target-2 candidate for object alpha blending
+  - the first visible target-2 candidate behind the frontmost background candidate
+- Extended the cached text tile-row path so it stores final base colors for all 8 source pixels in the row instead of only raw row bytes.
+- This removes repeated palette RAM reads and repeated nibble/byte extraction for neighboring pixels in the same cached tile span.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_1_scanline_output.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_text_background_pixel.rs`
+
+Verification:
+- Ran `cargo fmt --all`
+- Ran `cargo test -p emulation-gba-ppu mode_0_scanline_output -- --nocapture`
+- Ran `cargo test -p emulation-gba-ppu mode_1_scanline_output -- --nocapture`
+- Ran `cargo test -p emulation-gba-ppu -- --nocapture`
+- Ran `cargo test --workspace`
+
+Notes:
+- Left the existing untracked temp files alone: `tmp_app_desktop_stdout.txt` and `tmp_app_desktop_stderr.txt`.
+- These passes stayed within the existing renderer structure and specifically targeted redundant per-pixel work that was obvious from the codepath even before another profile.
