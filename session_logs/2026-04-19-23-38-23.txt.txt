@@ -1,0 +1,32 @@
+Session: 2026-04-19 23:38:23
+
+Summary
+- Reduced hot-path timer visibility churn during runtime eventless stepping.
+- `GbaTimerController::step_eventlessly(...)` now advances controller-owned counters directly and synchronizes visible `TMxCNT_LO` MMIO readback once per completed eventless chunk instead of on every timer tick advance.
+- Simplified timer eventless eligibility scanning to use a direct loop instead of iterator/filter chaining.
+- Added a timer unit test covering eventless counter readback after a chunk completes.
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-timers/src/gba_timer_controller.rs`
+- `dolrus/source/emulation/gba/emulation-gba-timers/src/gba_timer_controller_tests.rs`
+
+Details
+- `can_step_eventlessly(...)` now performs a direct indexed scan across the four timers and exits early when the requested span would reach the next overflow horizon.
+- `step_eventlessly(...)` no longer calls `write_counter(...)` for each advancing timer during the chunk. It updates `counter_value` in the controller-owned channel state and tracks which timers actually changed.
+- Added `sync_visible_counter_readbacks(...)` so only the timers that advanced in the eventless chunk are written back to the visible MMIO register bank.
+- This keeps the timer controller authoritative during hot stepping while preserving the externally visible `TMxCNT_LO` readback after each completed runtime chunk.
+
+Capability Advanced
+- GBA bootability and timing throughput.
+- This specifically targets the owner-meaningful hot path that surfaced after the runtime eventless fast path landed: timer counter visibility maintenance was still consuming too much CPU inside the new fast path.
+
+Verification
+- `cargo test -p emulation-gba-timers`
+- `cargo test -p emulation-gba-machine machine_io_surface_integration_tests -- --nocapture`
+- `cargo test -p emulation-gba-machine machine_runtime_dma_service_integration_tests -- --nocapture`
+- `cargo fmt --all`
+- `cargo test --workspace`
+
+Notes
+- Left the existing untracked temp files (`tmp_app_desktop_stdout.txt`, `tmp_app_desktop_stderr.txt`) untouched.
+- The next likely hotpath follow-up is still the duplicated eventless scheduling work in `can_step_runtime_chunk_eventlessly(...)` plus `step_runtime_chunk_eventlessly(...)`, or the broader ARM execution-context / sequential fetch queue costs that are now surfacing more clearly.

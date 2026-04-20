@@ -194,6 +194,30 @@ fn writing_reload_while_running_only_changes_the_next_reload_value() {
 }
 
 #[test]
+fn eventless_stepping_updates_the_visible_counter_readback_once_the_chunk_finishes() {
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut timer_controller = GbaTimerController::new();
+
+    timer_controller.write_reload(GbaTimerId::Timer0, 0xFFF0);
+    timer_controller
+        .write_control(&mut register_bank, GbaTimerId::Timer0, 0x0080)
+        .unwrap();
+
+    assert!(timer_controller.can_step_eventlessly(8));
+
+    timer_controller
+        .step_eventlessly(&mut register_bank, 8)
+        .unwrap();
+
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_TM0CNT_LO_OFFSET))
+            .unwrap(),
+        0xFFF8
+    );
+}
+
+#[test]
 fn timer_zero_ignores_the_count_up_mode_bit() {
     let mut register_bank = GbaIoRegisterBank::new();
     let mut timer_controller = GbaTimerController::new();
