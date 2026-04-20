@@ -1,0 +1,31 @@
+Session date: 2026-04-19 22:28:59
+
+Summary:
+- Applied the required `ScratchArena` model correction toward ZII semantics.
+- Removed `Option<T>` from `ScratchArena` storage and reserved slot `0` as a dummy generation handle.
+- Updated `ScratchArena` accessors so invalid handles now return zero/default state instead of `None`, while preserving explicit handle validation for callers that care.
+
+Files changed:
+- dolrus/source/common/common-types/src/scratch_arena.rs
+
+Why this change:
+- The previous `ScratchArena` API modeled dead instances as `Option<T>`, which pushed optional handling into every caller and encouraged extra branching on hot paths.
+- The intended model is a generational handle arena with a reserved dummy handle at index `0`, so a stale or invalid handle naturally resolves to a default/dead instance.
+- This keeps the arena branch-friendlier for common "don't care, dead is fine" callsites while still allowing correctness-sensitive code to check `is_valid_handle(...)` or `ScratchHandle::is_dummy()`.
+
+Behavior change:
+- `ScratchArena<T>` now requires `T: Default`.
+- `ScratchHandle::default()` / `ScratchHandle::dummy()` represent the reserved invalid handle.
+- `ScratchArena::get(...)` returns `&T` instead of `Option<&T>`.
+- `ScratchArena::get_mut(...)` returns `&mut T` instead of `Option<&mut T>`.
+- Invalid immutable access resolves to a persistent default dummy value.
+- Invalid mutable access resets the reserved dummy slot to `T::default()` before returning it.
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`
+- Ran `cargo test --workspace` from `dolrus/`
+- Both commands completed successfully.
+
+Notes:
+- `ScratchArena` currently has no external callsites in the workspace, so this was a safe point to lock in the required API/model shift now before broader adoption.
+- I left `tmp_app_desktop_stdout.txt` and `tmp_app_desktop_stderr.txt` untracked.

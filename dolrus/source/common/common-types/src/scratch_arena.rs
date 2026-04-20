@@ -1,48 +1,64 @@
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct ScratchHandle {
     generation: u64,
     index: usize,
 }
 
 impl ScratchHandle {
+    pub const fn dummy() -> Self {
+        Self { generation: 0, index: 0 }
+    }
+
     pub const fn new(
         generation: u64,
         index: usize,
     ) -> Self {
         Self { generation, index }
     }
+
+    pub const fn is_dummy(self) -> bool {
+        self.index == 0
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct ScratchArenaSlot<T> {
     generation: u64,
-    value: Option<T>,
+    value: T,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ScratchArena<T> {
     current_generation: u64,
     len: usize,
+    dummy_value: T,
     slots: Vec<ScratchArenaSlot<T>>,
 }
 
-impl<T> Default for ScratchArena<T> {
+impl<T: Default> Default for ScratchArena<T> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<T> ScratchArena<T> {
-    pub const fn new() -> Self {
+impl<T: Default> ScratchArena<T> {
+    pub fn new() -> Self {
         Self {
             current_generation: 1,
-            len: 0,
-            slots: Vec::new(),
+            len: 1,
+            dummy_value: T::default(),
+            slots: vec![ScratchArenaSlot {
+                generation: 0,
+                value: T::default(),
+            }],
         }
     }
 
     pub fn reset(&mut self) {
-        self.len = 0;
+        self.len = 1;
+        self.dummy_value = T::default();
+        self.slots[0].generation = 0;
+        self.slots[0].value = T::default();
         self.current_generation = match self.current_generation.checked_add(1) {
             Some(next_generation) => next_generation,
             None => {
@@ -74,46 +90,48 @@ impl<T> ScratchArena<T> {
         if index == self.slots.len() {
             self.slots.push(ScratchArenaSlot {
                 generation: self.current_generation,
-                value: Some(value),
+                value,
             });
         } else {
             self.slots[index].generation = self.current_generation;
-            self.slots[index].value = Some(value);
+            self.slots[index].value = value;
         }
 
         ScratchHandle::new(self.current_generation, index)
     }
 
+    pub fn is_valid_handle(
+        &self,
+        handle: ScratchHandle,
+    ) -> bool {
+        if handle.is_dummy() || handle.index >= self.len {
+            return false;
+        }
+
+        self.slots[handle.index].generation == handle.generation
+    }
+
     pub fn get(
         &self,
         handle: ScratchHandle,
-    ) -> Option<&T> {
-        if handle.index >= self.len {
-            return None;
+    ) -> &T {
+        if self.is_valid_handle(handle) {
+            return &self.slots[handle.index].value;
         }
 
-        let slot = self.slots.get(handle.index)?;
-        if slot.generation != handle.generation {
-            return None;
-        }
-
-        slot.value.as_ref()
+        &self.dummy_value
     }
 
     pub fn get_mut(
         &mut self,
         handle: ScratchHandle,
-    ) -> Option<&mut T> {
-        if handle.index >= self.len {
-            return None;
+    ) -> &mut T {
+        if self.is_valid_handle(handle) {
+            return &mut self.slots[handle.index].value;
         }
 
-        let slot = self.slots.get_mut(handle.index)?;
-        if slot.generation != handle.generation {
-            return None;
-        }
-
-        slot.value.as_mut()
+        self.slots[0].value = T::default();
+        &mut self.slots[0].value
     }
 }
 
@@ -126,11 +144,12 @@ mod tests {
         let mut arena = ScratchArena::new();
         let handle = arena.insert(42_u32);
 
-        assert_eq!(arena.get(handle), Some(&42));
+        assert_eq!(arena.get(handle), &42);
 
         arena.reset();
 
-        assert_eq!(arena.get(handle), None);
+        assert_eq!(arena.get(handle), &0);
+        assert!(!arena.is_valid_handle(handle));
     }
 
     #[test]
@@ -141,8 +160,10 @@ mod tests {
         arena.reset();
         let new_handle = arena.insert(11_u32);
 
-        assert_eq!(arena.get(stale_handle), None);
-        assert_eq!(arena.get(new_handle), Some(&11));
+        assert_eq!(arena.get(stale_handle), &0);
+        assert_eq!(arena.get(new_handle), &11);
+        assert!(!arena.is_valid_handle(stale_handle));
+        assert!(arena.is_valid_handle(new_handle));
     }
 
     #[test]
@@ -150,10 +171,25 @@ mod tests {
         let mut arena = ScratchArena::new();
         let handle: ScratchHandle = arena.insert(1_u32);
 
-        *arena
-            .get_mut(handle)
-            .expect("active handle should remain valid") = 9;
+        *arena.get_mut(handle) = 9;
 
-        assert_eq!(arena.get(handle), Some(&9));
+        assert_eq!(arena.get(handle), &9);
+    }
+
+    #[test]
+    fn default_handle_is_dummy_and_returns_default_value() {
+        let arena = ScratchArena::<u32>::new();
+
+        assert_eq!(arena.get(ScratchHandle::default()), &0);
+        assert!(!arena.is_valid_handle(ScratchHandle::default()));
+    }
+
+    #[test]
+    fn invalid_mutable_access_resets_and_returns_the_dummy_slot() {
+        let mut arena = ScratchArena::<u32>::new();
+
+        *arena.get_mut(ScratchHandle::default()) = 99;
+        assert_eq!(arena.get(ScratchHandle::default()), &0);
+        assert_eq!(arena.get(ScratchHandle::dummy()), &0);
     }
 }
