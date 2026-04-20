@@ -1,6 +1,5 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
-use emulation_arm_core::ArmExecutionMode;
 use emulation_gba_io::GbaIoRegisterBank;
 
 use crate::gba_machine::arm7tdmi_timing::GbaMachineArm7tdmiAccessSource;
@@ -14,10 +13,9 @@ const SOFT_RESET_CLEARED_IWRAM_REPRESENTATIVE_ADDRESS: u32 = 0x0300_7E00;
 
 pub(super) fn estimate_soft_reset_extra_cycle_count_for_state(
     register_bank: &GbaIoRegisterBank,
-    execution_mode: ArmExecutionMode,
-    instruction_address: u32,
+    fixed_return_cycle_count: u32,
 ) -> Result<u32, DolrusError> {
-    let mut cycle_count = super::estimate_fixed_hle_software_interrupt_return_cycle_count_for_state(register_bank, execution_mode, instruction_address)?;
+    let mut cycle_count = fixed_return_cycle_count;
     cycle_count = super::checked_add_hle_software_interrupt_cycle_count(
         cycle_count,
         super::checked_bios_instruction_fetch_cycle_count(register_bank, SOFT_RESET_ADDITIONAL_BIOS_INSTRUCTION_FETCH_COUNT, "SoftReset")?,

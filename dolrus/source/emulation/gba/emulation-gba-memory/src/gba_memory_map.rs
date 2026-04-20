@@ -3,7 +3,7 @@ mod joybus_status;
 
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
-use emulation_common_bus::{AddressRange, AddressTranslation, BusDeviceHandle, MappedBus};
+use emulation_common_bus::{AddressRange, AddressTranslation, BusDevice, BusDeviceHandle, MappedBus};
 use emulation_gba_cartridge::{
     GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GBA_CARTRIDGE_SAVE_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeEReaderScanStatus, GbaCartridgeEepromState,
     GbaCartridgeGamePakInterruptRequest, GbaCartridgeHeader, GbaCartridgeSaveType,
@@ -29,10 +29,12 @@ const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
 const GBA_EWRAM_START_ADDRESS: u32 = 0x0200_0000;
 const GBA_EWRAM_END_ADDRESS: u32 = 0x02FF_FFFF;
 const GBA_EWRAM_BYTE_COUNT: usize = 0x0004_0000;
+const GBA_EWRAM_LOCAL_MASK: u32 = GBA_EWRAM_BYTE_COUNT as u32 - 1;
 
 const GBA_IWRAM_START_ADDRESS: u32 = 0x0300_0000;
 const GBA_IWRAM_END_ADDRESS: u32 = 0x03FF_FFFF;
 const GBA_IWRAM_BYTE_COUNT: usize = 0x0000_8000;
+const GBA_IWRAM_LOCAL_MASK: u32 = GBA_IWRAM_BYTE_COUNT as u32 - 1;
 
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 const GBA_IO_END_ADDRESS: u32 = 0x0400_FFFF;
@@ -42,6 +44,7 @@ const GBA_JOYBUS_TRANSFER_PENDING_STATUS_MASK: u16 = 0x0008;
 const GBA_PALETTE_RAM_START_ADDRESS: u32 = 0x0500_0000;
 const GBA_PALETTE_RAM_END_ADDRESS: u32 = 0x05FF_FFFF;
 const GBA_PALETTE_RAM_BYTE_COUNT: usize = 0x0000_0400;
+const GBA_PALETTE_RAM_LOCAL_MASK: u32 = GBA_PALETTE_RAM_BYTE_COUNT as u32 - 1;
 const GBA_PALETTE_RAM_ENTRY_COUNT: usize = GBA_PALETTE_RAM_BYTE_COUNT / 2;
 
 const GBA_VRAM_START_ADDRESS: u32 = 0x0600_0000;
@@ -51,6 +54,7 @@ const GBA_VRAM_LOCAL_WINDOW_MASK: u32 = 0x0001_FFFF;
 const GBA_OAM_START_ADDRESS: u32 = 0x0700_0000;
 const GBA_OAM_END_ADDRESS: u32 = 0x07FF_FFFF;
 const GBA_OAM_BYTE_COUNT: usize = 0x0000_0400;
+const GBA_OAM_LOCAL_MASK: u32 = GBA_OAM_BYTE_COUNT as u32 - 1;
 
 const GBA_GAME_PAK_ROM0_START_ADDRESS: u32 = 0x0800_0000;
 const GBA_GAME_PAK_ROM0_END_ADDRESS: u32 = 0x09FF_FFFF;
@@ -67,7 +71,12 @@ const GBA_GAME_PAK_SAVE_END_ADDRESS: u32 = 0x0E00_FFFF;
 pub struct GbaMemoryMap {
     mapped_bus: MappedBus<GbaMemoryDevice>,
     firmware_handle: BusDeviceHandle,
+    ewram_handle: BusDeviceHandle,
+    iwram_handle: BusDeviceHandle,
     io_register_bank_handle: BusDeviceHandle,
+    palette_ram_handle: BusDeviceHandle,
+    vram_handle: BusDeviceHandle,
+    oam_handle: BusDeviceHandle,
     cartridge_handle: BusDeviceHandle,
 }
 
@@ -152,7 +161,12 @@ impl GbaMemoryMap {
         Ok(Self {
             mapped_bus,
             firmware_handle,
+            ewram_handle,
+            iwram_handle,
             io_register_bank_handle,
+            palette_ram_handle,
+            vram_handle,
+            oam_handle,
             cartridge_handle,
         })
     }
@@ -529,7 +543,7 @@ impl GbaMemoryMap {
             return Ok(0);
         }
 
-        self.mapped_bus.read_u8(address)
+        self.read_mapped_u8_fast(address)
     }
 
     pub fn read_halfword(
@@ -640,8 +654,7 @@ impl GbaMemoryMap {
             return Ok(GbaCartridgeGamePakInterruptRequest::none());
         }
 
-        self.mapped_bus.write_u8(address, value)?;
-        Ok(GbaCartridgeGamePakInterruptRequest::none())
+        self.write_mapped_u8_fast(address, value)
     }
 
     fn write_aligned_u8_with_game_pak_interrupt_reporting(
@@ -661,8 +674,7 @@ impl GbaMemoryMap {
             return Ok(GbaCartridgeGamePakInterruptRequest::none());
         }
 
-        self.mapped_bus.write_u8(address, value)?;
-        Ok(GbaCartridgeGamePakInterruptRequest::none())
+        self.write_mapped_u8_fast(address, value)
     }
 
     pub fn read_palette_entry(
@@ -677,10 +689,7 @@ impl GbaMemoryMap {
         }
 
         let palette_entry_address = GBA_PALETTE_RAM_START_ADDRESS + (palette_entry_index as u32 * 2);
-        let lower_byte = self.read_u8(palette_entry_address)?;
-        let upper_byte = self.read_u8(offset_address(palette_entry_address, 1)?)?;
-
-        Ok(u16::from_le_bytes([lower_byte, upper_byte]))
+        self.read_mapped_halfword_aligned_fast(palette_entry_address)
     }
 
     pub fn write_palette_entry(
@@ -715,10 +724,7 @@ impl GbaMemoryMap {
     ) -> Result<u16, DolrusError> {
         let aligned_byte_offset = byte_offset & !1;
         let video_ram_address = video_ram_address(aligned_byte_offset)?;
-        let lower_byte = self.read_u8(video_ram_address)?;
-        let upper_byte = self.read_u8(offset_address(video_ram_address, 1)?)?;
-
-        Ok(u16::from_le_bytes([lower_byte, upper_byte]))
+        self.read_mapped_halfword_aligned_fast(video_ram_address)
     }
 
     pub fn write_video_ram_byte(
@@ -744,10 +750,7 @@ impl GbaMemoryMap {
     ) -> Result<u16, DolrusError> {
         let aligned_byte_offset = byte_offset & !1;
         let object_attribute_address = object_attribute_address(aligned_byte_offset)?;
-        let lower_byte = self.read_u8(object_attribute_address)?;
-        let upper_byte = self.read_u8(offset_address(object_attribute_address, 1)?)?;
-
-        Ok(u16::from_le_bytes([lower_byte, upper_byte]))
+        self.read_mapped_halfword_aligned_fast(object_attribute_address)
     }
 
     pub fn write_object_attribute_halfword(
@@ -763,26 +766,32 @@ impl GbaMemoryMap {
         &self,
         callback: impl FnOnce(&GbaIoRegisterBank) -> Result<ResultValue, DolrusError>,
     ) -> Result<ResultValue, DolrusError> {
-        let io_register_bank = self
-            .mapped_bus
-            .device(self.io_register_bank_handle)
-            .and_then(GbaMemoryDevice::as_io_register_bank)
-            .ok_or_else(|| DolrusError::new("gba io register bank handle is missing from the GBA memory map"))?;
+        let io_register_bank = self.io_register_bank()?;
 
         callback(io_register_bank)
+    }
+
+    pub fn io_register_bank(&self) -> Result<&GbaIoRegisterBank, DolrusError> {
+        self.mapped_bus
+            .device(self.io_register_bank_handle)
+            .and_then(GbaMemoryDevice::as_io_register_bank)
+            .ok_or_else(|| DolrusError::new("gba io register bank handle is missing from the GBA memory map"))
     }
 
     pub fn with_io_register_bank_mut<ResultValue>(
         &mut self,
         callback: impl FnOnce(&mut GbaIoRegisterBank) -> Result<ResultValue, DolrusError>,
     ) -> Result<ResultValue, DolrusError> {
-        let io_register_bank = self
-            .mapped_bus
-            .device_mut(self.io_register_bank_handle)
-            .and_then(GbaMemoryDevice::as_io_register_bank_mut)
-            .ok_or_else(|| DolrusError::new("gba io register bank handle is missing from the GBA memory map"))?;
+        let io_register_bank = self.io_register_bank_mut()?;
 
         callback(io_register_bank)
+    }
+
+    pub fn io_register_bank_mut(&mut self) -> Result<&mut GbaIoRegisterBank, DolrusError> {
+        self.mapped_bus
+            .device_mut(self.io_register_bank_handle)
+            .and_then(GbaMemoryDevice::as_io_register_bank_mut)
+            .ok_or_else(|| DolrusError::new("gba io register bank handle is missing from the GBA memory map"))
     }
 
     pub fn with_io_register_bank_and_non_io_memory_mut<ResultValue>(
@@ -836,17 +845,21 @@ impl GbaMemoryMap {
         if let Some(eeprom_value) = self.load_game_pak_rom2_eeprom_halfword(aligned_address)? {
             return Ok(eeprom_value);
         }
-
-        let loaded_bytes = self.load_aligned_bytes(aligned_address, 2)?;
-
-        Ok(u16::from_le_bytes([loaded_bytes[0], loaded_bytes[1]]))
+        if is_io_address(aligned_address) {
+            let loaded_bytes = self.load_aligned_bytes(aligned_address, 2)?;
+            return Ok(u16::from_le_bytes([loaded_bytes[0], loaded_bytes[1]]));
+        }
+        self.read_mapped_halfword_aligned_fast(aligned_address)
     }
 
     fn load_word_aligned(
         &mut self,
         aligned_address: u32,
     ) -> Result<u32, DolrusError> {
-        Ok(u32::from_le_bytes(self.load_aligned_bytes(aligned_address, 4)?))
+        if is_io_address(aligned_address) {
+            return Ok(u32::from_le_bytes(self.load_aligned_bytes(aligned_address, 4)?));
+        }
+        self.read_mapped_word_aligned_fast(aligned_address)
     }
 
     fn store_halfword_aligned(
@@ -874,6 +887,39 @@ impl GbaMemoryMap {
             self.store_io_halfword_aligned(aligned_address, value)?;
             return Ok(GbaCartridgeGamePakInterruptRequest::none());
         }
+        if (GBA_EWRAM_START_ADDRESS..=GBA_EWRAM_END_ADDRESS).contains(&aligned_address) {
+            self.ewram_mut()?.write_local_halfword_aligned(
+                mirrored_local_address(aligned_address, GBA_EWRAM_START_ADDRESS, GBA_EWRAM_BYTE_COUNT as u32),
+                value,
+            )?;
+            return Ok(GbaCartridgeGamePakInterruptRequest::none());
+        }
+        if (GBA_IWRAM_START_ADDRESS..=GBA_IWRAM_END_ADDRESS).contains(&aligned_address) {
+            self.iwram_mut()?.write_local_halfword_aligned(
+                mirrored_local_address(aligned_address, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_BYTE_COUNT as u32),
+                value,
+            )?;
+            return Ok(GbaCartridgeGamePakInterruptRequest::none());
+        }
+        if is_palette_ram_address(aligned_address) {
+            self.palette_ram_mut()?.write_local_halfword_aligned(
+                mirrored_local_address(aligned_address, GBA_PALETTE_RAM_START_ADDRESS, GBA_PALETTE_RAM_BYTE_COUNT as u32),
+                value,
+            )?;
+            return Ok(GbaCartridgeGamePakInterruptRequest::none());
+        }
+        if is_vram_address(aligned_address) {
+            self.video_ram_mut()?.write_local_halfword_aligned(
+                mirrored_local_address(aligned_address, GBA_VRAM_START_ADDRESS, GBA_VRAM_LOCAL_WINDOW_MASK + 1),
+                value,
+            )?;
+            return Ok(GbaCartridgeGamePakInterruptRequest::none());
+        }
+        if is_oam_address(aligned_address) {
+            self.object_attribute_memory_mut()?
+                .write_local_halfword_aligned(mirrored_local_address(aligned_address, GBA_OAM_START_ADDRESS, GBA_OAM_BYTE_COUNT as u32), value)?;
+            return Ok(GbaCartridgeGamePakInterruptRequest::none());
+        }
 
         let [lower_byte, upper_byte] = value.to_le_bytes();
         let mut game_pak_interrupt_request = self.write_aligned_u8_with_game_pak_interrupt_reporting(aligned_address, lower_byte)?;
@@ -895,6 +941,39 @@ impl GbaMemoryMap {
             let [byte_0, byte_1, byte_2, byte_3] = value.to_le_bytes();
             self.store_io_halfword_aligned(aligned_address, u16::from_le_bytes([byte_0, byte_1]))?;
             self.store_io_halfword_aligned(offset_address(aligned_address, 2)?, u16::from_le_bytes([byte_2, byte_3]))?;
+            return Ok(GbaCartridgeGamePakInterruptRequest::none());
+        }
+        if (GBA_EWRAM_START_ADDRESS..=GBA_EWRAM_END_ADDRESS).contains(&aligned_address) {
+            self.ewram_mut()?.write_local_word_aligned(
+                mirrored_local_address(aligned_address, GBA_EWRAM_START_ADDRESS, GBA_EWRAM_BYTE_COUNT as u32),
+                value,
+            )?;
+            return Ok(GbaCartridgeGamePakInterruptRequest::none());
+        }
+        if (GBA_IWRAM_START_ADDRESS..=GBA_IWRAM_END_ADDRESS).contains(&aligned_address) {
+            self.iwram_mut()?.write_local_word_aligned(
+                mirrored_local_address(aligned_address, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_BYTE_COUNT as u32),
+                value,
+            )?;
+            return Ok(GbaCartridgeGamePakInterruptRequest::none());
+        }
+        if is_palette_ram_address(aligned_address) {
+            self.palette_ram_mut()?.write_local_word_aligned(
+                mirrored_local_address(aligned_address, GBA_PALETTE_RAM_START_ADDRESS, GBA_PALETTE_RAM_BYTE_COUNT as u32),
+                value,
+            )?;
+            return Ok(GbaCartridgeGamePakInterruptRequest::none());
+        }
+        if is_vram_address(aligned_address) {
+            self.video_ram_mut()?.write_local_word_aligned(
+                mirrored_local_address(aligned_address, GBA_VRAM_START_ADDRESS, GBA_VRAM_LOCAL_WINDOW_MASK + 1),
+                value,
+            )?;
+            return Ok(GbaCartridgeGamePakInterruptRequest::none());
+        }
+        if is_oam_address(aligned_address) {
+            self.object_attribute_memory_mut()?
+                .write_local_word_aligned(mirrored_local_address(aligned_address, GBA_OAM_START_ADDRESS, GBA_OAM_BYTE_COUNT as u32), value)?;
             return Ok(GbaCartridgeGamePakInterruptRequest::none());
         }
 
@@ -937,6 +1016,76 @@ impl GbaMemoryMap {
             .device(self.firmware_handle)
             .and_then(GbaMemoryDevice::as_firmware)
             .ok_or_else(|| DolrusError::new("gba firmware handle is missing from the GBA memory map"))
+    }
+
+    fn ewram(&self) -> Result<&GbaMemoryRegion, DolrusError> {
+        self.mapped_bus
+            .device(self.ewram_handle)
+            .and_then(GbaMemoryDevice::as_memory_region)
+            .ok_or_else(|| DolrusError::new("gba EWRAM handle is missing from the GBA memory map"))
+    }
+
+    fn ewram_mut(&mut self) -> Result<&mut GbaMemoryRegion, DolrusError> {
+        self.mapped_bus
+            .device_mut(self.ewram_handle)
+            .and_then(GbaMemoryDevice::as_memory_region_mut)
+            .ok_or_else(|| DolrusError::new("gba EWRAM handle is missing from the GBA memory map"))
+    }
+
+    fn iwram(&self) -> Result<&GbaMemoryRegion, DolrusError> {
+        self.mapped_bus
+            .device(self.iwram_handle)
+            .and_then(GbaMemoryDevice::as_memory_region)
+            .ok_or_else(|| DolrusError::new("gba IWRAM handle is missing from the GBA memory map"))
+    }
+
+    fn iwram_mut(&mut self) -> Result<&mut GbaMemoryRegion, DolrusError> {
+        self.mapped_bus
+            .device_mut(self.iwram_handle)
+            .and_then(GbaMemoryDevice::as_memory_region_mut)
+            .ok_or_else(|| DolrusError::new("gba IWRAM handle is missing from the GBA memory map"))
+    }
+
+    fn palette_ram(&self) -> Result<&GbaMemoryRegion, DolrusError> {
+        self.mapped_bus
+            .device(self.palette_ram_handle)
+            .and_then(GbaMemoryDevice::as_memory_region)
+            .ok_or_else(|| DolrusError::new("gba palette RAM handle is missing from the GBA memory map"))
+    }
+
+    fn palette_ram_mut(&mut self) -> Result<&mut GbaMemoryRegion, DolrusError> {
+        self.mapped_bus
+            .device_mut(self.palette_ram_handle)
+            .and_then(GbaMemoryDevice::as_memory_region_mut)
+            .ok_or_else(|| DolrusError::new("gba palette RAM handle is missing from the GBA memory map"))
+    }
+
+    fn video_ram(&self) -> Result<&GbaVideoRam, DolrusError> {
+        self.mapped_bus
+            .device(self.vram_handle)
+            .and_then(GbaMemoryDevice::as_video_ram)
+            .ok_or_else(|| DolrusError::new("gba video RAM handle is missing from the GBA memory map"))
+    }
+
+    fn video_ram_mut(&mut self) -> Result<&mut GbaVideoRam, DolrusError> {
+        self.mapped_bus
+            .device_mut(self.vram_handle)
+            .and_then(GbaMemoryDevice::as_video_ram_mut)
+            .ok_or_else(|| DolrusError::new("gba video RAM handle is missing from the GBA memory map"))
+    }
+
+    fn object_attribute_memory(&self) -> Result<&GbaMemoryRegion, DolrusError> {
+        self.mapped_bus
+            .device(self.oam_handle)
+            .and_then(GbaMemoryDevice::as_memory_region)
+            .ok_or_else(|| DolrusError::new("gba OAM handle is missing from the GBA memory map"))
+    }
+
+    fn object_attribute_memory_mut(&mut self) -> Result<&mut GbaMemoryRegion, DolrusError> {
+        self.mapped_bus
+            .device_mut(self.oam_handle)
+            .and_then(GbaMemoryDevice::as_memory_region_mut)
+            .ok_or_else(|| DolrusError::new("gba OAM handle is missing from the GBA memory map"))
     }
 
     fn cartridge_mut(&mut self) -> Result<&mut GbaCartridge, DolrusError> {
@@ -1019,34 +1168,315 @@ impl GbaMemoryMap {
         value: u8,
     ) -> Result<(), DolrusError> {
         let aligned_address = address & !1;
-        self.mapped_bus.write_u8(aligned_address, value)?;
-        self.mapped_bus
-            .write_u8(offset_address(aligned_address, 1)?, value)
+        self.write_mapped_u8_fast(aligned_address, value)?;
+        self.write_mapped_u8_fast(offset_address(aligned_address, 1)?, value)
+            .map(|_| ())
+    }
+
+    fn read_mapped_u8_fast(
+        &self,
+        address: u32,
+    ) -> Result<u8, DolrusError> {
+        if is_bios_address(address) {
+            return self.firmware()?.read_u8(address);
+        }
+        if let Some(cartridge_local_address) = translate_game_pak_cartridge_local_address(address) {
+            return self.cartridge()?.read_u8(cartridge_local_address);
+        }
+        if is_io_address(address) {
+            return self.with_io_register_bank(|register_bank| register_bank.read_u8(io_local_address(address)?));
+        }
+        if is_ewram_address(address) {
+            return self
+                .ewram()?
+                .read_u8(mirrored_local_address_with_mask(address, GBA_EWRAM_START_ADDRESS, GBA_EWRAM_LOCAL_MASK));
+        }
+        if is_iwram_address(address) {
+            return self
+                .iwram()?
+                .read_u8(mirrored_local_address_with_mask(address, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_LOCAL_MASK));
+        }
+        if is_palette_ram_address(address) {
+            return self.palette_ram()?.read_u8(mirrored_local_address_with_mask(
+                address,
+                GBA_PALETTE_RAM_START_ADDRESS,
+                GBA_PALETTE_RAM_LOCAL_MASK,
+            ));
+        }
+        if is_vram_address(address) {
+            return self
+                .video_ram()?
+                .read_u8(mirrored_local_address(address, GBA_VRAM_START_ADDRESS, GBA_VRAM_LOCAL_WINDOW_MASK + 1));
+        }
+        if is_oam_address(address) {
+            return self
+                .object_attribute_memory()?
+                .read_u8(mirrored_local_address_with_mask(address, GBA_OAM_START_ADDRESS, GBA_OAM_LOCAL_MASK));
+        }
+
+        self.mapped_bus.read_u8(address)
+    }
+
+    fn read_mapped_halfword_aligned_fast(
+        &self,
+        aligned_address: u32,
+    ) -> Result<u16, DolrusError> {
+        if is_unmapped_low_memory_address(aligned_address) {
+            return Ok(0);
+        }
+        if is_vram_address(aligned_address) && self.vram_reads_as_zero(aligned_address)? {
+            return Ok(0);
+        }
+        if is_bios_address(aligned_address) {
+            return Ok(u16::from_le_bytes([
+                self.firmware()?.read_u8(aligned_address)?,
+                self.firmware()?.read_u8(aligned_address + 1)?,
+            ]));
+        }
+        if is_io_address(aligned_address) {
+            return self.with_io_register_bank(|register_bank| register_bank.read_halfword(io_local_address(aligned_address)?));
+        }
+        if is_ewram_address(aligned_address) {
+            return self
+                .ewram()?
+                .read_local_halfword_aligned(mirrored_local_address_with_mask(aligned_address, GBA_EWRAM_START_ADDRESS, GBA_EWRAM_LOCAL_MASK));
+        }
+        if is_iwram_address(aligned_address) {
+            return self
+                .iwram()?
+                .read_local_halfword_aligned(mirrored_local_address_with_mask(aligned_address, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_LOCAL_MASK));
+        }
+        if is_palette_ram_address(aligned_address) {
+            return self
+                .palette_ram()?
+                .read_local_halfword_aligned(mirrored_local_address_with_mask(
+                    aligned_address,
+                    GBA_PALETTE_RAM_START_ADDRESS,
+                    GBA_PALETTE_RAM_LOCAL_MASK,
+                ));
+        }
+        if is_vram_address(aligned_address) {
+            return self
+                .video_ram()?
+                .read_local_halfword_aligned(mirrored_local_address(aligned_address, GBA_VRAM_START_ADDRESS, GBA_VRAM_LOCAL_WINDOW_MASK + 1));
+        }
+        if is_oam_address(aligned_address) {
+            return self
+                .object_attribute_memory()?
+                .read_local_halfword_aligned(mirrored_local_address_with_mask(aligned_address, GBA_OAM_START_ADDRESS, GBA_OAM_LOCAL_MASK));
+        }
+
+        let lower_byte = self.read_mapped_u8_fast(aligned_address)?;
+        let upper_byte = self.read_mapped_u8_fast(aligned_address + 1)?;
+        Ok(u16::from_le_bytes([lower_byte, upper_byte]))
+    }
+
+    fn read_mapped_word_aligned_fast(
+        &self,
+        aligned_address: u32,
+    ) -> Result<u32, DolrusError> {
+        if is_unmapped_low_memory_address(aligned_address) {
+            return Ok(0);
+        }
+        if is_vram_address(aligned_address) && self.vram_reads_as_zero(aligned_address)? {
+            return Ok(0);
+        }
+        if is_bios_address(aligned_address) {
+            return Ok(u32::from_le_bytes([
+                self.firmware()?.read_u8(aligned_address)?,
+                self.firmware()?.read_u8(aligned_address + 1)?,
+                self.firmware()?.read_u8(aligned_address + 2)?,
+                self.firmware()?.read_u8(aligned_address + 3)?,
+            ]));
+        }
+        if is_ewram_address(aligned_address) {
+            return self
+                .ewram()?
+                .read_local_word_aligned(mirrored_local_address_with_mask(aligned_address, GBA_EWRAM_START_ADDRESS, GBA_EWRAM_LOCAL_MASK));
+        }
+        if is_iwram_address(aligned_address) {
+            return self
+                .iwram()?
+                .read_local_word_aligned(mirrored_local_address_with_mask(aligned_address, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_LOCAL_MASK));
+        }
+        if is_palette_ram_address(aligned_address) {
+            return self
+                .palette_ram()?
+                .read_local_word_aligned(mirrored_local_address_with_mask(
+                    aligned_address,
+                    GBA_PALETTE_RAM_START_ADDRESS,
+                    GBA_PALETTE_RAM_LOCAL_MASK,
+                ));
+        }
+        if is_vram_address(aligned_address) {
+            return self
+                .video_ram()?
+                .read_local_word_aligned(mirrored_local_address(aligned_address, GBA_VRAM_START_ADDRESS, GBA_VRAM_LOCAL_WINDOW_MASK + 1));
+        }
+        if is_oam_address(aligned_address) {
+            return self
+                .object_attribute_memory()?
+                .read_local_word_aligned(mirrored_local_address_with_mask(aligned_address, GBA_OAM_START_ADDRESS, GBA_OAM_LOCAL_MASK));
+        }
+
+        let lower_halfword = self.read_mapped_halfword_aligned_fast(aligned_address)?;
+        let upper_halfword = self.read_mapped_halfword_aligned_fast(aligned_address + 2)?;
+        Ok(u32::from_le_bytes([
+            lower_halfword as u8,
+            (lower_halfword >> 8) as u8,
+            upper_halfword as u8,
+            (upper_halfword >> 8) as u8,
+        ]))
+    }
+
+    fn write_mapped_u8_fast(
+        &mut self,
+        address: u32,
+        value: u8,
+    ) -> Result<GbaCartridgeGamePakInterruptRequest, DolrusError> {
+        if is_bios_address(address) || is_unmapped_low_memory_address(address) {
+            return Ok(GbaCartridgeGamePakInterruptRequest::none());
+        }
+        if let Some(cartridge_local_address) = translate_game_pak_cartridge_local_address(address) {
+            return self
+                .cartridge_mut()?
+                .write_u8_and_report_game_pak_interrupt(cartridge_local_address, value);
+        }
+        if is_io_address(address) {
+            self.with_io_register_bank_mut(|register_bank| register_bank.write_u8(io_local_address(address)?, value))?;
+            return Ok(GbaCartridgeGamePakInterruptRequest::none());
+        }
+        if is_ewram_address(address) {
+            self.ewram_mut()?
+                .write_u8(mirrored_local_address_with_mask(address, GBA_EWRAM_START_ADDRESS, GBA_EWRAM_LOCAL_MASK), value)?;
+            return Ok(GbaCartridgeGamePakInterruptRequest::none());
+        }
+        if is_iwram_address(address) {
+            self.iwram_mut()?
+                .write_u8(mirrored_local_address_with_mask(address, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_LOCAL_MASK), value)?;
+            return Ok(GbaCartridgeGamePakInterruptRequest::none());
+        }
+        if is_palette_ram_address(address) {
+            self.palette_ram_mut()?.write_u8(
+                mirrored_local_address_with_mask(address, GBA_PALETTE_RAM_START_ADDRESS, GBA_PALETTE_RAM_LOCAL_MASK),
+                value,
+            )?;
+            return Ok(GbaCartridgeGamePakInterruptRequest::none());
+        }
+        if is_vram_address(address) {
+            self.video_ram_mut()?
+                .write_u8(mirrored_local_address(address, GBA_VRAM_START_ADDRESS, GBA_VRAM_LOCAL_WINDOW_MASK + 1), value)?;
+            return Ok(GbaCartridgeGamePakInterruptRequest::none());
+        }
+        if is_oam_address(address) {
+            self.object_attribute_memory_mut()?
+                .write_u8(mirrored_local_address_with_mask(address, GBA_OAM_START_ADDRESS, GBA_OAM_LOCAL_MASK), value)?;
+            return Ok(GbaCartridgeGamePakInterruptRequest::none());
+        }
+
+        self.mapped_bus.write_u8(address, value)?;
+        Ok(GbaCartridgeGamePakInterruptRequest::none())
     }
 }
 
+const fn mirrored_local_address(
+    address: u32,
+    start_address: u32,
+    byte_count: u32,
+) -> u32 {
+    address.wrapping_sub(start_address) % byte_count
+}
+
+const fn mirrored_local_address_with_mask(
+    address: u32,
+    start_address: u32,
+    local_mask: u32,
+) -> u32 {
+    address.wrapping_sub(start_address) & local_mask
+}
+
+const fn is_ewram_address(address: u32) -> bool {
+    (address >> 24) == (GBA_EWRAM_START_ADDRESS >> 24)
+}
+
+const fn is_iwram_address(address: u32) -> bool {
+    (address >> 24) == (GBA_IWRAM_START_ADDRESS >> 24)
+}
+
 impl Arm7tdmiMemory for GbaMemoryMap {
+    fn load_byte_value(
+        &mut self,
+        address: u32,
+    ) -> Result<u32, DolrusError> {
+        if is_game_pak_save_address(address) {
+            return self.load_game_pak_save_value(address, Arm7tdmiMemoryAccessWidth::Byte);
+        }
+
+        Ok(u32::from(self.load_byte(address)?))
+    }
+
+    fn load_halfword_value(
+        &mut self,
+        address: u32,
+    ) -> Result<u32, DolrusError> {
+        if is_game_pak_save_address(address) {
+            return self.load_game_pak_save_value(address, Arm7tdmiMemoryAccessWidth::Halfword);
+        }
+
+        let aligned_address = Arm7tdmiMemoryAccessWidth::Halfword.aligned_address(address);
+        let loaded_value = u32::from(self.load_halfword_aligned(aligned_address)?);
+        Ok(Arm7tdmiMemoryAccessWidth::Halfword.apply_load_rotation(address, loaded_value))
+    }
+
+    fn load_word_value(
+        &mut self,
+        address: u32,
+    ) -> Result<u32, DolrusError> {
+        if is_game_pak_save_address(address) {
+            return self.load_game_pak_save_value(address, Arm7tdmiMemoryAccessWidth::Word);
+        }
+
+        let aligned_address = Arm7tdmiMemoryAccessWidth::Word.aligned_address(address);
+        let loaded_value = self.load_word_aligned(aligned_address)?;
+        Ok(Arm7tdmiMemoryAccessWidth::Word.apply_load_rotation(address, loaded_value))
+    }
+
+    fn store_byte_value(
+        &mut self,
+        address: u32,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        self.store_with_game_pak_interrupt_reporting(address, Arm7tdmiMemoryAccessWidth::Byte, value)
+            .map(|_| ())
+    }
+
+    fn store_halfword_value(
+        &mut self,
+        address: u32,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        self.store_with_game_pak_interrupt_reporting(address, Arm7tdmiMemoryAccessWidth::Halfword, value)
+            .map(|_| ())
+    }
+
+    fn store_word_value(
+        &mut self,
+        address: u32,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        self.store_with_game_pak_interrupt_reporting(address, Arm7tdmiMemoryAccessWidth::Word, value)
+            .map(|_| ())
+    }
+
     fn load(
         &mut self,
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<u32, DolrusError> {
-        if is_game_pak_save_address(address) {
-            return self.load_game_pak_save_value(address, access_width);
-        }
-
         match access_width {
-            Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(self.load_byte(address)?)),
-            Arm7tdmiMemoryAccessWidth::Halfword => {
-                let aligned_address = access_width.aligned_address(address);
-                let loaded_value = u32::from(self.load_halfword_aligned(aligned_address)?);
-                Ok(access_width.apply_load_rotation(address, loaded_value))
-            }
-            Arm7tdmiMemoryAccessWidth::Word => {
-                let aligned_address = access_width.aligned_address(address);
-                let loaded_value = self.load_word_aligned(aligned_address)?;
-                Ok(access_width.apply_load_rotation(address, loaded_value))
-            }
+            Arm7tdmiMemoryAccessWidth::Byte => self.load_byte_value(address),
+            Arm7tdmiMemoryAccessWidth::Halfword => self.load_halfword_value(address),
+            Arm7tdmiMemoryAccessWidth::Word => self.load_word_value(address),
         }
     }
 
@@ -1056,7 +1486,10 @@ impl Arm7tdmiMemory for GbaMemoryMap {
         access_width: Arm7tdmiMemoryAccessWidth,
         value: u32,
     ) -> Result<(), DolrusError> {
-        self.store_with_game_pak_interrupt_reporting(address, access_width, value)
-            .map(|_| ())
+        match access_width {
+            Arm7tdmiMemoryAccessWidth::Byte => self.store_byte_value(address, value),
+            Arm7tdmiMemoryAccessWidth::Halfword => self.store_halfword_value(address, value),
+            Arm7tdmiMemoryAccessWidth::Word => self.store_word_value(address, value),
+        }
     }
 }

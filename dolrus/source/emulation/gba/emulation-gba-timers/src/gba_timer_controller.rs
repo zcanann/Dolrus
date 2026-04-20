@@ -1,10 +1,12 @@
 mod register_write_dispatch;
 
 use common_errors::DolrusError;
+use common_types::{ScratchSpan, ScratchVec};
 use emulation_gba_interrupts::request_interrupt;
 use emulation_gba_io::GbaIoRegisterBank;
 
-use crate::{GBA_TIMER_COUNT, GbaTimerControl, GbaTimerId, GbaTimerStepOutcome};
+use crate::gba_timer_step_outcome::record_timer_overflow_in_scratch;
+use crate::{GBA_TIMER_COUNT, GbaTimerControl, GbaTimerId, GbaTimerStepChunk, GbaTimerStepOutcome};
 
 const GBA_TIMER_OVERFLOW_MODULUS: u32 = 0x1_0000;
 
@@ -73,17 +75,36 @@ impl GbaTimerController {
         register_bank: &mut GbaIoRegisterBank,
         elapsed_cycles: u32,
     ) -> Result<GbaTimerStepOutcome, DolrusError> {
-        let mut step_outcome = GbaTimerStepOutcome::default();
+        let mut overflow_post_event_cycle_count_scratch = ScratchVec::new();
+        let step_chunk = self.step_into_scratch(register_bank, elapsed_cycles, &mut overflow_post_event_cycle_count_scratch)?;
+        Ok(GbaTimerStepOutcome::from_chunk(step_chunk, overflow_post_event_cycle_count_scratch.as_slice()))
+    }
+
+    pub fn step_into_scratch(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        elapsed_cycles: u32,
+        overflow_post_event_cycle_count_scratch: &mut ScratchVec<u32>,
+    ) -> Result<GbaTimerStepChunk, DolrusError> {
+        let mut overflow_counts = [0u32; GBA_TIMER_COUNT];
+        let mut overflow_post_event_cycle_count_spans = [ScratchSpan::empty(); GBA_TIMER_COUNT];
 
         if elapsed_cycles == 0 {
-            return Ok(step_outcome);
+            return Ok(GbaTimerStepChunk::new(overflow_counts, overflow_post_event_cycle_count_spans));
         }
 
         for timer_id in GbaTimerId::ALL {
-            self.step_direct_timer(register_bank, timer_id, elapsed_cycles, &mut step_outcome)?;
+            self.step_direct_timer(
+                register_bank,
+                timer_id,
+                elapsed_cycles,
+                &mut overflow_counts,
+                overflow_post_event_cycle_count_scratch,
+                &mut overflow_post_event_cycle_count_spans,
+            )?;
         }
 
-        Ok(step_outcome)
+        Ok(GbaTimerStepChunk::new(overflow_counts, overflow_post_event_cycle_count_spans))
     }
 
     fn step_direct_timer(
@@ -91,7 +112,9 @@ impl GbaTimerController {
         register_bank: &mut GbaIoRegisterBank,
         timer_id: GbaTimerId,
         elapsed_cycles: u32,
-        step_outcome: &mut GbaTimerStepOutcome,
+        overflow_counts: &mut [u32; GBA_TIMER_COUNT],
+        overflow_post_event_cycle_count_scratch: &mut ScratchVec<u32>,
+        overflow_post_event_cycle_count_spans: &mut [ScratchSpan; GBA_TIMER_COUNT],
     ) -> Result<(), DolrusError> {
         let timer_control = self.read_control(register_bank, timer_id)?;
         if !timer_control.enabled() || timer_control.effective_count_up(timer_id) {
@@ -114,7 +137,9 @@ impl GbaTimerController {
             register_bank,
             timer_id,
             elapsed_timer_ticks,
-            step_outcome,
+            overflow_counts,
+            overflow_post_event_cycle_count_scratch,
+            overflow_post_event_cycle_count_spans,
             prescaler_divider,
             prescaler_cycle_remainder_before_step,
             elapsed_cycles,
@@ -126,7 +151,9 @@ impl GbaTimerController {
         register_bank: &mut GbaIoRegisterBank,
         timer_id: GbaTimerId,
         mut elapsed_timer_ticks: u32,
-        step_outcome: &mut GbaTimerStepOutcome,
+        overflow_counts: &mut [u32; GBA_TIMER_COUNT],
+        overflow_post_event_cycle_count_scratch: &mut ScratchVec<u32>,
+        overflow_post_event_cycle_count_spans: &mut [ScratchSpan; GBA_TIMER_COUNT],
         prescaler_divider: u32,
         prescaler_cycle_remainder_before_step: u32,
         elapsed_cycles: u32,
@@ -151,7 +178,14 @@ impl GbaTimerController {
                 advanced_timer_tick_count,
             );
             elapsed_timer_ticks -= timer_ticks_until_overflow;
-            self.handle_overflow(register_bank, timer_id, step_outcome, remaining_cycles_after_overflow)?;
+            self.handle_overflow(
+                register_bank,
+                timer_id,
+                overflow_counts,
+                overflow_post_event_cycle_count_scratch,
+                overflow_post_event_cycle_count_spans,
+                remaining_cycles_after_overflow,
+            )?;
             current_counter_value = self.channels[timer_id.index()].reload_value;
         }
 
@@ -162,21 +196,36 @@ impl GbaTimerController {
         &mut self,
         register_bank: &mut GbaIoRegisterBank,
         timer_id: GbaTimerId,
-        step_outcome: &mut GbaTimerStepOutcome,
+        overflow_counts: &mut [u32; GBA_TIMER_COUNT],
+        overflow_post_event_cycle_count_scratch: &mut ScratchVec<u32>,
+        overflow_post_event_cycle_count_spans: &mut [ScratchSpan; GBA_TIMER_COUNT],
         remaining_cycles_after_overflow: u32,
     ) -> Result<(), DolrusError> {
         let timer_control = self.read_control(register_bank, timer_id)?;
         let reload_value = self.channels[timer_id.index()].reload_value;
 
         self.write_counter(register_bank, timer_id, reload_value)?;
-        step_outcome.record_overflow(timer_id, remaining_cycles_after_overflow);
+        record_timer_overflow_in_scratch(
+            overflow_counts,
+            overflow_post_event_cycle_count_scratch,
+            overflow_post_event_cycle_count_spans,
+            timer_id,
+            remaining_cycles_after_overflow,
+        );
 
         if timer_control.irq_enabled() {
             request_interrupt(register_bank, timer_id.interrupt_kind());
         }
 
         if let Some(next_timer_id) = timer_id.next_timer() {
-            self.increment_count_up_timer(register_bank, next_timer_id, step_outcome, remaining_cycles_after_overflow)?;
+            self.increment_count_up_timer(
+                register_bank,
+                next_timer_id,
+                overflow_counts,
+                overflow_post_event_cycle_count_scratch,
+                overflow_post_event_cycle_count_spans,
+                remaining_cycles_after_overflow,
+            )?;
         }
 
         Ok(())
@@ -186,7 +235,9 @@ impl GbaTimerController {
         &mut self,
         register_bank: &mut GbaIoRegisterBank,
         timer_id: GbaTimerId,
-        step_outcome: &mut GbaTimerStepOutcome,
+        overflow_counts: &mut [u32; GBA_TIMER_COUNT],
+        overflow_post_event_cycle_count_scratch: &mut ScratchVec<u32>,
+        overflow_post_event_cycle_count_spans: &mut [ScratchSpan; GBA_TIMER_COUNT],
         remaining_cycles_after_overflow: u32,
     ) -> Result<(), DolrusError> {
         let timer_control = self.read_control(register_bank, timer_id)?;
@@ -199,7 +250,14 @@ impl GbaTimerController {
         self.write_counter(register_bank, timer_id, incremented_counter_value)?;
 
         if incremented_counter_value == 0 {
-            self.handle_overflow(register_bank, timer_id, step_outcome, remaining_cycles_after_overflow)?;
+            self.handle_overflow(
+                register_bank,
+                timer_id,
+                overflow_counts,
+                overflow_post_event_cycle_count_scratch,
+                overflow_post_event_cycle_count_spans,
+                remaining_cycles_after_overflow,
+            )?;
         }
 
         Ok(())

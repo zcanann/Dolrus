@@ -8,7 +8,7 @@ use crate::arm7tdmi_arm_halfword_signed_data_transfer_opcode::{
 use crate::arm7tdmi_arm_load_store_support::{
     ResolvedArm7tdmiArmLoadStore, apply_arm7tdmi_arm_load_result, finish_arm7tdmi_arm_store, resolve_arm7tdmi_arm_load_store, resolve_arm7tdmi_arm_store_value,
 };
-use crate::{Arm7tdmiArmLoadStoreExecutionOutcome, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
+use crate::{Arm7tdmiArmLoadStoreExecutionOutcome, Arm7tdmiMemory};
 
 pub fn try_execute_arm7tdmi_arm_halfword_signed_data_transfer_opcode(
     register_file: &mut ArmRegisterFile,
@@ -112,7 +112,7 @@ fn execute_arm7tdmi_arm_halfword_load(
     offset: Arm7tdmiArmHalfwordSignedDataTransferOffset,
 ) -> Result<Arm7tdmiArmLoadStoreExecutionOutcome, DolrusError> {
     let resolved_load_store = resolve_arm7tdmi_arm_halfword_signed_data_transfer(register_file, base_register_index, add_offset, pre_index, writeback, offset)?;
-    let loaded_value = memory.load(resolved_load_store.address, Arm7tdmiMemoryAccessWidth::Halfword)?;
+    let loaded_value = memory.load_halfword_value(resolved_load_store.address)?;
     apply_arm7tdmi_arm_load_result(register_file, destination_register_index, loaded_value, resolved_load_store)
 }
 
@@ -127,7 +127,7 @@ fn execute_arm7tdmi_arm_signed_byte_load(
     offset: Arm7tdmiArmHalfwordSignedDataTransferOffset,
 ) -> Result<Arm7tdmiArmLoadStoreExecutionOutcome, DolrusError> {
     let resolved_load_store = resolve_arm7tdmi_arm_halfword_signed_data_transfer(register_file, base_register_index, add_offset, pre_index, writeback, offset)?;
-    let loaded_value = sign_extend_byte(memory.load(resolved_load_store.address, Arm7tdmiMemoryAccessWidth::Byte)? as u8);
+    let loaded_value = sign_extend_byte(memory.load_byte_value(resolved_load_store.address)? as u8);
     apply_arm7tdmi_arm_load_result(register_file, destination_register_index, loaded_value, resolved_load_store)
 }
 
@@ -142,7 +142,7 @@ fn execute_arm7tdmi_arm_signed_halfword_load(
     offset: Arm7tdmiArmHalfwordSignedDataTransferOffset,
 ) -> Result<Arm7tdmiArmLoadStoreExecutionOutcome, DolrusError> {
     let resolved_load_store = resolve_arm7tdmi_arm_halfword_signed_data_transfer(register_file, base_register_index, add_offset, pre_index, writeback, offset)?;
-    let loaded_halfword = memory.load(resolved_load_store.address, Arm7tdmiMemoryAccessWidth::Halfword)?;
+    let loaded_halfword = memory.load_halfword_value(resolved_load_store.address)?;
     let loaded_value = if resolved_load_store.address & 1 != 0 {
         sign_extend_byte(loaded_halfword as u8)
     } else {
@@ -163,7 +163,7 @@ fn execute_arm7tdmi_arm_halfword_store(
 ) -> Result<Arm7tdmiArmLoadStoreExecutionOutcome, DolrusError> {
     let resolved_load_store = resolve_arm7tdmi_arm_halfword_signed_data_transfer(register_file, base_register_index, add_offset, pre_index, writeback, offset)?;
     let stored_value = resolve_arm7tdmi_arm_store_value(register_file, source_register_index)?;
-    memory.store(resolved_load_store.address, Arm7tdmiMemoryAccessWidth::Halfword, stored_value)?;
+    memory.store_halfword_value(resolved_load_store.address, stored_value)?;
     finish_arm7tdmi_arm_store(register_file, resolved_load_store)
 }
 

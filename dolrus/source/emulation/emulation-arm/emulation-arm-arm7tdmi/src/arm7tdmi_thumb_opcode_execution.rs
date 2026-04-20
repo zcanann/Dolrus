@@ -10,40 +10,156 @@ use crate::{
     try_execute_arm7tdmi_thumb_load_store_opcode,
 };
 
+const THUMB_SHIFT_BY_IMMEDIATE_CLASS_MASK: u16 = 0xE000;
+const THUMB_SHIFT_BY_IMMEDIATE_CLASS_BITS: u16 = 0x0000;
+const THUMB_IMMEDIATE_DATA_PROCESSING_CLASS_MASK: u16 = 0xE000;
+const THUMB_IMMEDIATE_DATA_PROCESSING_CLASS_BITS: u16 = 0x2000;
+const THUMB_ADD_SUBTRACT_CLASS_MASK: u16 = 0xF800;
+const THUMB_ADD_SUBTRACT_CLASS_BITS: u16 = 0x1800;
+const THUMB_REGISTER_ALU_CLASS_MASK: u16 = 0xFC00;
+const THUMB_REGISTER_ALU_CLASS_BITS: u16 = 0x4000;
+const THUMB_HIGH_REGISTER_CLASS_MASK: u16 = 0xFC00;
+const THUMB_HIGH_REGISTER_CLASS_BITS: u16 = 0x4400;
+const THUMB_LITERAL_LOAD_CLASS_MASK: u16 = 0xF800;
+const THUMB_LITERAL_LOAD_CLASS_BITS: u16 = 0x4800;
+const THUMB_REGISTER_OFFSET_LOAD_STORE_CLASS_MASK: u16 = 0xF200;
+const THUMB_REGISTER_OFFSET_WORD_BYTE_CLASS_BITS: u16 = 0x5000;
+const THUMB_REGISTER_OFFSET_HALFWORD_SIGNED_CLASS_BITS: u16 = 0x5200;
+const THUMB_IMMEDIATE_OFFSET_WORD_BYTE_CLASS_MASK: u16 = 0xE000;
+const THUMB_IMMEDIATE_OFFSET_WORD_BYTE_CLASS_BITS: u16 = 0x6000;
+const THUMB_IMMEDIATE_OFFSET_HALFWORD_CLASS_MASK: u16 = 0xF000;
+const THUMB_IMMEDIATE_OFFSET_HALFWORD_CLASS_BITS: u16 = 0x8000;
+const THUMB_STACK_POINTER_RELATIVE_CLASS_MASK: u16 = 0xF000;
+const THUMB_STACK_POINTER_RELATIVE_CLASS_BITS: u16 = 0x9000;
+const THUMB_ADDRESS_REGISTER_CLASS_MASK: u16 = 0xF000;
+const THUMB_ADDRESS_REGISTER_CLASS_BITS: u16 = 0xA000;
+const THUMB_STACK_POINTER_ADJUST_CLASS_MASK: u16 = 0xFF00;
+const THUMB_STACK_POINTER_ADJUST_CLASS_BITS: u16 = 0xB000;
+const THUMB_BLOCK_DATA_TRANSFER_CLASS_MASK: u16 = 0xF000;
+const THUMB_BLOCK_DATA_TRANSFER_CLASS_BITS: u16 = 0xC000;
+const THUMB_PUSH_POP_CLASS_MASK: u16 = 0xF600;
+const THUMB_PUSH_POP_CLASS_BITS: u16 = 0xB400;
+const THUMB_EXCEPTION_CLASS_MASK: u16 = 0xFF00;
+const THUMB_UNDEFINED_INSTRUCTION_CLASS_BITS: u16 = 0xDE00;
+const THUMB_SOFTWARE_INTERRUPT_CLASS_BITS: u16 = 0xDF00;
+const THUMB_CONDITIONAL_BRANCH_CLASS_MASK: u16 = 0xF000;
+const THUMB_CONDITIONAL_BRANCH_CLASS_BITS: u16 = 0xD000;
+const THUMB_UNCONDITIONAL_BRANCH_CLASS_MASK: u16 = 0xF800;
+const THUMB_UNCONDITIONAL_BRANCH_CLASS_BITS: u16 = 0xE000;
+const THUMB_BRANCH_WITH_LINK_PREFIX_CLASS_MASK: u16 = 0xF800;
+const THUMB_BRANCH_WITH_LINK_PREFIX_CLASS_BITS: u16 = 0xF000;
+const THUMB_BRANCH_WITH_LINK_SUFFIX_CLASS_MASK: u16 = 0xF800;
+const THUMB_BRANCH_WITH_LINK_SUFFIX_CLASS_BITS: u16 = 0xF800;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ThumbOpcodeFamily {
+    DataProcessing,
+    RegisterOperation,
+    LoadStore,
+    AddressOperation,
+    BlockDataTransfer,
+    Branch,
+    Exception,
+}
+
 pub fn try_execute_arm7tdmi_thumb_opcode(
     register_file: &mut ArmRegisterFile,
     memory: &mut impl Arm7tdmiMemory,
     opcode: u16,
 ) -> Result<Option<Arm7tdmiThumbOpcodeExecutionOutcome>, DolrusError> {
-    if let Some(execution_outcome) = try_execute_thumb_data_processing_opcode(register_file, opcode)? {
-        return Ok(Some(Arm7tdmiThumbOpcodeExecutionOutcome::DataProcessing(execution_outcome)));
-    }
+    let Some(opcode_family) = classify_thumb_opcode_family(opcode) else {
+        return Ok(None);
+    };
 
-    if let Some(execution_outcome) = try_execute_thumb_register_operation_opcode(register_file, opcode)? {
-        return Ok(Some(Arm7tdmiThumbOpcodeExecutionOutcome::RegisterOperation(execution_outcome)));
-    }
-
-    if let Some(execution_outcome) = try_execute_arm7tdmi_thumb_load_store_opcode(register_file, memory, opcode)? {
-        return Ok(Some(Arm7tdmiThumbOpcodeExecutionOutcome::LoadStore(execution_outcome)));
-    }
-
-    if let Some(execution_outcome) = try_execute_thumb_address_operation_opcode(register_file, opcode)? {
-        return Ok(Some(Arm7tdmiThumbOpcodeExecutionOutcome::AddressOperation(execution_outcome)));
-    }
-
-    if let Some(execution_outcome) = try_execute_arm7tdmi_thumb_block_data_transfer_opcode(register_file, memory, opcode)? {
-        return Ok(Some(Arm7tdmiThumbOpcodeExecutionOutcome::BlockDataTransfer(execution_outcome)));
-    }
-
-    if let Some(execution_outcome) = try_execute_thumb_branch_opcode(register_file, opcode)? {
-        return Ok(Some(Arm7tdmiThumbOpcodeExecutionOutcome::Branch(execution_outcome)));
-    }
-
-    if let Some(execution_outcome) = try_execute_arm7tdmi_thumb_exception_opcode(register_file, opcode)? {
-        return Ok(Some(Arm7tdmiThumbOpcodeExecutionOutcome::Exception(execution_outcome)));
+    match opcode_family {
+        ThumbOpcodeFamily::DataProcessing => {
+            if let Some(execution_outcome) = try_execute_thumb_data_processing_opcode(register_file, opcode)? {
+                return Ok(Some(Arm7tdmiThumbOpcodeExecutionOutcome::DataProcessing(execution_outcome)));
+            }
+        }
+        ThumbOpcodeFamily::RegisterOperation => {
+            if let Some(execution_outcome) = try_execute_thumb_register_operation_opcode(register_file, opcode)? {
+                return Ok(Some(Arm7tdmiThumbOpcodeExecutionOutcome::RegisterOperation(execution_outcome)));
+            }
+        }
+        ThumbOpcodeFamily::LoadStore => {
+            if let Some(execution_outcome) = try_execute_arm7tdmi_thumb_load_store_opcode(register_file, memory, opcode)? {
+                return Ok(Some(Arm7tdmiThumbOpcodeExecutionOutcome::LoadStore(execution_outcome)));
+            }
+        }
+        ThumbOpcodeFamily::AddressOperation => {
+            if let Some(execution_outcome) = try_execute_thumb_address_operation_opcode(register_file, opcode)? {
+                return Ok(Some(Arm7tdmiThumbOpcodeExecutionOutcome::AddressOperation(execution_outcome)));
+            }
+        }
+        ThumbOpcodeFamily::BlockDataTransfer => {
+            if let Some(execution_outcome) = try_execute_arm7tdmi_thumb_block_data_transfer_opcode(register_file, memory, opcode)? {
+                return Ok(Some(Arm7tdmiThumbOpcodeExecutionOutcome::BlockDataTransfer(execution_outcome)));
+            }
+        }
+        ThumbOpcodeFamily::Branch => {
+            if let Some(execution_outcome) = try_execute_thumb_branch_opcode(register_file, opcode)? {
+                return Ok(Some(Arm7tdmiThumbOpcodeExecutionOutcome::Branch(execution_outcome)));
+            }
+        }
+        ThumbOpcodeFamily::Exception => {
+            if let Some(execution_outcome) = try_execute_arm7tdmi_thumb_exception_opcode(register_file, opcode)? {
+                return Ok(Some(Arm7tdmiThumbOpcodeExecutionOutcome::Exception(execution_outcome)));
+            }
+        }
     }
 
     Ok(None)
+}
+
+fn classify_thumb_opcode_family(opcode: u16) -> Option<ThumbOpcodeFamily> {
+    if opcode & THUMB_IMMEDIATE_DATA_PROCESSING_CLASS_MASK == THUMB_IMMEDIATE_DATA_PROCESSING_CLASS_BITS
+        || opcode & THUMB_ADD_SUBTRACT_CLASS_MASK == THUMB_ADD_SUBTRACT_CLASS_BITS
+        || opcode & THUMB_SHIFT_BY_IMMEDIATE_CLASS_MASK == THUMB_SHIFT_BY_IMMEDIATE_CLASS_BITS
+    {
+        return Some(ThumbOpcodeFamily::DataProcessing);
+    }
+
+    if opcode & THUMB_REGISTER_ALU_CLASS_MASK == THUMB_REGISTER_ALU_CLASS_BITS || opcode & THUMB_HIGH_REGISTER_CLASS_MASK == THUMB_HIGH_REGISTER_CLASS_BITS {
+        return Some(ThumbOpcodeFamily::RegisterOperation);
+    }
+
+    if opcode & THUMB_LITERAL_LOAD_CLASS_MASK == THUMB_LITERAL_LOAD_CLASS_BITS
+        || opcode & THUMB_REGISTER_OFFSET_LOAD_STORE_CLASS_MASK == THUMB_REGISTER_OFFSET_WORD_BYTE_CLASS_BITS
+        || opcode & THUMB_REGISTER_OFFSET_LOAD_STORE_CLASS_MASK == THUMB_REGISTER_OFFSET_HALFWORD_SIGNED_CLASS_BITS
+        || opcode & THUMB_IMMEDIATE_OFFSET_WORD_BYTE_CLASS_MASK == THUMB_IMMEDIATE_OFFSET_WORD_BYTE_CLASS_BITS
+        || opcode & THUMB_IMMEDIATE_OFFSET_HALFWORD_CLASS_MASK == THUMB_IMMEDIATE_OFFSET_HALFWORD_CLASS_BITS
+        || opcode & THUMB_STACK_POINTER_RELATIVE_CLASS_MASK == THUMB_STACK_POINTER_RELATIVE_CLASS_BITS
+    {
+        return Some(ThumbOpcodeFamily::LoadStore);
+    }
+
+    if opcode & THUMB_EXCEPTION_CLASS_MASK == THUMB_UNDEFINED_INSTRUCTION_CLASS_BITS
+        || opcode & THUMB_EXCEPTION_CLASS_MASK == THUMB_SOFTWARE_INTERRUPT_CLASS_BITS
+    {
+        return Some(ThumbOpcodeFamily::Exception);
+    }
+
+    if opcode & THUMB_BLOCK_DATA_TRANSFER_CLASS_MASK == THUMB_BLOCK_DATA_TRANSFER_CLASS_BITS || opcode & THUMB_PUSH_POP_CLASS_MASK == THUMB_PUSH_POP_CLASS_BITS
+    {
+        return Some(ThumbOpcodeFamily::BlockDataTransfer);
+    }
+
+    if opcode & THUMB_ADDRESS_REGISTER_CLASS_MASK == THUMB_ADDRESS_REGISTER_CLASS_BITS
+        || opcode & THUMB_STACK_POINTER_ADJUST_CLASS_MASK == THUMB_STACK_POINTER_ADJUST_CLASS_BITS
+    {
+        return Some(ThumbOpcodeFamily::AddressOperation);
+    }
+
+    if opcode & THUMB_CONDITIONAL_BRANCH_CLASS_MASK == THUMB_CONDITIONAL_BRANCH_CLASS_BITS
+        || opcode & THUMB_UNCONDITIONAL_BRANCH_CLASS_MASK == THUMB_UNCONDITIONAL_BRANCH_CLASS_BITS
+        || opcode & THUMB_BRANCH_WITH_LINK_PREFIX_CLASS_MASK == THUMB_BRANCH_WITH_LINK_PREFIX_CLASS_BITS
+        || opcode & THUMB_BRANCH_WITH_LINK_SUFFIX_CLASS_MASK == THUMB_BRANCH_WITH_LINK_SUFFIX_CLASS_BITS
+    {
+        return Some(ThumbOpcodeFamily::Branch);
+    }
+
+    None
 }
 
 #[cfg(test)]
@@ -52,7 +168,7 @@ mod tests {
     use emulation_arm_core::{
         ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile,
     };
-    use emulation_arm_interpreter::{ThumbAddressOperationExecutionOutcome, ThumbDataProcessingExecutionOutcome};
+    use emulation_arm_interpreter::{ThumbAddressOperationExecutionOutcome, ThumbBranchExecutionOutcome, ThumbDataProcessingExecutionOutcome};
 
     use super::try_execute_arm7tdmi_thumb_opcode;
     use crate::{
@@ -182,6 +298,36 @@ mod tests {
                 Arm7tdmiThumbExceptionExecutionOutcome::SoftwareInterrupt { immediate: 0xAB },
             ))
         );
+    }
+
+    #[test]
+    fn dispatches_thumb_conditional_branches_to_the_branch_family() {
+        let mut register_file = thumb_register_file();
+        let mut program_status_register = register_file.program_status_register();
+        program_status_register.set_zero(true);
+        register_file.apply_cpsr(program_status_register).unwrap();
+        register_file
+            .write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0104)
+            .unwrap();
+
+        let execution_outcome = try_execute_arm7tdmi_thumb_opcode(&mut register_file, &mut RecordingMemory::default(), 0xD001).unwrap();
+
+        assert_eq!(
+            execution_outcome,
+            Some(Arm7tdmiThumbOpcodeExecutionOutcome::Branch(ThumbBranchExecutionOutcome::BranchTaken {
+                target_instruction_address: 0x0800_0106,
+                target_execution_mode: ArmExecutionMode::Thumb,
+            },))
+        );
+    }
+
+    #[test]
+    fn unsupported_breakpoint_class_remains_unclassified() {
+        let mut register_file = thumb_register_file();
+
+        let execution_outcome = try_execute_arm7tdmi_thumb_opcode(&mut register_file, &mut RecordingMemory::default(), 0xBE00).unwrap();
+
+        assert_eq!(execution_outcome, None);
     }
 
     fn thumb_register_file() -> ArmRegisterFile {

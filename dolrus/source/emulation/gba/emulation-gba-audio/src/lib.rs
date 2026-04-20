@@ -36,7 +36,7 @@ pub(crate) use gba_audio_square_channel_playback_state::GbaAudioSquareChannelPla
 pub(crate) use gba_audio_square_channel_runtime::GbaAudioSquareChannelRuntime;
 pub(crate) use gba_audio_square_channel_sweep_state::GbaAudioSquareChannelSweepState;
 pub use gba_audio_stereo_sample::GbaAudioStereoSample;
-pub use gba_audio_timer_step_outcome::{GbaAudioDirectSoundStepSummary, GbaAudioTimerStepOutcome};
+pub use gba_audio_timer_step_outcome::{GbaAudioDirectSoundStepSummary, GbaAudioTimerStepChunk, GbaAudioTimerStepOutcome};
 pub(crate) use gba_audio_wave_channel_control::GbaAudioWaveChannelControl;
 pub(crate) use gba_audio_wave_channel_playback_state::GbaAudioWaveChannelPlaybackState;
 pub(crate) use gba_audio_wave_channel_runtime::GbaAudioWaveChannelRuntime;

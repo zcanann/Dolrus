@@ -1,9 +1,9 @@
-mod platform_gba_rom_file_dialog;
 mod platform_game_library_directory_dialog;
+mod platform_gba_rom_file_dialog;
 mod platform_gc_wii_disc_file_dialog;
 
+pub use platform_game_library_directory_dialog::pick_game_library_directory;
 pub use platform_gba_rom_file_dialog::pick_gba_rom_file_path;
 pub use platform_gba_rom_file_dialog::pick_gba_rom_file_paths;
-pub use platform_game_library_directory_dialog::pick_game_library_directory;
 pub use platform_gc_wii_disc_file_dialog::pick_gamecube_ipl_file_path;
 pub use platform_gc_wii_disc_file_dialog::pick_gc_wii_disc_file_path;

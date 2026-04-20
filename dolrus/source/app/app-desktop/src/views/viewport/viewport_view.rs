@@ -1,5 +1,5 @@
 use crate::app_context::AppContext;
-use eframe::egui::{Align2, Color32, ColorImage, Key, Rect, Response, Sense, TextureOptions, Ui, Widget, pos2, vec2};
+use eframe::egui::{Align2, Color32, Key, Rect, Response, Sense, TextureOptions, Ui, Widget, pos2, vec2};
 use emulation_gba_input::GbaKey;
 use epaint::{CornerRadius, TextureHandle};
 use std::sync::{Arc, RwLock};
@@ -34,19 +34,16 @@ impl ViewportView {
         let desktop_app_state = self.app_context.desktop_app_state.read().ok()?;
         desktop_app_state.with_gba_frame_state(|frame_serial, frame_buffer| {
             if presentation_state.uploaded_frame_serial != Some(frame_serial) {
-                let color_image = ColorImage::from_rgba_unmultiplied(
-                    [GBA_VIEWPORT_TEXTURE_WIDTH, GBA_VIEWPORT_TEXTURE_HEIGHT],
-                    frame_buffer,
-                );
+                let color_image = Arc::clone(frame_buffer);
 
                 if let Some(texture) = presentation_state.texture.as_mut() {
                     texture.set(color_image, TextureOptions::NEAREST);
                 } else {
-                    presentation_state.texture = Some(self.app_context.context.load_texture(
-                        "dolrus_gba_viewport",
-                        color_image,
-                        TextureOptions::NEAREST,
-                    ));
+                    presentation_state.texture = Some(
+                        self.app_context
+                            .context
+                            .load_texture("dolrus_gba_viewport", color_image, TextureOptions::NEAREST),
+                    );
                 }
 
                 presentation_state.uploaded_frame_serial = Some(frame_serial);
@@ -57,8 +54,7 @@ impl ViewportView {
     }
 
     fn resolve_viewport_image_rect(viewport_rect: Rect) -> Rect {
-        let scale = (viewport_rect.width() / GBA_VIEWPORT_TEXTURE_WIDTH as f32)
-            .min(viewport_rect.height() / GBA_VIEWPORT_TEXTURE_HEIGHT as f32);
+        let scale = (viewport_rect.width() / GBA_VIEWPORT_TEXTURE_WIDTH as f32).min(viewport_rect.height() / GBA_VIEWPORT_TEXTURE_HEIGHT as f32);
         let image_size = vec2(
             (GBA_VIEWPORT_TEXTURE_WIDTH as f32 * scale).max(1.0),
             (GBA_VIEWPORT_TEXTURE_HEIGHT as f32 * scale).max(1.0),
@@ -142,12 +138,9 @@ impl Widget for ViewportView {
 
         if let Some(texture) = texture {
             let image_rect = Self::resolve_viewport_image_rect(viewport_rect);
-            user_interface.painter().image(
-                texture.id(),
-                image_rect,
-                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                Color32::WHITE,
-            );
+            user_interface
+                .painter()
+                .image(texture.id(), image_rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         } else if let Ok(desktop_app_state) = self.app_context.desktop_app_state.read() {
             let (headline, subline) = match desktop_app_state.launched_entry() {
                 Some(launched_entry) => (launched_entry.name.as_str(), "Launching live viewport..."),

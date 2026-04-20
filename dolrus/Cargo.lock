@@ -1364,6 +1364,7 @@ name = "emulation-gba-audio"
 version = "0.1.0"
 dependencies = [
  "common-errors",
+ "common-types",
  "emulation-gba-io",
  "emulation-gba-timers",
 ]
@@ -1501,6 +1502,7 @@ name = "emulation-gba-timers"
 version = "0.1.0"
 dependencies = [
  "common-errors",
+ "common-types",
  "emulation-gba-interrupts",
  "emulation-gba-io",
 ]

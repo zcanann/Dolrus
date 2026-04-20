@@ -6,9 +6,9 @@ pub mod models;
 pub mod ui;
 pub mod views;
 
+use crate::models::desktop::desktop_app_state::DesktopLaunchOptions;
 use anyhow::{Result, anyhow};
 use app::App;
-use crate::models::desktop::desktop_app_state::DesktopLaunchOptions;
 use eframe::NativeOptions;
 use eframe::egui::{IconData, ViewportBuilder};
 use std::path::PathBuf;
@@ -23,13 +23,7 @@ pub fn run_gui(launch_options: DesktopLaunchOptions) -> Result<()> {
     eframe::run_native(
         APP_NAME,
         native_options,
-        Box::new(move |creation_context| {
-            Ok(Box::new(App::new(
-                &creation_context.egui_ctx,
-                APP_NAME.to_string(),
-                launch_options.clone(),
-            )))
-        }),
+        Box::new(move |creation_context| Ok(Box::new(App::new(&creation_context.egui_ctx, APP_NAME.to_string(), launch_options.clone())))),
     )
     .map_err(|error| anyhow!(error.to_string()))?;
 
@@ -98,20 +92,13 @@ mod tests {
     fn parse_launch_options_accepts_positional_rom_path() {
         let launch_options = parse_launch_options(vec!["game_library/gba/test.gba".to_string()]).unwrap();
 
-        assert_eq!(
-            launch_options.auto_boot_rom_path,
-            Some(PathBuf::from("game_library/gba/test.gba"))
-        );
+        assert_eq!(launch_options.auto_boot_rom_path, Some(PathBuf::from("game_library/gba/test.gba")));
     }
 
     #[test]
     fn parse_launch_options_accepts_boot_flag() {
-        let launch_options =
-            parse_launch_options(vec!["--boot".to_string(), "C:/roms/test.gba".to_string()]).unwrap();
+        let launch_options = parse_launch_options(vec!["--boot".to_string(), "C:/roms/test.gba".to_string()]).unwrap();
 
-        assert_eq!(
-            launch_options.auto_boot_rom_path,
-            Some(PathBuf::from("C:/roms/test.gba"))
-        );
+        assert_eq!(launch_options.auto_boot_rom_path, Some(PathBuf::from("C:/roms/test.gba")));
     }
 }

@@ -11,6 +11,10 @@ use emulation_gba_io::GbaIoRegisterBank;
 
 use super::GbaMachine;
 use crate::gba_machine::arm7tdmi_timing::{GbaMachineArm7tdmiAccessKind, GbaMachineArm7tdmiAccessSource, access_cycle_count};
+use crate::gba_machine::{
+    GbaMachineHleFixedReturnTimingCacheEntry, GbaMachineHleFixedReturnTimingCacheKey, GbaMachineSoundDriverGetJumpListTimingCacheEntry,
+    GbaMachineSoundDriverGetJumpListTimingCacheKey,
+};
 use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
 
 const GBA_BIOS_REGION_REPRESENTATIVE_ADDRESS: u32 = 0x0000_0000;
@@ -24,7 +28,7 @@ const GBA_CPU_FAST_SET_TRANSFER_BLOCK_WORD_COUNT: u32 = 8;
 
 impl GbaMachine {
     pub(in crate::gba_machine) fn estimate_hle_software_interrupt_extra_cycle_count(
-        &self,
+        &mut self,
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
         software_interrupt: GbaMachineHleSoftwareInterrupt,
@@ -83,17 +87,30 @@ impl GbaMachine {
     }
 
     fn estimate_fixed_hle_software_interrupt_return_cycle_count(
-        &self,
+        &mut self,
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
     ) -> Result<u32, DolrusError> {
-        self.memory_map.with_io_register_bank(|register_bank| {
-            estimate_fixed_hle_software_interrupt_return_cycle_count_for_state(register_bank, execution_mode, instruction_address)
-        })
+        let cached_entry = self.hle_fixed_return_timing_cache;
+        let (cache_key, cycle_count) = self.memory_map.with_io_register_bank(|register_bank| {
+            let cache_key = fixed_hle_software_interrupt_return_timing_cache_key(register_bank, execution_mode, instruction_address);
+            let cycle_count = if cached_entry.is_some_and(|entry| entry.key == cache_key) {
+                cached_entry
+                    .expect("cached HLE fixed return timing entry should exist")
+                    .cycle_count
+            } else {
+                estimate_fixed_hle_software_interrupt_return_cycle_count_for_state(register_bank, execution_mode, instruction_address)
+            };
+
+            Ok((cache_key, cycle_count))
+        })?;
+        self.hle_fixed_return_timing_cache = Some(GbaMachineHleFixedReturnTimingCacheEntry { cycle_count, key: cache_key });
+
+        Ok(cycle_count)
     }
 
     fn estimate_memory_transfer_hle_software_interrupt_extra_cycle_count(
-        &self,
+        &mut self,
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
         software_interrupt: GbaMachineHleSoftwareInterrupt,
@@ -101,6 +118,7 @@ impl GbaMachine {
         let stack_pointer = self
             .arm7tdmi_register_file
             .read_register(ARM_STACK_POINTER_REGISTER_INDEX)?;
+        let fixed_return_cycle_count = self.estimate_fixed_hle_software_interrupt_return_cycle_count(execution_mode, instruction_address)?;
         self.memory_map
             .with_io_register_bank(|register_bank| match software_interrupt {
                 GbaMachineHleSoftwareInterrupt::CpuFastSet {
@@ -109,8 +127,7 @@ impl GbaMachine {
                     source_address,
                 } => estimate_cpu_fast_set_extra_cycle_count_for_state(
                     register_bank,
-                    execution_mode,
-                    instruction_address,
+                    fixed_return_cycle_count,
                     stack_pointer,
                     source_address,
                     destination_address,
@@ -123,8 +140,7 @@ impl GbaMachine {
                     source_address,
                 } => estimate_cpu_set_extra_cycle_count_for_state(
                     register_bank,
-                    execution_mode,
-                    instruction_address,
+                    fixed_return_cycle_count,
                     stack_pointer,
                     source_address,
                     destination_address,
@@ -136,7 +152,7 @@ impl GbaMachine {
     }
 
     fn estimate_sound_driver_hle_software_interrupt_extra_cycle_count(
-        &self,
+        &mut self,
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
         software_interrupt: GbaMachineHleSoftwareInterrupt,
@@ -148,67 +164,72 @@ impl GbaMachine {
         let stack_pointer = self
             .arm7tdmi_register_file
             .read_register(ARM_STACK_POINTER_REGISTER_INDEX)?;
-        self.memory_map.with_io_register_bank(|register_bank| {
-            sound::estimate_sound_driver_get_jump_list_extra_cycle_count_for_state(
-                register_bank,
-                execution_mode,
-                instruction_address,
-                stack_pointer,
-                destination_address,
-            )
-            .map(Some)
-        })
+        let fixed_return_cycle_count = self.estimate_fixed_hle_software_interrupt_return_cycle_count(execution_mode, instruction_address)?;
+        let cached_entry = self.sound_driver_get_jump_list_timing_cache;
+        let (cache_key, cycle_count) = self.memory_map.with_io_register_bank(|register_bank| {
+            let cache_key = sound_driver_get_jump_list_timing_cache_key(register_bank, execution_mode, instruction_address, stack_pointer, destination_address);
+            let cycle_count = if cached_entry.is_some_and(|entry| entry.key == cache_key) {
+                cached_entry
+                    .expect("cached SoundDriverGetJumpList timing entry should exist")
+                    .cycle_count
+            } else {
+                sound::estimate_sound_driver_get_jump_list_extra_cycle_count_for_state(
+                    register_bank,
+                    fixed_return_cycle_count,
+                    stack_pointer,
+                    destination_address,
+                )?
+            };
+
+            Ok((cache_key, cycle_count))
+        })?;
+        self.sound_driver_get_jump_list_timing_cache = Some(GbaMachineSoundDriverGetJumpListTimingCacheEntry { cycle_count, key: cache_key });
+
+        Ok(Some(cycle_count))
     }
 
     fn estimate_low_power_hle_software_interrupt_extra_cycle_count(
-        &self,
+        &mut self,
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
         software_interrupt: GbaMachineHleSoftwareInterrupt,
     ) -> Result<Option<u32>, DolrusError> {
+        let fixed_return_cycle_count = self.estimate_fixed_hle_software_interrupt_return_cycle_count(execution_mode, instruction_address)?;
         self.memory_map
             .with_io_register_bank(|register_bank| match software_interrupt {
                 GbaMachineHleSoftwareInterrupt::CustomHalt { .. } => {
-                    low_power::estimate_custom_halt_extra_cycle_count_for_state(register_bank, execution_mode, instruction_address).map(Some)
+                    low_power::estimate_custom_halt_extra_cycle_count_for_state(register_bank, fixed_return_cycle_count).map(Some)
                 }
-                GbaMachineHleSoftwareInterrupt::Halt => {
-                    low_power::estimate_halt_extra_cycle_count_for_state(register_bank, execution_mode, instruction_address).map(Some)
-                }
-                GbaMachineHleSoftwareInterrupt::Stop => {
-                    low_power::estimate_stop_extra_cycle_count_for_state(register_bank, execution_mode, instruction_address).map(Some)
-                }
+                GbaMachineHleSoftwareInterrupt::Halt => low_power::estimate_halt_extra_cycle_count_for_state(register_bank, fixed_return_cycle_count).map(Some),
+                GbaMachineHleSoftwareInterrupt::Stop => low_power::estimate_stop_extra_cycle_count_for_state(register_bank, fixed_return_cycle_count).map(Some),
                 _ => Ok(None),
             })
     }
 
     fn estimate_interrupt_wait_hle_software_interrupt_extra_cycle_count(
-        &self,
+        &mut self,
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
         software_interrupt: GbaMachineHleSoftwareInterrupt,
     ) -> Result<Option<u32>, DolrusError> {
         let enters_halt_state = self.pending_no_bios_intr_wait_interrupt_mask.is_some();
+        let fixed_return_cycle_count = self.estimate_fixed_hle_software_interrupt_return_cycle_count(execution_mode, instruction_address)?;
 
         self.memory_map
             .with_io_register_bank(|register_bank| match software_interrupt {
-                GbaMachineHleSoftwareInterrupt::IntrWait { discard_existing, .. } => interrupt_wait::estimate_intr_wait_extra_cycle_count_for_state(
-                    register_bank,
-                    execution_mode,
-                    instruction_address,
-                    discard_existing,
-                    enters_halt_state,
-                )
-                .map(Some),
-                GbaMachineHleSoftwareInterrupt::VBlankIntrWait => {
-                    interrupt_wait::estimate_intr_wait_extra_cycle_count_for_state(register_bank, execution_mode, instruction_address, true, enters_halt_state)
+                GbaMachineHleSoftwareInterrupt::IntrWait { discard_existing, .. } => {
+                    interrupt_wait::estimate_intr_wait_extra_cycle_count_for_state(register_bank, fixed_return_cycle_count, discard_existing, enters_halt_state)
                         .map(Some)
+                }
+                GbaMachineHleSoftwareInterrupt::VBlankIntrWait => {
+                    interrupt_wait::estimate_intr_wait_extra_cycle_count_for_state(register_bank, fixed_return_cycle_count, true, enters_halt_state).map(Some)
                 }
                 _ => Ok(None),
             })
     }
 
     fn estimate_register_ram_reset_hle_software_interrupt_extra_cycle_count(
-        &self,
+        &mut self,
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
         software_interrupt: GbaMachineHleSoftwareInterrupt,
@@ -216,14 +237,15 @@ impl GbaMachine {
         let GbaMachineHleSoftwareInterrupt::RegisterRamReset { reset_flags } = software_interrupt else {
             return Ok(None);
         };
+        let fixed_return_cycle_count = self.estimate_fixed_hle_software_interrupt_return_cycle_count(execution_mode, instruction_address)?;
 
         self.memory_map.with_io_register_bank(|register_bank| {
-            register_reset::estimate_register_ram_reset_extra_cycle_count_for_state(register_bank, execution_mode, instruction_address, reset_flags).map(Some)
+            register_reset::estimate_register_ram_reset_extra_cycle_count_for_state(register_bank, fixed_return_cycle_count, reset_flags).map(Some)
         })
     }
 
     fn estimate_soft_reset_hle_software_interrupt_extra_cycle_count(
-        &self,
+        &mut self,
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
         software_interrupt: GbaMachineHleSoftwareInterrupt,
@@ -231,18 +253,20 @@ impl GbaMachine {
         let GbaMachineHleSoftwareInterrupt::SoftReset = software_interrupt else {
             return Ok(None);
         };
+        let fixed_return_cycle_count = self.estimate_fixed_hle_software_interrupt_return_cycle_count(execution_mode, instruction_address)?;
 
         self.memory_map.with_io_register_bank(|register_bank| {
-            soft_reset::estimate_soft_reset_extra_cycle_count_for_state(register_bank, execution_mode, instruction_address).map(Some)
+            soft_reset::estimate_soft_reset_extra_cycle_count_for_state(register_bank, fixed_return_cycle_count).map(Some)
         })
     }
 
     fn estimate_affine_hle_software_interrupt_extra_cycle_count(
-        &self,
+        &mut self,
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
         software_interrupt: GbaMachineHleSoftwareInterrupt,
     ) -> Result<Option<u32>, DolrusError> {
+        let fixed_return_cycle_count = self.estimate_fixed_hle_software_interrupt_return_cycle_count(execution_mode, instruction_address)?;
         self.memory_map
             .with_io_register_bank(|register_bank| match software_interrupt {
                 GbaMachineHleSoftwareInterrupt::BgAffineSet {
@@ -251,8 +275,7 @@ impl GbaMachine {
                     transform_count,
                 } => estimate_bg_affine_set_extra_cycle_count_for_state(
                     register_bank,
-                    execution_mode,
-                    instruction_address,
+                    fixed_return_cycle_count,
                     source_address,
                     destination_address,
                     transform_count,
@@ -265,8 +288,7 @@ impl GbaMachine {
                     destination_stride,
                 } => estimate_obj_affine_set_extra_cycle_count_for_state(
                     register_bank,
-                    execution_mode,
-                    instruction_address,
+                    fixed_return_cycle_count,
                     source_address,
                     destination_address,
                     transform_count,
@@ -314,52 +336,43 @@ fn estimate_fixed_hle_software_interrupt_return_cycle_count_for_state(
     register_bank: &GbaIoRegisterBank,
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
-) -> Result<u32, DolrusError> {
-    let mut cycle_count = HLE_SOFTWARE_INTERRUPT_FIXED_RETURN_OVERHEAD_CYCLE_COUNT;
-    cycle_count = checked_add_hle_software_interrupt_cycle_count(
-        cycle_count,
-        access_cycle_count(
-            register_bank,
-            instruction_address,
-            Arm7tdmiMemoryAccessWidth::Halfword,
-            GbaMachineArm7tdmiAccessSource::InstructionFetch,
-            GbaMachineArm7tdmiAccessKind::NonSequential,
-        ),
-        "software interrupt immediate load",
-    )?;
+) -> u32 {
+    let immediate_load_cycle_count = access_cycle_count(
+        register_bank,
+        instruction_address,
+        Arm7tdmiMemoryAccessWidth::Halfword,
+        GbaMachineArm7tdmiAccessSource::InstructionFetch,
+        GbaMachineArm7tdmiAccessKind::NonSequential,
+    );
 
     let return_access_width = match execution_mode {
         ArmExecutionMode::Arm => Arm7tdmiMemoryAccessWidth::Word,
         ArmExecutionMode::Thumb => Arm7tdmiMemoryAccessWidth::Halfword,
     };
-    cycle_count = checked_add_hle_software_interrupt_cycle_count(
-        cycle_count,
-        access_cycle_count(
-            register_bank,
-            instruction_address,
-            return_access_width,
-            GbaMachineArm7tdmiAccessSource::InstructionFetch,
-            GbaMachineArm7tdmiAccessKind::NonSequential,
-        ),
-        "return nonsequential fetch",
-    )?;
-    checked_add_hle_software_interrupt_cycle_count(
-        cycle_count,
-        access_cycle_count(
-            register_bank,
-            instruction_address,
-            return_access_width,
-            GbaMachineArm7tdmiAccessSource::InstructionFetch,
-            GbaMachineArm7tdmiAccessKind::Sequential,
-        ),
-        "return sequential fetch",
-    )
+    let return_nonsequential_fetch_cycle_count = access_cycle_count(
+        register_bank,
+        instruction_address,
+        return_access_width,
+        GbaMachineArm7tdmiAccessSource::InstructionFetch,
+        GbaMachineArm7tdmiAccessKind::NonSequential,
+    );
+    let return_sequential_fetch_cycle_count = access_cycle_count(
+        register_bank,
+        instruction_address,
+        return_access_width,
+        GbaMachineArm7tdmiAccessSource::InstructionFetch,
+        GbaMachineArm7tdmiAccessKind::Sequential,
+    );
+
+    HLE_SOFTWARE_INTERRUPT_FIXED_RETURN_OVERHEAD_CYCLE_COUNT
+        + immediate_load_cycle_count
+        + return_nonsequential_fetch_cycle_count
+        + return_sequential_fetch_cycle_count
 }
 
 fn estimate_cpu_set_extra_cycle_count_for_state(
     register_bank: &GbaIoRegisterBank,
-    execution_mode: ArmExecutionMode,
-    instruction_address: u32,
+    fixed_return_cycle_count: u32,
     stack_pointer: u32,
     source_address: u32,
     destination_address: u32,
@@ -405,7 +418,7 @@ fn estimate_cpu_set_extra_cycle_count_for_state(
             )
             .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt CpuSet halfword copy instruction fetch count overflowed"))?,
     };
-    let mut cycle_count = estimate_fixed_hle_software_interrupt_return_cycle_count_for_state(register_bank, execution_mode, instruction_address)?;
+    let mut cycle_count = fixed_return_cycle_count;
     cycle_count = checked_add_hle_software_interrupt_cycle_count(
         cycle_count,
         checked_bios_instruction_fetch_cycle_count(register_bank, additional_instruction_fetch_count, "CpuSet")?,
@@ -541,8 +554,7 @@ fn estimate_cpu_set_extra_cycle_count_for_state(
 
 fn estimate_cpu_fast_set_extra_cycle_count_for_state(
     register_bank: &GbaIoRegisterBank,
-    execution_mode: ArmExecutionMode,
-    instruction_address: u32,
+    fixed_return_cycle_count: u32,
     stack_pointer: u32,
     source_address: u32,
     destination_address: u32,
@@ -569,7 +581,7 @@ fn estimate_cpu_fast_set_extra_cycle_count_for_state(
         )
         .ok_or_else(|| DolrusError::new("gba machine HLE software interrupt CpuFastSet copy instruction fetch count overflowed"))?
     };
-    let mut cycle_count = estimate_fixed_hle_software_interrupt_return_cycle_count_for_state(register_bank, execution_mode, instruction_address)?;
+    let mut cycle_count = fixed_return_cycle_count;
     cycle_count = checked_add_hle_software_interrupt_cycle_count(
         cycle_count,
         checked_bios_instruction_fetch_cycle_count(register_bank, additional_instruction_fetch_count, "CpuFastSet")?,
@@ -662,13 +674,12 @@ fn estimate_cpu_fast_set_extra_cycle_count_for_state(
 
 fn estimate_bg_affine_set_extra_cycle_count_for_state(
     register_bank: &GbaIoRegisterBank,
-    execution_mode: ArmExecutionMode,
-    instruction_address: u32,
+    fixed_return_cycle_count: u32,
     source_address: u32,
     destination_address: u32,
     transform_count: u32,
 ) -> Result<u32, DolrusError> {
-    let mut cycle_count = estimate_fixed_hle_software_interrupt_return_cycle_count_for_state(register_bank, execution_mode, instruction_address)?;
+    let mut cycle_count = fixed_return_cycle_count;
     let mut current_source_address = source_address;
     let mut current_destination_address = destination_address;
 
@@ -741,14 +752,13 @@ fn estimate_bg_affine_set_extra_cycle_count_for_state(
 
 fn estimate_obj_affine_set_extra_cycle_count_for_state(
     register_bank: &GbaIoRegisterBank,
-    execution_mode: ArmExecutionMode,
-    instruction_address: u32,
+    fixed_return_cycle_count: u32,
     source_address: u32,
     destination_address: u32,
     transform_count: u32,
     destination_stride: u32,
 ) -> Result<u32, DolrusError> {
-    let mut cycle_count = estimate_fixed_hle_software_interrupt_return_cycle_count_for_state(register_bank, execution_mode, instruction_address)?;
+    let mut cycle_count = fixed_return_cycle_count;
     let mut current_source_address = source_address;
     let mut current_destination_address = destination_address;
     let destination_entry_byte_count = destination_stride
@@ -794,23 +804,15 @@ fn estimate_obj_affine_set_extra_cycle_count_for_state(
 }
 
 fn bios_instruction_fetch_cycle_count(register_bank: &GbaIoRegisterBank) -> u32 {
-    access_cycle_count(
-        register_bank,
-        GBA_BIOS_REGION_REPRESENTATIVE_ADDRESS,
-        Arm7tdmiMemoryAccessWidth::Word,
-        GbaMachineArm7tdmiAccessSource::InstructionFetch,
-        GbaMachineArm7tdmiAccessKind::NonSequential,
-    )
+    let _ = register_bank;
+    let _ = GBA_BIOS_REGION_REPRESENTATIVE_ADDRESS;
+    1
 }
 
 fn bios_literal_load_cycle_count(register_bank: &GbaIoRegisterBank) -> u32 {
-    access_cycle_count(
-        register_bank,
-        GBA_BIOS_REGION_REPRESENTATIVE_ADDRESS,
-        Arm7tdmiMemoryAccessWidth::Word,
-        GbaMachineArm7tdmiAccessSource::DataLoad,
-        GbaMachineArm7tdmiAccessKind::NonSequential,
-    )
+    let _ = register_bank;
+    let _ = GBA_BIOS_REGION_REPRESENTATIVE_ADDRESS;
+    2
 }
 
 fn checked_bios_instruction_fetch_cycle_count(
@@ -901,4 +903,35 @@ fn checked_add_hle_software_interrupt_cycle_count(
     current_cycle_count
         .checked_add(additional_cycle_count)
         .ok_or_else(|| DolrusError::new(format!("gba machine HLE software interrupt {cycle_label} cycle count overflowed")))
+}
+
+fn fixed_hle_software_interrupt_return_timing_cache_key(
+    register_bank: &GbaIoRegisterBank,
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+) -> GbaMachineHleFixedReturnTimingCacheKey {
+    GbaMachineHleFixedReturnTimingCacheKey {
+        execution_mode,
+        instruction_region_index: ((instruction_address >> 24) & 0x0F) as u8,
+        waitstate_control_raw: register_bank.waitstate_control(),
+        ewram_halfword_waitstate_cycles: register_bank.ewram_halfword_waitstate_cycles(),
+    }
+}
+
+fn sound_driver_get_jump_list_timing_cache_key(
+    register_bank: &GbaIoRegisterBank,
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    stack_pointer: u32,
+    destination_address: u32,
+) -> GbaMachineSoundDriverGetJumpListTimingCacheKey {
+    GbaMachineSoundDriverGetJumpListTimingCacheKey {
+        fixed_return_key: fixed_hle_software_interrupt_return_timing_cache_key(register_bank, execution_mode, instruction_address),
+        stack_pointer_region_index: region_index_for_address(stack_pointer),
+        destination_region_index: region_index_for_address(destination_address),
+    }
+}
+
+const fn region_index_for_address(address: u32) -> u8 {
+    ((address >> 24) & 0x0F) as u8
 }

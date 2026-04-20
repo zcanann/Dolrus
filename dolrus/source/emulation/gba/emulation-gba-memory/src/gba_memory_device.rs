@@ -17,6 +17,20 @@ pub enum GbaMemoryDevice {
 }
 
 impl GbaMemoryDevice {
+    pub(crate) fn as_memory_region(&self) -> Option<&GbaMemoryRegion> {
+        match self {
+            Self::MemoryRegion(memory_region) => Some(memory_region),
+            Self::Firmware(_) | Self::IoRegisterBank(_) | Self::Cartridge(_) | Self::VideoRam(_) => None,
+        }
+    }
+
+    pub(crate) fn as_memory_region_mut(&mut self) -> Option<&mut GbaMemoryRegion> {
+        match self {
+            Self::MemoryRegion(memory_region) => Some(memory_region),
+            Self::Firmware(_) | Self::IoRegisterBank(_) | Self::Cartridge(_) | Self::VideoRam(_) => None,
+        }
+    }
+
     pub(crate) fn as_cartridge(&self) -> Option<&GbaCartridge> {
         match self {
             Self::Cartridge(cartridge) => Some(cartridge),
@@ -57,6 +71,20 @@ impl GbaMemoryDevice {
         match self {
             Self::Firmware(_) | Self::Cartridge(_) | Self::MemoryRegion(_) | Self::VideoRam(_) => None,
             Self::IoRegisterBank(io_register_bank) => Some(io_register_bank),
+        }
+    }
+
+    pub(crate) fn as_video_ram(&self) -> Option<&GbaVideoRam> {
+        match self {
+            Self::VideoRam(video_ram) => Some(video_ram),
+            Self::Firmware(_) | Self::IoRegisterBank(_) | Self::Cartridge(_) | Self::MemoryRegion(_) => None,
+        }
+    }
+
+    pub(crate) fn as_video_ram_mut(&mut self) -> Option<&mut GbaVideoRam> {
+        match self {
+            Self::VideoRam(video_ram) => Some(video_ram),
+            Self::Firmware(_) | Self::IoRegisterBank(_) | Self::Cartridge(_) | Self::MemoryRegion(_) => None,
         }
     }
 }

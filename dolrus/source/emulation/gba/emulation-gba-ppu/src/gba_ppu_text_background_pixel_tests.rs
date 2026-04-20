@@ -31,7 +31,7 @@ fn resolves_mode_0_text_pixels_from_large_screenblocks_with_flips_and_palette_ba
         .unwrap();
     memory_map.write_palette_entry(117, 0x4210).unwrap();
     memory_map.write_video_ram_halfword(0x2800, 0x7C03).unwrap();
-    memory_map.write_video_ram_halfword(0x406A, 0x5000).unwrap();
+    memory_map.write_video_ram_byte(0x4069, 0x50).unwrap();
 
     let text_pixel = ppu_controller
         .resolve_text_background_pixel(&memory_map, GbaBackgroundId::Background0, 0)
@@ -123,7 +123,7 @@ fn text_background_pixels_use_mosaic_anchors_and_current_scanline_state() {
         .unwrap();
     memory_map.write_palette_entry(6, 0x56B5).unwrap();
     memory_map.write_video_ram_halfword(0x0002, 0x0002).unwrap();
-    memory_map.write_video_ram_halfword(0x005E, 0x6000).unwrap();
+    memory_map.write_video_ram_byte(0x005D, 0x60).unwrap();
 
     let anchor_pixel = ppu_controller
         .resolve_text_background_pixel(&memory_map, GbaBackgroundId::Background3, 5)
@@ -140,4 +140,43 @@ fn text_background_pixels_use_mosaic_anchors_and_current_scanline_state() {
     assert_eq!(repeated_pixel.source_x(), 11);
     assert_eq!(repeated_pixel.source_y(), 7);
     assert_eq!(repeated_pixel.color(), GbaPpuColor::new(0x56B5));
+}
+
+#[test]
+fn text_background_4bpp_tile_rows_preserve_adjacent_pixel_order_across_the_full_tile_width() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x0100)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background0, 0x0100)?;
+            Ok(())
+        })
+        .unwrap();
+
+    for palette_index in 1..=8usize {
+        memory_map
+            .write_palette_entry(palette_index, 0x0100 + palette_index as u16)
+            .unwrap();
+    }
+
+    memory_map.write_video_ram_halfword(0x0800, 0x0000).unwrap();
+    memory_map.write_video_ram_halfword(0x0000, 0x4321).unwrap();
+    memory_map.write_video_ram_halfword(0x0002, 0x8765).unwrap();
+
+    for pixel in 0..8u16 {
+        let text_pixel = ppu_controller
+            .resolve_text_background_pixel(&memory_map, GbaBackgroundId::Background0, pixel)
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(text_pixel.source_x(), pixel);
+        assert_eq!(text_pixel.source_y(), 0);
+        assert_eq!(
+            text_pixel.color(),
+            GbaPpuColor::new(0x0101 + pixel),
+            "pixel {pixel} resolved the wrong palette entry"
+        );
+    }
 }

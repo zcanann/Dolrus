@@ -103,8 +103,7 @@ mod tests {
         let working_directory = temporary_repository_root.join("dolrus");
         let missing_directory_path = temporary_repository_root.join("missing-library");
 
-        let error =
-            pick_game_library_directory_with_picker(&working_directory, |_initial_directory| Ok(Some(missing_directory_path.clone()))).unwrap_err();
+        let error = pick_game_library_directory_with_picker(&working_directory, |_initial_directory| Ok(Some(missing_directory_path.clone()))).unwrap_err();
 
         assert_eq!(
             error.message(),

@@ -29,8 +29,8 @@ fn resolves_mode_0_scanline_pixels_by_priority_across_text_layers_then_backdrop(
     memory_map.write_video_ram_halfword(0x3800, 0x0003).unwrap();
     memory_map.write_video_ram_halfword(0x0000, 0x0001).unwrap();
     memory_map.write_video_ram_halfword(0x0020, 0x0020).unwrap();
-    memory_map.write_video_ram_halfword(0x0042, 0x0300).unwrap();
-    memory_map.write_video_ram_halfword(0x0062, 0x4000).unwrap();
+    memory_map.write_video_ram_halfword(0x0040, 0x0300).unwrap();
+    memory_map.write_video_ram_halfword(0x0060, 0x4000).unwrap();
 
     let scanline_output = ppu_controller
         .resolve_mode_0_scanline_output(&memory_map)

@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use common_types::{ScratchSpan, ScratchVec};
 
 use crate::{GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT, GbaAudioDirectSoundChannelId, GbaAudioDirectSoundSampleOutcome, GbaAudioStereoSample};
 
@@ -34,7 +35,51 @@ pub struct GbaAudioTimerStepOutcome {
     produced_stereo_samples: Vec<GbaAudioStereoSample>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct GbaAudioTimerStepChunk {
+    direct_sound_summaries: [GbaAudioDirectSoundStepSummary; GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT],
+    produced_stereo_sample_span: ScratchSpan,
+}
+
+impl GbaAudioTimerStepChunk {
+    pub const fn new(
+        direct_sound_summaries: [GbaAudioDirectSoundStepSummary; GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT],
+        produced_stereo_sample_span: ScratchSpan,
+    ) -> Self {
+        Self {
+            direct_sound_summaries,
+            produced_stereo_sample_span,
+        }
+    }
+
+    pub const fn direct_sound_summary(
+        self,
+        channel_id: GbaAudioDirectSoundChannelId,
+    ) -> GbaAudioDirectSoundStepSummary {
+        self.direct_sound_summaries[channel_id.index()]
+    }
+
+    pub fn produced_stereo_samples<'a>(
+        self,
+        stereo_samples: &'a [GbaAudioStereoSample],
+    ) -> &'a [GbaAudioStereoSample] {
+        scratch_span_values(stereo_samples, self.produced_stereo_sample_span)
+    }
+}
+
 impl GbaAudioTimerStepOutcome {
+    pub fn from_chunk(
+        audio_step_chunk: GbaAudioTimerStepChunk,
+        produced_stereo_samples: &[GbaAudioStereoSample],
+    ) -> Self {
+        let mut outcome = Self::default();
+        outcome.direct_sound_summaries = audio_step_chunk.direct_sound_summaries;
+        outcome
+            .produced_stereo_samples
+            .extend_from_slice(audio_step_chunk.produced_stereo_samples(produced_stereo_samples));
+        outcome
+    }
+
     pub fn any_dma_refill_requested(&self) -> bool {
         self.direct_sound_summaries
             .iter()
@@ -52,36 +97,33 @@ impl GbaAudioTimerStepOutcome {
         &self.produced_stereo_samples
     }
 
-    pub(crate) fn record_sample(
-        &mut self,
-        channel_id: GbaAudioDirectSoundChannelId,
-        sample_outcome: GbaAudioDirectSoundSampleOutcome,
-        sample_post_trigger_cycle_count: Option<u32>,
-    ) {
-        let summary = &mut self.direct_sound_summaries[channel_id.index()];
-        if !summary.dma_refill_requested && sample_outcome.dma_refill_requested() {
-            summary.first_dma_refill_post_trigger_cycle_count = sample_post_trigger_cycle_count;
-        }
-        summary.dma_refill_requested |= sample_outcome.dma_refill_requested();
-        summary.last_output_sample = sample_outcome.output_sample();
-        summary.sample_count += 1;
-    }
-
-    pub(crate) fn record_produced_stereo_sample(
-        &mut self,
-        stereo_sample: GbaAudioStereoSample,
-    ) {
-        self.produced_stereo_samples.push(stereo_sample);
-    }
-
     pub fn accumulate_with_trailing_cycles(
         &mut self,
         other: Self,
         trailing_active_cycle_count: u32,
     ) -> Result<(), DolrusError> {
+        self.accumulate_chunk_with_trailing_cycles(
+            GbaAudioTimerStepChunk::new(
+                other.direct_sound_summaries,
+                ScratchSpan {
+                    start: 0,
+                    len: other.produced_stereo_samples.len(),
+                },
+            ),
+            &other.produced_stereo_samples,
+            trailing_active_cycle_count,
+        )
+    }
+
+    pub fn accumulate_chunk_with_trailing_cycles(
+        &mut self,
+        audio_step_chunk: GbaAudioTimerStepChunk,
+        produced_stereo_samples: &[GbaAudioStereoSample],
+        trailing_active_cycle_count: u32,
+    ) -> Result<(), DolrusError> {
         for channel_id in GbaAudioDirectSoundChannelId::ALL {
             let summary = &mut self.direct_sound_summaries[channel_id.index()];
-            let other_summary = other.direct_sound_summaries[channel_id.index()];
+            let other_summary = audio_step_chunk.direct_sound_summary(channel_id);
             if summary.first_dma_refill_post_trigger_cycle_count.is_none() {
                 if let Some(other_first_cycle_count) = other_summary.first_dma_refill_post_trigger_cycle_count {
                     summary.first_dma_refill_post_trigger_cycle_count = Some(
@@ -102,8 +144,42 @@ impl GbaAudioTimerStepOutcome {
         }
 
         self.produced_stereo_samples
-            .extend(other.produced_stereo_samples);
+            .extend_from_slice(audio_step_chunk.produced_stereo_samples(produced_stereo_samples));
 
         Ok(())
     }
+}
+
+pub fn record_audio_sample_summary(
+    direct_sound_summaries: &mut [GbaAudioDirectSoundStepSummary; GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT],
+    channel_id: GbaAudioDirectSoundChannelId,
+    sample_outcome: GbaAudioDirectSoundSampleOutcome,
+    sample_post_trigger_cycle_count: Option<u32>,
+) {
+    let summary = &mut direct_sound_summaries[channel_id.index()];
+    if !summary.dma_refill_requested && sample_outcome.dma_refill_requested() {
+        summary.first_dma_refill_post_trigger_cycle_count = sample_post_trigger_cycle_count;
+    }
+    summary.dma_refill_requested |= sample_outcome.dma_refill_requested();
+    summary.last_output_sample = sample_outcome.output_sample();
+    summary.sample_count += 1;
+}
+
+pub fn record_produced_stereo_sample_in_scratch(
+    produced_stereo_sample_scratch: &mut ScratchVec<GbaAudioStereoSample>,
+    produced_stereo_sample_span: &mut ScratchSpan,
+    stereo_sample: GbaAudioStereoSample,
+) {
+    if produced_stereo_sample_span.len == 0 {
+        produced_stereo_sample_span.start = produced_stereo_sample_scratch.as_slice().len();
+    }
+    produced_stereo_sample_span.len += 1;
+    produced_stereo_sample_scratch.push(stereo_sample);
+}
+
+fn scratch_span_values<T>(
+    values: &[T],
+    span: ScratchSpan,
+) -> &[T] {
+    &values[span.start..span.start + span.len]
 }

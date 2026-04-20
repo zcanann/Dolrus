@@ -1,7 +1,9 @@
 use crate::models::desktop::desktop_gba_session::DesktopGbaSession;
+use epaint::ColorImage;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 #[derive(Clone, Debug, Default)]
 pub struct DesktopLaunchOptions {
@@ -96,13 +98,21 @@ impl DesktopAppState {
     pub fn selected_entry(&self) -> Option<&GameLibraryEntry> {
         self.selected_entry_path
             .as_ref()
-            .and_then(|selected_entry_path| self.game_library_entries.iter().find(|entry| &entry.path == selected_entry_path))
+            .and_then(|selected_entry_path| {
+                self.game_library_entries
+                    .iter()
+                    .find(|entry| &entry.path == selected_entry_path)
+            })
     }
 
     pub fn launched_entry(&self) -> Option<&GameLibraryEntry> {
         self.launched_entry_path
             .as_ref()
-            .and_then(|launched_entry_path| self.game_library_entries.iter().find(|entry| &entry.path == launched_entry_path))
+            .and_then(|launched_entry_path| {
+                self.game_library_entries
+                    .iter()
+                    .find(|entry| &entry.path == launched_entry_path)
+            })
     }
 
     pub fn has_active_gba_session(&self) -> bool {
@@ -111,7 +121,7 @@ impl DesktopAppState {
 
     pub fn with_gba_frame_state<ResultValue>(
         &self,
-        callback: impl FnOnce(u64, &[u8]) -> ResultValue,
+        callback: impl FnOnce(u64, &Arc<ColorImage>) -> ResultValue,
     ) -> Option<ResultValue> {
         self.gba_session
             .as_ref()
@@ -127,10 +137,7 @@ impl DesktopAppState {
 
     pub fn reset_game_library_path_to_default(&mut self) {
         self.settings.game_library_path = find_default_game_library_path().display().to_string();
-        self.log(format!(
-            "Reset game library path to {}",
-            self.settings.game_library_path
-        ));
+        self.log(format!("Reset game library path to {}", self.settings.game_library_path));
     }
 
     pub fn refresh_game_library(&mut self) {
@@ -198,11 +205,7 @@ impl DesktopAppState {
             Err(error) => {
                 self.game_library_entries.clear();
                 self.selected_entry_path = None;
-                self.log(format!(
-                    "Failed to read game library path {}: {}",
-                    game_library_path.display(),
-                    error
-                ));
+                self.log(format!("Failed to read game library path {}: {}", game_library_path.display(), error));
             }
         }
     }
@@ -220,7 +223,12 @@ impl DesktopAppState {
     ) {
         self.selected_entry_path = Some(entry_path.clone());
 
-        let Some(entry) = self.game_library_entries.iter().find(|entry| entry.path == entry_path).cloned() else {
+        let Some(entry) = self
+            .game_library_entries
+            .iter()
+            .find(|entry| entry.path == entry_path)
+            .cloned()
+        else {
             self.log("Tried to activate a game library entry that is no longer present.".to_string());
             return;
         };
@@ -250,10 +258,7 @@ impl DesktopAppState {
             .map(|gba_session| gba_session.rom_path().display().to_string())
             .unwrap_or_else(|| "<unknown>".to_string());
         self.gba_session = None;
-        self.log(format!(
-            "Live GBA session failed while running {}: {}",
-            rom_path, worker_error_message
-        ));
+        self.log(format!("Live GBA session failed while running {}: {}", rom_path, worker_error_message));
     }
 
     pub fn set_gba_pressed_keys_mask(
@@ -269,11 +274,7 @@ impl DesktopAppState {
         match serde_json::to_string_pretty(&self.settings) {
             Ok(json) => {
                 if let Err(error) = fs::write(&self.settings_file_path, json) {
-                    self.log(format!(
-                        "Failed to save desktop settings to {}: {}",
-                        self.settings_file_path.display(),
-                        error
-                    ));
+                    self.log(format!("Failed to save desktop settings to {}: {}", self.settings_file_path.display(), error));
                 }
             }
             Err(error) => {
@@ -307,18 +308,12 @@ impl DesktopAppState {
     ) {
         let rom_path = resolve_launch_path(rom_path);
         if !rom_path.exists() {
-            self.log(format!(
-                "Auto-boot ROM path does not exist: {}",
-                rom_path.display()
-            ));
+            self.log(format!("Auto-boot ROM path does not exist: {}", rom_path.display()));
             return;
         }
 
         if !rom_path.is_file() {
-            self.log(format!(
-                "Auto-boot ROM path is not a file: {}",
-                rom_path.display()
-            ));
+            self.log(format!("Auto-boot ROM path is not a file: {}", rom_path.display()));
             return;
         }
 
@@ -352,11 +347,7 @@ impl DesktopAppState {
             }
             Err(error) => {
                 self.gba_session = None;
-                self.log(format!(
-                    "Failed to start a live GBA session for {}: {}",
-                    display_name,
-                    error.message()
-                ));
+                self.log(format!("Failed to start a live GBA session for {}: {}", display_name, error.message()));
             }
         }
     }
@@ -440,10 +431,12 @@ mod tests {
         });
 
         assert!(!desktop_app_state.has_active_gba_session());
-        assert!(desktop_app_state
-            .output_entries()
-            .iter()
-            .any(|entry| entry.message.contains("Auto-boot ROM path does not exist")));
+        assert!(
+            desktop_app_state
+                .output_entries()
+                .iter()
+                .any(|entry| entry.message.contains("Auto-boot ROM path does not exist"))
+        );
 
         desktop_app_state.output_entries.clear();
     }

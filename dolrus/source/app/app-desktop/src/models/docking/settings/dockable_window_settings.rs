@@ -146,9 +146,25 @@ mod tests {
     fn default_layout_contains_all_required_windows() {
         let dock_root = DockSettingsConfig::get_default_layout();
 
-        assert!(dock_root.find_path_to_window_id(GameLibraryView::WINDOW_ID).is_some());
-        assert!(dock_root.find_path_to_window_id(SettingsView::WINDOW_ID).is_some());
-        assert!(dock_root.find_path_to_window_id(OutputView::WINDOW_ID).is_some());
-        assert!(dock_root.find_path_to_window_id(ViewportView::WINDOW_ID).is_some());
+        assert!(
+            dock_root
+                .find_path_to_window_id(GameLibraryView::WINDOW_ID)
+                .is_some()
+        );
+        assert!(
+            dock_root
+                .find_path_to_window_id(SettingsView::WINDOW_ID)
+                .is_some()
+        );
+        assert!(
+            dock_root
+                .find_path_to_window_id(OutputView::WINDOW_ID)
+                .is_some()
+        );
+        assert!(
+            dock_root
+                .find_path_to_window_id(ViewportView::WINDOW_ID)
+                .is_some()
+        );
     }
 }

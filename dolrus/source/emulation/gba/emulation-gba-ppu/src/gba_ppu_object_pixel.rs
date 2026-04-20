@@ -182,20 +182,110 @@ impl GbaPpuObjectAttributes {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct GbaPpuScanlineObjectCache {
+    objects: [GbaPpuCachedObject; GBA_PPU_OBJECT_COUNT],
+    object_count: usize,
+}
+
+impl GbaPpuScanlineObjectCache {
+    const fn new() -> Self {
+        Self {
+            objects: [GbaPpuCachedObject::empty(); GBA_PPU_OBJECT_COUNT],
+            object_count: 0,
+        }
+    }
+
+    fn push_sorted(
+        &mut self,
+        object: GbaPpuCachedObject,
+    ) {
+        let mut insertion_index = self.object_count;
+        while insertion_index != 0 && self.objects[insertion_index - 1].sort_key() > object.sort_key() {
+            self.objects[insertion_index] = self.objects[insertion_index - 1];
+            insertion_index -= 1;
+        }
+
+        self.objects[insertion_index] = object;
+        self.object_count += 1;
+    }
+
+    fn objects(&self) -> &[GbaPpuCachedObject] {
+        &self.objects[..self.object_count]
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaPpuCachedObject {
+    object_index: u8,
+    priority: u8,
+    mode: GbaPpuObjectMode,
+    x_position: i16,
+    width: u16,
+    source_y: u16,
+    tile_index: u16,
+    palette_bank: u8,
+    uses_256_color_tiles: bool,
+    horizontal_flip: bool,
+    mosaic_enabled: bool,
+}
+
+impl GbaPpuCachedObject {
+    const fn empty() -> Self {
+        Self {
+            object_index: 0,
+            priority: 0,
+            mode: GbaPpuObjectMode::Normal,
+            x_position: 0,
+            width: 0,
+            source_y: 0,
+            tile_index: 0,
+            palette_bank: 0,
+            uses_256_color_tiles: false,
+            horizontal_flip: false,
+            mosaic_enabled: false,
+        }
+    }
+
+    const fn sort_key(self) -> u16 {
+        ((self.priority as u16) << 8) | self.object_index as u16
+    }
+}
+
 impl GbaPpuScanlinePreparation {
+    pub(crate) fn resolve_object_cache(
+        self,
+        memory_map: &GbaMemoryMap,
+    ) -> Result<GbaPpuScanlineObjectCache, DolrusError> {
+        let mut object_cache = GbaPpuScanlineObjectCache::new();
+
+        for object_index in 0..GBA_PPU_OBJECT_COUNT as u8 {
+            let object_attributes = GbaPpuObjectAttributes::load(memory_map, object_index)?;
+            let Some(cached_object) = cache_object_for_scanline(self, object_attributes, object_index) else {
+                continue;
+            };
+
+            object_cache.push_sorted(cached_object);
+        }
+
+        Ok(object_cache)
+    }
+
     pub fn resolve_object_pixel(
         self,
         memory_map: &GbaMemoryMap,
         pixel: u16,
     ) -> Result<Option<GbaPpuObjectPixel>, DolrusError> {
         let visibility = self.resolve_visibility();
-        self.resolve_object_pixel_from_visibility(memory_map, visibility, pixel)
+        let object_cache = self.resolve_object_cache(memory_map)?;
+        self.resolve_object_pixel_from_visibility_with_cache(memory_map, visibility, &object_cache, pixel)
     }
 
-    pub(crate) fn resolve_object_pixel_from_visibility(
+    pub(crate) fn resolve_object_pixel_from_visibility_with_cache(
         self,
         memory_map: &GbaMemoryMap,
         visibility: GbaPpuScanlineVisibility,
+        object_cache: &GbaPpuScanlineObjectCache,
         pixel: u16,
     ) -> Result<Option<GbaPpuObjectPixel>, DolrusError> {
         if pixel >= GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT {
@@ -211,52 +301,63 @@ impl GbaPpuScanlinePreparation {
 
         let uses_variant_color = visibility_segment.target_1_color_effect_enabled(GbaColorEffectTarget::Object)
             && matches!(self.blend_control().effect(), GbaBlendEffect::Brighten | GbaBlendEffect::Darken);
-        let mut frontmost_object_pixel = None;
-
-        for object_index in 0..GBA_PPU_OBJECT_COUNT as u8 {
-            let object_attributes = GbaPpuObjectAttributes::load(memory_map, object_index)?;
-            let Some(object_pixel) = resolve_object_pixel_from_attributes(self, memory_map, object_attributes, object_index, pixel, uses_variant_color)? else {
-                continue;
-            };
-
-            if object_pixel_is_frontmost(object_pixel, frontmost_object_pixel) {
-                frontmost_object_pixel = Some(object_pixel);
+        for cached_object in object_cache.objects() {
+            if let Some(object_pixel) = resolve_object_pixel_from_cached_object(self, memory_map, *cached_object, pixel, uses_variant_color)? {
+                return Ok(Some(object_pixel));
             }
         }
 
-        Ok(frontmost_object_pixel)
+        Ok(None)
     }
 }
 
-fn resolve_object_pixel_from_attributes(
+fn cache_object_for_scanline(
     scanline_preparation: GbaPpuScanlinePreparation,
-    memory_map: &GbaMemoryMap,
     object_attributes: GbaPpuObjectAttributes,
     object_index: u8,
-    pixel: u16,
-    uses_variant_color: bool,
-) -> Result<Option<GbaPpuObjectPixel>, DolrusError> {
+) -> Option<GbaPpuCachedObject> {
     if object_attributes.transformed()
         || object_attributes.disabled()
         || matches!(object_attributes.mode(), GbaPpuObjectMode::ObjectWindow | GbaPpuObjectMode::Stereo)
     {
-        return Ok(None);
+        return None;
     }
 
     let (width, height) = object_attributes.dimensions();
     if width == 0 || height == 0 {
-        return Ok(None);
+        return None;
     }
 
-    let Some(relative_x) = object_relative_x(pixel, object_attributes.x_position(), width) else {
-        return Ok(None);
-    };
-    let Some(relative_y) = object_relative_y(scanline_preparation.scanline(), object_attributes.y_position(), height) else {
-        return Ok(None);
-    };
-    let source_x = object_source_x(scanline_preparation, object_attributes, pixel, relative_x, width);
+    let relative_y = object_relative_y(scanline_preparation.scanline(), object_attributes.y_position(), height)?;
     let source_y = object_source_y(scanline_preparation, object_attributes, relative_y, height);
-    let Some(base_color) = object_source_color(memory_map, scanline_preparation, object_attributes, source_x, source_y, width)? else {
+
+    Some(GbaPpuCachedObject {
+        object_index,
+        priority: object_attributes.priority(),
+        mode: object_attributes.mode(),
+        x_position: object_attributes.x_position(),
+        width,
+        source_y,
+        tile_index: object_attributes.tile_index(),
+        palette_bank: object_attributes.palette_bank(),
+        uses_256_color_tiles: object_attributes.uses_256_color_tiles(),
+        horizontal_flip: object_attributes.horizontal_flip(),
+        mosaic_enabled: object_attributes.mosaic_enabled(),
+    })
+}
+
+fn resolve_object_pixel_from_cached_object(
+    scanline_preparation: GbaPpuScanlinePreparation,
+    memory_map: &GbaMemoryMap,
+    cached_object: GbaPpuCachedObject,
+    pixel: u16,
+    uses_variant_color: bool,
+) -> Result<Option<GbaPpuObjectPixel>, DolrusError> {
+    let Some(relative_x) = object_relative_x(pixel, cached_object.x_position, cached_object.width) else {
+        return Ok(None);
+    };
+    let source_x = cached_object_source_x(scanline_preparation, cached_object, pixel, relative_x);
+    let Some(base_color) = cached_object_source_color(memory_map, scanline_preparation, cached_object, source_x)? else {
         return Ok(None);
     };
     let color = if !uses_variant_color {
@@ -270,11 +371,11 @@ fn resolve_object_pixel_from_attributes(
     };
 
     Ok(Some(GbaPpuObjectPixel {
-        object_index,
-        priority: object_attributes.priority(),
-        mode: object_attributes.mode(),
+        object_index: cached_object.object_index,
+        priority: cached_object.priority,
+        mode: cached_object.mode,
         source_x,
-        source_y,
+        source_y: cached_object.source_y,
         color,
         uses_variant_color,
     }))
@@ -307,28 +408,27 @@ const fn object_relative_y(
     Some(relative_y)
 }
 
-fn object_source_x(
+fn cached_object_source_x(
     scanline_preparation: GbaPpuScanlinePreparation,
-    object_attributes: GbaPpuObjectAttributes,
+    cached_object: GbaPpuCachedObject,
     pixel: u16,
     relative_x: u16,
-    width: u16,
 ) -> u16 {
-    let mut source_x = if object_attributes.horizontal_flip() {
-        width - relative_x - 1
+    let mut source_x = if cached_object.horizontal_flip {
+        cached_object.width - relative_x - 1
     } else {
         relative_x
     };
 
-    if object_attributes.mosaic_enabled() {
+    if cached_object.mosaic_enabled {
         let mosaic_horizontal_span = u16::from(scanline_preparation.mosaic_control().object_horizontal_span());
         let mosaic_screen_offset = pixel % mosaic_horizontal_span;
-        let adjusted_source_x = if object_attributes.horizontal_flip() {
+        let adjusted_source_x = if cached_object.horizontal_flip {
             i32::from(source_x) + i32::from(mosaic_screen_offset)
         } else {
             i32::from(source_x) - i32::from(mosaic_screen_offset)
         };
-        source_x = adjusted_source_x.clamp(0, i32::from(width) - 1) as u16;
+        source_x = adjusted_source_x.clamp(0, i32::from(cached_object.width) - 1) as u16;
     }
 
     source_x
@@ -354,21 +454,19 @@ fn object_source_y(
     }
 }
 
-fn object_source_color(
+fn cached_object_source_color(
     memory_map: &GbaMemoryMap,
     scanline_preparation: GbaPpuScanlinePreparation,
-    object_attributes: GbaPpuObjectAttributes,
+    cached_object: GbaPpuCachedObject,
     source_x: u16,
-    source_y: u16,
-    width: u16,
 ) -> Result<Option<GbaPpuColor>, DolrusError> {
-    if scanline_preparation.display_control().is_bitmap_mode() && object_attributes.tile_index() < 512 {
+    if scanline_preparation.display_control().is_bitmap_mode() && cached_object.tile_index < 512 {
         return Ok(None);
     }
 
-    let tile_row_halfword_offset = object_tile_row_halfword_offset(scanline_preparation, object_attributes, source_x, source_y, width);
+    let tile_row_halfword_offset = cached_object_tile_row_halfword_offset(scanline_preparation, cached_object, source_x);
     let tile_row_halfword = memory_map.read_video_ram_halfword(GBA_PPU_OBJECT_CHARACTER_VRAM_BASE_BYTE_OFFSET + tile_row_halfword_offset)?;
-    let palette_entry_index = if object_attributes.uses_256_color_tiles() {
+    let palette_entry_index = if cached_object.uses_256_color_tiles {
         ((tile_row_halfword >> ((source_x & 1) * 8)) & 0x00FF) as u8
     } else {
         ((tile_row_halfword >> ((source_x & 3) * 4)) & 0x000F) as u8
@@ -377,66 +475,339 @@ fn object_source_color(
         return Ok(None);
     }
 
-    let palette_index = if object_attributes.uses_256_color_tiles() {
+    let palette_index = if cached_object.uses_256_color_tiles {
         GBA_PPU_OBJECT_PALETTE_BASE_ENTRY_INDEX + usize::from(palette_entry_index)
     } else {
-        GBA_PPU_OBJECT_PALETTE_BASE_ENTRY_INDEX + (usize::from(object_attributes.palette_bank()) * 16) + usize::from(palette_entry_index)
+        GBA_PPU_OBJECT_PALETTE_BASE_ENTRY_INDEX + (usize::from(cached_object.palette_bank) * 16) + usize::from(palette_entry_index)
     };
 
     Ok(Some(GbaPpuColor::new(memory_map.read_palette_entry(palette_index)?)))
 }
 
-fn object_tile_row_halfword_offset(
+fn cached_object_tile_row_halfword_offset(
     scanline_preparation: GbaPpuScanlinePreparation,
-    object_attributes: GbaPpuObjectAttributes,
+    cached_object: GbaPpuCachedObject,
     source_x: u16,
-    source_y: u16,
-    width: u16,
 ) -> u32 {
     let one_dimensional_character_mapping = scanline_preparation
         .display_control()
         .objects_use_one_dimensional_character_mapping();
-    let uses_256_color_tiles = object_attributes.uses_256_color_tiles();
+    let uses_256_color_tiles = cached_object.uses_256_color_tiles;
     let align_tile_index = uses_256_color_tiles && !one_dimensional_character_mapping;
     let tile_index_mask = if align_tile_index { !1u16 } else { u16::MAX };
-    let char_base = u32::from(object_attributes.tile_index() & tile_index_mask) * 0x20;
+    let char_base = u32::from(cached_object.tile_index & tile_index_mask) * 0x20;
     let mask_lo = if one_dimensional_character_mapping { 0x7FFE } else { 0x03FE };
     let mask_hi = if one_dimensional_character_mapping { 0 } else { char_base & 0x7C00 };
 
     if uses_256_color_tiles {
         let stride = if one_dimensional_character_mapping {
-            u32::from(width)
+            u32::from(cached_object.width)
         } else {
             GBA_PPU_OBJECT_2D_TILE_ROW_BYTE_COUNT
         };
-        let y_base = u32::from(source_y & !7) * stride + u32::from(source_y & 7) * 8 + mask_hi;
+        let y_base = u32::from(cached_object.source_y & !7) * stride + u32::from(cached_object.source_y & 7) * 8 + mask_hi;
         let x_base = u32::from(source_x & !7) * 8 + u32::from(source_x & 6);
 
         return (y_base + ((x_base + char_base) & mask_lo)) & !1;
     }
 
     let stride = if one_dimensional_character_mapping {
-        u32::from(width >> 1)
+        u32::from(cached_object.width >> 1)
     } else {
         GBA_PPU_OBJECT_2D_TILE_ROW_BYTE_COUNT
     };
-    let y_base = u32::from(source_y & !7) * stride + u32::from(source_y & 7) * 4 + mask_hi;
+    let y_base = u32::from(cached_object.source_y & !7) * stride + u32::from(cached_object.source_y & 7) * 4 + mask_hi;
     let x_base = u32::from(source_x & !7) * 4 + u32::from((source_x >> 1) & 2);
 
     (y_base + ((x_base + char_base) & mask_lo)) & !1
 }
 
-const fn object_pixel_is_frontmost(
-    candidate: GbaPpuObjectPixel,
-    existing: Option<GbaPpuObjectPixel>,
-) -> bool {
-    let Some(existing) = existing else {
-        return true;
-    };
+#[cfg(test)]
+mod cache_equivalence_tests {
+    use super::*;
+    use crate::GbaPpuController;
+    use emulation_gba_memory::GbaMemoryMap;
 
-    object_pixel_sort_key(candidate) < object_pixel_sort_key(existing)
-}
+    const GBA_PPU_SCANLINE_CYCLE_COUNT: u32 = 1232;
 
-const fn object_pixel_sort_key(object_pixel: GbaPpuObjectPixel) -> u16 {
-    ((object_pixel.priority as u16) << 8) | object_pixel.object_index as u16
+    #[test]
+    fn cached_object_resolution_matches_uncached_resolution_across_a_prepared_scanline() {
+        let mut ppu_controller = GbaPpuController::new();
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+
+        memory_map
+            .with_io_register_bank_mut(|register_bank| {
+                ppu_controller.write_display_control(register_bank, 0x1040)?;
+                ppu_controller.write_mosaic_control(register_bank, 0x3300)?;
+                ppu_controller.step(register_bank, GBA_PPU_SCANLINE_CYCLE_COUNT * 3)?;
+                Ok(())
+            })
+            .unwrap();
+
+        write_object_attributes(&mut memory_map, 0, 0x1000, 0x0018, 0x1000);
+        write_object_attributes(&mut memory_map, 1, 0x1400, 0x101C, 0x2001);
+        write_object_attributes(&mut memory_map, 2, 0x0001, 0x001A, 0x0002);
+        write_object_attributes(&mut memory_map, 3, 0x0800, 0x0020, 0x0003);
+        write_object_attributes(&mut memory_map, 4, 0x0300, 0x0024, 0x0004);
+
+        memory_map.write_palette_entry(257, 0x001F).unwrap();
+        memory_map.write_palette_entry(273, 0x03E0).unwrap();
+        memory_map.write_palette_entry(289, 0x7C00).unwrap();
+        memory_map.write_palette_entry(305, 0x4210).unwrap();
+
+        memory_map
+            .write_video_ram_halfword(0x0001_0000, 0x1111)
+            .unwrap();
+        memory_map
+            .write_video_ram_halfword(0x0001_0004, 0x2222)
+            .unwrap();
+        memory_map
+            .write_video_ram_halfword(0x0001_0020, 0x0003)
+            .unwrap();
+        memory_map
+            .write_video_ram_halfword(0x0001_0024, 0x0003)
+            .unwrap();
+        memory_map
+            .write_video_ram_halfword(0x0001_0040, 0x4444)
+            .unwrap();
+        memory_map
+            .write_video_ram_halfword(0x0001_0044, 0x4444)
+            .unwrap();
+
+        let (scanline_preparation, visibility) = memory_map
+            .with_io_register_bank(|register_bank| {
+                let scanline_preparation = ppu_controller.prepare_scanline(register_bank)?;
+                Ok::<_, DolrusError>((scanline_preparation, scanline_preparation.resolve_visibility()))
+            })
+            .unwrap();
+        let object_cache = scanline_preparation.resolve_object_cache(&memory_map).unwrap();
+
+        for pixel in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT {
+            let cached = scanline_preparation
+                .resolve_object_pixel_from_visibility_with_cache(&memory_map, visibility, &object_cache, pixel)
+                .unwrap();
+            let uncached = resolve_object_pixel_from_visibility_uncached(scanline_preparation, &memory_map, visibility, pixel).unwrap();
+
+            assert_eq!(cached, uncached, "cached object resolution diverged at pixel {pixel}");
+        }
+    }
+
+    fn resolve_object_pixel_from_visibility_uncached(
+        scanline_preparation: GbaPpuScanlinePreparation,
+        memory_map: &GbaMemoryMap,
+        visibility: GbaPpuScanlineVisibility,
+        pixel: u16,
+    ) -> Result<Option<GbaPpuObjectPixel>, DolrusError> {
+        if pixel >= GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT {
+            return Ok(None);
+        }
+
+        let Some(visibility_segment) = visibility.segment_containing_pixel(pixel) else {
+            return Ok(None);
+        };
+        if !visibility_segment.objects_visible() {
+            return Ok(None);
+        }
+
+        let uses_variant_color = visibility_segment.target_1_color_effect_enabled(GbaColorEffectTarget::Object)
+            && matches!(scanline_preparation.blend_control().effect(), GbaBlendEffect::Brighten | GbaBlendEffect::Darken);
+        let mut frontmost_object_pixel = None;
+
+        for object_index in 0..GBA_PPU_OBJECT_COUNT as u8 {
+            let object_attributes = GbaPpuObjectAttributes::load(memory_map, object_index)?;
+            let Some(object_pixel) =
+                resolve_object_pixel_from_attributes_uncached(scanline_preparation, memory_map, object_attributes, object_index, pixel, uses_variant_color)?
+            else {
+                continue;
+            };
+
+            if object_pixel_is_frontmost_uncached(object_pixel, frontmost_object_pixel) {
+                frontmost_object_pixel = Some(object_pixel);
+            }
+        }
+
+        Ok(frontmost_object_pixel)
+    }
+
+    fn resolve_object_pixel_from_attributes_uncached(
+        scanline_preparation: GbaPpuScanlinePreparation,
+        memory_map: &GbaMemoryMap,
+        object_attributes: GbaPpuObjectAttributes,
+        object_index: u8,
+        pixel: u16,
+        uses_variant_color: bool,
+    ) -> Result<Option<GbaPpuObjectPixel>, DolrusError> {
+        if object_attributes.transformed()
+            || object_attributes.disabled()
+            || matches!(object_attributes.mode(), GbaPpuObjectMode::ObjectWindow | GbaPpuObjectMode::Stereo)
+        {
+            return Ok(None);
+        }
+
+        let (width, height) = object_attributes.dimensions();
+        if width == 0 || height == 0 {
+            return Ok(None);
+        }
+
+        let Some(relative_x) = object_relative_x(pixel, object_attributes.x_position(), width) else {
+            return Ok(None);
+        };
+        let Some(relative_y) = object_relative_y(scanline_preparation.scanline(), object_attributes.y_position(), height) else {
+            return Ok(None);
+        };
+        let source_x = object_source_x_uncached(scanline_preparation, object_attributes, pixel, relative_x, width);
+        let source_y = object_source_y(scanline_preparation, object_attributes, relative_y, height);
+        let Some(base_color) = object_source_color_uncached(memory_map, scanline_preparation, object_attributes, source_x, source_y, width)? else {
+            return Ok(None);
+        };
+        let color = if !uses_variant_color {
+            base_color
+        } else {
+            match scanline_preparation.blend_control().effect() {
+                GbaBlendEffect::Brighten => base_color.brighten(scanline_preparation.brightness_coefficient()),
+                GbaBlendEffect::Darken => base_color.darken(scanline_preparation.brightness_coefficient()),
+                GbaBlendEffect::None | GbaBlendEffect::Alpha => base_color,
+            }
+        };
+
+        Ok(Some(GbaPpuObjectPixel {
+            object_index,
+            priority: object_attributes.priority(),
+            mode: object_attributes.mode(),
+            source_x,
+            source_y,
+            color,
+            uses_variant_color,
+        }))
+    }
+
+    fn object_source_x_uncached(
+        scanline_preparation: GbaPpuScanlinePreparation,
+        object_attributes: GbaPpuObjectAttributes,
+        pixel: u16,
+        relative_x: u16,
+        width: u16,
+    ) -> u16 {
+        let mut source_x = if object_attributes.horizontal_flip() {
+            width - relative_x - 1
+        } else {
+            relative_x
+        };
+
+        if object_attributes.mosaic_enabled() {
+            let mosaic_horizontal_span = u16::from(scanline_preparation.mosaic_control().object_horizontal_span());
+            let mosaic_screen_offset = pixel % mosaic_horizontal_span;
+            let adjusted_source_x = if object_attributes.horizontal_flip() {
+                i32::from(source_x) + i32::from(mosaic_screen_offset)
+            } else {
+                i32::from(source_x) - i32::from(mosaic_screen_offset)
+            };
+            source_x = adjusted_source_x.clamp(0, i32::from(width) - 1) as u16;
+        }
+
+        source_x
+    }
+
+    fn object_source_color_uncached(
+        memory_map: &GbaMemoryMap,
+        scanline_preparation: GbaPpuScanlinePreparation,
+        object_attributes: GbaPpuObjectAttributes,
+        source_x: u16,
+        source_y: u16,
+        width: u16,
+    ) -> Result<Option<GbaPpuColor>, DolrusError> {
+        if scanline_preparation.display_control().is_bitmap_mode() && object_attributes.tile_index() < 512 {
+            return Ok(None);
+        }
+
+        let tile_row_halfword_offset = object_tile_row_halfword_offset_uncached(scanline_preparation, object_attributes, source_x, source_y, width);
+        let tile_row_halfword = memory_map.read_video_ram_halfword(GBA_PPU_OBJECT_CHARACTER_VRAM_BASE_BYTE_OFFSET + tile_row_halfword_offset)?;
+        let palette_entry_index = if object_attributes.uses_256_color_tiles() {
+            ((tile_row_halfword >> ((source_x & 1) * 8)) & 0x00FF) as u8
+        } else {
+            ((tile_row_halfword >> ((source_x & 3) * 4)) & 0x000F) as u8
+        };
+        if palette_entry_index == 0 {
+            return Ok(None);
+        }
+
+        let palette_index = if object_attributes.uses_256_color_tiles() {
+            GBA_PPU_OBJECT_PALETTE_BASE_ENTRY_INDEX + usize::from(palette_entry_index)
+        } else {
+            GBA_PPU_OBJECT_PALETTE_BASE_ENTRY_INDEX + (usize::from(object_attributes.palette_bank()) * 16) + usize::from(palette_entry_index)
+        };
+
+        Ok(Some(GbaPpuColor::new(memory_map.read_palette_entry(palette_index)?)))
+    }
+
+    fn object_tile_row_halfword_offset_uncached(
+        scanline_preparation: GbaPpuScanlinePreparation,
+        object_attributes: GbaPpuObjectAttributes,
+        source_x: u16,
+        source_y: u16,
+        width: u16,
+    ) -> u32 {
+        let one_dimensional_character_mapping = scanline_preparation
+            .display_control()
+            .objects_use_one_dimensional_character_mapping();
+        let uses_256_color_tiles = object_attributes.uses_256_color_tiles();
+        let align_tile_index = uses_256_color_tiles && !one_dimensional_character_mapping;
+        let tile_index_mask = if align_tile_index { !1u16 } else { u16::MAX };
+        let char_base = u32::from(object_attributes.tile_index() & tile_index_mask) * 0x20;
+        let mask_lo = if one_dimensional_character_mapping { 0x7FFE } else { 0x03FE };
+        let mask_hi = if one_dimensional_character_mapping { 0 } else { char_base & 0x7C00 };
+
+        if uses_256_color_tiles {
+            let stride = if one_dimensional_character_mapping {
+                u32::from(width)
+            } else {
+                GBA_PPU_OBJECT_2D_TILE_ROW_BYTE_COUNT
+            };
+            let y_base = u32::from(source_y & !7) * stride + u32::from(source_y & 7) * 8 + mask_hi;
+            let x_base = u32::from(source_x & !7) * 8 + u32::from(source_x & 6);
+
+            return (y_base + ((x_base + char_base) & mask_lo)) & !1;
+        }
+
+        let stride = if one_dimensional_character_mapping {
+            u32::from(width >> 1)
+        } else {
+            GBA_PPU_OBJECT_2D_TILE_ROW_BYTE_COUNT
+        };
+        let y_base = u32::from(source_y & !7) * stride + u32::from(source_y & 7) * 4 + mask_hi;
+        let x_base = u32::from(source_x & !7) * 4 + u32::from((source_x >> 1) & 2);
+
+        (y_base + ((x_base + char_base) & mask_lo)) & !1
+    }
+
+    const fn object_pixel_is_frontmost_uncached(
+        candidate: GbaPpuObjectPixel,
+        existing: Option<GbaPpuObjectPixel>,
+    ) -> bool {
+        let Some(existing) = existing else {
+            return true;
+        };
+
+        (((candidate.priority as u16) << 8) | candidate.object_index as u16) < (((existing.priority as u16) << 8) | existing.object_index as u16)
+    }
+
+    fn write_object_attributes(
+        memory_map: &mut GbaMemoryMap,
+        object_index: u8,
+        attribute_0: u16,
+        attribute_1: u16,
+        attribute_2: u16,
+    ) {
+        let object_byte_offset = u32::from(object_index) * 8;
+
+        memory_map
+            .write_object_attribute_halfword(object_byte_offset, attribute_0)
+            .unwrap();
+        memory_map
+            .write_object_attribute_halfword(object_byte_offset + 2, attribute_1)
+            .unwrap();
+        memory_map
+            .write_object_attribute_halfword(object_byte_offset + 4, attribute_2)
+            .unwrap();
+    }
 }

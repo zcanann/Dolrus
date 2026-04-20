@@ -100,24 +100,109 @@ impl GbaMachine {
 }
 
 impl Arm7tdmiMemory for GbaMachineArm7tdmiMemoryView<'_> {
+    fn load_byte_value(
+        &mut self,
+        address: u32,
+    ) -> Result<u32, DolrusError> {
+        self.capture_instruction_fetch_side_effects(address, Arm7tdmiMemoryAccessWidth::Byte)?;
+
+        let loaded_value = if self.current_instruction_address.is_some() && is_bios_address(address) {
+            self.memory_map
+                .load_cpu_visible_bios_value(address, Arm7tdmiMemoryAccessWidth::Byte, self.current_instruction_executes_in_bios())
+        } else {
+            self.memory_map.load_byte_value(address)
+        }?;
+        self.record_load_timing(address, Arm7tdmiMemoryAccessWidth::Byte)?;
+        self.record_recent_data_load(address, Arm7tdmiMemoryAccessWidth::Byte, loaded_value);
+        Ok(loaded_value)
+    }
+
+    fn load_halfword_value(
+        &mut self,
+        address: u32,
+    ) -> Result<u32, DolrusError> {
+        self.capture_instruction_fetch_side_effects(address, Arm7tdmiMemoryAccessWidth::Halfword)?;
+
+        let loaded_value = if self.current_instruction_address.is_some() && is_bios_address(address) {
+            self.memory_map
+                .load_cpu_visible_bios_value(address, Arm7tdmiMemoryAccessWidth::Halfword, self.current_instruction_executes_in_bios())
+        } else {
+            self.memory_map.load_halfword_value(address)
+        }?;
+        self.record_load_timing(address, Arm7tdmiMemoryAccessWidth::Halfword)?;
+        self.record_recent_data_load(address, Arm7tdmiMemoryAccessWidth::Halfword, loaded_value);
+        Ok(loaded_value)
+    }
+
+    fn load_word_value(
+        &mut self,
+        address: u32,
+    ) -> Result<u32, DolrusError> {
+        self.capture_instruction_fetch_side_effects(address, Arm7tdmiMemoryAccessWidth::Word)?;
+
+        let loaded_value =
+            if let Some(synthetic_no_bios_irq_handler_value) = self.synthetic_no_bios_irq_handler_data_load(address, Arm7tdmiMemoryAccessWidth::Word)? {
+                synthetic_no_bios_irq_handler_value
+            } else if self.current_instruction_address.is_some() && is_bios_address(address) {
+                self.memory_map
+                    .load_cpu_visible_bios_value(address, Arm7tdmiMemoryAccessWidth::Word, self.current_instruction_executes_in_bios())?
+            } else {
+                self.memory_map.load_word_value(address)?
+            };
+        self.record_load_timing(address, Arm7tdmiMemoryAccessWidth::Word)?;
+        self.record_recent_data_load(address, Arm7tdmiMemoryAccessWidth::Word, loaded_value);
+        Ok(loaded_value)
+    }
+
+    fn store_byte_value(
+        &mut self,
+        address: u32,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        self.store_byte(address, value as u8)?;
+        self.record_store_timing(address, Arm7tdmiMemoryAccessWidth::Byte)
+    }
+
+    fn store_halfword_value(
+        &mut self,
+        address: u32,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        let aligned_address = Arm7tdmiMemoryAccessWidth::Halfword.aligned_address(address);
+        self.store_halfword(aligned_address, value as u16)?;
+        self.record_store_timing(address, Arm7tdmiMemoryAccessWidth::Halfword)
+    }
+
+    fn store_word_value(
+        &mut self,
+        address: u32,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        let aligned_address = Arm7tdmiMemoryAccessWidth::Word.aligned_address(address);
+        if matches!(
+            local_io_register_offset(aligned_address),
+            Ok(register_offset) if audio_mmio_word_register_offset(register_offset)
+        ) {
+            self.route_audio_mmio_word_store(aligned_address, value)?;
+        } else {
+            let [byte_0, byte_1, byte_2, byte_3] = value.to_le_bytes();
+            self.store_halfword(aligned_address, u16::from_le_bytes([byte_0, byte_1]))?;
+            self.store_halfword(next_halfword_address(aligned_address)?, u16::from_le_bytes([byte_2, byte_3]))?;
+        }
+
+        self.record_store_timing(address, Arm7tdmiMemoryAccessWidth::Word)
+    }
+
     fn load(
         &mut self,
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<u32, DolrusError> {
-        self.capture_instruction_fetch_side_effects(address, access_width)?;
-
-        let loaded_value = if let Some(synthetic_no_bios_irq_handler_value) = self.synthetic_no_bios_irq_handler_data_load(address, access_width)? {
-            Ok(synthetic_no_bios_irq_handler_value)
-        } else if self.current_instruction_address.is_some() && is_bios_address(address) {
-            self.memory_map
-                .load_cpu_visible_bios_value(address, access_width, self.current_instruction_executes_in_bios())
-        } else {
-            self.memory_map.load(address, access_width)
-        }?;
-        self.record_load_timing(address, access_width)?;
-        self.record_recent_data_load(address, access_width, loaded_value);
-        Ok(loaded_value)
+        match access_width {
+            Arm7tdmiMemoryAccessWidth::Byte => self.load_byte_value(address),
+            Arm7tdmiMemoryAccessWidth::Halfword => self.load_halfword_value(address),
+            Arm7tdmiMemoryAccessWidth::Word => self.load_word_value(address),
+        }
     }
 
     fn store(
@@ -127,29 +212,10 @@ impl Arm7tdmiMemory for GbaMachineArm7tdmiMemoryView<'_> {
         value: u32,
     ) -> Result<(), DolrusError> {
         match access_width {
-            Arm7tdmiMemoryAccessWidth::Byte => self.store_byte(address, value as u8),
-            Arm7tdmiMemoryAccessWidth::Halfword => {
-                let aligned_address = access_width.aligned_address(address);
-                self.store_halfword(aligned_address, value as u16)
-            }
-            Arm7tdmiMemoryAccessWidth::Word => {
-                let aligned_address = access_width.aligned_address(address);
-                if matches!(
-                    local_io_register_offset(aligned_address),
-                    Ok(register_offset) if audio_mmio_word_register_offset(register_offset)
-                ) {
-                    self.route_audio_mmio_word_store(aligned_address, value)?;
-                } else {
-                    let [byte_0, byte_1, byte_2, byte_3] = value.to_le_bytes();
-                    self.store_halfword(aligned_address, u16::from_le_bytes([byte_0, byte_1]))?;
-                    self.store_halfword(next_halfword_address(aligned_address)?, u16::from_le_bytes([byte_2, byte_3]))?;
-                }
-
-                Ok(())
-            }
-        }?;
-
-        self.record_store_timing(address, access_width)
+            Arm7tdmiMemoryAccessWidth::Byte => self.store_byte_value(address, value),
+            Arm7tdmiMemoryAccessWidth::Halfword => self.store_halfword_value(address, value),
+            Arm7tdmiMemoryAccessWidth::Word => self.store_word_value(address, value),
+        }
     }
 }
 

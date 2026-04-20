@@ -83,7 +83,11 @@ fn execute_arm7tdmi_arm_load(
     offset: Arm7tdmiArmSingleDataTransferOffset,
 ) -> Result<Arm7tdmiArmLoadStoreExecutionOutcome, DolrusError> {
     let resolved_transfer = resolve_arm7tdmi_arm_single_data_transfer(register_file, base_register_index, add_offset, pre_index, writeback, offset)?;
-    let loaded_value = memory.load(resolved_transfer.address, access_width)?;
+    let loaded_value = match access_width {
+        Arm7tdmiMemoryAccessWidth::Byte => memory.load_byte_value(resolved_transfer.address)?,
+        Arm7tdmiMemoryAccessWidth::Halfword => memory.load_halfword_value(resolved_transfer.address)?,
+        Arm7tdmiMemoryAccessWidth::Word => memory.load_word_value(resolved_transfer.address)?,
+    };
     apply_arm7tdmi_arm_load_result(register_file, destination_register_index, loaded_value, resolved_transfer)
 }
 
@@ -100,7 +104,11 @@ fn execute_arm7tdmi_arm_store(
 ) -> Result<Arm7tdmiArmLoadStoreExecutionOutcome, DolrusError> {
     let resolved_transfer = resolve_arm7tdmi_arm_single_data_transfer(register_file, base_register_index, add_offset, pre_index, writeback, offset)?;
     let stored_value = resolve_arm7tdmi_arm_store_value(register_file, source_register_index)?;
-    memory.store(resolved_transfer.address, access_width, stored_value)?;
+    match access_width {
+        Arm7tdmiMemoryAccessWidth::Byte => memory.store_byte_value(resolved_transfer.address, stored_value)?,
+        Arm7tdmiMemoryAccessWidth::Halfword => memory.store_halfword_value(resolved_transfer.address, stored_value)?,
+        Arm7tdmiMemoryAccessWidth::Word => memory.store_word_value(resolved_transfer.address, stored_value)?,
+    }
     finish_arm7tdmi_arm_store(register_file, resolved_transfer)
 }
 

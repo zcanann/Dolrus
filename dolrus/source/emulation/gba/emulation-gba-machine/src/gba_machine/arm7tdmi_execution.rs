@@ -86,12 +86,25 @@ impl GbaMachine {
         } else {
             GbaMachineArm7tdmiFetchKind::NonSequential
         };
-        let previous_general_register_values = general_register_values_for_diagnostics(&self.arm7tdmi_register_file)?;
-        let instruction_sequence_number = self
-            .arm7tdmi_execution_diagnostics
-            .begin_instruction(&previous_general_register_values);
+        let diagnostics_enabled = self.execution_diagnostics_enabled();
         let previous_program_status_register = self.arm7tdmi_register_file.program_status_register();
-        let previous_saved_program_status_register = self.arm7tdmi_register_file.saved_program_status_register().ok();
+        let caller_program_counter = self
+            .arm7tdmi_register_file
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
+        let (instruction_sequence_number, previous_general_register_values, previous_saved_program_status_register) = if diagnostics_enabled {
+            let previous_general_register_values = general_register_values_for_diagnostics(&self.arm7tdmi_register_file)?;
+            let instruction_sequence_number = self
+                .arm7tdmi_execution_diagnostics
+                .begin_instruction(&previous_general_register_values);
+
+            (
+                Some(instruction_sequence_number),
+                Some(previous_general_register_values),
+                Some(self.arm7tdmi_register_file.saved_program_status_register().ok()),
+            )
+        } else {
+            (None, None, None)
+        };
         let bios_loaded = self.memory_map.bios_loaded()?;
         let game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
         let current_execution_mode = self
@@ -190,28 +203,38 @@ impl GbaMachine {
                 timing_outcome.game_pak_prefetch_state(),
             ))
         });
-        self.arm7tdmi_execution_diagnostics.finish_instruction();
+        if diagnostics_enabled {
+            self.arm7tdmi_execution_diagnostics.finish_instruction();
+        }
         let (mut instruction_step, game_pak_prefetch_state) = match execution_result {
             Ok(execution_outcome) => execution_outcome,
-            Err(error) => return Err(DolrusError::new(self.decorate_arm7tdmi_execution_error(error.message()))),
+            Err(error) => {
+                if diagnostics_enabled {
+                    return Err(DolrusError::new(self.decorate_arm7tdmi_execution_error(error.message())));
+                }
+
+                return Err(error);
+            }
         };
         self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
         if instruction_step.writes_program_counter() {
             self.latch_external_bios_prefetch_after_bios_control_transfer(instruction_step.instruction_address())?;
             self.arm7tdmi_sequential_fetch_queue.clear();
-            let target_execution_mode = self
-                .arm7tdmi_register_file
-                .program_status_register()
-                .execution_mode();
-            if let Ok(target_instruction_address) = instruction_address_for_execution(&self.arm7tdmi_register_file, target_execution_mode) {
-                self.arm7tdmi_execution_diagnostics.record_control_transfer(
-                    instruction_step.execution_mode(),
-                    instruction_step.instruction_address(),
-                    instruction_step.opcode_bits(),
-                    target_execution_mode,
-                    target_instruction_address,
-                );
+            if diagnostics_enabled {
+                let target_execution_mode = self
+                    .arm7tdmi_register_file
+                    .program_status_register()
+                    .execution_mode();
+                if let Ok(target_instruction_address) = instruction_address_for_execution(&self.arm7tdmi_register_file, target_execution_mode) {
+                    self.arm7tdmi_execution_diagnostics.record_control_transfer(
+                        instruction_step.execution_mode(),
+                        instruction_step.instruction_address(),
+                        instruction_step.opcode_bits(),
+                        target_execution_mode,
+                        target_instruction_address,
+                    );
+                }
             }
         } else {
             self.arm7tdmi_sequential_fetch_queue
@@ -221,22 +244,29 @@ impl GbaMachine {
             synthesize_hle_software_interrupt_exception_state(
                 &mut self.arm7tdmi_register_file,
                 previous_program_status_register,
-                previous_general_register_values[ARM_PROGRAM_COUNTER_REGISTER_INDEX],
+                previous_general_register_values
+                    .as_ref()
+                    .map(|general_register_values| general_register_values[ARM_PROGRAM_COUNTER_REGISTER_INDEX])
+                    .unwrap_or(caller_program_counter),
             )?;
-            self.arm7tdmi_execution_diagnostics.record_software_interrupt(
-                instruction_step.execution_mode(),
-                instruction_step.instruction_address(),
-                pending_hle_software_interrupt,
-            );
-            self.arm7tdmi_execution_diagnostics
-                .begin_hle_software_interrupt(
+            if diagnostics_enabled {
+                self.arm7tdmi_execution_diagnostics.record_software_interrupt(
                     instruction_step.execution_mode(),
                     instruction_step.instruction_address(),
                     pending_hle_software_interrupt,
                 );
+                self.arm7tdmi_execution_diagnostics
+                    .begin_hle_software_interrupt(
+                        instruction_step.execution_mode(),
+                        instruction_step.instruction_address(),
+                        pending_hle_software_interrupt,
+                    );
+            }
             let hle_result = self.apply_hle_software_interrupt(pending_hle_software_interrupt);
-            self.arm7tdmi_execution_diagnostics
-                .clear_active_hle_software_interrupt();
+            if diagnostics_enabled {
+                self.arm7tdmi_execution_diagnostics
+                    .clear_active_hle_software_interrupt();
+            }
             hle_result?;
             let additional_hle_cycle_count = self.estimate_hle_software_interrupt_extra_cycle_count(
                 instruction_step.execution_mode(),
@@ -247,28 +277,34 @@ impl GbaMachine {
                 instruction_step.try_add_cycle_count(additional_hle_cycle_count)?;
             }
         }
-        let current_program_status_register = self.arm7tdmi_register_file.program_status_register();
-        let current_saved_program_status_register = self.arm7tdmi_register_file.saved_program_status_register().ok();
-        self.arm7tdmi_execution_diagnostics
-            .record_program_status_register_change(
+        if diagnostics_enabled {
+            let current_program_status_register = self.arm7tdmi_register_file.program_status_register();
+            let current_saved_program_status_register = self.arm7tdmi_register_file.saved_program_status_register().ok();
+            self.arm7tdmi_execution_diagnostics
+                .record_program_status_register_change(
+                    instruction_step.execution_mode(),
+                    instruction_step.instruction_address(),
+                    instruction_step.opcode_bits(),
+                    previous_program_status_register.bits(),
+                    current_program_status_register.bits(),
+                    previous_saved_program_status_register
+                        .flatten()
+                        .map(|saved_program_status_register| saved_program_status_register.bits()),
+                    current_saved_program_status_register.map(|saved_program_status_register| saved_program_status_register.bits()),
+                );
+            let current_general_register_values = general_register_values_for_diagnostics(&self.arm7tdmi_register_file)?;
+            self.arm7tdmi_execution_diagnostics.record_register_changes(
+                instruction_sequence_number.expect("instruction sequence number should exist when diagnostics are enabled"),
                 instruction_step.execution_mode(),
                 instruction_step.instruction_address(),
                 instruction_step.opcode_bits(),
-                previous_program_status_register.bits(),
-                current_program_status_register.bits(),
-                previous_saved_program_status_register.map(|saved_program_status_register| saved_program_status_register.bits()),
-                current_saved_program_status_register.map(|saved_program_status_register| saved_program_status_register.bits()),
+                instruction_step.hle_software_interrupt(),
+                previous_general_register_values
+                    .as_ref()
+                    .expect("register snapshots should exist when diagnostics are enabled"),
+                &current_general_register_values,
             );
-        let current_general_register_values = general_register_values_for_diagnostics(&self.arm7tdmi_register_file)?;
-        self.arm7tdmi_execution_diagnostics.record_register_changes(
-            instruction_sequence_number,
-            instruction_step.execution_mode(),
-            instruction_step.instruction_address(),
-            instruction_step.opcode_bits(),
-            instruction_step.hle_software_interrupt(),
-            &previous_general_register_values,
-            &current_general_register_values,
-        );
+        }
 
         Ok(instruction_step)
     }

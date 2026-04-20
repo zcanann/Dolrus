@@ -2,11 +2,9 @@ use common_errors::DolrusError;
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
 
 use super::{
-    GBA_BIOS_END_ADDRESS, GBA_EWRAM_START_ADDRESS, GBA_GAME_PAK_ROM0_END_ADDRESS, GBA_GAME_PAK_ROM0_START_ADDRESS, GBA_GAME_PAK_ROM1_END_ADDRESS,
-    GBA_GAME_PAK_ROM1_START_ADDRESS, GBA_GAME_PAK_ROM2_END_ADDRESS, GBA_GAME_PAK_ROM2_EX_END_ADDRESS, GBA_GAME_PAK_ROM2_EX_START_ADDRESS,
-    GBA_GAME_PAK_ROM2_START_ADDRESS, GBA_GAME_PAK_SAVE_END_ADDRESS, GBA_GAME_PAK_SAVE_START_ADDRESS, GBA_IO_START_ADDRESS, GBA_OAM_BYTE_COUNT,
-    GBA_OAM_END_ADDRESS, GBA_OAM_START_ADDRESS, GBA_PALETTE_RAM_END_ADDRESS, GBA_PALETTE_RAM_START_ADDRESS, GBA_VRAM_END_ADDRESS, GBA_VRAM_LOCAL_WINDOW_MASK,
-    GBA_VRAM_START_ADDRESS,
+    GBA_BIOS_END_ADDRESS, GBA_EWRAM_START_ADDRESS, GBA_GAME_PAK_ROM0_START_ADDRESS, GBA_GAME_PAK_ROM1_START_ADDRESS, GBA_GAME_PAK_ROM2_EX_START_ADDRESS,
+    GBA_GAME_PAK_ROM2_START_ADDRESS, GBA_GAME_PAK_SAVE_START_ADDRESS, GBA_IO_START_ADDRESS, GBA_OAM_BYTE_COUNT, GBA_OAM_START_ADDRESS,
+    GBA_PALETTE_RAM_START_ADDRESS, GBA_VRAM_LOCAL_WINDOW_MASK, GBA_VRAM_START_ADDRESS,
 };
 
 pub(super) const fn is_unmapped_low_memory_address(address: u32) -> bool {
@@ -17,48 +15,39 @@ pub(super) const fn is_bios_address(address: u32) -> bool {
     address <= GBA_BIOS_END_ADDRESS
 }
 
-pub(super) fn is_palette_ram_address(address: u32) -> bool {
-    (GBA_PALETTE_RAM_START_ADDRESS..=GBA_PALETTE_RAM_END_ADDRESS).contains(&address)
+pub(super) const fn is_palette_ram_address(address: u32) -> bool {
+    (address >> 24) == (GBA_PALETTE_RAM_START_ADDRESS >> 24)
 }
 
-pub(super) fn is_vram_address(address: u32) -> bool {
-    (GBA_VRAM_START_ADDRESS..=GBA_VRAM_END_ADDRESS).contains(&address)
+pub(super) const fn is_vram_address(address: u32) -> bool {
+    (address >> 24) == (GBA_VRAM_START_ADDRESS >> 24)
 }
 
-pub(super) fn is_oam_address(address: u32) -> bool {
-    (GBA_OAM_START_ADDRESS..=GBA_OAM_END_ADDRESS).contains(&address)
+pub(super) const fn is_oam_address(address: u32) -> bool {
+    (address >> 24) == (GBA_OAM_START_ADDRESS >> 24)
 }
 
-pub(super) fn is_game_pak_save_address(address: u32) -> bool {
-    (GBA_GAME_PAK_SAVE_START_ADDRESS..=GBA_GAME_PAK_SAVE_END_ADDRESS).contains(&address)
+pub(super) const fn is_game_pak_save_address(address: u32) -> bool {
+    (address >> 16) == (GBA_GAME_PAK_SAVE_START_ADDRESS >> 16)
 }
 
-pub(super) fn is_io_address(address: u32) -> bool {
-    (GBA_IO_START_ADDRESS..=super::GBA_IO_END_ADDRESS).contains(&address)
+pub(super) const fn is_io_address(address: u32) -> bool {
+    (address >> 24) == (GBA_IO_START_ADDRESS >> 24)
 }
 
-pub(super) fn is_game_pak_rom2_ex_address(address: u32) -> bool {
-    (GBA_GAME_PAK_ROM2_EX_START_ADDRESS..=GBA_GAME_PAK_ROM2_EX_END_ADDRESS).contains(&address)
+pub(super) const fn is_game_pak_rom2_ex_address(address: u32) -> bool {
+    (address >> 24) == (GBA_GAME_PAK_ROM2_EX_START_ADDRESS >> 24)
 }
 
-pub(super) fn translate_game_pak_cartridge_local_address(address: u32) -> Option<u32> {
-    if (GBA_GAME_PAK_ROM0_START_ADDRESS..=GBA_GAME_PAK_ROM0_END_ADDRESS).contains(&address) {
-        return Some(address - GBA_GAME_PAK_ROM0_START_ADDRESS);
+pub(super) const fn translate_game_pak_cartridge_local_address(address: u32) -> Option<u32> {
+    match address >> 24 {
+        0x08 | 0x09 => Some(address - GBA_GAME_PAK_ROM0_START_ADDRESS),
+        0x0A | 0x0B => Some(address - GBA_GAME_PAK_ROM1_START_ADDRESS),
+        0x0C => Some(address - GBA_GAME_PAK_ROM2_START_ADDRESS),
+        0x0D => Some(address - GBA_GAME_PAK_ROM2_EX_START_ADDRESS),
+        _ if is_game_pak_save_address(address) => Some(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + (address - GBA_GAME_PAK_SAVE_START_ADDRESS)),
+        _ => None,
     }
-    if (GBA_GAME_PAK_ROM1_START_ADDRESS..=GBA_GAME_PAK_ROM1_END_ADDRESS).contains(&address) {
-        return Some(address - GBA_GAME_PAK_ROM1_START_ADDRESS);
-    }
-    if (GBA_GAME_PAK_ROM2_START_ADDRESS..=GBA_GAME_PAK_ROM2_END_ADDRESS).contains(&address) {
-        return Some(address - GBA_GAME_PAK_ROM2_START_ADDRESS);
-    }
-    if (GBA_GAME_PAK_ROM2_EX_START_ADDRESS..=GBA_GAME_PAK_ROM2_EX_END_ADDRESS).contains(&address) {
-        return Some(address - GBA_GAME_PAK_ROM2_EX_START_ADDRESS);
-    }
-    if (GBA_GAME_PAK_SAVE_START_ADDRESS..=GBA_GAME_PAK_SAVE_END_ADDRESS).contains(&address) {
-        return Some(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + (address - GBA_GAME_PAK_SAVE_START_ADDRESS));
-    }
-
-    None
 }
 
 pub(super) fn io_local_address(aligned_address: u32) -> Result<u32, DolrusError> {

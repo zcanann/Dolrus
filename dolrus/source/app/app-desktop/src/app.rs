@@ -1,6 +1,6 @@
+use crate::models::desktop::desktop_app_state::DesktopLaunchOptions;
 use crate::models::docking::docking_manager::DockingManager;
 use crate::models::docking::settings::dockable_window_settings::DockableWindowSettings;
-use crate::models::desktop::desktop_app_state::DesktopLaunchOptions;
 use crate::views::main_window::main_window_view::MainWindowView;
 use crate::{app_context::AppContext, ui::theme::Theme};
 use eframe::egui::{CentralPanel, Context, Frame, Visuals};

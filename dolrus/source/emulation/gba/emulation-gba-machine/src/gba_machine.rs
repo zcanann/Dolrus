@@ -41,9 +41,9 @@ mod arm7tdmi_memory_tests;
 mod machine_integration_tests;
 
 use common_errors::DolrusError;
-use common_types::FrameIndex;
-use emulation_arm_core::ArmRegisterFile;
-use emulation_gba_audio::GbaAudioController;
+use common_types::{FrameIndex, ScratchVec};
+use emulation_arm_core::{ArmExecutionMode, ArmRegisterFile};
+use emulation_gba_audio::{GbaAudioController, GbaAudioStereoSample};
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
 use emulation_gba_firmware::GbaFirmwareImageKind;
 use emulation_gba_input::GbaInputController;
@@ -57,6 +57,7 @@ use self::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState;
 use self::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiSequentialFetchQueue;
 use self::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
 use self::audio_mmio_replay::GbaMachinePendingInstructionAudioMmioReplay;
+use self::step::GbaMachineRuntimeStepChunk;
 use crate::{GbaMachineCompletedFrame, GbaMachineVisibleFrame};
 
 #[derive(Debug)]
@@ -85,7 +86,39 @@ pub struct GbaMachine {
     timer_controller: GbaTimerController,
     completed_frame: Option<Box<GbaMachineCompletedFrame>>,
     next_completed_frame_index: FrameIndex,
+    hle_fixed_return_timing_cache: Option<GbaMachineHleFixedReturnTimingCacheEntry>,
+    sound_driver_get_jump_list_timing_cache: Option<GbaMachineSoundDriverGetJumpListTimingCacheEntry>,
+    runtime_audio_stereo_sample_scratch: ScratchVec<GbaAudioStereoSample>,
+    runtime_timer_overflow_cycle_count_scratch: ScratchVec<u32>,
+    runtime_step_chunk_scratch: ScratchVec<GbaMachineRuntimeStepChunk>,
     visible_frame: Box<GbaMachineVisibleFrame>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineHleFixedReturnTimingCacheKey {
+    execution_mode: ArmExecutionMode,
+    instruction_region_index: u8,
+    waitstate_control_raw: u16,
+    ewram_halfword_waitstate_cycles: u8,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineHleFixedReturnTimingCacheEntry {
+    cycle_count: u32,
+    key: GbaMachineHleFixedReturnTimingCacheKey,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineSoundDriverGetJumpListTimingCacheKey {
+    fixed_return_key: GbaMachineHleFixedReturnTimingCacheKey,
+    stack_pointer_region_index: u8,
+    destination_region_index: u8,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineSoundDriverGetJumpListTimingCacheEntry {
+    cycle_count: u32,
+    key: GbaMachineSoundDriverGetJumpListTimingCacheKey,
 }
 
 impl GbaMachine {
@@ -115,6 +148,11 @@ impl GbaMachine {
             timer_controller: GbaTimerController::new(),
             completed_frame: None,
             next_completed_frame_index: FrameIndex(0),
+            hle_fixed_return_timing_cache: None,
+            sound_driver_get_jump_list_timing_cache: None,
+            runtime_audio_stereo_sample_scratch: ScratchVec::new(),
+            runtime_timer_overflow_cycle_count_scratch: ScratchVec::new(),
+            runtime_step_chunk_scratch: ScratchVec::new(),
             visible_frame: Box::new(GbaMachineVisibleFrame::new()),
         })
     }

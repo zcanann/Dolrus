@@ -45,7 +45,12 @@ impl MainToolbarView {
             },
             ToolbarHeaderItemData {
                 header: "Layout".into(),
-                items: vec![ToolbarMenuItemData::new(Self::ACTION_ID_RESET_LAYOUT, "Reset Layout", None)].into(),
+                items: vec![ToolbarMenuItemData::new(
+                    Self::ACTION_ID_RESET_LAYOUT,
+                    "Reset Layout",
+                    None,
+                )]
+                .into(),
             },
             ToolbarHeaderItemData {
                 header: "Windows".into(),
@@ -107,7 +112,12 @@ impl MainToolbarView {
             },
             ToolbarHeaderItemData {
                 header: "Help".into(),
-                items: vec![ToolbarMenuItemData::new(Self::ACTION_ID_SHOW_ABOUT, "About", None)].into(),
+                items: vec![ToolbarMenuItemData::new(
+                    Self::ACTION_ID_SHOW_ABOUT,
+                    "About",
+                    None,
+                )]
+                .into(),
             },
         ]
         .into();

@@ -27,7 +27,7 @@ impl GbaMemoryRegion {
         }
     }
 
-    fn read_local_u8(
+    pub(crate) fn read_local_u8(
         &self,
         local_address: u32,
     ) -> Result<u8, DolrusError> {
@@ -37,7 +37,7 @@ impl GbaMemoryRegion {
             .ok_or_else(|| out_of_range_error(self.region_name, local_address))
     }
 
-    fn write_local_u8(
+    pub(crate) fn write_local_u8(
         &mut self,
         local_address: u32,
         value: u8,
@@ -54,6 +54,72 @@ impl GbaMemoryRegion {
             .get_mut(local_address as usize)
             .ok_or_else(|| out_of_range_error(self.region_name, local_address))?;
         *memory_slot = value;
+        Ok(())
+    }
+
+    pub(crate) fn read_local_halfword_aligned(
+        &self,
+        local_address: u32,
+    ) -> Result<u16, DolrusError> {
+        let local_index = local_address as usize;
+        let halfword_bytes = self
+            .bytes
+            .get(local_index..local_index + 2)
+            .ok_or_else(|| out_of_range_error(self.region_name, local_address))?;
+        Ok(u16::from_le_bytes([halfword_bytes[0], halfword_bytes[1]]))
+    }
+
+    pub(crate) fn read_local_word_aligned(
+        &self,
+        local_address: u32,
+    ) -> Result<u32, DolrusError> {
+        let local_index = local_address as usize;
+        let word_bytes = self
+            .bytes
+            .get(local_index..local_index + 4)
+            .ok_or_else(|| out_of_range_error(self.region_name, local_address))?;
+        Ok(u32::from_le_bytes([word_bytes[0], word_bytes[1], word_bytes[2], word_bytes[3]]))
+    }
+
+    pub(crate) fn write_local_halfword_aligned(
+        &mut self,
+        local_address: u32,
+        value: u16,
+    ) -> Result<(), DolrusError> {
+        if self.write_policy == GbaMemoryWritePolicy::ReadOnly {
+            return Err(DolrusError::new(format!(
+                "{} is read-only at local address 0x{local_address:08X}",
+                self.region_name
+            )));
+        }
+
+        let local_index = local_address as usize;
+        let halfword_bytes = self
+            .bytes
+            .get_mut(local_index..local_index + 2)
+            .ok_or_else(|| out_of_range_error(self.region_name, local_address))?;
+        halfword_bytes.copy_from_slice(&value.to_le_bytes());
+        Ok(())
+    }
+
+    pub(crate) fn write_local_word_aligned(
+        &mut self,
+        local_address: u32,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        if self.write_policy == GbaMemoryWritePolicy::ReadOnly {
+            return Err(DolrusError::new(format!(
+                "{} is read-only at local address 0x{local_address:08X}",
+                self.region_name
+            )));
+        }
+
+        let local_index = local_address as usize;
+        let word_bytes = self
+            .bytes
+            .get_mut(local_index..local_index + 4)
+            .ok_or_else(|| out_of_range_error(self.region_name, local_address))?;
+        word_bytes.copy_from_slice(&value.to_le_bytes());
         Ok(())
     }
 }

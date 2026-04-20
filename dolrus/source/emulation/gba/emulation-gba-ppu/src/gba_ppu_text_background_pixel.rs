@@ -231,15 +231,9 @@ fn read_text_tile_palette_entry_index(
         return memory_map.read_video_ram_byte(tile_row_byte_offset + u32::from(local_x));
     }
 
-    let tile_row_halfword_offset = tile_row_byte_offset + (u32::from(local_x / 2) * 2);
-    let tile_row_halfword = memory_map.read_video_ram_halfword(tile_row_halfword_offset & !1)?;
-    let tile_byte = if (local_x & 0x2) == 0 {
-        (tile_row_halfword & 0x00FF) as u8
-    } else {
-        (tile_row_halfword >> 8) as u8
-    };
+    let tile_row_byte = memory_map.read_video_ram_byte(tile_row_byte_offset + u32::from(local_x / 2))?;
 
-    Ok(if (local_x & 1) == 0 { tile_byte & 0x0F } else { tile_byte >> 4 })
+    Ok(if (local_x & 1) == 0 { tile_row_byte & 0x0F } else { tile_row_byte >> 4 })
 }
 
 const fn text_background_dimensions(background_control: GbaBackgroundControl) -> (u16, u16) {

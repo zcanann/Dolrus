@@ -4,8 +4,8 @@ use emulation_gba_memory::GbaMemoryMap;
 
 use crate::{
     GbaPpuAffineBackgroundPixel, GbaPpuColor, GbaPpuObjectPixel, GbaPpuScanlineBackdropPlan, GbaPpuScanlineCompositingCandidate, GbaPpuScanlineCompositingPlan,
-    GbaPpuScanlineLayerPlan, GbaPpuScanlinePreparation, GbaPpuTextBackgroundPixel, alpha_effect_is_active, object_pixel_can_alpha_blend,
-    object_pixel_is_frontmost_over_candidate,
+    GbaPpuScanlineLayerPlan, GbaPpuScanlineObjectCache, GbaPpuScanlinePreparation, GbaPpuTextBackgroundPixel, alpha_effect_is_active,
+    object_pixel_can_alpha_blend, object_pixel_is_frontmost_over_candidate,
 };
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
@@ -287,10 +287,11 @@ impl GbaPpuScanlinePreparation {
         let layer_plan = self.resolve_layer_plan();
         let compositing_plan = layer_plan.resolve_compositing_plan();
         let backdrop_plan = compositing_plan.resolve_backdrop_plan(memory_map.read_palette_entry(0)?);
+        let object_cache = self.resolve_object_cache(memory_map)?;
         let mut pixels = [GBA_PPU_EMPTY_MODE_1_SCANLINE_OUTPUT_PIXEL; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
 
         for pixel in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
-            pixels[pixel as usize] = resolve_mode_1_scanline_output_pixel(self, memory_map, layer_plan, compositing_plan, backdrop_plan, pixel)?;
+            pixels[pixel as usize] = resolve_mode_1_scanline_output_pixel(self, memory_map, layer_plan, compositing_plan, backdrop_plan, &object_cache, pixel)?;
         }
 
         Ok(Some(GbaPpuMode1ScanlineOutput {
@@ -306,6 +307,7 @@ fn resolve_mode_1_scanline_output_pixel(
     layer_plan: GbaPpuScanlineLayerPlan,
     compositing_plan: GbaPpuScanlineCompositingPlan,
     backdrop_plan: GbaPpuScanlineBackdropPlan,
+    object_cache: &GbaPpuScanlineObjectCache,
     pixel: u16,
 ) -> Result<GbaPpuMode1ScanlineOutputPixel, DolrusError> {
     let compositing_segment = compositing_plan
@@ -322,7 +324,7 @@ fn resolve_mode_1_scanline_output_pixel(
         .copied()
         .next()
         .ok_or_else(|| DolrusError::new(format!("mode 1 scanline output resolved no visible candidate for pixel {pixel}")))?;
-    let frontmost_object = scanline_preparation.resolve_object_pixel_from_visibility(memory_map, layer_plan.visibility(), pixel)?;
+    let frontmost_object = scanline_preparation.resolve_object_pixel_from_visibility_with_cache(memory_map, layer_plan.visibility(), object_cache, pixel)?;
 
     if let Some(frontmost_object) =
         frontmost_object.filter(|frontmost_object| object_pixel_is_frontmost_over_candidate(*frontmost_object, frontmost_candidate.compositing_candidate))

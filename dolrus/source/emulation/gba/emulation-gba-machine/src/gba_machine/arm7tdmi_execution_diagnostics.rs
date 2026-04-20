@@ -418,17 +418,14 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
                 continue;
             }
 
-            let Some(source_load) = self.tracked_data_load_history.latest_matching_load_for_instruction_sequence_number(
-                instruction_sequence_number,
-                |tracked_load| {
+            let Some(source_load) = self
+                .tracked_data_load_history
+                .latest_matching_load_for_instruction_sequence_number(instruction_sequence_number, |tracked_load| {
                     tracked_load.value == current_value
-                        && tracked_data_load_destination_register_index_from_opcode_bits(
-                            execution_mode,
-                            opcode_bits,
-                            tracked_load.instruction_load_index,
-                        ) == Some(register_index)
-                },
-            ) else {
+                        && tracked_data_load_destination_register_index_from_opcode_bits(execution_mode, opcode_bits, tracked_load.instruction_load_index)
+                            == Some(register_index)
+                })
+            else {
                 continue;
             };
 

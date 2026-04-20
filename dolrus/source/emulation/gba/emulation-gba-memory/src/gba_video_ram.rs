@@ -18,7 +18,7 @@ impl GbaVideoRam {
         }
     }
 
-    fn read_local_u8(
+    pub(crate) fn read_local_u8(
         &self,
         local_address: u32,
     ) -> Result<u8, DolrusError> {
@@ -29,7 +29,7 @@ impl GbaVideoRam {
             .ok_or_else(|| out_of_range_error(local_address, translated_local_address))
     }
 
-    fn write_local_u8(
+    pub(crate) fn write_local_u8(
         &mut self,
         local_address: u32,
         value: u8,
@@ -40,6 +40,58 @@ impl GbaVideoRam {
             .get_mut(translated_local_address)
             .ok_or_else(|| out_of_range_error(local_address, translated_local_address))?;
         *memory_slot = value;
+        Ok(())
+    }
+
+    pub(crate) fn read_local_halfword_aligned(
+        &self,
+        local_address: u32,
+    ) -> Result<u16, DolrusError> {
+        let translated_local_address = translate_local_address(local_address);
+        let halfword_bytes = self
+            .bytes
+            .get(translated_local_address..translated_local_address + 2)
+            .ok_or_else(|| out_of_range_error(local_address, translated_local_address))?;
+        Ok(u16::from_le_bytes([halfword_bytes[0], halfword_bytes[1]]))
+    }
+
+    pub(crate) fn read_local_word_aligned(
+        &self,
+        local_address: u32,
+    ) -> Result<u32, DolrusError> {
+        let translated_local_address = translate_local_address(local_address);
+        let word_bytes = self
+            .bytes
+            .get(translated_local_address..translated_local_address + 4)
+            .ok_or_else(|| out_of_range_error(local_address, translated_local_address))?;
+        Ok(u32::from_le_bytes([word_bytes[0], word_bytes[1], word_bytes[2], word_bytes[3]]))
+    }
+
+    pub(crate) fn write_local_halfword_aligned(
+        &mut self,
+        local_address: u32,
+        value: u16,
+    ) -> Result<(), DolrusError> {
+        let translated_local_address = translate_local_address(local_address);
+        let halfword_bytes = self
+            .bytes
+            .get_mut(translated_local_address..translated_local_address + 2)
+            .ok_or_else(|| out_of_range_error(local_address, translated_local_address))?;
+        halfword_bytes.copy_from_slice(&value.to_le_bytes());
+        Ok(())
+    }
+
+    pub(crate) fn write_local_word_aligned(
+        &mut self,
+        local_address: u32,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        let translated_local_address = translate_local_address(local_address);
+        let word_bytes = self
+            .bytes
+            .get_mut(translated_local_address..translated_local_address + 4)
+            .ok_or_else(|| out_of_range_error(local_address, translated_local_address))?;
+        word_bytes.copy_from_slice(&value.to_le_bytes());
         Ok(())
     }
 }
