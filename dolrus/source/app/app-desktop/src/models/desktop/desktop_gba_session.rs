@@ -1,6 +1,6 @@
 use common_errors::DolrusError;
 use emulation_gba_loader::{GbaProgramLoadRequest, GbaProgramLoader};
-use emulation_gba_machine::{GbaMachine, GbaMachineVisibleFrame};
+use emulation_gba_machine::{GbaMachine, GbaMachineStepOutcome, GbaMachineVisibleFrame};
 use epaint::{Color32, ColorImage};
 use std::{
     path::{Path, PathBuf},
@@ -120,6 +120,7 @@ fn spawn_session_worker(
         let mut accumulated_cycles = f64::from(GBA_VISIBLE_FRAME_CYCLE_COUNT);
         let mut last_step_instant = Instant::now();
         let mut last_pressed_keys_mask = GBA_KEY_MASK_NONE_PRESSED;
+        let mut step_outcome = GbaMachineStepOutcome::default();
 
         while !stop_requested.load(Ordering::Relaxed) {
             let next_pressed_keys_mask = pressed_keys_mask.load(Ordering::Relaxed);
@@ -154,13 +155,10 @@ fn spawn_session_worker(
                 let step_cycle_count = remaining_elapsed_cycles.min(SESSION_STEP_CHUNK_CYCLE_COUNT);
                 remaining_elapsed_cycles -= step_cycle_count;
 
-                let step_outcome = match machine.step(step_cycle_count) {
-                    Ok(step_outcome) => step_outcome,
-                    Err(error) => {
-                        write_worker_error(&frame_state, format!("Live GBA session stepping failed: {}", error.message()));
-                        return;
-                    }
-                };
+                if let Err(error) = machine.step_into(step_cycle_count, &mut step_outcome) {
+                    write_worker_error(&frame_state, format!("Live GBA session stepping failed: {}", error.message()));
+                    return;
+                }
 
                 let latest_step_completed_frame_index = step_outcome
                     .latest_completed_frame_index()

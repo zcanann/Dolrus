@@ -1,15 +1,18 @@
 use emulation_gba_io::{GbaBlendAlphaCoefficients, GbaBrightnessCoefficient};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(transparent)]
 pub struct GbaPpuColor {
     raw_value: u16,
 }
 
 impl GbaPpuColor {
+    #[inline(always)]
     pub const fn new(raw_value: u16) -> Self {
         Self { raw_value: raw_value & 0x7FFF }
     }
 
+    #[inline(always)]
     pub const fn raw_value(self) -> u16 {
         self.raw_value
     }

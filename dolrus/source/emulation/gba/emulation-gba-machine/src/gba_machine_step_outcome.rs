@@ -20,6 +20,20 @@ pub struct GbaMachineStepOutcome {
 }
 
 impl GbaMachineStepOutcome {
+    pub fn reset(&mut self) {
+        self.audio_step_outcome.reset();
+        self.completed_frame_handoff_count = 0;
+        self.executed_arm7tdmi_instruction_count = 0;
+        self.hblank_dma_activation_count = 0;
+        self.latest_completed_frame_index = None;
+        self.ppu_step_outcome = GbaPpuStepOutcome::default();
+        self.serial_step_outcome = GbaSerialStepOutcome::default();
+        self.serviced_dma_transfer_count = 0;
+        self.special_dma_activation_count = 0;
+        self.timer_step_outcome.reset();
+        self.vblank_dma_activation_count = 0;
+    }
+
     pub fn new(
         ppu_step_outcome: GbaPpuStepOutcome,
         timer_step_outcome: GbaTimerStepOutcome,
@@ -83,6 +97,24 @@ impl GbaMachineStepOutcome {
 
     pub const fn vblank_dma_activation_count(&self) -> u32 {
         self.vblank_dma_activation_count
+    }
+
+    pub(crate) fn timer_and_audio_step_outcomes_mut(&mut self) -> (&mut GbaTimerStepOutcome, &mut GbaAudioTimerStepOutcome) {
+        (&mut self.timer_step_outcome, &mut self.audio_step_outcome)
+    }
+
+    pub(crate) fn set_ppu_step_outcome(
+        &mut self,
+        ppu_step_outcome: GbaPpuStepOutcome,
+    ) {
+        self.ppu_step_outcome = ppu_step_outcome;
+    }
+
+    pub(crate) fn set_serial_step_outcome(
+        &mut self,
+        serial_step_outcome: GbaSerialStepOutcome,
+    ) {
+        self.serial_step_outcome = serial_step_outcome;
     }
 
     pub(crate) fn record_completed_frame_handoffs(

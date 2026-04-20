@@ -1,0 +1,54 @@
+Session: 2026-04-19 20:15:43
+
+Reviewed
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `session_logs/2026-04-19-12-27-23.txt.txt`
+- `session_logs/2026-04-19-12-24-43.txt.txt`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`
+- `dolrus/source/app/app-desktop/src/models/desktop/desktop_gba_session.rs`
+
+Task chosen
+- Continue the in-progress debug-build GBA performance pass already present in the workspace, then cut the next owner-visible hotspot in the live frame path instead of chasing lower-signal interpreter micro-optimizations first.
+
+Why this task
+- The provided profile showed the hot path still dominated by GBA machine stepping plus frame publication/copy work in `app-desktop`.
+- The worktree already contained uncommitted step-outcome reuse and scratch-buffer reuse changes in the exact debug-build hotspot, so the right move was to preserve and verify that seam rather than discard it.
+- After reviewing the live frame code, the next smallest meaningful win was removing needless per-frame full-buffer clearing and making the hottest color getter easier for debug builds to inline.
+
+Work completed
+- Kept and verified the existing step-outcome reuse changes that:
+  - add `GbaMachine::step_into` so the desktop session can reuse a single `GbaMachineStepOutcome`,
+  - reset timer/audio outcomes in place instead of rebuilding them every step,
+  - reuse scratch-backed outcome storage,
+  - coalesce adjacent eventless runtime chunks to reduce chunk traffic.
+- Optimized `GbaMachineVisibleFrame::clear()` so it resets only capture markers instead of rewriting the entire `240x160` pixel buffer every frame.
+- Marked the hottest visible-frame/color getters as inline-friendly for debug builds, including `GbaPpuColor::raw_value()` and the visible-frame scanline accessors.
+
+Files changed
+- `dolrus/source/app/app-desktop/src/models/desktop/desktop_gba_session.rs`
+- `dolrus/source/common/common-types/src/scratch_vec.rs`
+- `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_timer_step_outcome.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_step_outcome.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_visible_frame.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_color.rs`
+- `dolrus/source/emulation/gba/emulation-gba-timers/src/gba_timer_step_outcome.rs`
+
+Behavior change
+- Desktop live GBA stepping now reuses hot per-step outcome objects rather than rebuilding them.
+- Eventless runtime chunks are merged instead of being recorded separately.
+- Beginning a new visible frame no longer rewrites stale pixel storage that would be ignored anyway until scanlines are recaptured.
+
+Larger capability advanced
+- Usable launch path.
+- This specifically improves debug-build headroom for the owner-facing desktop GBA launch path.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+
+Notes
+- I intentionally kept the pre-existing uncommitted performance work in the same seam because it matched the current profile and passed verification together with the new frame-path optimization.
+- I left `tmp_app_desktop_stdout.txt` and `tmp_app_desktop_stderr.txt` untracked.

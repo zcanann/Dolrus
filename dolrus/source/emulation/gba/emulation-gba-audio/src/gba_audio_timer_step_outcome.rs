@@ -32,7 +32,7 @@ impl GbaAudioDirectSoundStepSummary {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct GbaAudioTimerStepOutcome {
     direct_sound_summaries: [GbaAudioDirectSoundStepSummary; GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT],
-    produced_stereo_samples: Vec<GbaAudioStereoSample>,
+    produced_stereo_samples: ScratchVec<GbaAudioStereoSample>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -65,9 +65,21 @@ impl GbaAudioTimerStepChunk {
     ) -> &'a [GbaAudioStereoSample] {
         scratch_span_values(stereo_samples, self.produced_stereo_sample_span)
     }
+
+    pub fn is_eventless(self) -> bool {
+        self.direct_sound_summaries
+            .iter()
+            .all(|summary| summary.sample_count == 0 && !summary.dma_refill_requested)
+            && self.produced_stereo_sample_span.len == 0
+    }
 }
 
 impl GbaAudioTimerStepOutcome {
+    pub fn reset(&mut self) {
+        self.direct_sound_summaries = [GbaAudioDirectSoundStepSummary::default(); GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT];
+        self.produced_stereo_samples.reset();
+    }
+
     pub fn from_chunk(
         audio_step_chunk: GbaAudioTimerStepChunk,
         produced_stereo_samples: &[GbaAudioStereoSample],
@@ -94,7 +106,7 @@ impl GbaAudioTimerStepOutcome {
     }
 
     pub fn produced_stereo_samples(&self) -> &[GbaAudioStereoSample] {
-        &self.produced_stereo_samples
+        self.produced_stereo_samples.as_slice()
     }
 
     pub fn accumulate_with_trailing_cycles(
@@ -107,10 +119,10 @@ impl GbaAudioTimerStepOutcome {
                 other.direct_sound_summaries,
                 ScratchSpan {
                     start: 0,
-                    len: other.produced_stereo_samples.len(),
+                    len: other.produced_stereo_samples.as_slice().len(),
                 },
             ),
-            &other.produced_stereo_samples,
+            other.produced_stereo_samples.as_slice(),
             trailing_active_cycle_count,
         )
     }

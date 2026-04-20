@@ -22,6 +22,7 @@ impl GbaMachineVisibleFrame {
     pub const VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
     pub const VISIBLE_SCANLINE_COUNT: usize = GBA_VISIBLE_SCANLINE_COUNT;
 
+    #[inline(always)]
     pub const fn new() -> Self {
         Self {
             pixels: [[GBA_CLEAR_VISIBLE_FRAME_COLOR; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT]; GBA_VISIBLE_SCANLINE_COUNT],
@@ -30,10 +31,12 @@ impl GbaMachineVisibleFrame {
         }
     }
 
+    #[inline(always)]
     pub const fn captured_scanline_count(&self) -> u16 {
         self.captured_scanline_count
     }
 
+    #[inline(always)]
     pub fn scanline_captured(
         &self,
         scanline: u16,
@@ -59,6 +62,7 @@ impl GbaMachineVisibleFrame {
             .copied()
     }
 
+    #[inline(always)]
     pub fn scanline_colors(
         &self,
         scanline: u16,
@@ -71,7 +75,7 @@ impl GbaMachineVisibleFrame {
     }
 
     pub(crate) fn clear(&mut self) {
-        self.pixels = [[GBA_CLEAR_VISIBLE_FRAME_COLOR; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT]; GBA_VISIBLE_SCANLINE_COUNT];
+        // Scanline visibility gates all reads, so the next frame only needs the capture markers reset.
         self.captured_scanlines = [false; GBA_VISIBLE_SCANLINE_COUNT];
         self.captured_scanline_count = 0;
     }

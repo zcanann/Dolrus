@@ -47,12 +47,18 @@ impl GbaTimerStepChunk {
     ) -> &'a [u32] {
         scratch_span_values(timer_overflow_cycle_counts, self.overflow_post_event_cycle_count_span(timer_id))
     }
+
+    pub fn is_eventless(self) -> bool {
+        self.overflow_counts
+            .iter()
+            .all(|overflow_count| *overflow_count == 0)
+    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 struct GbaTimerStepSummary {
     overflow_count: u32,
-    overflow_post_event_cycle_counts: Vec<u32>,
+    overflow_post_event_cycle_counts: ScratchVec<u32>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -61,6 +67,13 @@ pub struct GbaTimerStepOutcome {
 }
 
 impl GbaTimerStepOutcome {
+    pub fn reset(&mut self) {
+        for summary in &mut self.timer_summaries {
+            summary.overflow_count = 0;
+            summary.overflow_post_event_cycle_counts.reset();
+        }
+    }
+
     pub fn from_chunk(
         timer_step_chunk: GbaTimerStepChunk,
         timer_overflow_cycle_counts: &[u32],
@@ -104,6 +117,7 @@ impl GbaTimerStepOutcome {
     ) -> Option<u32> {
         self.timer_summaries[timer_id.index()]
             .overflow_post_event_cycle_counts
+            .as_slice()
             .get(overflow_index as usize)
             .copied()
     }
@@ -112,7 +126,9 @@ impl GbaTimerStepOutcome {
         &self,
         timer_id: GbaTimerId,
     ) -> &[u32] {
-        &self.timer_summaries[timer_id.index()].overflow_post_event_cycle_counts
+        self.timer_summaries[timer_id.index()]
+            .overflow_post_event_cycle_counts
+            .as_slice()
     }
 
     pub fn accumulate_with_trailing_cycles(
@@ -125,7 +141,7 @@ impl GbaTimerStepOutcome {
             self.accumulate_timer_summary_with_trailing_cycles(
                 timer_id,
                 other_summary.overflow_count,
-                &other_summary.overflow_post_event_cycle_counts,
+                other_summary.overflow_post_event_cycle_counts.as_slice(),
                 trailing_active_cycle_count,
             )?;
         }

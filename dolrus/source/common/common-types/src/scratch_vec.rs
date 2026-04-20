@@ -40,6 +40,10 @@ impl<T> ScratchVec<T> {
     pub fn as_slice(&self) -> &[T] {
         &self.values
     }
+
+    pub fn last_mut(&mut self) -> Option<&mut T> {
+        self.values.last_mut()
+    }
 }
 
 impl<T: Clone> ScratchVec<T> {
