@@ -1,0 +1,21 @@
+Summary:
+- Reduced per-instruction ARM7TDMI execution wrapper overhead by replacing the old reset-heavy callback setup with an explicit execution context object that reuses machine field borrows more directly.
+- Kept error-path diagnostics intact by capturing instruction execution in a local result closure and delaying diagnostics finalization until after decorated error text is assembled.
+- Added a regression test proving that dropping a dirty execution context still restores the instruction runtime scratch to an idle state.
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory_tests.rs
+
+Verification:
+- cargo test -p emulation-gba-machine dropping_execution_context_resets_dirty_instruction_runtime_state -- --nocapture
+- cargo test -p emulation-gba-machine arm_execution_outside_the_bios_reads_the_last_prefetched_bios_word -- --nocapture
+- cargo test -p emulation-gba-machine unsupported_arm_opcode_errors_include_decorated_diagnostics_and_recent_control_transfer_context -- --nocapture
+- cargo test -p emulation-gba-machine arm_skip_bios_register_ram_reset_records_work_ram_clears_in_execution_diagnostics -- --nocapture
+- cargo fmt --all
+- cargo test --workspace
+
+Notes:
+- The first implementation attempt replaced the old callback with a plain block, but that accidentally let `?` escape from `execute_next_arm7tdmi_instruction` directly and bypass the decorated diagnostics error path. The final version keeps the cheaper explicit context while using a local result-producing closure so unsupported-instruction failures still carry the expected diagnostics context.
+- Left the preexisting untracked temp files untouched: tmp_app_desktop_stdout.txt and tmp_app_desktop_stderr.txt.

@@ -58,6 +58,11 @@ pub(crate) struct GbaMachineArm7tdmiMemoryView<'machine> {
     timer_controller: &'machine mut GbaTimerController,
 }
 
+pub(crate) struct GbaMachineArm7tdmiExecutionContext<'machine> {
+    pub(super) register_file: &'machine mut ArmRegisterFile,
+    pub(super) memory_view: GbaMachineArm7tdmiMemoryView<'machine>,
+}
+
 #[derive(Debug)]
 pub(super) struct GbaMachineArm7tdmiInstructionRuntimeState {
     current_instruction_address: ZeroIsNoneU32,
@@ -86,6 +91,13 @@ impl GbaMachineArm7tdmiInstructionRuntimeState {
         self.instruction_audio_mmio_replay_tracker = None;
     }
 
+    pub(super) const fn is_idle(&self) -> bool {
+        self.current_instruction_address.is_none()
+            && !self.instruction_fetch_pending
+            && self.instruction_cycle_counter.is_none()
+            && self.instruction_audio_mmio_replay_tracker.is_none()
+    }
+
     const fn current_instruction_address(&self) -> Option<u32> {
         self.current_instruction_address.get()
     }
@@ -107,6 +119,14 @@ impl GbaMachineArm7tdmiInstructionRuntimeState {
     }
 }
 
+impl Drop for GbaMachineArm7tdmiExecutionContext<'_> {
+    fn drop(&mut self) {
+        if !self.memory_view.instruction_runtime_state.is_idle() {
+            self.memory_view.instruction_runtime_state.reset();
+        }
+    }
+}
+
 impl GbaMachine {
     #[cfg(test)]
     pub(crate) fn with_arm7tdmi_memory<ResultValue>(
@@ -116,32 +136,41 @@ impl GbaMachine {
         self.with_arm7tdmi_execution_context(|_register_file, memory| callback(memory))
     }
 
+    #[cfg(test)]
     pub(crate) fn with_arm7tdmi_execution_context<ResultValue>(
         &mut self,
         callback: impl FnOnce(&mut ArmRegisterFile, &mut GbaMachineArm7tdmiMemoryView<'_>) -> Result<ResultValue, DolrusError>,
     ) -> Result<ResultValue, DolrusError> {
-        self.arm7tdmi_instruction_runtime_state.reset();
-        let mut memory_view = GbaMachineArm7tdmiMemoryView {
-            audio_controller: &mut self.audio_controller,
-            audio_dma_bindings: &mut self.audio_dma_bindings,
-            arm7tdmi_execution_diagnostics: self.arm7tdmi_execution_diagnostics.memory_view(),
-            arm7tdmi_irq_entry_delay_remaining_cycles: &mut self.arm7tdmi_irq_entry_delay_remaining_cycles,
-            arm7tdmi_low_power_state: &mut self.arm7tdmi_low_power_state,
-            active_game_pak_irq_entry_delay_cycles: &mut self.active_game_pak_irq_entry_delay_cycles,
-            dma_controller: &mut self.dma_controller,
-            input_controller: &mut self.input_controller,
-            instruction_runtime_state: &mut self.arm7tdmi_instruction_runtime_state,
-            memory_map: &mut self.memory_map,
-            pending_game_pak_irq_entry_delay_cycles: &mut self.pending_game_pak_irq_entry_delay_cycles,
-            ppu_controller: &mut self.ppu_controller,
-            serial_controller: &mut self.serial_controller,
-            timer_controller: &mut self.timer_controller,
-        };
+        let mut execution_context = self.begin_arm7tdmi_execution_context();
+        let register_file = &mut *execution_context.register_file;
+        let memory_view = &mut execution_context.memory_view;
+        callback(register_file, memory_view)
+    }
 
-        let callback_result = callback(&mut self.arm7tdmi_register_file, &mut memory_view);
-        drop(memory_view);
-        self.arm7tdmi_instruction_runtime_state.reset();
-        callback_result
+    pub(crate) fn begin_arm7tdmi_execution_context(&mut self) -> GbaMachineArm7tdmiExecutionContext<'_> {
+        if !self.arm7tdmi_instruction_runtime_state.is_idle() {
+            self.arm7tdmi_instruction_runtime_state.reset();
+        }
+
+        GbaMachineArm7tdmiExecutionContext {
+            register_file: &mut self.arm7tdmi_register_file,
+            memory_view: GbaMachineArm7tdmiMemoryView {
+                audio_controller: &mut self.audio_controller,
+                audio_dma_bindings: &mut self.audio_dma_bindings,
+                arm7tdmi_execution_diagnostics: self.arm7tdmi_execution_diagnostics.memory_view(),
+                arm7tdmi_irq_entry_delay_remaining_cycles: &mut self.arm7tdmi_irq_entry_delay_remaining_cycles,
+                arm7tdmi_low_power_state: &mut self.arm7tdmi_low_power_state,
+                active_game_pak_irq_entry_delay_cycles: &mut self.active_game_pak_irq_entry_delay_cycles,
+                dma_controller: &mut self.dma_controller,
+                input_controller: &mut self.input_controller,
+                instruction_runtime_state: &mut self.arm7tdmi_instruction_runtime_state,
+                memory_map: &mut self.memory_map,
+                pending_game_pak_irq_entry_delay_cycles: &mut self.pending_game_pak_irq_entry_delay_cycles,
+                ppu_controller: &mut self.ppu_controller,
+                serial_controller: &mut self.serial_controller,
+                timer_controller: &mut self.timer_controller,
+            },
+        }
     }
 }
 

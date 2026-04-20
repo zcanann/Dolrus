@@ -161,3 +161,19 @@ fn hidden_exwaitcnt_byte_stores_are_ignored_by_the_cpu_memory_view() {
         })
         .unwrap();
 }
+
+#[test]
+fn dropping_execution_context_resets_dirty_instruction_runtime_state() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    assert!(machine.arm7tdmi_instruction_runtime_state.is_idle());
+
+    machine
+        .with_arm7tdmi_execution_context(|_register_file, memory| {
+            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, GBA_EWRAM_START_ADDRESS, ArmExecutionMode::Arm, None);
+            Ok(())
+        })
+        .unwrap();
+
+    assert!(machine.arm7tdmi_instruction_runtime_state.is_idle());
+}

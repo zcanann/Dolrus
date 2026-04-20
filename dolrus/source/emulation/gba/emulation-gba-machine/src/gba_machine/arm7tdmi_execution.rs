@@ -119,7 +119,10 @@ impl GbaMachine {
         let prefetched_opcode_bits = self
             .arm7tdmi_sequential_fetch_queue
             .current_opcode_bits(current_execution_mode, current_instruction_address);
-        let execution_result = self.with_arm7tdmi_execution_context(|register_file, memory| {
+        let execution_result: Result<_, DolrusError> = (|| {
+            let mut execution_context = self.begin_arm7tdmi_execution_context();
+            let register_file = &mut *execution_context.register_file;
+            let memory = &mut execution_context.memory_view;
             let execution_mode = register_file.program_status_register().execution_mode();
             let instruction_address = instruction_address_for_execution(register_file, execution_mode)?;
             memory.begin_instruction_cycle_counting(fetch_kind, instruction_address, execution_mode, game_pak_prefetch_state);
@@ -202,15 +205,20 @@ impl GbaMachine {
                 ),
                 timing_outcome.game_pak_prefetch_state(),
             ))
-        });
-        if diagnostics_enabled {
-            self.arm7tdmi_execution_diagnostics.finish_instruction();
-        }
+        })();
         let (mut instruction_step, game_pak_prefetch_state) = match execution_result {
-            Ok(execution_outcome) => execution_outcome,
+            Ok(execution_outcome) => {
+                if diagnostics_enabled {
+                    self.arm7tdmi_execution_diagnostics.finish_instruction();
+                }
+
+                execution_outcome
+            }
             Err(error) => {
                 if diagnostics_enabled {
-                    return Err(DolrusError::new(self.decorate_arm7tdmi_execution_error(error.message())));
+                    let decorated_error = self.decorate_arm7tdmi_execution_error(error.message());
+                    self.arm7tdmi_execution_diagnostics.finish_instruction();
+                    return Err(DolrusError::new(decorated_error));
                 }
 
                 return Err(error);
