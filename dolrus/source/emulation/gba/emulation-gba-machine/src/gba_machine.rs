@@ -54,6 +54,7 @@ use emulation_gba_timers::GbaTimerController;
 
 use self::arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiExecutionDiagnostics;
 use self::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState;
+use self::arm7tdmi_memory::GbaMachineArm7tdmiInstructionRuntimeState;
 use self::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiSequentialFetchQueue;
 use self::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
 use self::audio_mmio_replay::GbaMachinePendingInstructionAudioMmioReplay;
@@ -77,6 +78,7 @@ pub struct GbaMachine {
     arm7tdmi_game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     arm7tdmi_next_instruction_fetch_is_sequential: bool,
     arm7tdmi_register_file: ArmRegisterFile,
+    arm7tdmi_instruction_runtime_state: GbaMachineArm7tdmiInstructionRuntimeState,
     dma_controller: GbaDmaController,
     input_controller: GbaInputController,
     memory_map: GbaMemoryMap,
@@ -141,6 +143,7 @@ impl GbaMachine {
             arm7tdmi_game_pak_prefetch_state: None,
             arm7tdmi_next_instruction_fetch_is_sequential: false,
             arm7tdmi_register_file: ArmRegisterFile::default(),
+            arm7tdmi_instruction_runtime_state: GbaMachineArm7tdmiInstructionRuntimeState::new(),
             dma_controller: GbaDmaController::new(),
             input_controller: GbaInputController::new(),
             memory_map: GbaMemoryMap::new()?,

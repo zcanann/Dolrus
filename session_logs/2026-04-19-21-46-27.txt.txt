@@ -1,0 +1,52 @@
+Session: 2026-04-19 21:46:27
+
+Reviewed
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `session_logs/2026-04-19-21-14-01.txt.txt`
+- `session_logs/2026-04-19-20-58-34.txt.txt`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`
+
+Task chosen
+- Start the ARM7TDMI execution-context reuse pass by moving instruction-local memory view bookkeeping onto reusable machine-owned scratch state instead of rebuilding that mutable bookkeeping inside a fresh execution view every instruction.
+
+Why this task
+- The latest profile still showed a large share of time under the ARM7TDMI execution-context seam.
+- A full long-lived borrowed execution session across the whole budget loop would require a much wider stepping refactor because the machine still needs to interleave DMA, PPU, IRQ, audio, and other subsystems between instructions.
+- The best low-risk first move was to reuse the instruction-local execution bookkeeping now, keep behavior unchanged, and leave the broader session-wide borrow split for a follow-up pass if the next profile still points here.
+
+Work completed
+- Added a machine-owned `GbaMachineArm7tdmiInstructionRuntimeState` scratch object to hold:
+  - current instruction address and execution mode,
+  - instruction fetch pending state,
+  - the active instruction cycle counter,
+  - the active audio MMIO replay tracker.
+- Removed those per-instruction fields from `GbaMachineArm7tdmiMemoryView` so the view now borrows a reusable runtime-state scratch instead of owning freshly initialized bookkeeping fields.
+- Updated the ARM7TDMI memory/execution helpers to read and write instruction-local state through that reusable scratch.
+- Reset the reusable runtime-state scratch before and after each `with_arm7tdmi_execution_context(...)` call so failed instruction executions cannot leak stale timing or replay state into later executions.
+
+Files changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`
+- `session_logs/2026-04-19-21-46-27.txt.txt`
+
+Behavior change
+- None intended.
+- This is a structural hot-path refactor only; ARM7TDMI instruction execution semantics and timing behavior should remain unchanged.
+
+Larger capability advanced
+- GBA bootability and usable launch path.
+- This specifically targets runtime overhead in the owner-visible desktop GBA path without weakening correctness checks.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+
+Notes
+- I left `tmp_app_desktop_stdout.txt` and `tmp_app_desktop_stderr.txt` untracked.
+- This is the borrow-safe first slice of execution-context reuse, not the full end-state.
+- If the next profile still shows the execution seam prominently, the next pass should likely widen the reuse boundary from reusable instruction scratch into a broader step-loop execution session, but only after measuring whether this cheaper refactor moved the hotspot meaningfully.
