@@ -27,6 +27,50 @@ impl GbaPpuScanlineOutput {
         }
     }
 
+    pub fn write_colors_into(
+        &self,
+        destination: &mut [GbaPpuColor],
+    ) {
+        match self {
+            Self::Mode0(scanline_output) => {
+                debug_assert_eq!(destination.len(), scanline_output.pixels().len());
+                for (destination_color, pixel) in destination
+                    .iter_mut()
+                    .zip(scanline_output.pixels().iter().copied())
+                {
+                    *destination_color = pixel.color();
+                }
+            }
+            Self::Mode1(scanline_output) => {
+                debug_assert_eq!(destination.len(), scanline_output.pixels().len());
+                for (destination_color, pixel) in destination
+                    .iter_mut()
+                    .zip(scanline_output.pixels().iter().copied())
+                {
+                    *destination_color = pixel.color();
+                }
+            }
+            Self::Mode2(scanline_output) => {
+                debug_assert_eq!(destination.len(), scanline_output.pixels().len());
+                for (destination_color, pixel) in destination
+                    .iter_mut()
+                    .zip(scanline_output.pixels().iter().copied())
+                {
+                    *destination_color = pixel.color();
+                }
+            }
+            Self::Mode3(scanline_output) | Self::Mode4(scanline_output) | Self::Mode5(scanline_output) => {
+                debug_assert_eq!(destination.len(), scanline_output.pixels().len());
+                for (destination_color, pixel) in destination
+                    .iter_mut()
+                    .zip(scanline_output.pixels().iter().copied())
+                {
+                    *destination_color = pixel.color();
+                }
+            }
+        }
+    }
+
     pub fn color(
         &self,
         pixel: u16,

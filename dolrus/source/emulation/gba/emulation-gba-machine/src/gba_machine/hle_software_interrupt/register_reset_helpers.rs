@@ -54,6 +54,7 @@ impl GbaMachine {
             self.ppu_controller = emulation_gba_ppu::GbaPpuController::new();
             self.clear_visible_frame();
             self.completed_frame = None;
+            self.recycled_visible_frame = None;
         }
 
         self.memory_map.with_io_register_bank_mut(|register_bank| {

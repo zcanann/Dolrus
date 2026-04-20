@@ -186,7 +186,9 @@ impl GbaMachine {
         self.timer_controller = emulation_gba_timers::GbaTimerController::new();
         self.completed_frame = None;
         self.next_completed_frame_index = FrameIndex(0);
+        self.recycled_visible_frame = None;
         self.visible_frame = Box::new(GbaMachineVisibleFrame::new());
+        self.visible_frame_presents_completed_frame = false;
         self.memory_map
             .reset_cartridge_volatile_hardware_state_preserving_media()?;
         self.clear_no_bios_irq_scratch_words()?;

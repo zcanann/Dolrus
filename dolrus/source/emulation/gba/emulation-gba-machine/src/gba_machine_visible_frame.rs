@@ -41,10 +41,8 @@ impl GbaMachineVisibleFrame {
         &self,
         scanline: u16,
     ) -> bool {
-        self.captured_scanlines
-            .get(scanline as usize)
-            .copied()
-            .unwrap_or(false)
+        let scanline_index = usize::from(scanline);
+        scanline_index < GBA_VISIBLE_SCANLINE_COUNT && self.captured_scanlines[scanline_index]
     }
 
     pub fn color(
@@ -52,14 +50,13 @@ impl GbaMachineVisibleFrame {
         scanline: u16,
         pixel: u16,
     ) -> Option<GbaPpuColor> {
-        if !self.scanline_captured(scanline) {
+        let scanline_index = usize::from(scanline);
+        let pixel_index = usize::from(pixel);
+        if scanline_index >= GBA_VISIBLE_SCANLINE_COUNT || pixel_index >= GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT || !self.captured_scanlines[scanline_index] {
             return None;
         }
 
-        self.pixels
-            .get(scanline as usize)
-            .and_then(|scanline_pixels| scanline_pixels.get(pixel as usize))
-            .copied()
+        Some(self.pixels[scanline_index][pixel_index])
     }
 
     #[inline(always)]
@@ -67,11 +64,12 @@ impl GbaMachineVisibleFrame {
         &self,
         scanline: u16,
     ) -> Option<&[GbaPpuColor; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT]> {
-        if !self.scanline_captured(scanline) {
+        let scanline_index = usize::from(scanline);
+        if scanline_index >= GBA_VISIBLE_SCANLINE_COUNT || !self.captured_scanlines[scanline_index] {
             return None;
         }
 
-        self.pixels.get(scanline as usize)
+        Some(&self.pixels[scanline_index])
     }
 
     pub(crate) fn clear(&mut self) {
@@ -82,7 +80,7 @@ impl GbaMachineVisibleFrame {
 
     pub(crate) fn capture_scanline_output(
         &mut self,
-        scanline_output: GbaPpuScanlineOutput,
+        scanline_output: &GbaPpuScanlineOutput,
     ) -> Result<(), DolrusError> {
         let scanline = scanline_output.scanline();
         let Some(scanline_pixels) = self.pixels.get_mut(scanline as usize) else {
@@ -91,15 +89,7 @@ impl GbaMachineVisibleFrame {
             )));
         };
 
-        for pixel in 0..GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
-            let color = scanline_output.color(pixel).ok_or_else(|| {
-                DolrusError::new(format!(
-                    "gba machine visible frame capture expected a color for scanline {scanline} pixel {pixel} in display mode {}",
-                    scanline_output.display_mode()
-                ))
-            })?;
-            scanline_pixels[pixel as usize] = color;
-        }
+        scanline_output.write_colors_into(scanline_pixels);
 
         let scanline_captured = &mut self.captured_scanlines[scanline as usize];
         if !*scanline_captured {

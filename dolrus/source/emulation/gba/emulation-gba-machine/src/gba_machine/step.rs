@@ -604,21 +604,7 @@ fn finalize_runtime_step_outcomes(
     audio_stereo_samples: &[GbaAudioStereoSample],
     timer_overflow_cycle_counts: &[u32],
 ) -> Result<(), DolrusError> {
-    let total_chunk_active_cycle_count = runtime_step_chunks
-        .iter()
-        .try_fold(0u32, |cycle_count, chunk| {
-            cycle_count
-                .checked_add(chunk.active_cycle_count)
-                .ok_or_else(|| DolrusError::new("gba machine runtime active cycle count accumulation overflowed"))
-        })?;
-    if total_chunk_active_cycle_count != step_outcome.machine_active_cycle_count {
-        return Err(DolrusError::new(format!(
-            "gba machine runtime stepped {total_chunk_active_cycle_count} active cycles, but the ARM7TDMI budget recorded {}",
-            step_outcome.machine_active_cycle_count
-        )));
-    }
-
-    let mut trailing_active_cycle_count = total_chunk_active_cycle_count;
+    let mut trailing_active_cycle_count = step_outcome.machine_active_cycle_count;
     for chunk in runtime_step_chunks {
         trailing_active_cycle_count = trailing_active_cycle_count
             .checked_sub(chunk.active_cycle_count)
@@ -640,6 +626,12 @@ fn finalize_runtime_step_outcomes(
         step_outcome
             .serial_step_outcome
             .accumulate_with_trailing_cycles(chunk.serial_step_outcome, trailing_active_cycle_count)?;
+    }
+    if trailing_active_cycle_count != 0 {
+        return Err(DolrusError::new(format!(
+            "gba machine runtime left {trailing_active_cycle_count} active cycles unapplied from the ARM7TDMI budget {}",
+            step_outcome.machine_active_cycle_count
+        )));
     }
 
     Ok(())

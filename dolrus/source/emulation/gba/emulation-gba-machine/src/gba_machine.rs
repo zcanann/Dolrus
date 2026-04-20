@@ -91,7 +91,9 @@ pub struct GbaMachine {
     runtime_audio_stereo_sample_scratch: ScratchVec<GbaAudioStereoSample>,
     runtime_timer_overflow_cycle_count_scratch: ScratchVec<u32>,
     runtime_step_chunk_scratch: ScratchVec<GbaMachineRuntimeStepChunk>,
+    recycled_visible_frame: Option<Box<GbaMachineVisibleFrame>>,
     visible_frame: Box<GbaMachineVisibleFrame>,
+    visible_frame_presents_completed_frame: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -153,7 +155,9 @@ impl GbaMachine {
             runtime_audio_stereo_sample_scratch: ScratchVec::new(),
             runtime_timer_overflow_cycle_count_scratch: ScratchVec::new(),
             runtime_step_chunk_scratch: ScratchVec::new(),
+            recycled_visible_frame: None,
             visible_frame: Box::new(GbaMachineVisibleFrame::new()),
+            visible_frame_presents_completed_frame: false,
         })
     }
 

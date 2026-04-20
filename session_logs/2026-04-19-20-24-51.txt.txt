@@ -1,0 +1,58 @@
+Session: 2026-04-19 20:24:51
+
+Reviewed
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `session_logs/2026-04-19-12-27-23.txt.txt`
+- `session_logs/2026-04-19-12-24-43.txt.txt`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/visible_frame.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_visible_frame.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_output.rs`
+
+Task chosen
+- Continue the debug-build GBA performance pass by removing more frame-path and bookkeeping overhead before the next profile run.
+
+Why this task
+- The current profile-guided priority is still debug-build throughput for the owner-facing desktop GBA path.
+- The previous pass already reduced per-step outcome churn, so the next highest-leverage items were the full-frame clone at VBlank, repeated enum/`Option` work while copying scanlines, and a remaining extra pass over runtime step chunks.
+- These changes stay inside deterministic emulation and the desktop-visible frame publication seam rather than drifting into speculative interpreter micro-optimizations.
+
+Work completed
+- Reworked completed-frame publication to reuse visible-frame buffers instead of cloning the entire frame at VBlank.
+- Added reusable completed/building frame buffer rotation so:
+  - `completed_frame()` still preserves the last published frame,
+  - `visible_frame()` still shows the completed frame after VBlank and the live building frame after the next frame start,
+  - the hot path only allocates a second frame buffer once instead of cloning each frame.
+- Replaced per-pixel `GbaPpuScanlineOutput::color(pixel)` access in visible-frame capture with a direct `write_colors_into` path that dispatches once on the scanline output variant and then copies all 240 colors in a straight loop.
+- Simplified `GbaMachineVisibleFrame` scanline/color accessors to use direct bounds checks instead of `get(...).copied().unwrap_or(false)` / chained `Option` access.
+- Removed one whole pass over runtime step chunks by folding `finalize_runtime_step_outcomes` into a single trailing-cycle walk instead of summing the chunk active cycles first and then walking them again.
+- Replaced one hot `with_io_register_bank` closure in visible-frame capture with direct register-bank access.
+
+Files changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/register_reset_helpers.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/visible_frame.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_completed_frame.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_visible_frame.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_output.rs`
+
+Behavior change
+- None intended in emulation behavior; the visible/completed frame semantics covered by existing tests were preserved.
+- Visible-frame publication now reuses buffers rather than deep-copying the full frame on every completed handoff.
+- Scanline capture now copies resolved pixel colors in one direct pass instead of paying per-pixel enum dispatch and `Option` plumbing.
+
+Larger capability advanced
+- Usable launch path.
+- This improves debug-build headroom for the owner-visible desktop GBA viewport.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+
+Notes
+- I left `tmp_app_desktop_stdout.txt` and `tmp_app_desktop_stderr.txt` untracked.
+- The next likely targets after this pass are still the larger runtime chunk model cleanup in `step.rs` and a deeper scanline renderer simplification for mode 0 / mode 1 rather than more blind micro-optimizations.

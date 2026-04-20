@@ -13,10 +13,14 @@ impl GbaMachineCompletedFrame {
         frame_index: FrameIndex,
         visible_frame: GbaMachineVisibleFrame,
     ) -> Self {
-        Self {
-            frame_index,
-            visible_frame: Box::new(visible_frame),
-        }
+        Self::from_boxed(frame_index, Box::new(visible_frame))
+    }
+
+    pub(crate) fn from_boxed(
+        frame_index: FrameIndex,
+        visible_frame: Box<GbaMachineVisibleFrame>,
+    ) -> Self {
+        Self { frame_index, visible_frame }
     }
 
     pub const fn frame_index(&self) -> FrameIndex {
@@ -25,5 +29,14 @@ impl GbaMachineCompletedFrame {
 
     pub fn visible_frame(&self) -> &GbaMachineVisibleFrame {
         self.visible_frame.as_ref()
+    }
+
+    pub(crate) fn replace_contents(
+        &mut self,
+        frame_index: FrameIndex,
+        visible_frame: Box<GbaMachineVisibleFrame>,
+    ) -> Box<GbaMachineVisibleFrame> {
+        self.frame_index = frame_index;
+        std::mem::replace(&mut self.visible_frame, visible_frame)
     }
 }
