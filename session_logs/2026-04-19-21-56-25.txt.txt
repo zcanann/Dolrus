@@ -1,0 +1,24 @@
+Session date: 2026-04-19 21:56:25
+
+Summary:
+- Followed up on the desktop frame-copy profile after the ARM execution-context reuse change.
+- Reduced the SIMD lane count used by GBA scanline color conversion from 64 to 16 so the 240-pixel visible width divides evenly and avoids a 48-pixel scalar tail on every row.
+- Verified the workspace after the Rust change.
+
+Files changed:
+- dolrus/source/app/app-desktop/src/models/desktop/desktop_gba_session.rs
+
+Why this change:
+- The profile still showed `copy_raw_gba_scanline_to_color_image_row_simd`, `pack_gba_color_to_color32`, and `expand_gba_color_component` as meaningful desktop-side costs.
+- The previous `GBA_COLOR_SIMD_LANE_COUNT` of 64 only covered 192 pixels of a 240-pixel scanline, leaving the remaining 48 pixels to the scalar fallback path.
+- That meant roughly 20 percent of every visible row still paid the scalar packing cost, which matches the remaining `expand_gba_color_component` hotspot.
+- Using 16-lane chunks keeps the same vectorized conversion logic but fully covers each scanline with no scalar tail.
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`
+- Ran `cargo test --workspace` from `dolrus/`
+- Both commands completed successfully.
+
+Follow-up ideas:
+- Re-profile the desktop session worker to confirm the scalar color-pack hotspot shrinks as expected.
+- If desktop upload still remains expensive after this, look next at avoiding full-frame texture churn or switching to a tighter packed upload format.

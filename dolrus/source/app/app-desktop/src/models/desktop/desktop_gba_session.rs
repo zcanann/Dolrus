@@ -23,7 +23,9 @@ const GBA_FRAME_CYCLE_COUNT: f64 = (GBA_PPU_SCANLINE_CYCLE_COUNT * 228) as f64;
 const SESSION_STEP_CHUNK_CYCLE_COUNT: u32 = 4096;
 const MAX_SESSION_CATCH_UP: Duration = Duration::from_millis(33);
 const SESSION_IDLE_SLEEP: Duration = Duration::from_millis(1);
-const GBA_COLOR_SIMD_LANE_COUNT: usize = 64;
+// The GBA visible width is 240 pixels, so 16-lane chunks cover a row exactly and avoid
+// falling back to the scalar tail path for 48 pixels on every scanline.
+const GBA_COLOR_SIMD_LANE_COUNT: usize = 16;
 const OPAQUE_BLACK_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
 const OPAQUE_ALPHA_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
 
