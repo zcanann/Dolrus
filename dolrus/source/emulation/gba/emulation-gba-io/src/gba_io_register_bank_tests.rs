@@ -9,10 +9,10 @@ use crate::{
     GBA_IO_REGISTER_MOSAIC_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_RCNT_OFFSET, GBA_IO_REGISTER_SIOCNT_OFFSET,
     GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, GBA_IO_REGISTER_SOUND4CNT_HI_OFFSET,
     GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET,
-    GBA_IO_REGISTER_TM3CNT_HI_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET, GBA_IO_REGISTER_WIN1H_OFFSET,
-    GBA_IO_REGISTER_WINOUT_OFFSET, GbaAffineBackgroundId, GbaAffineBackgroundParameterComponent, GbaAffineBackgroundReferenceAxis,
-    GbaAffineBackgroundReferenceHalfword, GbaBackgroundId, GbaBackgroundOffsetAxis, GbaBlendEffect, GbaBrightnessCoefficient, GbaColorEffectTarget,
-    GbaIoRegisterBank, GbaWindowAxis, GbaWindowControlRegion, GbaWindowId,
+    GBA_IO_REGISTER_TM0CNT_LO_OFFSET, GBA_IO_REGISTER_TM3CNT_HI_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET,
+    GBA_IO_REGISTER_WIN1H_OFFSET, GBA_IO_REGISTER_WINOUT_OFFSET, GbaAffineBackgroundId, GbaAffineBackgroundParameterComponent,
+    GbaAffineBackgroundReferenceAxis, GbaAffineBackgroundReferenceHalfword, GbaBackgroundId, GbaBackgroundOffsetAxis, GbaBlendEffect, GbaBrightnessCoefficient,
+    GbaColorEffectTarget, GbaIoRegisterBank, GbaWindowAxis, GbaWindowControlRegion, GbaWindowId,
 };
 
 #[test]
@@ -429,6 +429,20 @@ fn masks_timer_control_register_bits() {
             .read_halfword(u32::from(GBA_IO_REGISTER_TM3CNT_HI_OFFSET))
             .unwrap(),
         0x00C7
+    );
+}
+
+#[test]
+fn visible_readback_halfword_write_updates_timer_counter_storage_directly() {
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    register_bank.write_visible_readback_halfword(GBA_IO_REGISTER_TM0CNT_LO_OFFSET, 0xBEEF);
+
+    assert_eq!(
+        register_bank
+            .read_halfword(u32::from(GBA_IO_REGISTER_TM0CNT_LO_OFFSET))
+            .unwrap(),
+        0xBEEF
     );
 }
 

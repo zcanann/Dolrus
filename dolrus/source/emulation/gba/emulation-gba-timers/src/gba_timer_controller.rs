@@ -158,7 +158,7 @@ impl GbaTimerController {
         let mut advanced_timer_mask = 0u8;
         for timer_index in 0..GBA_TIMER_COUNT {
             let timer_id = GbaTimerId::ALL[timer_index];
-            let timer_control = self.read_control(timer_id);
+            let timer_control = self.channels[timer_index].control;
             if !timer_control.enabled() || timer_control.effective_count_up(timer_id) {
                 continue;
             }
@@ -201,7 +201,7 @@ impl GbaTimerController {
             }
 
             let timer_id = GbaTimerId::ALL[timer_index];
-            register_bank.write_halfword(u32::from(timer_id.counter_register_offset()), self.channels[timer_index].counter_value)?;
+            register_bank.write_visible_readback_halfword(timer_id.counter_register_offset(), self.channels[timer_index].counter_value);
         }
 
         Ok(())
@@ -384,7 +384,8 @@ impl GbaTimerController {
         counter_value: u16,
     ) -> Result<(), DolrusError> {
         self.channels[timer_id.index()].counter_value = counter_value;
-        register_bank.write_halfword(u32::from(timer_id.counter_register_offset()), counter_value)
+        register_bank.write_visible_readback_halfword(timer_id.counter_register_offset(), counter_value);
+        Ok(())
     }
 
     fn cycles_until_next_direct_overflow(

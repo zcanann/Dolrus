@@ -10,6 +10,16 @@ use crate::{
 const GBA_IO_REGION_NAME: &str = "gba io";
 
 impl GbaIoRegisterBank {
+    /// Mirrors an internally authoritative 16-bit device value into visible IO storage without
+    /// reapplying CPU-facing write masks or bytewise dispatch.
+    pub fn write_visible_readback_halfword(
+        &mut self,
+        local_address: u16,
+        value: u16,
+    ) {
+        self.write_halfword_unchecked(local_address, value);
+    }
+
     pub fn read_halfword(
         &self,
         local_address: u32,

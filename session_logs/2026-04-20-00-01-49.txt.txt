@@ -1,0 +1,35 @@
+Session Summary
+
+- Reduced GBA timer eventless readback overhead by bypassing the generic CPU MMIO halfword write path when mirroring internally authoritative timer counter values into visible `TMxCNT_LO` storage.
+- Added a dedicated IO register-bank helper for device-owned visible readback mirroring, then routed timer counter synchronization and internal timer counter writes through it.
+- Kept the externally visible timer semantics unchanged: timer MMIO writes still use the normal masked path, while controller-driven counter updates still appear in the visible register bank after stepping.
+
+Files Changed
+
+- `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_access.rs`
+- `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-timers/src/gba_timer_controller.rs`
+
+Details
+
+- Added `GbaIoRegisterBank::write_visible_readback_halfword(...)` as a direct mirror path for device-maintained visible register state that should not pay CPU-facing bytewise write dispatch or write-mask logic again.
+- Updated `GbaTimerController::write_counter(...)` and `GbaTimerController::sync_visible_counter_readbacks(...)` to use the direct visible-readback helper instead of `GbaIoRegisterBank::write_halfword(...)`.
+- Tightened `GbaTimerController::step_eventlessly(...)` slightly by reading the already-owned channel control directly from the indexed channel state.
+- Added an IO register-bank regression test to confirm the new visible-readback helper updates visible timer counter storage as expected.
+
+Capability Advanced
+
+- GBA timing throughput on the runtime eventless fast path.
+- This specifically targets the new hotspot that surfaced in the latest profile: `sync_visible_counter_readbacks(...)` was still burning CPU in `GbaIoRegisterBank::write_halfword(...)` and its bytewise dispatch path.
+
+Verification
+
+- `cargo test -p emulation-gba-io`
+- `cargo test -p emulation-gba-timers`
+- `cargo fmt --all`
+- `cargo test --workspace`
+
+Notes
+
+- Existing untracked temp files were left untouched: `tmp_app_desktop_stdout.txt`, `tmp_app_desktop_stderr.txt`.
+- The next profile should show whether timer eventless sync drops enough that the next best target becomes the deeper timer-boundary calculation, the ARM execution-context/fetch queue costs, or the already-large PPU mode 0 text/tile path.
