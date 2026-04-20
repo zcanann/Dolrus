@@ -29,6 +29,8 @@ const SESSION_IDLE_SLEEP: Duration = Duration::from_millis(1);
 #[cfg(test)]
 const GBA_COLOR_SIMD_LANE_COUNT: usize = 16;
 const OPAQUE_BLACK_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
+const GBA_COLOR_LOOKUP_TABLE_PACKED: [u32; 0x8000] = build_gba_color_lookup_table_packed();
+#[cfg(test)]
 static GBA_COLOR_LOOKUP_TABLE: [Color32; 0x8000] = build_gba_color_lookup_table();
 #[cfg(test)]
 const OPAQUE_ALPHA_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
@@ -236,8 +238,10 @@ fn copy_raw_gba_scanline_to_color_image_row(
     scanline_pixels: &mut [Color32],
     raw_scanline_colors: &[u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT],
 ) {
-    for (pixel, raw_color) in scanline_pixels.iter_mut().zip(raw_scanline_colors.iter()) {
-        *pixel = gba_color_to_color32(*raw_color);
+    let packed_scanline_pixels = color32_pixels_as_packed_u32s(scanline_pixels);
+
+    for pixel_index in 0..GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
+        packed_scanline_pixels[pixel_index] = gba_color_to_color32_packed(raw_scanline_colors[pixel_index]);
     }
 }
 
@@ -293,14 +297,37 @@ fn color32_pixels_as_packed_u32s(pixels: &mut [Color32]) -> &mut [u32] {
     unsafe { std::slice::from_raw_parts_mut(pixels.as_mut_ptr().cast::<u32>(), pixels.len()) }
 }
 
+#[cfg(test)]
 fn gba_color_to_color32(raw_color: u16) -> Color32 {
     GBA_COLOR_LOOKUP_TABLE[(raw_color & 0x7FFF) as usize]
+}
+
+fn gba_color_to_color32_packed(raw_color: u16) -> u32 {
+    GBA_COLOR_LOOKUP_TABLE_PACKED[(raw_color & 0x7FFF) as usize]
 }
 
 const fn expand_gba_color_component(component: u8) -> u8 {
     (component << 3) | (component >> 2)
 }
 
+const fn build_gba_color_lookup_table_packed() -> [u32; 0x8000] {
+    let mut lookup_table = [OPAQUE_BLACK_COLOR32_PACKED; 0x8000];
+    let mut raw_color_index = 0;
+    while raw_color_index < lookup_table.len() {
+        let raw_color = raw_color_index as u16;
+        lookup_table[raw_color_index] = u32::from_le_bytes([
+            expand_gba_color_component((raw_color & 0x001F) as u8),
+            expand_gba_color_component(((raw_color >> 5) & 0x001F) as u8),
+            expand_gba_color_component(((raw_color >> 10) & 0x001F) as u8),
+            0xFF,
+        ]);
+        raw_color_index += 1;
+    }
+
+    lookup_table
+}
+
+#[cfg(test)]
 const fn build_gba_color_lookup_table() -> [Color32; 0x8000] {
     let mut lookup_table = [Color32::BLACK; 0x8000];
     let mut raw_color_index = 0;
@@ -323,8 +350,8 @@ fn copy_raw_gba_scanline_to_color_image_row_scalar(
     scanline_pixels: &mut [Color32],
     raw_scanline_colors: &[u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT],
 ) {
-    for (pixel, raw_color) in scanline_pixels.iter_mut().zip(raw_scanline_colors.iter()) {
-        *pixel = gba_color_to_color32(*raw_color);
+    for pixel_index in 0..GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
+        scanline_pixels[pixel_index] = gba_color_to_color32(raw_scanline_colors[pixel_index]);
     }
 }
 
@@ -332,7 +359,7 @@ fn copy_raw_gba_scanline_to_color_image_row_scalar(
 mod tests {
     use super::{
         GBA_COLOR_SIMD_LANE_COUNT, copy_raw_gba_scanline_to_color_image_row, copy_raw_gba_scanline_to_color_image_row_scalar,
-        copy_raw_gba_scanline_to_color_image_row_simd, expand_gba_color_component, gba_color_to_color32,
+        copy_raw_gba_scanline_to_color_image_row_simd, expand_gba_color_component, gba_color_to_color32, gba_color_to_color32_packed,
     };
     use epaint::Color32;
 
@@ -401,5 +428,20 @@ mod tests {
         copy_raw_gba_scanline_to_color_image_row_scalar(&mut scalar_pixels, &raw_scanline_colors);
 
         assert_eq!(lookup_pixels, scalar_pixels);
+    }
+
+    #[test]
+    fn packed_lookup_matches_color32_lookup_reference() {
+        for raw_color in [0x0000u16, 0x001F, 0x03E0, 0x7C00, 0x4210, 0x7FFF] {
+            assert_eq!(
+                Color32::from_rgba_premultiplied(
+                    gba_color_to_color32_packed(raw_color) as u8,
+                    (gba_color_to_color32_packed(raw_color) >> 8) as u8,
+                    (gba_color_to_color32_packed(raw_color) >> 16) as u8,
+                    (gba_color_to_color32_packed(raw_color) >> 24) as u8,
+                ),
+                gba_color_to_color32(raw_color)
+            );
+        }
     }
 }

@@ -1,0 +1,24 @@
+Session date: 2026-04-20 10:32:32
+
+Summary:
+- Followed up on the latest desktop profile by targeting the remaining hot color-copy path in the GBA desktop session.
+- Removed the runtime `zip` iterator path from scanline color conversion so the frame upload loop now does direct indexed packed writes.
+
+Changes made:
+- Added a packed 32,768-entry GBA color lookup table for the runtime desktop frame-copy path.
+- Changed `copy_raw_gba_scanline_to_color_image_row(...)` to reinterpret the destination `Color32` row as packed `u32` pixels and fill it with a simple indexed loop.
+- Kept the existing `Color32` lookup path only as test/reference logic, behind `#[cfg(test)]`, so the runtime build no longer carries that duplicate table or helper.
+- Updated the scalar reference helper to use the same direct indexed style, keeping the parity tests focused on color correctness rather than iterator behavior.
+- Added a regression proving the packed runtime lookup matches the reference `Color32` lookup for representative GBA colors.
+
+Files changed:
+- `dolrus/source/app/app-desktop/src/models/desktop/desktop_gba_session.rs`
+
+Verification:
+- Ran `cargo fmt --all`
+- Ran `cargo test -p app-desktop desktop_gba_session -- --nocapture`
+- Ran `cargo test --workspace`
+
+Notes:
+- Left the existing untracked temp files alone: `tmp_app_desktop_stdout.txt` and `tmp_app_desktop_stderr.txt`.
+- This pass is intentionally narrow: it specifically targets the `core::iter::adapters::zip::*::next` samples shown in the latest profile without changing the visible frame semantics.
