@@ -4,7 +4,7 @@ use emulation_common_bus::BusDevice;
 use crate::gba_io_register_bank::GbaIoRegisterBank;
 use crate::{
     GBA_IO_ADDRESSABLE_WINDOW_BYTE_COUNT, GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET, GBA_IO_INTERNAL_EXWAITCNT_HI_OFFSET,
-    GBA_IO_INTERNAL_EXWAITCNT_LO_OFFSET, GBA_IO_REGISTER_WINDOW_BYTE_COUNT,
+    GBA_IO_INTERNAL_EXWAITCNT_LO_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET, GBA_IO_REGISTER_WINDOW_BYTE_COUNT,
 };
 
 const GBA_IO_REGION_NAME: &str = "gba io";
@@ -47,9 +47,27 @@ impl GbaIoRegisterBank {
         &self,
         local_address: u16,
     ) -> u16 {
-        let lower_byte = self.read_byte_unchecked(local_address);
-        let upper_byte = self.read_byte_unchecked(local_address + 1);
-        u16::from_le_bytes([lower_byte, upper_byte])
+        #[cfg(target_endian = "little")]
+        {
+            // IO registers are stored contiguously in little-endian host memory, so aligned MMIO
+            // halfword reads can be serviced with one unaligned native load instead of rebuilding
+            // the value from two byte reads on every hot-path access.
+            unsafe {
+                std::ptr::read_unaligned(
+                    self.bytes
+                        .as_ptr()
+                        .add(usize::from(local_address))
+                        .cast::<u16>(),
+                )
+            }
+        }
+
+        #[cfg(not(target_endian = "little"))]
+        {
+            let lower_byte = self.read_byte_unchecked(local_address);
+            let upper_byte = self.read_byte_unchecked(local_address + 1);
+            u16::from_le_bytes([lower_byte, upper_byte])
+        }
     }
 
     pub(crate) fn write_byte_unchecked(
@@ -58,6 +76,9 @@ impl GbaIoRegisterBank {
         value: u8,
     ) {
         self.bytes[usize::from(local_address)] = value;
+        if local_address == GBA_IO_REGISTER_WAITCNT_OFFSET || local_address == GBA_IO_REGISTER_WAITCNT_OFFSET + 1 {
+            self.refresh_waitstate_control_register();
+        }
         if local_address == GBA_IO_INTERNAL_EXWAITCNT_HI_OFFSET + 1 {
             self.update_ewram_waitstate_cycles_from_internal_exwait_high_byte(value);
         }

@@ -22,6 +22,7 @@ const GBA_IO_DEFAULT_EWRAM_HALFWORD_WAITSTATE_CYCLES: u8 = 2;
 pub struct GbaIoRegisterBank {
     pub(crate) bytes: [u8; GBA_IO_REGISTER_WINDOW_BYTE_COUNT],
     ewram_halfword_waitstate_cycles: u8,
+    waitstate_control_register: GbaWaitstateControl,
 }
 
 impl Default for GbaIoRegisterBank {
@@ -35,6 +36,7 @@ impl GbaIoRegisterBank {
         let mut register_bank = Self {
             bytes: [0; GBA_IO_REGISTER_WINDOW_BYTE_COUNT],
             ewram_halfword_waitstate_cycles: GBA_IO_DEFAULT_EWRAM_HALFWORD_WAITSTATE_CYCLES,
+            waitstate_control_register: GbaWaitstateControl::new(0),
         };
 
         register_bank.reset_to_power_on_defaults();
@@ -219,7 +221,7 @@ impl GbaIoRegisterBank {
     }
 
     pub fn waitstate_control_register(&self) -> GbaWaitstateControl {
-        GbaWaitstateControl::new(self.waitstate_control())
+        self.waitstate_control_register
     }
 
     pub fn ewram_halfword_waitstate_cycles(&self) -> u8 {
@@ -239,6 +241,10 @@ impl GbaIoRegisterBank {
         if let Some(waitstate_cycles) = ewram_waitstate_halfword_cycles_from_internal_high_byte(internal_exwait_high_byte) {
             self.ewram_halfword_waitstate_cycles = waitstate_cycles;
         }
+    }
+
+    pub(crate) fn refresh_waitstate_control_register(&mut self) {
+        self.waitstate_control_register = GbaWaitstateControl::new(self.read_halfword_unchecked(GBA_IO_REGISTER_WAITCNT_OFFSET));
     }
 }
 

@@ -1,0 +1,30 @@
+Session date: 2026-04-19 22:19:28
+
+Summary:
+- Followed up on the latest GBA desktop profile with a model-focused hot-path change rather than more desktop SIMD work.
+- Cached decoded `WAITCNT` state inside the GBA IO register bank so ARM timing code can reuse the typed waitstate view instead of rebuilding it from raw bytes on every query.
+- Tightened the IO halfword fast path on little-endian hosts to use a single unaligned native load instead of reconstructing hot aligned halfword reads byte-by-byte.
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank.rs
+- dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_access.rs
+
+Why this change:
+- The latest profile still showed meaningful time in `GbaIoRegisterBank::read_halfword_unchecked`, `GbaIoRegisterBank::waitstate_control_register`, and ARM timing functions that repeatedly query `WAITCNT`.
+- The issue did not look like `Option`/`Result` overhead so much as repeated "decode typed state from raw MMIO bytes" work inside hot loops.
+- `WAITCNT` is written comparatively rarely but read extremely often during ARM memory timing and prefetch accounting, so decode-on-write is a better fit for this register than decode-on-read.
+- The raw IO halfword path is also part of many hot register reads, so collapsing it to one native little-endian load should reduce the byte assembly overhead visible in the profile.
+
+Behavior change:
+- None intended.
+- `WAITCNT` remains sourced from the same visible IO bytes; the register bank now keeps a synchronized typed cache alongside the raw storage.
+- The little-endian halfword fast path preserves the same in-memory value semantics as the prior byte-by-byte reconstruction.
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`
+- Ran `cargo test --workspace` from `dolrus/`
+- Both commands completed successfully.
+
+Notes:
+- This does not yet address timer/audio control rereads, which still look like strong candidates for similar decode-on-write treatment in a follow-up pass.
+- I left `tmp_app_desktop_stdout.txt` and `tmp_app_desktop_stderr.txt` untracked.
