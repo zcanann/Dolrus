@@ -2,7 +2,7 @@ use common_errors::DolrusError;
 use emulation_gba_io::{GbaBackgroundControl, GbaBackgroundId, GbaBlendEffect};
 use emulation_gba_memory::GbaMemoryMap;
 
-use crate::{GbaPpuBackgroundRenderKind, GbaPpuColor, GbaPpuScanlineLayerPlan, GbaPpuScanlinePreparation};
+use crate::{GbaPpuBackgroundLayer, GbaPpuBackgroundRenderKind, GbaPpuColor, GbaPpuScanlineLayerPlan, GbaPpuScanlinePreparation};
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: u16 = 240;
 const GBA_PPU_TEXT_TILE_PIXEL_DIMENSION: u16 = 8;
@@ -63,6 +63,27 @@ impl GbaPpuTextBackgroundMapEntry {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct GbaPpuTextBackgroundPixelCache {
+    tile_row: Option<GbaPpuTextBackgroundTileRowCache>,
+}
+
+impl GbaPpuTextBackgroundPixelCache {
+    pub const fn new() -> Self {
+        Self { tile_row: None }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaPpuTextBackgroundTileRowCache {
+    tile_x: u16,
+    tile_y: u16,
+    source_row_y: u16,
+    map_entry: GbaPpuTextBackgroundMapEntry,
+    row_bytes: [u8; 8],
+    uses_256_color_tiles: bool,
+}
+
 impl GbaPpuScanlinePreparation {
     pub fn resolve_text_background_pixel(
         self,
@@ -91,7 +112,17 @@ impl GbaPpuScanlinePreparation {
         let Some(background_layer) = layer_segment.background_layer(background_id) else {
             return Ok(None);
         };
-        if background_layer.render_kind() != GbaPpuBackgroundRenderKind::Text {
+
+        self.resolve_text_background_pixel_from_background_layer(memory_map, background_layer, pixel)
+    }
+
+    pub(crate) fn resolve_text_background_pixel_from_background_layer(
+        self,
+        memory_map: &GbaMemoryMap,
+        background_layer: GbaPpuBackgroundLayer,
+        pixel: u16,
+    ) -> Result<Option<GbaPpuTextBackgroundPixel>, DolrusError> {
+        if pixel >= GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT || background_layer.render_kind() != GbaPpuBackgroundRenderKind::Text {
             return Ok(None);
         }
 
@@ -124,6 +155,47 @@ impl GbaPpuScanlinePreparation {
             uses_variant_color,
         }))
     }
+
+    pub(crate) fn resolve_text_background_pixel_from_background_layer_with_cache(
+        self,
+        memory_map: &GbaMemoryMap,
+        background_layer: GbaPpuBackgroundLayer,
+        pixel: u16,
+        cache: &mut GbaPpuTextBackgroundPixelCache,
+    ) -> Result<Option<GbaPpuTextBackgroundPixel>, DolrusError> {
+        if pixel >= GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT || background_layer.render_kind() != GbaPpuBackgroundRenderKind::Text {
+            return Ok(None);
+        }
+
+        let (source_x, source_y) = text_source_pixel_coordinates(
+            self,
+            background_layer.control(),
+            background_layer.horizontal_offset(),
+            background_layer.vertical_offset(),
+            pixel,
+        );
+        let Some(base_color) = text_source_color_with_cache(memory_map, background_layer.control(), source_x, source_y, cache)? else {
+            return Ok(None);
+        };
+        let uses_variant_color =
+            background_layer.uses_variant_palette() && matches!(self.blend_control().effect(), GbaBlendEffect::Brighten | GbaBlendEffect::Darken);
+        let color = if !uses_variant_color {
+            base_color
+        } else {
+            match self.blend_control().effect() {
+                GbaBlendEffect::Brighten => base_color.brighten(self.brightness_coefficient()),
+                GbaBlendEffect::Darken => base_color.darken(self.brightness_coefficient()),
+                GbaBlendEffect::None | GbaBlendEffect::Alpha => base_color,
+            }
+        };
+
+        Ok(Some(GbaPpuTextBackgroundPixel {
+            source_x,
+            source_y,
+            color,
+            uses_variant_color,
+        }))
+    }
 }
 
 fn text_source_pixel_coordinates(
@@ -133,7 +205,8 @@ fn text_source_pixel_coordinates(
     vertical_offset: emulation_gba_io::GbaBackgroundOffset,
     pixel: u16,
 ) -> (u16, u16) {
-    let horizontal_anchor_pixel = if background_control.mosaic_enabled() {
+    let mosaic_enabled = background_control.mosaic_enabled();
+    let horizontal_anchor_pixel = if mosaic_enabled {
         let background_horizontal_span = u16::from(
             scanline_preparation
                 .mosaic_control()
@@ -143,17 +216,17 @@ fn text_source_pixel_coordinates(
     } else {
         pixel
     };
-    let vertical_anchor_scanline = if background_control.mosaic_enabled() {
+    let vertical_anchor_scanline = if mosaic_enabled {
         let background_vertical_span = u16::from(scanline_preparation.mosaic_control().background_vertical_span());
         scanline_preparation.scanline() - (scanline_preparation.scanline() % background_vertical_span)
     } else {
         scanline_preparation.scanline()
     };
-    let (background_width, background_height) = text_background_dimensions(background_control);
+    let (background_width_mask, background_height_mask) = text_background_wrap_masks(background_control);
 
     (
-        (horizontal_anchor_pixel + horizontal_offset.pixel_offset()) % background_width,
-        (vertical_anchor_scanline + vertical_offset.pixel_offset()) % background_height,
+        (horizontal_anchor_pixel + horizontal_offset.pixel_offset()) & background_width_mask,
+        (vertical_anchor_scanline + vertical_offset.pixel_offset()) & background_height_mask,
     )
 }
 
@@ -187,6 +260,33 @@ fn text_source_color(
     Ok(Some(GbaPpuColor::new(memory_map.read_palette_entry(palette_entry_index)?)))
 }
 
+fn text_source_color_with_cache(
+    memory_map: &GbaMemoryMap,
+    background_control: GbaBackgroundControl,
+    source_x: u16,
+    source_y: u16,
+    cache: &mut GbaPpuTextBackgroundPixelCache,
+) -> Result<Option<GbaPpuColor>, DolrusError> {
+    let tile_row = cached_text_tile_row(memory_map, background_control, source_x, source_y, cache)?;
+    let mut local_x = source_x % GBA_PPU_TEXT_TILE_PIXEL_DIMENSION;
+    if tile_row.map_entry.horizontal_flip {
+        local_x = (GBA_PPU_TEXT_TILE_PIXEL_DIMENSION - 1) - local_x;
+    }
+
+    let palette_entry_index = text_tile_palette_entry_index_from_cached_row(tile_row, local_x);
+    if palette_entry_index == 0 {
+        return Ok(None);
+    }
+
+    let palette_entry_index = if tile_row.uses_256_color_tiles {
+        usize::from(palette_entry_index)
+    } else {
+        usize::from(tile_row.map_entry.palette_bank) * 16 + usize::from(palette_entry_index)
+    };
+
+    Ok(Some(GbaPpuColor::new(memory_map.read_palette_entry(palette_entry_index)?)))
+}
+
 fn read_text_map_entry(
     memory_map: &GbaMemoryMap,
     background_control: GbaBackgroundControl,
@@ -205,6 +305,119 @@ fn read_text_map_entry(
         background_control.screen_base_byte_offset() + (screenblock_index * GBA_PPU_TEXT_SCREENBLOCK_BYTE_COUNT) + (map_entry_index * 2);
 
     Ok(GbaPpuTextBackgroundMapEntry::new(memory_map.read_video_ram_halfword(map_entry_byte_offset)?))
+}
+
+fn cached_text_tile_row(
+    memory_map: &GbaMemoryMap,
+    background_control: GbaBackgroundControl,
+    source_x: u16,
+    source_y: u16,
+    cache: &mut GbaPpuTextBackgroundPixelCache,
+) -> Result<GbaPpuTextBackgroundTileRowCache, DolrusError> {
+    let tile_x = source_x / GBA_PPU_TEXT_TILE_PIXEL_DIMENSION;
+    let tile_y = source_y / GBA_PPU_TEXT_TILE_PIXEL_DIMENSION;
+    let source_row_y = source_y % GBA_PPU_TEXT_TILE_PIXEL_DIMENSION;
+
+    if !matches!(
+        cache.tile_row,
+        Some(tile_row)
+            if tile_row.tile_x == tile_x
+                && tile_row.tile_y == tile_y
+                && tile_row.source_row_y == source_row_y
+    ) {
+        cache.tile_row = Some(load_text_tile_row_cache(
+            memory_map,
+            background_control,
+            source_x,
+            source_y,
+            tile_x,
+            tile_y,
+            source_row_y,
+        )?);
+    }
+
+    Ok(cache
+        .tile_row
+        .expect("text background tile row cache is always populated after a fill"))
+}
+
+fn load_text_tile_row_cache(
+    memory_map: &GbaMemoryMap,
+    background_control: GbaBackgroundControl,
+    source_x: u16,
+    source_y: u16,
+    tile_x: u16,
+    tile_y: u16,
+    source_row_y: u16,
+) -> Result<GbaPpuTextBackgroundTileRowCache, DolrusError> {
+    let map_entry = read_text_map_entry(memory_map, background_control, source_x, source_y)?;
+    let mut local_y = source_row_y;
+    if map_entry.vertical_flip {
+        local_y = (GBA_PPU_TEXT_TILE_PIXEL_DIMENSION - 1) - local_y;
+    }
+
+    Ok(GbaPpuTextBackgroundTileRowCache {
+        tile_x,
+        tile_y,
+        source_row_y,
+        map_entry,
+        row_bytes: read_text_tile_row_bytes(memory_map, background_control, map_entry, local_y)?,
+        uses_256_color_tiles: background_control.uses_256_color_tiles(),
+    })
+}
+
+fn read_text_tile_row_bytes(
+    memory_map: &GbaMemoryMap,
+    background_control: GbaBackgroundControl,
+    map_entry: GbaPpuTextBackgroundMapEntry,
+    local_y: u16,
+) -> Result<[u8; 8], DolrusError> {
+    let tile_row_byte_offset = if background_control.uses_256_color_tiles() {
+        background_control.character_base_byte_offset()
+            + (u32::from(map_entry.tile_index) * GBA_PPU_TEXT_TILE_256_COLOR_BYTE_COUNT)
+            + (u32::from(local_y) * GBA_PPU_TEXT_TILE_256_COLOR_ROW_BYTE_COUNT)
+    } else {
+        background_control.character_base_byte_offset()
+            + (u32::from(map_entry.tile_index) * GBA_PPU_TEXT_TILE_16_COLOR_BYTE_COUNT)
+            + (u32::from(local_y) * GBA_PPU_TEXT_TILE_16_COLOR_ROW_BYTE_COUNT)
+    };
+    if tile_row_byte_offset >= GBA_PPU_BACKGROUND_CHARACTER_VRAM_LIMIT {
+        return Ok([0; 8]);
+    }
+
+    let mut row_bytes = [0; 8];
+    if background_control.uses_256_color_tiles() {
+        for halfword_index in 0..4u32 {
+            let row_halfword = memory_map.read_video_ram_halfword(tile_row_byte_offset + (halfword_index * 2))?;
+            let byte_index = (halfword_index as usize) * 2;
+            row_bytes[byte_index] = row_halfword as u8;
+            row_bytes[byte_index + 1] = (row_halfword >> 8) as u8;
+        }
+
+        return Ok(row_bytes);
+    }
+
+    for halfword_index in 0..2u32 {
+        let row_halfword = memory_map.read_video_ram_halfword(tile_row_byte_offset + (halfword_index * 2))?;
+        let byte_index = (halfword_index as usize) * 2;
+        row_bytes[byte_index] = row_halfword as u8;
+        row_bytes[byte_index + 1] = (row_halfword >> 8) as u8;
+    }
+
+    Ok(row_bytes)
+}
+
+fn text_tile_palette_entry_index_from_cached_row(
+    tile_row: GbaPpuTextBackgroundTileRowCache,
+    local_x: u16,
+) -> u8 {
+    if tile_row.uses_256_color_tiles {
+        return tile_row.row_bytes[usize::from(local_x)];
+    }
+
+    let tile_row_byte = tile_row.row_bytes[usize::from(local_x / 2)];
+
+    if (local_x & 1) == 0 { tile_row_byte & 0x0F } else { tile_row_byte >> 4 }
 }
 
 fn read_text_tile_palette_entry_index(
@@ -236,11 +449,11 @@ fn read_text_tile_palette_entry_index(
     Ok(if (local_x & 1) == 0 { tile_row_byte & 0x0F } else { tile_row_byte >> 4 })
 }
 
-const fn text_background_dimensions(background_control: GbaBackgroundControl) -> (u16, u16) {
+const fn text_background_wrap_masks(background_control: GbaBackgroundControl) -> (u16, u16) {
     match background_control.screen_size() {
-        0 => (256, 256),
-        1 => (512, 256),
-        2 => (256, 512),
-        _ => (512, 512),
+        0 => (0x00FF, 0x00FF),
+        1 => (0x01FF, 0x00FF),
+        2 => (0x00FF, 0x01FF),
+        _ => (0x01FF, 0x01FF),
     }
 }

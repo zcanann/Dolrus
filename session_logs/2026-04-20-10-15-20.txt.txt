@@ -1,0 +1,30 @@
+Session date: 2026-04-20 10:15:20
+
+Summary:
+- Continued the current GBA performance push with multiple connected PPU passes before reprofiling.
+- Focused on the hottest mode 0 text-background rendering path surfaced by the latest profile.
+
+Changes made:
+- Added a direct text-background resolution path from `GbaPpuBackgroundLayer` so mode 0 and mode 1 no longer re-find the same layer through `segment_containing_pixel(...)` and `background_layer(...)` for every text candidate pixel.
+- Added `GbaPpuTextBackgroundPixelCache`, a small per-background tile-row cache used by the runtime mode 0 and mode 1 scanline paths.
+- Cached decoded text map entry + fetched tile row bytes for the current tile row so adjacent pixels in the same 8-pixel span reuse the same VRAM work instead of rereading map/tile data every pixel.
+- Switched text background coordinate wrapping from modulo to mask-based wrapping because text background sizes are powers of two (256/512).
+- Added a parity regression proving direct background-layer resolution and cached background-layer resolution both match the old layer-plan resolution across a full tile span.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_text_background_pixel.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_1_scanline_output.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_text_background_pixel_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/lib.rs`
+
+Verification:
+- Ran `cargo fmt --all`
+- Ran `cargo test -p emulation-gba-ppu text_background -- --nocapture`
+- Ran `cargo test -p emulation-gba-ppu -- --nocapture`
+- Ran `cargo test --workspace`
+
+Notes:
+- Left the existing untracked temp files alone: `tmp_app_desktop_stdout.txt` and `tmp_app_desktop_stderr.txt`.
+- This batch intentionally stayed within the existing renderer architecture and focused on removing repeated per-pixel work rather than rearchitecting the scanline pipeline.
+- The next profile should tell us whether the remaining dominant PPU cost is still text background fetch/composition work or whether the hotspot shifts toward broader mode 0 candidate/compositing work or back toward CPU memory timing.

@@ -4,8 +4,8 @@ use emulation_gba_memory::GbaMemoryMap;
 
 use crate::{
     GbaPpuColor, GbaPpuObjectPixel, GbaPpuScanlineBackdropSegment, GbaPpuScanlineCompositingCandidate, GbaPpuScanlineCompositingSegment,
-    GbaPpuScanlineLayerPlan, GbaPpuScanlineObjectCache, GbaPpuScanlinePreparation, GbaPpuTextBackgroundPixel, alpha_effect_is_active,
-    object_pixel_can_alpha_blend, object_pixel_is_frontmost_over_candidate,
+    GbaPpuScanlineLayerPlan, GbaPpuScanlineObjectCache, GbaPpuScanlinePreparation, GbaPpuTextBackgroundPixel, GbaPpuTextBackgroundPixelCache,
+    alpha_effect_is_active, object_pixel_can_alpha_blend, object_pixel_is_frontmost_over_candidate,
 };
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
@@ -247,6 +247,7 @@ impl GbaPpuScanlinePreparation {
         let backdrop_plan = compositing_plan.resolve_backdrop_plan(memory_map.read_palette_entry(0)?);
         let object_cache = self.resolve_object_cache(memory_map)?;
         let mut pixels = [GBA_PPU_EMPTY_MODE_0_SCANLINE_OUTPUT_PIXEL; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+        let mut text_background_caches = [GbaPpuTextBackgroundPixelCache::new(); GBA_BACKGROUND_COUNT];
         let compositing_segments = compositing_plan.segments();
         let backdrop_segments = backdrop_plan.segments();
         let mut compositing_segment_index = 0;
@@ -287,8 +288,16 @@ impl GbaPpuScanlinePreparation {
             }
 
             while pixel < span_end_pixel {
-                pixels[pixel as usize] =
-                    resolve_mode_0_scanline_output_pixel(self, memory_map, layer_plan, compositing_segment, backdrop_segment, &object_cache, pixel)?;
+                pixels[pixel as usize] = resolve_mode_0_scanline_output_pixel(
+                    self,
+                    memory_map,
+                    layer_plan,
+                    compositing_segment,
+                    backdrop_segment,
+                    &object_cache,
+                    &mut text_background_caches,
+                    pixel,
+                )?;
                 pixel += 1;
             }
 
@@ -314,11 +323,18 @@ fn resolve_mode_0_scanline_output_pixel(
     compositing_segment: GbaPpuScanlineCompositingSegment,
     backdrop_segment: GbaPpuScanlineBackdropSegment,
     object_cache: &GbaPpuScanlineObjectCache,
+    text_background_caches: &mut [GbaPpuTextBackgroundPixelCache; GBA_BACKGROUND_COUNT],
     pixel: u16,
 ) -> Result<GbaPpuMode0ScanlineOutputPixel, DolrusError> {
     let backdrop_color = backdrop_segment.backdrop_color();
-    let (resolved_candidates, resolved_candidate_count) =
-        resolve_mode_0_output_candidates(scanline_preparation, memory_map, layer_plan, compositing_segment, backdrop_color, pixel)?;
+    let (resolved_candidates, resolved_candidate_count) = resolve_mode_0_output_candidates(
+        scanline_preparation,
+        memory_map,
+        compositing_segment,
+        backdrop_color,
+        text_background_caches,
+        pixel,
+    )?;
     let Some(frontmost_candidate) = first_mode_0_resolved_candidate(&resolved_candidates, resolved_candidate_count) else {
         return Err(DolrusError::new(format!(
             "mode 0 scanline output resolved no visible candidate for pixel {pixel}"
@@ -397,9 +413,9 @@ fn resolve_mode_0_scanline_output_pixel(
 fn resolve_mode_0_output_candidates(
     scanline_preparation: GbaPpuScanlinePreparation,
     memory_map: &GbaMemoryMap,
-    layer_plan: GbaPpuScanlineLayerPlan,
     compositing_segment: GbaPpuScanlineCompositingSegment,
     backdrop_color: GbaPpuColor,
+    text_background_caches: &mut [GbaPpuTextBackgroundPixelCache; GBA_BACKGROUND_COUNT],
     pixel: u16,
 ) -> Result<
     (
@@ -421,8 +437,12 @@ fn resolve_mode_0_output_candidates(
                     return Err(DolrusError::new("mode 0 scanline output only supports text background layers"));
                 }
 
-                let Some(background_pixel) =
-                    scanline_preparation.resolve_text_background_pixel_from_layer_plan(memory_map, layer_plan, background_layer.background_id(), pixel)?
+                let Some(background_pixel) = scanline_preparation.resolve_text_background_pixel_from_background_layer_with_cache(
+                    memory_map,
+                    background_layer,
+                    pixel,
+                    &mut text_background_caches[background_layer.background_id().index()],
+                )?
                 else {
                     continue;
                 };

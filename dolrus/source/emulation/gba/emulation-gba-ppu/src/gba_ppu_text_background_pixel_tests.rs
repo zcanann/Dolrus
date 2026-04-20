@@ -1,7 +1,7 @@
 use emulation_gba_io::GbaBackgroundId;
 use emulation_gba_memory::GbaMemoryMap;
 
-use crate::{GbaPpuColor, GbaPpuController};
+use crate::{GbaPpuColor, GbaPpuController, GbaPpuTextBackgroundPixelCache};
 
 const GBA_PPU_SCANLINE_CYCLE_COUNT: u32 = 1232;
 
@@ -179,4 +179,72 @@ fn text_background_4bpp_tile_rows_preserve_adjacent_pixel_order_across_the_full_
             "pixel {pixel} resolved the wrong palette entry"
         );
     }
+}
+
+#[test]
+fn direct_text_background_layer_resolution_with_cache_matches_layer_plan_resolution_across_a_tile_span() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x0100)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background0, 0xC204)?;
+            ppu_controller.write_background_offset(
+                register_bank,
+                GbaBackgroundId::Background0,
+                emulation_gba_io::GbaBackgroundOffsetAxis::Horizontal,
+                260,
+            )?;
+            ppu_controller.write_background_offset(
+                register_bank,
+                GbaBackgroundId::Background0,
+                emulation_gba_io::GbaBackgroundOffsetAxis::Vertical,
+                261,
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+    for palette_index in 1..=8usize {
+        memory_map
+            .write_palette_entry(112 + palette_index, 0x4200 + palette_index as u16)
+            .unwrap();
+    }
+
+    memory_map.write_video_ram_halfword(0x2800, 0x7003).unwrap();
+    memory_map.write_video_ram_halfword(0x4068, 0x4321).unwrap();
+    memory_map.write_video_ram_halfword(0x406A, 0x8765).unwrap();
+
+    memory_map
+        .with_io_register_bank(|register_bank| {
+            let scanline_preparation = ppu_controller.prepare_scanline(register_bank)?;
+            let layer_plan = scanline_preparation.resolve_layer_plan();
+            let background_layer = layer_plan
+                .segment_containing_pixel(0)
+                .unwrap()
+                .background_layer(GbaBackgroundId::Background0)
+                .unwrap();
+            let mut cache = GbaPpuTextBackgroundPixelCache::new();
+
+            for pixel in 0..8u16 {
+                let from_layer_plan =
+                    scanline_preparation.resolve_text_background_pixel_from_layer_plan(&memory_map, layer_plan, GbaBackgroundId::Background0, pixel)?;
+                let from_background_layer = scanline_preparation.resolve_text_background_pixel_from_background_layer(&memory_map, background_layer, pixel)?;
+                let from_cached_background_layer =
+                    scanline_preparation.resolve_text_background_pixel_from_background_layer_with_cache(&memory_map, background_layer, pixel, &mut cache)?;
+
+                assert_eq!(
+                    from_background_layer, from_layer_plan,
+                    "pixel {pixel} direct background-layer resolution diverged"
+                );
+                assert_eq!(
+                    from_cached_background_layer, from_layer_plan,
+                    "pixel {pixel} cached background-layer resolution diverged"
+                );
+            }
+
+            Ok(())
+        })
+        .unwrap();
 }

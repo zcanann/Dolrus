@@ -85,3 +85,4 @@ pub(crate) use gba_ppu_scanline_window_layout::GbaPpuScanlineWindowLayout;
 pub(crate) use gba_ppu_scanline_window_layout::GbaPpuScanlineWindowSegment;
 pub use gba_ppu_step_outcome::GbaPpuStepOutcome;
 pub use gba_ppu_text_background_pixel::GbaPpuTextBackgroundPixel;
+pub(crate) use gba_ppu_text_background_pixel::GbaPpuTextBackgroundPixelCache;
