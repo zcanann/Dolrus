@@ -12,6 +12,7 @@ use crate::{
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaDmaController {
+    active_channel_mask: u8,
     channels: [GbaDmaChannelState; GBA_DMA_CHANNEL_COUNT],
 }
 
@@ -45,6 +46,7 @@ impl GbaDmaChannelState {
 impl Default for GbaDmaController {
     fn default() -> Self {
         Self {
+            active_channel_mask: 0,
             channels: [
                 GbaDmaChannelState::new(GbaDmaChannelId::Dma0.default_transfer_unit_count()),
                 GbaDmaChannelState::new(GbaDmaChannelId::Dma1.default_transfer_unit_count()),
@@ -60,18 +62,24 @@ impl GbaDmaController {
         Self::default()
     }
 
-    fn active_transfer_unit_count(
-        &self,
-        channel_id: GbaDmaChannelId,
-    ) -> u32 {
-        self.channels[channel_id.index()].active_remaining_transfer_unit_count
-    }
-
     pub fn pending_channel(&self) -> Option<GbaDmaChannelId> {
-        GbaDmaChannelId::ALL
-            .iter()
-            .copied()
-            .find(|channel_id| self.active_transfer_unit_count(*channel_id) != 0)
+        if self.active_channel_mask & GbaDmaChannelId::Dma0.bit_mask() != 0 {
+            return Some(GbaDmaChannelId::Dma0);
+        }
+
+        if self.active_channel_mask & GbaDmaChannelId::Dma1.bit_mask() != 0 {
+            return Some(GbaDmaChannelId::Dma1);
+        }
+
+        if self.active_channel_mask & GbaDmaChannelId::Dma2.bit_mask() != 0 {
+            return Some(GbaDmaChannelId::Dma2);
+        }
+
+        if self.active_channel_mask & GbaDmaChannelId::Dma3.bit_mask() != 0 {
+            return Some(GbaDmaChannelId::Dma3);
+        }
+
+        None
     }
 
     pub fn request_special(
@@ -201,8 +209,10 @@ impl GbaDmaController {
     ) -> Result<GbaDmaTransferStepOutcome, DolrusError> {
         self.validate_prepared_transfer(&prepared_transfer)?;
         let channel_id = prepared_transfer.channel_id();
-        {
+        let remaining_transfer_unit_count = {
             let channel_state = &mut self.channels[channel_id.index()];
+            let remaining_transfer_unit_count = channel_state.active_remaining_transfer_unit_count - 1;
+
             channel_state.active_source_address = advance_source_address(
                 channel_id,
                 prepared_transfer.source_address(),
@@ -215,10 +225,11 @@ impl GbaDmaController {
                 prepared_transfer.destination_address_control(),
                 prepared_transfer.transfer_width(),
             )?;
-            channel_state.active_remaining_transfer_unit_count -= 1;
-        }
 
-        let remaining_transfer_unit_count = self.active_transfer_unit_count(channel_id);
+            remaining_transfer_unit_count
+        };
+
+        self.set_active_transfer_unit_count(channel_id, remaining_transfer_unit_count);
         let completed_channel_transfer = remaining_transfer_unit_count == 0;
 
         if completed_channel_transfer {
@@ -248,7 +259,7 @@ impl GbaDmaController {
 
         let next_control = self.read_control(register_bank, channel_id)?;
         if previous_control.enabled() && !next_control.enabled() {
-            self.channels[channel_id.index()].active_remaining_transfer_unit_count = 0;
+            self.set_active_transfer_unit_count(channel_id, 0);
             return Ok(());
         }
 
@@ -256,7 +267,7 @@ impl GbaDmaController {
             self.latch_channel_on_enable(channel_id, next_control);
             if next_control.timing() == GbaDmaTransferTiming::Immediate {
                 let transfer_unit_count = self.channels[channel_id.index()].transfer_unit_count;
-                self.channels[channel_id.index()].active_remaining_transfer_unit_count = transfer_unit_count;
+                self.set_active_transfer_unit_count(channel_id, transfer_unit_count);
             }
         }
 
@@ -348,7 +359,7 @@ impl GbaDmaController {
         channel_state.active_transfer_width = activation_options
             .transfer_width_override()
             .unwrap_or(control.transfer_width());
-        channel_state.active_remaining_transfer_unit_count = transfer_unit_count;
+        self.set_active_transfer_unit_count(channel_id, transfer_unit_count);
         Ok(true)
     }
 
@@ -386,8 +397,23 @@ impl GbaDmaController {
         channel_state.active_source_address = transfer_width.align_address(channel_state.source_address);
         channel_state.active_destination_address = transfer_width.align_address(channel_state.destination_address);
         channel_state.active_destination_address_control = control.destination_address_control();
-        channel_state.active_remaining_transfer_unit_count = 0;
         channel_state.active_transfer_width = transfer_width;
+        self.set_active_transfer_unit_count(channel_id, 0);
+    }
+
+    fn set_active_transfer_unit_count(
+        &mut self,
+        channel_id: GbaDmaChannelId,
+        transfer_unit_count: u32,
+    ) {
+        self.channels[channel_id.index()].active_remaining_transfer_unit_count = transfer_unit_count;
+
+        if transfer_unit_count == 0 {
+            self.active_channel_mask &= !channel_id.bit_mask();
+            return;
+        }
+
+        self.active_channel_mask |= channel_id.bit_mask();
     }
 
     fn read_control(

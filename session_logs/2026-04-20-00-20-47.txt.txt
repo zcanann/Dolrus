@@ -1,0 +1,36 @@
+Session Summary
+
+- Replaced the GBA DMA controller's scan-based pending-channel lookup with a cached active-channel bitmask so hot DMA service paths no longer iterate over all four channels on every transfer step.
+- Centralized DMA active transfer count updates behind a single helper so immediate-start, timed activation, completion, and disable flows all keep the cached pending state accurate.
+- Added a regression test that exercises activation, priority handoff, completion, and explicit disable behavior to prove the new cached path preserves the old channel ordering semantics.
+
+Files Changed
+
+- `dolrus/source/emulation/gba/emulation-gba-dma/src/gba_dma_channel_id.rs`
+- `dolrus/source/emulation/gba/emulation-gba-dma/src/gba_dma_controller.rs`
+- `dolrus/source/emulation/gba/emulation-gba-dma/src/gba_dma_controller_tests.rs`
+
+Details
+
+- Added `GbaDmaChannelId::bit_mask()` so each DMA channel can contribute to a compact controller-owned active-channel bitmask.
+- Added `active_channel_mask` to `GbaDmaController` and rewrote `pending_channel()` to return the highest-priority active DMA channel directly from that cached mask instead of scanning `GbaDmaChannelId::ALL`.
+- Added `set_active_transfer_unit_count(...)` so every transition of `active_remaining_transfer_unit_count` updates both the per-channel state and the cached active mask in one place.
+- Routed the relevant state changes through that helper in `write_control(...)`, `activate_channel_for_timing(...)`, `commit_prepared_transfer(...)`, and `latch_channel_on_enable(...)`.
+- Added `pending_channel_updates_as_transfers_activate_complete_and_disable()` to verify that lower-numbered DMA channels still win priority, completed channels drop out of the pending state, and disabling an active channel clears it immediately.
+
+Capability Advanced
+
+- GBA timing throughput during machine-level DMA servicing.
+- This specifically targets the new profile hotspot where `pending_channel()` and the surrounding DMA service path had become a meaningful slice of `record_instruction_timer_audio_step_chunks(...)`.
+
+Verification
+
+- `cargo test -p emulation-gba-dma`
+- `cargo test -p emulation-gba-machine machine_runtime_dma_service_integration_tests -- --nocapture`
+- `cargo fmt --all`
+- `cargo test --workspace`
+
+Notes
+
+- Existing untracked temp files were left untouched: `tmp_app_desktop_stdout.txt`, `tmp_app_desktop_stderr.txt`.
+- The next likely high-value target is still the broader ARM execution-context/session overhead, with fetch-queue cleanup and IRQ synchronization remaining strong secondary candidates if the next profile still shows CPU-wrapper churn dominating.

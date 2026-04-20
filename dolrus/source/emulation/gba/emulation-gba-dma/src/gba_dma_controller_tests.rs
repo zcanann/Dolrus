@@ -360,6 +360,64 @@ fn services_lower_numbered_dma_channels_first() {
 }
 
 #[test]
+fn pending_channel_updates_as_transfers_activate_complete_and_disable() {
+    let mut controller = GbaDmaController::new();
+    let mut register_bank = GbaIoRegisterBank::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .store(0x0200_0600, Arm7tdmiMemoryAccessWidth::Halfword, 0x0000_1111)
+        .unwrap();
+    memory_map
+        .store(0x0200_0700, Arm7tdmiMemoryAccessWidth::Halfword, 0x0000_2222)
+        .unwrap();
+
+    controller
+        .write_source_address(&mut register_bank, GbaDmaChannelId::Dma2, 0x0200_0700)
+        .unwrap();
+    controller
+        .write_destination_address(&mut register_bank, GbaDmaChannelId::Dma2, 0x0300_0700)
+        .unwrap();
+    controller
+        .write_transfer_unit_count(&mut register_bank, GbaDmaChannelId::Dma2, 1)
+        .unwrap();
+    controller
+        .write_control(&mut register_bank, GbaDmaChannelId::Dma2, 0x8000)
+        .unwrap();
+
+    assert_eq!(controller.pending_channel(), Some(GbaDmaChannelId::Dma2));
+
+    controller
+        .write_source_address(&mut register_bank, GbaDmaChannelId::Dma0, 0x0200_0600)
+        .unwrap();
+    controller
+        .write_destination_address(&mut register_bank, GbaDmaChannelId::Dma0, 0x0300_0600)
+        .unwrap();
+    controller
+        .write_transfer_unit_count(&mut register_bank, GbaDmaChannelId::Dma0, 1)
+        .unwrap();
+    controller
+        .write_control(&mut register_bank, GbaDmaChannelId::Dma0, 0x8000)
+        .unwrap();
+
+    assert_eq!(controller.pending_channel(), Some(GbaDmaChannelId::Dma0));
+
+    let first_outcome = controller
+        .service_next_active_transfer(&mut register_bank, &mut memory_map)
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(first_outcome.channel_id(), GbaDmaChannelId::Dma0);
+    assert_eq!(controller.pending_channel(), Some(GbaDmaChannelId::Dma2));
+
+    controller
+        .write_control(&mut register_bank, GbaDmaChannelId::Dma2, 0x0000)
+        .unwrap();
+
+    assert_eq!(controller.pending_channel(), None);
+}
+
+#[test]
 fn exposes_the_pre_transfer_remaining_count_to_custom_dma_destination_stores() {
     let mut controller = GbaDmaController::new();
     let mut register_bank = GbaIoRegisterBank::new();

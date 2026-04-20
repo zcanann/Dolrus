@@ -23,6 +23,10 @@ pub enum GbaDmaChannelId {
 impl GbaDmaChannelId {
     pub const ALL: [Self; GBA_DMA_CHANNEL_COUNT] = [Self::Dma0, Self::Dma1, Self::Dma2, Self::Dma3];
 
+    pub const fn bit_mask(self) -> u8 {
+        1 << self.index()
+    }
+
     pub const fn index(self) -> usize {
         match self {
             Self::Dma0 => 0,
