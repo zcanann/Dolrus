@@ -39,6 +39,21 @@ impl ZeroIsNoneU32 {
         self.0 = u64::from(value) + 1;
     }
 
+    pub fn set_max(
+        &mut self,
+        value: u32,
+    ) {
+        if self.is_none() {
+            self.set(value);
+            return;
+        }
+
+        let current_value = (self.0 - 1) as u32;
+        if value > current_value {
+            self.set(value);
+        }
+    }
+
     pub fn clear(&mut self) {
         self.0 = 0;
     }

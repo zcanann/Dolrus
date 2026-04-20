@@ -21,8 +21,8 @@ impl GbaAudioDmaRefillRequestOutcome {
         self.activation_count
     }
 
-    pub(super) const fn first_activation_post_trigger_cycle_count(self) -> Option<u32> {
-        self.first_activation_post_trigger_cycle_count.get()
+    pub(super) const fn first_activation_post_trigger_cycle_marker(self) -> ZeroIsNoneU32 {
+        self.first_activation_post_trigger_cycle_count
     }
 }
 
@@ -52,14 +52,9 @@ pub(super) fn request_audio_dma_refills(
             if dma_controller.request_special_with_options(register_bank, bound_dma_channel_id, GBA_AUDIO_FIFO_DMA_ACTIVATION_OPTIONS)? {
                 request_outcome.activation_count += 1;
                 if let Some(first_dma_refill_post_trigger_cycle_count) = direct_sound_summary.first_dma_refill_post_trigger_cycle_count() {
-                    let updated_first_activation_post_trigger_cycle_count = request_outcome
-                        .first_activation_post_trigger_cycle_count
-                        .get()
-                        .map(|recorded_cycle_count| recorded_cycle_count.max(first_dma_refill_post_trigger_cycle_count))
-                        .unwrap_or(first_dma_refill_post_trigger_cycle_count);
                     request_outcome
                         .first_activation_post_trigger_cycle_count
-                        .set(updated_first_activation_post_trigger_cycle_count);
+                        .set_max(first_dma_refill_post_trigger_cycle_count);
                 }
             }
         }

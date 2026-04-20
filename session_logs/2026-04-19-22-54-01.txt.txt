@@ -1,0 +1,32 @@
+Session date: 2026-04-19 22:54:01
+
+Summary:
+- Continued the ZII follow-up by removing more `Option<u32>` plumbing from the GBA machine step seam.
+- Kept zero/default cycle markers alive through the audio DMA and post-trigger helper layer instead of unpacking them into tuples and rewrapping them.
+- Added a reusable max-assignment helper for zero-encoded cycle markers to make this style cheaper to apply elsewhere.
+
+Files changed:
+- dolrus/source/common/common-types/src/zero_is_none_u32.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/audio_dma_request.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs
+
+Why this change:
+- The prior ZII pass converted internal cycle-count fields, but some of the hottest machine-step helpers were still flattening that state back into `(u32, u32, Option<u32>)` tuples.
+- That shape keeps optional handling in the middle of the runtime step path even when the underlying state is already naturally modeled as zero/default sentinel data.
+- This pass keeps the model consistent across helper boundaries and makes future conversions easier by centralizing common zero-encoded operations.
+
+Behavior change:
+- Added `ZeroIsNoneU32::set_max(...)` so callers can accumulate the latest/largest cycle marker without round-tripping through `Option<u32>`.
+- `GbaAudioDmaRefillRequestOutcome` now exposes its first post-trigger cycle marker as `ZeroIsNoneU32` for internal callers.
+- The machine step layer now uses `GbaMachineAudioDmaRequestSummary` instead of a tuple carrying `Option<u32>`.
+- `request_dma_timing_and_consume_post_trigger_cycles(...)` now accepts `ZeroIsNoneU32` directly.
+- Timer overflow post-event cycle aggregation inside the machine step now uses `ZeroIsNoneU32` instead of `filter_map(...).max()`.
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`
+- Ran `cargo test --workspace` from `dolrus/`
+- Both commands completed successfully.
+
+Notes:
+- I left `tmp_app_desktop_stdout.txt` and `tmp_app_desktop_stderr.txt` untracked.
+- A sensible next pass is the ARM7TDMI instruction runtime state in `arm7tdmi_memory.rs`, where several instruction-local fields still use `Option` even though some of them may also be good ZII candidates once we confirm the zero/default contract is safe there.
