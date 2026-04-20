@@ -216,8 +216,8 @@ fn copy_visible_frame_to_color_image(
             continue;
         };
 
-        for (pixel, color) in scanline_pixels.iter_mut().zip(scanline_colors.iter().copied()) {
-            *pixel = gba_color_lookup[color.raw_value() as usize];
+        for pixel_index in 0..GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
+            scanline_pixels[pixel_index] = gba_color_lookup[scanline_colors[pixel_index].raw_value() as usize];
         }
     }
 }

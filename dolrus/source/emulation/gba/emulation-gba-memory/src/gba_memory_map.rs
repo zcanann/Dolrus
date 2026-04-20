@@ -1184,7 +1184,8 @@ impl GbaMemoryMap {
             return self.cartridge()?.read_u8(cartridge_local_address);
         }
         if is_io_address(address) {
-            return self.with_io_register_bank(|register_bank| register_bank.read_u8(io_local_address(address)?));
+            let register_bank = self.io_register_bank()?;
+            return Ok(register_bank.read_local_byte_fast(io_local_address(address)? as u16));
         }
         if is_ewram_address(address) {
             return self
@@ -1234,7 +1235,8 @@ impl GbaMemoryMap {
             ]));
         }
         if is_io_address(aligned_address) {
-            return self.with_io_register_bank(|register_bank| register_bank.read_halfword(io_local_address(aligned_address)?));
+            let register_bank = self.io_register_bank()?;
+            return Ok(register_bank.read_local_halfword_fast(io_local_address(aligned_address)? as u16));
         }
         if is_ewram_address(aligned_address) {
             return self

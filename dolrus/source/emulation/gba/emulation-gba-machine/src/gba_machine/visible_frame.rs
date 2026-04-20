@@ -57,7 +57,9 @@ impl GbaMachine {
             return Ok(());
         }
 
-        let scanline_output = self.ppu_controller.resolve_scanline_output(&self.memory_map)?;
+        let scanline_output = self
+            .ppu_controller
+            .resolve_scanline_output_from_register_bank(register_bank, &self.memory_map)?;
         if scanline_output.scanline() != current_scanline {
             return Err(DolrusError::new(format!(
                 "gba machine visible frame capture expected scanline {current_scanline} but the PPU resolved scanline {}",

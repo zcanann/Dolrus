@@ -550,8 +550,8 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         aligned_address: u32,
     ) -> Result<u16, DolrusError> {
         let register_offset = local_io_register_offset(aligned_address)?;
-        self.memory_map
-            .with_io_register_bank(|register_bank| register_bank.read_halfword(u32::from(register_offset)))
+        let register_bank = self.memory_map.io_register_bank()?;
+        Ok(register_bank.read_local_halfword_fast(register_offset))
     }
 
     fn refresh_arm7tdmi_irq_entry_delay_from_register_bank(&mut self) -> Result<(), DolrusError> {
@@ -679,12 +679,13 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<(), DolrusError> {
+        let memory_map = &self.memory_map;
         let Some(instruction_cycle_counter) = self.instruction_cycle_counter.as_mut() else {
             return Ok(());
         };
+        let register_bank = memory_map.io_register_bank()?;
 
-        self.memory_map
-            .with_io_register_bank(|register_bank| instruction_cycle_counter.record_load(register_bank, address, access_width))?;
+        instruction_cycle_counter.record_load(register_bank, address, access_width)?;
 
         Ok(())
     }
@@ -694,12 +695,13 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<(), DolrusError> {
+        let memory_map = &self.memory_map;
         let Some(instruction_cycle_counter) = self.instruction_cycle_counter.as_mut() else {
             return Ok(());
         };
+        let register_bank = memory_map.io_register_bank()?;
 
-        self.memory_map
-            .with_io_register_bank(|register_bank| instruction_cycle_counter.record_store(register_bank, address, access_width))?;
+        instruction_cycle_counter.record_store(register_bank, address, access_width)?;
         self.flush_audio_mmio_replay_store_timing()?;
 
         Ok(())

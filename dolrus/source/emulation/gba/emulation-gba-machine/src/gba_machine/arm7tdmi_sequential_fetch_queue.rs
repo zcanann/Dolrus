@@ -92,7 +92,8 @@ impl GbaMachineArm7tdmiSequentialFetchQueue {
             return;
         }
 
-        self.entries.rotate_left(1);
+        self.entries[0] = self.entries[1];
+        self.entries[1] = self.entries[2];
         let instruction_width_bytes = execution_mode.instruction_width_bytes();
         let trailing_instruction_address =
             instruction_address.wrapping_add(instruction_width_bytes.wrapping_mul(GBA_ARM7TDMI_SEQUENTIAL_FETCH_QUEUE_DEPTH as u32));

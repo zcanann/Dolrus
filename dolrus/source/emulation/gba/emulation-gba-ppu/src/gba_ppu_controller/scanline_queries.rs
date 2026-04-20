@@ -176,9 +176,15 @@ impl GbaPpuController {
         &self,
         memory_map: &GbaMemoryMap,
     ) -> Result<GbaPpuScanlineOutput, DolrusError> {
-        memory_map.with_io_register_bank(|register_bank| {
-            self.prepare_scanline(register_bank)?
-                .resolve_scanline_output(memory_map)
-        })
+        memory_map.with_io_register_bank(|register_bank| self.resolve_scanline_output_from_register_bank(register_bank, memory_map))
+    }
+
+    pub fn resolve_scanline_output_from_register_bank(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+        memory_map: &GbaMemoryMap,
+    ) -> Result<GbaPpuScanlineOutput, DolrusError> {
+        self.prepare_scanline(register_bank)?
+            .resolve_scanline_output(memory_map)
     }
 }

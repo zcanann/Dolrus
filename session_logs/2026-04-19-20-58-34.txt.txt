@@ -1,0 +1,61 @@
+Session: 2026-04-19 20:58:34
+
+Reviewed
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `session_logs/2026-04-19-20-24-51.txt.txt`
+- `session_logs/2026-04-19-20-40-15.txt.txt`
+- `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_access.rs`
+- `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_sequential_fetch_queue.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/visible_frame.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller/scanline_queries.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_output.rs`
+- `dolrus/source/app/app-desktop/src/models/desktop/desktop_gba_session.rs`
+
+Task chosen
+- Execute the next debug-build performance pass from the fresh profile by cutting hot IO/MMIO read overhead, removing tiny queue memmoves, avoiding redundant scanline preparation during visible-frame capture, and keeping row-of-pixels loops in a SIMD-friendly indexed shape.
+
+Why this task
+- The new profile showed the previous frame/scanline pass worked: the center of gravity moved back into GBA stepping, MMIO reads, and a few remaining small copy loops.
+- The most concrete next wins were no longer in mode 0 span lookup, but in the generic IO halfword read path, the sequential fetch queue rotate, and repeated scanline preparation through `with_io_register_bank`.
+- The user explicitly asked that any row-of-pixels work stay pre-SIMD/vectorization friendly, so the row copies were kept as plain contiguous indexed loops.
+
+Work completed
+- Reworked `GbaIoRegisterBank` halfword reads to validate once, then use a fast local visible/hidden path instead of always composing two checked byte reads.
+- Added `read_local_byte_fast` / `read_local_halfword_fast` on the IO register bank and used them from hot GBA memory-map IO reads.
+- Replaced the `with_io_register_bank` closure in the hot IO read paths of `GbaMemoryMap::read_mapped_u8_fast` and `GbaMemoryMap::read_mapped_halfword_aligned_fast` with direct register-bank access plus the new fast local helpers.
+- Replaced `GbaMachineArm7tdmiSequentialFetchQueue::advance_after_sequential_execution`'s `rotate_left(1)` with a direct 3-slot shift so debug builds stop paying a generic memmove for the fetch queue.
+- Replaced several hot `with_io_register_bank` closures in ARM7TDMI memory timing and IO-halfword reads with direct `io_register_bank()` access.
+- Added `GbaPpuController::resolve_scanline_output_from_register_bank(...)` so visible-frame capture can reuse the already-borrowed register bank instead of bouncing back through `with_io_register_bank` and re-entering the scanline-prepare seam.
+- Updated `capture_current_visible_scanline()` to use that direct register-bank-based scanline resolution path.
+- Reworked the pixel-row copy loops in `GbaPpuScanlineOutput::write_colors_into(...)` and the desktop `copy_visible_frame_to_color_image(...)` path from iterator/zipped loops to simple indexed loops over contiguous rows for better debug behavior and easier future SIMD/vectorization.
+
+Files changed
+- `dolrus/source/emulation/gba/emulation-gba-io/src/gba_io_register_bank_access.rs`
+- `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_sequential_fetch_queue.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/visible_frame.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller/scanline_queries.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_output.rs`
+- `dolrus/source/app/app-desktop/src/models/desktop/desktop_gba_session.rs`
+
+Behavior change
+- None intended in emulation behavior.
+- Hidden EXWAIT register mirroring semantics were preserved while making aligned hidden-halfword reads fast.
+- Row-copy logic remains functionally identical but now uses contiguous index walks that are friendlier to debug builds and later SIMD work.
+
+Larger capability advanced
+- Usable launch path.
+- This specifically improves debug-build headroom for the owner-visible desktop GBA path and reduces general MMIO/timing overhead inside GBA stepping.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+
+Notes
+- I left `tmp_app_desktop_stdout.txt` and `tmp_app_desktop_stderr.txt` untracked.
+- The next best step is another profile run to confirm whether the hotspot now shifts further into timer/audio stepping, ARM execution context overhead, or remaining MMIO timing/accounting paths.

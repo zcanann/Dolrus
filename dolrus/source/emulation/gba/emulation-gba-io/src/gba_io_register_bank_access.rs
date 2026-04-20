@@ -14,10 +14,10 @@ impl GbaIoRegisterBank {
         &self,
         local_address: u32,
     ) -> Result<u16, DolrusError> {
-        let lower_byte = self.read_u8(local_address)?;
-        let upper_byte = self.read_u8(next_local_address(local_address)?)?;
+        let validated_local_address = checked_local_address(local_address)?;
+        let _ = checked_local_address(next_local_address(local_address)?)?;
 
-        Ok(u16::from_le_bytes([lower_byte, upper_byte]))
+        Ok(self.read_local_halfword_fast(validated_local_address))
     }
 
     pub fn write_halfword(
@@ -80,7 +80,7 @@ impl BusDevice for GbaIoRegisterBank {
         address: u32,
     ) -> Result<u8, DolrusError> {
         let local_address = checked_local_address(address)?;
-        Ok(self.read_local_byte(local_address))
+        Ok(self.read_local_byte_fast(local_address))
     }
 
     fn write_u8(
@@ -113,6 +113,32 @@ fn out_of_range_error(local_address: u32) -> DolrusError {
 }
 
 impl GbaIoRegisterBank {
+    pub fn read_local_byte_fast(
+        &self,
+        local_address: u16,
+    ) -> u8 {
+        self.read_local_byte(local_address)
+    }
+
+    pub fn read_local_halfword_fast(
+        &self,
+        local_address: u16,
+    ) -> u16 {
+        if let Some(local_index) = visible_local_index(local_address) {
+            if local_index + 1 < GBA_IO_REGISTER_WINDOW_BYTE_COUNT {
+                return self.read_halfword_unchecked(local_address);
+            }
+        }
+        if let Some(mirrored_local_address) = hidden_exwait_halfword_read_target(local_address) {
+            return self.read_halfword_unchecked(mirrored_local_address);
+        }
+
+        u16::from_le_bytes([
+            self.read_local_byte_fast(local_address),
+            self.read_local_byte_fast(local_address + 1),
+        ])
+    }
+
     fn write_hidden_local_halfword(
         &mut self,
         local_address: u16,
@@ -164,6 +190,14 @@ fn hidden_exwait_read_target(local_address: u16) -> Option<u16> {
         local_address if local_address == GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET + 1 => Some(GBA_IO_INTERNAL_EXWAITCNT_LO_OFFSET + 1),
         GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET => Some(GBA_IO_INTERNAL_EXWAITCNT_HI_OFFSET),
         local_address if local_address == GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET + 1 => Some(GBA_IO_INTERNAL_EXWAITCNT_HI_OFFSET + 1),
+        _ => None,
+    }
+}
+
+fn hidden_exwait_halfword_read_target(local_address: u16) -> Option<u16> {
+    match local_address {
+        GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET => Some(GBA_IO_INTERNAL_EXWAITCNT_LO_OFFSET),
+        GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET => Some(GBA_IO_INTERNAL_EXWAITCNT_HI_OFFSET),
         _ => None,
     }
 }

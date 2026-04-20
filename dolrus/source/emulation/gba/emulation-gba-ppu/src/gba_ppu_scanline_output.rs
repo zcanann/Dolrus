@@ -33,39 +33,31 @@ impl GbaPpuScanlineOutput {
     ) {
         match self {
             Self::Mode0(scanline_output) => {
-                debug_assert_eq!(destination.len(), scanline_output.pixels().len());
-                for (destination_color, pixel) in destination
-                    .iter_mut()
-                    .zip(scanline_output.pixels().iter().copied())
-                {
-                    *destination_color = pixel.color();
+                let pixels = scanline_output.pixels();
+                debug_assert_eq!(destination.len(), pixels.len());
+                for pixel_index in 0..pixels.len() {
+                    destination[pixel_index] = pixels[pixel_index].color();
                 }
             }
             Self::Mode1(scanline_output) => {
-                debug_assert_eq!(destination.len(), scanline_output.pixels().len());
-                for (destination_color, pixel) in destination
-                    .iter_mut()
-                    .zip(scanline_output.pixels().iter().copied())
-                {
-                    *destination_color = pixel.color();
+                let pixels = scanline_output.pixels();
+                debug_assert_eq!(destination.len(), pixels.len());
+                for pixel_index in 0..pixels.len() {
+                    destination[pixel_index] = pixels[pixel_index].color();
                 }
             }
             Self::Mode2(scanline_output) => {
-                debug_assert_eq!(destination.len(), scanline_output.pixels().len());
-                for (destination_color, pixel) in destination
-                    .iter_mut()
-                    .zip(scanline_output.pixels().iter().copied())
-                {
-                    *destination_color = pixel.color();
+                let pixels = scanline_output.pixels();
+                debug_assert_eq!(destination.len(), pixels.len());
+                for pixel_index in 0..pixels.len() {
+                    destination[pixel_index] = pixels[pixel_index].color();
                 }
             }
             Self::Mode3(scanline_output) | Self::Mode4(scanline_output) | Self::Mode5(scanline_output) => {
-                debug_assert_eq!(destination.len(), scanline_output.pixels().len());
-                for (destination_color, pixel) in destination
-                    .iter_mut()
-                    .zip(scanline_output.pixels().iter().copied())
-                {
-                    *destination_color = pixel.color();
+                let pixels = scanline_output.pixels();
+                debug_assert_eq!(destination.len(), pixels.len());
+                for pixel_index in 0..pixels.len() {
+                    destination[pixel_index] = pixels[pixel_index].color();
                 }
             }
         }
