@@ -1234,6 +1234,11 @@ impl GbaMemoryMap {
                 self.firmware()?.read_u8(aligned_address + 1)?,
             ]));
         }
+        if let Some(cartridge_local_address) = translate_game_pak_cartridge_local_address(aligned_address) {
+            return self
+                .cartridge()?
+                .read_rom_halfword_aligned(cartridge_local_address);
+        }
         if is_io_address(aligned_address) {
             let register_bank = self.io_register_bank()?;
             return Ok(register_bank.read_local_halfword_fast(io_local_address(aligned_address)? as u16));
@@ -1290,6 +1295,9 @@ impl GbaMemoryMap {
                 self.firmware()?.read_u8(aligned_address + 2)?,
                 self.firmware()?.read_u8(aligned_address + 3)?,
             ]));
+        }
+        if let Some(cartridge_local_address) = translate_game_pak_cartridge_local_address(aligned_address) {
+            return self.cartridge()?.read_rom_word_aligned(cartridge_local_address);
         }
         if is_ewram_address(aligned_address) {
             return self

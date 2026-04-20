@@ -8,10 +8,13 @@ use crate::gba_cartridge_e_reader::{
 use crate::gba_cartridge_e_reader_scan_status::GbaCartridgeEReaderScanStatus;
 use crate::gba_cartridge_eeprom_state::GbaCartridgeEepromState;
 use crate::gba_cartridge_game_pak_interrupt_request::GbaCartridgeGamePakInterruptRequest;
-use crate::gba_cartridge_gpio::GbaCartridgeGpio;
+use crate::gba_cartridge_gpio::{GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS, GbaCartridgeGpio};
 use crate::gba_cartridge_persistent_save::{build_persistent_save_bytes, split_persistent_save_bytes};
 use crate::gba_cartridge_save_device::GbaCartridgeSaveDevice;
-use crate::gba_cartridge_tilt_sensor::GbaCartridgeTiltSensor;
+use crate::gba_cartridge_tilt_sensor::{
+    GBA_CARTRIDGE_TILT_SENSOR_X_HIGH_LOCAL_ADDRESS, GBA_CARTRIDGE_TILT_SENSOR_X_LOW_LOCAL_ADDRESS, GBA_CARTRIDGE_TILT_SENSOR_Y_HIGH_LOCAL_ADDRESS,
+    GBA_CARTRIDGE_TILT_SENSOR_Y_LOW_LOCAL_ADDRESS, GbaCartridgeTiltSensor,
+};
 use crate::{GbaCartridgeHeader, GbaCartridgeSaveType};
 
 pub const GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT: usize = 0x0200_0000;
@@ -21,6 +24,7 @@ const GBA_CLASSIC_NES_VISIBLE_ROM_BYTE_COUNT: usize = 0x0040_0000;
 const GBA_CARTRIDGE_SAVE_WINDOW_LOCAL_START_ADDRESS: u32 = GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32;
 const GBA_CARTRIDGE_E_READER_CONTROL0_LOCAL_ADDRESS: u32 = GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + 0x0000_FFB0;
 const GBA_CARTRIDGE_E_READER_RESET_LOCAL_ADDRESS: u32 = 0x00FA_0000;
+const GBA_CARTRIDGE_E_READER_ROM_REGISTER_LOCAL_START_ADDRESS: u32 = 0x00F8_0000;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaCartridge {
@@ -685,6 +689,44 @@ impl GbaCartridge {
         Ok(open_bus_byte(local_address))
     }
 
+    pub fn read_rom_halfword_aligned(
+        &self,
+        local_address: u32,
+    ) -> Result<u16, DolrusError> {
+        self.validate_rom_read_range(local_address, 2)?;
+        if self.rom_read_requires_byte_fallback(local_address, 2) {
+            return Ok(u16::from_le_bytes([
+                self.read_rom_u8(local_address)?,
+                self.read_rom_u8(local_address + 1)?,
+            ]));
+        }
+
+        let lower_byte = self.read_visible_rom_byte_or_open_bus(local_address);
+        let upper_byte = self.read_visible_rom_byte_or_open_bus(local_address + 1);
+        Ok(u16::from_le_bytes([lower_byte, upper_byte]))
+    }
+
+    pub fn read_rom_word_aligned(
+        &self,
+        local_address: u32,
+    ) -> Result<u32, DolrusError> {
+        self.validate_rom_read_range(local_address, 4)?;
+        if self.rom_read_requires_byte_fallback(local_address, 4) {
+            return Ok(u32::from_le_bytes([
+                self.read_rom_u8(local_address)?,
+                self.read_rom_u8(local_address + 1)?,
+                self.read_rom_u8(local_address + 2)?,
+                self.read_rom_u8(local_address + 3)?,
+            ]));
+        }
+
+        let byte0 = self.read_visible_rom_byte_or_open_bus(local_address);
+        let byte1 = self.read_visible_rom_byte_or_open_bus(local_address + 1);
+        let byte2 = self.read_visible_rom_byte_or_open_bus(local_address + 2);
+        let byte3 = self.read_visible_rom_byte_or_open_bus(local_address + 3);
+        Ok(u32::from_le_bytes([byte0, byte1, byte2, byte3]))
+    }
+
     pub fn read_eeprom_halfword(&mut self) -> Option<u16> {
         self.save_device.read_eeprom_halfword()
     }
@@ -792,6 +834,66 @@ impl GbaCartridge {
 
         tilt_sensor.write_u8(local_address, value)
     }
+
+    fn validate_rom_read_range(
+        &self,
+        local_address: u32,
+        byte_count: u32,
+    ) -> Result<(), DolrusError> {
+        let end_local_address = local_address
+            .checked_add(byte_count.saturating_sub(1))
+            .ok_or_else(|| DolrusError::new(format!("gba cartridge local ROM address 0x{local_address:08X} is out of range")))?;
+        if end_local_address >= GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 {
+            return Err(DolrusError::new(format!(
+                "gba cartridge local ROM address 0x{local_address:08X} is out of range"
+            )));
+        }
+
+        Ok(())
+    }
+
+    fn rom_read_requires_byte_fallback(
+        &self,
+        local_address: u32,
+        byte_count: u32,
+    ) -> bool {
+        let end_local_address = local_address + byte_count - 1;
+        if self.provisioned_e_reader() && end_local_address >= GBA_CARTRIDGE_E_READER_ROM_REGISTER_LOCAL_START_ADDRESS {
+            return true;
+        }
+        if self.gpio.is_some()
+            && ranges_intersect(
+                local_address,
+                end_local_address,
+                GBA_CARTRIDGE_GPIO_DATA_LOCAL_ADDRESS,
+                GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS + 1,
+            )
+        {
+            return true;
+        }
+        if self.tilt_sensor.is_some()
+            && (range_contains(local_address, end_local_address, GBA_CARTRIDGE_TILT_SENSOR_X_LOW_LOCAL_ADDRESS)
+                || range_contains(local_address, end_local_address, GBA_CARTRIDGE_TILT_SENSOR_X_HIGH_LOCAL_ADDRESS)
+                || range_contains(local_address, end_local_address, GBA_CARTRIDGE_TILT_SENSOR_Y_LOW_LOCAL_ADDRESS)
+                || range_contains(local_address, end_local_address, GBA_CARTRIDGE_TILT_SENSOR_Y_HIGH_LOCAL_ADDRESS))
+        {
+            return true;
+        }
+
+        false
+    }
+
+    fn read_visible_rom_byte_or_open_bus(
+        &self,
+        local_address: u32,
+    ) -> u8 {
+        let local_address_index = local_address as usize;
+        if local_address_index < self.visible_rom_byte_count {
+            return self.rom_bytes[local_address_index];
+        }
+
+        open_bus_byte(local_address)
+    }
 }
 
 fn build_provisioned_gpio(
@@ -887,4 +989,21 @@ fn normalize_rom_bytes(rom_bytes: &[u8]) -> (Vec<u8>, usize) {
 
 fn open_bus_byte(local_address: u32) -> u8 {
     (((local_address >> 1) >> ((local_address & 0x1) * 8)) & 0xFF) as u8
+}
+
+fn range_contains(
+    start: u32,
+    end: u32,
+    address: u32,
+) -> bool {
+    start <= address && address <= end
+}
+
+fn ranges_intersect(
+    first_start: u32,
+    first_end: u32,
+    second_start: u32,
+    second_end: u32,
+) -> bool {
+    first_start <= second_end && second_start <= first_end
 }

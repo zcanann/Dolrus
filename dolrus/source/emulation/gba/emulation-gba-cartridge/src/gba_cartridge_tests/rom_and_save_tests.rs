@@ -108,6 +108,69 @@ fn returns_open_bus_bytes_past_the_loaded_rom_size() {
 }
 
 #[test]
+fn reads_aligned_halfwords_and_words_directly_from_rom_bytes() {
+    let mut cartridge = GbaCartridge::new();
+    let mut rom_bytes = build_test_rom(0x0002_0000);
+    rom_bytes[0x1234] = 0x5A;
+    rom_bytes[0x1235] = 0xC3;
+    rom_bytes[0x1236] = 0x17;
+    rom_bytes[0x1237] = 0xE4;
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    assert_eq!(cartridge.read_rom_halfword_aligned(0x0000_1234).unwrap(), 0xC35A);
+    assert_eq!(cartridge.read_rom_word_aligned(0x0000_1234).unwrap(), 0xE417_C35A);
+}
+
+#[test]
+fn composes_open_bus_bytes_for_aligned_reads_past_visible_rom_size() {
+    let mut cartridge = GbaCartridge::new();
+    let rom_bytes = build_test_rom(0x0002_0000);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    assert_eq!(
+        cartridge.read_rom_halfword_aligned(0x0004_3210).unwrap(),
+        u16::from_le_bytes([
+            expected_open_bus_byte(0x0004_3210),
+            expected_open_bus_byte(0x0004_3211)
+        ])
+    );
+    assert_eq!(
+        cartridge.read_rom_word_aligned(0x0004_3210).unwrap(),
+        u32::from_le_bytes([
+            expected_open_bus_byte(0x0004_3210),
+            expected_open_bus_byte(0x0004_3211),
+            expected_open_bus_byte(0x0004_3212),
+            expected_open_bus_byte(0x0004_3213),
+        ])
+    );
+}
+
+#[test]
+fn routes_aligned_gpio_window_reads_through_gpio_registers() {
+    let mut cartridge = GbaCartridge::new();
+    let mut rom_bytes = build_test_rtc_rom(0x0002_0000);
+    rom_bytes[0x00C4] = 0xAA;
+    rom_bytes[0x00C5] = 0xBB;
+    rom_bytes[0x00C6] = 0xCC;
+    rom_bytes[0x00C7] = 0xDD;
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    let expected_halfword = u16::from_le_bytes([cartridge.gpio_data_register_value().unwrap(), 0]);
+    let expected_word = u32::from_le_bytes([
+        cartridge.gpio_data_register_value().unwrap(),
+        0,
+        cartridge.gpio_direction_register_value().unwrap(),
+        0,
+    ]);
+
+    assert_eq!(cartridge.read_rom_halfword_aligned(0x0000_00C4).unwrap(), expected_halfword);
+    assert_eq!(cartridge.read_rom_word_aligned(0x0000_00C4).unwrap(), expected_word);
+}
+
+#[test]
 fn rejects_runtime_writes_to_the_rom_window() {
     let mut cartridge = GbaCartridge::new();
     let rom_bytes = build_test_rom(0x0020_0000);

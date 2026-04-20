@@ -1,0 +1,58 @@
+Session date: 2026-04-20 01:05:07
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the two most recent existing session logs:
+  - `session_logs/2026-04-20-00-51-45.txt.txt`
+  - `session_logs/2026-04-20-00-35-01.txt.txt`
+- Reviewed the latest GBA profile in grid view before choosing the next task.
+
+Profile-driven decision:
+- The earlier ARM execution-context and DMA/IRQ cleanup passes reduced their original hotspots enough that the next shared bottleneck became the aligned memory read path.
+- The new profile showed:
+  - `GbaMemoryMap::read_mapped_halfword_aligned_fast`
+  - `GbaMemoryMap::load_halfword_aligned`
+  - `arm7tdmi_memory::load_halfword_value`
+  - `load_sequential_fetch_queue_entry`
+  - cartridge `read_u8` / `read_rom_u8`
+  all still stacked under CPU fetch, sequential fetch, and parts of the PPU path.
+- Inspection confirmed that aligned Game Pak halfword reads still composed two separate byte reads, paying cartridge decode and special-device checks twice on a very hot path.
+
+Implemented:
+- Added direct aligned ROM helpers to `emulation-gba-cartridge/src/gba_cartridge.rs`:
+  - `read_rom_halfword_aligned`
+  - `read_rom_word_aligned`
+- Kept hardware correctness by explicitly falling back to the existing bytewise path when an aligned read touches:
+  - GPIO register space
+  - tilt sensor register bytes
+  - e-Reader ROM register space
+- Used the direct aligned helpers from `emulation-gba-memory/src/gba_memory_map.rs` inside:
+  - `read_mapped_halfword_aligned_fast`
+  - `read_mapped_word_aligned_fast`
+- Added regression coverage in `emulation-gba-cartridge/src/gba_cartridge_tests/rom_and_save_tests.rs` for:
+  - normal aligned ROM halfword/word reads
+  - open-bus composition for aligned reads beyond visible ROM
+  - GPIO-window aligned reads still routing through special hardware instead of raw ROM bytes
+
+Why this shape:
+- This cuts a shared primitive instead of chasing only one caller.
+- The direct aligned path should benefit ARM instruction fetch, sequential fetch queue refill, and other read-heavy callers without disturbing special cartridge hardware behavior.
+- I intentionally kept the special-device windows on the slower bytewise path so the optimization stays correctness-first.
+
+Validation:
+- `cargo test -p emulation-gba-cartridge`
+- `cargo test -p emulation-gba-memory`
+- `cargo fmt --all`
+- `cargo test --workspace`
+
+Result:
+- All tests passed.
+- The workspace still contains the preexisting untracked temp files:
+  - `tmp_app_desktop_stdout.txt`
+  - `tmp_app_desktop_stderr.txt`
+
+Likely next follow-up:
+- Reprofile and check how much the cartridge/aligned-read stack falls.
+- If the shared read path meaningfully drops, the next likely candidates remain:
+  - PPU mode 0 scanline composition
+  - desktop visible-frame color conversion/copy path
+  - remaining runtime chunk bookkeeping if it still stays disproportionately high after the memory-path reduction
