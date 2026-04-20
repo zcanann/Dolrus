@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use common_types::ZeroIsNoneU32;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_arm_core::{ArmExecutionMode, ArmRegisterFile};
 use emulation_gba_audio::GbaAudioController;
@@ -57,10 +58,10 @@ pub(crate) struct GbaMachineArm7tdmiMemoryView<'machine> {
     timer_controller: &'machine mut GbaTimerController,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(super) struct GbaMachineArm7tdmiInstructionRuntimeState {
-    current_instruction_address: Option<u32>,
-    current_instruction_execution_mode: Option<ArmExecutionMode>,
+    current_instruction_address: ZeroIsNoneU32,
+    current_instruction_execution_mode: ArmExecutionMode,
     instruction_fetch_pending: bool,
     instruction_cycle_counter: Option<GbaMachineArm7tdmiInstructionCycleCounter>,
     instruction_audio_mmio_replay_tracker: Option<GbaMachineInstructionAudioMmioReplayTracker>,
@@ -69,11 +70,39 @@ pub(super) struct GbaMachineArm7tdmiInstructionRuntimeState {
 impl GbaMachineArm7tdmiInstructionRuntimeState {
     pub(super) const fn new() -> Self {
         Self {
-            current_instruction_address: None,
-            current_instruction_execution_mode: None,
+            current_instruction_address: ZeroIsNoneU32::none(),
+            current_instruction_execution_mode: ArmExecutionMode::Arm,
             instruction_fetch_pending: false,
             instruction_cycle_counter: None,
             instruction_audio_mmio_replay_tracker: None,
+        }
+    }
+
+    pub(super) fn reset(&mut self) {
+        self.current_instruction_address.clear();
+        self.current_instruction_execution_mode = ArmExecutionMode::Arm;
+        self.instruction_fetch_pending = false;
+        self.instruction_cycle_counter = None;
+        self.instruction_audio_mmio_replay_tracker = None;
+    }
+
+    const fn current_instruction_address(&self) -> Option<u32> {
+        self.current_instruction_address.get()
+    }
+
+    const fn current_instruction_execution_mode(&self) -> Option<ArmExecutionMode> {
+        if self.current_instruction_address.is_none() {
+            None
+        } else {
+            Some(self.current_instruction_execution_mode)
+        }
+    }
+
+    const fn current_instruction_context(&self) -> Option<(u32, ArmExecutionMode)> {
+        if let Some(instruction_address) = self.current_instruction_address() {
+            Some((instruction_address, self.current_instruction_execution_mode))
+        } else {
+            None
         }
     }
 }
@@ -91,7 +120,7 @@ impl GbaMachine {
         &mut self,
         callback: impl FnOnce(&mut ArmRegisterFile, &mut GbaMachineArm7tdmiMemoryView<'_>) -> Result<ResultValue, DolrusError>,
     ) -> Result<ResultValue, DolrusError> {
-        self.arm7tdmi_instruction_runtime_state = GbaMachineArm7tdmiInstructionRuntimeState::new();
+        self.arm7tdmi_instruction_runtime_state.reset();
         let mut memory_view = GbaMachineArm7tdmiMemoryView {
             audio_controller: &mut self.audio_controller,
             audio_dma_bindings: &mut self.audio_dma_bindings,
@@ -111,7 +140,7 @@ impl GbaMachine {
 
         let callback_result = callback(&mut self.arm7tdmi_register_file, &mut memory_view);
         drop(memory_view);
-        self.arm7tdmi_instruction_runtime_state = GbaMachineArm7tdmiInstructionRuntimeState::new();
+        self.arm7tdmi_instruction_runtime_state.reset();
         callback_result
     }
 }
@@ -125,7 +154,7 @@ impl Arm7tdmiMemory for GbaMachineArm7tdmiMemoryView<'_> {
 
         let loaded_value = if self
             .instruction_runtime_state
-            .current_instruction_address
+            .current_instruction_address()
             .is_some()
             && is_bios_address(address)
         {
@@ -147,7 +176,7 @@ impl Arm7tdmiMemory for GbaMachineArm7tdmiMemoryView<'_> {
 
         let loaded_value = if self
             .instruction_runtime_state
-            .current_instruction_address
+            .current_instruction_address()
             .is_some()
             && is_bios_address(address)
         {
@@ -172,7 +201,7 @@ impl Arm7tdmiMemory for GbaMachineArm7tdmiMemoryView<'_> {
                 synthetic_no_bios_irq_handler_value
             } else if self
                 .instruction_runtime_state
-                .current_instruction_address
+                .current_instruction_address()
                 .is_some()
                 && is_bios_address(address)
             {
@@ -261,14 +290,14 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             || access_width.aligned_address(address) != GBA_NO_BIOS_IRQ_HANDLER_CALLBACK_LITERAL_ADDRESS
             || !matches!(
                 self.instruction_runtime_state
-                    .current_instruction_execution_mode,
+                    .current_instruction_execution_mode(),
                 Some(ArmExecutionMode::Arm)
             )
         {
             return Ok(None);
         }
 
-        let Some(current_instruction_address) = self.instruction_runtime_state.current_instruction_address else {
+        let Some(current_instruction_address) = self.instruction_runtime_state.current_instruction_address() else {
             return Ok(None);
         };
         if !no_bios_irq_handler_window_contains(current_instruction_address) || self.memory_map.bios_loaded()? {
@@ -308,9 +337,11 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         ));
         self.instruction_runtime_state
             .instruction_audio_mmio_replay_tracker = None;
-        self.instruction_runtime_state.current_instruction_address = Some(instruction_address);
         self.instruction_runtime_state
-            .current_instruction_execution_mode = Some(execution_mode);
+            .current_instruction_address
+            .set(instruction_address);
+        self.instruction_runtime_state
+            .current_instruction_execution_mode = execution_mode;
         self.instruction_runtime_state.instruction_fetch_pending = true;
     }
 
@@ -321,9 +352,11 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             .take()
             .map(GbaMachineArm7tdmiInstructionCycleCounter::finish)
             .ok_or_else(|| DolrusError::new("GBA ARM7TDMI instruction cycle counting was not initialized"))?;
-        self.instruction_runtime_state.current_instruction_address = None;
         self.instruction_runtime_state
-            .current_instruction_execution_mode = None;
+            .current_instruction_address
+            .clear();
+        self.instruction_runtime_state
+            .current_instruction_execution_mode = ArmExecutionMode::Arm;
         self.instruction_runtime_state.instruction_fetch_pending = false;
         Ok(timing_outcome)
     }
@@ -667,13 +700,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         access_width: Arm7tdmiMemoryAccessWidth,
         value: u32,
     ) {
-        let Some(instruction_address) = self.instruction_runtime_state.current_instruction_address else {
-            return;
-        };
-        let Some(execution_mode) = self
-            .instruction_runtime_state
-            .current_instruction_execution_mode
-        else {
+        let Some((instruction_address, execution_mode)) = self.instruction_runtime_state.current_instruction_context() else {
             return;
         };
 
@@ -691,13 +718,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             return;
         }
 
-        let Some(instruction_address) = self.instruction_runtime_state.current_instruction_address else {
-            return;
-        };
-        let Some(execution_mode) = self
-            .instruction_runtime_state
-            .current_instruction_execution_mode
-        else {
+        let Some((instruction_address, execution_mode)) = self.instruction_runtime_state.current_instruction_context() else {
             return;
         };
 
@@ -711,13 +732,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         access_width: Arm7tdmiMemoryAccessWidth,
         value: u32,
     ) {
-        let Some(instruction_address) = self.instruction_runtime_state.current_instruction_address else {
-            return;
-        };
-        let Some(execution_mode) = self
-            .instruction_runtime_state
-            .current_instruction_execution_mode
-        else {
+        let Some((instruction_address, execution_mode)) = self.instruction_runtime_state.current_instruction_context() else {
             return;
         };
 
@@ -869,11 +884,11 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
 
         let instruction_address = self
             .instruction_runtime_state
-            .current_instruction_address
+            .current_instruction_address()
             .ok_or_else(|| DolrusError::new("GBA ARM7TDMI instruction fetch matched without a recorded instruction address"))?;
         let instruction_width_bytes = self
             .instruction_runtime_state
-            .current_instruction_execution_mode
+            .current_instruction_execution_mode()
             .ok_or_else(|| DolrusError::new("GBA ARM7TDMI instruction fetch matched without a recorded execution mode"))?
             .instruction_width_bytes();
 
@@ -882,7 +897,10 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
     }
 
     fn current_instruction_executes_in_bios(&self) -> bool {
-        matches!(self.instruction_runtime_state.current_instruction_address, Some(instruction_address) if is_bios_address(instruction_address))
+        matches!(
+            self.instruction_runtime_state.current_instruction_address(),
+            Some(instruction_address) if is_bios_address(instruction_address)
+        )
     }
 
     fn current_load_matches_instruction_fetch(
@@ -891,11 +909,8 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> bool {
         matches!(
-            (
-                self.instruction_runtime_state.current_instruction_address,
-                self.instruction_runtime_state.current_instruction_execution_mode,
-            ),
-            (Some(instruction_address), Some(execution_mode))
+            self.instruction_runtime_state.current_instruction_context(),
+            Some((instruction_address, execution_mode))
                 if instruction_address == access_width.aligned_address(address)
                     && execution_mode.instruction_width_bytes() == access_width.byte_count()
         )

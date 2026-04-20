@@ -1,0 +1,29 @@
+Session date: 2026-04-19 23:00:23
+
+Summary:
+- Continued the ZII work in the ARM7TDMI instruction runtime state without touching machine-state `Option`s that still model real hardware presence/absence.
+- Replaced optional instruction address storage with a zero-encoded marker and made execution mode plain stored state keyed off that marker.
+- Stopped rebuilding the entire instruction runtime state struct around each execution context by resetting it in place instead.
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs
+
+Why this change:
+- `arm7tdmi_memory.rs` still used `Option<u32>` and `Option<ArmExecutionMode>` for instruction-local bookkeeping where "unset" really only meant "outside an active instruction timing window."
+- Those fields are hot and heavily queried for BIOS visibility checks, diagnostics, and fetch side effects, so keeping them in a ZII-friendly shape is a better fit than re-checking two separate optionals.
+- By contrast, the broader IRQ-delay and low-power `Option`s still represent real machine state and were intentionally left alone in this pass.
+
+Behavior change:
+- `GbaMachineArm7tdmiInstructionRuntimeState.current_instruction_address` now uses `ZeroIsNoneU32`.
+- `current_instruction_execution_mode` is now a plain `ArmExecutionMode`, with presence inferred from whether an instruction address is active.
+- Added helper accessors on the instruction runtime state to recover optional instruction context where the outer API still wants that shape.
+- `with_arm7tdmi_execution_context(...)` now resets the reusable runtime state in place before and after the callback instead of replacing the whole struct.
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`
+- Ran `cargo test --workspace` from `dolrus/`
+- Both commands completed successfully.
+
+Notes:
+- I left `tmp_app_desktop_stdout.txt` and `tmp_app_desktop_stderr.txt` untracked.
+- The next candidate, if we keep pushing carefully, is the instruction cycle counter / audio MMIO replay tracker presence model, but only if we can give them a safe dead/default representation rather than faking validity.
