@@ -4,8 +4,9 @@ use emulation_gba_machine::{GbaMachine, GbaMachineStepOutcome, GbaMachineVisible
 use epaint::{Color32, ColorImage};
 use std::{
     path::{Path, PathBuf},
+    simd::{Simd, num::SimdUint},
     sync::{
-        Arc, OnceLock, RwLock,
+        Arc, RwLock,
         atomic::{AtomicBool, AtomicU16, Ordering},
     },
     thread::{self, JoinHandle},
@@ -22,6 +23,9 @@ const GBA_FRAME_CYCLE_COUNT: f64 = (GBA_PPU_SCANLINE_CYCLE_COUNT * 228) as f64;
 const SESSION_STEP_CHUNK_CYCLE_COUNT: u32 = 4096;
 const MAX_SESSION_CATCH_UP: Duration = Duration::from_millis(33);
 const SESSION_IDLE_SLEEP: Duration = Duration::from_millis(1);
+const GBA_COLOR_SIMD_LANE_COUNT: usize = 64;
+const OPAQUE_BLACK_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
+const OPAQUE_ALPHA_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
 
 #[derive(Default)]
 struct DesktopGbaSessionFrameState {
@@ -205,40 +209,85 @@ fn copy_visible_frame_to_color_image(
     color_image: &mut ColorImage,
     visible_frame: &GbaMachineVisibleFrame,
 ) {
-    let gba_color_lookup = gba_color_lookup();
-
     for scanline in 0..GBA_VISIBLE_SCANLINE_COUNT as u16 {
         let scanline_start = usize::from(scanline) * GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
         let scanline_end = scanline_start + GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
         let scanline_pixels = &mut color_image.pixels[scanline_start..scanline_end];
         let Some(scanline_colors) = visible_frame.scanline_colors(scanline) else {
-            scanline_pixels.fill(Color32::BLACK);
+            color32_pixels_as_packed_u32s(scanline_pixels).fill(OPAQUE_BLACK_COLOR32_PACKED);
             continue;
         };
 
-        for pixel_index in 0..GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
-            scanline_pixels[pixel_index] = gba_color_lookup[scanline_colors[pixel_index].raw_value() as usize];
-        }
+        // GBA scanline storage is a contiguous `[repr(transparent)]` wrapper over `u16`, so we can
+        // reinterpret a whole row and run a packed conversion over it without per-pixel method calls.
+        let raw_scanline_colors = unsafe { &*(scanline_colors as *const _ as *const [u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT]) };
+
+        copy_raw_gba_scanline_to_color_image_row(scanline_pixels, raw_scanline_colors);
     }
 }
 
-fn gba_color_lookup() -> &'static [Color32; 0x8000] {
-    static GBA_COLOR_LOOKUP: OnceLock<Box<[Color32; 0x8000]>> = OnceLock::new();
-
-    GBA_COLOR_LOOKUP.get_or_init(|| {
-        let mut lookup = Box::new([Color32::BLACK; 0x8000]);
-        for (raw_color, expanded_color) in lookup.iter_mut().enumerate() {
-            *expanded_color = gba_color_to_color32(raw_color as u16);
-        }
-        lookup
-    })
+fn copy_raw_gba_scanline_to_color_image_row(
+    scanline_pixels: &mut [Color32],
+    raw_scanline_colors: &[u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+) {
+    copy_raw_gba_scanline_to_color_image_row_simd::<GBA_COLOR_SIMD_LANE_COUNT>(scanline_pixels, raw_scanline_colors);
 }
 
-fn gba_color_to_color32(raw_color: u16) -> Color32 {
-    Color32::from_rgb(
+fn copy_raw_gba_scanline_to_color_image_row_simd<const LANE_COUNT: usize>(
+    scanline_pixels: &mut [Color32],
+    raw_scanline_colors: &[u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+) {
+    let packed_scanline_pixels = color32_pixels_as_packed_u32s(scanline_pixels);
+    let (raw_color_chunks, raw_color_tail) = raw_scanline_colors.as_slice().as_chunks::<LANE_COUNT>();
+    let (packed_pixel_chunks, packed_pixel_tail) = packed_scanline_pixels.as_chunks_mut::<LANE_COUNT>();
+
+    debug_assert_eq!(raw_color_tail.len(), packed_pixel_tail.len());
+
+    for (raw_color_chunk, packed_pixel_chunk) in raw_color_chunks.iter().zip(packed_pixel_chunks.iter_mut()) {
+        let raw_color_vector = Simd::<u16, LANE_COUNT>::from_array(*raw_color_chunk);
+        let packed_pixel_vector = pack_gba_colors_to_color32(raw_color_vector);
+        *packed_pixel_chunk = packed_pixel_vector.to_array();
+    }
+
+    for pixel_index in 0..packed_pixel_tail.len() {
+        packed_pixel_tail[pixel_index] = pack_gba_color_to_color32(raw_color_tail[pixel_index]);
+    }
+}
+
+fn pack_gba_colors_to_color32<const LANE_COUNT: usize>(raw_colors: Simd<u16, LANE_COUNT>) -> Simd<u32, LANE_COUNT> {
+    let red = expand_gba_color_component_simd(raw_colors & Simd::splat(0x001F)).cast::<u32>();
+    let green = expand_gba_color_component_simd((raw_colors >> 5) & Simd::splat(0x001F)).cast::<u32>();
+    let blue = expand_gba_color_component_simd((raw_colors >> 10) & Simd::splat(0x001F)).cast::<u32>();
+
+    red | (green << 8) | (blue << 16) | Simd::splat(OPAQUE_ALPHA_COLOR32_PACKED)
+}
+
+fn expand_gba_color_component_simd<const LANE_COUNT: usize>(component: Simd<u16, LANE_COUNT>) -> Simd<u16, LANE_COUNT> {
+    (component << 3) | (component >> 2)
+}
+
+fn pack_gba_color_to_color32(raw_color: u16) -> u32 {
+    u32::from_le_bytes([
         expand_gba_color_component((raw_color & 0x001F) as u8),
         expand_gba_color_component(((raw_color >> 5) & 0x001F) as u8),
         expand_gba_color_component(((raw_color >> 10) & 0x001F) as u8),
+        0xFF,
+    ])
+}
+
+fn color32_pixels_as_packed_u32s(pixels: &mut [Color32]) -> &mut [u32] {
+    // `Color32` is a 4-byte `[r, g, b, a]` with 4-byte alignment, so a row can be written as
+    // packed `u32` values without changing its in-memory representation.
+    unsafe { std::slice::from_raw_parts_mut(pixels.as_mut_ptr().cast::<u32>(), pixels.len()) }
+}
+
+#[cfg(test)]
+fn gba_color_to_color32(raw_color: u16) -> Color32 {
+    Color32::from_rgba_premultiplied(
+        expand_gba_color_component((raw_color & 0x001F) as u8),
+        expand_gba_color_component(((raw_color >> 5) & 0x001F) as u8),
+        expand_gba_color_component(((raw_color >> 10) & 0x001F) as u8),
+        0xFF,
     )
 }
 
@@ -248,7 +297,7 @@ const fn expand_gba_color_component(component: u8) -> u8 {
 
 #[cfg(test)]
 mod tests {
-    use super::{expand_gba_color_component, gba_color_to_color32};
+    use super::{copy_raw_gba_scanline_to_color_image_row, expand_gba_color_component, gba_color_to_color32};
     use epaint::Color32;
 
     #[test]
@@ -264,5 +313,25 @@ mod tests {
         assert_eq!(gba_color_to_color32(0x001F), Color32::from_rgb(0xFF, 0x00, 0x00));
         assert_eq!(gba_color_to_color32(0x03E0), Color32::from_rgb(0x00, 0xFF, 0x00));
         assert_eq!(gba_color_to_color32(0x7C00), Color32::from_rgb(0x00, 0x00, 0xFF));
+    }
+
+    #[test]
+    fn copies_raw_gba_scanline_colors_into_color_image_pixels() {
+        let mut scanline_pixels = [Color32::BLACK; 240];
+        let mut raw_scanline_colors = [0u16; 240];
+
+        raw_scanline_colors[0] = 0x001F;
+        raw_scanline_colors[1] = 0x03E0;
+        raw_scanline_colors[2] = 0x7C00;
+        raw_scanline_colors[3] = 0x7FFF;
+        raw_scanline_colors[239] = 0x4210;
+
+        copy_raw_gba_scanline_to_color_image_row(&mut scanline_pixels, &raw_scanline_colors);
+
+        assert_eq!(scanline_pixels[0], gba_color_to_color32(0x001F));
+        assert_eq!(scanline_pixels[1], gba_color_to_color32(0x03E0));
+        assert_eq!(scanline_pixels[2], gba_color_to_color32(0x7C00));
+        assert_eq!(scanline_pixels[3], gba_color_to_color32(0x7FFF));
+        assert_eq!(scanline_pixels[239], gba_color_to_color32(0x4210));
     }
 }

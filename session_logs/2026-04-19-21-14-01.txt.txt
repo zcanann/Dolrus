@@ -1,0 +1,56 @@
+Session: 2026-04-19 21:14:01
+
+Reviewed
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `session_logs/2026-04-19-20-58-34.txt.txt`
+- `session_logs/2026-04-19-20-40-15.txt.txt`
+- `C:/Projects/squalr_workspace/squalr-engine-scanning/src/scanners/vector/mod.rs`
+- `C:/Projects/squalr_workspace/squalr-engine-scanning/src/scanners/vector/scanner_vector_aligned.rs`
+- `dolrus/Cargo.toml`
+- `dolrus/source/app/app-desktop/Cargo.toml`
+- `dolrus/source/app/app-desktop/src/lib.rs`
+- `dolrus/source/app/app-desktop/src/models/desktop/desktop_gba_session.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_visible_frame.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_color.rs`
+
+Task chosen
+- SIMD the desktop GBA visible-frame copy path now that `copy_visible_frame_to_color_image(...)` is a profile-visible debug-build hotspot, while keeping the row-processing shape future-friendly for broader scanline vectorization.
+
+Why this task
+- The latest profile moved more of the frame pipeline cost out of scanline preparation and into the final desktop-side GBA-to-`Color32` copy.
+- The owner explicitly called out that this function was still worth attacking and pointed at an existing portable-SIMD reference implementation in `squalr_workspace`.
+- This work directly advances the current near-term priority in `README.md`: keep the owner-visible `app-desktop` GBA launch path fast enough in debug to stay practical while continuing core bring-up.
+
+Work completed
+- Enabled `#![feature(portable_simd)]` in `app-desktop`, which is safe in this workspace because the local toolchain is already nightly.
+- Removed the `OnceLock`-backed 0x8000 desktop color lookup table from the hot frame copy path.
+- Reworked `copy_visible_frame_to_color_image(...)` to reinterpret each captured visible scanline as contiguous raw `u16` GBA colors and process the row in 64-lane portable-SIMD chunks plus a scalar tail.
+- Packed SIMD-expanded GBA colors directly into the in-memory `[r, g, b, a]` `Color32` representation via a packed `u32` row view, avoiding per-pixel `Color32` construction and keeping the loop contiguous and pre-SIMD-friendly.
+- Kept uncaptured scanlines on a direct packed black fill path.
+- Added a focused unit test that exercises the new raw-row copy helper and checks representative pixel outputs across the row.
+- Cleaned up temporary `rustc` probe artifacts created while checking the current nightly SIMD API surface.
+
+Files changed
+- `dolrus/source/app/app-desktop/src/lib.rs`
+- `dolrus/source/app/app-desktop/src/models/desktop/desktop_gba_session.rs`
+- `session_logs/2026-04-19-21-14-01.txt.txt`
+
+Behavior change
+- None intended in visible output.
+- The desktop frame copy now computes opaque `Color32` pixels directly from raw GBA 15-bit colors instead of reading from a prebuilt lookup table.
+- The row-processing shape is now explicitly contiguous-chunk oriented, which should make later scanline-wide SIMD work easier.
+
+Larger capability advanced
+- Usable launch path.
+- This specifically improves debug-build headroom for the owner-visible desktop GBA path.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+
+Notes
+- I left `tmp_app_desktop_stdout.txt` and `tmp_app_desktop_stderr.txt` untracked.
+- I used the `squalr_workspace` vector scanner files only as an API/shape reference for portable SIMD, not as a direct code port.
+- The next step should be a fresh profile run to see whether this shifts the hotspot back into timer/audio stepping, remaining ARM/MMIO timing accounting, or another row-of-pixels seam worth vectorizing next.
