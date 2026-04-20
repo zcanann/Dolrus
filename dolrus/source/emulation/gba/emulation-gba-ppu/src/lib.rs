@@ -70,7 +70,7 @@ pub use gba_ppu_mode_0_scanline_output::{GbaPpuMode0ScanlineOutput, GbaPpuMode0S
 pub use gba_ppu_mode_1_scanline_output::{GbaPpuMode1ScanlineOutput, GbaPpuMode1ScanlineOutputBackgroundPixel, GbaPpuMode1ScanlineOutputPixel};
 pub(crate) use gba_ppu_object_pixel::GbaPpuScanlineObjectCache;
 pub use gba_ppu_object_pixel::{GbaPpuObjectMode, GbaPpuObjectPixel};
-pub(crate) use gba_ppu_scanline_backdrop_plan::GbaPpuScanlineBackdropPlan;
+pub(crate) use gba_ppu_scanline_backdrop_plan::{GbaPpuScanlineBackdropPlan, GbaPpuScanlineBackdropSegment};
 pub(crate) use gba_ppu_scanline_color_effect_plan::{GbaPpuScanlineColorEffectPlan, GbaPpuScanlineColorEffectSegment};
 pub(crate) use gba_ppu_scanline_compositing_plan::{GbaPpuScanlineCompositingCandidate, GbaPpuScanlineCompositingPlan, GbaPpuScanlineCompositingSegment};
 pub(crate) use gba_ppu_scanline_layer_plan::{

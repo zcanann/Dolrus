@@ -118,6 +118,14 @@ impl GbaPpuScanlineCompositingSegment {
         self.control_region
     }
 
+    pub const fn start_pixel(self) -> u16 {
+        self.start_pixel as u16
+    }
+
+    pub const fn end_pixel(self) -> u16 {
+        self.end_pixel as u16
+    }
+
     pub const fn candidate_count(self) -> usize {
         self.candidate_count
     }

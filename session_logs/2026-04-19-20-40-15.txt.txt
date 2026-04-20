@@ -1,0 +1,61 @@
+Session: 2026-04-19 20:40:15
+
+Reviewed
+- `AGENTS.md`
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `session_logs/2026-04-19-20-24-51.txt.txt`
+- `session_logs/2026-04-19-20-15-43.txt.txt`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_1_scanline_output.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_compositing_plan.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_backdrop_plan.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_color_effect_plan.rs`
+
+Task chosen
+- Continue the debug-build GBA throughput pass by removing more runtime chunk bookkeeping and reshaping the mode 0 / mode 1 scanline loops into a more linear pre-SIMD form before the next profile run.
+
+Why this task
+- The current owner-visible bottleneck is still debug-build GBA stepping in the desktop path, not release-mode polish.
+- The remaining hotspots already pointed at runtime chunk recording/finalization and scanline rendering rather than deeper ARM interpreter tuning.
+- The user explicitly called out wanting a pre-SIMD loop shape, so the right move was to make the hot scanline walk more span-oriented and less iterator/lookup-heavy now.
+
+Work completed
+- Kept the in-progress runtime chunk recorder change in `gba_machine/step.rs` and finished wiring it through the file.
+- Replaced raw runtime chunk scratch passing with `GbaMachineRuntimeStepChunkRecorder`, which now:
+  - reuses the existing scratch vector,
+  - accumulates trailing eventless active cycles without materializing eventless chunk structs,
+  - folds a pending eventless prefix into the next eventful chunk only when needed.
+- Updated runtime finalization to account for the trailing eventless active-cycle tail explicitly instead of expecting every cycle slice to have a chunk object.
+- Fixed the local step test helper path to use the new recorder and updated the assertion so it accepts either a real chunk entry or a non-zero eventless tail count.
+- Added direct `start_pixel()` / `end_pixel()` accessors to compositing, color-effect, and backdrop segments to support span walking.
+- Reworked mode 0 scanline output so it walks compositing/backdrop segments linearly by span instead of calling `segment_containing_pixel(pixel)` for every pixel.
+- Reworked mode 1 scanline output with the same linear span walk.
+- Replaced iterator-heavy candidate lookup in mode 0 / mode 1 (`iter()`, `flatten()`, `find()`, `skip()`) with direct indexed candidate resolution and alpha-target scanning over the known candidate count.
+
+Files changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_1_scanline_output.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_backdrop_plan.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_color_effect_plan.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_compositing_plan.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/lib.rs`
+
+Behavior change
+- None intended in emulation output.
+- Runtime bookkeeping now allows eventless timing work to remain in a tail counter rather than forcing an allocated runtime chunk.
+- Mode 0 / mode 1 scanline resolution now processes contiguous spans of shared segment state, which should be friendlier to debug builds now and to later SIMD/vectorization work.
+
+Larger capability advanced
+- Usable launch path.
+- This specifically improves debug-build headroom for the owner-visible desktop GBA rendering path.
+
+Verification
+- From `C:\Projects\Dolrus\dolrus`: `cargo fmt --all`
+- From `C:\Projects\Dolrus\dolrus`: `cargo test --workspace`
+
+Notes
+- I left `tmp_app_desktop_stdout.txt` and `tmp_app_desktop_stderr.txt` untracked.
+- The next likely follow-up before or after the next profile run is to keep pushing the same pre-SIMD direction in the affine/bitmap scanline paths if they start showing up more strongly once mode 0 / mode 1 and runtime chunk overhead drop.

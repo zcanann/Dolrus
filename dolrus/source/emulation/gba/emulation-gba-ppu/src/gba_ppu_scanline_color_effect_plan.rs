@@ -61,6 +61,14 @@ impl GbaPpuScanlineColorEffectSegment {
         self.compositing_segment.control_region()
     }
 
+    pub const fn start_pixel(self) -> u16 {
+        self.compositing_segment.start_pixel()
+    }
+
+    pub const fn end_pixel(self) -> u16 {
+        self.compositing_segment.end_pixel()
+    }
+
     #[cfg(test)]
     pub fn candidate(
         self,

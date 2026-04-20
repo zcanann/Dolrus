@@ -3,9 +3,9 @@ use emulation_gba_io::{GBA_BACKGROUND_COUNT, GbaBackgroundId};
 use emulation_gba_memory::GbaMemoryMap;
 
 use crate::{
-    GbaPpuColor, GbaPpuObjectPixel, GbaPpuScanlineBackdropPlan, GbaPpuScanlineCompositingCandidate, GbaPpuScanlineCompositingPlan, GbaPpuScanlineLayerPlan,
-    GbaPpuScanlineObjectCache, GbaPpuScanlinePreparation, GbaPpuTextBackgroundPixel, alpha_effect_is_active, object_pixel_can_alpha_blend,
-    object_pixel_is_frontmost_over_candidate,
+    GbaPpuColor, GbaPpuObjectPixel, GbaPpuScanlineBackdropSegment, GbaPpuScanlineCompositingCandidate, GbaPpuScanlineCompositingSegment,
+    GbaPpuScanlineLayerPlan, GbaPpuScanlineObjectCache, GbaPpuScanlinePreparation, GbaPpuTextBackgroundPixel, alpha_effect_is_active,
+    object_pixel_can_alpha_blend, object_pixel_is_frontmost_over_candidate,
 };
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
@@ -247,9 +247,57 @@ impl GbaPpuScanlinePreparation {
         let backdrop_plan = compositing_plan.resolve_backdrop_plan(memory_map.read_palette_entry(0)?);
         let object_cache = self.resolve_object_cache(memory_map)?;
         let mut pixels = [GBA_PPU_EMPTY_MODE_0_SCANLINE_OUTPUT_PIXEL; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+        let compositing_segments = compositing_plan.segments();
+        let backdrop_segments = backdrop_plan.segments();
+        let mut compositing_segment_index = 0;
+        let mut backdrop_segment_index = 0;
+        let mut pixel = 0;
 
-        for pixel in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
-            pixels[pixel as usize] = resolve_mode_0_scanline_output_pixel(self, memory_map, layer_plan, compositing_plan, backdrop_plan, &object_cache, pixel)?;
+        while pixel < GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
+            let compositing_segment = compositing_segments
+                .get(compositing_segment_index)
+                .copied()
+                .ok_or_else(|| DolrusError::new(format!("mode 0 scanline output could not find a compositing segment for pixel {pixel}")))?;
+            if pixel < compositing_segment.start_pixel() || pixel >= compositing_segment.end_pixel() {
+                return Err(DolrusError::new(format!(
+                    "mode 0 scanline output found an invalid compositing segment range {}..{} for pixel {pixel}",
+                    compositing_segment.start_pixel(),
+                    compositing_segment.end_pixel()
+                )));
+            }
+            let backdrop_segment = backdrop_segments
+                .get(backdrop_segment_index)
+                .copied()
+                .ok_or_else(|| DolrusError::new(format!("mode 0 scanline output could not find a backdrop segment for pixel {pixel}")))?;
+            if pixel < backdrop_segment.start_pixel() || pixel >= backdrop_segment.end_pixel() {
+                return Err(DolrusError::new(format!(
+                    "mode 0 scanline output found an invalid backdrop segment range {}..{} for pixel {pixel}",
+                    backdrop_segment.start_pixel(),
+                    backdrop_segment.end_pixel()
+                )));
+            }
+
+            let span_end_pixel = compositing_segment
+                .end_pixel()
+                .min(backdrop_segment.end_pixel());
+            if span_end_pixel <= pixel {
+                return Err(DolrusError::new(format!(
+                    "mode 0 scanline output found a non-advancing segment span at pixel {pixel}"
+                )));
+            }
+
+            while pixel < span_end_pixel {
+                pixels[pixel as usize] =
+                    resolve_mode_0_scanline_output_pixel(self, memory_map, layer_plan, compositing_segment, backdrop_segment, &object_cache, pixel)?;
+                pixel += 1;
+            }
+
+            if pixel == compositing_segment.end_pixel() {
+                compositing_segment_index += 1;
+            }
+            if pixel == backdrop_segment.end_pixel() {
+                backdrop_segment_index += 1;
+            }
         }
 
         Ok(Some(GbaPpuMode0ScanlineOutput {
@@ -263,25 +311,19 @@ fn resolve_mode_0_scanline_output_pixel(
     scanline_preparation: GbaPpuScanlinePreparation,
     memory_map: &GbaMemoryMap,
     layer_plan: GbaPpuScanlineLayerPlan,
-    compositing_plan: GbaPpuScanlineCompositingPlan,
-    backdrop_plan: GbaPpuScanlineBackdropPlan,
+    compositing_segment: GbaPpuScanlineCompositingSegment,
+    backdrop_segment: GbaPpuScanlineBackdropSegment,
     object_cache: &GbaPpuScanlineObjectCache,
     pixel: u16,
 ) -> Result<GbaPpuMode0ScanlineOutputPixel, DolrusError> {
-    let compositing_segment = compositing_plan
-        .segment_containing_pixel(pixel)
-        .ok_or_else(|| DolrusError::new(format!("mode 0 scanline output could not find a compositing segment for pixel {pixel}")))?;
-    let backdrop_segment = backdrop_plan
-        .segment_containing_pixel(pixel)
-        .ok_or_else(|| DolrusError::new(format!("mode 0 scanline output could not find a backdrop segment for pixel {pixel}")))?;
     let backdrop_color = backdrop_segment.backdrop_color();
-    let resolved_candidates = resolve_mode_0_output_candidates(scanline_preparation, memory_map, layer_plan, compositing_segment, backdrop_color, pixel)?;
-    let frontmost_candidate = resolved_candidates
-        .iter()
-        .flatten()
-        .copied()
-        .next()
-        .ok_or_else(|| DolrusError::new(format!("mode 0 scanline output resolved no visible candidate for pixel {pixel}")))?;
+    let (resolved_candidates, resolved_candidate_count) =
+        resolve_mode_0_output_candidates(scanline_preparation, memory_map, layer_plan, compositing_segment, backdrop_color, pixel)?;
+    let Some(frontmost_candidate) = first_mode_0_resolved_candidate(&resolved_candidates, resolved_candidate_count) else {
+        return Err(DolrusError::new(format!(
+            "mode 0 scanline output resolved no visible candidate for pixel {pixel}"
+        )));
+    };
     let frontmost_object = scanline_preparation.resolve_object_pixel_from_visibility_with_cache(memory_map, layer_plan.visibility(), object_cache, pixel)?;
 
     if let Some(frontmost_object) =
@@ -303,11 +345,7 @@ fn resolve_mode_0_scanline_output_pixel(
             ));
         }
 
-        let alpha_target_2_candidate = resolved_candidates
-            .iter()
-            .flatten()
-            .copied()
-            .find(|candidate| candidate.target_2_color_effect_enabled());
+        let alpha_target_2_candidate = next_mode_0_alpha_target_2_candidate(&resolved_candidates, resolved_candidate_count, 0);
 
         return Ok(GbaPpuMode0ScanlineOutputPixel::from_frontmost_object(
             frontmost_object,
@@ -340,12 +378,7 @@ fn resolve_mode_0_scanline_output_pixel(
         ));
     }
 
-    let alpha_target_2_candidate = resolved_candidates
-        .iter()
-        .flatten()
-        .copied()
-        .skip(1)
-        .find(|candidate| candidate.target_2_color_effect_enabled());
+    let alpha_target_2_candidate = next_mode_0_alpha_target_2_candidate(&resolved_candidates, resolved_candidate_count, 1);
 
     Ok(GbaPpuMode0ScanlineOutputPixel::from_frontmost_background(
         frontmost_background,
@@ -365,14 +398,23 @@ fn resolve_mode_0_output_candidates(
     scanline_preparation: GbaPpuScanlinePreparation,
     memory_map: &GbaMemoryMap,
     layer_plan: GbaPpuScanlineLayerPlan,
-    compositing_segment: crate::GbaPpuScanlineCompositingSegment,
+    compositing_segment: GbaPpuScanlineCompositingSegment,
     backdrop_color: GbaPpuColor,
     pixel: u16,
-) -> Result<[Option<GbaPpuResolvedMode0OutputCandidate>; GBA_PPU_MODE_0_SCANLINE_OUTPUT_CANDIDATE_COUNT], DolrusError> {
+) -> Result<
+    (
+        [Option<GbaPpuResolvedMode0OutputCandidate>; GBA_PPU_MODE_0_SCANLINE_OUTPUT_CANDIDATE_COUNT],
+        usize,
+    ),
+    DolrusError,
+> {
     let mut resolved_candidates = [None; GBA_PPU_MODE_0_SCANLINE_OUTPUT_CANDIDATE_COUNT];
     let mut resolved_candidate_count = 0;
 
-    for compositing_candidate in compositing_segment.candidates() {
+    for compositing_candidate_index in 0..compositing_segment.candidate_count() {
+        let Some(compositing_candidate) = compositing_segment.candidate(compositing_candidate_index) else {
+            continue;
+        };
         match compositing_candidate {
             GbaPpuScanlineCompositingCandidate::Background(background_layer) => {
                 if background_layer.render_kind() != crate::GbaPpuBackgroundRenderKind::Text {
@@ -397,5 +439,40 @@ fn resolve_mode_0_output_candidates(
         }
     }
 
-    Ok(resolved_candidates)
+    Ok((resolved_candidates, resolved_candidate_count))
+}
+
+fn first_mode_0_resolved_candidate(
+    resolved_candidates: &[Option<GbaPpuResolvedMode0OutputCandidate>; GBA_PPU_MODE_0_SCANLINE_OUTPUT_CANDIDATE_COUNT],
+    resolved_candidate_count: usize,
+) -> Option<GbaPpuResolvedMode0OutputCandidate> {
+    next_mode_0_candidate_from_index(resolved_candidates, resolved_candidate_count, 0)
+}
+
+fn next_mode_0_alpha_target_2_candidate(
+    resolved_candidates: &[Option<GbaPpuResolvedMode0OutputCandidate>; GBA_PPU_MODE_0_SCANLINE_OUTPUT_CANDIDATE_COUNT],
+    resolved_candidate_count: usize,
+    starting_candidate_index: usize,
+) -> Option<GbaPpuResolvedMode0OutputCandidate> {
+    let mut candidate_index = starting_candidate_index;
+    while let Some(candidate) = next_mode_0_candidate_from_index(resolved_candidates, resolved_candidate_count, candidate_index) {
+        if candidate.target_2_color_effect_enabled() {
+            return Some(candidate);
+        }
+        candidate_index += 1;
+    }
+
+    None
+}
+
+fn next_mode_0_candidate_from_index(
+    resolved_candidates: &[Option<GbaPpuResolvedMode0OutputCandidate>; GBA_PPU_MODE_0_SCANLINE_OUTPUT_CANDIDATE_COUNT],
+    resolved_candidate_count: usize,
+    candidate_index: usize,
+) -> Option<GbaPpuResolvedMode0OutputCandidate> {
+    if candidate_index >= resolved_candidate_count {
+        return None;
+    }
+
+    resolved_candidates[candidate_index]
 }

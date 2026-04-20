@@ -49,6 +49,14 @@ impl GbaPpuScanlineBackdropSegment {
         self.color_effect_segment.control_region()
     }
 
+    pub const fn start_pixel(self) -> u16 {
+        self.color_effect_segment.start_pixel()
+    }
+
+    pub const fn end_pixel(self) -> u16 {
+        self.color_effect_segment.end_pixel()
+    }
+
     pub const fn backdrop_color(self) -> GbaPpuColor {
         self.backdrop_color
     }
