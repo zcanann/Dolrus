@@ -7,7 +7,7 @@ use std::simd::{Simd, num::SimdUint};
 use std::{
     path::{Path, PathBuf},
     sync::{
-        Arc, LazyLock, RwLock,
+        Arc, RwLock,
         atomic::{AtomicBool, AtomicU16, Ordering},
     },
     thread::{self, JoinHandle},
@@ -29,7 +29,7 @@ const SESSION_IDLE_SLEEP: Duration = Duration::from_millis(1);
 #[cfg(test)]
 const GBA_COLOR_SIMD_LANE_COUNT: usize = 16;
 const OPAQUE_BLACK_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
-static GBA_COLOR_LOOKUP_TABLE: LazyLock<[Color32; 0x8000]> = LazyLock::new(build_gba_color_lookup_table);
+const GBA_COLOR_LOOKUP_TABLE: [Color32; 0x8000] = build_gba_color_lookup_table();
 #[cfg(test)]
 const OPAQUE_ALPHA_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
 
@@ -301,15 +301,21 @@ const fn expand_gba_color_component(component: u8) -> u8 {
     (component << 3) | (component >> 2)
 }
 
-fn build_gba_color_lookup_table() -> [Color32; 0x8000] {
-    std::array::from_fn(|raw_color_index| {
-        Color32::from_rgba_premultiplied(
-            expand_gba_color_component((raw_color_index as u16 & 0x001F) as u8),
-            expand_gba_color_component((((raw_color_index as u16) >> 5) & 0x001F) as u8),
-            expand_gba_color_component((((raw_color_index as u16) >> 10) & 0x001F) as u8),
+const fn build_gba_color_lookup_table() -> [Color32; 0x8000] {
+    let mut lookup_table = [Color32::BLACK; 0x8000];
+    let mut raw_color_index = 0;
+    while raw_color_index < lookup_table.len() {
+        let raw_color = raw_color_index as u16;
+        lookup_table[raw_color_index] = Color32::from_rgba_premultiplied(
+            expand_gba_color_component((raw_color & 0x001F) as u8),
+            expand_gba_color_component(((raw_color >> 5) & 0x001F) as u8),
+            expand_gba_color_component(((raw_color >> 10) & 0x001F) as u8),
             0xFF,
-        )
-    })
+        );
+        raw_color_index += 1;
+    }
+
+    lookup_table
 }
 
 #[cfg(test)]

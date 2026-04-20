@@ -1,0 +1,44 @@
+Session date: 2026-04-20 09:29:25
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the two most recent existing session logs:
+  - `session_logs/2026-04-20-09-08-59.txt.txt`
+  - `session_logs/2026-04-20-08-53-08.txt.txt`
+- Followed up immediately after the safer desktop frame lookup-table retry.
+- The repo owner questioned why the optimization used any sort of lock in a hot path.
+
+Decision:
+- Remove `LazyLock` from the desktop GBA frame color lookup path.
+- Keep the lookup-table optimization, but make the table a true compile-time constant instead of a one-time runtime-initialized static.
+
+Implemented:
+- Updated `source/app/app-desktop/src/models/desktop/desktop_gba_session.rs`:
+  - removed `LazyLock` from imports and table declaration,
+  - changed `GBA_COLOR_LOOKUP_TABLE` from:
+    - `static ... = LazyLock::new(build_gba_color_lookup_table)`
+    to
+    - `const ... = build_gba_color_lookup_table()`,
+  - rewrote `build_gba_color_lookup_table` as a `const fn` using an explicit loop instead of `std::array::from_fn`.
+
+Why this shape:
+- `Color32::from_rgba_premultiplied` is const-capable, so the earlier lazy initialization was unnecessary.
+- The old `LazyLock` path only paid synchronization on first use plus a cheap initialized check afterward, but even that is avoidable here.
+- A fully compile-time table is the cleanest version of this optimization and removes any suspicion that the hot path is still gated on runtime synchronization.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p app-desktop`
+- `cargo test --workspace`
+
+Result:
+- All tests passed.
+- The optimized desktop frame color conversion now uses a pure compile-time lookup table.
+- The parity tests from the previous pass remain in place:
+  - `lookup_scanline_conversion_matches_scalar_reference`
+  - `simd_scanline_conversion_matches_scalar_reference`
+- The workspace still contains the same preexisting untracked temp files:
+  - `tmp_app_desktop_stdout.txt`
+  - `tmp_app_desktop_stderr.txt`
+
+Likely next follow-up:
+- Reconfirm live rendering and reprofile the desktop frame-copy path now that the lookup optimization no longer uses lazy initialization.
