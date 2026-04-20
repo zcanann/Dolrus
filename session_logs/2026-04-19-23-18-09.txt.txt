@@ -1,0 +1,27 @@
+Session: 2026-04-19 23:18:09
+
+Summary
+- Moved GBA timer hot stepping to controller-owned mirrored state by caching each timer channel's control and counter value inside `GbaTimerController`.
+- Removed timer hotpath MMIO rereads for control/counter during `step_into_scratch`, while still synchronizing visible timer MMIO state on writes and counter updates.
+- Added the same decode-on-write model for GBA audio's hot control reads by caching `SOUNDCNT_X`, `SOUNDCNT_HI`, and `SOUNDBIAS` inside `GbaAudioController`.
+- Kept a cold-path exception for the HLE sound-bias helper so raw MMIO test setup still round-trips through the visible register before updating the cached controller state.
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-timers/src/gba_timer_controller.rs`
+- `dolrus/source/emulation/gba/emulation-gba-timers/src/gba_timer_controller/register_write_dispatch.rs`
+- `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller.rs`
+- `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller/register_control.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt/sound_helpers.rs`
+
+Verification
+- `cargo test -p emulation-gba-timers`
+- `cargo test -p emulation-gba-machine machine_io_surface_integration_tests -- --nocapture`
+- `cargo test -p emulation-gba-audio`
+- `cargo test -p emulation-gba-machine machine_runtime_special_audio_control_integration_tests -- --nocapture`
+- `cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_sound_tests -- --nocapture`
+- `cargo fmt --all`
+- `cargo test --workspace`
+
+Notes
+- Left the existing untracked temp files (`tmp_app_desktop_stdout.txt`, `tmp_app_desktop_stderr.txt`) untouched.
+- The next likely hotpath target is still the runtime chunk pipeline in `gba_machine::step`, especially the eventless chunk fast path and timer/audio chunk coalescing logic.

@@ -25,7 +25,7 @@ impl GbaTimerController {
         match register_kind {
             GbaTimerMmioRegisterKind::Reload => {
                 self.write_reload(timer_id, value);
-                if !self.read_control(register_bank, timer_id)?.enabled() {
+                if !self.read_control(timer_id).enabled() {
                     self.write_counter(register_bank, timer_id, value)?;
                 }
                 Ok(())

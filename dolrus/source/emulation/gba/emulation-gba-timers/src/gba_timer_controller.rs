@@ -15,10 +15,23 @@ pub struct GbaTimerController {
     channels: [GbaTimerChannelState; GBA_TIMER_COUNT],
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaTimerChannelState {
+    control: GbaTimerControl,
+    counter_value: u16,
     prescaler_cycle_remainder: u32,
     reload_value: u16,
+}
+
+impl Default for GbaTimerChannelState {
+    fn default() -> Self {
+        Self {
+            control: GbaTimerControl::new(0),
+            counter_value: 0,
+            prescaler_cycle_remainder: 0,
+            reload_value: 0,
+        }
+    }
 }
 
 impl GbaTimerController {
@@ -47,21 +60,21 @@ impl GbaTimerController {
         timer_id: GbaTimerId,
         control_value: u16,
     ) -> Result<(), DolrusError> {
-        let previous_control = self.read_control(register_bank, timer_id)?;
+        let next_control = GbaTimerControl::new(control_value);
+        register_bank.write_halfword(u32::from(timer_id.control_register_offset()), next_control.raw_value())?;
 
-        register_bank.write_halfword(u32::from(timer_id.control_register_offset()), control_value)?;
-
-        let next_control = self.read_control(register_bank, timer_id)?;
+        let channel_state = &mut self.channels[timer_id.index()];
+        let previous_control = channel_state.control;
         let should_reset_phase = previous_control.enabled() != next_control.enabled()
             || previous_control.prescaler_divider() != next_control.prescaler_divider()
             || previous_control.effective_count_up(timer_id) != next_control.effective_count_up(timer_id);
-        let reload_value = {
-            let channel_state = &mut self.channels[timer_id.index()];
-            if should_reset_phase {
-                channel_state.prescaler_cycle_remainder = 0;
-            }
-            channel_state.reload_value
-        };
+
+        if should_reset_phase {
+            channel_state.prescaler_cycle_remainder = 0;
+        }
+
+        channel_state.control = next_control;
+        let reload_value = channel_state.reload_value;
 
         if !previous_control.enabled() && next_control.enabled() {
             self.write_counter(register_bank, timer_id, reload_value)?;
@@ -116,7 +129,7 @@ impl GbaTimerController {
         overflow_post_event_cycle_count_scratch: &mut ScratchVec<u32>,
         overflow_post_event_cycle_count_spans: &mut [ScratchSpan; GBA_TIMER_COUNT],
     ) -> Result<(), DolrusError> {
-        let timer_control = self.read_control(register_bank, timer_id)?;
+        let timer_control = self.read_control(timer_id);
         if !timer_control.enabled() || timer_control.effective_count_up(timer_id) {
             return Ok(());
         }
@@ -158,7 +171,7 @@ impl GbaTimerController {
         prescaler_cycle_remainder_before_step: u32,
         elapsed_cycles: u32,
     ) -> Result<(), DolrusError> {
-        let mut current_counter_value = self.read_counter(register_bank, timer_id)?;
+        let mut current_counter_value = self.read_counter(timer_id);
         let mut advanced_timer_tick_count = 0u32;
 
         while elapsed_timer_ticks > 0 {
@@ -201,7 +214,7 @@ impl GbaTimerController {
         overflow_post_event_cycle_count_spans: &mut [ScratchSpan; GBA_TIMER_COUNT],
         remaining_cycles_after_overflow: u32,
     ) -> Result<(), DolrusError> {
-        let timer_control = self.read_control(register_bank, timer_id)?;
+        let timer_control = self.read_control(timer_id);
         let reload_value = self.channels[timer_id.index()].reload_value;
 
         self.write_counter(register_bank, timer_id, reload_value)?;
@@ -240,12 +253,12 @@ impl GbaTimerController {
         overflow_post_event_cycle_count_spans: &mut [ScratchSpan; GBA_TIMER_COUNT],
         remaining_cycles_after_overflow: u32,
     ) -> Result<(), DolrusError> {
-        let timer_control = self.read_control(register_bank, timer_id)?;
+        let timer_control = self.read_control(timer_id);
         if !timer_control.enabled() || !timer_control.effective_count_up(timer_id) {
             return Ok(());
         }
 
-        let current_counter_value = self.read_counter(register_bank, timer_id)?;
+        let current_counter_value = self.read_counter(timer_id);
         let incremented_counter_value = current_counter_value.wrapping_add(1);
         self.write_counter(register_bank, timer_id, incremented_counter_value)?;
 
@@ -265,27 +278,25 @@ impl GbaTimerController {
 
     fn read_control(
         &self,
-        register_bank: &GbaIoRegisterBank,
         timer_id: GbaTimerId,
-    ) -> Result<GbaTimerControl, DolrusError> {
-        let raw_control_value = register_bank.read_halfword(u32::from(timer_id.control_register_offset()))?;
-        Ok(GbaTimerControl::new(raw_control_value))
+    ) -> GbaTimerControl {
+        self.channels[timer_id.index()].control
     }
 
     fn read_counter(
         &self,
-        register_bank: &GbaIoRegisterBank,
         timer_id: GbaTimerId,
-    ) -> Result<u16, DolrusError> {
-        register_bank.read_halfword(u32::from(timer_id.counter_register_offset()))
+    ) -> u16 {
+        self.channels[timer_id.index()].counter_value
     }
 
     fn write_counter(
-        &self,
+        &mut self,
         register_bank: &mut GbaIoRegisterBank,
         timer_id: GbaTimerId,
         counter_value: u16,
     ) -> Result<(), DolrusError> {
+        self.channels[timer_id.index()].counter_value = counter_value;
         register_bank.write_halfword(u32::from(timer_id.counter_register_offset()), counter_value)
     }
 }

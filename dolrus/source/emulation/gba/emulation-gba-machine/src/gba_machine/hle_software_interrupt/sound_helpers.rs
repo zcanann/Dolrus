@@ -1,6 +1,8 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
+use emulation_gba_audio::GbaAudioBiasControl;
 use emulation_gba_firmware::GBA_HLE_BIOS_NOP_CALL_LOCAL_ADDRESS;
+use emulation_gba_io::GBA_IO_REGISTER_SOUNDBIAS_OFFSET;
 
 use super::super::GbaMachine;
 
@@ -13,16 +15,16 @@ impl GbaMachine {
         &mut self,
         bias_level: u32,
     ) -> Result<(), DolrusError> {
-        let current_bias_control = {
-            let audio_controller = &self.audio_controller;
-            self.memory_map
-                .with_io_register_bank(|register_bank| audio_controller.read_bias_control(register_bank))?
-        };
+        let current_bias_control = self.memory_map.with_io_register_bank(|register_bank| {
+            Ok(GbaAudioBiasControl::new(
+                register_bank.read_halfword(u32::from(GBA_IO_REGISTER_SOUNDBIAS_OFFSET))?,
+            ))
+        })?;
         let target_bias_level = if bias_level == 0 { 0 } else { GBA_SOUNDBIAS_ENABLED_LEVEL };
         let next_bias_control_value = (current_bias_control.raw_value() & !GBA_SOUNDBIAS_LEVEL_MASK) | target_bias_level;
 
         {
-            let audio_controller = &self.audio_controller;
+            let audio_controller = &mut self.audio_controller;
             self.memory_map
                 .with_io_register_bank_mut(|register_bank| audio_controller.write_bias_control(register_bank, next_bias_control_value))?;
         }
