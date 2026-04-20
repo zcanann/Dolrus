@@ -1,0 +1,47 @@
+Session date: 2026-04-20 01:14:48
+
+Context:
+- Continued from the latest GBA performance work after re-reading:
+  - `README.md`
+  - `docs/architecture/dependency-rules.md`
+  - `session_logs/2026-04-20-01-05-07.txt.txt`
+  - `session_logs/2026-04-20-00-51-45.txt.txt`
+- Reviewed the new profile before selecting the next task.
+
+Profile-driven decision:
+- The previous aligned cartridge ROM read pass worked: the cartridge and aligned memory stack dropped enough that the next obvious owner-visible hotspot became desktop visible-frame conversion.
+- The new profile showed the frame upload path as a concentrated cost:
+  - `write_visible_frame`
+  - `copy_visible_frame_to_color_image`
+  - `copy_raw_gba_scanline_to_color_image_row`
+  - `pack_gba_colors_to_color32`
+  - `expand_gba_color_component_simd`
+- That work is pure color conversion and does not affect emulation correctness, making it a good next optimization target before diving deeper into PPU internals.
+
+Implemented:
+- Reworked `source/app/app-desktop/src/models/desktop/desktop_gba_session.rs` so desktop frame upload uses a precomputed 15-bit GBA-color to packed-`Color32` lookup table.
+- Removed the per-frame SIMD bit expansion/packing path and replaced the hot scanline loop with direct lookup-plus-store conversion.
+- Kept the existing `Color32` memory-layout write path, so the hot row upload still writes packed `u32` pixels directly into the image buffer.
+- Updated the local test helper path to use the same packed conversion so tests continue validating the real runtime representation.
+
+Why this shape:
+- The profile showed a substantial amount of time spent repeatedly expanding the same 15-bit color format into 8-bit RGBA.
+- A lookup table turns that into one indexed load per pixel, which is a strong fit for the desktop copy path because the GBA color space is only 32,768 values.
+- This is an owner-visible optimization because it directly reduces the cost of showing frames in the desktop shell without changing emulation behavior.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p app-desktop`
+- `cargo test --workspace`
+
+Result:
+- All tests passed.
+- The workspace still contains the same preexisting untracked temp files:
+  - `tmp_app_desktop_stdout.txt`
+  - `tmp_app_desktop_stderr.txt`
+
+Likely next follow-up:
+- Reprofile to measure how much of the desktop frame-copy stack fell.
+- If that path meaningfully drops, the next best remaining candidates look like:
+  - PPU mode 0 scanline composition and text background sampling
+  - remaining runtime chunk bookkeeping around instruction/timer/audio chunk recording
