@@ -105,15 +105,19 @@ impl GbaAudioController {
         ))
     }
 
+    #[deprecated(note = "Prefer step_cycles_into_scratch(...) so the caller owns reusable scratch and avoids owned audio step allocation.")]
+    #[doc(hidden)]
     pub fn step_cycles(
         &mut self,
         register_bank: &mut GbaIoRegisterBank,
         elapsed_cycles: u32,
         timer_step_outcome: &GbaTimerStepOutcome,
     ) -> Result<GbaAudioTimerStepOutcome, DolrusError> {
-        let mut timer_overflow_cycle_count_scratch = ScratchVec::new();
+        let mut timer_overflow_cycle_count_scratch = std::mem::take(&mut self.step_timer_overflow_cycle_count_scratch);
+        timer_overflow_cycle_count_scratch.reset();
         let timer_step_chunk = timer_step_outcome_to_scratch_chunk(timer_step_outcome, &mut timer_overflow_cycle_count_scratch);
-        let mut produced_stereo_sample_scratch = ScratchVec::new();
+        let mut produced_stereo_sample_scratch = std::mem::take(&mut self.step_produced_stereo_sample_scratch);
+        produced_stereo_sample_scratch.reset();
         let audio_step_chunk = self.step_cycles_into_scratch(
             register_bank,
             elapsed_cycles,
@@ -122,10 +126,14 @@ impl GbaAudioController {
             &mut produced_stereo_sample_scratch,
         )?;
 
-        Ok(GbaAudioTimerStepOutcome::from_chunk(
+        let step_outcome = GbaAudioTimerStepOutcome::from_chunk(
             audio_step_chunk,
             produced_stereo_sample_scratch.as_slice(),
-        ))
+        );
+        self.step_timer_overflow_cycle_count_scratch = timer_overflow_cycle_count_scratch;
+        self.step_produced_stereo_sample_scratch = produced_stereo_sample_scratch;
+
+        Ok(step_outcome)
     }
 
     pub fn step_cycles_into_scratch(

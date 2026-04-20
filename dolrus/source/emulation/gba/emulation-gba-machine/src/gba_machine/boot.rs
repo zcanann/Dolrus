@@ -1,10 +1,9 @@
 use common_errors::DolrusError;
-use common_types::FrameIndex;
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmRegisterFile};
 
-use super::{GbaMachine, arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiMachineWorkRamWriteContext};
-use crate::{GbaMachineBootPath, GbaMachineVisibleFrame};
+use super::{GbaMachine, arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiMachineWorkRamWriteContext, frame_store::GbaMachineFrameStore};
+use crate::GbaMachineBootPath;
 
 const GBA_BIOS_ENTRY_ADDRESS: u32 = 0x0000_0000;
 const GBA_EWRAM_START_ADDRESS: u32 = 0x0200_0000;
@@ -184,11 +183,7 @@ impl GbaMachine {
         self.ppu_controller = emulation_gba_ppu::GbaPpuController::new();
         self.serial_controller = emulation_gba_serial::GbaSerialController::new();
         self.timer_controller = emulation_gba_timers::GbaTimerController::new();
-        self.completed_frame = None;
-        self.next_completed_frame_index = FrameIndex(0);
-        self.recycled_visible_frame = None;
-        self.visible_frame = Box::new(GbaMachineVisibleFrame::new());
-        self.visible_frame_presents_completed_frame = false;
+        *self.frame_store = GbaMachineFrameStore::new();
         self.memory_map
             .reset_cartridge_volatile_hardware_state_preserving_media()?;
         self.clear_no_bios_irq_scratch_words()?;

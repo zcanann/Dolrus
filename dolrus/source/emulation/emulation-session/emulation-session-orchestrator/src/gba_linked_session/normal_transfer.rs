@@ -2,6 +2,8 @@ use common_errors::DolrusError;
 use emulation_gba_machine::GbaMachineStepOutcome;
 use emulation_gba_serial::{GbaSerialMode, GbaSerialPortState, GbaSerialTransferCompletion, GbaSerialTransferRequest};
 
+use crate::GbaLinkedSessionMachineVec;
+
 use super::GbaLinkedSession;
 
 impl GbaLinkedSession {
@@ -81,9 +83,8 @@ impl GbaLinkedSession {
     fn collect_active_normal_transfers(
         &self,
         transfer_mode: GbaSerialMode,
-    ) -> Result<Vec<(usize, GbaSerialTransferRequest)>, DolrusError> {
-        let machine_count = self.machines.len();
-        let mut active_transfers = Vec::with_capacity(machine_count);
+    ) -> Result<GbaLinkedSessionMachineVec<(usize, GbaSerialTransferRequest)>, DolrusError> {
+        let mut active_transfers = GbaLinkedSessionMachineVec::new();
         for (machine_index, machine) in self.machines.iter().enumerate() {
             let Some(active_transfer) = machine.active_serial_transfer()? else {
                 return Err(DolrusError::new(format!(
@@ -158,7 +159,7 @@ impl GbaLinkedSession {
 
     fn finish_ready_normal_8_transfer(
         &mut self,
-        active_transfers: Vec<(usize, GbaSerialTransferRequest)>,
+        active_transfers: GbaLinkedSessionMachineVec<(usize, GbaSerialTransferRequest)>,
         remaining_cycles_after_completion: u32,
     ) -> Result<Option<u32>, DolrusError> {
         for (machine_index, _) in &active_transfers {
@@ -183,7 +184,7 @@ impl GbaLinkedSession {
 
     fn finish_ready_normal_32_transfer(
         &mut self,
-        active_transfers: Vec<(usize, GbaSerialTransferRequest)>,
+        active_transfers: GbaLinkedSessionMachineVec<(usize, GbaSerialTransferRequest)>,
         remaining_cycles_after_completion: u32,
     ) -> Result<Option<u32>, DolrusError> {
         for (machine_index, _) in &active_transfers {

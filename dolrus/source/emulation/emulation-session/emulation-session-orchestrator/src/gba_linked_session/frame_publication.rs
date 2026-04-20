@@ -1,37 +1,36 @@
 use common_errors::DolrusError;
 use emulation_gba_machine::GbaMachineStepOutcome;
 
-use crate::{GbaLinkedSessionCompletedFrameEvent, GbaLinkedSessionCompletedFramePublication};
+use crate::{GbaLinkedSessionCompletedFrameEvent, GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionMachineVec};
 
 use super::GbaLinkedSession;
 
 impl GbaLinkedSession {
     pub(super) fn collect_completed_frame_events(
         completed_frame_publications: &[GbaLinkedSessionCompletedFramePublication]
-    ) -> Vec<GbaLinkedSessionCompletedFrameEvent> {
-        completed_frame_publications
-            .iter()
-            .map(|completed_frame_publication| {
-                GbaLinkedSessionCompletedFrameEvent::new(
-                    completed_frame_publication.console_handle(),
-                    completed_frame_publication.completed_frame_handoff_count(),
-                    completed_frame_publication.completed_frame().frame_index(),
-                )
-            })
-            .collect()
+    ) -> GbaLinkedSessionMachineVec<GbaLinkedSessionCompletedFrameEvent> {
+        let mut completed_frame_events = GbaLinkedSessionMachineVec::new();
+        for completed_frame_publication in completed_frame_publications {
+            completed_frame_events.push(GbaLinkedSessionCompletedFrameEvent::new(
+                completed_frame_publication.console_handle(),
+                completed_frame_publication.completed_frame_handoff_count(),
+                completed_frame_publication.completed_frame().frame_index(),
+            ));
+        }
+
+        completed_frame_events
     }
 
     pub(super) fn collect_completed_frame_publications(
         &self,
         machine_step_outcomes: &[GbaMachineStepOutcome],
-    ) -> Result<Vec<GbaLinkedSessionCompletedFramePublication>, DolrusError> {
-        machine_step_outcomes
-            .iter()
-            .enumerate()
-            .filter(|(_, machine_step_outcome)| {
-                machine_step_outcome.completed_frame_handoff_count() != 0
-            })
-            .map(|(machine_index, machine_step_outcome)| {
+    ) -> Result<GbaLinkedSessionMachineVec<GbaLinkedSessionCompletedFramePublication>, DolrusError> {
+        let mut completed_frame_publications = GbaLinkedSessionMachineVec::new();
+        for (machine_index, machine_step_outcome) in machine_step_outcomes.iter().enumerate() {
+            if machine_step_outcome.completed_frame_handoff_count() == 0 {
+                continue;
+            }
+
                 let latest_completed_frame_index = machine_step_outcome
                     .latest_completed_frame_index()
                     .ok_or_else(|| {
@@ -55,12 +54,13 @@ impl GbaLinkedSession {
                     )));
                 }
 
-                Ok(GbaLinkedSessionCompletedFramePublication::new(
-                    self.topology_summary.console_handles()[machine_index],
-                    machine_step_outcome.completed_frame_handoff_count(),
-                    completed_frame,
-                ))
-            })
-            .collect()
+            completed_frame_publications.push(GbaLinkedSessionCompletedFramePublication::new(
+                self.topology_summary.console_handles()[machine_index],
+                machine_step_outcome.completed_frame_handoff_count(),
+                completed_frame,
+            ));
+        }
+
+        Ok(completed_frame_publications)
     }
 }

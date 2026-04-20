@@ -1,6 +1,5 @@
 use common_errors::DolrusError;
 use common_types::{ScratchSpan, ScratchVec};
-
 use crate::{GBA_TIMER_COUNT, GbaTimerId};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -56,51 +55,53 @@ impl GbaTimerStepChunk {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-struct GbaTimerStepSummary {
-    overflow_count: u32,
-    overflow_post_event_cycle_counts: ScratchVec<u32>,
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct GbaTimerStepOutcome {
-    timer_summaries: [GbaTimerStepSummary; GBA_TIMER_COUNT],
+    overflow_counts: [u32; GBA_TIMER_COUNT],
+    overflow_post_event_cycle_count_spans: [ScratchSpan; GBA_TIMER_COUNT],
+    overflow_post_event_cycle_counts: ScratchVec<u32>,
 }
 
 impl GbaTimerStepOutcome {
     pub fn reset(&mut self) {
-        for summary in &mut self.timer_summaries {
-            summary.overflow_count = 0;
-            summary.overflow_post_event_cycle_counts.reset();
-        }
+        self.overflow_counts = [0; GBA_TIMER_COUNT];
+        self.overflow_post_event_cycle_count_spans = [ScratchSpan::empty(); GBA_TIMER_COUNT];
+        self.overflow_post_event_cycle_counts.reset();
     }
 
-    pub fn from_chunk(
+    pub(crate) fn from_chunk(
         timer_step_chunk: GbaTimerStepChunk,
         timer_overflow_cycle_counts: &[u32],
     ) -> Self {
         let mut outcome = Self::default();
         for timer_id in GbaTimerId::ALL {
-            let summary = &mut outcome.timer_summaries[timer_id.index()];
-            summary.overflow_count = timer_step_chunk.overflow_count(timer_id);
-            summary
-                .overflow_post_event_cycle_counts
-                .extend_from_slice(timer_step_chunk.overflow_post_event_cycle_counts(timer_overflow_cycle_counts, timer_id));
+            let timer_index = timer_id.index();
+            outcome.overflow_counts[timer_index] = timer_step_chunk.overflow_count(timer_id);
+            let overflow_post_event_cycle_counts = timer_step_chunk.overflow_post_event_cycle_counts(timer_overflow_cycle_counts, timer_id);
+            if !overflow_post_event_cycle_counts.is_empty() {
+                outcome.overflow_post_event_cycle_count_spans[timer_index] = ScratchSpan {
+                    start: outcome.overflow_post_event_cycle_counts.len(),
+                    len: overflow_post_event_cycle_counts.len(),
+                };
+                outcome
+                    .overflow_post_event_cycle_counts
+                    .extend_from_slice(overflow_post_event_cycle_counts);
+            }
         }
 
         outcome
     }
 
     pub fn any_overflowed(&self) -> bool {
-        self.timer_summaries
+        self.overflow_counts
             .iter()
-            .any(|summary| summary.overflow_count != 0)
+            .any(|overflow_count| *overflow_count != 0)
     }
 
     pub fn overflow_count(
         &self,
         timer_id: GbaTimerId,
     ) -> u32 {
-        self.timer_summaries[timer_id.index()].overflow_count
+        self.overflow_counts[timer_id.index()]
     }
 
     pub fn first_overflow_post_event_cycle_count(
@@ -115,9 +116,7 @@ impl GbaTimerStepOutcome {
         timer_id: GbaTimerId,
         overflow_index: u32,
     ) -> Option<u32> {
-        self.timer_summaries[timer_id.index()]
-            .overflow_post_event_cycle_counts
-            .as_slice()
+        self.overflow_post_event_cycle_counts(timer_id)
             .get(overflow_index as usize)
             .copied()
     }
@@ -126,9 +125,10 @@ impl GbaTimerStepOutcome {
         &self,
         timer_id: GbaTimerId,
     ) -> &[u32] {
-        self.timer_summaries[timer_id.index()]
-            .overflow_post_event_cycle_counts
-            .as_slice()
+        scratch_span_values(
+            self.overflow_post_event_cycle_counts.as_slice(),
+            self.overflow_post_event_cycle_count_spans[timer_id.index()],
+        )
     }
 
     pub fn accumulate_with_trailing_cycles(
@@ -137,11 +137,10 @@ impl GbaTimerStepOutcome {
         trailing_active_cycle_count: u32,
     ) -> Result<(), DolrusError> {
         for timer_id in GbaTimerId::ALL {
-            let other_summary = &other.timer_summaries[timer_id.index()];
             self.accumulate_timer_summary_with_trailing_cycles(
                 timer_id,
-                other_summary.overflow_count,
-                other_summary.overflow_post_event_cycle_counts.as_slice(),
+                other.overflow_count(timer_id),
+                other.overflow_post_event_cycle_counts(timer_id),
                 trailing_active_cycle_count,
             )?;
         }
@@ -156,9 +155,8 @@ impl GbaTimerStepOutcome {
         overflow_post_event_cycle_counts: &[u32],
         trailing_active_cycle_count: u32,
     ) -> Result<(), DolrusError> {
-        let summary = &mut self.timer_summaries[timer_id.index()];
-        summary.overflow_count = summary
-            .overflow_count
+        let timer_index = timer_id.index();
+        self.overflow_counts[timer_index] = self.overflow_counts[timer_index]
             .checked_add(overflow_count)
             .ok_or_else(|| DolrusError::new("GBA timer step overflow count accumulation overflowed"))?;
 
@@ -166,9 +164,15 @@ impl GbaTimerStepOutcome {
             let shifted_cycle_count = overflow_post_event_cycle_count
                 .checked_add(trailing_active_cycle_count)
                 .ok_or_else(|| DolrusError::new("GBA timer step post-overflow cycle count accumulation overflowed"))?;
-            summary
-                .overflow_post_event_cycle_counts
-                .push(shifted_cycle_count);
+            let span = &mut self.overflow_post_event_cycle_count_spans[timer_index];
+            if span.len == 0 {
+                span.start = self.overflow_post_event_cycle_counts.len();
+            }
+            span.len = span
+                .len
+                .checked_add(1)
+                .ok_or_else(|| DolrusError::new("GBA timer step overflow span length overflowed"))?;
+            self.overflow_post_event_cycle_counts.push(shifted_cycle_count);
         }
 
         Ok(())

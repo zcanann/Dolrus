@@ -165,7 +165,8 @@ fn assert_seeded_stop_request_machine_non_register_surfaces_match_internal(
         "completed frame diverged {comparison_context}"
     );
     assert_eq!(
-        full_startup_entry_machine.next_completed_frame_index, restaged_loop_front_machine.next_completed_frame_index,
+        full_startup_entry_machine.next_completed_frame_index(),
+        restaged_loop_front_machine.next_completed_frame_index(),
         "next completed frame index diverged {comparison_context}"
     );
     assert_eq!(

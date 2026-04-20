@@ -1,27 +1,27 @@
 use common_errors::DolrusError;
-use emulation_gba_machine::GbaMachine;
 use emulation_gba_serial::{GbaSerialMode, GbaSerialPortState, GbaSerialTransferRequest, GbaSerialUnsupportedActivity};
 
-use crate::{GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandRequest};
+use crate::{GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest, GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionMachineVec};
 
 use super::GbaLinkedSession;
 
 pub(super) struct GbaActiveSerialTransferScan {
-    pub(super) active_transfers: Vec<(usize, GbaSerialTransferRequest)>,
+    pub(super) active_transfers: GbaLinkedSessionMachineVec<(usize, GbaSerialTransferRequest)>,
     pub(super) transfer_mode: GbaSerialMode,
 }
 
 impl GbaLinkedSession {
-    pub fn pending_joybus_host_command_requests(&self) -> Result<Vec<GbaLinkedSessionJoybusHostCommandRequest>, DolrusError> {
+    pub fn pending_joybus_host_command_requests(&self) -> Result<GbaLinkedSessionMachineVec<GbaLinkedSessionJoybusHostCommandRequest>, DolrusError> {
         let serial_port_states = self.collect_serial_port_states()?;
         Ok(self.collect_pending_joybus_host_command_requests(&serial_port_states))
     }
 
-    pub(super) fn collect_serial_port_states(&self) -> Result<Vec<GbaSerialPortState>, DolrusError> {
-        self.machines
-            .iter()
-            .map(GbaMachine::serial_port_state)
-            .collect::<Result<Vec<_>, _>>()
+    pub(super) fn collect_serial_port_states(&self) -> Result<GbaLinkedSessionMachineVec<GbaSerialPortState>, DolrusError> {
+        let mut serial_port_states = GbaLinkedSessionMachineVec::new();
+        for machine in self.machines.iter() {
+            serial_port_states.push(machine.serial_port_state()?);
+        }
+        Ok(serial_port_states)
     }
 
     pub(super) fn collect_active_serial_transfers(
@@ -30,7 +30,7 @@ impl GbaLinkedSession {
         mixed_mode_context: &str,
         expected_mode_label: &str,
     ) -> Result<Option<GbaActiveSerialTransferScan>, DolrusError> {
-        let mut active_transfers = Vec::new();
+        let mut active_transfers = GbaLinkedSessionMachineVec::new();
         let mut transfer_mode = None;
 
         for (machine_index, serial_port_state) in serial_port_states.iter().enumerate() {
@@ -83,18 +83,18 @@ impl GbaLinkedSession {
     pub(super) fn collect_pending_joybus_host_command_requests(
         &self,
         serial_port_states: &[GbaSerialPortState],
-    ) -> Vec<GbaLinkedSessionJoybusHostCommandRequest> {
-        serial_port_states
-            .iter()
-            .enumerate()
-            .filter_map(|(machine_index, serial_port_state)| {
-                GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest::from_serial_port_state(
-                    self.topology_summary.console_handles()[machine_index],
-                    serial_port_state,
-                )
-                .map(Into::into)
-            })
-            .collect()
+    ) -> GbaLinkedSessionMachineVec<GbaLinkedSessionJoybusHostCommandRequest> {
+        let mut pending_requests = GbaLinkedSessionMachineVec::new();
+        for (machine_index, serial_port_state) in serial_port_states.iter().enumerate() {
+            if let Some(request) = GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest::from_serial_port_state(
+                self.topology_summary.console_handles()[machine_index],
+                serial_port_state,
+            ) {
+                pending_requests.push(request.into());
+            }
+        }
+
+        pending_requests
     }
 
     pub(super) fn synchronize_serial_mode_compatibility(
@@ -105,7 +105,7 @@ impl GbaLinkedSession {
             .iter()
             .all(|serial_port_state| serial_port_state.mode() == GbaSerialMode::Multiplayer);
 
-        for machine in &mut self.machines {
+        for machine in self.machines.iter_mut() {
             machine.set_serial_multiplayer_ready(multiplayer_ready)?;
         }
 

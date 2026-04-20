@@ -52,7 +52,7 @@ impl GbaLinkedSession {
             received_data[usize::from(device_id)] = send_data;
         }
 
-        for machine in &mut self.machines {
+        for machine in self.machines.iter_mut() {
             machine.finish_serial_transfer(
                 GbaSerialTransferCompletion::Multiplayer { received_data },
                 Some(remaining_cycles_after_completion),

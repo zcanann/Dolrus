@@ -17,7 +17,7 @@ impl GbaLinkedSession {
         let completion_post_event_cycle_count = self.multiplayer_completion_post_event_cycle_count(elapsed_cycles)?;
 
         if elapsed_cycles != 0 {
-            for machine in &mut self.machines {
+            for machine in self.machines.iter_mut() {
                 machine.advance_serial_transfer_cycles(elapsed_cycles);
             }
         }

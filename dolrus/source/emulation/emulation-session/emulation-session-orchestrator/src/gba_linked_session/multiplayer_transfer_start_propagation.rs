@@ -1,6 +1,8 @@
 use common_errors::DolrusError;
 use emulation_gba_serial::{GbaSerialMode, GbaSerialTransferRequest};
 
+use crate::GbaLinkedSessionMachineVec;
+
 use super::GbaLinkedSession;
 
 impl GbaLinkedSession {
@@ -25,8 +27,8 @@ impl GbaLinkedSession {
         }
 
         let machine_count = self.machines.len();
-        let mut configured_cycle_counts = Vec::with_capacity(machine_count);
-        let mut inactive_machine_indices = Vec::new();
+        let mut configured_cycle_counts = GbaLinkedSessionMachineVec::new();
+        let mut inactive_machine_indices = GbaLinkedSessionMachineVec::new();
         let mut expected_active_transfer_cycle_count = None;
         let mut active_master_cycle_counts = None;
 

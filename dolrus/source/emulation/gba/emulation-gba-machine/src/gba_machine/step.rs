@@ -1,12 +1,12 @@
 use common_errors::DolrusError;
 use common_types::{ScratchVec, ZeroIsNoneU32};
 use emulation_arm_core::ArmPrivilegeMode;
-use emulation_gba_audio::{GbaAudioController, GbaAudioStereoSample, GbaAudioTimerStepChunk, GbaAudioTimerStepOutcome};
+use emulation_gba_audio::{GbaAudioController, GbaAudioStereoSample, GbaAudioTimerStepChunk};
 use emulation_gba_dma::GbaDmaTransferTiming;
 use emulation_gba_io::GbaIoRegisterBank;
 use emulation_gba_ppu::GbaPpuStepOutcome;
 use emulation_gba_serial::GbaSerialStepOutcome;
-use emulation_gba_timers::{GbaTimerId, GbaTimerStepChunk, GbaTimerStepOutcome};
+use emulation_gba_timers::{GbaTimerId, GbaTimerStepChunk};
 
 use super::arm7tdmi_irq_delivery::{
     arm7tdmi_irq_entry_delay_remaining_cycles, arm7tdmi_low_power_state_wake_condition_is_met, consume_arm7tdmi_irq_entry_delay_cycles,
@@ -26,6 +26,8 @@ const GBA_MACHINE_RUNTIME_STEP_CHUNK_MIN_CAPACITY: usize = 16;
 const GBA_MACHINE_RUNTIME_STEP_CHUNK_MAX_CAPACITY: usize = 256;
 
 impl GbaMachine {
+    #[deprecated(note = "Prefer step_into(...) to reuse caller-owned outcome storage and avoid owned step allocation.")]
+    #[doc(hidden)]
     pub fn step(
         &mut self,
         elapsed_cycles: u32,
@@ -41,9 +43,7 @@ impl GbaMachine {
         step_outcome: &mut GbaMachineStepOutcome,
     ) -> Result<(), DolrusError> {
         step_outcome.reset();
-        let (timer_step_outcome, audio_step_outcome) = step_outcome.timer_and_audio_step_outcomes_mut();
-
-        let arm7tdmi_step_summary = execute_arm7tdmi_instruction_budget(self, elapsed_cycles, timer_step_outcome, audio_step_outcome)?;
+        let arm7tdmi_step_summary = execute_arm7tdmi_instruction_budget(self, elapsed_cycles, step_outcome)?;
         let GbaMachineArm7tdmiStepSummary {
             executed_instruction_count,
             machine_active_cycle_count,
@@ -309,80 +309,74 @@ impl GbaMachinePpuRuntimeStepOutcome {
 fn execute_arm7tdmi_instruction_budget(
     machine: &mut GbaMachine,
     elapsed_cycles: u32,
-    timer_step_outcome: &mut GbaTimerStepOutcome,
-    audio_step_outcome: &mut GbaAudioTimerStepOutcome,
+    machine_step_outcome: &mut GbaMachineStepOutcome,
 ) -> Result<GbaMachineArm7tdmiStepSummary, DolrusError> {
-    timer_step_outcome.reset();
-    audio_step_outcome.reset();
-    let mut step_outcome = GbaMachineArm7tdmiStepSummary::default();
+    machine_step_outcome.reset_timer_and_audio_step_outcomes();
+    let mut arm7tdmi_step_summary = GbaMachineArm7tdmiStepSummary::default();
     if elapsed_cycles == 0 {
-        return Ok(step_outcome);
+        return Ok(arm7tdmi_step_summary);
     }
     let runtime_step_chunk_capacity =
         ((elapsed_cycles / 1024) as usize).clamp(GBA_MACHINE_RUNTIME_STEP_CHUNK_MIN_CAPACITY, GBA_MACHINE_RUNTIME_STEP_CHUNK_MAX_CAPACITY);
-    let reused_runtime_step_chunks = std::mem::take(&mut machine.runtime_step_chunk_scratch);
+    let reused_runtime_step_chunks = machine.runtime_scratch.take_runtime_step_chunks();
     let mut runtime_step_chunk_recorder = GbaMachineRuntimeStepChunkRecorder::with_reused_chunks(reused_runtime_step_chunks);
     runtime_step_chunk_recorder.reset_with_min_capacity(runtime_step_chunk_capacity);
-    machine.runtime_audio_stereo_sample_scratch.reset();
-    machine.runtime_timer_overflow_cycle_count_scratch.reset();
+    machine.runtime_scratch.begin_runtime_step();
 
     synchronize_arm7tdmi_irq_entry_delay(machine)?;
 
     let overrun_cycle_count = elapsed_cycles.min(machine.arm7tdmi_cycle_overrun);
     machine.arm7tdmi_cycle_overrun -= overrun_cycle_count;
-    consume_machine_active_cycles(machine, &mut step_outcome, overrun_cycle_count)?;
+    consume_machine_active_cycles(machine, &mut arm7tdmi_step_summary, overrun_cycle_count)?;
     record_overrun_runtime_step_chunk(machine, &mut runtime_step_chunk_recorder, overrun_cycle_count)?;
     service_pending_arm7tdmi_interrupt_request_if_delay_elapsed(machine)?;
     if overrun_cycle_count == elapsed_cycles {
         finalize_runtime_step_outcomes(
-            &mut step_outcome,
-            timer_step_outcome,
-            audio_step_outcome,
+            &mut arm7tdmi_step_summary,
+            machine_step_outcome,
             runtime_step_chunk_recorder.as_slice(),
             runtime_step_chunk_recorder.trailing_eventless_active_cycle_count(),
-            machine.runtime_audio_stereo_sample_scratch.as_slice(),
-            machine.runtime_timer_overflow_cycle_count_scratch.as_slice(),
+            machine.runtime_scratch.runtime_audio_stereo_samples(),
+            machine.runtime_scratch.runtime_timer_overflow_cycle_counts(),
         )?;
-        machine.runtime_step_chunk_scratch = runtime_step_chunk_recorder.into_chunks();
-        return Ok(step_outcome);
+        machine.runtime_scratch.store_runtime_step_chunks(runtime_step_chunk_recorder.into_chunks());
+        return Ok(arm7tdmi_step_summary);
     }
     let mut available_cycles = elapsed_cycles - overrun_cycle_count;
 
     if matches!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop)) && !arm7tdmi_low_power_state_wake_condition_is_met(machine)? {
         advance_machine_elapsed_cycles(machine, available_cycles)?;
         finalize_runtime_step_outcomes(
-            &mut step_outcome,
-            timer_step_outcome,
-            audio_step_outcome,
+            &mut arm7tdmi_step_summary,
+            machine_step_outcome,
             runtime_step_chunk_recorder.as_slice(),
             runtime_step_chunk_recorder.trailing_eventless_active_cycle_count(),
-            machine.runtime_audio_stereo_sample_scratch.as_slice(),
-            machine.runtime_timer_overflow_cycle_count_scratch.as_slice(),
+            machine.runtime_scratch.runtime_audio_stereo_samples(),
+            machine.runtime_scratch.runtime_timer_overflow_cycle_counts(),
         )?;
-        machine.runtime_step_chunk_scratch = runtime_step_chunk_recorder.into_chunks();
-        return Ok(step_outcome);
+        machine.runtime_scratch.store_runtime_step_chunks(runtime_step_chunk_recorder.into_chunks());
+        return Ok(arm7tdmi_step_summary);
     }
 
-    step_outcome.serviced_dma_transfer_count = step_outcome
+    arm7tdmi_step_summary.serviced_dma_transfer_count = arm7tdmi_step_summary
         .serviced_dma_transfer_count
         .checked_add(machine.service_all_pending_dma_transfers()?)
         .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI step serviced DMA transfer count overflowed before instruction execution"))?;
     if !machine.arm7tdmi_execution_enabled {
         advance_machine_elapsed_cycles(machine, available_cycles)?;
-        record_low_power_or_idle_machine_cycles(&mut step_outcome, machine, available_cycles)?;
+        record_low_power_or_idle_machine_cycles(&mut arm7tdmi_step_summary, machine, available_cycles)?;
         let active_cycle_count = active_cycle_count_for_low_power_or_idle_machine(machine, available_cycles);
         record_runtime_step_chunk(machine, &mut runtime_step_chunk_recorder, active_cycle_count)?;
         finalize_runtime_step_outcomes(
-            &mut step_outcome,
-            timer_step_outcome,
-            audio_step_outcome,
+            &mut arm7tdmi_step_summary,
+            machine_step_outcome,
             runtime_step_chunk_recorder.as_slice(),
             runtime_step_chunk_recorder.trailing_eventless_active_cycle_count(),
-            machine.runtime_audio_stereo_sample_scratch.as_slice(),
-            machine.runtime_timer_overflow_cycle_count_scratch.as_slice(),
+            machine.runtime_scratch.runtime_audio_stereo_samples(),
+            machine.runtime_scratch.runtime_timer_overflow_cycle_counts(),
         )?;
-        machine.runtime_step_chunk_scratch = runtime_step_chunk_recorder.into_chunks();
-        return Ok(step_outcome);
+        machine.runtime_scratch.store_runtime_step_chunks(runtime_step_chunk_recorder.into_chunks());
+        return Ok(arm7tdmi_step_summary);
     }
 
     while available_cycles != 0 {
@@ -410,7 +404,7 @@ fn execute_arm7tdmi_instruction_budget(
         if machine.arm7tdmi_low_power_state.is_some() {
             if !arm7tdmi_low_power_state_wake_condition_is_met(machine)? {
                 advance_machine_elapsed_cycles(machine, available_cycles)?;
-                record_low_power_or_idle_machine_cycles(&mut step_outcome, machine, available_cycles)?;
+                record_low_power_or_idle_machine_cycles(&mut arm7tdmi_step_summary, machine, available_cycles)?;
                 let active_cycle_count = active_cycle_count_for_low_power_or_idle_machine(machine, available_cycles);
                 record_runtime_step_chunk(machine, &mut runtime_step_chunk_recorder, active_cycle_count)?;
                 break;
@@ -421,7 +415,7 @@ fn execute_arm7tdmi_instruction_budget(
                     .arm7tdmi_irq_entry_delay_remaining_cycles
                     .unwrap()
                     .min(available_cycles);
-                consume_machine_active_cycles(machine, &mut step_outcome, low_power_irq_delay_cycle_count)?;
+                consume_machine_active_cycles(machine, &mut arm7tdmi_step_summary, low_power_irq_delay_cycle_count)?;
                 record_runtime_step_chunk(machine, &mut runtime_step_chunk_recorder, low_power_irq_delay_cycle_count)?;
                 available_cycles -= low_power_irq_delay_cycle_count;
 
@@ -438,7 +432,12 @@ fn execute_arm7tdmi_instruction_budget(
             service_pending_arm7tdmi_interrupt_request(machine)?;
         } else {
             synchronize_arm7tdmi_irq_entry_delay(machine)?;
-            consume_cycles_until_irq_entry_deadline_if_due(machine, &mut step_outcome, &mut runtime_step_chunk_recorder, &mut available_cycles)?;
+            consume_cycles_until_irq_entry_deadline_if_due(
+                machine,
+                &mut arm7tdmi_step_summary,
+                &mut runtime_step_chunk_recorder,
+                &mut available_cycles,
+            )?;
             if service_pending_arm7tdmi_interrupt_request_if_delay_elapsed(machine)? {
                 continue;
             }
@@ -451,17 +450,17 @@ fn execute_arm7tdmi_instruction_budget(
         if instruction_step.cycle_count() == 0 {
             return Err(DolrusError::new("gba machine ARM7TDMI timing recorded a zero-cycle instruction"));
         }
-        step_outcome.executed_instruction_count = step_outcome
+        arm7tdmi_step_summary.executed_instruction_count = arm7tdmi_step_summary
             .executed_instruction_count
             .checked_add(1)
             .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI instruction count overflowed during machine stepping"))?;
         let post_instruction_dma_service_summary = machine.service_all_pending_dma_transfers_with_audio_mmio_replay_summary()?;
-        step_outcome.serviced_dma_transfer_count = step_outcome
+        arm7tdmi_step_summary.serviced_dma_transfer_count = arm7tdmi_step_summary
             .serviced_dma_transfer_count
             .checked_add(post_instruction_dma_service_summary.serviced_transfer_count())
             .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI step serviced DMA transfer count overflowed after instruction execution"))?;
         let consumed_instruction_cycle_count = instruction_step.cycle_count().min(available_cycles);
-        consume_machine_active_cycles(machine, &mut step_outcome, consumed_instruction_cycle_count)?;
+        consume_machine_active_cycles(machine, &mut arm7tdmi_step_summary, consumed_instruction_cycle_count)?;
         record_instruction_timer_audio_step_chunks(
             machine,
             &mut runtime_step_chunk_recorder,
@@ -479,16 +478,15 @@ fn execute_arm7tdmi_instruction_budget(
     }
 
     finalize_runtime_step_outcomes(
-        &mut step_outcome,
-        timer_step_outcome,
-        audio_step_outcome,
+        &mut arm7tdmi_step_summary,
+        machine_step_outcome,
         runtime_step_chunk_recorder.as_slice(),
         runtime_step_chunk_recorder.trailing_eventless_active_cycle_count(),
-        machine.runtime_audio_stereo_sample_scratch.as_slice(),
-        machine.runtime_timer_overflow_cycle_count_scratch.as_slice(),
+        machine.runtime_scratch.runtime_audio_stereo_samples(),
+        machine.runtime_scratch.runtime_timer_overflow_cycle_counts(),
     )?;
-    machine.runtime_step_chunk_scratch = runtime_step_chunk_recorder.into_chunks();
-    Ok(step_outcome)
+    machine.runtime_scratch.store_runtime_step_chunks(runtime_step_chunk_recorder.into_chunks());
+    Ok(arm7tdmi_step_summary)
 }
 
 fn record_machine_active_cycles(
@@ -660,21 +658,20 @@ fn instruction_audio_mmio_replay_is_allowed(
 }
 
 fn finalize_runtime_step_outcomes(
-    step_outcome: &mut GbaMachineArm7tdmiStepSummary,
-    timer_step_outcome: &mut GbaTimerStepOutcome,
-    audio_step_outcome: &mut GbaAudioTimerStepOutcome,
+    arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
+    step_outcome: &mut GbaMachineStepOutcome,
     runtime_step_chunks: &[GbaMachineRuntimeStepChunk],
     trailing_eventless_active_cycle_count: u32,
     audio_stereo_samples: &[GbaAudioStereoSample],
     timer_overflow_cycle_counts: &[u32],
 ) -> Result<(), DolrusError> {
-    let mut trailing_active_cycle_count = step_outcome.machine_active_cycle_count;
+    let mut trailing_active_cycle_count = arm7tdmi_step_summary.machine_active_cycle_count;
     for chunk in runtime_step_chunks {
         trailing_active_cycle_count = trailing_active_cycle_count
             .checked_sub(chunk.active_cycle_count)
             .ok_or_else(|| DolrusError::new("gba machine runtime trailing active cycle count underflowed"))?;
         for timer_id in GbaTimerId::ALL {
-            timer_step_outcome.accumulate_timer_summary_with_trailing_cycles(
+            step_outcome.accumulate_timer_summary_with_trailing_cycles(
                 timer_id,
                 chunk.timer_step_chunk.overflow_count(timer_id),
                 chunk
@@ -683,11 +680,15 @@ fn finalize_runtime_step_outcomes(
                 trailing_active_cycle_count,
             )?;
         }
-        audio_step_outcome.accumulate_chunk_with_trailing_cycles(chunk.audio_step_chunk, audio_stereo_samples, trailing_active_cycle_count)?;
-        step_outcome
+        step_outcome.accumulate_audio_step_chunk_with_trailing_cycles(
+            chunk.audio_step_chunk,
+            audio_stereo_samples,
+            trailing_active_cycle_count,
+        )?;
+        arm7tdmi_step_summary
             .ppu_runtime_step_outcome
             .accumulate_with_trailing_cycles(chunk.ppu_runtime_step_outcome, trailing_active_cycle_count)?;
-        step_outcome
+        arm7tdmi_step_summary
             .serial_step_outcome
             .accumulate_with_trailing_cycles(chunk.serial_step_outcome, trailing_active_cycle_count)?;
     }
@@ -697,7 +698,7 @@ fn finalize_runtime_step_outcomes(
     if trailing_active_cycle_count != 0 {
         return Err(DolrusError::new(format!(
             "gba machine runtime left {trailing_active_cycle_count} active cycles unapplied from the ARM7TDMI budget {}",
-            step_outcome.machine_active_cycle_count
+            arm7tdmi_step_summary.machine_active_cycle_count
         )));
     }
 
@@ -713,13 +714,14 @@ fn step_runtime_chunk(
         let timer_step_chunk =
             machine
                 .timer_controller
-                .step_into_scratch(register_bank, active_cycle_count, &mut machine.runtime_timer_overflow_cycle_count_scratch)?;
+                .step_into_scratch(register_bank, active_cycle_count, &mut machine.runtime_scratch.runtime_timer_overflow_cycle_counts)?;
+        let (timer_overflow_cycle_counts, runtime_audio_stereo_sample_scratch) = machine.runtime_scratch.runtime_step_timer_and_audio_scratch();
         let audio_step_chunk = machine.audio_controller.step_cycles_into_scratch(
             register_bank,
             active_cycle_count,
             timer_step_chunk,
-            machine.runtime_timer_overflow_cycle_count_scratch.as_slice(),
-            &mut machine.runtime_audio_stereo_sample_scratch,
+            timer_overflow_cycle_counts,
+            runtime_audio_stereo_sample_scratch,
         )?;
 
         (timer_step_chunk, audio_step_chunk)
@@ -792,7 +794,12 @@ fn replay_instruction_audio_mmio_timed_step(
     active_cycle_count: u32,
 ) -> Result<(), DolrusError> {
     machine.audio_controller = audio_mmio_replay_plan.audio_controller_snapshot().clone();
-    restore_audio_mmio_snapshot(machine.memory_map.io_register_bank_mut()?, audio_mmio_replay_plan.audio_mmio_snapshot())?;
+    let audio_mmio_snapshot_halfword_scratch = machine.runtime_scratch.instruction_audio_mmio_snapshot_halfwords();
+    restore_audio_mmio_snapshot(
+        machine.memory_map.io_register_bank_mut()?,
+        audio_mmio_replay_plan.audio_mmio_snapshot(),
+        audio_mmio_snapshot_halfword_scratch,
+    )?;
 
     step_instruction_audio_mmio_replay_slice(machine, runtime_step_chunk_recorder, audio_mmio_replay_plan, 0, active_cycle_count, true)
 }
@@ -822,14 +829,20 @@ fn step_instruction_audio_mmio_replay_slice(
     active_cycle_count: u32,
     apply_events_at_starting_cycle_offset: bool,
 ) -> Result<(), DolrusError> {
-    let write_events = audio_mmio_replay_plan.write_events();
     let ending_cycle_offset = starting_cycle_offset
         .checked_add(active_cycle_count)
         .ok_or_else(|| DolrusError::new("gba machine audio MMIO replay slice ending cycle offset overflowed"))?;
     let mut elapsed_step_cycles = starting_cycle_offset;
-    let mut write_event_index = first_audio_mmio_replay_write_event_index(write_events, starting_cycle_offset, apply_events_at_starting_cycle_offset);
+    let mut write_event_index = first_audio_mmio_replay_write_event_index(
+        audio_mmio_replay_plan,
+        machine.runtime_scratch.instruction_audio_mmio_write_events(),
+        starting_cycle_offset,
+        apply_events_at_starting_cycle_offset,
+    );
 
-    while let Some(write_event) = write_events.get(write_event_index) {
+    while let Some(write_event) =
+        audio_mmio_replay_plan.write_event(machine.runtime_scratch.instruction_audio_mmio_write_events(), write_event_index)
+    {
         if write_event.cycle_offset() > ending_cycle_offset {
             break;
         }
@@ -843,7 +856,9 @@ fn step_instruction_audio_mmio_replay_slice(
 
         {
             let register_bank = machine.memory_map.io_register_bank_mut()?;
-            while let Some(grouped_write_event) = write_events.get(write_event_index) {
+            while let Some(grouped_write_event) =
+                audio_mmio_replay_plan.write_event(machine.runtime_scratch.instruction_audio_mmio_write_events(), write_event_index)
+            {
                 if grouped_write_event.cycle_offset() != elapsed_step_cycles {
                     break;
                 }
@@ -861,26 +876,32 @@ fn step_instruction_audio_mmio_replay_slice(
 }
 
 fn first_audio_mmio_replay_write_event_index(
-    write_events: &[GbaMachineInstructionAudioMmioWriteEvent],
+    audio_mmio_replay_plan: &GbaMachineInstructionAudioMmioReplayPlan,
+    write_event_scratch: &[GbaMachineInstructionAudioMmioWriteEvent],
     starting_cycle_offset: u32,
     apply_events_at_starting_cycle_offset: bool,
 ) -> usize {
-    write_events
-        .iter()
-        .position(|write_event| {
-            if apply_events_at_starting_cycle_offset {
-                write_event.cycle_offset() >= starting_cycle_offset
-            } else {
-                write_event.cycle_offset() > starting_cycle_offset
+    for write_event_index in 0..audio_mmio_replay_plan.write_event_count() {
+        let Some(write_event) = audio_mmio_replay_plan.write_event(write_event_scratch, write_event_index) else {
+            break;
+        };
+
+        if apply_events_at_starting_cycle_offset {
+            if write_event.cycle_offset() >= starting_cycle_offset {
+                return write_event_index;
             }
-        })
-        .unwrap_or(write_events.len())
+        } else if write_event.cycle_offset() > starting_cycle_offset {
+            return write_event_index;
+        }
+    }
+
+    audio_mmio_replay_plan.write_event_count()
 }
 
 fn apply_audio_mmio_write_event(
     audio_controller: &mut GbaAudioController,
     register_bank: &mut GbaIoRegisterBank,
-    write_event: &GbaMachineInstructionAudioMmioWriteEvent,
+    write_event: GbaMachineInstructionAudioMmioWriteEvent,
 ) -> Result<(), DolrusError> {
     match write_event.write_kind() {
         GbaMachineInstructionAudioMmioWriteKind::Byte { register_offset, value } => audio_controller.write_mmio_byte(register_bank, *register_offset, *value),
@@ -893,7 +914,7 @@ fn apply_audio_mmio_write_event(
 
 fn request_audio_dma_refills(
     machine: &mut GbaMachine,
-    audio_step_outcome: &GbaAudioTimerStepOutcome,
+    audio_step_outcome: crate::gba_machine_step_outcome::GbaMachineAudioStepOutcomeView<'_>,
 ) -> Result<GbaMachineAudioDmaRequestSummary, DolrusError> {
     let audio_dma_bindings = machine.audio_dma_bindings;
     let audio_dma_request_outcome = {
@@ -1014,7 +1035,7 @@ fn consume_post_non_cpu_event_cycles_if_irq_delay_was_newly_armed_by_ppu(
 
 fn consume_post_timer_overflow_cycles_if_irq_delay_was_newly_armed(
     machine: &mut GbaMachine,
-    timer_step_outcome: &GbaTimerStepOutcome,
+    timer_step_outcome: crate::gba_machine_step_outcome::GbaMachineTimerStepOutcomeView<'_>,
 ) -> Result<(), DolrusError> {
     let interrupt_enable_mask = machine.memory_map.io_register_bank()?.interrupt_enable();
     let mut first_post_overflow_cycle_count = ZeroIsNoneU32::none();

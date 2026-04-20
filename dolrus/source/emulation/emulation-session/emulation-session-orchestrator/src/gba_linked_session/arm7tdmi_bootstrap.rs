@@ -1,6 +1,6 @@
 use common_errors::DolrusError;
 
-use crate::GbaLinkedSessionArm7tdmiBootstrapOutcome;
+use crate::{GbaLinkedSessionArm7tdmiBootstrapOutcome, GbaLinkedSessionMachineVec};
 
 use super::GbaLinkedSession;
 
@@ -41,10 +41,11 @@ impl GbaLinkedSession {
         self.machine(console_index)?;
         let mut executed_instruction_count = 0u32;
         let mut consecutive_zero_progress_step_count = 0u32;
-        let mut completed_frame_publications = Vec::new();
+        let mut completed_frame_publications = GbaLinkedSessionMachineVec::new();
+        let mut step_outcome = crate::GbaLinkedSessionStepOutcome::default();
 
         while executed_instruction_count < target_instruction_count {
-            let step_outcome = self.step(1)?;
+            self.step_into(1, &mut step_outcome)?;
             if step_outcome.blocked_on_joybus_host_work() {
                 return Err(DolrusError::new(format!(
                     "gba linked session could not bootstrap GBA console {console_index} because session stepping became blocked on {} pending JoyBus host command request(s)",
@@ -131,16 +132,24 @@ mod tests {
 
     #[test]
     fn bootstrap_stepping_rejects_consoles_that_never_make_arm7tdmi_progress() {
-        let mut session = GbaLinkedSession::new(SessionId(116), 1).unwrap();
+        std::thread::Builder::new()
+            .name("emulation-session-bootstrap-step-zero-progress-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let mut session = GbaLinkedSession::new(SessionId(116), 1).unwrap();
 
-        let bootstrap_error = session
-            .step_console_until_executed_arm7tdmi_instruction_count_with_outcome_and_zero_progress_limit(0, 1, 3)
-            .unwrap_err();
+                let bootstrap_error = session
+                    .step_console_until_executed_arm7tdmi_instruction_count_with_outcome_and_zero_progress_limit(0, 1, 3)
+                    .unwrap_err();
 
-        assert_eq!(
-            bootstrap_error.message(),
-            "gba linked session could not bootstrap GBA console 0 because machine stepping made no ARM7TDMI progress for 3 one-cycle steps"
-        );
+                assert_eq!(
+                    bootstrap_error.message(),
+                    "gba linked session could not bootstrap GBA console 0 because machine stepping made no ARM7TDMI progress for 3 one-cycle steps"
+                );
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 
     #[test]
@@ -182,19 +191,27 @@ mod tests {
 
     #[test]
     fn bootstrap_stepping_rejects_sessions_that_are_already_blocked_on_pending_joybus_host_work() {
-        let mut session = GbaLinkedSession::new(SessionId(118), 1).unwrap();
+        std::thread::Builder::new()
+            .name("emulation-session-bootstrap-step-joybus-blocked-test".to_owned())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                let mut session = GbaLinkedSession::new(SessionId(118), 1).unwrap();
 
-        session
-            .set_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0030, 0x1122_3344)
+                session
+                    .set_game_boy_player_joybus_host_transfer_request(0, 0x0040, 0x0030, 0x1122_3344)
+                    .unwrap();
+
+                let bootstrap_error = session
+                    .step_console_until_executed_arm7tdmi_instruction_count_with_outcome(0, 1)
+                    .unwrap_err();
+
+                assert_eq!(
+                    bootstrap_error.message(),
+                    "gba linked session could not bootstrap GBA console 0 because session stepping became blocked on 1 pending JoyBus host command request(s)"
+                );
+            })
+            .unwrap()
+            .join()
             .unwrap();
-
-        let bootstrap_error = session
-            .step_console_until_executed_arm7tdmi_instruction_count_with_outcome(0, 1)
-            .unwrap_err();
-
-        assert_eq!(
-            bootstrap_error.message(),
-            "gba linked session could not bootstrap GBA console 0 because session stepping became blocked on 1 pending JoyBus host command request(s)"
-        );
     }
 }

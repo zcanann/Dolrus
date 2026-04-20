@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use common_types::ZeroIsNoneU32;
+use common_types::{ScratchVec, ZeroIsNoneU32};
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_arm_core::{ArmExecutionMode, ArmRegisterFile};
 use emulation_gba_audio::GbaAudioController;
@@ -21,8 +21,8 @@ use super::{
         GbaMachineArm7tdmiInstructionTimingOutcome,
     },
     audio_mmio_replay::{
-        GbaMachineInstructionAudioMmioReplayPlan, GbaMachineInstructionAudioMmioReplayTracker, GbaMachineInstructionAudioMmioWriteKind,
-        capture_audio_mmio_snapshot,
+        GbaMachineAudioMmioHalfwordSnapshot, GbaMachineInstructionAudioMmioReplayPlan, GbaMachineInstructionAudioMmioReplayTracker,
+        GbaMachineInstructionAudioMmioWriteEvent, GbaMachineInstructionAudioMmioWriteKind, capture_audio_mmio_snapshot,
     },
     dma_audio_binding::refresh_audio_dma_binding_for_channel,
     mmio_addressing::{GBA_IO_START_ADDRESS, local_io_register_offset, next_halfword_address},
@@ -51,6 +51,8 @@ pub(crate) struct GbaMachineArm7tdmiMemoryView<'machine> {
     dma_controller: &'machine mut GbaDmaController,
     input_controller: &'machine mut GbaInputController,
     instruction_runtime_state: &'machine mut GbaMachineArm7tdmiInstructionRuntimeState,
+    instruction_audio_mmio_snapshot_halfword_scratch: &'machine mut ScratchVec<GbaMachineAudioMmioHalfwordSnapshot>,
+    instruction_audio_mmio_write_event_scratch: &'machine mut ScratchVec<GbaMachineInstructionAudioMmioWriteEvent>,
     memory_map: &'machine mut GbaMemoryMap,
     pending_game_pak_irq_entry_delay_cycles: &'machine mut Option<u32>,
     ppu_controller: &'machine mut GbaPpuController,
@@ -151,6 +153,8 @@ impl GbaMachine {
         if !self.arm7tdmi_instruction_runtime_state.is_idle() {
             self.arm7tdmi_instruction_runtime_state.reset();
         }
+        let (instruction_audio_mmio_snapshot_halfword_scratch, instruction_audio_mmio_write_event_scratch) =
+            self.runtime_scratch.instruction_audio_mmio_replay_scratch();
 
         GbaMachineArm7tdmiExecutionContext {
             register_file: &mut self.arm7tdmi_register_file,
@@ -164,6 +168,8 @@ impl GbaMachine {
                 dma_controller: &mut self.dma_controller,
                 input_controller: &mut self.input_controller,
                 instruction_runtime_state: &mut self.arm7tdmi_instruction_runtime_state,
+                instruction_audio_mmio_snapshot_halfword_scratch,
+                instruction_audio_mmio_write_event_scratch,
                 memory_map: &mut self.memory_map,
                 pending_game_pak_irq_entry_delay_cycles: &mut self.pending_game_pak_irq_entry_delay_cycles,
                 ppu_controller: &mut self.ppu_controller,
@@ -857,9 +863,13 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             .is_none()
         {
             let audio_controller_snapshot = self.audio_controller.clone();
+            self.instruction_audio_mmio_snapshot_halfword_scratch.reset();
+            self.instruction_audio_mmio_write_event_scratch.reset();
             let audio_mmio_snapshot = self
                 .memory_map
-                .with_io_register_bank(capture_audio_mmio_snapshot)?;
+                .with_io_register_bank(|register_bank| {
+                    capture_audio_mmio_snapshot(register_bank, self.instruction_audio_mmio_snapshot_halfword_scratch)
+                })?;
             self.instruction_runtime_state
                 .instruction_audio_mmio_replay_tracker = Some(GbaMachineInstructionAudioMmioReplayTracker::new(audio_controller_snapshot, audio_mmio_snapshot));
         }
@@ -869,7 +879,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             .instruction_audio_mmio_replay_tracker
             .as_mut()
         {
-            replay_tracker.record_pending_write(write_kind);
+            replay_tracker.record_pending_write(write_kind, self.instruction_audio_mmio_write_event_scratch);
         }
 
         Ok(())
@@ -893,7 +903,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             .as_ref()
             .ok_or_else(|| DolrusError::new("GBA ARM7TDMI audio MMIO replay flush requires an active instruction cycle counter"))?
             .total_cycle_count();
-        replay_tracker.flush_pending_writes(cycle_offset);
+        replay_tracker.flush_pending_writes(cycle_offset, self.instruction_audio_mmio_write_event_scratch);
         Ok(())
     }
 

@@ -20,6 +20,7 @@ use super::mmio_store::{store_machine_mmio_halfword, store_machine_mmio_word};
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 const GBA_IO_END_ADDRESS: u32 = 0x0400_FFFF;
 const GBA_IO_SYSTEM_CONTROL_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_POSTFLG_OFFSET as u32;
+const GBA_MACHINE_STAGED_DMA_MMIO_WRITE_CAPACITY: usize = 2;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineStagedDmaMmioHalfwordWrite {
@@ -28,9 +29,20 @@ struct GbaMachineStagedDmaMmioHalfwordWrite {
     value: u16,
 }
 
+impl Default for GbaMachineStagedDmaMmioHalfwordWrite {
+    fn default() -> Self {
+        Self {
+            channel_id: GbaDmaChannelId::Dma0,
+            register_offset: 0,
+            value: 0,
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub(super) struct GbaMachineStagedDmaMmioWrites {
-    writes: Vec<GbaMachineStagedDmaMmioHalfwordWrite>,
+    write_count: u8,
+    writes: [GbaMachineStagedDmaMmioHalfwordWrite; GBA_MACHINE_STAGED_DMA_MMIO_WRITE_CAPACITY],
 }
 
 impl GbaMachineStagedDmaMmioWrites {
@@ -44,11 +56,20 @@ impl GbaMachineStagedDmaMmioWrites {
                 "gba machine DMA staged DMA MMIO halfword register offset 0x{register_offset:04X} does not map to a DMA channel"
             ))
         })?;
-        self.writes.push(GbaMachineStagedDmaMmioHalfwordWrite {
+        let write_index = usize::from(self.write_count);
+        if write_index >= self.writes.len() {
+            return Err(DolrusError::new(format!(
+                "gba machine staged more than {} DMA MMIO halfword writes for one destination store",
+                self.writes.len()
+            )));
+        }
+
+        self.writes[write_index] = GbaMachineStagedDmaMmioHalfwordWrite {
             channel_id,
             register_offset,
             value,
-        });
+        };
+        self.write_count += 1;
         Ok(())
     }
 }
@@ -251,7 +272,7 @@ pub(super) fn apply_staged_dma_mmio_writes(
     register_bank: &mut GbaIoRegisterBank,
     staged_dma_mmio_writes: GbaMachineStagedDmaMmioWrites,
 ) -> Result<(), DolrusError> {
-    for staged_write in staged_dma_mmio_writes.writes {
+    for staged_write in staged_dma_mmio_writes.writes[..usize::from(staged_dma_mmio_writes.write_count)].iter().copied() {
         dma_controller.write_mmio_halfword(register_bank, staged_write.register_offset, staged_write.value)?;
         refresh_audio_dma_binding_for_channel(register_bank, audio_dma_bindings, staged_write.channel_id)?;
     }

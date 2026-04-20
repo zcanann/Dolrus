@@ -3,10 +3,13 @@ mod register_control;
 mod register_write_dispatch;
 mod runtime_mixing;
 
+use common_types::ScratchVec;
+
 use crate::{
     GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT, GbaAudioBiasControl, GbaAudioDirectSoundChannel, GbaAudioDirectSoundControl, GbaAudioEnableControl,
-    GbaAudioFrameSequencer, GbaAudioNoiseChannelPlaybackState, GbaAudioNoiseChannelRuntime, GbaAudioSquareChannelPlaybackState, GbaAudioSquareChannelRuntime,
-    GbaAudioSquareChannelSweepState, GbaAudioWaveChannelControl, GbaAudioWaveChannelPlaybackState, GbaAudioWaveChannelRuntime, GbaAudioWaveRam,
+    GbaAudioFrameSequencer, GbaAudioNoiseChannelPlaybackState, GbaAudioNoiseChannelRuntime, GbaAudioSquareChannelPlaybackState,
+    GbaAudioSquareChannelRuntime, GbaAudioSquareChannelSweepState, GbaAudioStereoSample, GbaAudioWaveChannelControl,
+    GbaAudioWaveChannelPlaybackState, GbaAudioWaveChannelRuntime, GbaAudioWaveRam,
 };
 
 const GBA_AUDIO_SOUND1_ACTIVE_STATUS_BIT: u8 = 0x01;
@@ -32,6 +35,8 @@ pub struct GbaAudioController {
     wave_channel_playback_state: GbaAudioWaveChannelPlaybackState,
     wave_channel_runtime: GbaAudioWaveChannelRuntime,
     wave_ram: GbaAudioWaveRam,
+    step_produced_stereo_sample_scratch: ScratchVec<GbaAudioStereoSample>,
+    step_timer_overflow_cycle_count_scratch: ScratchVec<u32>,
 }
 
 impl Default for GbaAudioController {
@@ -63,6 +68,8 @@ impl GbaAudioController {
             wave_channel_playback_state: GbaAudioWaveChannelPlaybackState::default(),
             wave_channel_runtime: GbaAudioWaveChannelRuntime::default(),
             wave_ram: GbaAudioWaveRam::new(),
+            step_produced_stereo_sample_scratch: ScratchVec::new(),
+            step_timer_overflow_cycle_count_scratch: ScratchVec::new(),
         }
     }
 }

@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 use emulation_gba_machine::GbaMachineStepOutcome;
 
-use crate::{GbaLinkedSessionStepOutcome, GbaLinkedSessionWaitedJoybusHostWorkBatch};
+use crate::{GbaLinkedSessionMachineVec, GbaLinkedSessionStepOutcome, GbaLinkedSessionWaitedJoybusHostWorkBatch};
 
 use super::GbaLinkedSession;
 
@@ -19,20 +19,27 @@ impl GbaLinkedSession {
         let pending_joybus_host_command_requests = self.pending_joybus_host_command_requests()?;
         if !pending_joybus_host_command_requests.is_empty() {
             return Ok(GbaLinkedSessionWaitedJoybusHostWorkBatch::new(
-                Vec::new(),
-                crate::GbaLinkedSessionBlockedJoybusHostWorkBatch::new(pending_joybus_host_command_requests, Vec::new()),
+                GbaLinkedSessionMachineVec::new(),
+                crate::GbaLinkedSessionBlockedJoybusHostWorkBatch::new(
+                    pending_joybus_host_command_requests,
+                    GbaLinkedSessionMachineVec::new(),
+                ),
             ));
         }
 
         let mut consecutive_zero_progress_step_count = 0u32;
-        let mut completed_frame_publications = Vec::new();
+        let mut completed_frame_publications = GbaLinkedSessionMachineVec::new();
+        let mut step_outcome = crate::GbaLinkedSessionStepOutcome::default();
         loop {
-            let step_outcome = self.step(1)?;
+            self.step_into(1, &mut step_outcome)?;
             completed_frame_publications.extend(step_outcome.completed_frame_publications().iter().cloned());
             if step_outcome.blocked_on_joybus_host_work() {
                 return Ok(GbaLinkedSessionWaitedJoybusHostWorkBatch::new(
                     completed_frame_publications,
-                    crate::GbaLinkedSessionBlockedJoybusHostWorkBatch::new(step_outcome.pending_joybus_host_command_requests().to_vec(), Vec::new()),
+                    crate::GbaLinkedSessionBlockedJoybusHostWorkBatch::new(
+                        step_outcome.pending_joybus_host_command_requests().iter().copied().collect(),
+                        GbaLinkedSessionMachineVec::new(),
+                    ),
                 ));
             }
 

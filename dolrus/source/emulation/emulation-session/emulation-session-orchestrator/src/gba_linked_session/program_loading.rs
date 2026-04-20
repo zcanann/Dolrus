@@ -132,10 +132,10 @@ impl GbaLinkedSession {
             .machines
             .iter()
             .map(Self::build_machine_load_report_for_current_media_state)
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect::<Result<crate::GbaLinkedSessionMachineVec<_>, _>>()?;
 
-        if self.machine_load_reports != refreshed_machine_load_reports {
-            self.machine_load_reports = refreshed_machine_load_reports;
+        if *self.machine_load_reports != refreshed_machine_load_reports {
+            *self.machine_load_reports = refreshed_machine_load_reports;
         }
 
         Ok(())

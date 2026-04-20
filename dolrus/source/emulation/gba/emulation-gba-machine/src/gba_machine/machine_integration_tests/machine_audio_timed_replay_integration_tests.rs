@@ -311,8 +311,8 @@ fn probe_instruction_audio_mmio_replay_timing(build_machine: fn() -> GbaMachine)
     let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
     let first_write_cycle_offset = instruction_step
         .audio_mmio_replay_plan()
+        .map(|replay_plan| machine.audio_mmio_replay_write_events(replay_plan))
         .unwrap()
-        .write_events()
         .first()
         .unwrap()
         .cycle_offset();

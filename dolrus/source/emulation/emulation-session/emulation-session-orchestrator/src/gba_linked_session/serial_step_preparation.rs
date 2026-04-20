@@ -1,6 +1,8 @@
 use common_errors::DolrusError;
 use emulation_gba_serial::{GbaSerialMode, GbaSerialPortState, GbaSerialTransferRequest};
 
+use crate::GbaLinkedSessionMachineVec;
+
 use super::{
     GbaLinkedSession, GbaLinkedSessionSerialStepPlan,
     serial_transfer_alignment::{GbaSerialTransferAlignmentContext, validate_active_transfer_alignment},
@@ -48,7 +50,7 @@ impl GbaLinkedSession {
         }
 
         Ok(GbaLinkedSessionSerialStepPlan::Multiplayer {
-            prepared_serial_port_states: serial_port_states.to_vec(),
+            prepared_serial_port_states: serial_port_states.iter().cloned().collect::<GbaLinkedSessionMachineVec<_>>(),
         })
     }
 
@@ -137,7 +139,7 @@ impl GbaLinkedSession {
         }
 
         Ok(GbaLinkedSessionSerialStepPlan::Normal {
-            prepared_serial_port_states: serial_port_states.to_vec(),
+            prepared_serial_port_states: serial_port_states.iter().cloned().collect::<GbaLinkedSessionMachineVec<_>>(),
             transfer_mode: active_transfer_mode,
             propagated_primary_transfer_start: false,
         })

@@ -6,45 +6,50 @@ use crate::{GbaMachineCompletedFrame, GbaMachineVisibleFrame};
 
 impl GbaMachine {
     pub fn visible_frame(&self) -> &GbaMachineVisibleFrame {
-        if self.visible_frame_presents_completed_frame {
-            if let Some(completed_frame) = self.completed_frame.as_deref() {
+        if self.frame_store.visible_frame_presents_completed_frame {
+            if let Some(completed_frame) = self.frame_store.completed_frame.as_ref() {
                 return completed_frame.visible_frame();
             }
         }
 
-        self.visible_frame.as_ref()
+        &self.frame_store.visible_frame
     }
 
     pub fn completed_frame(&self) -> Option<&GbaMachineCompletedFrame> {
-        self.completed_frame.as_deref()
+        self.frame_store.completed_frame.as_ref()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn next_completed_frame_index(&self) -> FrameIndex {
+        self.frame_store.next_completed_frame_index
     }
 
     pub(crate) fn clear_visible_frame(&mut self) {
-        self.visible_frame.as_mut().clear();
-        self.visible_frame_presents_completed_frame = false;
+        self.frame_store.clear_visible_frame();
     }
 
     pub(crate) fn latch_completed_visible_frame(&mut self) -> Result<(), DolrusError> {
-        let completed_frame_index = self.next_completed_frame_index;
+        let completed_frame_index = self.frame_store.next_completed_frame_index;
         let next_completed_frame_index = completed_frame_index
             .0
             .checked_add(1)
             .ok_or_else(|| DolrusError::new("gba machine completed frame index overflowed"))?;
 
         let next_visible_frame = self
+            .frame_store
             .recycled_visible_frame
             .take()
-            .unwrap_or_else(|| Box::new(GbaMachineVisibleFrame::new()));
-        let completed_visible_frame = std::mem::replace(&mut self.visible_frame, next_visible_frame);
-        self.recycled_visible_frame = match self.completed_frame.as_mut() {
+            .unwrap_or_default();
+        let completed_visible_frame = std::mem::replace(&mut self.frame_store.visible_frame, next_visible_frame);
+        self.frame_store.recycled_visible_frame = match self.frame_store.completed_frame.as_mut() {
             Some(completed_frame) => Some(completed_frame.replace_contents(completed_frame_index, completed_visible_frame)),
             None => {
-                self.completed_frame = Some(Box::new(GbaMachineCompletedFrame::from_boxed(completed_frame_index, completed_visible_frame)));
+                self.frame_store.completed_frame = Some(GbaMachineCompletedFrame::new(completed_frame_index, completed_visible_frame));
                 None
             }
         };
-        self.visible_frame_presents_completed_frame = true;
-        self.next_completed_frame_index = FrameIndex(next_completed_frame_index);
+        self.frame_store.visible_frame_presents_completed_frame = true;
+        self.frame_store.next_completed_frame_index = FrameIndex(next_completed_frame_index);
         Ok(())
     }
 
@@ -67,8 +72,8 @@ impl GbaMachine {
             )));
         }
 
-        self.visible_frame
-            .as_mut()
+        self.frame_store
+            .visible_frame
             .capture_scanline_output(&scanline_output)
     }
 }

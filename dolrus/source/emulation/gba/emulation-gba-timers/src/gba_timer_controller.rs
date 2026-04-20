@@ -13,6 +13,7 @@ const GBA_TIMER_OVERFLOW_MODULUS: u32 = 0x1_0000;
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct GbaTimerController {
     channels: [GbaTimerChannelState; GBA_TIMER_COUNT],
+    step_overflow_post_event_cycle_count_scratch: ScratchVec<u32>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -83,14 +84,19 @@ impl GbaTimerController {
         Ok(())
     }
 
+    #[deprecated(note = "Prefer step_into_scratch(...) so the caller owns reusable overflow scratch instead of allocating an owned step outcome.")]
+    #[doc(hidden)]
     pub fn step(
         &mut self,
         register_bank: &mut GbaIoRegisterBank,
         elapsed_cycles: u32,
     ) -> Result<GbaTimerStepOutcome, DolrusError> {
-        let mut overflow_post_event_cycle_count_scratch = ScratchVec::new();
+        let mut overflow_post_event_cycle_count_scratch = std::mem::take(&mut self.step_overflow_post_event_cycle_count_scratch);
+        overflow_post_event_cycle_count_scratch.reset();
         let step_chunk = self.step_into_scratch(register_bank, elapsed_cycles, &mut overflow_post_event_cycle_count_scratch)?;
-        Ok(GbaTimerStepOutcome::from_chunk(step_chunk, overflow_post_event_cycle_count_scratch.as_slice()))
+        let step_outcome = GbaTimerStepOutcome::from_chunk(step_chunk, overflow_post_event_cycle_count_scratch.as_slice());
+        self.step_overflow_post_event_cycle_count_scratch = overflow_post_event_cycle_count_scratch;
+        Ok(step_outcome)
     }
 
     pub fn step_into_scratch(

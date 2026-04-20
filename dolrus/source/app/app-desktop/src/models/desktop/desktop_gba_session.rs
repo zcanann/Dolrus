@@ -2,7 +2,6 @@ use common_errors::DolrusError;
 use emulation_gba_loader::{GbaProgramLoadRequest, GbaProgramLoader};
 use emulation_gba_machine::{GbaMachine, GbaMachineStepOutcome, GbaMachineVisibleFrame};
 use epaint::{Color32, ColorImage};
-#[cfg(test)]
 use std::simd::{Simd, num::SimdUint};
 use std::{
     path::{Path, PathBuf},
@@ -24,20 +23,19 @@ const GBA_FRAME_CYCLE_COUNT: f64 = (GBA_PPU_SCANLINE_CYCLE_COUNT * 228) as f64;
 const SESSION_STEP_CHUNK_CYCLE_COUNT: u32 = 4096;
 const MAX_SESSION_CATCH_UP: Duration = Duration::from_millis(33);
 const SESSION_IDLE_SLEEP: Duration = Duration::from_millis(1);
-// The GBA visible width is 240 pixels, so 16-lane chunks cover a row exactly and avoid
-// falling back to the scalar tail path for 48 pixels on every scanline.
-#[cfg(test)]
+const FRAME_BUFFER_SLOT_COUNT: usize = 3;
+// The GBA visible width is 240 pixels, so 16-lane chunks cover a row exactly.
 const GBA_COLOR_SIMD_LANE_COUNT: usize = 16;
 const OPAQUE_BLACK_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
+#[cfg(test)]
 const GBA_COLOR_LOOKUP_TABLE_PACKED: [u32; 0x8000] = build_gba_color_lookup_table_packed();
 #[cfg(test)]
 static GBA_COLOR_LOOKUP_TABLE: [Color32; 0x8000] = build_gba_color_lookup_table();
-#[cfg(test)]
 const OPAQUE_ALPHA_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
 
-#[derive(Default)]
 struct DesktopGbaSessionFrameState {
-    color_image: Arc<ColorImage>,
+    color_images: [Arc<ColorImage>; FRAME_BUFFER_SLOT_COUNT],
+    published_color_image_slot_index: usize,
     frame_serial: u64,
     worker_error_message: Option<String>,
 }
@@ -60,10 +58,8 @@ impl DesktopGbaSession {
         machine.set_execution_diagnostics_enabled(false);
 
         let frame_state = Arc::new(RwLock::new(DesktopGbaSessionFrameState {
-            color_image: Arc::new(ColorImage::filled(
-                [GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT, GBA_VISIBLE_SCANLINE_COUNT],
-                Color32::BLACK,
-            )),
+            color_images: std::array::from_fn(|_| Arc::new(new_visible_frame_color_image())),
+            published_color_image_slot_index: 0,
             frame_serial: 0,
             worker_error_message: None,
         }));
@@ -94,7 +90,8 @@ impl DesktopGbaSession {
         callback: impl FnOnce(u64, &Arc<ColorImage>) -> ResultValue,
     ) -> Option<ResultValue> {
         let frame_state = self.frame_state.read().ok()?;
-        Some(callback(frame_state.frame_serial, &frame_state.color_image))
+        let published_color_image = &frame_state.color_images[frame_state.published_color_image_slot_index];
+        Some(callback(frame_state.frame_serial, published_color_image))
     }
 
     pub fn set_pressed_keys_mask(
@@ -178,8 +175,7 @@ fn spawn_session_worker(
                 if latest_step_completed_frame_index != latest_completed_frame_index {
                     if let Some(completed_frame) = machine.completed_frame() {
                         latest_completed_frame_index = Some(completed_frame.frame_index().0);
-                        write_visible_frame(&frame_state, completed_frame.visible_frame());
-                        published_completed_frame = true;
+                        published_completed_frame |= write_visible_frame(&frame_state, completed_frame.visible_frame());
                     }
                 }
             }
@@ -203,14 +199,23 @@ fn write_worker_error(
 fn write_visible_frame(
     frame_state: &Arc<RwLock<DesktopGbaSessionFrameState>>,
     visible_frame: &GbaMachineVisibleFrame,
-) {
+) -> bool {
     let Ok(mut frame_state) = frame_state.write() else {
-        return;
+        return false;
     };
 
-    let color_image = Arc::make_mut(&mut frame_state.color_image);
+    let Some(writable_color_image_slot_index) = find_writable_color_image_slot_index(&frame_state) else {
+        return false;
+    };
+
+    let Some(color_image) = Arc::get_mut(&mut frame_state.color_images[writable_color_image_slot_index]) else {
+        return false;
+    };
+
     copy_visible_frame_to_color_image(color_image, visible_frame);
+    frame_state.published_color_image_slot_index = writable_color_image_slot_index;
     frame_state.frame_serial = frame_state.frame_serial.saturating_add(1);
+    true
 }
 
 fn copy_visible_frame_to_color_image(
@@ -238,14 +243,9 @@ fn copy_raw_gba_scanline_to_color_image_row(
     scanline_pixels: &mut [Color32],
     raw_scanline_colors: &[u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT],
 ) {
-    let packed_scanline_pixels = color32_pixels_as_packed_u32s(scanline_pixels);
-
-    for pixel_index in 0..GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
-        packed_scanline_pixels[pixel_index] = gba_color_to_color32_packed(raw_scanline_colors[pixel_index]);
-    }
+    copy_raw_gba_scanline_to_color_image_row_simd::<GBA_COLOR_SIMD_LANE_COUNT>(scanline_pixels, raw_scanline_colors);
 }
 
-#[cfg(test)]
 fn copy_raw_gba_scanline_to_color_image_row_simd<const LANE_COUNT: usize>(
     scanline_pixels: &mut [Color32],
     raw_scanline_colors: &[u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT],
@@ -267,7 +267,6 @@ fn copy_raw_gba_scanline_to_color_image_row_simd<const LANE_COUNT: usize>(
     }
 }
 
-#[cfg(test)]
 fn pack_gba_colors_to_color32<const LANE_COUNT: usize>(raw_colors: Simd<u16, LANE_COUNT>) -> Simd<u32, LANE_COUNT> {
     let red = expand_gba_color_component_simd(raw_colors & Simd::splat(0x001F)).cast::<u32>();
     let green = expand_gba_color_component_simd((raw_colors >> 5) & Simd::splat(0x001F)).cast::<u32>();
@@ -276,12 +275,10 @@ fn pack_gba_colors_to_color32<const LANE_COUNT: usize>(raw_colors: Simd<u16, LAN
     red | (green << 8) | (blue << 16) | Simd::splat(OPAQUE_ALPHA_COLOR32_PACKED)
 }
 
-#[cfg(test)]
 fn expand_gba_color_component_simd<const LANE_COUNT: usize>(component: Simd<u16, LANE_COUNT>) -> Simd<u16, LANE_COUNT> {
     (component << 3) | (component >> 2)
 }
 
-#[cfg(test)]
 fn pack_gba_color_to_color32(raw_color: u16) -> u32 {
     u32::from_le_bytes([
         expand_gba_color_component((raw_color & 0x001F) as u8),
@@ -302,6 +299,7 @@ fn gba_color_to_color32(raw_color: u16) -> Color32 {
     GBA_COLOR_LOOKUP_TABLE[(raw_color & 0x7FFF) as usize]
 }
 
+#[cfg(test)]
 fn gba_color_to_color32_packed(raw_color: u16) -> u32 {
     GBA_COLOR_LOOKUP_TABLE_PACKED[(raw_color & 0x7FFF) as usize]
 }
@@ -310,6 +308,7 @@ const fn expand_gba_color_component(component: u8) -> u8 {
     (component << 3) | (component >> 2)
 }
 
+#[cfg(test)]
 const fn build_gba_color_lookup_table_packed() -> [u32; 0x8000] {
     let mut lookup_table = [OPAQUE_BLACK_COLOR32_PACKED; 0x8000];
     let mut raw_color_index = 0;
@@ -343,6 +342,27 @@ const fn build_gba_color_lookup_table() -> [Color32; 0x8000] {
     }
 
     lookup_table
+}
+
+fn new_visible_frame_color_image() -> ColorImage {
+    ColorImage::filled(
+        [GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT, GBA_VISIBLE_SCANLINE_COUNT],
+        Color32::BLACK,
+    )
+}
+
+fn find_writable_color_image_slot_index(frame_state: &DesktopGbaSessionFrameState) -> Option<usize> {
+    for color_image_slot_index in 0..FRAME_BUFFER_SLOT_COUNT {
+        if color_image_slot_index == frame_state.published_color_image_slot_index {
+            continue;
+        }
+
+        if Arc::strong_count(&frame_state.color_images[color_image_slot_index]) == 1 {
+            return Some(color_image_slot_index);
+        }
+    }
+
+    None
 }
 
 #[cfg(test)]
@@ -415,8 +435,8 @@ mod tests {
     }
 
     #[test]
-    fn lookup_scanline_conversion_matches_scalar_reference() {
-        let mut lookup_pixels = [Color32::BLACK; 240];
+    fn live_scanline_conversion_matches_scalar_reference() {
+        let mut live_pixels = [Color32::BLACK; 240];
         let mut scalar_pixels = [Color32::BLACK; 240];
         let mut raw_scanline_colors = [0u16; 240];
 
@@ -424,10 +444,10 @@ mod tests {
             *raw_color = (((index as u16).wrapping_mul(1973)) ^ ((index as u16) << 7) ^ 0x5A5A) & 0x7FFF;
         }
 
-        copy_raw_gba_scanline_to_color_image_row(&mut lookup_pixels, &raw_scanline_colors);
+        copy_raw_gba_scanline_to_color_image_row(&mut live_pixels, &raw_scanline_colors);
         copy_raw_gba_scanline_to_color_image_row_scalar(&mut scalar_pixels, &raw_scanline_colors);
 
-        assert_eq!(lookup_pixels, scalar_pixels);
+        assert_eq!(live_pixels, scalar_pixels);
     }
 
     #[test]

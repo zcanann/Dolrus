@@ -31,7 +31,12 @@ fn session_can_execute_pending_joybus_host_commands_and_then_step_normally() {
     assert_eq!(joybus_state.joybus_control(), 0x0044);
     assert_eq!(joybus_state.joybus_status(), 0x0030);
     assert_eq!(joybus_state.pending_joybus_host_command(), None);
-    assert_eq!(session.pending_joybus_host_command_requests().unwrap(), Vec::new());
+    assert!(
+        session
+            .pending_joybus_host_command_requests()
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]

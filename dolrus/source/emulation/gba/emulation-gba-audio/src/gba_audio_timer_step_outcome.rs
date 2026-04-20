@@ -27,6 +27,32 @@ impl GbaAudioDirectSoundStepSummary {
     pub const fn sample_count(self) -> u32 {
         self.sample_count
     }
+
+    pub fn accumulate_with_trailing_cycles(
+        &mut self,
+        other: Self,
+        trailing_active_cycle_count: u32,
+    ) -> Result<(), DolrusError> {
+        if self.first_dma_refill_post_trigger_cycle_count.is_none() {
+            if let Some(other_first_cycle_count) = other.first_dma_refill_post_trigger_cycle_count() {
+                self.first_dma_refill_post_trigger_cycle_count.set(
+                    other_first_cycle_count
+                        .checked_add(trailing_active_cycle_count)
+                        .ok_or_else(|| DolrusError::new("GBA audio DMA refill cycle count accumulation overflowed"))?,
+                );
+            }
+        }
+        self.dma_refill_requested |= other.dma_refill_requested;
+        if other.sample_count != 0 {
+            self.last_output_sample = other.last_output_sample;
+        }
+        self.sample_count = self
+            .sample_count
+            .checked_add(other.sample_count)
+            .ok_or_else(|| DolrusError::new("GBA audio sample count accumulation overflowed"))?;
+
+        Ok(())
+    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -80,7 +106,7 @@ impl GbaAudioTimerStepOutcome {
         self.produced_stereo_samples.reset();
     }
 
-    pub fn from_chunk(
+    pub(crate) fn from_chunk(
         audio_step_chunk: GbaAudioTimerStepChunk,
         produced_stereo_samples: &[GbaAudioStereoSample],
     ) -> Self {

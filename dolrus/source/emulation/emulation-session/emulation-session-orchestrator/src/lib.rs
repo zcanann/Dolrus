@@ -1,3 +1,4 @@
+mod fixed_capacity_vec;
 mod gba_linked_session;
 mod gba_linked_session_arm7tdmi_bootstrap_outcome;
 mod gba_linked_session_blocked_joybus_host_work_batch;
@@ -15,8 +16,8 @@ mod gba_normal_link_step_outcome;
 
 #[cfg(test)]
 mod gba_linked_session_tests;
-
 pub use emulation_gba_loader::GbaProgramLoadReport;
+pub(crate) use fixed_capacity_vec::FixedCapacityVec;
 pub use gba_linked_session::GbaLinkedSession;
 pub use gba_linked_session_arm7tdmi_bootstrap_outcome::GbaLinkedSessionArm7tdmiBootstrapOutcome;
 pub use gba_linked_session_blocked_joybus_host_work_batch::GbaLinkedSessionBlockedJoybusHostWorkBatch;
@@ -30,3 +31,5 @@ pub use gba_linked_session_stepped_joybus_host_work_outcome::GbaLinkedSessionSte
 pub use gba_linked_session_waited_joybus_host_work_batch::GbaLinkedSessionWaitedJoybusHostWorkBatch;
 pub use gba_multiplayer_link_step_outcome::GbaMultiplayerLinkStepOutcome;
 pub use gba_normal_link_step_outcome::GbaNormalLinkStepOutcome;
+
+pub(crate) type GbaLinkedSessionMachineVec<T> = FixedCapacityVec<T, { gba_linked_session::GBA_LINKED_MAX_MACHINE_COUNT }>;

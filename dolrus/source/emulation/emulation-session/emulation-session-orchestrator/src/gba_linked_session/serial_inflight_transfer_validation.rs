@@ -1,6 +1,8 @@
 use common_errors::DolrusError;
 use emulation_gba_serial::{GbaSerialPortState, GbaSerialTransferRequest};
 
+use crate::GbaLinkedSessionMachineVec;
+
 use super::{
     GbaLinkedSession, GbaTrackedInflightTransfer,
     serial_multiplayer_ready_stability::{GbaSerialMultiplayerReadyStabilityContext, validate_multiplayer_ready_stability},
@@ -146,9 +148,9 @@ impl GbaLinkedSession {
             return Ok(());
         };
         let active_transfer_count = active_transfer_scan.active_transfers.len();
-        let mut tracked_inflight_transfers = Vec::with_capacity(active_transfer_count);
+        let mut tracked_inflight_transfers = GbaLinkedSessionMachineVec::new();
 
-        for (machine_index, active_transfer) in active_transfer_scan.active_transfers {
+        for (machine_index, active_transfer) in active_transfer_scan.active_transfers.iter().copied() {
             let serial_port_state = &serial_port_states[machine_index];
             let active_transfer_generation = serial_port_state.active_transfer_generation().ok_or_else(|| {
                 DolrusError::new(format!(

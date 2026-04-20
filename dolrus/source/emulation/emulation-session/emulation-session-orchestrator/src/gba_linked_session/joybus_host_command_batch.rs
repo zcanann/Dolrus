@@ -2,7 +2,7 @@ use common_errors::DolrusError;
 
 use crate::{
     GbaLinkedSessionBlockedJoybusHostWorkBatch, GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionServicedJoybusHostCommand,
-    GbaLinkedSessionSteppedJoybusHostWorkOutcome, GbaLinkedSessionWaitedJoybusHostWorkBatch,
+    GbaLinkedSessionMachineVec, GbaLinkedSessionSteppedJoybusHostWorkOutcome, GbaLinkedSessionWaitedJoybusHostWorkBatch,
 };
 
 use super::GbaLinkedSession;
@@ -12,7 +12,8 @@ impl GbaLinkedSession {
         &mut self,
         elapsed_cycles: u32,
     ) -> Result<GbaLinkedSessionSteppedJoybusHostWorkOutcome, DolrusError> {
-        let step_outcome = self.step(elapsed_cycles)?;
+        let mut step_outcome = crate::GbaLinkedSessionStepOutcome::default();
+        self.step_into(elapsed_cycles, &mut step_outcome)?;
         let blocked_joybus_host_work_batch = if step_outcome.blocked_on_joybus_host_work() {
             Some(self.service_blocked_joybus_host_command_batch(step_outcome.pending_joybus_host_command_requests())?)
         } else {
@@ -30,7 +31,7 @@ impl GbaLinkedSession {
         let serviced_joybus_commands = self.service_snapshotted_pending_joybus_host_command_batch(&current_pending_requests)?;
 
         Ok(GbaLinkedSessionBlockedJoybusHostWorkBatch::new(
-            blocked_requests.to_vec(),
+            blocked_requests.iter().copied().collect(),
             serviced_joybus_commands,
         ))
     }
@@ -38,7 +39,7 @@ impl GbaLinkedSession {
     pub fn service_pending_joybus_host_command_batch(
         &mut self,
         target_request_count: usize,
-    ) -> Result<Vec<GbaLinkedSessionServicedJoybusHostCommand>, DolrusError> {
+    ) -> Result<GbaLinkedSessionMachineVec<GbaLinkedSessionServicedJoybusHostCommand>, DolrusError> {
         let pending_requests = self.pending_joybus_host_command_requests()?;
         let current_pending_request_count = pending_requests.len();
         if current_pending_request_count < target_request_count {
@@ -65,7 +66,7 @@ impl GbaLinkedSession {
     fn collect_expected_pending_joybus_host_command_batch(
         &mut self,
         blocked_requests: &[GbaLinkedSessionJoybusHostCommandRequest],
-    ) -> Result<Vec<GbaLinkedSessionJoybusHostCommandRequest>, DolrusError> {
+    ) -> Result<GbaLinkedSessionMachineVec<GbaLinkedSessionJoybusHostCommandRequest>, DolrusError> {
         let current_pending_requests = self.pending_joybus_host_command_requests()?;
         let current_pending_request_count = current_pending_requests.len();
         let blocked_request_count = blocked_requests.len();
@@ -75,7 +76,7 @@ impl GbaLinkedSession {
             )));
         }
 
-        let mut expected_pending_requests = Vec::with_capacity(blocked_requests.len());
+        let mut expected_pending_requests = GbaLinkedSessionMachineVec::new();
 
         for (blocked_request_index, blocked_request) in blocked_requests.iter().copied().enumerate() {
             let current_pending_request = current_pending_requests
@@ -111,8 +112,8 @@ impl GbaLinkedSession {
     fn service_snapshotted_pending_joybus_host_command_batch(
         &mut self,
         pending_requests: &[GbaLinkedSessionJoybusHostCommandRequest],
-    ) -> Result<Vec<GbaLinkedSessionServicedJoybusHostCommand>, DolrusError> {
-        let mut serviced_commands = Vec::with_capacity(pending_requests.len());
+    ) -> Result<GbaLinkedSessionMachineVec<GbaLinkedSessionServicedJoybusHostCommand>, DolrusError> {
+        let mut serviced_commands = GbaLinkedSessionMachineVec::new();
         for pending_request in pending_requests.iter().copied() {
             serviced_commands.push(self.execute_pending_joybus_host_command(pending_request)?);
         }

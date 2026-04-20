@@ -15,6 +15,7 @@ mod dma_destination_store;
 mod dma_service;
 mod execution_diagnostic_configuration;
 mod execution_diagnostic_report;
+mod frame_store;
 mod game_pak;
 mod hle_software_interrupt;
 mod keypad;
@@ -24,6 +25,7 @@ mod mmio_ownership;
 mod mmio_store;
 mod no_bios_interrupt_wait;
 mod recent_hle_software_interrupt_state;
+mod runtime_scratch;
 mod runtime_state;
 mod scanline_output;
 mod serial;
@@ -41,9 +43,8 @@ mod arm7tdmi_memory_tests;
 mod machine_integration_tests;
 
 use common_errors::DolrusError;
-use common_types::{FrameIndex, ScratchVec};
 use emulation_arm_core::{ArmExecutionMode, ArmRegisterFile};
-use emulation_gba_audio::{GbaAudioController, GbaAudioStereoSample};
+use emulation_gba_audio::GbaAudioController;
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
 use emulation_gba_firmware::GbaFirmwareImageKind;
 use emulation_gba_input::GbaInputController;
@@ -58,8 +59,8 @@ use self::arm7tdmi_memory::GbaMachineArm7tdmiInstructionRuntimeState;
 use self::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiSequentialFetchQueue;
 use self::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
 use self::audio_mmio_replay::GbaMachinePendingInstructionAudioMmioReplay;
-use self::step::GbaMachineRuntimeStepChunk;
-use crate::{GbaMachineCompletedFrame, GbaMachineVisibleFrame};
+use self::frame_store::GbaMachineFrameStore;
+use self::runtime_scratch::GbaMachineRuntimeScratch;
 
 #[derive(Debug)]
 pub struct GbaMachine {
@@ -90,16 +91,10 @@ pub struct GbaMachine {
     ppu_controller: GbaPpuController,
     serial_controller: GbaSerialController,
     timer_controller: GbaTimerController,
-    completed_frame: Option<Box<GbaMachineCompletedFrame>>,
-    next_completed_frame_index: FrameIndex,
+    frame_store: Box<GbaMachineFrameStore>,
     hle_fixed_return_timing_cache: Option<GbaMachineHleFixedReturnTimingCacheEntry>,
     sound_driver_get_jump_list_timing_cache: Option<GbaMachineSoundDriverGetJumpListTimingCacheEntry>,
-    runtime_audio_stereo_sample_scratch: ScratchVec<GbaAudioStereoSample>,
-    runtime_timer_overflow_cycle_count_scratch: ScratchVec<u32>,
-    runtime_step_chunk_scratch: ScratchVec<GbaMachineRuntimeStepChunk>,
-    recycled_visible_frame: Option<Box<GbaMachineVisibleFrame>>,
-    visible_frame: Box<GbaMachineVisibleFrame>,
-    visible_frame_presents_completed_frame: bool,
+    runtime_scratch: GbaMachineRuntimeScratch,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -159,17 +154,19 @@ impl GbaMachine {
             ppu_controller: GbaPpuController::new(),
             serial_controller: GbaSerialController::new(),
             timer_controller: GbaTimerController::new(),
-            completed_frame: None,
-            next_completed_frame_index: FrameIndex(0),
+            frame_store: Box::new(GbaMachineFrameStore::new()),
             hle_fixed_return_timing_cache: None,
             sound_driver_get_jump_list_timing_cache: None,
-            runtime_audio_stereo_sample_scratch: ScratchVec::new(),
-            runtime_timer_overflow_cycle_count_scratch: ScratchVec::new(),
-            runtime_step_chunk_scratch: ScratchVec::new(),
-            recycled_visible_frame: None,
-            visible_frame: Box::new(GbaMachineVisibleFrame::new()),
-            visible_frame_presents_completed_frame: false,
+            runtime_scratch: GbaMachineRuntimeScratch::default(),
         })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn audio_mmio_replay_write_events<'scratch>(
+        &'scratch self,
+        replay_plan: &'scratch self::audio_mmio_replay::GbaMachineInstructionAudioMmioReplayPlan,
+    ) -> &'scratch [self::audio_mmio_replay::GbaMachineInstructionAudioMmioWriteEvent] {
+        replay_plan.write_events(self.runtime_scratch.instruction_audio_mmio_write_events())
     }
 
     pub fn load_bios_bytes(

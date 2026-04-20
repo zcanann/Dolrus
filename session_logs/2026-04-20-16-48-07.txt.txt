@@ -1,0 +1,34 @@
+Worked on the ongoing GBA zero-allocation / global-packing cleanup and then brought the workspace back to a green build+test state.
+
+Main changes:
+- renamed `ScratchArena` to `Arena` in `common-types`
+- restored SIMD/live scanline conversion and removed `Arc::make_mut` from desktop frame publication with a preallocated frame pool
+- moved several hot-path child-owned scratch buffers up into machine/controller/shared state
+- replaced small bounded `Vec`/`SmallVec` session storage with fixed-capacity or shared-root storage
+- refactored audio MMIO replay scratch to use machine-owned packed scratch instead of owned child vectors
+- demoted old owned `step()` wrappers and pushed runtime orchestration onto `*_into(...)` reuse paths
+- introduced `GbaMachineRuntimeScratch` as a consolidated shared scratch owner
+- replaced inline giant frame/session state that caused Windows test stack overflows with boxed reusable root containers:
+  - `GbaMachineFrameStore`
+  - boxed linked-session machine/load-report roots
+  - boxed large owned linked-session outcome payloads such as completed-frame publication collections
+
+Fixes made while getting green:
+- repaired borrow-check issues in the new runtime scratch path
+- added missing defaults/imports for audio MMIO replay scratch types
+- fixed `FixedCapacityVec` ergonomics and fallout in session orchestration
+- updated tests/compatibility wrappers so old `step()` paths still work for tests while runtime uses `step_into(...)`
+- removed stale unused scratch accessors/imports from the refactor
+
+Verification from `dolrus/`:
+- `cargo test -p emulation-session-orchestrator --lib --quiet`
+- `cargo test --workspace`
+- `cargo build --workspace`
+
+Notes:
+- workspace is green
+- deprecated wrapper APIs still exist for tests and legacy helper code, so there are many deprecation warnings in test builds
+- left unrelated temp files outside the repo untouched:
+  - `C:\Projects\Dolrus\tmp_app_desktop_stdout.txt`
+  - `C:\Projects\Dolrus\tmp_app_desktop_stderr.txt`
+  - `C:\Projects\Dolrus\tmp_orchestrator_test_output.txt`

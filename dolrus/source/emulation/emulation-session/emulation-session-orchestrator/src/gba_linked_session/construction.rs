@@ -10,12 +10,23 @@ impl GbaLinkedSession {
         session_id: SessionId,
         machine_count: usize,
     ) -> Result<Self, DolrusError> {
-        let mut machines = Vec::with_capacity(machine_count);
+        let mut machines = super::super::GbaLinkedSessionMachineVec::new();
         for _machine_index in 0..machine_count {
             machines.push(GbaMachine::new()?);
         }
 
-        Self::from_machines(session_id, machines)
+        let machine_load_reports = machines
+            .iter()
+            .map(|machine| {
+                let Some(boot_path) = machine.loaded_program_boot_path()? else {
+                    return Ok(None);
+                };
+
+                Ok(Some(GbaProgramLoader::build_machine_load_report(machine, boot_path)?))
+            })
+            .collect::<Result<super::super::GbaLinkedSessionMachineVec<_>, _>>()?;
+
+        Self::from_machine_parts(session_id, machines, machine_load_reports)
     }
 
     pub fn from_machines(
@@ -31,16 +42,16 @@ impl GbaLinkedSession {
 
                 Ok(Some(GbaProgramLoader::build_machine_load_report(machine, boot_path)?))
             })
-            .collect::<Result<Vec<_>, _>>()?;
-        Self::from_machine_parts(session_id, machines, machine_load_reports)
+            .collect::<Result<super::super::GbaLinkedSessionMachineVec<_>, _>>()?;
+        Self::from_machine_parts(session_id, machines.into_iter().collect(), machine_load_reports)
     }
 
     pub fn from_program_load_requests(
         session_id: SessionId,
         machine_load_requests: &[GbaProgramLoadRequest<'_>],
     ) -> Result<Self, DolrusError> {
-        let mut machines = Vec::with_capacity(machine_load_requests.len());
-        let mut machine_load_reports = Vec::with_capacity(machine_load_requests.len());
+        let mut machines = super::super::GbaLinkedSessionMachineVec::new();
+        let mut machine_load_reports = super::super::GbaLinkedSessionMachineVec::new();
 
         for machine_load_request in machine_load_requests {
             let (machine, load_report) = GbaProgramLoader::load_machine(machine_load_request.clone())?;
@@ -55,8 +66,8 @@ impl GbaLinkedSession {
         session_id: SessionId,
         optional_machine_load_requests: &[Option<GbaProgramLoadRequest<'_>>],
     ) -> Result<Self, DolrusError> {
-        let mut machines = Vec::with_capacity(optional_machine_load_requests.len());
-        let mut machine_load_reports = Vec::with_capacity(optional_machine_load_requests.len());
+        let mut machines = super::super::GbaLinkedSessionMachineVec::new();
+        let mut machine_load_reports = super::super::GbaLinkedSessionMachineVec::new();
 
         for machine_load_request in optional_machine_load_requests {
             match machine_load_request {
@@ -138,8 +149,8 @@ impl GbaLinkedSession {
 
     fn from_machine_parts(
         session_id: SessionId,
-        machines: Vec<GbaMachine>,
-        machine_load_reports: Vec<Option<GbaProgramLoadReport>>,
+        machines: super::super::GbaLinkedSessionMachineVec<GbaMachine>,
+        machine_load_reports: super::super::GbaLinkedSessionMachineVec<Option<GbaProgramLoadReport>>,
     ) -> Result<Self, DolrusError> {
         let machine_count = machines.len();
         if machine_count == 0 || machine_count > GBA_LINKED_MAX_MACHINE_COUNT {
@@ -153,8 +164,8 @@ impl GbaLinkedSession {
         }
 
         let mut session = Self {
-            machines,
-            machine_load_reports,
+            machines: Box::new(machines),
+            machine_load_reports: Box::new(machine_load_reports),
             tracked_inflight_transfers: None,
             topology_summary: build_topology_summary(session_id, machine_count),
         };

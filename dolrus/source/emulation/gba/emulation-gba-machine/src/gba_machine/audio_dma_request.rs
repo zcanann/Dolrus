@@ -1,9 +1,10 @@
 use common_errors::DolrusError;
 use common_types::ZeroIsNoneU32;
 use emulation_gba_audio::GbaAudioDirectSoundChannelId;
-use emulation_gba_audio::GbaAudioTimerStepOutcome;
 use emulation_gba_dma::{GbaDmaActivationOptions, GbaDmaAddressControl, GbaDmaChannelId, GbaDmaController, GbaDmaTransferWidth};
 use emulation_gba_memory::GbaMemoryMap;
+
+use crate::gba_machine_step_outcome::GbaMachineAudioStepOutcomeView;
 
 const GBA_AUDIO_FIFO_DMA_ACTIVATION_OPTIONS: GbaDmaActivationOptions = GbaDmaActivationOptions::new()
     .with_destination_address_control_override(GbaDmaAddressControl::Fixed)
@@ -30,7 +31,7 @@ pub(super) fn request_audio_dma_refills(
     dma_controller: &mut GbaDmaController,
     memory_map: &GbaMemoryMap,
     audio_dma_bindings: [Option<GbaDmaChannelId>; 2],
-    audio_step_outcome: &GbaAudioTimerStepOutcome,
+    audio_step_outcome: GbaMachineAudioStepOutcomeView<'_>,
 ) -> Result<GbaAudioDmaRefillRequestOutcome, DolrusError> {
     if !audio_step_outcome.any_dma_refill_requested() {
         return Ok(GbaAudioDmaRefillRequestOutcome::default());
