@@ -1,0 +1,38 @@
+Session: 2026-04-19 23:26:36
+
+Summary
+- Added a first runtime-chunk eventless fast path in `gba_machine::step`.
+- The machine now skips full runtime chunk materialization when a chunk cannot produce any timer overflow, audio output sample or DMA refill, PPU phase edge, or locally advancing serial transfer.
+- Added lightweight controller helpers so the fast path can conservatively prove "no event before N cycles" and then advance state directly without building timer/audio/ppu/serial outcome objects.
+
+Files Changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`
+- `dolrus/source/emulation/gba/emulation-gba-timers/src/gba_timer_controller.rs`
+- `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller/runtime_mixing.rs`
+- `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller/transfer_lifecycle.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller/timing.rs`
+
+Details
+- `GbaTimerController` now exposes:
+  - `can_step_eventlessly(...)`
+  - `step_eventlessly(...)`
+  - internal direct-overflow horizon calculation
+- `GbaAudioController` now exposes:
+  - `can_step_eventlessly(...)`
+  - `step_eventlessly(...)`
+  using the existing PSG/runtime logic while avoiding chunk output when no sample boundary is crossed
+- `GbaSerialController` now exposes a conservative `can_step_eventlessly(...)` helper that rejects the fast path whenever a local normal serial transfer would visibly advance.
+- `GbaPpuController` now exposes `advance_cycles_without_phase_edge(...)` for the no-edge case.
+- `record_runtime_step_chunk(...)` now takes the eventless fast path before falling back to the full chunk-building pipeline.
+
+Verification
+- `cargo test -p emulation-gba-timers`
+- `cargo test -p emulation-gba-audio`
+- `cargo test -p emulation-gba-machine step::tests -- --nocapture`
+- `cargo fmt --all`
+- `cargo test --workspace`
+
+Notes
+- Left the existing untracked temp files (`tmp_app_desktop_stdout.txt`, `tmp_app_desktop_stderr.txt`) untouched.
+- This is intentionally a conservative first slice: if any subsystem might emit an externally visible event, the old full chunk path still runs.
+- The next follow-up would be widening this into a broader "next event horizon" model so the machine can coalesce larger eventless spans instead of only proving eventlessness per already chosen chunk size.

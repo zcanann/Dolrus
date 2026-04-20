@@ -10,6 +10,21 @@ impl GbaPpuController {
         self.remaining_phase_cycle_count
     }
 
+    pub fn advance_cycles_without_phase_edge(
+        &mut self,
+        elapsed_cycles: u32,
+    ) -> Result<(), DolrusError> {
+        if elapsed_cycles > self.remaining_phase_cycle_count {
+            return Err(DolrusError::new(format!(
+                "GBA PPU eventless stepping cannot advance {elapsed_cycles} cycles when the next phase edge is only {} cycles away",
+                self.remaining_phase_cycle_count
+            )));
+        }
+
+        self.remaining_phase_cycle_count -= elapsed_cycles;
+        Ok(())
+    }
+
     pub fn read_display_status(
         &self,
         register_bank: &GbaIoRegisterBank,

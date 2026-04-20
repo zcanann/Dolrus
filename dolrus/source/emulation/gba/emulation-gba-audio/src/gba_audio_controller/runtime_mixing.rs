@@ -16,6 +16,27 @@ const GBA_AUDIO_MASTER_OUTPUT_VOLUME: i32 = 0x0100;
 const GBA_AUDIO_SAMPLE_FRAME_CYCLE_COUNT: u32 = 0x0200;
 
 impl GbaAudioController {
+    pub fn can_step_eventlessly(
+        &self,
+        elapsed_cycles: u32,
+    ) -> bool {
+        elapsed_cycles < cycles_until_next_output_sample(self.sample_frame_phase_cycles, self.bias_control.sample_interval_cycle_count())
+    }
+
+    pub fn step_eventlessly(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        elapsed_cycles: u32,
+    ) -> Result<(), DolrusError> {
+        if elapsed_cycles == 0 {
+            return Ok(());
+        }
+
+        self.advance_psg_runtime_cycles(register_bank, elapsed_cycles)?;
+        self.advance_sample_frame_phase(elapsed_cycles);
+        Ok(())
+    }
+
     pub fn current_mixed_stereo_sample(
         &self,
         register_bank: &GbaIoRegisterBank,

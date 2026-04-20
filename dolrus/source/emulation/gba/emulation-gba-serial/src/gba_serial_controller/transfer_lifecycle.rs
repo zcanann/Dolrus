@@ -10,6 +10,23 @@ use crate::{GbaSerialControl, GbaSerialMode, GbaSerialStepOutcome, GbaSerialTran
 use super::{GBA_SERIAL_CLOCK_SIGNAL_MASK, GbaSerialController, serial_words::write_serial_word};
 
 impl GbaSerialController {
+    pub fn can_step_eventlessly(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+    ) -> Result<bool, DolrusError> {
+        Ok(!matches!(
+            self.active_transfer(register_bank)?,
+            Some(GbaSerialTransferRequest::Normal8 {
+                remaining_cycle_count,
+                ..
+            }
+            | GbaSerialTransferRequest::Normal32 {
+                remaining_cycle_count,
+                ..
+            }) if remaining_cycle_count != 0
+        ))
+    }
+
     pub fn advance_transfer_cycles(
         &mut self,
         elapsed_cycles: u32,

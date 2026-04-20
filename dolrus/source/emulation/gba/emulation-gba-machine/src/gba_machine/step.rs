@@ -574,6 +574,11 @@ fn record_runtime_step_chunk(
         return Ok(());
     }
 
+    if can_step_runtime_chunk_eventlessly(machine, active_cycle_count)? {
+        step_runtime_chunk_eventlessly(machine, active_cycle_count)?;
+        return runtime_step_chunk_recorder.record_eventless_cycles(active_cycle_count);
+    }
+
     let next_chunk = step_runtime_chunk(machine, active_cycle_count)?;
     if next_chunk.is_eventless() {
         return runtime_step_chunk_recorder.record_eventless_cycles(next_chunk.active_cycle_count);
@@ -735,6 +740,57 @@ fn step_runtime_chunk(
         ppu_runtime_step_outcome,
         serial_step_outcome,
     ))
+}
+
+fn can_step_runtime_chunk_eventlessly(
+    machine: &mut GbaMachine,
+    active_cycle_count: u32,
+) -> Result<bool, DolrusError> {
+    if active_cycle_count == 0 {
+        return Ok(true);
+    }
+
+    if !machine
+        .timer_controller
+        .can_step_eventlessly(active_cycle_count)
+    {
+        return Ok(false);
+    }
+    if !machine
+        .audio_controller
+        .can_step_eventlessly(active_cycle_count)
+    {
+        return Ok(false);
+    }
+    if machine.ppu_controller.cycles_until_next_phase_edge() <= active_cycle_count {
+        return Ok(false);
+    }
+
+    let register_bank = machine.memory_map.io_register_bank()?;
+    machine.serial_controller.can_step_eventlessly(register_bank)
+}
+
+fn step_runtime_chunk_eventlessly(
+    machine: &mut GbaMachine,
+    active_cycle_count: u32,
+) -> Result<(), DolrusError> {
+    {
+        let register_bank = machine.memory_map.io_register_bank_mut()?;
+        machine
+            .timer_controller
+            .step_eventlessly(register_bank, active_cycle_count)?;
+    }
+    {
+        let register_bank = machine.memory_map.io_register_bank_mut()?;
+        machine
+            .audio_controller
+            .step_eventlessly(register_bank, active_cycle_count)?;
+    }
+    machine
+        .ppu_controller
+        .advance_cycles_without_phase_edge(active_cycle_count)?;
+
+    Ok(())
 }
 
 fn replay_instruction_audio_mmio_timed_step(

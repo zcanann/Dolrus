@@ -120,6 +120,52 @@ impl GbaTimerController {
         Ok(GbaTimerStepChunk::new(overflow_counts, overflow_post_event_cycle_count_spans))
     }
 
+    pub fn can_step_eventlessly(
+        &self,
+        elapsed_cycles: u32,
+    ) -> bool {
+        GbaTimerId::ALL
+            .iter()
+            .copied()
+            .filter_map(|timer_id| self.cycles_until_next_direct_overflow(timer_id))
+            .all(|cycles_until_overflow| elapsed_cycles < cycles_until_overflow)
+    }
+
+    pub fn step_eventlessly(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+        elapsed_cycles: u32,
+    ) -> Result<(), DolrusError> {
+        if elapsed_cycles == 0 {
+            return Ok(());
+        }
+
+        for timer_id in GbaTimerId::ALL {
+            let timer_control = self.read_control(timer_id);
+            if !timer_control.enabled() || timer_control.effective_count_up(timer_id) {
+                continue;
+            }
+
+            let prescaler_divider = timer_control.prescaler_divider();
+            let channel_state = &mut self.channels[timer_id.index()];
+            channel_state.prescaler_cycle_remainder += elapsed_cycles;
+
+            let elapsed_timer_ticks = channel_state.prescaler_cycle_remainder / prescaler_divider;
+            channel_state.prescaler_cycle_remainder %= prescaler_divider;
+            if elapsed_timer_ticks == 0 {
+                continue;
+            }
+
+            let current_counter_value = self.read_counter(timer_id);
+            let next_counter_value = current_counter_value
+                .checked_add(elapsed_timer_ticks as u16)
+                .ok_or_else(|| DolrusError::new("GBA timer eventless stepping overflowed past the timer counter range"))?;
+            self.write_counter(register_bank, timer_id, next_counter_value)?;
+        }
+
+        Ok(())
+    }
+
     fn step_direct_timer(
         &mut self,
         register_bank: &mut GbaIoRegisterBank,
@@ -298,6 +344,21 @@ impl GbaTimerController {
     ) -> Result<(), DolrusError> {
         self.channels[timer_id.index()].counter_value = counter_value;
         register_bank.write_halfword(u32::from(timer_id.counter_register_offset()), counter_value)
+    }
+
+    fn cycles_until_next_direct_overflow(
+        &self,
+        timer_id: GbaTimerId,
+    ) -> Option<u32> {
+        let timer_control = self.read_control(timer_id);
+        if !timer_control.enabled() || timer_control.effective_count_up(timer_id) {
+            return None;
+        }
+
+        let channel_state = &self.channels[timer_id.index()];
+        let prescaler_divider = timer_control.prescaler_divider();
+        let timer_ticks_until_overflow = GBA_TIMER_OVERFLOW_MODULUS - u32::from(channel_state.counter_value);
+        Some((prescaler_divider - channel_state.prescaler_cycle_remainder) + (timer_ticks_until_overflow - 1) * prescaler_divider)
     }
 }
 
