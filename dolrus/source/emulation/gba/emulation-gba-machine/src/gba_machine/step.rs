@@ -708,21 +708,21 @@ fn step_runtime_chunk(
     machine: &mut GbaMachine,
     active_cycle_count: u32,
 ) -> Result<GbaMachineRuntimeStepChunk, DolrusError> {
-    let timer_step_chunk = {
+    let (timer_step_chunk, audio_step_chunk) = {
         let register_bank = machine.memory_map.io_register_bank_mut()?;
-        machine
-            .timer_controller
-            .step_into_scratch(register_bank, active_cycle_count, &mut machine.runtime_timer_overflow_cycle_count_scratch)?
-    };
-    let audio_step_chunk = {
-        let register_bank = machine.memory_map.io_register_bank_mut()?;
-        machine.audio_controller.step_cycles_into_scratch(
+        let timer_step_chunk =
+            machine
+                .timer_controller
+                .step_into_scratch(register_bank, active_cycle_count, &mut machine.runtime_timer_overflow_cycle_count_scratch)?;
+        let audio_step_chunk = machine.audio_controller.step_cycles_into_scratch(
             register_bank,
             active_cycle_count,
             timer_step_chunk,
             machine.runtime_timer_overflow_cycle_count_scratch.as_slice(),
             &mut machine.runtime_audio_stereo_sample_scratch,
-        )?
+        )?;
+
+        (timer_step_chunk, audio_step_chunk)
     };
     let ppu_runtime_step_outcome = step_ppu_and_capture_visible_frame(machine, active_cycle_count)?;
     let serial_step_outcome = {
@@ -748,19 +748,32 @@ fn try_step_runtime_chunk_eventlessly(
     if active_cycle_count == 0 {
         return Ok(true);
     }
-
-    let next_eventless_boundary_cycle_count = next_runtime_chunk_eventless_boundary_cycle_count(machine)?;
-    if active_cycle_count >= next_eventless_boundary_cycle_count {
+    if active_cycle_count >= machine.ppu_controller.cycles_until_next_phase_edge() {
         return Ok(false);
+    }
+    if !machine
+        .audio_controller
+        .can_step_eventlessly(active_cycle_count)
+    {
+        return Ok(false);
+    }
+    if !machine
+        .timer_controller
+        .can_step_eventlessly(active_cycle_count)
+    {
+        return Ok(false);
+    }
+    {
+        let register_bank = machine.memory_map.io_register_bank()?;
+        if !machine.serial_controller.can_step_eventlessly(register_bank)? {
+            return Ok(false);
+        }
     }
     {
         let register_bank = machine.memory_map.io_register_bank_mut()?;
         machine
             .timer_controller
             .step_eventlessly(register_bank, active_cycle_count)?;
-    }
-    {
-        let register_bank = machine.memory_map.io_register_bank_mut()?;
         machine
             .audio_controller
             .step_eventlessly(register_bank, active_cycle_count)?;
@@ -770,25 +783,6 @@ fn try_step_runtime_chunk_eventlessly(
         .advance_cycles_without_phase_edge(active_cycle_count)?;
 
     Ok(true)
-}
-
-fn next_runtime_chunk_eventless_boundary_cycle_count(machine: &mut GbaMachine) -> Result<u32, DolrusError> {
-    let mut next_boundary_cycle_count = machine
-        .timer_controller
-        .cycles_until_next_eventless_boundary()
-        .unwrap_or(u32::MAX);
-    next_boundary_cycle_count = next_boundary_cycle_count.min(machine.audio_controller.cycles_until_next_eventless_boundary());
-    next_boundary_cycle_count = next_boundary_cycle_count.min(machine.ppu_controller.cycles_until_next_phase_edge());
-
-    let register_bank = machine.memory_map.io_register_bank()?;
-    if let Some(serial_boundary_cycle_count) = machine
-        .serial_controller
-        .cycles_until_next_eventless_boundary(register_bank)?
-    {
-        next_boundary_cycle_count = next_boundary_cycle_count.min(serial_boundary_cycle_count);
-    }
-
-    Ok(next_boundary_cycle_count)
 }
 
 fn replay_instruction_audio_mmio_timed_step(
@@ -1069,7 +1063,10 @@ mod tests {
     };
 
     use super::super::{GbaMachine, dma_service::GbaMachineDmaServiceSummary};
-    use super::{GbaMachineRuntimeStepChunkRecorder, instruction_audio_mmio_replay_is_allowed, record_instruction_timer_audio_step_chunks};
+    use super::{
+        GbaMachineRuntimeStepChunkRecorder, instruction_audio_mmio_replay_is_allowed, record_instruction_timer_audio_step_chunks,
+        try_step_runtime_chunk_eventlessly,
+    };
     use common_types::ScratchVec;
 
     const AUDIO_CONTROL_HALFWORD_STORE_OPCODE: u32 = 0xE1C0_10B0;
@@ -1167,6 +1164,25 @@ mod tests {
 
         let cartridge_hardware_state = machine.cartridge_hardware_state().unwrap().unwrap();
         assert_eq!(cartridge_hardware_state.rtc_time_bytes(), Some([0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x01]));
+    }
+
+    #[test]
+    fn eventless_runtime_chunk_step_advances_when_below_all_boundaries() {
+        let mut machine = GbaMachine::new().unwrap();
+        let starting_ppu_phase_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+
+        assert!(try_step_runtime_chunk_eventlessly(&mut machine, 1).unwrap());
+        assert_eq!(machine.ppu_controller.cycles_until_next_phase_edge(), starting_ppu_phase_cycle_count - 1,);
+    }
+
+    #[test]
+    fn eventless_runtime_chunk_step_rejects_exact_audio_boundary() {
+        let mut machine = GbaMachine::new().unwrap();
+        let exact_audio_boundary_cycle_count = machine.audio_controller.cycles_until_next_eventless_boundary();
+        let starting_ppu_phase_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+
+        assert!(!try_step_runtime_chunk_eventlessly(&mut machine, exact_audio_boundary_cycle_count).unwrap());
+        assert_eq!(machine.ppu_controller.cycles_until_next_phase_edge(), starting_ppu_phase_cycle_count,);
     }
 
     fn build_sound1_restart_halfword_store_test_machine() -> GbaMachine {

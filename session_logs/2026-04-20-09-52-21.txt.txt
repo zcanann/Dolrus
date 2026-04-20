@@ -1,0 +1,59 @@
+Session date: 2026-04-20 09:52:21
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the two most recent existing session logs:
+  - `session_logs/2026-04-20-09-39-38.txt.txt`
+  - `session_logs/2026-04-20-09-29-25.txt.txt`
+- Continued from a fresh profile where the biggest remaining non-UI costs were back in the GBA machine loop, especially:
+  - `execute_arm7tdmi_instruction_budget`
+  - `record_instruction_timer_audio_step_chunks`
+  - `record_runtime_step_chunk`
+  - `try_step_runtime_chunk_eventlessly`
+
+Why this task:
+- The latest profile showed the runtime chunk path still paying heavily for per-instruction timer/audio/PPU bookkeeping after the earlier CPU/DMA/IRQ passes.
+- The most promising safe follow-up was not another speculative CPU-core micro-optimization, but reducing the fixed overhead of the eventless runtime-step fast path.
+
+Implemented:
+- Updated `source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+- Reworked `try_step_runtime_chunk_eventlessly(...)` so it no longer computes an exact minimum eventless boundary across every subsystem on every call.
+- The fast path now short-circuits in cheap-to-expensive order:
+  - PPU phase edge
+  - audio sample boundary
+  - timer boundary
+  - serial transfer activity
+- This keeps the exact same semantics for whether an eventless step is allowed, but avoids paying timer/serial boundary work when a cheaper subsystem already blocks eventless stepping.
+- Collapsed repeated MMIO register-bank borrows in two hot helpers:
+  - `step_runtime_chunk(...)` now reuses one mutable IO bank borrow for timer and audio stepping.
+  - `try_step_runtime_chunk_eventlessly(...)` now reuses one mutable IO bank borrow for timer and audio eventless stepping.
+- Removed the now-unused `next_runtime_chunk_eventless_boundary_cycle_count(...)` helper.
+
+Added tests:
+- `eventless_runtime_chunk_step_advances_when_below_all_boundaries`
+- `eventless_runtime_chunk_step_rejects_exact_audio_boundary`
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine eventless_runtime_chunk_step -- --nocapture`
+- `cargo test --workspace`
+
+Result:
+- All tests passed.
+- This pass specifically targets the profile bucket under:
+  - `record_instruction_timer_audio_step_chunks`
+  - `record_runtime_step_chunk`
+  - `try_step_runtime_chunk_eventlessly`
+- The expected follow-up signal is a reduction in eventless runtime-step overhead, especially in cases where the PPU or audio sample cadence already prevents eventless collapsing before timer/serial checks would have mattered.
+
+Workspace state:
+- Modified:
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`
+- Preexisting untracked temp files remain untouched:
+  - `tmp_app_desktop_stdout.txt`
+  - `tmp_app_desktop_stderr.txt`
+
+Likely next follow-up:
+- Reprofile this checkpoint.
+- If the runtime chunk fast path drops meaningfully, the next likely targets are:
+  - remaining instruction memory timing overhead (`record_load_timing` / cycle counter recording), or
+  - broader runtime chunk materialization/finalization if bookkeeping still dominates after the cheaper eventless checks are removed.
