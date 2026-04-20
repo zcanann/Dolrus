@@ -20,7 +20,11 @@ impl GbaAudioController {
         &self,
         elapsed_cycles: u32,
     ) -> bool {
-        elapsed_cycles < cycles_until_next_output_sample(self.sample_frame_phase_cycles, self.bias_control.sample_interval_cycle_count())
+        elapsed_cycles < self.cycles_until_next_eventless_boundary()
+    }
+
+    pub fn cycles_until_next_eventless_boundary(&self) -> u32 {
+        cycles_until_next_output_sample(self.sample_frame_phase_cycles, self.bias_control.sample_interval_cycle_count())
     }
 
     pub fn step_eventlessly(

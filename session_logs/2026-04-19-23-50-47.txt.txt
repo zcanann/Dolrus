@@ -1,0 +1,26 @@
+Session Summary
+
+- Reworked the GBA machine runtime eventless fast path to use a single boundary calculation instead of a separate `can_step_eventlessly(...)` preflight followed by a second subsystem walk.
+- Added `cycles_until_next_eventless_boundary(...)` helpers for the timer, audio, and serial controllers, then used them from `gba_machine::step` to conservatively decide whether a runtime chunk can be stepped eventlessly.
+- Preserved serial accuracy by treating any in-progress normal serial transfer as immediately eventful for the machine step summary, so the fast path does not swallow `advanced_transfer` reporting.
+
+Files Changed
+
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`
+- `dolrus/source/emulation/gba/emulation-gba-timers/src/gba_timer_controller.rs`
+- `dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller/runtime_mixing.rs`
+- `dolrus/source/emulation/gba/emulation-gba-serial/src/gba_serial_controller/transfer_lifecycle.rs`
+
+Verification
+
+- `cargo test -p emulation-gba-timers`
+- `cargo test -p emulation-gba-machine machine_runtime_dma_service_integration_tests -- --nocapture`
+- `cargo test -p emulation-gba-machine machine_step_advances_normal_8_serial_transfers -- --nocapture`
+- `cargo test -p emulation-gba-machine machine_step_advances_normal_serial_transfers -- --nocapture`
+- `cargo fmt --all`
+- `cargo test --workspace`
+
+Notes
+
+- Existing untracked temp files were left alone: `tmp_app_desktop_stdout.txt`, `tmp_app_desktop_stderr.txt`.
+- The next profile should show whether the duplicated eventless scheduler cost shrank enough to justify going after the broader ARM execution-session reuse next, or whether the PPU mode 0 text/tile path should become the immediate focus.

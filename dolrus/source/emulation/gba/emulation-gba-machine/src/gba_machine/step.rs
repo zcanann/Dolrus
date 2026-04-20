@@ -574,8 +574,7 @@ fn record_runtime_step_chunk(
         return Ok(());
     }
 
-    if can_step_runtime_chunk_eventlessly(machine, active_cycle_count)? {
-        step_runtime_chunk_eventlessly(machine, active_cycle_count)?;
+    if try_step_runtime_chunk_eventlessly(machine, active_cycle_count)? {
         return runtime_step_chunk_recorder.record_eventless_cycles(active_cycle_count);
     }
 
@@ -742,7 +741,7 @@ fn step_runtime_chunk(
     ))
 }
 
-fn can_step_runtime_chunk_eventlessly(
+fn try_step_runtime_chunk_eventlessly(
     machine: &mut GbaMachine,
     active_cycle_count: u32,
 ) -> Result<bool, DolrusError> {
@@ -750,30 +749,10 @@ fn can_step_runtime_chunk_eventlessly(
         return Ok(true);
     }
 
-    if !machine
-        .timer_controller
-        .can_step_eventlessly(active_cycle_count)
-    {
+    let next_eventless_boundary_cycle_count = next_runtime_chunk_eventless_boundary_cycle_count(machine)?;
+    if active_cycle_count >= next_eventless_boundary_cycle_count {
         return Ok(false);
     }
-    if !machine
-        .audio_controller
-        .can_step_eventlessly(active_cycle_count)
-    {
-        return Ok(false);
-    }
-    if machine.ppu_controller.cycles_until_next_phase_edge() <= active_cycle_count {
-        return Ok(false);
-    }
-
-    let register_bank = machine.memory_map.io_register_bank()?;
-    machine.serial_controller.can_step_eventlessly(register_bank)
-}
-
-fn step_runtime_chunk_eventlessly(
-    machine: &mut GbaMachine,
-    active_cycle_count: u32,
-) -> Result<(), DolrusError> {
     {
         let register_bank = machine.memory_map.io_register_bank_mut()?;
         machine
@@ -790,7 +769,26 @@ fn step_runtime_chunk_eventlessly(
         .ppu_controller
         .advance_cycles_without_phase_edge(active_cycle_count)?;
 
-    Ok(())
+    Ok(true)
+}
+
+fn next_runtime_chunk_eventless_boundary_cycle_count(machine: &mut GbaMachine) -> Result<u32, DolrusError> {
+    let mut next_boundary_cycle_count = machine
+        .timer_controller
+        .cycles_until_next_eventless_boundary()
+        .unwrap_or(u32::MAX);
+    next_boundary_cycle_count = next_boundary_cycle_count.min(machine.audio_controller.cycles_until_next_eventless_boundary());
+    next_boundary_cycle_count = next_boundary_cycle_count.min(machine.ppu_controller.cycles_until_next_phase_edge());
+
+    let register_bank = machine.memory_map.io_register_bank()?;
+    if let Some(serial_boundary_cycle_count) = machine
+        .serial_controller
+        .cycles_until_next_eventless_boundary(register_bank)?
+    {
+        next_boundary_cycle_count = next_boundary_cycle_count.min(serial_boundary_cycle_count);
+    }
+
+    Ok(next_boundary_cycle_count)
 }
 
 fn replay_instruction_audio_mmio_timed_step(

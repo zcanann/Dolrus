@@ -14,17 +14,21 @@ impl GbaSerialController {
         &self,
         register_bank: &GbaIoRegisterBank,
     ) -> Result<bool, DolrusError> {
-        Ok(!matches!(
-            self.active_transfer(register_bank)?,
-            Some(GbaSerialTransferRequest::Normal8 {
-                remaining_cycle_count,
-                ..
+        Ok(self
+            .cycles_until_next_eventless_boundary(register_bank)?
+            .is_none())
+    }
+
+    pub fn cycles_until_next_eventless_boundary(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+    ) -> Result<Option<u32>, DolrusError> {
+        Ok(match self.active_transfer(register_bank)? {
+            Some(GbaSerialTransferRequest::Normal8 { remaining_cycle_count, .. } | GbaSerialTransferRequest::Normal32 { remaining_cycle_count, .. }) => {
+                Some(u32::from(remaining_cycle_count != 0))
             }
-            | GbaSerialTransferRequest::Normal32 {
-                remaining_cycle_count,
-                ..
-            }) if remaining_cycle_count != 0
-        ))
+            _ => None,
+        })
     }
 
     pub fn advance_transfer_cycles(

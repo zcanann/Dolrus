@@ -124,17 +124,26 @@ impl GbaTimerController {
         &self,
         elapsed_cycles: u32,
     ) -> bool {
+        self.cycles_until_next_eventless_boundary()
+            .is_none_or(|cycles_until_boundary| elapsed_cycles < cycles_until_boundary)
+    }
+
+    pub fn cycles_until_next_eventless_boundary(&self) -> Option<u32> {
+        let mut next_boundary_cycle_count: Option<u32> = None;
+
         for timer_index in 0..GBA_TIMER_COUNT {
             let timer_id = GbaTimerId::ALL[timer_index];
             let Some(cycles_until_overflow) = self.cycles_until_next_direct_overflow(timer_id) else {
                 continue;
             };
-            if elapsed_cycles >= cycles_until_overflow {
-                return false;
-            }
+
+            next_boundary_cycle_count = Some(match next_boundary_cycle_count {
+                Some(current_boundary_cycle_count) => current_boundary_cycle_count.min(cycles_until_overflow),
+                None => cycles_until_overflow,
+            });
         }
 
-        true
+        next_boundary_cycle_count
     }
 
     pub fn step_eventlessly(
