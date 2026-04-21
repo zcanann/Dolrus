@@ -1084,7 +1084,7 @@ fn hidden_exwaitcnt_hi_dma_writes_are_reported_as_audio_replay_safe_dma_work_and
         .unwrap();
     machine
         .with_arm7tdmi_execution_context(|_register_file, memory| {
-            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, 0x0200_0000, ArmExecutionMode::Arm, None);
+            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, 0x0200_0000, ArmExecutionMode::Arm, None)?;
             assert_eq!(memory.load(0x0200_0000, Arm7tdmiMemoryAccessWidth::Word)?, 0x0000_0000);
             let timing_outcome = memory.finish_instruction_cycle_counting()?;
 
@@ -1122,7 +1122,7 @@ fn hidden_exwaitcnt_word_dma_writes_ignore_the_low_halfword_but_are_audio_replay
         .unwrap();
     machine
         .with_arm7tdmi_execution_context(|_register_file, memory| {
-            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, 0x0200_0000, ArmExecutionMode::Arm, None);
+            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, 0x0200_0000, ArmExecutionMode::Arm, None)?;
             assert_eq!(memory.load(0x0200_0000, Arm7tdmiMemoryAccessWidth::Word)?, 0x0000_0000);
             let timing_outcome = memory.finish_instruction_cycle_counting()?;
 

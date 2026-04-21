@@ -3,9 +3,10 @@ use emulation_arm_core::ArmExecutionMode;
 use emulation_gba_io::{GBA_IO_REGISTER_WAITCNT_OFFSET, GbaIoRegisterBank};
 
 use super::{
-    GbaMachineArm7tdmiAccessKind, GbaMachineArm7tdmiAccessSource, GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionCycleCounter, access_cycle_count,
-    desired_block_data_transfer_body_cycle_count, game_pak_prefetch_capacity_halfword_count, instruction_fetch_access_cycle_count,
-    instruction_fetch_waitstate_cycle_count, prefetch_overlap_progress,
+    GbaMachineArm7tdmiAccessKind, GbaMachineArm7tdmiAccessSource, GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionCycleCounter,
+    access_cycle_count_for_register_bank, desired_block_data_transfer_body_cycle_count, game_pak_prefetch_capacity_halfword_count,
+    instruction_fetch_access_cycle_count_for_register_bank, instruction_fetch_waitstate_cycle_count_for_register_bank,
+    prefetch_overlap_progress_for_register_bank,
 };
 use crate::gba_machine::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
 
@@ -366,7 +367,7 @@ fn expected_game_pak_block_transfer_cycle_count(
         ArmExecutionMode::Arm => Arm7tdmiMemoryAccessWidth::Word,
         ArmExecutionMode::Thumb => Arm7tdmiMemoryAccessWidth::Halfword,
     };
-    let instruction_fetch_cycle_count = access_cycle_count(
+    let instruction_fetch_cycle_count = access_cycle_count_for_register_bank(
         register_bank,
         EWRAM_INSTRUCTION_ADDRESS,
         instruction_access_width,
@@ -378,14 +379,14 @@ fn expected_game_pak_block_transfer_cycle_count(
     } else {
         GbaMachineArm7tdmiAccessSource::DataStore
     };
-    let nonsequential_data_access_cycle_count = access_cycle_count(
+    let nonsequential_data_access_cycle_count = access_cycle_count_for_register_bank(
         register_bank,
         data_address,
         Arm7tdmiMemoryAccessWidth::Word,
         access_source,
         GbaMachineArm7tdmiAccessKind::NonSequential,
     );
-    let sequential_data_access_cycle_count = access_cycle_count(
+    let sequential_data_access_cycle_count = access_cycle_count_for_register_bank(
         register_bank,
         data_address,
         Arm7tdmiMemoryAccessWidth::Word,
@@ -399,13 +400,13 @@ fn expected_game_pak_block_transfer_cycle_count(
         load_operation,
     )
     .unwrap();
-    let post_data_fetch_penalty_cycle_count = instruction_fetch_waitstate_cycle_count(
+    let post_data_fetch_penalty_cycle_count = instruction_fetch_waitstate_cycle_count_for_register_bank(
         register_bank,
         data_address,
         instruction_access_width,
         GbaMachineArm7tdmiAccessKind::NonSequential,
     )
-    .saturating_sub(instruction_fetch_waitstate_cycle_count(
+    .saturating_sub(instruction_fetch_waitstate_cycle_count_for_register_bank(
         register_bank,
         data_address,
         instruction_access_width,
@@ -467,7 +468,7 @@ fn expected_empty_game_pak_block_transfer_cycle_count(
         ArmExecutionMode::Arm => Arm7tdmiMemoryAccessWidth::Word,
         ArmExecutionMode::Thumb => Arm7tdmiMemoryAccessWidth::Halfword,
     };
-    let instruction_fetch_cycle_count = access_cycle_count(
+    let instruction_fetch_cycle_count = access_cycle_count_for_register_bank(
         register_bank,
         EWRAM_INSTRUCTION_ADDRESS,
         instruction_access_width,
@@ -479,14 +480,14 @@ fn expected_empty_game_pak_block_transfer_cycle_count(
     } else {
         GbaMachineArm7tdmiAccessSource::DataStore
     };
-    let nonsequential_data_access_cycle_count = access_cycle_count(
+    let nonsequential_data_access_cycle_count = access_cycle_count_for_register_bank(
         register_bank,
         data_address,
         Arm7tdmiMemoryAccessWidth::Word,
         access_source,
         GbaMachineArm7tdmiAccessKind::NonSequential,
     );
-    let sequential_data_access_cycle_count = access_cycle_count(
+    let sequential_data_access_cycle_count = access_cycle_count_for_register_bank(
         register_bank,
         data_address,
         Arm7tdmiMemoryAccessWidth::Word,
@@ -500,13 +501,13 @@ fn expected_empty_game_pak_block_transfer_cycle_count(
         load_operation,
     )
     .unwrap();
-    let post_data_fetch_penalty_cycle_count = instruction_fetch_waitstate_cycle_count(
+    let post_data_fetch_penalty_cycle_count = instruction_fetch_waitstate_cycle_count_for_register_bank(
         register_bank,
         data_address,
         instruction_access_width,
         GbaMachineArm7tdmiAccessKind::NonSequential,
     )
-    .saturating_sub(instruction_fetch_waitstate_cycle_count(
+    .saturating_sub(instruction_fetch_waitstate_cycle_count_for_register_bank(
         register_bank,
         data_address,
         instruction_access_width,
@@ -1019,21 +1020,21 @@ fn expected_buffered_load_multiple_program_counter_control_transfer_cycle_count(
         ArmExecutionMode::Arm => Arm7tdmiMemoryAccessWidth::Word,
         ArmExecutionMode::Thumb => Arm7tdmiMemoryAccessWidth::Halfword,
     };
-    let converted_instruction_fetch_cycle_count = access_cycle_count(
+    let converted_instruction_fetch_cycle_count = access_cycle_count_for_register_bank(
         register_bank,
         instruction_address,
         instruction_access_width,
         GbaMachineArm7tdmiAccessSource::InstructionFetch,
         GbaMachineArm7tdmiAccessKind::Sequential,
     );
-    let nonsequential_data_access_cycle_count = access_cycle_count(
+    let nonsequential_data_access_cycle_count = access_cycle_count_for_register_bank(
         register_bank,
         NON_ROM_BLOCK_TRANSFER_DATA_ADDRESS,
         Arm7tdmiMemoryAccessWidth::Word,
         GbaMachineArm7tdmiAccessSource::DataLoad,
         GbaMachineArm7tdmiAccessKind::NonSequential,
     );
-    let sequential_data_access_cycle_count = access_cycle_count(
+    let sequential_data_access_cycle_count = access_cycle_count_for_register_bank(
         register_bank,
         NON_ROM_BLOCK_TRANSFER_DATA_ADDRESS,
         Arm7tdmiMemoryAccessWidth::Word,
@@ -1047,7 +1048,7 @@ fn expected_buffered_load_multiple_program_counter_control_transfer_cycle_count(
         true,
     )
     .unwrap();
-    let overlap_progress = prefetch_overlap_progress(
+    let overlap_progress = prefetch_overlap_progress_for_register_bank(
         register_bank,
         instruction_address.wrapping_add(instruction_access_width.byte_count()),
         block_transfer_body_cycle_count,
@@ -1061,13 +1062,13 @@ fn expected_buffered_load_multiple_program_counter_control_transfer_cycle_count(
         ArmExecutionMode::Arm => Arm7tdmiMemoryAccessWidth::Word,
         ArmExecutionMode::Thumb => Arm7tdmiMemoryAccessWidth::Halfword,
     };
-    let refill_cycle_count = instruction_fetch_access_cycle_count(
+    let refill_cycle_count = instruction_fetch_access_cycle_count_for_register_bank(
         register_bank,
         target_instruction_address,
         refill_access_width,
         GbaMachineArm7tdmiAccessKind::NonSequential,
     )
-    .checked_add(instruction_fetch_access_cycle_count(
+    .checked_add(instruction_fetch_access_cycle_count_for_register_bank(
         register_bank,
         target_instruction_address.wrapping_add(refill_access_width.byte_count()),
         refill_access_width,

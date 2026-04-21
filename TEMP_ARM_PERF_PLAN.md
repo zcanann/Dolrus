@@ -1,0 +1,103 @@
+# ARM Performance Kill Plan
+
+Purpose: remove expensive ARM-side structural work while preserving hardware-observable behavior.
+
+Rules:
+- Keep interpreter semantics intact.
+- Do not drop BIOS visibility, open-bus behavior, Game Pak waitstates, or prefetch semantics.
+- Kill duplicate structures and duplicate work, not correctness.
+
+## Checklist
+
+- [x] Remove the separate sequential opcode queue as a populated storage system.
+  - Today we eagerly populate a 3-entry software queue with future opcodes.
+  - Goal: keep only the fetch/timing state that matters, not prefetched opcode storage.
+  - Success means the following stop being major work:
+    - `load_sequential_fetch_queue_entry`
+    - most of `ensure_primed`
+    - most of `refill`
+    - most of `advance_after_sequential_execution`
+  - Current status:
+    - first pass complete
+    - the old 3-entry `current + next + next` queue is gone
+    - replaced with a 2-future-opcode window that preserves stale sequential fetch behavior for self-modifying code and mutable Game Pak visibility
+    - still not the final state, because we still explicitly prefetch future opcode bits
+
+- [x] Split instruction fetch from generic data load.
+  - Add explicit hot fetch entrypoints for current opcode fetches.
+  - Goal: current opcode fetches should not travel through the full generic load path unless a fallback is required.
+  - Preserve:
+    - BIOS fetch side effects
+    - aligned ARM/THUMB fetch semantics
+    - ROM/save-window oddities where applicable
+  - Current status:
+    - current opcode fetches now use explicit `fetch_arm_opcode_bits(...)` / `fetch_thumb_opcode_bits(...)`
+    - current fetch no longer routes through generic `load_halfword_value` / `load_word_value`
+    - timing semantics are preserved, and compatibility loads that still act as “the instruction fetch” in tests are handled at the memory-view boundary
+
+- [~] Collapse timing bookkeeping layers.
+  - Today the hot path layers through:
+    - `record_load_timing`
+    - `record_load`
+    - `record_access`
+  - Goal: fold fetch/data/store timing updates into fewer direct entrypoints with one compact runtime state machine.
+  - Preserve:
+    - sequential vs non-sequential access semantics
+    - Game Pak prefetch credit
+    - pipeline refill timing
+    - data-access fetch penalties
+    - block transfer timing corrections
+  - Current status:
+    - runtime fetch timing no longer routes through generic `record_load`
+    - cycle-counter entrypoints are now split into:
+      - `record_instruction_fetch`
+      - `record_data_load`
+      - `record_data_store`
+    - the old generic `record_load` / `record_store` compatibility wrappers are test-only
+    - current timing state is copied into the runtime cycle counter instead of repeatedly pulled through the memory map on hot fetch/load/store paths
+    - post-store prefetch overlap after `WAITCNT` / `EXWAITCNT` writes now refreshes timing state before banking future fetch credit
+    - the fetch queue now only materializes future opcode bits for mutable or odd regions; common BIOS / ROM fetch state no longer carries redundant shadow opcode bits
+    - instruction fetch pending state now lives in the cycle counter instead of being mirrored in both runtime memory state and timing state
+    - remaining work is to simplify the still-shared data-access timing logic further, especially around generic data access and access-cycle derivation
+
+- [x] Add a common-case ROM fetch fast path.
+  - Goal: aligned visible-ROM instruction fetches should avoid the heaviest generic cartridge fallback logic.
+  - Preserve fallback behavior for:
+    - visibility edge / open-bus composition
+    - GPIO windows
+    - tilt sensor windows
+    - e-Reader windows
+  - Current status:
+    - common-case aligned visible-ROM halfword/word fetches now use a direct fast path
+    - the fast path is intentionally disabled for `ROM2_EX` / EEPROM-sensitive fetch addresses so stale-visibility and EEPROM behavior still fall back to the existing cartridge logic
+    - workspace validation passed after fixing that EEPROM-sensitive regression
+
+- [ ] Reprofile after the structural cuts.
+  - Confirm that ARM time moved out of:
+    - software fetch queue maintenance
+    - generic `load_halfword_value`
+    - layered timing bookkeeping
+  - Then decide whether the next target is still ARM memory timing or if PPU retakes the lead.
+
+## Execution Order
+
+1. Kill the separate software opcode queue.
+2. Split current opcode fetch from generic data load.
+3. Collapse timing bookkeeping layers.
+4. Add common-case ROM fetch fast path.
+5. Reprofile.
+
+## Current First Pass
+
+First implementation target:
+- replace the current queued-opcode structure with a lighter fetch-stream state model
+- preserve sequential fetch semantics without eagerly loading and storing three future opcodes
+
+Completed:
+- replaced the old 3-entry populated queue with a 2-future-opcode model
+- current opcode is no longer redundantly stored in the queue
+- non-sequential starts seed the future window once
+- sequential execution shifts the future window forward
+- added explicit current-opcode fetch entrypoints in the ARM memory view
+- removed runtime use of generic `record_load` for instruction fetch timing
+- split cycle-counter timing updates into explicit fetch/load/store paths

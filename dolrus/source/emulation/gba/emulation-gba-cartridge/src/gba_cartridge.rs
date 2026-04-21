@@ -694,6 +694,9 @@ impl GbaCartridge {
         local_address: u32,
     ) -> Result<u16, DolrusError> {
         self.validate_rom_read_range(local_address, 2)?;
+        if let Some(loaded_value) = self.read_common_case_rom_halfword_aligned(local_address) {
+            return Ok(loaded_value);
+        }
         if self.rom_read_requires_byte_fallback(local_address, 2) {
             return Ok(u16::from_le_bytes([
                 self.read_rom_u8(local_address)?,
@@ -709,6 +712,9 @@ impl GbaCartridge {
         local_address: u32,
     ) -> Result<u32, DolrusError> {
         self.validate_rom_read_range(local_address, 4)?;
+        if let Some(loaded_value) = self.read_common_case_rom_word_aligned(local_address) {
+            return Ok(loaded_value);
+        }
         if self.rom_read_requires_byte_fallback(local_address, 4) {
             return Ok(u32::from_le_bytes([
                 self.read_rom_u8(local_address)?,
@@ -875,6 +881,38 @@ impl GbaCartridge {
         }
 
         false
+    }
+
+    pub fn read_common_case_rom_halfword_aligned(
+        &self,
+        local_address: u32,
+    ) -> Option<u16> {
+        let local_address_index = local_address as usize;
+        if local_address_index + 1 >= self.visible_rom_byte_count || self.rom_read_requires_byte_fallback(local_address, 2) {
+            return None;
+        }
+
+        Some(u16::from_le_bytes([
+            self.rom_bytes[local_address_index],
+            self.rom_bytes[local_address_index + 1],
+        ]))
+    }
+
+    pub fn read_common_case_rom_word_aligned(
+        &self,
+        local_address: u32,
+    ) -> Option<u32> {
+        let local_address_index = local_address as usize;
+        if local_address_index + 3 >= self.visible_rom_byte_count || self.rom_read_requires_byte_fallback(local_address, 4) {
+            return None;
+        }
+
+        Some(u32::from_le_bytes([
+            self.rom_bytes[local_address_index],
+            self.rom_bytes[local_address_index + 1],
+            self.rom_bytes[local_address_index + 2],
+            self.rom_bytes[local_address_index + 3],
+        ]))
     }
 
     fn read_visible_rom_byte_or_open_bus(

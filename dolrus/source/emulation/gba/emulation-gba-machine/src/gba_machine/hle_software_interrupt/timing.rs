@@ -10,7 +10,7 @@ use emulation_arm_core::{ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_gba_io::GbaIoRegisterBank;
 
 use super::GbaMachine;
-use crate::gba_machine::arm7tdmi_timing::{GbaMachineArm7tdmiAccessKind, GbaMachineArm7tdmiAccessSource, access_cycle_count};
+use crate::gba_machine::arm7tdmi_timing::{GbaMachineArm7tdmiAccessKind, GbaMachineArm7tdmiAccessSource, access_cycle_count_for_register_bank};
 use crate::gba_machine::{
     GbaMachineHleFixedReturnTimingCacheEntry, GbaMachineHleFixedReturnTimingCacheKey, GbaMachineSoundDriverGetJumpListTimingCacheEntry,
     GbaMachineSoundDriverGetJumpListTimingCacheKey,
@@ -337,7 +337,7 @@ fn estimate_fixed_hle_software_interrupt_return_cycle_count_for_state(
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
 ) -> u32 {
-    let immediate_load_cycle_count = access_cycle_count(
+    let immediate_load_cycle_count = access_cycle_count_for_register_bank(
         register_bank,
         instruction_address,
         Arm7tdmiMemoryAccessWidth::Halfword,
@@ -349,14 +349,14 @@ fn estimate_fixed_hle_software_interrupt_return_cycle_count_for_state(
         ArmExecutionMode::Arm => Arm7tdmiMemoryAccessWidth::Word,
         ArmExecutionMode::Thumb => Arm7tdmiMemoryAccessWidth::Halfword,
     };
-    let return_nonsequential_fetch_cycle_count = access_cycle_count(
+    let return_nonsequential_fetch_cycle_count = access_cycle_count_for_register_bank(
         register_bank,
         instruction_address,
         return_access_width,
         GbaMachineArm7tdmiAccessSource::InstructionFetch,
         GbaMachineArm7tdmiAccessKind::NonSequential,
     );
-    let return_sequential_fetch_cycle_count = access_cycle_count(
+    let return_sequential_fetch_cycle_count = access_cycle_count_for_register_bank(
         register_bank,
         instruction_address,
         return_access_width,
@@ -488,7 +488,7 @@ fn estimate_cpu_set_extra_cycle_count_for_state(
     } else if fill_operation {
         cycle_count = checked_add_hle_software_interrupt_cycle_count(
             cycle_count,
-            access_cycle_count(
+            access_cycle_count_for_register_bank(
                 register_bank,
                 aligned_source_address,
                 Arm7tdmiMemoryAccessWidth::Halfword,
@@ -507,7 +507,7 @@ fn estimate_cpu_set_extra_cycle_count_for_state(
             )?;
             cycle_count = checked_add_hle_software_interrupt_cycle_count(
                 cycle_count,
-                access_cycle_count(
+                access_cycle_count_for_register_bank(
                     register_bank,
                     store_address,
                     Arm7tdmiMemoryAccessWidth::Halfword,
@@ -526,7 +526,7 @@ fn estimate_cpu_set_extra_cycle_count_for_state(
             let store_address = checked_transfer_cycle_address(aligned_destination_address, byte_offset, "CpuSet halfword copy destination")?;
             cycle_count = checked_add_hle_software_interrupt_cycle_count(
                 cycle_count,
-                access_cycle_count(
+                access_cycle_count_for_register_bank(
                     register_bank,
                     load_address,
                     Arm7tdmiMemoryAccessWidth::Halfword,
@@ -537,7 +537,7 @@ fn estimate_cpu_set_extra_cycle_count_for_state(
             )?;
             cycle_count = checked_add_hle_software_interrupt_cycle_count(
                 cycle_count,
-                access_cycle_count(
+                access_cycle_count_for_register_bank(
                     register_bank,
                     store_address,
                     Arm7tdmiMemoryAccessWidth::Halfword,
@@ -611,7 +611,7 @@ fn estimate_cpu_fast_set_extra_cycle_count_for_state(
     if fill_operation {
         cycle_count = checked_add_hle_software_interrupt_cycle_count(
             cycle_count,
-            access_cycle_count(
+            access_cycle_count_for_register_bank(
                 register_bank,
                 aligned_source_address,
                 Arm7tdmiMemoryAccessWidth::Word,
@@ -835,7 +835,7 @@ fn nonsequential_access_cycle_count(
     access_width: Arm7tdmiMemoryAccessWidth,
     access_source: GbaMachineArm7tdmiAccessSource,
 ) -> u32 {
-    access_cycle_count(register_bank, address, access_width, access_source, GbaMachineArm7tdmiAccessKind::NonSequential)
+    access_cycle_count_for_register_bank(register_bank, address, access_width, access_source, GbaMachineArm7tdmiAccessKind::NonSequential)
 }
 
 fn block_transfer_body_cycle_count(
@@ -844,14 +844,14 @@ fn block_transfer_body_cycle_count(
     access_source: GbaMachineArm7tdmiAccessSource,
     transfer_word_count: u32,
 ) -> Result<u32, DolrusError> {
-    let nonsequential_access_cycle_count = access_cycle_count(
+    let nonsequential_access_cycle_count = access_cycle_count_for_register_bank(
         register_bank,
         representative_address,
         Arm7tdmiMemoryAccessWidth::Word,
         access_source,
         GbaMachineArm7tdmiAccessKind::NonSequential,
     );
-    let sequential_access_cycle_count = access_cycle_count(
+    let sequential_access_cycle_count = access_cycle_count_for_register_bank(
         register_bank,
         representative_address,
         Arm7tdmiMemoryAccessWidth::Word,

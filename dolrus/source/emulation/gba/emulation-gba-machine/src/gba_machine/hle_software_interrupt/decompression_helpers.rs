@@ -9,7 +9,7 @@ use super::{
         bit_unpack_mask, checked_transfer_address, read_decompressed_byte, read_little_endian_halfword, read_little_endian_word, write_decompressed_byte,
     },
 };
-use crate::gba_machine::arm7tdmi_timing::{GbaMachineArm7tdmiAccessKind, GbaMachineArm7tdmiAccessSource, access_cycle_count};
+use crate::gba_machine::arm7tdmi_timing::{GbaMachineArm7tdmiAccessKind, GbaMachineArm7tdmiAccessSource, access_cycle_count_for_register_bank};
 use crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt;
 
 const GBA_HUFFMAN_NODE_OFFSET_MASK: u8 = 0x3F;
@@ -553,7 +553,7 @@ fn lz77_load_cycle_count(
     address: u32,
     access_width: Arm7tdmiMemoryAccessWidth,
 ) -> u32 {
-    access_cycle_count(
+    access_cycle_count_for_register_bank(
         register_bank,
         address,
         access_width,
@@ -567,7 +567,7 @@ fn lz77_store_cycle_count(
     address: u32,
     access_width: Arm7tdmiMemoryAccessWidth,
 ) -> u32 {
-    access_cycle_count(
+    access_cycle_count_for_register_bank(
         register_bank,
         address,
         access_width,

@@ -114,8 +114,10 @@ impl GbaMachine {
         let current_instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, current_execution_mode)?;
         let synthetic_no_bios_irq_handler_opcode_bits =
             synthetic_no_bios_irq_handler_opcode_bits(self, bios_loaded, current_execution_mode, current_instruction_address)?;
-        self.arm7tdmi_sequential_fetch_queue
-            .ensure_primed(&mut self.memory_map, current_execution_mode, current_instruction_address);
+        if fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential || self.arm7tdmi_sequential_fetch_queue.is_empty() {
+            self.arm7tdmi_sequential_fetch_queue
+                .prime_prefetched_future_window(&mut self.memory_map, current_execution_mode, current_instruction_address);
+        }
         let prefetched_opcode_bits = self
             .arm7tdmi_sequential_fetch_queue
             .current_opcode_bits(current_execution_mode, current_instruction_address);
@@ -125,12 +127,19 @@ impl GbaMachine {
             let memory = &mut execution_context.memory_view;
             let execution_mode = register_file.program_status_register().execution_mode();
             let instruction_address = instruction_address_for_execution(register_file, execution_mode)?;
-            memory.begin_instruction_cycle_counting(fetch_kind, instruction_address, execution_mode, game_pak_prefetch_state);
+            memory.begin_instruction_cycle_counting(fetch_kind, instruction_address, execution_mode, game_pak_prefetch_state)?;
 
             let (opcode_bits, execution_outcome) = match execution_mode {
                 ArmExecutionMode::Arm => {
-                    let fetched_opcode_bits = memory.load(instruction_address, Arm7tdmiMemoryAccessWidth::Word)?;
-                    let opcode_bits = synthetic_no_bios_irq_handler_opcode_bits.unwrap_or(prefetched_opcode_bits.unwrap_or(fetched_opcode_bits));
+                    let opcode_bits = if let Some(synthetic_opcode_bits) = synthetic_no_bios_irq_handler_opcode_bits {
+                        memory.record_prefetched_arm_opcode_fetch(instruction_address)?;
+                        synthetic_opcode_bits
+                    } else if let Some(prefetched_opcode_bits) = prefetched_opcode_bits {
+                        memory.record_prefetched_arm_opcode_fetch(instruction_address)?;
+                        prefetched_opcode_bits
+                    } else {
+                        memory.fetch_arm_opcode_bits(instruction_address)?
+                    };
                     let mut wait_cycle_count = arm_instruction_register_shift_wait_cycle_count(register_file, opcode_bits).unwrap_or(0);
                     wait_cycle_count =
                         accumulate_internal_wait_cycles(wait_cycle_count, arm_instruction_multiply_wait_cycle_count(register_file, opcode_bits)?)?;
@@ -151,8 +160,12 @@ impl GbaMachine {
                     (opcode_bits, execution_outcome)
                 }
                 ArmExecutionMode::Thumb => {
-                    let fetched_opcode_bits = memory.load(instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)?;
-                    let opcode_bits = prefetched_opcode_bits.unwrap_or(fetched_opcode_bits);
+                    let opcode_bits = if let Some(prefetched_opcode_bits) = prefetched_opcode_bits {
+                        memory.record_prefetched_thumb_opcode_fetch(instruction_address)?;
+                        prefetched_opcode_bits
+                    } else {
+                        memory.fetch_thumb_opcode_bits(instruction_address)?
+                    };
                     let mut wait_cycle_count = thumb_instruction_register_shift_wait_cycle_count(opcode_bits as u16).unwrap_or(0);
                     wait_cycle_count = accumulate_internal_wait_cycles(
                         wait_cycle_count,

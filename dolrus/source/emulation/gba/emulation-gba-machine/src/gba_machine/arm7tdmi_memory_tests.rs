@@ -18,7 +18,7 @@ fn arm_execution_outside_the_bios_reads_the_last_prefetched_bios_word() {
 
     machine
         .with_arm7tdmi_execution_context(|_register_file, memory| {
-            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, 0x0000_0000, ArmExecutionMode::Arm, None);
+            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, 0x0000_0000, ArmExecutionMode::Arm, None)?;
             assert_eq!(memory.load(0x0000_0000, Arm7tdmiMemoryAccessWidth::Word)?, 0x1111_2222);
             let _ = memory.finish_instruction_cycle_counting()?;
             Ok(())
@@ -27,7 +27,7 @@ fn arm_execution_outside_the_bios_reads_the_last_prefetched_bios_word() {
 
     machine
         .with_arm7tdmi_execution_context(|_register_file, memory| {
-            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, GBA_EWRAM_START_ADDRESS, ArmExecutionMode::Arm, None);
+            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, GBA_EWRAM_START_ADDRESS, ArmExecutionMode::Arm, None)?;
             assert_eq!(memory.load(GBA_EWRAM_START_ADDRESS, Arm7tdmiMemoryAccessWidth::Word)?, 0x0000_0000);
             assert_eq!(memory.load(0x0000_0000, Arm7tdmiMemoryAccessWidth::Word)?, 0xAABB_CCDD);
             let _ = memory.finish_instruction_cycle_counting()?;
@@ -46,7 +46,7 @@ fn thumb_execution_outside_the_bios_reads_the_last_prefetched_bios_halfword_in_t
 
     machine
         .with_arm7tdmi_execution_context(|_register_file, memory| {
-            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, 0x0000_0000, ArmExecutionMode::Thumb, None);
+            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, 0x0000_0000, ArmExecutionMode::Thumb, None)?;
             assert_eq!(memory.load(0x0000_0000, Arm7tdmiMemoryAccessWidth::Halfword)?, 0x1234);
             let _ = memory.finish_instruction_cycle_counting()?;
             Ok(())
@@ -60,7 +60,7 @@ fn thumb_execution_outside_the_bios_reads_the_last_prefetched_bios_halfword_in_t
                 GBA_EWRAM_START_ADDRESS,
                 ArmExecutionMode::Thumb,
                 None,
-            );
+            )?;
             assert_eq!(memory.load(GBA_EWRAM_START_ADDRESS, Arm7tdmiMemoryAccessWidth::Halfword)?, 0x0000);
             assert_eq!(memory.load(0x0000_0000, Arm7tdmiMemoryAccessWidth::Word)?, 0x0000_ABCD);
             let _ = memory.finish_instruction_cycle_counting()?;
@@ -80,7 +80,7 @@ fn execution_inside_the_bios_reads_actual_bios_bytes_instead_of_the_prefetched_s
 
     machine
         .with_arm7tdmi_execution_context(|_register_file, memory| {
-            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, 0x0000_0000, ArmExecutionMode::Arm, None);
+            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, 0x0000_0000, ArmExecutionMode::Arm, None)?;
             assert_eq!(memory.load(0x0000_0000, Arm7tdmiMemoryAccessWidth::Word)?, 0x1111_2222);
             assert_eq!(memory.load(0x0000_0020, Arm7tdmiMemoryAccessWidth::Word)?, 0x5566_7788);
             let _ = memory.finish_instruction_cycle_counting()?;
@@ -103,7 +103,7 @@ fn hidden_exwaitcnt_halfword_stores_change_following_ewram_fetch_timing() {
 
     machine
         .with_arm7tdmi_execution_context(|_register_file, memory| {
-            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, GBA_EWRAM_START_ADDRESS, ArmExecutionMode::Arm, None);
+            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, GBA_EWRAM_START_ADDRESS, ArmExecutionMode::Arm, None)?;
             assert_eq!(memory.load(GBA_EWRAM_START_ADDRESS, Arm7tdmiMemoryAccessWidth::Word)?, 0x0000_0000);
             let timing_outcome = memory.finish_instruction_cycle_counting()?;
 
@@ -128,7 +128,7 @@ fn hidden_exwaitcnt_word_stores_ignore_the_low_halfword_but_change_following_ewr
 
     machine
         .with_arm7tdmi_execution_context(|_register_file, memory| {
-            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, GBA_EWRAM_START_ADDRESS, ArmExecutionMode::Arm, None);
+            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, GBA_EWRAM_START_ADDRESS, ArmExecutionMode::Arm, None)?;
             assert_eq!(memory.load(GBA_EWRAM_START_ADDRESS, Arm7tdmiMemoryAccessWidth::Word)?, 0x0000_0000);
             let timing_outcome = memory.finish_instruction_cycle_counting()?;
 
@@ -152,7 +152,7 @@ fn hidden_exwaitcnt_byte_stores_are_ignored_by_the_cpu_memory_view() {
 
     machine
         .with_arm7tdmi_execution_context(|_register_file, memory| {
-            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, GBA_EWRAM_START_ADDRESS, ArmExecutionMode::Arm, None);
+            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, GBA_EWRAM_START_ADDRESS, ArmExecutionMode::Arm, None)?;
             assert_eq!(memory.load(GBA_EWRAM_START_ADDRESS, Arm7tdmiMemoryAccessWidth::Word)?, 0x0000_0000);
             let timing_outcome = memory.finish_instruction_cycle_counting()?;
 
@@ -170,7 +170,7 @@ fn dropping_execution_context_resets_dirty_instruction_runtime_state() {
 
     machine
         .with_arm7tdmi_execution_context(|_register_file, memory| {
-            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, GBA_EWRAM_START_ADDRESS, ArmExecutionMode::Arm, None);
+            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, GBA_EWRAM_START_ADDRESS, ArmExecutionMode::Arm, None)?;
             Ok(())
         })
         .unwrap();

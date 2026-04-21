@@ -390,6 +390,23 @@ impl GbaMemoryMap {
         Ok(self.cartridge()?.rom_loaded())
     }
 
+    pub fn opcode_prefetch_requires_materialized_bits(
+        &self,
+        instruction_address: u32,
+    ) -> Result<bool, DolrusError> {
+        if is_bios_address(instruction_address) {
+            return Ok(false);
+        }
+        if is_game_pak_save_address(instruction_address) || is_game_pak_rom2_ex_address(instruction_address) {
+            return Ok(true);
+        }
+        if translate_game_pak_cartridge_local_address(instruction_address).is_some() {
+            return Ok(!self.cartridge_rom_loaded()?);
+        }
+
+        Ok(true)
+    }
+
     pub fn cartridge_header(&self) -> Result<Option<GbaCartridgeHeader>, DolrusError> {
         Ok(self.cartridge()?.header().cloned())
     }
@@ -542,6 +559,24 @@ impl GbaMemoryMap {
         }
         if is_bios_address(instruction_address) {
             return self.load_cpu_visible_bios_value(instruction_address, access_width, true);
+        }
+        if !is_game_pak_rom2_ex_address(instruction_address)
+            && let Some(cartridge_local_address) = translate_game_pak_cartridge_local_address(instruction_address)
+        {
+            let cartridge = self.cartridge()?;
+            match access_width {
+                Arm7tdmiMemoryAccessWidth::Word => {
+                    if let Some(opcode_bits) = cartridge.read_common_case_rom_word_aligned(cartridge_local_address) {
+                        return Ok(opcode_bits);
+                    }
+                }
+                Arm7tdmiMemoryAccessWidth::Halfword => {
+                    if let Some(opcode_bits) = cartridge.read_common_case_rom_halfword_aligned(cartridge_local_address) {
+                        return Ok(u32::from(opcode_bits));
+                    }
+                }
+                Arm7tdmiMemoryAccessWidth::Byte => {}
+            }
         }
 
         match access_width {

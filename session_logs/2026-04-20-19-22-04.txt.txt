@@ -1,0 +1,29 @@
+Session summary
+- Continued the ARM performance plan from `TEMP_ARM_PERF_PLAN.md` instead of switching buckets.
+- Kept the recent timing-surface / fetch-path refactor intact and pushed two more structural ARM passes.
+
+What changed
+- Added `GbaMemoryMap::opcode_prefetch_requires_materialized_bits(...)` so the machine can distinguish stable instruction regions from mutable or odd ones.
+- Updated `arm7tdmi_sequential_fetch_queue.rs` so the sequential fetch window only materializes future opcode bits for mutable or hardware-sensitive regions.
+- Common BIOS and common Game Pak ROM fetch state now keeps address/stream state without carrying redundant shadow opcode bits.
+- Kept stale sequential fetch behavior for self-modifying code and mutable cartridge windows by continuing to cache bits for those regions.
+- Removed the duplicate machine-level `instruction_fetch_pending` flag from `GbaMachineArm7tdmiInstructionRuntimeState`.
+- The fetch lifecycle is now tracked by the instruction cycle counter instead of being mirrored in both memory runtime state and timing state.
+- Updated the temp ARM plan markdown to reflect the completed and partially completed structural cuts.
+
+Why this matters
+- The fetch queue was still paying to read and store future opcode bits even in stable ROM/BIOS regions where those bits cannot change before execution.
+- That work is now restricted to the cases where stale sequential fetch behavior actually matters.
+- The timing/fetch bookkeeping stack also lost one duplicated piece of state, which helps continue collapsing the ARM-side runtime layers.
+
+Validation
+- `cargo test -p emulation-gba-machine --lib cached_sequential_fetch_tests -- --nocapture`
+- `cargo test -p emulation-gba-machine --lib machine_cartridge_fetch_state_integration_tests -- --nocapture`
+- `cargo test -p emulation-gba-machine --lib arm7tdmi_sequential_fetch_queue -- --nocapture`
+- `cargo build --workspace`
+- `cargo test --workspace`
+
+Notes
+- Workspace build and tests are green.
+- There are still warning-only deprecation callsites in tests around legacy `step()` helpers, but they did not block this session.
+- The next ARM work should stay in the "collapse timing bookkeeping layers" bucket before switching back to PPU or desktop presentation.
