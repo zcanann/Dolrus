@@ -1,0 +1,47 @@
+Session date: 2026-04-20 22:20:21
+
+Summary:
+- continued the ARM architecture checklist after the latest fetch-heavy profile
+- specialized the current-instruction fetch stream so common BIOS, mapped, and visible-ROM fetches stop paying the generic sequential fetch fallback path
+- kept the change focused on lowering per-instance ARM cost for future multi-GBA workloads
+
+What changed:
+- updated `TEMP_ARM_PERF_PLAN.md` to record that the common-fetch-stream split and stream-creation dispatch work are now in place
+- in `emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`:
+  - added `GbaMachineArm7tdmiCurrentInstructionFetchStreamKind`
+  - current fetch streams now classify themselves once as `Bios`, `CommonMapped`, `CommonVisibleRom`, or `Fallback`
+  - `load_current_opcode_bits(...)` now creates the current fetch stream with that classification instead of treating every fetch as the same generic stream
+  - compatibility fetch-via-load paths reuse the same classified stream when the access matches the current instruction fetch
+  - stream opcode loading now dispatches by stored stream kind instead of re-deriving common-region behavior on every fetch
+- in `emulation-gba-memory/src/gba_memory_map.rs`:
+  - added `load_common_mapped_opcode_bits(...)` for direct common mapped fast reads
+  - added `load_common_visible_rom_opcode_bits(...)` for direct aligned visible-ROM reads from cartridge local space
+  - weird or correctness-sensitive fetches still fall back to `load_sequential_fetch_opcode_bits(...)`
+
+Why:
+- the latest ARM profile still showed current opcode fetch machinery as a meaningful remaining cost center:
+  - `load_current_opcode_bits`
+  - `record_current_instruction_fetch_with_current_timing_surface`
+  - `capture_pending_current_instruction_fetch_side_effects`
+  - `load_stream_opcode_bits`
+  - `load_sequential_fetch_opcode_bits`
+- this pass moves more of the common-case policy decision to stream creation so the hot fetch path does less generic work per instruction
+
+Validation:
+- from `dolrus/`
+- `cargo build -p emulation-gba-memory --quiet`
+- `cargo build -p emulation-gba-machine --quiet`
+- `cargo test -p emulation-gba-machine --lib --quiet`
+- `cargo test --workspace --quiet`
+
+State after this pass:
+- current ARM fetch streams now have explicit common-vs-fallback modes
+- common BIOS, mapped, and visible-ROM fetches no longer all route through the same generic sequential fetch helper
+- the remaining obvious ARM fetch work is to keep shrinking helper/timing overhead inside the common current-fetch path itself, then mirror this stream-style specialization for hot data accesses if ARM still dominates
+
+Next:
+- reprofile and check whether the remaining ARM fetch cluster is now dominated by:
+  - `load_current_opcode_bits`
+  - current-fetch side-effect capture
+  - current-fetch timing application
+- if ARM is still dominant after that, keep pushing fetch-path collapse and data-stream specialization before switching buckets

@@ -145,6 +145,7 @@ Rules:
   - Current status:
     - explicit current fetch consumption now runs through a dedicated fetch-stream value in the memory view instead of open-coding address/mode/side-effect/timing orchestration at each callsite
     - compatibility fetch-via-load classification now reuses the same fetch-stream value instead of rediscovering current-fetch context as a separate boolean path
+    - current fetch streams now classify themselves once as `Bios`, `CommonMapped`, `CommonVisibleRom`, or `Fallback`, so common streams no longer rediscover their region shape while loading opcode bits
     - remaining work is to keep shrinking what the stream has to do internally, especially for the common ROM/BIOS cases
 
 - [~] Move current fetch timing to table-driven timing-surface lookups.
@@ -158,12 +159,22 @@ Rules:
     - current fetch/data timing now reads those cached tables instead of re-deriving common region/waitstate math on every hot access
     - remaining work is to decide whether more region-specific fetch/data stream specialization is still needed after the next profile
 
-- [ ] Split common fetch streams from weird-region fallback fetches.
+- [x] Split common fetch streams from weird-region fallback fetches.
   - Goal: make BIOS / EWRAM / IWRAM / common visible ROM the default fast path.
   - Rare regions such as save-window / EEPROM-sensitive / odd cartridge cases should pay the fallback cost without contaminating the common path.
+  - Current status:
+    - current fetch streams now classify themselves into `Bios`, `CommonMapped`, `CommonVisibleRom`, or `Fallback`
+    - common BIOS fetches now go straight through CPU-visible BIOS reads
+    - common mapped fetches now use dedicated mapped fast reads
+    - common visible ROM fetches now use direct cartridge-aligned ROM reads
+    - weird or correctness-sensitive regions still funnel through `load_sequential_fetch_opcode_bits(...)`
 
-- [ ] Push common-region dispatch to stream creation instead of per fetch.
+- [x] Push common-region dispatch to stream creation instead of per fetch.
   - Goal: if we already know a stream is running in common ROM or BIOS, stop re-deriving that on every current fetch.
+  - Current status:
+    - `load_current_opcode_bits(...)` now classifies the stream once when it creates the current fetch stream
+    - compatibility fetch-via-load paths reuse the same classified stream when the load matches the current instruction fetch
+    - per-fetch stream loading now dispatches by stored stream kind instead of re-running region discovery first
 
 - [ ] After fetch, mirror the same approach for hot data access streams.
   - Goal: give common THUMB load/store traffic a similarly compact aligned common-case path after the remaining fetch work lands.

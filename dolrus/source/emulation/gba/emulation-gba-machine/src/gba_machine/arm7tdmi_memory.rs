@@ -75,8 +75,17 @@ pub(super) struct GbaMachineArm7tdmiInstructionRuntimeState {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiCurrentInstructionFetchStream {
+    kind: GbaMachineArm7tdmiCurrentInstructionFetchStreamKind,
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum GbaMachineArm7tdmiCurrentInstructionFetchStreamKind {
+    Bios,
+    CommonMapped,
+    CommonVisibleRom,
+    Fallback,
 }
 
 impl GbaMachineArm7tdmiInstructionRuntimeState {
@@ -130,10 +139,12 @@ impl GbaMachineArm7tdmiInstructionRuntimeState {
 
 impl GbaMachineArm7tdmiCurrentInstructionFetchStream {
     const fn new(
+        kind: GbaMachineArm7tdmiCurrentInstructionFetchStreamKind,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) -> Self {
         Self {
+            kind,
             execution_mode,
             instruction_address,
         }
@@ -203,16 +214,25 @@ impl GbaMachineArm7tdmiCurrentInstructionFetchStream {
         self,
         memory_view: &mut GbaMachineArm7tdmiMemoryView<'_>,
     ) -> Result<u32, DolrusError> {
-        if self.executes_in_bios() {
-            memory_view.memory_map.load_cpu_visible_bios_value(
+        match self.kind {
+            GbaMachineArm7tdmiCurrentInstructionFetchStreamKind::Bios => memory_view.memory_map.load_cpu_visible_bios_value(
                 self.instruction_address,
                 self.access_width(),
                 memory_view.current_instruction_executes_in_bios(),
-            )
-        } else {
-            memory_view
+            ),
+            GbaMachineArm7tdmiCurrentInstructionFetchStreamKind::CommonMapped => {
+                memory_view
+                    .memory_map
+                    .load_common_mapped_opcode_bits(self.instruction_address, self.access_width())
+            }
+            GbaMachineArm7tdmiCurrentInstructionFetchStreamKind::CommonVisibleRom => {
+                memory_view
+                    .memory_map
+                    .load_common_visible_rom_opcode_bits(self.instruction_address, self.access_width())
+            }
+            GbaMachineArm7tdmiCurrentInstructionFetchStreamKind::Fallback => memory_view
                 .memory_map
-                .load_sequential_fetch_opcode_bits(self.instruction_address, self.access_width())
+                .load_sequential_fetch_opcode_bits(self.instruction_address, self.access_width()),
         }
     }
 }
@@ -503,6 +523,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
     ) -> Result<Option<GbaMachineArm7tdmiCurrentInstructionFetchStream>, DolrusError> {
         let current_instruction_fetch_stream = self
             .current_instruction_fetch_stream()
+            ?
             .filter(|fetch_stream| fetch_stream.matches(address, access_width));
         if let Some(fetch_stream) = current_instruction_fetch_stream {
             fetch_stream.capture_pending_side_effects(self)?;
@@ -532,7 +553,11 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         execution_mode: ArmExecutionMode,
         prefetched_opcode_state: Option<GbaMachineArm7tdmiPrefetchedOpcodeState>,
     ) -> Result<u32, DolrusError> {
-        GbaMachineArm7tdmiCurrentInstructionFetchStream::new(instruction_address, execution_mode)
+        GbaMachineArm7tdmiCurrentInstructionFetchStream::new(
+            classify_current_instruction_fetch_stream_kind(&self.memory_map, instruction_address)?,
+            instruction_address,
+            execution_mode,
+        )
             .consume_opcode_bits(self, prefetched_opcode_state)
     }
 
@@ -1106,12 +1131,16 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         Ok(())
     }
 
-    fn current_instruction_fetch_stream(&self) -> Option<GbaMachineArm7tdmiCurrentInstructionFetchStream> {
-        self.instruction_runtime_state
-            .current_instruction_context()
-            .map(|(instruction_address, execution_mode)| {
-                GbaMachineArm7tdmiCurrentInstructionFetchStream::new(instruction_address, execution_mode)
-            })
+    fn current_instruction_fetch_stream(&self) -> Result<Option<GbaMachineArm7tdmiCurrentInstructionFetchStream>, DolrusError> {
+        let Some((instruction_address, execution_mode)) = self.instruction_runtime_state.current_instruction_context() else {
+            return Ok(None);
+        };
+
+        Ok(Some(GbaMachineArm7tdmiCurrentInstructionFetchStream::new(
+            classify_current_instruction_fetch_stream_kind(&self.memory_map, instruction_address)?,
+            instruction_address,
+            execution_mode,
+        )))
     }
 
     fn current_instruction_executes_in_bios(&self) -> bool {
@@ -1132,6 +1161,25 @@ const fn execution_mode_access_width(execution_mode: ArmExecutionMode) -> Arm7td
 
 const fn is_bios_address(address: u32) -> bool {
     address <= GBA_BIOS_END_ADDRESS
+}
+
+fn classify_current_instruction_fetch_stream_kind(
+    memory_map: &GbaMemoryMap,
+    instruction_address: u32,
+) -> Result<GbaMachineArm7tdmiCurrentInstructionFetchStreamKind, DolrusError> {
+    if is_bios_address(instruction_address) {
+        return Ok(GbaMachineArm7tdmiCurrentInstructionFetchStreamKind::Bios);
+    }
+
+    if matches!(instruction_address >> 24, 0x02 | 0x03 | 0x05 | 0x06 | 0x07) {
+        return Ok(GbaMachineArm7tdmiCurrentInstructionFetchStreamKind::CommonMapped);
+    }
+
+    if matches!(instruction_address >> 24, 0x08..=0x0C) && memory_map.cartridge_rom_loaded()? {
+        return Ok(GbaMachineArm7tdmiCurrentInstructionFetchStreamKind::CommonVisibleRom);
+    }
+
+    Ok(GbaMachineArm7tdmiCurrentInstructionFetchStreamKind::Fallback)
 }
 
 fn no_bios_irq_handler_window_contains(instruction_address: u32) -> bool {

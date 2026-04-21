@@ -586,6 +586,36 @@ impl GbaMemoryMap {
         }
     }
 
+    pub fn load_common_mapped_opcode_bits(
+        &self,
+        instruction_address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Result<u32, DolrusError> {
+        match access_width {
+            Arm7tdmiMemoryAccessWidth::Word => self.read_mapped_word_aligned_fast(instruction_address),
+            Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(self.read_mapped_halfword_aligned_fast(instruction_address)?)),
+            Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(self.read_mapped_u8_fast(instruction_address)?)),
+        }
+    }
+
+    pub fn load_common_visible_rom_opcode_bits(
+        &self,
+        instruction_address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Result<u32, DolrusError> {
+        let Some(cartridge_local_address) = translate_game_pak_cartridge_local_address(instruction_address) else {
+            return Err(DolrusError::new(format!(
+                "gba common visible ROM opcode fetch address 0x{instruction_address:08X} does not map into the Game Pak ROM window"
+            )));
+        };
+        let cartridge = self.cartridge()?;
+        match access_width {
+            Arm7tdmiMemoryAccessWidth::Word => cartridge.read_rom_word_aligned(cartridge_local_address),
+            Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(cartridge.read_rom_halfword_aligned(cartridge_local_address)?)),
+            Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(cartridge.read_u8(cartridge_local_address)?)),
+        }
+    }
+
     pub fn load_common_data_halfword_value(
         &mut self,
         address: u32,
