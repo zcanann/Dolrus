@@ -88,6 +88,23 @@ enum GbaMachineArm7tdmiCurrentInstructionFetchStreamKind {
     Fallback,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiDataLoadAccess {
+    access_width: Arm7tdmiMemoryAccessWidth,
+    address: u32,
+    kind: GbaMachineArm7tdmiDataLoadAccessKind,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum GbaMachineArm7tdmiDataLoadAccessKind {
+    Bios {
+        current_instruction_executes_in_bios: bool,
+    },
+    CommonMapped,
+    CommonVisibleRom,
+    Fallback,
+}
+
 impl GbaMachineArm7tdmiInstructionRuntimeState {
     pub(super) const fn new() -> Self {
         Self {
@@ -213,6 +230,49 @@ impl GbaMachineArm7tdmiCurrentInstructionFetchStream {
     }
 }
 
+impl GbaMachineArm7tdmiDataLoadAccess {
+    fn classify(
+        memory_view: &GbaMachineArm7tdmiMemoryView<'_>,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Result<Self, DolrusError> {
+        let kind = classify_data_load_access_kind(memory_view, address, access_width)?;
+        Ok(Self {
+            access_width,
+            address,
+            kind,
+        })
+    }
+
+    fn load_value(
+        self,
+        memory_view: &mut GbaMachineArm7tdmiMemoryView<'_>,
+    ) -> Result<u32, DolrusError> {
+        match self.kind {
+            GbaMachineArm7tdmiDataLoadAccessKind::Bios {
+                current_instruction_executes_in_bios,
+            } => memory_view
+                .memory_map
+                .load_cpu_visible_bios_value(self.address, self.access_width, current_instruction_executes_in_bios),
+            GbaMachineArm7tdmiDataLoadAccessKind::CommonMapped => {
+                memory_view
+                    .memory_map
+                    .load_common_mapped_value(self.address, self.access_width)
+            }
+            GbaMachineArm7tdmiDataLoadAccessKind::CommonVisibleRom => {
+                memory_view
+                    .memory_map
+                    .load_common_visible_rom_value(self.address, self.access_width)
+            }
+            GbaMachineArm7tdmiDataLoadAccessKind::Fallback => match self.access_width {
+                Arm7tdmiMemoryAccessWidth::Byte => memory_view.memory_map.load_byte_value(self.address),
+                Arm7tdmiMemoryAccessWidth::Halfword => memory_view.memory_map.load_halfword_value(self.address),
+                Arm7tdmiMemoryAccessWidth::Word => memory_view.memory_map.load_word_value(self.address),
+            },
+        }
+    }
+}
+
 impl Drop for GbaMachineArm7tdmiExecutionContext<'_> {
     fn drop(&mut self) {
         if !self.memory_view.instruction_runtime_state.is_idle() {
@@ -277,19 +337,9 @@ impl Arm7tdmiMemory for GbaMachineArm7tdmiMemoryView<'_> {
         &mut self,
         address: u32,
     ) -> Result<u32, DolrusError> {
-        let loaded_value = if self
-            .instruction_runtime_state
-            .current_instruction_address()
-            .is_some()
-            && is_bios_address(address)
-        {
-            self.memory_map
-                .load_cpu_visible_bios_value(address, Arm7tdmiMemoryAccessWidth::Byte, self.current_instruction_executes_in_bios())
-        } else {
-            self.memory_map.load_byte_value(address)
-        }?;
-        self.record_data_load_timing(address, Arm7tdmiMemoryAccessWidth::Byte)?;
-        self.record_recent_data_load(address, Arm7tdmiMemoryAccessWidth::Byte, loaded_value);
+        let data_load_access = GbaMachineArm7tdmiDataLoadAccess::classify(self, address, Arm7tdmiMemoryAccessWidth::Byte)?;
+        let loaded_value = data_load_access.load_value(self)?;
+        self.finish_data_load(data_load_access, loaded_value)?;
         Ok(loaded_value)
     }
 
@@ -318,19 +368,9 @@ impl Arm7tdmiMemory for GbaMachineArm7tdmiMemoryView<'_> {
         &mut self,
         address: u32,
     ) -> Result<u32, DolrusError> {
-        let loaded_value = if self
-            .instruction_runtime_state
-            .current_instruction_address()
-            .is_some()
-            && is_bios_address(address)
-        {
-            self.memory_map
-                .load_cpu_visible_bios_value(address, Arm7tdmiMemoryAccessWidth::Halfword, self.current_instruction_executes_in_bios())
-        } else {
-            self.memory_map.load_common_data_halfword_value(address)
-        }?;
-        self.record_data_load_timing(address, Arm7tdmiMemoryAccessWidth::Halfword)?;
-        self.record_recent_data_load(address, Arm7tdmiMemoryAccessWidth::Halfword, loaded_value);
+        let data_load_access = GbaMachineArm7tdmiDataLoadAccess::classify(self, address, Arm7tdmiMemoryAccessWidth::Halfword)?;
+        let loaded_value = data_load_access.load_value(self)?;
+        self.finish_data_load(data_load_access, loaded_value)?;
         Ok(loaded_value)
     }
 
@@ -362,16 +402,11 @@ impl Arm7tdmiMemory for GbaMachineArm7tdmiMemoryView<'_> {
         let loaded_value =
             if let Some(synthetic_no_bios_irq_handler_value) = self.synthetic_no_bios_irq_handler_data_load(address, Arm7tdmiMemoryAccessWidth::Word)? {
                 synthetic_no_bios_irq_handler_value
-            } else if self
-                .instruction_runtime_state
-                .current_instruction_address()
-                .is_some()
-                && is_bios_address(address)
-            {
-                self.memory_map
-                    .load_cpu_visible_bios_value(address, Arm7tdmiMemoryAccessWidth::Word, self.current_instruction_executes_in_bios())?
             } else {
-                self.memory_map.load_word_value(address)?
+                let data_load_access = GbaMachineArm7tdmiDataLoadAccess::classify(self, address, Arm7tdmiMemoryAccessWidth::Word)?;
+                let loaded_value = data_load_access.load_value(self)?;
+                self.finish_data_load(data_load_access, loaded_value)?;
+                return Ok(loaded_value);
             };
         self.record_data_load_timing(address, Arm7tdmiMemoryAccessWidth::Word)?;
         self.record_recent_data_load(address, Arm7tdmiMemoryAccessWidth::Word, loaded_value);
@@ -532,6 +567,16 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             self.record_data_load_timing(address, access_width)?;
             self.record_recent_data_load(address, access_width, loaded_value);
         }
+        Ok(())
+    }
+
+    fn finish_data_load(
+        &mut self,
+        data_load_access: GbaMachineArm7tdmiDataLoadAccess,
+        loaded_value: u32,
+    ) -> Result<(), DolrusError> {
+        self.record_data_load_timing(data_load_access.address, data_load_access.access_width)?;
+        self.record_recent_data_load(data_load_access.address, data_load_access.access_width, loaded_value);
         Ok(())
     }
 
@@ -1168,6 +1213,46 @@ fn classify_current_instruction_fetch_stream_kind(
     }
 
     Ok(GbaMachineArm7tdmiCurrentInstructionFetchStreamKind::Fallback)
+}
+
+fn classify_data_load_access_kind(
+    memory_view: &GbaMachineArm7tdmiMemoryView<'_>,
+    address: u32,
+    access_width: Arm7tdmiMemoryAccessWidth,
+) -> Result<GbaMachineArm7tdmiDataLoadAccessKind, DolrusError> {
+    if memory_view
+        .instruction_runtime_state
+        .current_instruction_address()
+        .is_some()
+        && is_bios_address(address)
+    {
+        return Ok(GbaMachineArm7tdmiDataLoadAccessKind::Bios {
+            current_instruction_executes_in_bios: memory_view.current_instruction_executes_in_bios(),
+        });
+    }
+
+    if data_load_supports_common_direct_access(address, access_width) {
+        if matches!(address >> 24, 0x02 | 0x03 | 0x05 | 0x06 | 0x07) {
+            return Ok(GbaMachineArm7tdmiDataLoadAccessKind::CommonMapped);
+        }
+
+        if matches!(address >> 24, 0x08..=0x0C) && memory_view.memory_map.cartridge_rom_loaded()? {
+            return Ok(GbaMachineArm7tdmiDataLoadAccessKind::CommonVisibleRom);
+        }
+    }
+
+    Ok(GbaMachineArm7tdmiDataLoadAccessKind::Fallback)
+}
+
+const fn data_load_supports_common_direct_access(
+    address: u32,
+    access_width: Arm7tdmiMemoryAccessWidth,
+) -> bool {
+    match access_width {
+        Arm7tdmiMemoryAccessWidth::Byte => true,
+        Arm7tdmiMemoryAccessWidth::Halfword => (address & 1) == 0,
+        Arm7tdmiMemoryAccessWidth::Word => (address & 3) == 0,
+    }
 }
 
 fn no_bios_irq_handler_window_contains(instruction_address: u32) -> bool {

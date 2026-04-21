@@ -586,26 +586,26 @@ impl GbaMemoryMap {
         }
     }
 
-    pub fn load_common_mapped_opcode_bits(
+    pub fn load_common_mapped_value(
         &self,
-        instruction_address: u32,
+        address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<u32, DolrusError> {
         match access_width {
-            Arm7tdmiMemoryAccessWidth::Word => self.read_mapped_word_aligned_fast(instruction_address),
-            Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(self.read_mapped_halfword_aligned_fast(instruction_address)?)),
-            Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(self.read_mapped_u8_fast(instruction_address)?)),
+            Arm7tdmiMemoryAccessWidth::Word => self.read_mapped_word_aligned_fast(address),
+            Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(self.read_mapped_halfword_aligned_fast(address)?)),
+            Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(self.read_mapped_u8_fast(address)?)),
         }
     }
 
-    pub fn load_common_visible_rom_opcode_bits(
+    pub fn load_common_visible_rom_value(
         &self,
-        instruction_address: u32,
+        address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<u32, DolrusError> {
-        let Some(cartridge_local_address) = translate_game_pak_cartridge_local_address(instruction_address) else {
+        let Some(cartridge_local_address) = translate_game_pak_cartridge_local_address(address) else {
             return Err(DolrusError::new(format!(
-                "gba common visible ROM opcode fetch address 0x{instruction_address:08X} does not map into the Game Pak ROM window"
+                "gba common visible ROM address 0x{address:08X} does not map into the Game Pak ROM window"
             )));
         };
         let cartridge = self.cartridge()?;
@@ -614,6 +614,22 @@ impl GbaMemoryMap {
             Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(cartridge.read_rom_halfword_aligned(cartridge_local_address)?)),
             Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(cartridge.read_u8(cartridge_local_address)?)),
         }
+    }
+
+    pub fn load_common_mapped_opcode_bits(
+        &self,
+        instruction_address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Result<u32, DolrusError> {
+        self.load_common_mapped_value(instruction_address, access_width)
+    }
+
+    pub fn load_common_visible_rom_opcode_bits(
+        &self,
+        instruction_address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Result<u32, DolrusError> {
+        self.load_common_visible_rom_value(instruction_address, access_width)
     }
 
     pub fn load_common_data_halfword_value(

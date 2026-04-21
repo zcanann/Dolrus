@@ -129,6 +129,8 @@ Rules:
     - real ARM/THUMB data-transfer opcodes now call explicit data-only trait entrypoints instead of the generic load/store path that still carries current-instruction-fetch compatibility logic
     - the GBA machine memory view overrides those data-only entrypoints so common runtime data accesses skip current-fetch classification / pending-fetch side-effect capture and go straight to data timing + diagnostics
     - aligned common-case data halfword reads now bypass the generic `load_halfword_value(...)` save/rotation wrapper and route through a dedicated memory-map fast path, while odd-address and save-window cases still fall back to the full behavior
+    - data-only byte / halfword / word loads now classify themselves once as `Bios`, `CommonMapped`, `CommonVisibleRom`, or `Fallback` instead of each open-coding a separate BIOS/common/fallback split
+    - common mapped and visible-ROM data loads now share direct value helpers in `GbaMemoryMap`, so the hot data-load path no longer reuses opcode-named helpers or bounces through the generic aligned load wrappers for common regions
     - remaining work in this bucket is whatever still survives after that dedicated aligned halfword path
 
 - [ ] Revisit execution-context setup only if it resurfaces after the fetch/data-path cuts.
@@ -179,8 +181,12 @@ Rules:
     - compatibility fetch-via-load paths reuse the same classified stream when the load matches the current instruction fetch
     - per-fetch stream loading now dispatches by stored stream kind instead of re-running region discovery first
 
-- [ ] After fetch, mirror the same approach for hot data access streams.
+- [~] After fetch, mirror the same approach for hot data access streams.
   - Goal: give common THUMB load/store traffic a similarly compact aligned common-case path after the remaining fetch work lands.
+  - Current status:
+    - hot data-only loads now use a classified access object that caches access width, address, and common-region kind once per load
+    - common BIOS / mapped / visible-ROM loads now dispatch through direct memory-map helpers instead of redoing that common-case policy independently in each byte / halfword / word load entrypoint
+    - remaining work is to carry the same style of specialization into the hot store side if ARM load/store traffic still remains too visible
 
 ## Execution Order
 

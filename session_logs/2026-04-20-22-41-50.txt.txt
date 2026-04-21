@@ -1,0 +1,41 @@
+Session date: 2026-04-20 22:41:50
+
+Summary:
+- continued the ARM architecture checklist after the fetch-stream collapse work
+- mirrored the common-stream idea into the hot data-load path so common data loads stop rediscovering BIOS / mapped / visible-ROM behavior independently in each width-specific entrypoint
+- kept the work focused on reducing per-instance ARM memory-path cost for future multi-GBA workloads
+
+What changed:
+- updated `TEMP_ARM_PERF_PLAN.md` to record that the first data-access-stream specialization pass is now in place
+- in `emulation-gba-memory/src/gba_memory_map.rs`:
+  - added `load_common_mapped_value(...)` for direct common mapped byte / halfword / word reads
+  - added `load_common_visible_rom_value(...)` for direct common visible-ROM byte / halfword / word reads
+  - rewired the opcode-specific common helpers to delegate to those shared value loaders instead of owning separate duplicated common-region logic
+- in `emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`:
+  - added `GbaMachineArm7tdmiDataLoadAccess` and `GbaMachineArm7tdmiDataLoadAccessKind`
+  - data-only byte / halfword / word loads now classify once as `Bios`, `CommonMapped`, `CommonVisibleRom`, or `Fallback`
+  - the data-only load entrypoints now share the same classified load + timing/diagnostics finish path instead of each open-coding their own BIOS/common/fallback split
+  - common aligned halfword and word data loads now stay on the direct mapped / visible-ROM paths, while odd or correctness-sensitive cases still fall back to the full generic behavior
+
+Why:
+- the last ARM profiles had moved the remaining hot work from generic fetch fog into narrower memory-path seams, especially:
+  - `try_execute_arm7tdmi_thumb_load_store_opcode`
+  - `read_mapped_halfword_aligned_fast`
+  - `load_data_halfword_value`
+- this pass keeps pushing the architecture in the same direction as fetch specialization: classify once, reuse that classification, and stop redoing common policy work per load width
+
+Validation:
+- from `dolrus/`
+- `cargo build -p emulation-gba-memory --quiet`
+- `cargo build -p emulation-gba-machine --quiet`
+- `cargo test -p emulation-gba-machine --lib --quiet`
+- `cargo test --workspace --quiet`
+
+State after this pass:
+- common ARM data loads now have an explicit classified access object instead of being spread across separate width-specific helper trees
+- common mapped and visible-ROM data loads share direct memory-map helpers
+- odd, save-window, synthetic IRQ-literal, and other correctness-sensitive data loads still route through the old fallback behavior
+
+Next:
+- profile again and see whether the remaining ARM data-access cost has shifted from load classification into the common aligned read primitives themselves
+- if ARM still materially dominates, carry the same classified-stream approach into the hot store side so THUMB/ARM load-store traffic stops paying generic store-path costs too
