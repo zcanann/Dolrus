@@ -151,6 +151,13 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         Ok(())
     }
 
+    pub(crate) fn record_current_instruction_fetch_with_current_timing_surface(&mut self) -> Result<(), DolrusError> {
+        self.record_instruction_fetch_with_current_timing_surface(
+            self.current_instruction_address,
+            instruction_fetch_access_width(self.current_execution_mode),
+        )
+    }
+
     pub(crate) fn record_instruction_fetch(
         &mut self,
         register_bank: &GbaIoRegisterBank,

@@ -1,0 +1,23 @@
+Session summary:
+- Continued the ARM performance checklist by pushing current instruction fetch timing deeper into the dedicated fetch path.
+- Removed the old memory-view `current load` shape for instruction fetches. Current instruction fetch is now tracked as a simple classified boolean instead of a mini fetch-as-load record.
+- Compatibility fetch-via-load paths now finish through the same dedicated instruction-fetch finisher as explicit opcode fetches, rather than flowing back through the generic `record_load_timing(...)` branch.
+- Added a dedicated current-instruction fetch timing entrypoint on the cycle counter so current opcode timing consumes the stored instruction context directly.
+- Updated the temporary ARM checklist to mark the fetch-timing collapse task complete.
+
+Files changed:
+- TEMP_ARM_PERF_PLAN.md
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs
+
+Validation:
+- cargo build -p emulation-gba-machine
+- cargo test -p emulation-gba-machine --lib arm7tdmi_sequential_fetch_queue -- --nocapture
+- cargo test --workspace
+- cargo build --workspace
+
+Notes:
+- Workspace remains clean aside from the pre-existing untracked temp files at the repo root:
+  - tmp_app_desktop_stdout.txt
+  - tmp_app_desktop_stderr.txt
+  - tmp_orchestrator_test_output.txt

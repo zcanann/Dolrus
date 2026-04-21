@@ -107,10 +107,13 @@ Rules:
     - no-queue fetches now use the true fallback fetch path
     - prefetched consumption now handles stream-state consumption only and no longer conflates address-only queue state with a missing queue entry
 
-- [ ] Fold instruction fetch timing deeper into the fetch-consume path.
+- [x] Fold instruction fetch timing deeper into the fetch-consume path.
   - Goal: shrink the visibility of `record_load_timing` / `record_instruction_fetch_with_current_timing_surface` as separate hot layers.
   - Current status:
     - prefetched and fallback current-opcode fetches now finish through a dedicated instruction-fetch path instead of bouncing back through the generic `record_load_timing(...)` wrapper
+    - current instruction fetch is no longer threaded through a generic `current load` record in the memory view
+    - compatibility fetch-via-load now classifies current instruction fetch as a boolean path and finishes through the same dedicated instruction-fetch finisher
+    - the cycle counter now has a dedicated `record_current_instruction_fetch_with_current_timing_surface(...)` entrypoint so current fetch timing consumes stored instruction context directly
     - remaining work is to decide whether the cycle-counter fetch timing surface itself still needs another structural collapse after the next profile
 
 - [ ] Revisit execution-context setup if `begin_arm7tdmi_execution_context` remains visible after the fetch-path cuts.
