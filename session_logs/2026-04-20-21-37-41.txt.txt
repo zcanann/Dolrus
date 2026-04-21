@@ -1,0 +1,44 @@
+Session date: 2026-04-20 21:37:41
+
+Summary:
+- continued ARM performance work from the latest profile instead of switching away from the CPU path
+- removed another current-opcode fetch helper boundary inside the GBA machine memory view
+- kept the checklist aligned with the latest profile signal
+
+What changed:
+- updated `TEMP_ARM_PERF_PLAN.md` to note that the remaining fetch work is now trimming helper boundaries inside `load_current_opcode_bits(...)`
+- in `gba_machine/arm7tdmi_memory.rs`:
+  - removed the separate `record_current_opcode_fetch(...)` helper from the current-opcode hot path
+  - inlined current fetch completion into `load_current_opcode_bits(...)`
+  - replaced the generic boolean-based pending-fetch side-effect helper with a dedicated current-instruction helper for the hot path
+  - `prepare_current_load(...)` now only classifies compatibility fetch-via-load cases and calls the current-instruction side-effect helper when needed
+  - dropped the now-unused `execution_mode_access_width_for_current_instruction(...)` helper
+
+Why:
+- the latest profile still showed:
+  - `load_current_opcode_bits`
+  - `record_current_opcode_fetch`
+  - `record_current_instruction_fetch_with_current_timing_surface`
+  as a visible fetch stack
+- this pass removes another memory-view helper boundary so current opcode fetch is less split across separate functions
+
+Validation:
+- from `dolrus/`
+- `cargo build -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine --lib arm7tdmi_sequential_fetch_queue -- --nocapture`
+- `cargo test --workspace`
+
+Profile read after this pass:
+- ARM is still hot, but the remaining ARM symbols are now much more concentrated around:
+  - `load_current_opcode_bits(...)`
+  - current fetch timing
+  - `load_data_halfword_value(...)`
+  - `read_mapped_halfword_aligned_fast(...)`
+- outside ARM, the large non-CPU ceilings are now unmistakable:
+  - winit/eframe/user32 event/UI work
+  - desktop visible-frame conversion
+  - PPU mode 0 scanline generation
+
+Next:
+- if staying on ARM, the next concrete target is the aligned halfword mapped-read path behind `load_data_halfword_value(...)`
+- otherwise the profile is now strong enough to justify switching to PPU, desktop frame conversion, or UI/event-loop work

@@ -116,6 +116,7 @@ Rules:
     - the cycle counter now has a dedicated `record_current_instruction_fetch_with_current_timing_surface(...)` entrypoint so current fetch timing consumes stored instruction context directly
     - the current-opcode fetch-consume stack is now collapsed into one memory-view entrypoint (`load_current_opcode_bits(...)`) instead of separate arm/thumb consume/fetch wrappers plus a separate fetch finisher
     - the cycle counter's current-instruction fetch entrypoint now owns the hot fetch timing implementation directly instead of delegating through a generic fetch helper
+    - remaining fetch work is to keep trimming helper boundaries inside `load_current_opcode_bits(...)` itself so current fetch stops bouncing through extra memory-view helpers
 
 - [ ] Simplify the remaining common data-read path after fetch.
   - Goal: reduce the still-visible ARM load/store memory path centered around:
