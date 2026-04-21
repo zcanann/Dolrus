@@ -1,0 +1,21 @@
+Session summary:
+- Updated the ARM performance checklist with the new profiler-driven ARM follow-ups: cheap common-stream queue maintenance, split prefetched opcode consumption, deeper fetch timing folding, and a possible later execution-context revisit.
+- Landed the first of those follow-ups by replacing the generic sequential fetch queue materialization helper with a cheaper explicit per-address materialization decision.
+- Common BIOS and visible loaded ROM stream entries now become address-only queue state without routing through the old generic `load_prefetched_opcode` decision path; only mutable or odd regions still materialize opcode bits.
+- Added a regression proving unloaded ROM streams still materialize prefetched opcode bits, while loaded common ROM streams remain address-only.
+
+Files changed:
+- TEMP_ARM_PERF_PLAN.md
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_sequential_fetch_queue.rs
+
+Validation:
+- cargo build -p emulation-gba-machine
+- cargo test -p emulation-gba-machine --lib arm7tdmi_sequential_fetch_queue -- --nocapture
+- cargo test --workspace
+- cargo build --workspace
+
+Notes:
+- Workspace remains clean aside from the pre-existing untracked temp files at the repo root:
+  - tmp_app_desktop_stdout.txt
+  - tmp_app_desktop_stderr.txt
+  - tmp_orchestrator_test_output.txt

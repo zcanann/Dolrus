@@ -5,6 +5,12 @@ use emulation_gba_memory::GbaMemoryMap;
 const GBA_ARM7TDMI_PREFETCHED_FUTURE_OPCODE_COUNT: usize = 2;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum GbaMachineArm7tdmiPrefetchMaterializationKind {
+    AddressOnly,
+    Materialized,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiPrefetchedOpcode {
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
@@ -43,12 +49,16 @@ impl GbaMachineArm7tdmiSequentialFetchQueue {
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
     ) {
+        let Some(cartridge_rom_loaded) = memory_map.cartridge_rom_loaded().ok() else {
+            self.clear();
+            return;
+        };
         let instruction_width_bytes = execution_mode.instruction_width_bytes();
         let next_instruction_address = instruction_address.wrapping_add(instruction_width_bytes);
         let trailing_instruction_address = next_instruction_address.wrapping_add(instruction_width_bytes);
         self.prefetched_future_opcodes = [
-            load_prefetched_opcode(memory_map, execution_mode, next_instruction_address),
-            load_prefetched_opcode(memory_map, execution_mode, trailing_instruction_address),
+            prefetched_opcode_for_address(memory_map, execution_mode, next_instruction_address, cartridge_rom_loaded),
+            prefetched_opcode_for_address(memory_map, execution_mode, trailing_instruction_address, cartridge_rom_loaded),
         ];
     }
 
@@ -80,21 +90,26 @@ impl GbaMachineArm7tdmiSequentialFetchQueue {
             return;
         }
 
+        let Some(cartridge_rom_loaded) = memory_map.cartridge_rom_loaded().ok() else {
+            self.clear();
+            return;
+        };
         let instruction_width_bytes = execution_mode.instruction_width_bytes();
         let trailing_instruction_address = instruction_address.wrapping_add(instruction_width_bytes.wrapping_mul(2));
         self.prefetched_future_opcodes[0] = self.prefetched_future_opcodes[1];
-        self.prefetched_future_opcodes[1] = load_prefetched_opcode(memory_map, execution_mode, trailing_instruction_address);
+        self.prefetched_future_opcodes[1] =
+            prefetched_opcode_for_address(memory_map, execution_mode, trailing_instruction_address, cartridge_rom_loaded);
     }
 }
 
-fn load_prefetched_opcode(
+fn prefetched_opcode_for_address(
     memory_map: &mut GbaMemoryMap,
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
+    cartridge_rom_loaded: bool,
 ) -> Option<GbaMachineArm7tdmiPrefetchedOpcode> {
-    let cached_opcode_bits = if memory_map
-        .opcode_prefetch_requires_materialized_bits(instruction_address)
-        .ok()?
+    let cached_opcode_bits = if prefetch_materialization_kind(instruction_address, cartridge_rom_loaded)
+        == GbaMachineArm7tdmiPrefetchMaterializationKind::Materialized
     {
         let access_width = match execution_mode {
             ArmExecutionMode::Arm => Arm7tdmiMemoryAccessWidth::Word,
@@ -114,6 +129,17 @@ fn load_prefetched_opcode(
         instruction_address,
         cached_opcode_bits,
     })
+}
+
+const fn prefetch_materialization_kind(
+    instruction_address: u32,
+    cartridge_rom_loaded: bool,
+) -> GbaMachineArm7tdmiPrefetchMaterializationKind {
+    match instruction_address >> 24 {
+        0x00 => GbaMachineArm7tdmiPrefetchMaterializationKind::AddressOnly,
+        0x08..=0x0C if cartridge_rom_loaded => GbaMachineArm7tdmiPrefetchMaterializationKind::AddressOnly,
+        _ => GbaMachineArm7tdmiPrefetchMaterializationKind::Materialized,
+    }
 }
 
 #[cfg(test)]
@@ -191,6 +217,20 @@ mod tests {
             sequential_fetch_queue.current_prefetched_opcode(ArmExecutionMode::Thumb, FIRST_THUMB_ADDRESS + 4),
             Some(None)
         );
+    }
+
+    #[test]
+    fn priming_the_unloaded_rom_future_window_materializes_opcode_bits() {
+        const FIRST_THUMB_ADDRESS: u32 = 0x0800_0000;
+
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+        let mut sequential_fetch_queue = GbaMachineArm7tdmiSequentialFetchQueue::new();
+        sequential_fetch_queue.prime_prefetched_future_window(&mut memory_map, ArmExecutionMode::Thumb, FIRST_THUMB_ADDRESS);
+
+        assert!(matches!(
+            sequential_fetch_queue.current_prefetched_opcode(ArmExecutionMode::Thumb, FIRST_THUMB_ADDRESS + 2),
+            Some(Some(_))
+        ));
     }
 
     fn write_halfword(

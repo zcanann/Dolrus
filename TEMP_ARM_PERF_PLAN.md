@@ -88,6 +88,23 @@ Rules:
     - layered timing bookkeeping
   - Then decide whether the next target is still ARM memory timing or if PPU retakes the lead.
 
+## Next ARM Follow-Ups
+
+- [ ] Make sequential fetch queue maintenance cheap for common ROM/BIOs streams.
+  - Goal: stop routing every queue prime/advance through the generic `load_prefetched_opcode` helper just to rediscover that the stream is address-only.
+  - Prefer carrying explicit per-address materialization state so common visible ROM and BIOS streams avoid extra memory-map-style work.
+
+- [ ] Split prefetched opcode consumption into stream consumption vs rare fallback load.
+  - Goal: `consume_prefetched_opcode_bits` should not remain a general fetch pipeline for the common case.
+  - Common path should consume already-known stream state and apply the minimum timing update.
+  - Rare path can still perform the actual fallback opcode read for mutable or odd regions.
+
+- [ ] Fold instruction fetch timing deeper into the fetch-consume path.
+  - Goal: shrink the visibility of `record_load_timing` / `record_instruction_fetch_with_current_timing_surface` as separate hot layers.
+
+- [ ] Revisit execution-context setup if `begin_arm7tdmi_execution_context` remains visible after the fetch-path cuts.
+  - Goal: reduce per-instruction context setup/borrow choreography if it still costs noticeable CPU after fetch/timing work is simplified.
+
 ## Execution Order
 
 1. Kill the separate software opcode queue.
