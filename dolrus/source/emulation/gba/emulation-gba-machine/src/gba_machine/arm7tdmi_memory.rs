@@ -72,6 +72,7 @@ pub(crate) struct GbaMachineArm7tdmiExecutionContext<'machine> {
 pub(super) struct GbaMachineArm7tdmiInstructionRuntimeState {
     instruction_cycle_counter: Option<GbaMachineArm7tdmiInstructionCycleCounter>,
     instruction_audio_mmio_replay_tracker: Option<GbaMachineInstructionAudioMmioReplayTracker>,
+    current_instruction_fetch_stream: Option<GbaMachineArm7tdmiCurrentInstructionFetchStream>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -123,16 +124,20 @@ impl GbaMachineArm7tdmiInstructionRuntimeState {
         Self {
             instruction_cycle_counter: None,
             instruction_audio_mmio_replay_tracker: None,
+            current_instruction_fetch_stream: None,
         }
     }
 
     pub(super) fn reset(&mut self) {
         self.instruction_cycle_counter = None;
         self.instruction_audio_mmio_replay_tracker = None;
+        self.current_instruction_fetch_stream = None;
     }
 
     pub(super) const fn is_idle(&self) -> bool {
-        self.instruction_cycle_counter.is_none() && self.instruction_audio_mmio_replay_tracker.is_none()
+        self.instruction_cycle_counter.is_none()
+            && self.instruction_audio_mmio_replay_tracker.is_none()
+            && self.current_instruction_fetch_stream.is_none()
     }
 
     const fn instruction_fetch_pending(&self) -> bool {
@@ -237,6 +242,15 @@ impl GbaMachineArm7tdmiCurrentInstructionFetchStream {
                 .memory_map
                 .load_sequential_fetch_opcode_bits(self.instruction_address, self.access_width),
         }
+    }
+
+    fn matches_instruction_context(
+        self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> bool {
+        self.instruction_address == instruction_address
+            && self.access_width == execution_mode_access_width(execution_mode)
     }
 }
 
@@ -639,8 +653,15 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         execution_mode: ArmExecutionMode,
         prefetched_opcode_state: Option<GbaMachineArm7tdmiPrefetchedOpcodeState>,
     ) -> Result<u32, DolrusError> {
-        GbaMachineArm7tdmiCurrentInstructionFetchStream::from_instruction_context(&self.memory_map, instruction_address, execution_mode)?
-            .consume_opcode_bits(self, prefetched_opcode_state)
+        let current_instruction_fetch_stream = self
+            .current_instruction_fetch_stream()?
+            .filter(|fetch_stream| fetch_stream.matches_instruction_context(instruction_address, execution_mode))
+            .unwrap_or(GbaMachineArm7tdmiCurrentInstructionFetchStream::from_instruction_context(
+                &self.memory_map,
+                instruction_address,
+                execution_mode,
+            )?);
+        current_instruction_fetch_stream.consume_opcode_bits(self, prefetched_opcode_state)
     }
 
     fn synthetic_no_bios_irq_handler_data_load(
@@ -692,6 +713,13 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     ) -> Result<(), DolrusError> {
         self.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
+        self.instruction_runtime_state.current_instruction_fetch_stream = Some(
+            GbaMachineArm7tdmiCurrentInstructionFetchStream::from_instruction_context(
+                &self.memory_map,
+                instruction_address,
+                execution_mode,
+            )?,
+        );
         self.instruction_runtime_state.instruction_cycle_counter = Some(GbaMachineArm7tdmiInstructionCycleCounter::new_with_timing_surface(
             fetch_kind,
             instruction_address,
@@ -705,6 +733,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
     }
 
     pub(crate) fn finish_instruction_cycle_counting(&mut self) -> Result<GbaMachineArm7tdmiInstructionTimingOutcome, DolrusError> {
+        self.instruction_runtime_state.current_instruction_fetch_stream = None;
         let timing_outcome = self
             .instruction_runtime_state
             .instruction_cycle_counter
@@ -1238,15 +1267,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
     }
 
     fn current_instruction_fetch_stream(&self) -> Result<Option<GbaMachineArm7tdmiCurrentInstructionFetchStream>, DolrusError> {
-        let Some((instruction_address, execution_mode)) = self.instruction_runtime_state.current_instruction_context() else {
-            return Ok(None);
-        };
-
-        Ok(Some(GbaMachineArm7tdmiCurrentInstructionFetchStream::from_instruction_context(
-            &self.memory_map,
-            instruction_address,
-            execution_mode,
-        )?))
+        Ok(self.instruction_runtime_state.current_instruction_fetch_stream)
     }
 
     fn current_instruction_executes_in_bios(&self) -> bool {

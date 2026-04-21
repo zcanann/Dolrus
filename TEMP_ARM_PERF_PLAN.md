@@ -150,6 +150,7 @@ Rules:
     - compatibility fetch-via-load classification now reuses the same fetch-stream value instead of rediscovering current-fetch context as a separate boolean path
     - current fetch streams now classify themselves once as `Bios`, `CommonMapped`, `CommonVisibleRom`, or `Fallback`, so common streams no longer rediscover their region shape while loading opcode bits
     - current fetch streams now cache instruction access width directly instead of re-deriving it from execution mode while matching and handling common fetch work
+    - the current instruction fetch stream is now cached in ARM instruction runtime state at `begin_instruction_cycle_counting(...)` and reused by `load_current_opcode_bits(...)` plus compatibility fetch-via-load checks instead of being rebuilt from instruction context on the hot path
     - remaining work is to keep shrinking what the stream has to do internally, especially for the common ROM/BIOS cases
 
 - [~] Move current fetch timing to table-driven timing-surface lookups.

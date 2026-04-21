@@ -1,0 +1,44 @@
+Session date: 2026-04-20 23:44:20
+
+Summary:
+- continued the ARM performance push immediately after the timing-surface cache pass removed the per-instruction timing rebuild cliff
+- hit the next fetch-path seam from the latest profile by caching the current instruction fetch stream in runtime state
+- removed another hot-path round of current-instruction fetch-stream reconstruction from opcode fetch and compatibility fetch-via-load handling
+
+What changed:
+- updated `TEMP_ARM_PERF_PLAN.md` to record that the current instruction fetch stream is now cached in ARM instruction runtime state and reused by current opcode fetch
+- in `emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`:
+  - added `current_instruction_fetch_stream` to `GbaMachineArm7tdmiInstructionRuntimeState`
+  - instruction runtime reset/idle bookkeeping now includes that cached fetch stream
+  - `begin_instruction_cycle_counting(...)` now builds and stores the current fetch stream once when the instruction starts
+  - `finish_instruction_cycle_counting(...)` clears the cached fetch stream when the instruction completes
+  - `current_instruction_fetch_stream()` now returns the cached stream instead of rebuilding it from the current instruction context
+  - `load_current_opcode_bits(...)` now prefers the cached current fetch stream when the provided address/mode match the active instruction, only falling back to a one-off rebuild if the callsite passes mismatched context
+  - added a small `matches_instruction_context(...)` helper on the fetch stream to keep that fast-path check compact
+
+Why:
+- the latest profile showed the dominant remaining ARM fetch cluster was still centered around:
+  - `load_current_opcode_bits`
+  - `consume_opcode_bits`
+  - `record_current_instruction_fetch_with_current_timing_surface`
+  - `load_stream_opcode_bits`
+  - `from_instruction_context`
+- the previous fetch-stream architecture work already made the common path much clearer, but we were still reconstructing the current fetch stream from instruction address/mode on the hot path
+- this pass moves that reconstruction to instruction begin so the hot fetch path can just consume already-classified stream state
+
+Validation:
+- from `dolrus/`
+- `cargo build -p emulation-gba-machine --quiet`
+- `cargo test -p emulation-gba-machine --lib --quiet`
+- `cargo test --workspace --quiet`
+- the test commands were run with redirected output to avoid the Windows broken-pipe issue from warning volume
+
+State after this pass:
+- current opcode fetch and compatibility fetch-via-load no longer rebuild the current fetch stream for the normal active-instruction case
+- the remaining fetch cost is now more concentrated inside stream consumption, stream-backed opcode loading, and current fetch timing itself
+
+Next:
+- reprofile and see how much of `from_instruction_context` and the broader current fetch cluster dropped
+- if ARM is still materially dominant after that, the next likely cuts are:
+  - folding more of current fetch timing directly into stream consumption
+  - trimming remaining `load_stream_opcode_bits(...)` and common THUMB load/store data-access work
