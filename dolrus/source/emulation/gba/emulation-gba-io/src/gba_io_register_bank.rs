@@ -23,6 +23,7 @@ pub struct GbaIoRegisterBank {
     pub(crate) bytes: [u8; GBA_IO_REGISTER_WINDOW_BYTE_COUNT],
     ewram_halfword_waitstate_cycles: u8,
     interrupt_control_state_generation: u32,
+    waitstate_timing_generation: u32,
     waitstate_control_register: GbaWaitstateControl,
 }
 
@@ -38,6 +39,7 @@ impl GbaIoRegisterBank {
             bytes: [0; GBA_IO_REGISTER_WINDOW_BYTE_COUNT],
             ewram_halfword_waitstate_cycles: GBA_IO_DEFAULT_EWRAM_HALFWORD_WAITSTATE_CYCLES,
             interrupt_control_state_generation: 0,
+            waitstate_timing_generation: 0,
             waitstate_control_register: GbaWaitstateControl::new(0),
         };
 
@@ -230,6 +232,10 @@ impl GbaIoRegisterBank {
         self.waitstate_control_register
     }
 
+    pub fn waitstate_timing_generation(&self) -> u32 {
+        self.waitstate_timing_generation
+    }
+
     pub fn ewram_halfword_waitstate_cycles(&self) -> u8 {
         self.ewram_halfword_waitstate_cycles
     }
@@ -245,7 +251,10 @@ impl GbaIoRegisterBank {
         internal_exwait_high_byte: u8,
     ) {
         if let Some(waitstate_cycles) = ewram_waitstate_halfword_cycles_from_internal_high_byte(internal_exwait_high_byte) {
-            self.ewram_halfword_waitstate_cycles = waitstate_cycles;
+            if self.ewram_halfword_waitstate_cycles != waitstate_cycles {
+                self.ewram_halfword_waitstate_cycles = waitstate_cycles;
+                self.mark_waitstate_timing_state_changed();
+            }
         }
     }
 
@@ -257,8 +266,20 @@ impl GbaIoRegisterBank {
         self.interrupt_control_state_generation = 0;
     }
 
+    pub(crate) fn mark_waitstate_timing_state_changed(&mut self) {
+        self.waitstate_timing_generation = self.waitstate_timing_generation.wrapping_add(1);
+    }
+
+    pub(crate) fn reset_waitstate_timing_generation(&mut self) {
+        self.waitstate_timing_generation = 0;
+    }
+
     pub(crate) fn refresh_waitstate_control_register(&mut self) {
-        self.waitstate_control_register = GbaWaitstateControl::new(self.read_halfword_unchecked(GBA_IO_REGISTER_WAITCNT_OFFSET));
+        let refreshed_waitstate_control = GbaWaitstateControl::new(self.read_halfword_unchecked(GBA_IO_REGISTER_WAITCNT_OFFSET));
+        if self.waitstate_control_register != refreshed_waitstate_control {
+            self.waitstate_control_register = refreshed_waitstate_control;
+            self.mark_waitstate_timing_state_changed();
+        }
     }
 }
 

@@ -656,6 +656,35 @@ fn mirrors_hidden_exwaitcnt_offsets_into_internal_storage() {
 }
 
 #[test]
+fn waitstate_timing_generation_changes_only_when_waitstate_state_changes() {
+    let mut register_bank = GbaIoRegisterBank::new();
+
+    assert_eq!(register_bank.waitstate_timing_generation(), 0);
+
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0x4014)
+        .unwrap();
+    let generation_after_waitcnt_write = register_bank.waitstate_timing_generation();
+    assert!(generation_after_waitcnt_write > 0);
+
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0x4014)
+        .unwrap();
+    assert_eq!(register_bank.waitstate_timing_generation(), generation_after_waitcnt_write);
+
+    register_bank
+        .write_halfword(u32::from(GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET), 0x0C00)
+        .unwrap();
+    let generation_after_exwait_write = register_bank.waitstate_timing_generation();
+    assert!(generation_after_exwait_write > generation_after_waitcnt_write);
+
+    register_bank
+        .write_halfword(u32::from(GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET), 0x0C00)
+        .unwrap();
+    assert_eq!(register_bank.waitstate_timing_generation(), generation_after_exwait_write);
+}
+
+#[test]
 fn preserves_effective_ewram_timing_when_hidden_exwaitcnt_hi_requests_zero_waitstates() {
     let mut register_bank = GbaIoRegisterBank::new();
 

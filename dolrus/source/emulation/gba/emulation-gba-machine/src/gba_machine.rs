@@ -57,7 +57,7 @@ use self::arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiExecutionDiagnostics
 use self::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState;
 use self::arm7tdmi_memory::GbaMachineArm7tdmiInstructionRuntimeState;
 use self::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiSequentialFetchQueue;
-use self::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
+use self::arm7tdmi_timing::{GbaMachineArm7tdmiGamePakPrefetchState, GbaMachineArm7tdmiTimingSurface};
 use self::audio_mmio_replay::GbaMachinePendingInstructionAudioMmioReplay;
 use self::frame_store::GbaMachineFrameStore;
 use self::runtime_scratch::GbaMachineRuntimeScratch;
@@ -84,6 +84,8 @@ pub struct GbaMachine {
     arm7tdmi_next_instruction_fetch_is_sequential: bool,
     arm7tdmi_register_file: ArmRegisterFile,
     arm7tdmi_instruction_runtime_state: GbaMachineArm7tdmiInstructionRuntimeState,
+    arm7tdmi_timing_surface: GbaMachineArm7tdmiTimingSurface,
+    arm7tdmi_timing_surface_generation: u32,
     dma_controller: GbaDmaController,
     input_controller: GbaInputController,
     memory_map: GbaMemoryMap,
@@ -126,6 +128,9 @@ pub(super) struct GbaMachineSoundDriverGetJumpListTimingCacheEntry {
 
 impl GbaMachine {
     pub fn new() -> Result<Self, DolrusError> {
+        let memory_map = GbaMemoryMap::new()?;
+        let arm7tdmi_timing_surface = GbaMachineArm7tdmiTimingSurface::from_register_bank(memory_map.io_register_bank()?);
+        let arm7tdmi_timing_surface_generation = memory_map.io_register_bank()?.waitstate_timing_generation();
         Ok(Self {
             audio_controller: GbaAudioController::new(),
             audio_dma_bindings: [None, None],
@@ -147,9 +152,11 @@ impl GbaMachine {
             arm7tdmi_next_instruction_fetch_is_sequential: false,
             arm7tdmi_register_file: ArmRegisterFile::default(),
             arm7tdmi_instruction_runtime_state: GbaMachineArm7tdmiInstructionRuntimeState::new(),
+            arm7tdmi_timing_surface,
+            arm7tdmi_timing_surface_generation,
             dma_controller: GbaDmaController::new(),
             input_controller: GbaInputController::new(),
-            memory_map: GbaMemoryMap::new()?,
+            memory_map,
             staged_multiboot_payload_byte_count: 0,
             ppu_controller: GbaPpuController::new(),
             serial_controller: GbaSerialController::new(),

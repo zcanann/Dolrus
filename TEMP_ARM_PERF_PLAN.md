@@ -162,6 +162,10 @@ Rules:
     - the ARM timing surface now precomputes compact access-cycle lookup tables when it is rebuilt from MMIO state
     - current fetch/data timing now reads those cached tables instead of re-deriving common region/waitstate math on every hot access
     - current-instruction fetch timing now uses cached current-instruction width and region state directly in the cycle counter instead of routing the hot current-fetch path back through the generic address-based fetch lookup
+    - the machine now caches the built ARM timing surface and reuses it across instructions
+    - the IO register bank now exposes a timing-generation counter that only changes when WAITCNT or hidden EXWAIT EWRAM timing state actually changes
+    - begin-instruction timing setup now refreshes the cached surface only when that generation changes, instead of rebuilding from the IO register bank every instruction
+    - fallback store timing now also reuses that cached post-store timing surface after timing-affecting MMIO writes, instead of rebuilding a fresh surface unconditionally
     - remaining work is to decide whether more region-specific fetch/data stream specialization is still needed after the next profile
 
 - [x] Split common fetch streams from weird-region fallback fetches.

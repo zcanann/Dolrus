@@ -1,0 +1,52 @@
+Session date: 2026-04-20 23:18:13
+
+Summary:
+- continued the ARM performance push after the new profile exposed a much larger architectural seam
+- removed the per-instruction ARM timing-surface rebuild from normal execution setup
+- replaced rebuild-on-begin with cached timing-surface reuse plus waitstate-generation invalidation from the IO register bank
+
+What changed:
+- updated `TEMP_ARM_PERF_PLAN.md` to record that ARM timing surfaces are now cached across instructions and invalidated only when waitstate-relevant MMIO state changes
+- in `emulation-gba-io/src/gba_io_register_bank.rs`:
+  - added `waitstate_timing_generation`
+  - exposed `waitstate_timing_generation()`
+  - made `refresh_waitstate_control_register()` increment that generation only when the effective decoded `WAITCNT` state changes
+  - made `update_ewram_waitstate_cycles_from_internal_exwait_high_byte()` increment that generation only when the effective EWRAM waitstate changes
+- in `emulation-gba-io/src/gba_io_register_bank_reset.rs`:
+  - reset the new waitstate-timing generation after power-on defaults are fully installed
+- in `emulation-gba-machine/src/gba_machine.rs`:
+  - added cached machine-owned ARM timing-surface state plus the last observed waitstate-timing generation
+  - initialized that cache from the machine's IO register bank during construction
+- in `emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`:
+  - threaded the cached timing surface and generation through the ARM memory view
+  - added `refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()`
+  - `begin_instruction_cycle_counting(...)` now reuses the cached timing surface instead of rebuilding it every instruction
+  - fallback `record_store_timing(...)` now refreshes the cached timing surface only if the generation changed, then uses that cached post-store surface
+- in `emulation-gba-io/src/gba_io_register_bank_tests.rs`:
+  - added coverage proving the waitstate-timing generation changes only when effective waitstate timing state changes
+
+Why:
+- the latest profile showed the new dominant ARM bottleneck was:
+  - `begin_instruction_cycle_counting`
+  - almost entirely due to `GbaMachineArm7tdmiTimingSurface::from_register_bank`
+  - and the waitstate-table construction under it
+- rebuilding the timing surface every instruction was swamping the gains from the earlier fetch/load/store architecture work
+- this pass keeps the expensive table build on the rare path where `WAITCNT` or hidden EXWAIT-backed EWRAM timing actually changes, while keeping correctness for post-store timing and future instruction timing
+
+Validation:
+- from `dolrus/`
+- `cargo build -p emulation-gba-machine --quiet`
+- `cargo test -p emulation-gba-io --quiet`
+- `cargo test --workspace --quiet`
+- the test commands were run with redirected output to avoid the Windows broken-pipe issue from warning volume
+
+State after this pass:
+- ARM instruction setup no longer rebuilds the timing surface on every instruction
+- CPU-side waitstate changes still refresh timing before post-store overlap accounting
+- DMA and any other MMIO write paths now participate in the same invalidation model automatically because the generation lives in the IO register bank itself
+
+Next:
+- reprofile and see how much of the old `begin_instruction_cycle_counting` / `from_register_bank` cliff is gone
+- if ARM is still materially dominant after that, the likely next targets are:
+  - more collapse inside the remaining current fetch path (`load_current_opcode_bits` / fetch-stream helpers)
+  - any surviving generic timing bookkeeping or access-width / access-kind helper churn

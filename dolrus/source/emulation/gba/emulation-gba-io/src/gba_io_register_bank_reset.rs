@@ -17,6 +17,7 @@ impl GbaIoRegisterBank {
         self.bytes.fill(0);
         self.reset_interrupt_control_state_generation();
         self.initialize_reset_values();
+        self.reset_waitstate_timing_generation();
     }
 
     pub(crate) fn initialize_reset_values(&mut self) {
