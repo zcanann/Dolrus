@@ -1,0 +1,23 @@
+Session summary:
+- Continued ARM performance work by hitting the next two profiler-visible seams after prefetched-opcode consumption.
+- Removed duplicated per-instruction context bookkeeping from the ARM instruction runtime state. The current instruction address/execution mode now come from the active cycle counter, so begin/finish cycle counting no longer mirror extra state outside the counter.
+- Flattened `GbaMemoryMap::read_mapped_halfword_aligned_fast(...)` into a top-byte-driven fast dispatch for the common GBA memory regions, reducing repeated region predicate checks on a still-hot aligned halfword read path.
+- Updated the temporary ARM performance checklist with both of these completed cuts.
+
+Files changed:
+- TEMP_ARM_PERF_PLAN.md
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs
+- dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs
+
+Validation:
+- cargo build -p emulation-gba-machine
+- cargo build -p emulation-gba-memory
+- cargo test --workspace
+- cargo build --workspace
+
+Notes:
+- Workspace remains clean aside from the pre-existing untracked temp files at the repo root:
+  - tmp_app_desktop_stdout.txt
+  - tmp_app_desktop_stderr.txt
+  - tmp_orchestrator_test_output.txt

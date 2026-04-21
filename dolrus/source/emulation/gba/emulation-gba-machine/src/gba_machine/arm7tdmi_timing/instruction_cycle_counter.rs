@@ -409,6 +409,14 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         self.total_cycle_count
     }
 
+    pub(crate) const fn current_instruction_address(&self) -> u32 {
+        self.current_instruction_address
+    }
+
+    pub(crate) const fn current_execution_mode(&self) -> ArmExecutionMode {
+        self.current_execution_mode
+    }
+
     pub(crate) const fn instruction_fetch_pending(&self) -> bool {
         self.instruction_fetch_pending
     }

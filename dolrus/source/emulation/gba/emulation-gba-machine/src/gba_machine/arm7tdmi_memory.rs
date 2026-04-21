@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use common_types::{ScratchVec, ZeroIsNoneU32};
+use common_types::ScratchVec;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_arm_core::{ArmExecutionMode, ArmRegisterFile};
 use emulation_gba_audio::GbaAudioController;
@@ -74,8 +74,6 @@ struct GbaMachineArm7tdmiCurrentLoad {
 
 #[derive(Debug)]
 pub(super) struct GbaMachineArm7tdmiInstructionRuntimeState {
-    current_instruction_address: ZeroIsNoneU32,
-    current_instruction_execution_mode: ArmExecutionMode,
     instruction_cycle_counter: Option<GbaMachineArm7tdmiInstructionCycleCounter>,
     instruction_audio_mmio_replay_tracker: Option<GbaMachineInstructionAudioMmioReplayTracker>,
 }
@@ -83,24 +81,18 @@ pub(super) struct GbaMachineArm7tdmiInstructionRuntimeState {
 impl GbaMachineArm7tdmiInstructionRuntimeState {
     pub(super) const fn new() -> Self {
         Self {
-            current_instruction_address: ZeroIsNoneU32::none(),
-            current_instruction_execution_mode: ArmExecutionMode::Arm,
             instruction_cycle_counter: None,
             instruction_audio_mmio_replay_tracker: None,
         }
     }
 
     pub(super) fn reset(&mut self) {
-        self.current_instruction_address.clear();
-        self.current_instruction_execution_mode = ArmExecutionMode::Arm;
         self.instruction_cycle_counter = None;
         self.instruction_audio_mmio_replay_tracker = None;
     }
 
     pub(super) const fn is_idle(&self) -> bool {
-        self.current_instruction_address.is_none()
-            && self.instruction_cycle_counter.is_none()
-            && self.instruction_audio_mmio_replay_tracker.is_none()
+        self.instruction_cycle_counter.is_none() && self.instruction_audio_mmio_replay_tracker.is_none()
     }
 
     const fn instruction_fetch_pending(&self) -> bool {
@@ -111,22 +103,26 @@ impl GbaMachineArm7tdmiInstructionRuntimeState {
     }
 
     const fn current_instruction_address(&self) -> Option<u32> {
-        self.current_instruction_address.get()
+        match self.instruction_cycle_counter {
+            Some(instruction_cycle_counter) => Some(instruction_cycle_counter.current_instruction_address()),
+            None => None,
+        }
     }
 
     const fn current_instruction_execution_mode(&self) -> Option<ArmExecutionMode> {
-        if self.current_instruction_address.is_none() {
-            None
-        } else {
-            Some(self.current_instruction_execution_mode)
+        match self.instruction_cycle_counter {
+            Some(instruction_cycle_counter) => Some(instruction_cycle_counter.current_execution_mode()),
+            None => None,
         }
     }
 
     const fn current_instruction_context(&self) -> Option<(u32, ArmExecutionMode)> {
-        if let Some(instruction_address) = self.current_instruction_address() {
-            Some((instruction_address, self.current_instruction_execution_mode))
-        } else {
-            None
+        match self.instruction_cycle_counter {
+            Some(instruction_cycle_counter) => Some((
+                instruction_cycle_counter.current_instruction_address(),
+                instruction_cycle_counter.current_execution_mode(),
+            )),
+            None => None,
         }
     }
 }
@@ -441,11 +437,6 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         ));
         self.instruction_runtime_state
             .instruction_audio_mmio_replay_tracker = None;
-        self.instruction_runtime_state
-            .current_instruction_address
-            .set(instruction_address);
-        self.instruction_runtime_state
-            .current_instruction_execution_mode = execution_mode;
         Ok(())
     }
 
@@ -456,11 +447,6 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             .take()
             .map(GbaMachineArm7tdmiInstructionCycleCounter::finish)
             .ok_or_else(|| DolrusError::new("GBA ARM7TDMI instruction cycle counting was not initialized"))?;
-        self.instruction_runtime_state
-            .current_instruction_address
-            .clear();
-        self.instruction_runtime_state
-            .current_instruction_execution_mode = ArmExecutionMode::Arm;
         Ok(timing_outcome)
     }
 

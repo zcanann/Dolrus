@@ -65,6 +65,8 @@ Rules:
     - compatibility fetch-via-load handling now classifies the load once and reuses that classification for BIOS side effects, timing, and diagnostics instead of re-deriving “is this really the instruction fetch?” multiple times per load
     - prefetch credit and overlap derivation now use cached access-region helpers instead of raw-address waitstate queries in the hot path, including the current-instruction prefetch credit path
     - consuming a prefetched current opcode now goes through one shared fetch-consumption path instead of queue lookup followed by a separate prefetched-fetch timing helper path
+    - instruction runtime state no longer redundantly stores the current instruction address/execution mode outside the active cycle counter, so begin/finish cycle counting only install/remove the counter instead of mirroring extra per-instruction state
+    - aligned halfword mapped reads now dispatch through a flattened top-byte fast switch for the common memory regions instead of re-running the full chain of region predicates on every hot read
     - remaining work is to simplify the still-shared data-access timing logic further if needed, but the major compatibility fetch-via-load and prefetch-overlap cleanup in this bucket is now in place
 
 - [x] Add a common-case ROM fetch fast path.
