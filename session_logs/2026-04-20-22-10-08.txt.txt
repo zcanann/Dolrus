@@ -1,0 +1,21 @@
+Session summary:
+- turned the new ARM re-architecture plan into the active checklist
+- added a dedicated current-instruction fetch-stream value in the ARM memory view so current opcode fetch and compatibility fetch-via-load now share the same fetch context instead of open-coding address/mode/side-effect/timing orchestration
+- changed ARM timing-surface construction to precompute compact access-cycle and instruction-fetch waitstate lookup tables, so hot access timing now uses cached lookups instead of repeatedly recomputing common region/waitstate policy
+
+Files changed:
+- TEMP_ARM_PERF_PLAN.md
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/access_cycles.rs
+
+Validation:
+- from C:\Projects\Dolrus\dolrus
+- cargo build -p emulation-gba-machine
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Notes:
+- the remaining ARM architectural work is now narrower:
+  - further split common fetch streams from weird-region fallback fetches
+  - push more region dispatch to fetch-stream creation instead of per fetch
+  - decide from the next profile whether the next best ARM cut is deeper fetch-stream specialization or another common data-access fast path

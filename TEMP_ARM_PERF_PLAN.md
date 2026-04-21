@@ -90,7 +90,7 @@ Rules:
 
 ## Next ARM Follow-Ups
 
-- [x] Make sequential fetch queue maintenance cheap for common ROM/BIOs streams.
+- [x] Make sequential fetch queue maintenance cheap for common ROM/BIOS streams.
   - Goal: stop routing every queue prime/advance through the generic `load_prefetched_opcode` helper just to rediscover that the stream is address-only.
   - Prefer carrying explicit per-address materialization state so common visible ROM and BIOS streams avoid extra memory-map-style work.
   - Current status:
@@ -132,6 +132,41 @@ Rules:
 
 - [ ] Revisit execution-context setup only if it resurfaces after the fetch/data-path cuts.
   - Goal: reduce per-instruction context setup/borrow choreography if it becomes visible again after the remaining memory-path work.
+
+## Current Architecture Push
+
+- [~] Introduce a real current-instruction fetch stream object.
+  - Goal: stop treating a common opcode fetch like a stack of helper choreography.
+  - The hot path should carry:
+    - current instruction address
+    - execution mode / access width
+    - whether BIOS-visible fetch side effects matter
+    - whether the current stream can consume prefetched bits or must fall back to a real read
+  - Current status:
+    - explicit current fetch consumption now runs through a dedicated fetch-stream value in the memory view instead of open-coding address/mode/side-effect/timing orchestration at each callsite
+    - compatibility fetch-via-load classification now reuses the same fetch-stream value instead of rediscovering current-fetch context as a separate boolean path
+    - remaining work is to keep shrinking what the stream has to do internally, especially for the common ROM/BIOS cases
+
+- [~] Move current fetch timing to table-driven timing-surface lookups.
+  - Goal: stop recomputing waitstate math in:
+    - `access_cycle_count_for_region`
+    - `instruction_fetch_access_cycle_count_for_region`
+    - `waitstate_cycle_count_for_region`
+  - Prefer compact timing-surface caches rebuilt only when timing-relevant MMIO changes.
+  - Current status:
+    - the ARM timing surface now precomputes compact access-cycle lookup tables when it is rebuilt from MMIO state
+    - current fetch/data timing now reads those cached tables instead of re-deriving common region/waitstate math on every hot access
+    - remaining work is to decide whether more region-specific fetch/data stream specialization is still needed after the next profile
+
+- [ ] Split common fetch streams from weird-region fallback fetches.
+  - Goal: make BIOS / EWRAM / IWRAM / common visible ROM the default fast path.
+  - Rare regions such as save-window / EEPROM-sensitive / odd cartridge cases should pay the fallback cost without contaminating the common path.
+
+- [ ] Push common-region dispatch to stream creation instead of per fetch.
+  - Goal: if we already know a stream is running in common ROM or BIOS, stop re-deriving that on every current fetch.
+
+- [ ] After fetch, mirror the same approach for hot data access streams.
+  - Goal: give common THUMB load/store traffic a similarly compact aligned common-case path after the remaining fetch work lands.
 
 ## Execution Order
 
