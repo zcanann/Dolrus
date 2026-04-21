@@ -872,7 +872,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<(), DolrusError> {
-        let memory_map = &self.memory_map;
+        let post_store_timing_surface = GbaMachineArm7tdmiTimingSurface::from_register_bank(self.memory_map.io_register_bank()?);
         let Some(instruction_cycle_counter) = self
             .instruction_runtime_state
             .instruction_cycle_counter
@@ -880,9 +880,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         else {
             return Ok(());
         };
-        let access_cycle_count = instruction_cycle_counter.record_data_store_access_with_current_timing_surface(address, access_width)?;
-        instruction_cycle_counter.refresh_timing_surface(GbaMachineArm7tdmiTimingSurface::from_register_bank(memory_map.io_register_bank()?));
-        instruction_cycle_counter.record_data_access_prefetch_overlap_with_current_timing_surface(address, access_cycle_count)?;
+        instruction_cycle_counter.record_data_store_with_post_store_timing_surface(address, access_width, post_store_timing_surface)?;
         self.flush_audio_mmio_replay_store_timing()?;
 
         Ok(())

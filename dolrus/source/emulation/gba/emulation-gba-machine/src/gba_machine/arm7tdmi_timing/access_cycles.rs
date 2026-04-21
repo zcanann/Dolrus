@@ -2,8 +2,6 @@ use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::ArmExecutionMode;
 use emulation_gba_io::{GbaGamePakWaitstateSlot, GbaIoRegisterBank, GbaWaitstateControl};
 
-pub(super) const GBA_GAME_PAK_START_ADDRESS: u32 = 0x0800_0000;
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum GbaMachineArm7tdmiAccessKind {
     NonSequential,
@@ -44,6 +42,10 @@ impl GbaMachineArm7tdmiAccessRegion {
             Self::GamePak(slot) => Some(slot),
             _ => None,
         }
+    }
+
+    pub(crate) const fn allows_game_pak_prefetch_overlap(self) -> bool {
+        !matches!(self, Self::GamePak(_) | Self::Sram)
     }
 }
 
@@ -227,10 +229,6 @@ pub(super) const fn instruction_fetch_halfword_count(execution_mode: ArmExecutio
 
 pub(super) const fn game_pak_prefetch_capacity_halfword_count() -> u8 {
     8
-}
-
-pub(super) const fn game_pak_waitstate_slot_for_address(address: u32) -> Option<GbaGamePakWaitstateSlot> {
-    GbaMachineArm7tdmiAccessRegion::from_address(address).game_pak_waitstate_slot()
 }
 
 pub(super) const fn region_index_for_address(address: u32) -> u8 {

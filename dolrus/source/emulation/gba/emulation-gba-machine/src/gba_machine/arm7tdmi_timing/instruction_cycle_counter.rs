@@ -5,7 +5,7 @@ use emulation_gba_io::GbaIoRegisterBank;
 
 use super::{
     access_cycles::{
-        GBA_GAME_PAK_START_ADDRESS, GbaMachineArm7tdmiAccessKind, GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiAccessSource,
+        GbaMachineArm7tdmiAccessKind, GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiAccessSource,
         access_cycle_count_for_region, base_access_cycle_count, game_pak_prefetch_capacity_halfword_count, instruction_fetch_access_cycle_count,
         instruction_fetch_access_cycle_count_for_region, instruction_fetch_access_width, instruction_fetch_halfword_count,
         instruction_fetch_waitstate_cycle_count, instruction_fetch_waitstate_cycle_count_for_region, GbaMachineArm7tdmiTimingSurface,
@@ -67,6 +67,12 @@ pub(crate) struct GbaMachineArm7tdmiInstructionCycleCounter {
     previous_data_access: Option<GbaMachineArm7tdmiRecordedAccess>,
     timing_surface: GbaMachineArm7tdmiTimingSurface,
     total_cycle_count: u32,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiDataAccessTimingRecord {
+    access_cycle_count: u32,
+    access_region: GbaMachineArm7tdmiAccessRegion,
 }
 
 impl GbaMachineArm7tdmiInstructionCycleCounter {
@@ -178,7 +184,27 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<(), DolrusError> {
-        self.record_data_access_with_current_timing_surface(address, access_width, GbaMachineArm7tdmiAccessSource::DataStore)
+        let data_access = self.record_data_access_base_with_current_timing_surface(
+            address,
+            access_width,
+            GbaMachineArm7tdmiAccessSource::DataStore,
+        )?;
+        self.record_data_access_prefetch_overlap_with_current_timing_surface(data_access)
+    }
+
+    pub(crate) fn record_data_store_with_post_store_timing_surface(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        post_store_timing_surface: GbaMachineArm7tdmiTimingSurface,
+    ) -> Result<(), DolrusError> {
+        let data_access = self.record_data_access_base_with_current_timing_surface(
+            address,
+            access_width,
+            GbaMachineArm7tdmiAccessSource::DataStore,
+        )?;
+        self.refresh_timing_surface(post_store_timing_surface);
+        self.record_data_access_prefetch_overlap_with_current_timing_surface(data_access)
     }
 
     pub(crate) fn record_data_store(
@@ -342,7 +368,7 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
             u32::from(transfer_word_count),
             load_operation,
         )?;
-        let overlap_added_cycle_count = if self.block_transfer_prefetch_overlap_buffering && access_region.game_pak_waitstate_slot().is_none() {
+        let overlap_added_cycle_count = if self.block_transfer_prefetch_overlap_buffering && access_region.allows_game_pak_prefetch_overlap() {
             self.record_game_pak_prefetch_overlap_from_wait_cycles(desired_body_cycle_count)?
         } else {
             0
@@ -393,25 +419,16 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         access_width: Arm7tdmiMemoryAccessWidth,
         access_source: GbaMachineArm7tdmiAccessSource,
     ) -> Result<(), DolrusError> {
-        let access_cycle_count = self.record_data_access_base_with_current_timing_surface(address, access_width, access_source)?;
-        self.record_data_access_prefetch_overlap_with_current_timing_surface(address, access_cycle_count)
+        let data_access = self.record_data_access_base_with_current_timing_surface(address, access_width, access_source)?;
+        self.record_data_access_prefetch_overlap_with_current_timing_surface(data_access)
     }
 
-    pub(crate) fn record_data_store_access_with_current_timing_surface(
+    fn record_data_access_prefetch_overlap_with_current_timing_surface(
         &mut self,
-        address: u32,
-        access_width: Arm7tdmiMemoryAccessWidth,
-    ) -> Result<u32, DolrusError> {
-        self.record_data_access_base_with_current_timing_surface(address, access_width, GbaMachineArm7tdmiAccessSource::DataStore)
-    }
-
-    pub(crate) fn record_data_access_prefetch_overlap_with_current_timing_surface(
-        &mut self,
-        address: u32,
-        access_cycle_count: u32,
+        data_access: GbaMachineArm7tdmiDataAccessTimingRecord,
     ) -> Result<(), DolrusError> {
         let overlap_added_cycle_count = if !self.block_transfer_prefetch_overlap_buffering {
-            self.record_game_pak_prefetch_overlap_from_data_access(address, access_cycle_count)?
+            self.record_game_pak_prefetch_overlap_from_data_access(data_access)?
         } else {
             0
         };
@@ -431,7 +448,7 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
         access_source: GbaMachineArm7tdmiAccessSource,
-    ) -> Result<u32, DolrusError> {
+    ) -> Result<GbaMachineArm7tdmiDataAccessTimingRecord, DolrusError> {
         let recorded_access = GbaMachineArm7tdmiRecordedAccess::new(address, access_width)?;
         let access_kind = match self.previous_data_access {
             Some(previous_data_access) if previous_data_access.is_sequential_continuation(address, access_width) => {
@@ -456,7 +473,10 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         }
         self.previous_data_access = Some(recorded_access);
 
-        Ok(access_cycle_count)
+        Ok(GbaMachineArm7tdmiDataAccessTimingRecord {
+            access_cycle_count,
+            access_region: recorded_access.access_region(),
+        })
     }
 
     fn accumulate_cycle_count(
@@ -508,14 +528,13 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
 
     fn record_game_pak_prefetch_overlap_from_data_access(
         &mut self,
-        accessed_address: u32,
-        access_cycle_count: u32,
+        data_access: GbaMachineArm7tdmiDataAccessTimingRecord,
     ) -> Result<u32, DolrusError> {
-        if accessed_address >= GBA_GAME_PAK_START_ADDRESS {
+        if !data_access.access_region.allows_game_pak_prefetch_overlap() {
             return Ok(0);
         }
 
-        self.record_game_pak_prefetch_overlap_from_wait_cycles(access_cycle_count)
+        self.record_game_pak_prefetch_overlap_from_wait_cycles(data_access.access_cycle_count)
     }
 
     fn record_game_pak_prefetch_overlap_from_wait_cycles(

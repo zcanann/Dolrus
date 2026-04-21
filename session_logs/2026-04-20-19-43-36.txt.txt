@@ -1,0 +1,31 @@
+Session summary
+- Continued the next ARM checklist step from `TEMP_ARM_PERF_PLAN.md`.
+- Kept working inside the timing-layer collapse bucket instead of switching to PPU or desktop.
+
+What changed
+- Added `GbaMachineArm7tdmiAccessRegion::allows_game_pak_prefetch_overlap()` in `arm7tdmi_timing/access_cycles.rs` so Game Pak overlap decisions use an explicit semantic check instead of the broader `game_pak_waitstate_slot().is_none()` shortcut.
+- Removed the old split store-timing choreography from `arm7tdmi_memory.rs`.
+  - The memory view no longer does “record base store timing, refresh the timing surface manually, then run overlap timing in a second call”.
+  - It now computes the post-store timing surface once and hands that to the cycle counter.
+- Updated `GbaMachineArm7tdmiInstructionCycleCounter` in `arm7tdmi_timing/instruction_cycle_counter.rs` to own that transition directly with `record_data_store_with_post_store_timing_surface(...)`.
+- Added a small cached `GbaMachineArm7tdmiDataAccessTimingRecord` so generic data accesses carry their computed cycle count and classified region through the overlap step instead of re-threading raw address/width state.
+- Removed the now-obsolete public split helpers that only existed to support the old memory-view choreography.
+- Dropped dead timing constants/helpers in `access_cycles.rs` that no longer had callsites after the collapse.
+- Updated the temp ARM plan markdown to record the new state of the timing-layer cleanup.
+
+Why this matters
+- The ARM data/store timing path was still structurally split even after the earlier fetch and region-profile refactors.
+- That meant the memory view still knew too much about how the cycle counter internally stages access timing.
+- The cycle counter now owns a fuller “data access” operation, including the special post-store timing-surface refresh case for `WAITCNT` / `EXWAITCNT`-sensitive overlap behavior.
+- This moves more of the ARM hot-path timing semantics into one compact timing state machine instead of scattering the work across memory-view glue.
+
+Validation
+- `cargo build -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine --lib instruction_cycle_counter_tests -- --nocapture`
+- `cargo build --workspace`
+- `cargo test --workspace`
+
+Notes
+- Workspace build and tests are green.
+- There are still warning-only deprecated `step()` callsites in tests, but they did not block this session.
+- The remaining ARM work is still in the checklist: keep simplifying compatibility fetch-via-load handling and the shared prefetch-overlap progress path before switching buckets.

@@ -60,7 +60,9 @@ Rules:
     - instruction fetch pending state now lives in the cycle counter instead of being mirrored in both runtime memory state and timing state
     - data-access timing now caches a classified access region on recorded accesses instead of repeatedly deriving waitstate region identity from raw addresses during penalty and block-transfer corrections
     - current instruction timing now carries the classified instruction region directly, so sequential-conversion checks and fetch waitstate derivation no longer repeatedly reclassify the current PC
-    - remaining work is to simplify the still-shared data-access timing logic further, especially around generic data access and access-cycle derivation
+    - store timing no longer runs as a split memory-view choreography of `record_data_store_access`, manual timing-surface refresh, and a second overlap call; the cycle counter now owns that post-store timing-surface transition directly
+    - generic data-access timing now flows through a cached data-access timing record instead of bouncing raw address/width state between base-access and overlap helpers
+    - remaining work is to simplify the still-shared data-access timing logic further, especially around compatibility fetch-via-load handling and prefetch-overlap progress derivation
 
 - [x] Add a common-case ROM fetch fast path.
   - Goal: aligned visible-ROM instruction fetches should avoid the heaviest generic cartridge fallback logic.
