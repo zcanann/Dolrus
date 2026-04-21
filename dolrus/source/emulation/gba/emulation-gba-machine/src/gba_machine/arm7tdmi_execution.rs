@@ -12,6 +12,7 @@ use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, arm_instruction_multiply_wait_cycle_count, arm_instruction_register_shift_wait_cycle_count,
     thumb_instruction_multiply_wait_cycle_count, thumb_instruction_register_shift_wait_cycle_count,
 };
+use super::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefetchedOpcodeState;
 use super::hle_software_interrupt::{decode_hle_arm_software_interrupt, decode_hle_thumb_software_interrupt};
 use crate::gba_machine_arm7tdmi_instruction_step::{GbaMachineArm7tdmiInstructionExecutionOutcome, GbaMachineArm7tdmiInstructionStep};
 
@@ -132,7 +133,10 @@ impl GbaMachine {
             let (opcode_bits, execution_outcome) = match execution_mode {
                 ArmExecutionMode::Arm => {
                     let opcode_bits = if let Some(synthetic_opcode_bits) = synthetic_no_bios_irq_handler_opcode_bits {
-                        memory.consume_prefetched_arm_opcode_bits(instruction_address, Some(synthetic_opcode_bits))?
+                        memory.consume_prefetched_arm_opcode_bits(
+                            instruction_address,
+                            GbaMachineArm7tdmiPrefetchedOpcodeState::Materialized(synthetic_opcode_bits),
+                        )?
                     } else if let Some(prefetched_opcode_bits) = prefetched_opcode {
                         memory.consume_prefetched_arm_opcode_bits(instruction_address, prefetched_opcode_bits)?
                     } else {

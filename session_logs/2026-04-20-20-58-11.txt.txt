@@ -1,0 +1,26 @@
+Session summary:
+- Continued the ARM performance checklist by splitting prefetched-opcode consumption into explicit stream-state consumption versus true no-queue fallback fetches.
+- Reworked the sequential fetch queue to expose explicit prefetched opcode state (`AddressOnly` vs `Materialized(bits)`) instead of overloading nested `Option` values.
+- Updated ARM current-opcode fetch handling so prefetched stream consumption now stays on a dedicated instruction-fetch path, while true fallback current fetches use a separate fetch path.
+- Moved current-opcode fetch completion through a dedicated instruction-fetch finisher in the memory view, so prefetched/fallback fetches no longer bounce back through the generic `record_load_timing(...)` wrapper.
+- Updated the temporary ARM performance checklist to mark the queue-maintenance and prefetched-consumption tasks complete and note the fetch-timing progress made by this pass.
+
+Files changed:
+- TEMP_ARM_PERF_PLAN.md
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_sequential_fetch_queue.rs
+
+Validation:
+- cargo build -p emulation-gba-machine
+- cargo test -p emulation-gba-machine --lib arm7tdmi_sequential_fetch_queue -- --nocapture
+- cargo test --workspace
+- cargo build --workspace
+- cargo build -p emulation-gba-machine
+- cargo test --workspace
+
+Notes:
+- Workspace remains clean aside from the pre-existing untracked temp files at the repo root:
+  - tmp_app_desktop_stdout.txt
+  - tmp_app_desktop_stderr.txt
+  - tmp_orchestrator_test_output.txt

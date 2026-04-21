@@ -90,17 +90,28 @@ Rules:
 
 ## Next ARM Follow-Ups
 
-- [ ] Make sequential fetch queue maintenance cheap for common ROM/BIOs streams.
+- [x] Make sequential fetch queue maintenance cheap for common ROM/BIOs streams.
   - Goal: stop routing every queue prime/advance through the generic `load_prefetched_opcode` helper just to rediscover that the stream is address-only.
   - Prefer carrying explicit per-address materialization state so common visible ROM and BIOS streams avoid extra memory-map-style work.
+  - Current status:
+    - common BIOS and visible loaded ROM stream entries now become explicit address-only queue state
+    - queue prime/advance no longer route every common stream through the old generic materialization helper
+    - only mutable or odd regions still materialize future opcode bits
 
-- [ ] Split prefetched opcode consumption into stream consumption vs rare fallback load.
+- [x] Split prefetched opcode consumption into stream consumption vs rare fallback load.
   - Goal: `consume_prefetched_opcode_bits` should not remain a general fetch pipeline for the common case.
   - Common path should consume already-known stream state and apply the minimum timing update.
   - Rare path can still perform the actual fallback opcode read for mutable or odd regions.
+  - Current status:
+    - prefetched stream state is now explicit (`AddressOnly` vs `Materialized(bits)`) instead of overloading `Option<u32>`
+    - no-queue fetches now use the true fallback fetch path
+    - prefetched consumption now handles stream-state consumption only and no longer conflates address-only queue state with a missing queue entry
 
 - [ ] Fold instruction fetch timing deeper into the fetch-consume path.
   - Goal: shrink the visibility of `record_load_timing` / `record_instruction_fetch_with_current_timing_surface` as separate hot layers.
+  - Current status:
+    - prefetched and fallback current-opcode fetches now finish through a dedicated instruction-fetch path instead of bouncing back through the generic `record_load_timing(...)` wrapper
+    - remaining work is to decide whether the cycle-counter fetch timing surface itself still needs another structural collapse after the next profile
 
 - [ ] Revisit execution-context setup if `begin_arm7tdmi_execution_context` remains visible after the fetch-path cuts.
   - Goal: reduce per-instruction context setup/borrow choreography if it still costs noticeable CPU after fetch/timing work is simplified.
