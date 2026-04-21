@@ -64,6 +64,7 @@ Rules:
     - generic data-access timing now flows through a cached data-access timing record instead of bouncing raw address/width state between base-access and overlap helpers
     - compatibility fetch-via-load handling now classifies the load once and reuses that classification for BIOS side effects, timing, and diagnostics instead of re-deriving “is this really the instruction fetch?” multiple times per load
     - prefetch credit and overlap derivation now use cached access-region helpers instead of raw-address waitstate queries in the hot path, including the current-instruction prefetch credit path
+    - consuming a prefetched current opcode now goes through one shared fetch-consumption path instead of queue lookup followed by a separate prefetched-fetch timing helper path
     - remaining work is to simplify the still-shared data-access timing logic further if needed, but the major compatibility fetch-via-load and prefetch-overlap cleanup in this bucket is now in place
 
 - [x] Add a common-case ROM fetch fast path.

@@ -1,0 +1,22 @@
+Session summary:
+- Collapsed ARM prefetched-opcode consumption so the execution hot path no longer does queue lookup and then bounces through a separate prefetched-fetch timing helper path.
+- Updated the sequential fetch queue to expose prefetched-opcode state directly, including the distinction between materialized opcode bits and address-only prefetched state for common ROM/BIOS cases.
+- Unified current-opcode fetch and prefetched-opcode consumption in the ARM memory view so both go through one shared fetch-consumption path that performs the actual opcode read only when needed and applies fetch side effects/timing once.
+- Updated the temporary ARM performance checklist to note this new fetch-consumption collapse.
+
+Files changed:
+- TEMP_ARM_PERF_PLAN.md
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_sequential_fetch_queue.rs
+
+Validation:
+- cargo build -p emulation-gba-machine
+- cargo test --workspace
+- cargo build --workspace
+
+Notes:
+- Workspace remains clean aside from the pre-existing untracked temp files at the repo root:
+  - tmp_app_desktop_stdout.txt
+  - tmp_app_desktop_stderr.txt
+  - tmp_orchestrator_test_output.txt

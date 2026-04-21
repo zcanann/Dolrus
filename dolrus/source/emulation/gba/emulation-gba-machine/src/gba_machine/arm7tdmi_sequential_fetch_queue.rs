@@ -52,11 +52,11 @@ impl GbaMachineArm7tdmiSequentialFetchQueue {
         ];
     }
 
-    pub(super) fn current_opcode_bits(
+    pub(super) fn current_prefetched_opcode(
         &self,
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
-    ) -> Option<u32> {
+    ) -> Option<Option<u32>> {
         let Some(prefetched_opcode) = self.prefetched_future_opcodes[0] else {
             return None;
         };
@@ -64,7 +64,7 @@ impl GbaMachineArm7tdmiSequentialFetchQueue {
             return None;
         }
 
-        prefetched_opcode.cached_opcode_bits
+        Some(prefetched_opcode.cached_opcode_bits)
     }
 
     pub(super) fn advance_after_sequential_execution(
@@ -135,13 +135,13 @@ mod tests {
         let mut sequential_fetch_queue = GbaMachineArm7tdmiSequentialFetchQueue::new();
         sequential_fetch_queue.prime_prefetched_future_window(&mut memory_map, ArmExecutionMode::Thumb, FIRST_THUMB_ADDRESS);
         assert_eq!(
-            sequential_fetch_queue.current_opcode_bits(ArmExecutionMode::Thumb, FIRST_THUMB_ADDRESS + 2),
-            Some(0x2222)
+            sequential_fetch_queue.current_prefetched_opcode(ArmExecutionMode::Thumb, FIRST_THUMB_ADDRESS + 2),
+            Some(Some(0x2222))
         );
         sequential_fetch_queue.advance_after_sequential_execution(&mut memory_map, ArmExecutionMode::Thumb, FIRST_THUMB_ADDRESS + 2);
         assert_eq!(
-            sequential_fetch_queue.current_opcode_bits(ArmExecutionMode::Thumb, FIRST_THUMB_ADDRESS + 4),
-            Some(0x3333)
+            sequential_fetch_queue.current_prefetched_opcode(ArmExecutionMode::Thumb, FIRST_THUMB_ADDRESS + 4),
+            Some(Some(0x3333))
         );
     }
 
@@ -157,13 +157,13 @@ mod tests {
         let mut sequential_fetch_queue = GbaMachineArm7tdmiSequentialFetchQueue::new();
         sequential_fetch_queue.prime_prefetched_future_window(&mut memory_map, ArmExecutionMode::Arm, FIRST_ARM_ADDRESS);
         assert_eq!(
-            sequential_fetch_queue.current_opcode_bits(ArmExecutionMode::Arm, FIRST_ARM_ADDRESS + 4),
-            Some(0x2222_2222)
+            sequential_fetch_queue.current_prefetched_opcode(ArmExecutionMode::Arm, FIRST_ARM_ADDRESS + 4),
+            Some(Some(0x2222_2222))
         );
         sequential_fetch_queue.advance_after_sequential_execution(&mut memory_map, ArmExecutionMode::Arm, FIRST_ARM_ADDRESS + 4);
         assert_eq!(
-            sequential_fetch_queue.current_opcode_bits(ArmExecutionMode::Arm, FIRST_ARM_ADDRESS + 8),
-            Some(0x3333_3333)
+            sequential_fetch_queue.current_prefetched_opcode(ArmExecutionMode::Arm, FIRST_ARM_ADDRESS + 8),
+            Some(Some(0x3333_3333))
         );
     }
 
@@ -183,13 +183,13 @@ mod tests {
         let mut sequential_fetch_queue = GbaMachineArm7tdmiSequentialFetchQueue::new();
         sequential_fetch_queue.prime_prefetched_future_window(&mut memory_map, ArmExecutionMode::Thumb, FIRST_THUMB_ADDRESS);
         assert_eq!(
-            sequential_fetch_queue.current_opcode_bits(ArmExecutionMode::Thumb, FIRST_THUMB_ADDRESS + 2),
-            None
+            sequential_fetch_queue.current_prefetched_opcode(ArmExecutionMode::Thumb, FIRST_THUMB_ADDRESS + 2),
+            Some(None)
         );
         sequential_fetch_queue.advance_after_sequential_execution(&mut memory_map, ArmExecutionMode::Thumb, FIRST_THUMB_ADDRESS + 2);
         assert_eq!(
-            sequential_fetch_queue.current_opcode_bits(ArmExecutionMode::Thumb, FIRST_THUMB_ADDRESS + 4),
-            None
+            sequential_fetch_queue.current_prefetched_opcode(ArmExecutionMode::Thumb, FIRST_THUMB_ADDRESS + 4),
+            Some(None)
         );
     }
 

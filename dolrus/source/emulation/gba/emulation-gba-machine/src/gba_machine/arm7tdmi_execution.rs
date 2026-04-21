@@ -118,9 +118,9 @@ impl GbaMachine {
             self.arm7tdmi_sequential_fetch_queue
                 .prime_prefetched_future_window(&mut self.memory_map, current_execution_mode, current_instruction_address);
         }
-        let prefetched_opcode_bits = self
+        let prefetched_opcode = self
             .arm7tdmi_sequential_fetch_queue
-            .current_opcode_bits(current_execution_mode, current_instruction_address);
+            .current_prefetched_opcode(current_execution_mode, current_instruction_address);
         let execution_result: Result<_, DolrusError> = (|| {
             let mut execution_context = self.begin_arm7tdmi_execution_context();
             let register_file = &mut *execution_context.register_file;
@@ -132,11 +132,9 @@ impl GbaMachine {
             let (opcode_bits, execution_outcome) = match execution_mode {
                 ArmExecutionMode::Arm => {
                     let opcode_bits = if let Some(synthetic_opcode_bits) = synthetic_no_bios_irq_handler_opcode_bits {
-                        memory.record_prefetched_arm_opcode_fetch(instruction_address)?;
-                        synthetic_opcode_bits
-                    } else if let Some(prefetched_opcode_bits) = prefetched_opcode_bits {
-                        memory.record_prefetched_arm_opcode_fetch(instruction_address)?;
-                        prefetched_opcode_bits
+                        memory.consume_prefetched_arm_opcode_bits(instruction_address, Some(synthetic_opcode_bits))?
+                    } else if let Some(prefetched_opcode_bits) = prefetched_opcode {
+                        memory.consume_prefetched_arm_opcode_bits(instruction_address, prefetched_opcode_bits)?
                     } else {
                         memory.fetch_arm_opcode_bits(instruction_address)?
                     };
@@ -160,9 +158,8 @@ impl GbaMachine {
                     (opcode_bits, execution_outcome)
                 }
                 ArmExecutionMode::Thumb => {
-                    let opcode_bits = if let Some(prefetched_opcode_bits) = prefetched_opcode_bits {
-                        memory.record_prefetched_thumb_opcode_fetch(instruction_address)?;
-                        prefetched_opcode_bits
+                    let opcode_bits = if let Some(prefetched_opcode_bits) = prefetched_opcode {
+                        memory.consume_prefetched_thumb_opcode_bits(instruction_address, prefetched_opcode_bits)?
                     } else {
                         memory.fetch_thumb_opcode_bits(instruction_address)?
                     };
