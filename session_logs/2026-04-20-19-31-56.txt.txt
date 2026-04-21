@@ -1,0 +1,30 @@
+Session summary
+- Continued the next ARM checklist item from `TEMP_ARM_PERF_PLAN.md` instead of switching buckets.
+- Focused this pass on collapsing repeated access-region classification inside ARM timing bookkeeping.
+
+What changed
+- Added `GbaMachineArm7tdmiAccessRegion` in `arm7tdmi_timing/access_cycles.rs` as a compact cached timing-region profile for zero-wait, EWRAM, palette/VRAM, Game Pak waitstates, and SRAM.
+- Split the hot access-cycle helpers so they can operate directly on a cached region profile instead of repeatedly decoding the address nibble on each timing query.
+- Updated `GbaMachineArm7tdmiRecordedAccess` in `arm7tdmi_timing/recorded_access.rs` to store the classified access region instead of a raw region index / representative address scheme.
+- Updated `GbaMachineArm7tdmiInstructionCycleCounter` in `arm7tdmi_timing/instruction_cycle_counter.rs` to carry `current_instruction_region` and reuse cached access regions for:
+  - instruction-fetch sequential conversion checks
+  - data-access fetch penalties
+  - block-transfer timing corrections
+  - generic data-access cycle derivation
+  - prefetch credit gating and overlap checks
+- Updated `arm7tdmi_timing.rs` exports to match the new region-based helper shape.
+- Updated the temp ARM plan markdown to record the completed region-profile timing cut.
+
+Why this matters
+- The ARM timing path was still repeatedly reclassifying addresses into timing regions even after earlier fetch-path cleanup.
+- That repeated work sat in exactly the kind of hot bookkeeping the checklist was targeting: penalties, access-cycle derivation, and block-transfer corrections.
+- The cycle counter now carries region identity as data, which is a better fit for the architectural direction of collapsing timing bookkeeping layers instead of re-deriving them at every callsite.
+
+Validation
+- `cargo build --workspace`
+- `cargo test --workspace`
+
+Notes
+- Workspace build and tests are green after the region-profile refactor.
+- There are still warning-only deprecation callsites in tests around legacy `step()` helpers, plus a few dead-code warnings on compatibility timing helpers, but they did not block this session.
+- The remaining ARM work is still in the checklist: keep simplifying the shared data-access timing path before switching buckets.

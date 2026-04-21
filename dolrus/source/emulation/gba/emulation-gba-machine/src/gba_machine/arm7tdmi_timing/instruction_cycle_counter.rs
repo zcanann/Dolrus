@@ -5,14 +5,19 @@ use emulation_gba_io::GbaIoRegisterBank;
 
 use super::{
     access_cycles::{
-        GBA_GAME_PAK_START_ADDRESS, GbaMachineArm7tdmiAccessKind, GbaMachineArm7tdmiAccessSource, access_cycle_count, base_access_cycle_count,
-        access_cycle_count_for_register_bank, game_pak_prefetch_capacity_halfword_count, game_pak_waitstate_slot_for_address,
-        instruction_fetch_access_cycle_count, instruction_fetch_access_cycle_count_for_register_bank, instruction_fetch_access_width,
-        instruction_fetch_halfword_count, instruction_fetch_waitstate_cycle_count, instruction_fetch_waitstate_cycle_count_for_register_bank,
-        GbaMachineArm7tdmiTimingSurface,
+        GBA_GAME_PAK_START_ADDRESS, GbaMachineArm7tdmiAccessKind, GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiAccessSource,
+        access_cycle_count_for_region, base_access_cycle_count, game_pak_prefetch_capacity_halfword_count, instruction_fetch_access_cycle_count,
+        instruction_fetch_access_cycle_count_for_region, instruction_fetch_access_width, instruction_fetch_halfword_count,
+        instruction_fetch_waitstate_cycle_count, instruction_fetch_waitstate_cycle_count_for_region, GbaMachineArm7tdmiTimingSurface,
     },
     game_pak_prefetch::GbaMachineArm7tdmiGamePakPrefetchState,
     recorded_access::GbaMachineArm7tdmiRecordedAccess,
+};
+
+#[cfg(test)]
+use super::access_cycles::{
+    access_cycle_count_for_register_bank, instruction_fetch_access_cycle_count_for_register_bank,
+    instruction_fetch_waitstate_cycle_count_for_register_bank,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -52,6 +57,7 @@ pub(crate) struct GbaMachineArm7tdmiInstructionCycleCounter {
     block_transfer_prefetch_overlap_buffering: bool,
     current_execution_mode: ArmExecutionMode,
     current_instruction_address: u32,
+    current_instruction_region: GbaMachineArm7tdmiAccessRegion,
     current_instruction_fetch_can_convert_nonsequential_to_sequential: bool,
     data_access_cycle_count: u32,
     fetch_kind: GbaMachineArm7tdmiFetchKind,
@@ -90,6 +96,7 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
             block_transfer_prefetch_overlap_buffering: false,
             current_execution_mode: execution_mode,
             current_instruction_address: instruction_address,
+            current_instruction_region: GbaMachineArm7tdmiAccessRegion::from_address(instruction_address),
             current_instruction_fetch_can_convert_nonsequential_to_sequential: false,
             data_access_cycle_count: 0,
             fetch_kind,
@@ -132,7 +139,7 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
             && self.fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential
             && address == self.current_instruction_address
             && access_width == instruction_fetch_access_width(self.current_execution_mode)
-            && game_pak_waitstate_slot_for_address(self.current_instruction_address).is_some();
+            && self.current_instruction_region.game_pak_waitstate_slot().is_some();
         self.previous_data_access = None;
 
         Ok(())
@@ -275,17 +282,16 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
             return Ok(());
         };
 
-        let representative_address = previous_data_access.region_representative_address();
         let fetch_access_width = instruction_fetch_access_width(self.current_execution_mode);
-        let fetch_penalty_cycle_count = instruction_fetch_waitstate_cycle_count(
+        let fetch_penalty_cycle_count = instruction_fetch_waitstate_cycle_count_for_region(
             self.timing_surface,
-            representative_address,
+            previous_data_access.access_region(),
             fetch_access_width,
             GbaMachineArm7tdmiAccessKind::NonSequential,
         )
-        .saturating_sub(instruction_fetch_waitstate_cycle_count(
+        .saturating_sub(instruction_fetch_waitstate_cycle_count_for_region(
             self.timing_surface,
-            representative_address,
+            previous_data_access.access_region(),
             fetch_access_width,
             GbaMachineArm7tdmiAccessKind::Sequential,
         ));
@@ -310,22 +316,22 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
             return Ok(());
         };
 
-        let representative_address = first_data_access.region_representative_address();
         let access_source = if load_operation {
             GbaMachineArm7tdmiAccessSource::DataLoad
         } else {
             GbaMachineArm7tdmiAccessSource::DataStore
         };
-        let nonsequential_access_cycle_count = access_cycle_count(
+        let access_region = first_data_access.access_region();
+        let nonsequential_access_cycle_count = access_cycle_count_for_region(
             self.timing_surface,
-            representative_address,
+            access_region,
             Arm7tdmiMemoryAccessWidth::Word,
             access_source,
             GbaMachineArm7tdmiAccessKind::NonSequential,
         );
-        let sequential_access_cycle_count = access_cycle_count(
+        let sequential_access_cycle_count = access_cycle_count_for_region(
             self.timing_surface,
-            representative_address,
+            access_region,
             Arm7tdmiMemoryAccessWidth::Word,
             access_source,
             GbaMachineArm7tdmiAccessKind::Sequential,
@@ -336,7 +342,7 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
             u32::from(transfer_word_count),
             load_operation,
         )?;
-        let overlap_added_cycle_count = if self.block_transfer_prefetch_overlap_buffering && representative_address < GBA_GAME_PAK_START_ADDRESS {
+        let overlap_added_cycle_count = if self.block_transfer_prefetch_overlap_buffering && access_region.game_pak_waitstate_slot().is_none() {
             self.record_game_pak_prefetch_overlap_from_wait_cycles(desired_body_cycle_count)?
         } else {
             0
@@ -426,19 +432,25 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         access_width: Arm7tdmiMemoryAccessWidth,
         access_source: GbaMachineArm7tdmiAccessSource,
     ) -> Result<u32, DolrusError> {
+        let recorded_access = GbaMachineArm7tdmiRecordedAccess::new(address, access_width)?;
         let access_kind = match self.previous_data_access {
             Some(previous_data_access) if previous_data_access.is_sequential_continuation(address, access_width) => {
                 GbaMachineArm7tdmiAccessKind::Sequential
             }
             _ => GbaMachineArm7tdmiAccessKind::NonSequential,
         };
-        let access_cycle_count = access_cycle_count(self.timing_surface, address, access_width, access_source, access_kind);
+        let access_cycle_count = access_cycle_count_for_region(
+            self.timing_surface,
+            recorded_access.access_region(),
+            access_width,
+            access_source,
+            access_kind,
+        );
         self.accumulate_cycle_count(access_cycle_count)?;
         self.data_access_cycle_count = self
             .data_access_cycle_count
             .checked_add(access_cycle_count)
             .ok_or_else(|| DolrusError::new("GBA ARM7TDMI data-access cycle count overflowed"))?;
-        let recorded_access = GbaMachineArm7tdmiRecordedAccess::new(address, access_width)?;
         if self.first_data_access.is_none() {
             self.first_data_access = Some(recorded_access);
         }
@@ -472,7 +484,7 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
             return 0;
         }
 
-        if game_pak_waitstate_slot_for_address(self.current_instruction_address).is_none() {
+        if self.current_instruction_region.game_pak_waitstate_slot().is_none() {
             self.game_pak_prefetch_state = None;
             return 0;
         }
@@ -521,7 +533,7 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
             return Ok(0);
         }
 
-        if self.instruction_fetch_pending || game_pak_waitstate_slot_for_address(self.current_instruction_address).is_none() {
+        if self.instruction_fetch_pending || self.current_instruction_region.game_pak_waitstate_slot().is_none() {
             self.current_instruction_fetch_can_convert_nonsequential_to_sequential = false;
             self.game_pak_prefetch_state = None;
             return Ok(0);
@@ -572,15 +584,15 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         }
 
         let instruction_fetch_access_width = instruction_fetch_access_width(self.current_execution_mode);
-        let nonsequential_fetch_cycle_count = instruction_fetch_access_cycle_count(
+        let nonsequential_fetch_cycle_count = instruction_fetch_access_cycle_count_for_region(
             self.timing_surface,
-            self.current_instruction_address,
+            self.current_instruction_region,
             instruction_fetch_access_width,
             GbaMachineArm7tdmiAccessKind::NonSequential,
         );
-        let sequential_fetch_cycle_count = instruction_fetch_access_cycle_count(
+        let sequential_fetch_cycle_count = instruction_fetch_access_cycle_count_for_region(
             self.timing_surface,
-            self.current_instruction_address,
+            self.current_instruction_region,
             instruction_fetch_access_width,
             GbaMachineArm7tdmiAccessKind::Sequential,
         );

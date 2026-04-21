@@ -58,6 +58,8 @@ Rules:
     - post-store prefetch overlap after `WAITCNT` / `EXWAITCNT` writes now refreshes timing state before banking future fetch credit
     - the fetch queue now only materializes future opcode bits for mutable or odd regions; common BIOS / ROM fetch state no longer carries redundant shadow opcode bits
     - instruction fetch pending state now lives in the cycle counter instead of being mirrored in both runtime memory state and timing state
+    - data-access timing now caches a classified access region on recorded accesses instead of repeatedly deriving waitstate region identity from raw addresses during penalty and block-transfer corrections
+    - current instruction timing now carries the classified instruction region directly, so sequential-conversion checks and fetch waitstate derivation no longer repeatedly reclassify the current PC
     - remaining work is to simplify the still-shared data-access timing logic further, especially around generic data access and access-cycle derivation
 
 - [x] Add a common-case ROM fetch fast path.

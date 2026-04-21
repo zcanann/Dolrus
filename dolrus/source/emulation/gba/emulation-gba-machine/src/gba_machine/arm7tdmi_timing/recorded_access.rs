@@ -1,13 +1,13 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 
-use super::access_cycles::region_index_for_address;
+use super::access_cycles::GbaMachineArm7tdmiAccessRegion;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiRecordedAccess {
+    access_region: GbaMachineArm7tdmiAccessRegion,
     access_width: Arm7tdmiMemoryAccessWidth,
     next_sequential_address: u32,
-    region_index: u8,
 }
 
 impl GbaMachineArm7tdmiRecordedAccess {
@@ -21,9 +21,9 @@ impl GbaMachineArm7tdmiRecordedAccess {
             .ok_or_else(|| DolrusError::new(format!("GBA ARM7TDMI timing address 0x{aligned_address:08X} overflowed")))?;
 
         Ok(Self {
+            access_region: GbaMachineArm7tdmiAccessRegion::from_address(aligned_address),
             access_width,
             next_sequential_address,
-            region_index: region_index_for_address(aligned_address),
         })
     }
 
@@ -34,10 +34,12 @@ impl GbaMachineArm7tdmiRecordedAccess {
     ) -> bool {
         let aligned_address = access_width.aligned_address(address);
 
-        self.region_index == region_index_for_address(aligned_address) && self.access_width == access_width && self.next_sequential_address == aligned_address
+        self.access_region == GbaMachineArm7tdmiAccessRegion::from_address(aligned_address)
+            && self.access_width == access_width
+            && self.next_sequential_address == aligned_address
     }
 
-    pub(super) const fn region_representative_address(self) -> u32 {
-        (self.region_index as u32) << 24
+    pub(super) const fn access_region(self) -> GbaMachineArm7tdmiAccessRegion {
+        self.access_region
     }
 }

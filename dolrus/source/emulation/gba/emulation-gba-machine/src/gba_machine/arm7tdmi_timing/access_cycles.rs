@@ -18,6 +18,36 @@ pub(crate) enum GbaMachineArm7tdmiAccessSource {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum GbaMachineArm7tdmiAccessRegion {
+    ZeroWait,
+    Ewram,
+    PaletteOrVram,
+    GamePak(GbaGamePakWaitstateSlot),
+    Sram,
+}
+
+impl GbaMachineArm7tdmiAccessRegion {
+    pub(crate) const fn from_address(address: u32) -> Self {
+        match region_index_for_address(address) {
+            0x2 => Self::Ewram,
+            0x5 | 0x6 => Self::PaletteOrVram,
+            0x8 | 0x9 => Self::GamePak(GbaGamePakWaitstateSlot::WaitState0),
+            0xA | 0xB => Self::GamePak(GbaGamePakWaitstateSlot::WaitState1),
+            0xC | 0xD => Self::GamePak(GbaGamePakWaitstateSlot::WaitState2),
+            0xE | 0xF => Self::Sram,
+            _ => Self::ZeroWait,
+        }
+    }
+
+    pub(crate) const fn game_pak_waitstate_slot(self) -> Option<GbaGamePakWaitstateSlot> {
+        match self {
+            Self::GamePak(slot) => Some(slot),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct GbaMachineArm7tdmiTimingSurface {
     ewram_halfword_waitstate_cycles: u8,
     waitstate_control: GbaWaitstateControl,
@@ -57,7 +87,23 @@ pub(crate) fn access_cycle_count(
     access_source: GbaMachineArm7tdmiAccessSource,
     access_kind: GbaMachineArm7tdmiAccessKind,
 ) -> u32 {
-    base_access_cycle_count(access_source) + waitstate_cycle_count(timing_surface, address, access_width, access_kind)
+    access_cycle_count_for_region(
+        timing_surface,
+        GbaMachineArm7tdmiAccessRegion::from_address(address),
+        access_width,
+        access_source,
+        access_kind,
+    )
+}
+
+pub(crate) fn access_cycle_count_for_region(
+    timing_surface: GbaMachineArm7tdmiTimingSurface,
+    access_region: GbaMachineArm7tdmiAccessRegion,
+    access_width: Arm7tdmiMemoryAccessWidth,
+    access_source: GbaMachineArm7tdmiAccessSource,
+    access_kind: GbaMachineArm7tdmiAccessKind,
+) -> u32 {
+    base_access_cycle_count(access_source) + waitstate_cycle_count_for_region(timing_surface, access_region, access_width, access_kind)
 }
 
 pub(crate) fn access_cycle_count_for_register_bank(
@@ -90,9 +136,23 @@ pub(super) fn instruction_fetch_access_cycle_count(
     access_width: Arm7tdmiMemoryAccessWidth,
     access_kind: GbaMachineArm7tdmiAccessKind,
 ) -> u32 {
-    access_cycle_count(
+    instruction_fetch_access_cycle_count_for_region(
         timing_surface,
-        address,
+        GbaMachineArm7tdmiAccessRegion::from_address(address),
+        access_width,
+        access_kind,
+    )
+}
+
+pub(super) fn instruction_fetch_access_cycle_count_for_region(
+    timing_surface: GbaMachineArm7tdmiTimingSurface,
+    access_region: GbaMachineArm7tdmiAccessRegion,
+    access_width: Arm7tdmiMemoryAccessWidth,
+    access_kind: GbaMachineArm7tdmiAccessKind,
+) -> u32 {
+    access_cycle_count_for_region(
+        timing_surface,
+        access_region,
         access_width,
         GbaMachineArm7tdmiAccessSource::InstructionFetch,
         access_kind,
@@ -119,7 +179,21 @@ pub(super) fn instruction_fetch_waitstate_cycle_count(
     access_width: Arm7tdmiMemoryAccessWidth,
     access_kind: GbaMachineArm7tdmiAccessKind,
 ) -> u32 {
-    instruction_fetch_access_cycle_count(timing_surface, address, access_width, access_kind)
+    instruction_fetch_waitstate_cycle_count_for_region(
+        timing_surface,
+        GbaMachineArm7tdmiAccessRegion::from_address(address),
+        access_width,
+        access_kind,
+    )
+}
+
+pub(super) fn instruction_fetch_waitstate_cycle_count_for_region(
+    timing_surface: GbaMachineArm7tdmiTimingSurface,
+    access_region: GbaMachineArm7tdmiAccessRegion,
+    access_width: Arm7tdmiMemoryAccessWidth,
+    access_kind: GbaMachineArm7tdmiAccessKind,
+) -> u32 {
+    instruction_fetch_access_cycle_count_for_region(timing_surface, access_region, access_width, access_kind)
         - base_access_cycle_count(GbaMachineArm7tdmiAccessSource::InstructionFetch)
 }
 
@@ -156,56 +230,46 @@ pub(super) const fn game_pak_prefetch_capacity_halfword_count() -> u8 {
 }
 
 pub(super) const fn game_pak_waitstate_slot_for_address(address: u32) -> Option<GbaGamePakWaitstateSlot> {
-    match region_index_for_address(address) {
-        0x8 | 0x9 => Some(GbaGamePakWaitstateSlot::WaitState0),
-        0xA | 0xB => Some(GbaGamePakWaitstateSlot::WaitState1),
-        0xC | 0xD => Some(GbaGamePakWaitstateSlot::WaitState2),
-        _ => None,
-    }
+    GbaMachineArm7tdmiAccessRegion::from_address(address).game_pak_waitstate_slot()
 }
 
 pub(super) const fn region_index_for_address(address: u32) -> u8 {
     ((address >> 24) & 0xF) as u8
 }
 
-fn waitstate_cycle_count(
+fn waitstate_cycle_count_for_region(
     timing_surface: GbaMachineArm7tdmiTimingSurface,
-    address: u32,
+    access_region: GbaMachineArm7tdmiAccessRegion,
     access_width: Arm7tdmiMemoryAccessWidth,
     access_kind: GbaMachineArm7tdmiAccessKind,
 ) -> u32 {
     let waitstate_control = timing_surface.waitstate_control();
     let sequential = access_kind == GbaMachineArm7tdmiAccessKind::Sequential;
 
-    match region_index_for_address(address) {
-        0x0 => 0,
-        0x2 => {
+    match access_region {
+        GbaMachineArm7tdmiAccessRegion::ZeroWait => 0,
+        GbaMachineArm7tdmiAccessRegion::Ewram => {
             if access_width == Arm7tdmiMemoryAccessWidth::Word {
                 u32::from(timing_surface.ewram_word_waitstate_cycles())
             } else {
                 u32::from(timing_surface.ewram_halfword_waitstate_cycles())
             }
         }
-        0x3 | 0x4 => 0,
-        0x5 | 0x6 => {
+        GbaMachineArm7tdmiAccessRegion::PaletteOrVram => {
             if access_width == Arm7tdmiMemoryAccessWidth::Word {
                 1
             } else {
                 0
             }
         }
-        0x7 => 0,
-        0x8 | 0x9 => game_pak_waitstate_cycle_count(waitstate_control, GbaGamePakWaitstateSlot::WaitState0, access_width, sequential),
-        0xA | 0xB => game_pak_waitstate_cycle_count(waitstate_control, GbaGamePakWaitstateSlot::WaitState1, access_width, sequential),
-        0xC | 0xD => game_pak_waitstate_cycle_count(waitstate_control, GbaGamePakWaitstateSlot::WaitState2, access_width, sequential),
-        0xE | 0xF => {
+        GbaMachineArm7tdmiAccessRegion::GamePak(slot) => game_pak_waitstate_cycle_count(waitstate_control, slot, access_width, sequential),
+        GbaMachineArm7tdmiAccessRegion::Sram => {
             if access_width == Arm7tdmiMemoryAccessWidth::Word {
                 u32::from(waitstate_control.sram_word_cycles())
             } else {
                 u32::from(waitstate_control.sram_halfword_cycles())
             }
         }
-        _ => 0,
     }
 }
 
