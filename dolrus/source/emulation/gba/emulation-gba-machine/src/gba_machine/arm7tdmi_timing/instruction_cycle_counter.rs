@@ -59,6 +59,8 @@ pub(crate) struct GbaMachineArm7tdmiInstructionCycleCounter {
     current_instruction_access_width: Arm7tdmiMemoryAccessWidth,
     current_instruction_address: u32,
     current_instruction_region: GbaMachineArm7tdmiAccessRegion,
+    current_instruction_nonsequential_fetch_cycle_count: u32,
+    current_instruction_sequential_fetch_cycle_count: u32,
     current_instruction_fetch_can_convert_nonsequential_to_sequential: bool,
     data_access_cycle_count: u32,
     fetch_kind: GbaMachineArm7tdmiFetchKind,
@@ -87,24 +89,40 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
             fetch_kind,
             instruction_address,
             execution_mode,
+            instruction_fetch_access_width(execution_mode),
+            GbaMachineArm7tdmiAccessRegion::from_address(instruction_address),
             game_pak_prefetch_state,
             GbaMachineArm7tdmiTimingSurface::from_register_bank(&GbaIoRegisterBank::new()),
         )
     }
 
-    pub(crate) const fn new_with_timing_surface(
+    pub(crate) fn new_with_timing_surface(
         fetch_kind: GbaMachineArm7tdmiFetchKind,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
+        current_instruction_access_width: Arm7tdmiMemoryAccessWidth,
+        current_instruction_region: GbaMachineArm7tdmiAccessRegion,
         game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
         timing_surface: GbaMachineArm7tdmiTimingSurface,
     ) -> Self {
         Self {
             block_transfer_prefetch_overlap_buffering: false,
             current_execution_mode: execution_mode,
-            current_instruction_access_width: instruction_fetch_access_width(execution_mode),
+            current_instruction_access_width,
             current_instruction_address: instruction_address,
-            current_instruction_region: GbaMachineArm7tdmiAccessRegion::from_address(instruction_address),
+            current_instruction_region,
+            current_instruction_nonsequential_fetch_cycle_count: instruction_fetch_access_cycle_count_for_region(
+                timing_surface,
+                current_instruction_region,
+                current_instruction_access_width,
+                GbaMachineArm7tdmiAccessKind::NonSequential,
+            ),
+            current_instruction_sequential_fetch_cycle_count: instruction_fetch_access_cycle_count_for_region(
+                timing_surface,
+                current_instruction_region,
+                current_instruction_access_width,
+                GbaMachineArm7tdmiAccessKind::Sequential,
+            ),
             current_instruction_fetch_can_convert_nonsequential_to_sequential: false,
             data_access_cycle_count: 0,
             fetch_kind,
@@ -117,11 +135,23 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         }
     }
 
-    pub(crate) const fn refresh_timing_surface(
+    pub(crate) fn refresh_timing_surface(
         &mut self,
         timing_surface: GbaMachineArm7tdmiTimingSurface,
     ) {
         self.timing_surface = timing_surface;
+        self.current_instruction_nonsequential_fetch_cycle_count = instruction_fetch_access_cycle_count_for_region(
+            self.timing_surface,
+            self.current_instruction_region,
+            self.current_instruction_access_width,
+            GbaMachineArm7tdmiAccessKind::NonSequential,
+        );
+        self.current_instruction_sequential_fetch_cycle_count = instruction_fetch_access_cycle_count_for_region(
+            self.timing_surface,
+            self.current_instruction_region,
+            self.current_instruction_access_width,
+            GbaMachineArm7tdmiAccessKind::Sequential,
+        );
     }
 
     pub(crate) fn buffer_block_transfer_prefetch_overlap(&mut self) {
@@ -134,12 +164,7 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
             GbaMachineArm7tdmiFetchKind::Sequential => GbaMachineArm7tdmiAccessKind::Sequential,
         };
         let prefetch_cycle_credit = self.consume_game_pak_prefetched_fetch_cycle_credit_for_current_instruction();
-        let access_cycle_count = instruction_fetch_access_cycle_count_for_region(
-            self.timing_surface,
-            self.current_instruction_region,
-            self.current_instruction_access_width,
-            access_kind,
-        )
+        let access_cycle_count = self.current_instruction_fetch_cycle_count(access_kind)
             .checked_sub(prefetch_cycle_credit)
             .ok_or_else(|| DolrusError::new("GBA ARM7TDMI prefetched fetch credit exceeded the fetch cycle count"))?;
         self.accumulate_cycle_count(access_cycle_count)?;
@@ -643,19 +668,9 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
             return Ok(());
         }
 
-        let nonsequential_fetch_cycle_count = instruction_fetch_access_cycle_count_for_region(
-            self.timing_surface,
-            self.current_instruction_region,
-            self.current_instruction_access_width,
-            GbaMachineArm7tdmiAccessKind::NonSequential,
-        );
-        let sequential_fetch_cycle_count = instruction_fetch_access_cycle_count_for_region(
-            self.timing_surface,
-            self.current_instruction_region,
-            self.current_instruction_access_width,
-            GbaMachineArm7tdmiAccessKind::Sequential,
-        );
-        let current_fetch_conversion_credit = nonsequential_fetch_cycle_count.saturating_sub(sequential_fetch_cycle_count);
+        let current_fetch_conversion_credit = self
+            .current_instruction_nonsequential_fetch_cycle_count
+            .saturating_sub(self.current_instruction_sequential_fetch_cycle_count);
         if current_fetch_conversion_credit != 0 {
             self.total_cycle_count = self
                 .total_cycle_count
@@ -665,6 +680,16 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
 
         self.current_instruction_fetch_can_convert_nonsequential_to_sequential = false;
         Ok(())
+    }
+
+    const fn current_instruction_fetch_cycle_count(
+        &self,
+        access_kind: GbaMachineArm7tdmiAccessKind,
+    ) -> u32 {
+        match access_kind {
+            GbaMachineArm7tdmiAccessKind::NonSequential => self.current_instruction_nonsequential_fetch_cycle_count,
+            GbaMachineArm7tdmiAccessKind::Sequential => self.current_instruction_sequential_fetch_cycle_count,
+        }
     }
 
     fn prefetched_fetch_cycle_credit(

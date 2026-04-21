@@ -7,7 +7,8 @@ mod recorded_access;
 mod shift_wait_cycles;
 
 pub(crate) use access_cycles::{
-    GbaMachineArm7tdmiAccessKind, GbaMachineArm7tdmiAccessSource, GbaMachineArm7tdmiTimingSurface, access_cycle_count_for_register_bank,
+    GbaMachineArm7tdmiAccessKind, GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiAccessSource, GbaMachineArm7tdmiTimingSurface,
+    access_cycle_count_for_register_bank,
 };
 pub(crate) use game_pak_prefetch::GbaMachineArm7tdmiGamePakPrefetchState;
 pub(crate) use instruction_cycle_counter::{

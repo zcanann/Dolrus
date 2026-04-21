@@ -1,0 +1,58 @@
+Session date: 2026-04-21 00:02:20
+
+Summary:
+- continued the ARM performance push after the cached-fetch-stream pass with a stricter current-fetch descriptor and precomputed current-fetch timing
+- removed the hot-path fallback that still rebuilt a generic current fetch stream during opcode fetch
+- pre-resolved the common visible-ROM current fetch path down to a cached cartridge-local address and cached current-instruction fetch cycle counts
+
+What changed:
+- updated `TEMP_ARM_PERF_PLAN.md` to record that current fetch now uses a stricter pre-resolved descriptor plus cached per-instruction fetch timing counts
+- in `emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`:
+  - current instruction fetch streams now cache the classified access region alongside access width and instruction address
+  - common visible-ROM current fetch streams now cache the translated cartridge-local ROM address instead of rediscovering it while consuming the fetch
+  - replaced the old generic `from_instruction_context(...)` builder with a stricter descriptor build at instruction begin
+  - `load_current_opcode_bits(...)` now requires the active cached current fetch stream instead of rebuilding a one-off stream on the fetch hot path
+  - common visible-ROM fetch consumption now uses the pretranslated local ROM address directly
+- in `emulation-gba-machine/src/gba_machine/arm7tdmi_timing.rs`:
+  - re-exported `GbaMachineArm7tdmiAccessRegion` so current fetch setup can share the same preclassified region between the fetch descriptor and the cycle counter
+- in `emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs`:
+  - cached the current instruction's non-sequential and sequential fetch cycle counts inside the cycle counter
+  - refreshed those cached counts whenever the timing surface is refreshed
+  - current-fetch timing and non-sequential-to-sequential conversion now use the cached per-instruction counts instead of recalculating current-region fetch timing lookups on demand
+- in `emulation-gba-memory/src/gba_memory_map.rs`:
+  - added `common_visible_rom_local_address(...)` so the current fetch descriptor can resolve common visible-ROM fetches once at instruction begin
+  - added local-address visible-ROM load helpers so the current fetch path can consume common ROM fetches without retranslating the CPU-visible address every time
+  - common visible-ROM load helpers now opportunistically use the cartridge common-case aligned ROM readers before falling back to the full ROM read behavior
+
+Why:
+- the latest profile showed the remaining ARM center of gravity was still the current fetch cluster:
+  - `load_current_opcode_bits`
+  - `consume_opcode_bits`
+  - `record_current_instruction_fetch_with_current_timing_surface`
+  - `begin_instruction_cycle_counting`
+  - `load_stream_opcode_bits`
+  - `from_instruction_context`
+  - `classify_current_instruction_fetch_stream_kind`
+- the previous pass cached the current fetch stream in runtime state, but the hot path still carried:
+  - generic stream reconstruction fallback
+  - consume-time visible-ROM retranslations
+  - current-fetch timing lookups for the current instruction on every consume
+- this pass moves more of that work to instruction begin so the normal current fetch path consumes already-resolved descriptor state and already-cached fetch timing
+
+Validation:
+- from `dolrus/`
+- `cargo build -p emulation-gba-machine --quiet`
+- `cargo test -p emulation-gba-machine --lib --quiet`
+- `cargo test --workspace --quiet`
+- the verification commands were run with redirected output to avoid the Windows broken-pipe issue from warning volume
+
+State after this pass:
+- current opcode fetch now expects an active cached current-fetch descriptor for the active instruction path
+- current fetch descriptors now carry enough pre-resolved information to avoid common visible-ROM address retranslations during fetch consume
+- current fetch timing no longer recomputes the current instruction's fetch cycle counts on each current fetch consume
+
+Next:
+- reprofile and see how much of `from_instruction_context`, `classify_current_instruction_fetch_stream_kind`, `load_stream_opcode_bits`, and current-fetch timing moved down
+- if ARM is still materially dominant after that, the next likely cuts are:
+  - folding more of the remaining current-fetch consume path together, especially any surviving BIOS/common/fallback dispatch overhead
+  - returning to the hot THUMB load/store data path (`load_data_halfword_value` / `read_mapped_halfword_aligned_fast`) once the fetch cluster is smaller

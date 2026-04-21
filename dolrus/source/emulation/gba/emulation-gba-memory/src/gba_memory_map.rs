@@ -390,6 +390,17 @@ impl GbaMemoryMap {
         Ok(self.cartridge()?.rom_loaded())
     }
 
+    pub fn common_visible_rom_local_address(
+        &self,
+        address: u32,
+    ) -> Result<Option<u32>, DolrusError> {
+        if !matches!(address >> 24, 0x08..=0x0C) || !self.cartridge_rom_loaded()? {
+            return Ok(None);
+        }
+
+        Ok(translate_game_pak_cartridge_local_address(address))
+    }
+
     pub fn opcode_prefetch_requires_materialized_bits(
         &self,
         instruction_address: u32,
@@ -603,15 +614,33 @@ impl GbaMemoryMap {
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<u32, DolrusError> {
-        let Some(cartridge_local_address) = translate_game_pak_cartridge_local_address(address) else {
+        let Some(cartridge_local_address) = self.common_visible_rom_local_address(address)? else {
             return Err(DolrusError::new(format!(
                 "gba common visible ROM address 0x{address:08X} does not map into the Game Pak ROM window"
             )));
         };
+        self.load_common_visible_rom_value_for_local_address(cartridge_local_address, access_width)
+    }
+
+    pub fn load_common_visible_rom_value_for_local_address(
+        &self,
+        cartridge_local_address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Result<u32, DolrusError> {
         let cartridge = self.cartridge()?;
         match access_width {
-            Arm7tdmiMemoryAccessWidth::Word => cartridge.read_rom_word_aligned(cartridge_local_address),
-            Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(cartridge.read_rom_halfword_aligned(cartridge_local_address)?)),
+            Arm7tdmiMemoryAccessWidth::Word => {
+                if let Some(loaded_value) = cartridge.read_common_case_rom_word_aligned(cartridge_local_address) {
+                    return Ok(loaded_value);
+                }
+                cartridge.read_rom_word_aligned(cartridge_local_address)
+            }
+            Arm7tdmiMemoryAccessWidth::Halfword => {
+                if let Some(loaded_value) = cartridge.read_common_case_rom_halfword_aligned(cartridge_local_address) {
+                    return Ok(u32::from(loaded_value));
+                }
+                Ok(u32::from(cartridge.read_rom_halfword_aligned(cartridge_local_address)?))
+            }
             Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(cartridge.read_u8(cartridge_local_address)?)),
         }
     }
@@ -630,6 +659,14 @@ impl GbaMemoryMap {
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<u32, DolrusError> {
         self.load_common_visible_rom_value(instruction_address, access_width)
+    }
+
+    pub fn load_common_visible_rom_opcode_bits_for_local_address(
+        &self,
+        cartridge_local_address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Result<u32, DolrusError> {
+        self.load_common_visible_rom_value_for_local_address(cartridge_local_address, access_width)
     }
 
     pub fn load_common_data_halfword_value(

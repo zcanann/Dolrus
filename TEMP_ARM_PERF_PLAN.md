@@ -151,6 +151,8 @@ Rules:
     - current fetch streams now classify themselves once as `Bios`, `CommonMapped`, `CommonVisibleRom`, or `Fallback`, so common streams no longer rediscover their region shape while loading opcode bits
     - current fetch streams now cache instruction access width directly instead of re-deriving it from execution mode while matching and handling common fetch work
     - the current instruction fetch stream is now cached in ARM instruction runtime state at `begin_instruction_cycle_counting(...)` and reused by `load_current_opcode_bits(...)` plus compatibility fetch-via-load checks instead of being rebuilt from instruction context on the hot path
+    - the cached current fetch stream is now built as a stricter pre-resolved descriptor, including cached access region and pretranslated common visible-ROM local address for the normal ROM path
+    - `load_current_opcode_bits(...)` now requires and consumes that active cached fetch stream instead of rebuilding a one-off generic stream on the hot path
     - remaining work is to keep shrinking what the stream has to do internally, especially for the common ROM/BIOS cases
 
 - [~] Move current fetch timing to table-driven timing-surface lookups.
@@ -163,6 +165,7 @@ Rules:
     - the ARM timing surface now precomputes compact access-cycle lookup tables when it is rebuilt from MMIO state
     - current fetch/data timing now reads those cached tables instead of re-deriving common region/waitstate math on every hot access
     - current-instruction fetch timing now uses cached current-instruction width and region state directly in the cycle counter instead of routing the hot current-fetch path back through the generic address-based fetch lookup
+    - current-instruction fetch timing now also caches the current instruction's sequential and non-sequential fetch cycle counts at instruction begin, so fetch consume no longer recalculates those region lookups per current fetch
     - the machine now caches the built ARM timing surface and reuses it across instructions
     - the IO register bank now exposes a timing-generation counter that only changes when WAITCNT or hidden EXWAIT EWRAM timing state actually changes
     - begin-instruction timing setup now refreshes the cached surface only when that generation changes, instead of rebuilding from the IO register bank every instruction
