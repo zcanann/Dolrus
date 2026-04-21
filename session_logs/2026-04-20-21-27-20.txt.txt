@@ -1,0 +1,38 @@
+Session date: 2026-04-20 21:27:20
+
+Summary:
+- continued the ARM performance checklist from the latest profile instead of switching buckets
+- collapsed the current-opcode fetch stack into one common loader path
+- added explicit data-only ARM memory entrypoints so load/store opcodes no longer pay current-fetch compatibility overhead on the hot path
+
+What changed:
+- updated `TEMP_ARM_PERF_PLAN.md` to reflect the new ARM profile and mark the current fetch-collapse / data-path work
+- in `gba_machine/arm7tdmi_memory.rs`:
+  - collapsed current opcode fetch/consume through `load_current_opcode_bits(...)`
+  - moved current fetch completion through dedicated current-instruction timing handling
+  - added data-only byte/halfword/word load/store entrypoints that skip current-fetch classification and pending-fetch side-effect capture
+- in `gba_machine/arm7tdmi_execution.rs`:
+  - routed ARM and THUMB current opcode fetches through the unified current-opcode loader
+- in `gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs`:
+  - moved the hot current-instruction fetch timing implementation into `record_current_instruction_fetch_with_current_timing_surface(...)`
+- in `emulation-arm-arm7tdmi`:
+  - extended `Arm7tdmiMemory` with explicit data-only load/store entrypoints
+  - switched Thumb load/store, ARM single data transfer, and ARM halfword/signed data transfer execution to those data-only entrypoints
+
+Why:
+- the profile still showed current opcode fetch spread across multiple helper layers
+- real data-transfer opcodes were still using generic memory entrypoints that retain current-instruction-fetch compatibility logic
+- this pass keeps fetch and data access as separate architectural paths, which is the intended direction for killing ARM-side overhead instead of shifting symbols around
+
+Validation:
+- from `dolrus/`
+- `cargo build -p emulation-gba-machine`
+- `cargo test -p emulation-arm-arm7tdmi --lib arm7tdmi_thumb_load_store_execution -- --nocapture`
+- `cargo test -p emulation-arm-arm7tdmi --lib arm7tdmi_arm_single_data_transfer_execution -- --nocapture`
+- `cargo test -p emulation-arm-arm7tdmi --lib arm7tdmi_arm_halfword_signed_data_transfer_execution -- --nocapture`
+- `cargo test --workspace`
+- `cargo build --workspace`
+
+Next:
+- continue the ARM checklist with the remaining common mapped data-read path, especially `read_mapped_halfword_aligned_fast(...)` if it still stands out on the next profile
+- if ARM shrinks enough after that, reassess against the now-clear PPU, desktop frame conversion, and egui/winit buckets

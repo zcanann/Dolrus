@@ -114,10 +114,22 @@ Rules:
     - current instruction fetch is no longer threaded through a generic `current load` record in the memory view
     - compatibility fetch-via-load now classifies current instruction fetch as a boolean path and finishes through the same dedicated instruction-fetch finisher
     - the cycle counter now has a dedicated `record_current_instruction_fetch_with_current_timing_surface(...)` entrypoint so current fetch timing consumes stored instruction context directly
-    - remaining work is to decide whether the cycle-counter fetch timing surface itself still needs another structural collapse after the next profile
+    - the current-opcode fetch-consume stack is now collapsed into one memory-view entrypoint (`load_current_opcode_bits(...)`) instead of separate arm/thumb consume/fetch wrappers plus a separate fetch finisher
+    - the cycle counter's current-instruction fetch entrypoint now owns the hot fetch timing implementation directly instead of delegating through a generic fetch helper
 
-- [ ] Revisit execution-context setup if `begin_arm7tdmi_execution_context` remains visible after the fetch-path cuts.
-  - Goal: reduce per-instruction context setup/borrow choreography if it still costs noticeable CPU after fetch/timing work is simplified.
+- [ ] Simplify the remaining common data-read path after fetch.
+  - Goal: reduce the still-visible ARM load/store memory path centered around:
+    - `load_halfword_value`
+    - `read_mapped_halfword_aligned_fast`
+    - `try_execute_arm7tdmi_thumb_load_store_opcode`
+  - Prefer common-case data halfword reads and Thumb load/store execution using fewer generic dispatch layers.
+  - Current status:
+    - real ARM/THUMB data-transfer opcodes now call explicit data-only trait entrypoints instead of the generic load/store path that still carries current-instruction-fetch compatibility logic
+    - the GBA machine memory view overrides those data-only entrypoints so common runtime data accesses skip current-fetch classification / pending-fetch side-effect capture and go straight to data timing + diagnostics
+    - remaining work in this bucket is to simplify the common mapped halfword read path itself if it still stands out after this cut
+
+- [ ] Revisit execution-context setup only if it resurfaces after the fetch/data-path cuts.
+  - Goal: reduce per-instruction context setup/borrow choreography if it becomes visible again after the remaining memory-path work.
 
 ## Execution Order
 

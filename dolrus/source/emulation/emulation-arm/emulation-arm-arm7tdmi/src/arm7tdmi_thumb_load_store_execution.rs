@@ -105,37 +105,37 @@ fn execute_thumb_load_store_at_address(
     match operation {
         Arm7tdmiThumbLoadStoreOperation::StoreWord => {
             let stored_value = register_file.read_register(data_register_index)?;
-            memory.store_word_value(target_address, stored_value)?;
+            memory.store_data_word_value(target_address, stored_value)?;
             Ok(Arm7tdmiThumbLoadStoreExecutionOutcome::Store)
         }
         Arm7tdmiThumbLoadStoreOperation::StoreByte => {
             let stored_value = register_file.read_register(data_register_index)?;
-            memory.store_byte_value(target_address, stored_value)?;
+            memory.store_data_byte_value(target_address, stored_value)?;
             Ok(Arm7tdmiThumbLoadStoreExecutionOutcome::Store)
         }
         Arm7tdmiThumbLoadStoreOperation::StoreHalfword => {
             let stored_value = register_file.read_register(data_register_index)?;
-            memory.store_halfword_value(target_address, stored_value)?;
+            memory.store_data_halfword_value(target_address, stored_value)?;
             Ok(Arm7tdmiThumbLoadStoreExecutionOutcome::Store)
         }
         Arm7tdmiThumbLoadStoreOperation::LoadWord => {
-            let loaded_value = memory.load_word_value(target_address)?;
+            let loaded_value = memory.load_data_word_value(target_address)?;
             write_thumb_loaded_value(register_file, data_register_index, loaded_value)
         }
         Arm7tdmiThumbLoadStoreOperation::LoadByte => {
-            let loaded_value = memory.load_byte_value(target_address)?;
+            let loaded_value = memory.load_data_byte_value(target_address)?;
             write_thumb_loaded_value(register_file, data_register_index, loaded_value)
         }
         Arm7tdmiThumbLoadStoreOperation::LoadHalfword => {
-            let loaded_value = memory.load_halfword_value(target_address)?;
+            let loaded_value = memory.load_data_halfword_value(target_address)?;
             write_thumb_loaded_value(register_file, data_register_index, loaded_value)
         }
         Arm7tdmiThumbLoadStoreOperation::LoadSignedByte => {
-            let loaded_byte = memory.load_byte_value(target_address)? as u8;
+            let loaded_byte = memory.load_data_byte_value(target_address)? as u8;
             write_thumb_loaded_value(register_file, data_register_index, sign_extend_byte(loaded_byte))
         }
         Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword => {
-            let loaded_halfword = memory.load_halfword_value(target_address)?;
+            let loaded_halfword = memory.load_data_halfword_value(target_address)?;
             let loaded_value = if target_address & 1 != 0 {
                 sign_extend_byte(loaded_halfword as u8)
             } else {

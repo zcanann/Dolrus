@@ -126,11 +126,36 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         self.block_transfer_prefetch_overlap_buffering = true;
     }
 
+    pub(crate) fn record_current_instruction_fetch_with_current_timing_surface(&mut self) -> Result<(), DolrusError> {
+        let access_kind = match self.fetch_kind {
+            GbaMachineArm7tdmiFetchKind::NonSequential => GbaMachineArm7tdmiAccessKind::NonSequential,
+            GbaMachineArm7tdmiFetchKind::Sequential => GbaMachineArm7tdmiAccessKind::Sequential,
+        };
+        let access_width = instruction_fetch_access_width(self.current_execution_mode);
+        let prefetch_cycle_credit = self.consume_game_pak_prefetched_fetch_cycle_credit(self.current_instruction_address, access_width);
+        let access_cycle_count =
+            instruction_fetch_access_cycle_count(self.timing_surface, self.current_instruction_address, access_width, access_kind)
+            .checked_sub(prefetch_cycle_credit)
+            .ok_or_else(|| DolrusError::new("GBA ARM7TDMI prefetched fetch credit exceeded the fetch cycle count"))?;
+        self.accumulate_cycle_count(access_cycle_count)?;
+        self.instruction_fetch_pending = false;
+        self.current_instruction_fetch_can_convert_nonsequential_to_sequential = prefetch_cycle_credit == 0
+            && self.fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential
+            && self.current_instruction_region.game_pak_waitstate_slot().is_some();
+        self.previous_data_access = None;
+
+        Ok(())
+    }
+
     pub(crate) fn record_instruction_fetch_with_current_timing_surface(
         &mut self,
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<(), DolrusError> {
+        if address == self.current_instruction_address && access_width == instruction_fetch_access_width(self.current_execution_mode) {
+            return self.record_current_instruction_fetch_with_current_timing_surface();
+        }
+
         let access_kind = match self.fetch_kind {
             GbaMachineArm7tdmiFetchKind::NonSequential => GbaMachineArm7tdmiAccessKind::NonSequential,
             GbaMachineArm7tdmiFetchKind::Sequential => GbaMachineArm7tdmiAccessKind::Sequential,
@@ -141,21 +166,10 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
             .ok_or_else(|| DolrusError::new("GBA ARM7TDMI prefetched fetch credit exceeded the fetch cycle count"))?;
         self.accumulate_cycle_count(access_cycle_count)?;
         self.instruction_fetch_pending = false;
-        self.current_instruction_fetch_can_convert_nonsequential_to_sequential = prefetch_cycle_credit == 0
-            && self.fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential
-            && address == self.current_instruction_address
-            && access_width == instruction_fetch_access_width(self.current_execution_mode)
-            && self.current_instruction_region.game_pak_waitstate_slot().is_some();
+        self.current_instruction_fetch_can_convert_nonsequential_to_sequential = false;
         self.previous_data_access = None;
 
         Ok(())
-    }
-
-    pub(crate) fn record_current_instruction_fetch_with_current_timing_surface(&mut self) -> Result<(), DolrusError> {
-        self.record_instruction_fetch_with_current_timing_surface(
-            self.current_instruction_address,
-            instruction_fetch_access_width(self.current_execution_mode),
-        )
     }
 
     pub(crate) fn record_instruction_fetch(

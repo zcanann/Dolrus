@@ -132,16 +132,13 @@ impl GbaMachine {
 
             let (opcode_bits, execution_outcome) = match execution_mode {
                 ArmExecutionMode::Arm => {
-                    let opcode_bits = if let Some(synthetic_opcode_bits) = synthetic_no_bios_irq_handler_opcode_bits {
-                        memory.consume_prefetched_arm_opcode_bits(
-                            instruction_address,
-                            GbaMachineArm7tdmiPrefetchedOpcodeState::Materialized(synthetic_opcode_bits),
-                        )?
-                    } else if let Some(prefetched_opcode_bits) = prefetched_opcode {
-                        memory.consume_prefetched_arm_opcode_bits(instruction_address, prefetched_opcode_bits)?
-                    } else {
-                        memory.fetch_arm_opcode_bits(instruction_address)?
-                    };
+                    let opcode_bits = memory.load_current_opcode_bits(
+                        instruction_address,
+                        execution_mode,
+                        synthetic_no_bios_irq_handler_opcode_bits
+                            .map(GbaMachineArm7tdmiPrefetchedOpcodeState::Materialized)
+                            .or(prefetched_opcode),
+                    )?;
                     let mut wait_cycle_count = arm_instruction_register_shift_wait_cycle_count(register_file, opcode_bits).unwrap_or(0);
                     wait_cycle_count =
                         accumulate_internal_wait_cycles(wait_cycle_count, arm_instruction_multiply_wait_cycle_count(register_file, opcode_bits)?)?;
@@ -162,11 +159,7 @@ impl GbaMachine {
                     (opcode_bits, execution_outcome)
                 }
                 ArmExecutionMode::Thumb => {
-                    let opcode_bits = if let Some(prefetched_opcode_bits) = prefetched_opcode {
-                        memory.consume_prefetched_thumb_opcode_bits(instruction_address, prefetched_opcode_bits)?
-                    } else {
-                        memory.fetch_thumb_opcode_bits(instruction_address)?
-                    };
+                    let opcode_bits = memory.load_current_opcode_bits(instruction_address, execution_mode, prefetched_opcode)?;
                     let mut wait_cycle_count = thumb_instruction_register_shift_wait_cycle_count(opcode_bits as u16).unwrap_or(0);
                     wait_cycle_count = accumulate_internal_wait_cycles(
                         wait_cycle_count,
