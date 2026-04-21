@@ -1,0 +1,48 @@
+Session date: 2026-04-20 22:57:14
+
+Summary:
+- continued the ARM architecture checklist after the common data-load specialization pass
+- mirrored the same classify-once idea into common mapped data stores so THUMB/ARM store-heavy traffic stops paying the broad generic non-MMIO store path for RAM / palette / VRAM / OAM writes
+- kept IO, save, cartridge, and other correctness-sensitive store cases on the existing fallback behavior
+
+What changed:
+- updated `TEMP_ARM_PERF_PLAN.md` to record that the first common data-store specialization pass is now in place
+- in `emulation-gba-memory/src/gba_memory_map.rs`:
+  - added `store_common_mapped_value(...)` for direct common mapped byte / halfword / word stores
+  - that helper handles:
+    - EWRAM / IWRAM direct local writes
+    - palette / VRAM repeated-byte semantics for byte stores
+    - VRAM writability gating for byte / aligned stores
+    - OAM byte-store ignore behavior
+- in `emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`:
+  - added `GbaMachineArm7tdmiDataStoreAccess` and `GbaMachineArm7tdmiDataStoreAccessKind`
+  - data-only byte / halfword / word stores now classify once as `CommonMapped` or `Fallback`
+  - common mapped stores now finish through one shared store-completion path for diagnostics, work-RAM tracking, and timing
+  - fallback stores still use the old generic path so MMIO, save, cartridge, and odd cases preserve existing behavior
+
+Why:
+- after the fetch and data-load work, the remaining ARM load/store cluster was still centered around:
+  - `try_execute_arm7tdmi_thumb_load_store_opcode`
+  - `execute_thumb_load_store_at_address`
+  - `read_mapped_halfword_aligned_fast`
+  - the broader generic store/load plumbing behind those paths
+- this pass keeps the architecture moving toward classify-once direct common paths instead of repeating broad policy work for each store width and region
+
+Validation:
+- from `dolrus/`
+- `cargo build -p emulation-gba-memory --quiet`
+- `cargo build -p emulation-gba-machine --quiet`
+- `cargo test -p emulation-gba-machine --lib --quiet`
+- `cargo test --workspace --quiet`
+- the test commands were rerun with output redirected to temp files to avoid the Windows broken-pipe issue from high warning volume; both completed successfully with exit code 0
+
+State after this pass:
+- common mapped data loads and stores now both have explicit classify-once direct paths
+- RAM / palette / VRAM / OAM stores no longer always route through the old generic non-MMIO write path
+- IO, save, cartridge-visible, and odd stores still stay on the correctness-first fallback path
+
+Next:
+- reprofile and see what survives inside the remaining ARM load/store cluster after both the common load and common store cuts
+- if ARM still remains materially heavy, the next likely architecture targets are:
+  - cartridge-visible data-store specialization if it still shows up
+  - further collapse of remaining timing bookkeeping around current fetch/data access

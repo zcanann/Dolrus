@@ -693,6 +693,138 @@ impl GbaMemoryMap {
             .map(|_| ())
     }
 
+    pub fn store_common_mapped_value(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        match access_width {
+            Arm7tdmiMemoryAccessWidth::Byte => {
+                let stored_byte = value as u8;
+                if is_ewram_address(address) {
+                    self.ewram_mut()?.write_u8(
+                        mirrored_local_address_with_mask(address, GBA_EWRAM_START_ADDRESS, GBA_EWRAM_LOCAL_MASK),
+                        stored_byte,
+                    )?;
+                    return Ok(());
+                }
+                if is_iwram_address(address) {
+                    self.iwram_mut()?.write_u8(
+                        mirrored_local_address_with_mask(address, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_LOCAL_MASK),
+                        stored_byte,
+                    )?;
+                    return Ok(());
+                }
+                if is_palette_ram_address(address) {
+                    self.write_repeated_byte_to_aligned_halfword(address, stored_byte)?;
+                    return Ok(());
+                }
+                if is_vram_address(address) {
+                    if !self.vram_byte_store_is_writable(address)? {
+                        return Ok(());
+                    }
+
+                    self.write_repeated_byte_to_aligned_halfword(address, stored_byte)?;
+                    return Ok(());
+                }
+                if is_oam_address(address) {
+                    return Ok(());
+                }
+            }
+            Arm7tdmiMemoryAccessWidth::Halfword => {
+                let aligned_address = access_width.aligned_address(address);
+                let stored_halfword = value as u16;
+                if is_ewram_address(aligned_address) {
+                    self.ewram_mut()?.write_local_halfword_aligned(
+                        mirrored_local_address(aligned_address, GBA_EWRAM_START_ADDRESS, GBA_EWRAM_BYTE_COUNT as u32),
+                        stored_halfword,
+                    )?;
+                    return Ok(());
+                }
+                if is_iwram_address(aligned_address) {
+                    self.iwram_mut()?.write_local_halfword_aligned(
+                        mirrored_local_address(aligned_address, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_BYTE_COUNT as u32),
+                        stored_halfword,
+                    )?;
+                    return Ok(());
+                }
+                if is_palette_ram_address(aligned_address) {
+                    self.palette_ram_mut()?.write_local_halfword_aligned(
+                        mirrored_local_address(aligned_address, GBA_PALETTE_RAM_START_ADDRESS, GBA_PALETTE_RAM_BYTE_COUNT as u32),
+                        stored_halfword,
+                    )?;
+                    return Ok(());
+                }
+                if is_vram_address(aligned_address) {
+                    if !self.vram_aligned_store_is_writable(aligned_address)? {
+                        return Ok(());
+                    }
+
+                    self.video_ram_mut()?.write_local_halfword_aligned(
+                        mirrored_local_address(aligned_address, GBA_VRAM_START_ADDRESS, GBA_VRAM_LOCAL_WINDOW_MASK + 1),
+                        stored_halfword,
+                    )?;
+                    return Ok(());
+                }
+                if is_oam_address(aligned_address) {
+                    self.object_attribute_memory_mut()?.write_local_halfword_aligned(
+                        mirrored_local_address(aligned_address, GBA_OAM_START_ADDRESS, GBA_OAM_BYTE_COUNT as u32),
+                        stored_halfword,
+                    )?;
+                    return Ok(());
+                }
+            }
+            Arm7tdmiMemoryAccessWidth::Word => {
+                let aligned_address = access_width.aligned_address(address);
+                if is_ewram_address(aligned_address) {
+                    self.ewram_mut()?.write_local_word_aligned(
+                        mirrored_local_address(aligned_address, GBA_EWRAM_START_ADDRESS, GBA_EWRAM_BYTE_COUNT as u32),
+                        value,
+                    )?;
+                    return Ok(());
+                }
+                if is_iwram_address(aligned_address) {
+                    self.iwram_mut()?.write_local_word_aligned(
+                        mirrored_local_address(aligned_address, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_BYTE_COUNT as u32),
+                        value,
+                    )?;
+                    return Ok(());
+                }
+                if is_palette_ram_address(aligned_address) {
+                    self.palette_ram_mut()?.write_local_word_aligned(
+                        mirrored_local_address(aligned_address, GBA_PALETTE_RAM_START_ADDRESS, GBA_PALETTE_RAM_BYTE_COUNT as u32),
+                        value,
+                    )?;
+                    return Ok(());
+                }
+                if is_vram_address(aligned_address) {
+                    if !self.vram_aligned_store_is_writable(aligned_address)? {
+                        return Ok(());
+                    }
+
+                    self.video_ram_mut()?.write_local_word_aligned(
+                        mirrored_local_address(aligned_address, GBA_VRAM_START_ADDRESS, GBA_VRAM_LOCAL_WINDOW_MASK + 1),
+                        value,
+                    )?;
+                    return Ok(());
+                }
+                if is_oam_address(aligned_address) {
+                    self.object_attribute_memory_mut()?.write_local_word_aligned(
+                        mirrored_local_address(aligned_address, GBA_OAM_START_ADDRESS, GBA_OAM_BYTE_COUNT as u32),
+                        value,
+                    )?;
+                    return Ok(());
+                }
+            }
+        }
+
+        Err(DolrusError::new(format!(
+            "gba common mapped store address 0x{address:08X} with width {:?} did not resolve to a supported common mapped store path",
+            access_width
+        )))
+    }
+
     pub fn store_with_game_pak_interrupt_reporting(
         &mut self,
         address: u32,

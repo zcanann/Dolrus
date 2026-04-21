@@ -105,6 +105,20 @@ enum GbaMachineArm7tdmiDataLoadAccessKind {
     Fallback,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiDataStoreAccess {
+    access_width: Arm7tdmiMemoryAccessWidth,
+    address: u32,
+    value: u32,
+    kind: GbaMachineArm7tdmiDataStoreAccessKind,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum GbaMachineArm7tdmiDataStoreAccessKind {
+    CommonMapped,
+    Fallback,
+}
+
 impl GbaMachineArm7tdmiInstructionRuntimeState {
     pub(super) const fn new() -> Self {
         Self {
@@ -270,6 +284,31 @@ impl GbaMachineArm7tdmiDataLoadAccess {
                 Arm7tdmiMemoryAccessWidth::Word => memory_view.memory_map.load_word_value(self.address),
             },
         }
+    }
+}
+
+impl GbaMachineArm7tdmiDataStoreAccess {
+    fn classify(
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        value: u32,
+    ) -> Self {
+        let kind = classify_data_store_access_kind(address, access_width);
+        Self {
+            access_width,
+            address,
+            value,
+            kind,
+        }
+    }
+
+    fn store_common_mapped_value(
+        self,
+        memory_view: &mut GbaMachineArm7tdmiMemoryView<'_>,
+    ) -> Result<(), DolrusError> {
+        memory_view
+            .memory_map
+            .store_common_mapped_value(self.address, self.access_width, self.value)
     }
 }
 
@@ -442,6 +481,12 @@ impl Arm7tdmiMemory for GbaMachineArm7tdmiMemoryView<'_> {
         address: u32,
         value: u32,
     ) -> Result<(), DolrusError> {
+        let data_store_access = GbaMachineArm7tdmiDataStoreAccess::classify(address, Arm7tdmiMemoryAccessWidth::Byte, value);
+        if data_store_access.kind == GbaMachineArm7tdmiDataStoreAccessKind::CommonMapped {
+            data_store_access.store_common_mapped_value(self)?;
+            return self.finish_data_store(data_store_access);
+        }
+
         self.store_byte(address, value as u8)?;
         self.record_store_timing(address, Arm7tdmiMemoryAccessWidth::Byte)
     }
@@ -459,6 +504,12 @@ impl Arm7tdmiMemory for GbaMachineArm7tdmiMemoryView<'_> {
         address: u32,
         value: u32,
     ) -> Result<(), DolrusError> {
+        let data_store_access = GbaMachineArm7tdmiDataStoreAccess::classify(address, Arm7tdmiMemoryAccessWidth::Halfword, value);
+        if data_store_access.kind == GbaMachineArm7tdmiDataStoreAccessKind::CommonMapped {
+            data_store_access.store_common_mapped_value(self)?;
+            return self.finish_data_store(data_store_access);
+        }
+
         let aligned_address = Arm7tdmiMemoryAccessWidth::Halfword.aligned_address(address);
         self.store_halfword(aligned_address, value as u16)?;
         self.record_store_timing(address, Arm7tdmiMemoryAccessWidth::Halfword)
@@ -477,6 +528,12 @@ impl Arm7tdmiMemory for GbaMachineArm7tdmiMemoryView<'_> {
         address: u32,
         value: u32,
     ) -> Result<(), DolrusError> {
+        let data_store_access = GbaMachineArm7tdmiDataStoreAccess::classify(address, Arm7tdmiMemoryAccessWidth::Word, value);
+        if data_store_access.kind == GbaMachineArm7tdmiDataStoreAccessKind::CommonMapped {
+            data_store_access.store_common_mapped_value(self)?;
+            return self.finish_data_store(data_store_access);
+        }
+
         let aligned_address = Arm7tdmiMemoryAccessWidth::Word.aligned_address(address);
         if matches!(
             local_io_register_offset(aligned_address),
@@ -578,6 +635,15 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         self.record_data_load_timing(data_load_access.address, data_load_access.access_width)?;
         self.record_recent_data_load(data_load_access.address, data_load_access.access_width, loaded_value);
         Ok(())
+    }
+
+    fn finish_data_store(
+        &mut self,
+        data_store_access: GbaMachineArm7tdmiDataStoreAccess,
+    ) -> Result<(), DolrusError> {
+        self.record_recent_data_store(data_store_access.address, data_store_access.access_width, data_store_access.value);
+        self.record_recent_work_ram_write(data_store_access.address, data_store_access.access_width, data_store_access.value);
+        self.record_store_timing(data_store_access.address, data_store_access.access_width)
     }
 
     pub(crate) fn load_current_opcode_bits(
@@ -1244,7 +1310,31 @@ fn classify_data_load_access_kind(
     Ok(GbaMachineArm7tdmiDataLoadAccessKind::Fallback)
 }
 
+const fn classify_data_store_access_kind(
+    address: u32,
+    access_width: Arm7tdmiMemoryAccessWidth,
+) -> GbaMachineArm7tdmiDataStoreAccessKind {
+    if data_store_supports_common_direct_access(address, access_width)
+        && matches!(address >> 24, 0x02 | 0x03 | 0x05 | 0x06 | 0x07)
+    {
+        return GbaMachineArm7tdmiDataStoreAccessKind::CommonMapped;
+    }
+
+    GbaMachineArm7tdmiDataStoreAccessKind::Fallback
+}
+
 const fn data_load_supports_common_direct_access(
+    address: u32,
+    access_width: Arm7tdmiMemoryAccessWidth,
+) -> bool {
+    match access_width {
+        Arm7tdmiMemoryAccessWidth::Byte => true,
+        Arm7tdmiMemoryAccessWidth::Halfword => (address & 1) == 0,
+        Arm7tdmiMemoryAccessWidth::Word => (address & 3) == 0,
+    }
+}
+
+const fn data_store_supports_common_direct_access(
     address: u32,
     access_width: Arm7tdmiMemoryAccessWidth,
 ) -> bool {

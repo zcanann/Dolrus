@@ -186,7 +186,9 @@ Rules:
   - Current status:
     - hot data-only loads now use a classified access object that caches access width, address, and common-region kind once per load
     - common BIOS / mapped / visible-ROM loads now dispatch through direct memory-map helpers instead of redoing that common-case policy independently in each byte / halfword / word load entrypoint
-    - remaining work is to carry the same style of specialization into the hot store side if ARM load/store traffic still remains too visible
+    - hot data-only stores now classify common mapped RAM / palette / VRAM / OAM writes once and route them through dedicated direct store helpers instead of always paying the generic non-MMIO write path
+    - common mapped byte stores preserve palette / VRAM repeated-byte semantics and OAM ignore semantics inside the direct helper, while IO / save / cartridge / odd cases still stay on the old fallback path
+    - remaining work is whatever still survives after these load/store common-path cuts, especially if cartridge-visible data stores or generic timing bookkeeping remain visible
 
 ## Execution Order
 
