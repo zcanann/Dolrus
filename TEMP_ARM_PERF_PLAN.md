@@ -116,7 +116,8 @@ Rules:
     - the cycle counter now has a dedicated `record_current_instruction_fetch_with_current_timing_surface(...)` entrypoint so current fetch timing consumes stored instruction context directly
     - the current-opcode fetch-consume stack is now collapsed into one memory-view entrypoint (`load_current_opcode_bits(...)`) instead of separate arm/thumb consume/fetch wrappers plus a separate fetch finisher
     - the cycle counter's current-instruction fetch entrypoint now owns the hot fetch timing implementation directly instead of delegating through a generic fetch helper
-    - remaining fetch work is to keep trimming helper boundaries inside `load_current_opcode_bits(...)` itself so current fetch stops bouncing through extra memory-view helpers
+    - current fetch consumption now applies BIOS side effects and current-fetch timing directly inside the fetch-consume path instead of bouncing through separate side-effect and finish-timing helpers
+    - remaining fetch work is to keep trimming what still survives inside `load_current_opcode_bits(...)` after this direct current-fetch collapse
 
 - [ ] Simplify the remaining common data-read path after fetch.
   - Goal: reduce the still-visible ARM load/store memory path centered around:
@@ -146,6 +147,7 @@ Rules:
     - explicit current fetch consumption now runs through a dedicated fetch-stream value in the memory view instead of open-coding address/mode/side-effect/timing orchestration at each callsite
     - compatibility fetch-via-load classification now reuses the same fetch-stream value instead of rediscovering current-fetch context as a separate boolean path
     - current fetch streams now classify themselves once as `Bios`, `CommonMapped`, `CommonVisibleRom`, or `Fallback`, so common streams no longer rediscover their region shape while loading opcode bits
+    - current fetch streams now cache instruction access width directly instead of re-deriving it from execution mode while matching and handling common fetch work
     - remaining work is to keep shrinking what the stream has to do internally, especially for the common ROM/BIOS cases
 
 - [~] Move current fetch timing to table-driven timing-surface lookups.
@@ -157,6 +159,7 @@ Rules:
   - Current status:
     - the ARM timing surface now precomputes compact access-cycle lookup tables when it is rebuilt from MMIO state
     - current fetch/data timing now reads those cached tables instead of re-deriving common region/waitstate math on every hot access
+    - current-instruction fetch timing now uses cached current-instruction width and region state directly in the cycle counter instead of routing the hot current-fetch path back through the generic address-based fetch lookup
     - remaining work is to decide whether more region-specific fetch/data stream specialization is still needed after the next profile
 
 - [x] Split common fetch streams from weird-region fallback fetches.

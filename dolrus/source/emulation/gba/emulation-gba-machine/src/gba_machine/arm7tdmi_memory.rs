@@ -75,8 +75,8 @@ pub(super) struct GbaMachineArm7tdmiInstructionRuntimeState {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiCurrentInstructionFetchStream {
+    access_width: Arm7tdmiMemoryAccessWidth,
     kind: GbaMachineArm7tdmiCurrentInstructionFetchStreamKind,
-    execution_mode: ArmExecutionMode,
     instruction_address: u32,
 }
 
@@ -138,33 +138,25 @@ impl GbaMachineArm7tdmiInstructionRuntimeState {
 }
 
 impl GbaMachineArm7tdmiCurrentInstructionFetchStream {
-    const fn new(
-        kind: GbaMachineArm7tdmiCurrentInstructionFetchStreamKind,
+    fn from_instruction_context(
+        memory_map: &GbaMemoryMap,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
-    ) -> Self {
-        Self {
-            kind,
-            execution_mode,
+    ) -> Result<Self, DolrusError> {
+        Ok(Self {
+            access_width: execution_mode_access_width(execution_mode),
+            kind: classify_current_instruction_fetch_stream_kind(memory_map, instruction_address)?,
             instruction_address,
-        }
+        })
     }
 
-    const fn access_width(self) -> Arm7tdmiMemoryAccessWidth {
-        execution_mode_access_width(self.execution_mode)
-    }
-
-    const fn matches(
+    fn matches(
         self,
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> bool {
         self.instruction_address == access_width.aligned_address(address)
-            && self.execution_mode.instruction_width_bytes() == access_width.byte_count()
-    }
-
-    const fn executes_in_bios(self) -> bool {
-        is_bios_address(self.instruction_address)
+            && self.access_width == access_width
     }
 
     fn consume_opcode_bits(
@@ -176,38 +168,22 @@ impl GbaMachineArm7tdmiCurrentInstructionFetchStream {
             Some(GbaMachineArm7tdmiPrefetchedOpcodeState::Materialized(prefetched_opcode_bits)) => prefetched_opcode_bits,
             Some(GbaMachineArm7tdmiPrefetchedOpcodeState::AddressOnly) | None => self.load_stream_opcode_bits(memory_view)?,
         };
-        self.capture_pending_side_effects(memory_view)?;
-        self.finish_timing(memory_view)?;
-
-        Ok(opcode_bits)
-    }
-
-    fn capture_pending_side_effects(
-        self,
-        memory_view: &mut GbaMachineArm7tdmiMemoryView<'_>,
-    ) -> Result<(), DolrusError> {
-        if !memory_view.instruction_runtime_state.instruction_fetch_pending() || !self.executes_in_bios() {
-            return Ok(());
+        if self.kind == GbaMachineArm7tdmiCurrentInstructionFetchStreamKind::Bios
+            && memory_view.instruction_runtime_state.instruction_fetch_pending()
+        {
+            memory_view
+                .memory_map
+                .latch_bios_sequential_prefetch_word(self.instruction_address, self.access_width.byte_count())?;
         }
-
-        memory_view
-            .memory_map
-            .latch_bios_sequential_prefetch_word(self.instruction_address, self.execution_mode.instruction_width_bytes())
-    }
-
-    fn finish_timing(
-        self,
-        memory_view: &mut GbaMachineArm7tdmiMemoryView<'_>,
-    ) -> Result<(), DolrusError> {
-        let Some(instruction_cycle_counter) = memory_view
+        if let Some(instruction_cycle_counter) = memory_view
             .instruction_runtime_state
             .instruction_cycle_counter
             .as_mut()
-        else {
-            return Ok(());
-        };
+        {
+            instruction_cycle_counter.record_current_instruction_fetch_with_current_timing_surface()?;
+        }
 
-        instruction_cycle_counter.record_current_instruction_fetch_with_current_timing_surface()
+        Ok(opcode_bits)
     }
 
     fn load_stream_opcode_bits(
@@ -217,22 +193,22 @@ impl GbaMachineArm7tdmiCurrentInstructionFetchStream {
         match self.kind {
             GbaMachineArm7tdmiCurrentInstructionFetchStreamKind::Bios => memory_view.memory_map.load_cpu_visible_bios_value(
                 self.instruction_address,
-                self.access_width(),
-                memory_view.current_instruction_executes_in_bios(),
+                self.access_width,
+                true,
             ),
             GbaMachineArm7tdmiCurrentInstructionFetchStreamKind::CommonMapped => {
                 memory_view
                     .memory_map
-                    .load_common_mapped_opcode_bits(self.instruction_address, self.access_width())
+                    .load_common_mapped_opcode_bits(self.instruction_address, self.access_width)
             }
             GbaMachineArm7tdmiCurrentInstructionFetchStreamKind::CommonVisibleRom => {
                 memory_view
                     .memory_map
-                    .load_common_visible_rom_opcode_bits(self.instruction_address, self.access_width())
+                    .load_common_visible_rom_opcode_bits(self.instruction_address, self.access_width)
             }
             GbaMachineArm7tdmiCurrentInstructionFetchStreamKind::Fallback => memory_view
                 .memory_map
-                .load_sequential_fetch_opcode_bits(self.instruction_address, self.access_width()),
+                .load_sequential_fetch_opcode_bits(self.instruction_address, self.access_width),
         }
     }
 }
@@ -526,7 +502,12 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             ?
             .filter(|fetch_stream| fetch_stream.matches(address, access_width));
         if let Some(fetch_stream) = current_instruction_fetch_stream {
-            fetch_stream.capture_pending_side_effects(self)?;
+            if fetch_stream.kind == GbaMachineArm7tdmiCurrentInstructionFetchStreamKind::Bios
+                && self.instruction_runtime_state.instruction_fetch_pending()
+            {
+                self.memory_map
+                    .latch_bios_sequential_prefetch_word(fetch_stream.instruction_address, fetch_stream.access_width.byte_count())?;
+            }
         }
         Ok(current_instruction_fetch_stream)
     }
@@ -539,7 +520,14 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         loaded_value: u32,
     ) -> Result<(), DolrusError> {
         if let Some(current_instruction_fetch_stream) = current_instruction_fetch_stream {
-            current_instruction_fetch_stream.finish_timing(self)?;
+            let _ = current_instruction_fetch_stream;
+            if let Some(instruction_cycle_counter) = self
+                .instruction_runtime_state
+                .instruction_cycle_counter
+                .as_mut()
+            {
+                instruction_cycle_counter.record_current_instruction_fetch_with_current_timing_surface()?;
+            }
         } else {
             self.record_data_load_timing(address, access_width)?;
             self.record_recent_data_load(address, access_width, loaded_value);
@@ -553,12 +541,12 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         execution_mode: ArmExecutionMode,
         prefetched_opcode_state: Option<GbaMachineArm7tdmiPrefetchedOpcodeState>,
     ) -> Result<u32, DolrusError> {
-        GbaMachineArm7tdmiCurrentInstructionFetchStream::new(
-            classify_current_instruction_fetch_stream_kind(&self.memory_map, instruction_address)?,
+        GbaMachineArm7tdmiCurrentInstructionFetchStream::from_instruction_context(
+            &self.memory_map,
             instruction_address,
             execution_mode,
-        )
-            .consume_opcode_bits(self, prefetched_opcode_state)
+        )?
+        .consume_opcode_bits(self, prefetched_opcode_state)
     }
 
     fn synthetic_no_bios_irq_handler_data_load(
@@ -1136,11 +1124,11 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             return Ok(None);
         };
 
-        Ok(Some(GbaMachineArm7tdmiCurrentInstructionFetchStream::new(
-            classify_current_instruction_fetch_stream_kind(&self.memory_map, instruction_address)?,
+        Ok(Some(GbaMachineArm7tdmiCurrentInstructionFetchStream::from_instruction_context(
+            &self.memory_map,
             instruction_address,
             execution_mode,
-        )))
+        )?))
     }
 
     fn current_instruction_executes_in_bios(&self) -> bool {

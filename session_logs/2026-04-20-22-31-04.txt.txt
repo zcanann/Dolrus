@@ -1,0 +1,41 @@
+Session date: 2026-04-20 22:31:04
+
+Summary:
+- continued the ARM fetch-architecture checklist after the common fetch-stream specialization pass
+- collapsed more of the remaining common current-fetch helper stack inside the GBA ARM7TDMI memory view and cycle counter
+- kept the work focused on reducing repeated policy work per instruction for future multi-GBA execution
+
+What changed:
+- updated `TEMP_ARM_PERF_PLAN.md` to record that current fetch now caches access width and applies BIOS side effects + timing directly inside the current fetch-consume path
+- in `emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`:
+  - current fetch streams now cache `Arm7tdmiMemoryAccessWidth` directly instead of repeatedly deriving width from execution mode
+  - stream construction/classification is now centralized in `from_instruction_context(...)`
+  - current fetch consumption now performs BIOS prefetch latching and current-fetch timing completion directly, instead of bouncing through separate side-effect and finish-timing helper layers
+  - matching a compatibility load against the current instruction fetch now compares the cached access width directly
+- in `emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs`:
+  - the cycle counter now caches the current instruction fetch width
+  - current-instruction fetch timing now uses the cached current region + width directly instead of routing through the generic address-based current-fetch timing path
+  - current fetch prefetch-credit consumption now has a dedicated current-instruction path using the cached instruction state
+
+Why:
+- the latest profile still showed the remaining common current-fetch cost clustered around:
+  - `load_current_opcode_bits`
+  - current-fetch side-effect capture
+  - current-fetch timing application
+  - repeated instruction-width derivation
+- this pass removes more of that repeated per-fetch policy work from the common path instead of just renaming the helpers
+
+Validation:
+- from `dolrus/`
+- `cargo build -p emulation-gba-machine --quiet`
+- `cargo test -p emulation-gba-machine --lib --quiet`
+- `cargo test --workspace --quiet`
+
+State after this pass:
+- current fetch stream creation is more compact and caches more of the hot-path state up front
+- current fetch no longer pays separate helper boundaries for BIOS side-effect capture and timing completion
+- current-instruction fetch timing now leans more directly on cached region/width state in the cycle counter
+
+Next:
+- reprofile and see how much current-fetch cost remains inside `load_current_opcode_bits(...)` and current-fetch timing
+- if ARM still dominates, mirror this same cached-stream approach into the hot common data-access path behind THUMB load/store execution
