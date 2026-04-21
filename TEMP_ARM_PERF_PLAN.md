@@ -127,7 +127,8 @@ Rules:
   - Current status:
     - real ARM/THUMB data-transfer opcodes now call explicit data-only trait entrypoints instead of the generic load/store path that still carries current-instruction-fetch compatibility logic
     - the GBA machine memory view overrides those data-only entrypoints so common runtime data accesses skip current-fetch classification / pending-fetch side-effect capture and go straight to data timing + diagnostics
-    - remaining work in this bucket is to simplify the common mapped halfword read path itself if it still stands out after this cut
+    - aligned common-case data halfword reads now bypass the generic `load_halfword_value(...)` save/rotation wrapper and route through a dedicated memory-map fast path, while odd-address and save-window cases still fall back to the full behavior
+    - remaining work in this bucket is whatever still survives after that dedicated aligned halfword path
 
 - [ ] Revisit execution-context setup only if it resurfaces after the fetch/data-path cuts.
   - Goal: reduce per-instruction context setup/borrow choreography if it becomes visible again after the remaining memory-path work.

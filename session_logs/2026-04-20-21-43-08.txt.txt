@@ -1,0 +1,42 @@
+Session date: 2026-04-20 21:43:08
+
+Summary:
+- continued the ARM checklist from the fresh profile
+- hit the remaining common aligned halfword data-read path inside the GBA memory map
+- kept ARM work focused on lowering per-instance CPU cost for multi-GBA scenarios
+
+What changed:
+- updated `TEMP_ARM_PERF_PLAN.md` to record that aligned common-case data halfword reads now bypass the generic `load_halfword_value(...)` wrapper
+- in `emulation-gba-memory/src/gba_memory_map.rs`:
+  - added `load_common_data_halfword_value(...)`
+  - this takes the common aligned non-save path directly through `load_halfword_aligned(...)`
+  - odd-address and save-window accesses still fall back to the full `load_halfword_value(...)` behavior so rotation and duplicated save reads remain correct
+- in `gba_machine/arm7tdmi_memory.rs`:
+  - switched `load_data_halfword_value(...)` to use that new dedicated common data-halfword path instead of the generic halfword load wrapper
+
+Why:
+- the latest profile still showed the remaining ARM data-read cluster centered around:
+  - `load_data_halfword_value`
+  - `read_mapped_halfword_aligned_fast`
+  - Thumb load/store execution
+- this pass removes one more generic wrapper layer from the hot aligned halfword data path without weakening odd-address or save-window correctness
+
+Validation:
+- from `dolrus/`
+- `cargo build -p emulation-gba-memory`
+- `cargo build -p emulation-gba-machine`
+- `cargo test --workspace`
+
+State after this pass:
+- the obvious ARM fetch/load architecture has been pushed much harder than before:
+  - current opcode fetch helpers are slimmer
+  - data-transfer opcodes use data-only memory entrypoints
+  - aligned common data halfword loads now skip the generic halfword wrapper
+- the profile also still shows substantial non-ARM ceilings:
+  - winit/eframe/user32 UI/event-loop work
+  - desktop visible-frame conversion
+  - PPU mode 0 scanline generation
+
+Next:
+- if continuing on ARM, reprofile and check whether `read_mapped_halfword_aligned_fast(...)` itself is still large enough to justify another direct cut
+- otherwise the profile is strong enough to justify switching to PPU, desktop frame conversion, or UI/render work

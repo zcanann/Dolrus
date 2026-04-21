@@ -236,7 +236,7 @@ impl Arm7tdmiMemory for GbaMachineArm7tdmiMemoryView<'_> {
             self.memory_map
                 .load_cpu_visible_bios_value(address, Arm7tdmiMemoryAccessWidth::Halfword, self.current_instruction_executes_in_bios())
         } else {
-            self.memory_map.load_halfword_value(address)
+            self.memory_map.load_common_data_halfword_value(address)
         }?;
         self.record_data_load_timing(address, Arm7tdmiMemoryAccessWidth::Halfword)?;
         self.record_recent_data_load(address, Arm7tdmiMemoryAccessWidth::Halfword, loaded_value);

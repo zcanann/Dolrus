@@ -586,6 +586,17 @@ impl GbaMemoryMap {
         }
     }
 
+    pub fn load_common_data_halfword_value(
+        &mut self,
+        address: u32,
+    ) -> Result<u32, DolrusError> {
+        if is_game_pak_save_address(address) || (address & 1) != 0 {
+            return self.load_halfword_value(address);
+        }
+
+        Ok(u32::from(self.load_halfword_aligned(address)?))
+    }
+
     pub fn read_u8(
         &self,
         address: u32,
