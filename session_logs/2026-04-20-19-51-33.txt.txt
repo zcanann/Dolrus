@@ -1,0 +1,35 @@
+Session summary
+- Continued the next ARM checklist step from `TEMP_ARM_PERF_PLAN.md`.
+- Focused this pass on the remaining compatibility/shared timing path: fetch-via-load handling and prefetch-credit / overlap derivation.
+
+What changed
+- Added a compact `GbaMachineArm7tdmiCurrentLoad` classification in `arm7tdmi_memory.rs`.
+- The ARM memory view now classifies a load once and reuses that result for:
+  - BIOS fetch side effects
+  - timing dispatch
+  - execution diagnostics
+- This removed the old pattern where each load repeatedly re-asked whether it matched the current instruction fetch through separate helpers like `current_load_matches_instruction_fetch(...)`.
+- Collapsed the compatibility load timing flow in `arm7tdmi_memory.rs` into:
+  - `prepare_current_load(...)`
+  - `finish_current_load(...)`
+- Updated explicit prefetched-opcode timing to use the same classified fetch handling instead of a separate instruction-fetch timing helper path.
+- In `arm7tdmi_timing/instruction_cycle_counter.rs`, switched the current-instruction prefetch credit path to use the cached `current_instruction_region` instead of raw-address waitstate queries.
+- Updated prefetch overlap progression to take an initial classified access region and use region-based waitstate helpers while stepping across prefetched halfwords.
+- Removed the now-dead raw-address compatibility helper from `access_cycles.rs` that was only serving the older prefetch-overlap path.
+
+Why this matters
+- The ARM load path still had a compatibility branch that kept re-deriving the same “current fetch vs data load” answer for side effects, timing, and diagnostics.
+- That meant even after the earlier fetch/timing refactors, generic loads still paid for duplicated fetch classification work.
+- The new flow turns that into one classification and one timing dispatch.
+- The prefetch-credit and overlap path also now leans more directly on cached region identity instead of bouncing back through raw-address timing helpers.
+
+Validation
+- `cargo build -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine --lib instruction_cycle_counter_tests -- --nocapture`
+- `cargo build --workspace`
+- `cargo test --workspace`
+
+Notes
+- Workspace build and tests are green.
+- There are still warning-only deprecated `step()` callsites in tests, but they did not block this session.
+- The major ARM timing-collapse checklist work now looks substantially complete; the next step can either be one more ARM cleanup if we see an obvious remaining structural seam, or we can switch buckets and come back with a fresh profile later.

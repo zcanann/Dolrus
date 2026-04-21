@@ -175,20 +175,6 @@ pub(super) fn instruction_fetch_access_cycle_count_for_register_bank(
     )
 }
 
-pub(super) fn instruction_fetch_waitstate_cycle_count(
-    timing_surface: GbaMachineArm7tdmiTimingSurface,
-    address: u32,
-    access_width: Arm7tdmiMemoryAccessWidth,
-    access_kind: GbaMachineArm7tdmiAccessKind,
-) -> u32 {
-    instruction_fetch_waitstate_cycle_count_for_region(
-        timing_surface,
-        GbaMachineArm7tdmiAccessRegion::from_address(address),
-        access_width,
-        access_kind,
-    )
-}
-
 pub(super) fn instruction_fetch_waitstate_cycle_count_for_region(
     timing_surface: GbaMachineArm7tdmiTimingSurface,
     access_region: GbaMachineArm7tdmiAccessRegion,
@@ -205,9 +191,9 @@ pub(super) fn instruction_fetch_waitstate_cycle_count_for_register_bank(
     access_width: Arm7tdmiMemoryAccessWidth,
     access_kind: GbaMachineArm7tdmiAccessKind,
 ) -> u32 {
-    instruction_fetch_waitstate_cycle_count(
+    instruction_fetch_waitstate_cycle_count_for_region(
         GbaMachineArm7tdmiTimingSurface::from_register_bank(register_bank),
-        address,
+        GbaMachineArm7tdmiAccessRegion::from_address(address),
         access_width,
         access_kind,
     )

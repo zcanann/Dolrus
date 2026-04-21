@@ -62,7 +62,9 @@ Rules:
     - current instruction timing now carries the classified instruction region directly, so sequential-conversion checks and fetch waitstate derivation no longer repeatedly reclassify the current PC
     - store timing no longer runs as a split memory-view choreography of `record_data_store_access`, manual timing-surface refresh, and a second overlap call; the cycle counter now owns that post-store timing-surface transition directly
     - generic data-access timing now flows through a cached data-access timing record instead of bouncing raw address/width state between base-access and overlap helpers
-    - remaining work is to simplify the still-shared data-access timing logic further, especially around compatibility fetch-via-load handling and prefetch-overlap progress derivation
+    - compatibility fetch-via-load handling now classifies the load once and reuses that classification for BIOS side effects, timing, and diagnostics instead of re-deriving “is this really the instruction fetch?” multiple times per load
+    - prefetch credit and overlap derivation now use cached access-region helpers instead of raw-address waitstate queries in the hot path, including the current-instruction prefetch credit path
+    - remaining work is to simplify the still-shared data-access timing logic further if needed, but the major compatibility fetch-via-load and prefetch-overlap cleanup in this bucket is now in place
 
 - [x] Add a common-case ROM fetch fast path.
   - Goal: aligned visible-ROM instruction fetches should avoid the heaviest generic cartridge fallback logic.
