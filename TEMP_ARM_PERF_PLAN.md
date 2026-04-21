@@ -188,6 +188,7 @@ Rules:
     - common BIOS / mapped / visible-ROM loads now dispatch through direct memory-map helpers instead of redoing that common-case policy independently in each byte / halfword / word load entrypoint
     - hot data-only stores now classify common mapped RAM / palette / VRAM / OAM writes once and route them through dedicated direct store helpers instead of always paying the generic non-MMIO write path
     - common mapped byte stores preserve palette / VRAM repeated-byte semantics and OAM ignore semantics inside the direct helper, while IO / save / cartridge / odd cases still stay on the old fallback path
+    - common mapped data stores now reuse the current instruction timing surface for store timing instead of rebuilding a fresh post-store timing surface after every RAM / palette / VRAM / OAM store
     - remaining work is whatever still survives after these load/store common-path cuts, especially if cartridge-visible data stores or generic timing bookkeeping remain visible
 
 ## Execution Order

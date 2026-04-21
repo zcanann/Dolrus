@@ -1,0 +1,36 @@
+Session date: 2026-04-20 23:05:36
+
+Summary:
+- continued the ARM store-path architecture work immediately after the common data-store specialization pass
+- removed another piece of repeated per-store policy work from the common mapped store path
+- kept the change tightly focused on lowering per-instance ARM store overhead for multi-GBA workloads
+
+What changed:
+- updated `TEMP_ARM_PERF_PLAN.md` to record that common mapped data stores now avoid rebuilding a fresh timing surface after every store
+- in `emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`:
+  - added `record_store_timing_with_current_timing_surface(...)`
+  - common mapped data stores now finish through that current-surface timing path instead of calling the generic post-store timing helper
+  - the generic `record_store_timing(...)` path is still used for fallback stores, where MMIO timing-register writes can legitimately change the timing surface
+
+Why:
+- after specializing common mapped data stores, the hot common-store path was still paying for:
+  - rebuilding `GbaMachineArm7tdmiTimingSurface` from the IO register bank after every store
+  - even when the store was just plain EWRAM / IWRAM / palette / VRAM / OAM traffic that cannot change ARM waitstate timing state
+- this pass keeps the common store path on the already-current timing surface and leaves the expensive refresh only for fallback stores that might actually change timing-relevant MMIO state
+
+Validation:
+- from `dolrus/`
+- `cargo build -p emulation-gba-machine --quiet`
+- `cargo test -p emulation-gba-machine --lib --quiet`
+- `cargo test --workspace --quiet`
+- the test commands were run with output redirected to temp files to avoid the Windows broken-pipe issue from high warning volume, and both completed successfully with exit code 0
+
+State after this pass:
+- the common mapped store path no longer refreshes timing state it did not mutate
+- fallback stores still preserve the old correctness-first post-store timing-surface refresh behavior
+
+Next:
+- keep pushing ARM if needed after the next profile, especially if the remaining store/load cluster still shows:
+  - cartridge-visible store/load fallback work
+  - current fetch timing bookkeeping
+  - generic access/timing helpers that still survive after the common-path cuts

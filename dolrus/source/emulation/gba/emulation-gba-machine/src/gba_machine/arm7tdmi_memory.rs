@@ -643,7 +643,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
     ) -> Result<(), DolrusError> {
         self.record_recent_data_store(data_store_access.address, data_store_access.access_width, data_store_access.value);
         self.record_recent_work_ram_write(data_store_access.address, data_store_access.access_width, data_store_access.value);
-        self.record_store_timing(data_store_access.address, data_store_access.access_width)
+        self.record_store_timing_with_current_timing_surface(data_store_access.address, data_store_access.access_width)
     }
 
     pub(crate) fn load_current_opcode_bits(
@@ -1153,6 +1153,25 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             return Ok(());
         };
         instruction_cycle_counter.record_data_store_with_post_store_timing_surface(address, access_width, post_store_timing_surface)?;
+        self.flush_audio_mmio_replay_store_timing()?;
+
+        Ok(())
+    }
+
+    fn record_store_timing_with_current_timing_surface(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Result<(), DolrusError> {
+        let Some(instruction_cycle_counter) = self
+            .instruction_runtime_state
+            .instruction_cycle_counter
+            .as_mut()
+        else {
+            return Ok(());
+        };
+
+        instruction_cycle_counter.record_data_store_with_current_timing_surface(address, access_width)?;
         self.flush_audio_mmio_replay_store_timing()?;
 
         Ok(())
