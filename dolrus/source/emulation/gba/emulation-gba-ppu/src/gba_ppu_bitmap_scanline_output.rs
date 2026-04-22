@@ -1,7 +1,8 @@
 use common_errors::DolrusError;
-use emulation_gba_io::GbaBackgroundId;
+use emulation_gba_io::{GbaAffineBackgroundId, GbaAffineBackgroundParameterComponent, GbaBackgroundId, GbaBlendEffect};
 use emulation_gba_memory::GbaMemoryMap;
 
+use crate::gba_ppu_affine_source_coordinates::resolve_affine_source_coordinates;
 use crate::{
     GbaPpuBitmapBackgroundPixel, GbaPpuColor, GbaPpuObjectPixel, GbaPpuScanlineBackdropPlan, GbaPpuScanlineCompositingCandidate, GbaPpuScanlineCompositingPlan,
     GbaPpuScanlineLayerPlan, GbaPpuScanlineObjectCache, GbaPpuScanlinePreparation, alpha_effect_is_active, object_pixel_can_alpha_blend,
@@ -14,6 +15,11 @@ const GBA_PPU_EMPTY_BITMAP_SCANLINE_OUTPUT_PIXEL: GbaPpuBitmapScanlineOutputPixe
 const GBA_PPU_FORCED_BLANK_COLOR: GbaPpuColor = GbaPpuColor::new(0x7FFF);
 const GBA_PPU_FORCED_BLANK_BITMAP_SCANLINE_OUTPUT_PIXEL: GbaPpuBitmapScanlineOutputPixel =
     GbaPpuBitmapScanlineOutputPixel::from_backdrop_color(GBA_PPU_FORCED_BLANK_COLOR);
+const GBA_PPU_BITMAP_MODE_3_WIDTH: i32 = 240;
+const GBA_PPU_BITMAP_MODE_3_HEIGHT: i32 = 160;
+const GBA_PPU_BITMAP_MODE_5_WIDTH: i32 = 160;
+const GBA_PPU_BITMAP_MODE_5_HEIGHT: i32 = 128;
+const GBA_PPU_BITMAP_PAGE_1_BYTE_OFFSET: u32 = 0x0000_A000;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GbaPpuBitmapScanlineOutputPixel {
@@ -226,11 +232,21 @@ impl GbaPpuScanlinePreparation {
         let compositing_plan = layer_plan.resolve_compositing_plan();
         let backdrop_plan = compositing_plan.resolve_backdrop_plan(memory_map.read_palette_entry(0)?);
         let object_cache = self.resolve_object_cache(memory_map)?;
+        let bitmap_background_pixels = build_bitmap_background_pixel_cache(self, memory_map, layer_plan)?;
         let mut pixels = [GBA_PPU_EMPTY_BITMAP_SCANLINE_OUTPUT_PIXEL; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         let mut colors = [GbaPpuColor::new(0); GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
 
         for pixel in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
-            let resolved_pixel = resolve_bitmap_scanline_output_pixel(self, memory_map, layer_plan, compositing_plan, backdrop_plan, &object_cache, pixel)?;
+            let resolved_pixel = resolve_bitmap_scanline_output_pixel(
+                self,
+                memory_map,
+                layer_plan,
+                compositing_plan,
+                backdrop_plan,
+                &object_cache,
+                &bitmap_background_pixels,
+                pixel,
+            )?;
             let pixel_index = pixel as usize;
             colors[pixel_index] = resolved_pixel.color();
             pixels[pixel_index] = resolved_pixel;
@@ -251,6 +267,7 @@ fn resolve_bitmap_scanline_output_pixel(
     compositing_plan: GbaPpuScanlineCompositingPlan,
     backdrop_plan: GbaPpuScanlineBackdropPlan,
     object_cache: &GbaPpuScanlineObjectCache,
+    bitmap_background_pixels: &[Option<GbaPpuBitmapBackgroundPixel>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     pixel: u16,
 ) -> Result<GbaPpuBitmapScanlineOutputPixel, DolrusError> {
     let compositing_segment = compositing_plan
@@ -260,7 +277,15 @@ fn resolve_bitmap_scanline_output_pixel(
         .segment_containing_pixel(pixel)
         .ok_or_else(|| DolrusError::new(format!("bitmap scanline output could not find a backdrop segment for pixel {pixel}")))?;
     let backdrop_color = backdrop_segment.backdrop_color();
-    let resolved_candidates = resolve_bitmap_output_candidates(scanline_preparation, memory_map, layer_plan, compositing_segment, backdrop_color, pixel)?;
+    let resolved_candidates = resolve_bitmap_output_candidates(
+        scanline_preparation,
+        memory_map,
+        layer_plan,
+        compositing_segment,
+        backdrop_color,
+        bitmap_background_pixels,
+        pixel,
+    )?;
     let frontmost_candidate = resolved_candidates
         .iter()
         .flatten()
@@ -347,11 +372,12 @@ fn resolve_bitmap_scanline_output_pixel(
 }
 
 fn resolve_bitmap_output_candidates(
-    scanline_preparation: GbaPpuScanlinePreparation,
-    memory_map: &GbaMemoryMap,
-    layer_plan: GbaPpuScanlineLayerPlan,
+    _scanline_preparation: GbaPpuScanlinePreparation,
+    _memory_map: &GbaMemoryMap,
+    _layer_plan: GbaPpuScanlineLayerPlan,
     compositing_segment: crate::GbaPpuScanlineCompositingSegment,
     backdrop_color: GbaPpuColor,
+    bitmap_background_pixels: &[Option<GbaPpuBitmapBackgroundPixel>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     pixel: u16,
 ) -> Result<[Option<GbaPpuResolvedBitmapOutputCandidate>; GBA_PPU_BITMAP_SCANLINE_OUTPUT_CANDIDATE_COUNT], DolrusError> {
     let mut resolved_candidates = [None; GBA_PPU_BITMAP_SCANLINE_OUTPUT_CANDIDATE_COUNT];
@@ -371,7 +397,7 @@ fn resolve_bitmap_output_candidates(
                     return Err(DolrusError::new("bitmap scanline output only supports GBA bitmap BG2 layers"));
                 }
 
-                let Some(bitmap_background_pixel) = scanline_preparation.resolve_bitmap_background_pixel_from_layer_plan(memory_map, layer_plan, pixel)? else {
+                let Some(bitmap_background_pixel) = bitmap_background_pixels[pixel as usize] else {
                     continue;
                 };
 
@@ -389,4 +415,141 @@ fn resolve_bitmap_output_candidates(
     }
 
     Ok(resolved_candidates)
+}
+
+fn build_bitmap_background_pixel_cache(
+    scanline_preparation: GbaPpuScanlinePreparation,
+    memory_map: &GbaMemoryMap,
+    layer_plan: GbaPpuScanlineLayerPlan,
+) -> Result<[Option<GbaPpuBitmapBackgroundPixel>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT], DolrusError> {
+    let mut bitmap_background_pixels = [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+
+    for layer_segment in layer_plan.segments() {
+        let Some(background_layer) = layer_segment.background_layer(GbaBackgroundId::Background2) else {
+            continue;
+        };
+
+        if !matches!(
+            background_layer.render_kind(),
+            crate::GbaPpuBackgroundRenderKind::BitmapMode3 | crate::GbaPpuBackgroundRenderKind::BitmapMode4 | crate::GbaPpuBackgroundRenderKind::BitmapMode5
+        ) {
+            continue;
+        }
+
+        if fill_bitmap_background_segment_fast(
+            scanline_preparation,
+            memory_map,
+            *layer_segment,
+            background_layer,
+            &mut bitmap_background_pixels,
+        )? {
+            continue;
+        }
+
+        for pixel in u16::from(layer_segment.start_pixel())..u16::from(layer_segment.end_pixel()) {
+            bitmap_background_pixels[pixel as usize] = scanline_preparation.resolve_bitmap_background_pixel_from_layer_plan(memory_map, layer_plan, pixel)?;
+        }
+    }
+
+    Ok(bitmap_background_pixels)
+}
+
+fn fill_bitmap_background_segment_fast(
+    scanline_preparation: GbaPpuScanlinePreparation,
+    memory_map: &GbaMemoryMap,
+    layer_segment: crate::GbaPpuScanlineLayerSegment,
+    background_layer: crate::GbaPpuBackgroundLayer,
+    bitmap_background_pixels: &mut [Option<GbaPpuBitmapBackgroundPixel>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+) -> Result<bool, DolrusError> {
+    let render_kind = background_layer.render_kind();
+    if !matches!(
+        render_kind,
+        crate::GbaPpuBackgroundRenderKind::BitmapMode3 | crate::GbaPpuBackgroundRenderKind::BitmapMode5
+    ) {
+        return Ok(false);
+    }
+    if background_layer.control().mosaic_enabled() {
+        return Ok(false);
+    }
+
+    let affine_background = scanline_preparation.affine_background(GbaAffineBackgroundId::Background2);
+    if affine_background
+        .parameter(GbaAffineBackgroundParameterComponent::Pa)
+        .signed_value()
+        != 0x0100
+        || affine_background
+            .parameter(GbaAffineBackgroundParameterComponent::Pc)
+            .signed_value()
+            != 0
+    {
+        return Ok(false);
+    }
+
+    let start_pixel = u16::from(layer_segment.start_pixel());
+    let end_pixel = u16::from(layer_segment.end_pixel());
+    let (source_x_fixed, source_y_fixed) = resolve_affine_source_coordinates(scanline_preparation, GbaAffineBackgroundId::Background2, false, start_pixel);
+    if (source_x_fixed & 0xFF) != 0 || (source_y_fixed & 0xFF) != 0 {
+        return Ok(false);
+    }
+
+    let source_x_start = source_x_fixed >> 8;
+    let source_y = source_y_fixed >> 8;
+    let (width, height) = bitmap_dimensions(render_kind);
+    if source_x_start < 0 || source_y < 0 || source_y >= height {
+        return Ok(true);
+    }
+    if source_x_start >= width {
+        return Ok(true);
+    }
+
+    let segment_pixel_count = usize::from(end_pixel - start_pixel);
+    let valid_pixel_count = segment_pixel_count.min((width - source_x_start) as usize);
+    if valid_pixel_count == 0 {
+        return Ok(true);
+    }
+
+    let row_byte_offset = bitmap_page_byte_offset(scanline_preparation) + (((source_y as u32 * width as u32) + source_x_start as u32) * 2);
+    let mut raw_colors = [0u16; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+    memory_map.copy_video_ram_halfwords(row_byte_offset, &mut raw_colors[..valid_pixel_count])?;
+
+    let uses_variant_color =
+        background_layer.uses_variant_palette() && matches!(scanline_preparation.blend_control().effect(), GbaBlendEffect::Brighten | GbaBlendEffect::Darken);
+
+    for pixel_offset in 0..valid_pixel_count {
+        let base_color = GbaPpuColor::new(raw_colors[pixel_offset]);
+        let color = if !uses_variant_color {
+            base_color
+        } else {
+            match scanline_preparation.blend_control().effect() {
+                GbaBlendEffect::Brighten => base_color.brighten(scanline_preparation.brightness_coefficient()),
+                GbaBlendEffect::Darken => base_color.darken(scanline_preparation.brightness_coefficient()),
+                GbaBlendEffect::None | GbaBlendEffect::Alpha => base_color,
+            }
+        };
+
+        bitmap_background_pixels[start_pixel as usize + pixel_offset] = Some(GbaPpuBitmapBackgroundPixel::new(
+            (source_x_start as u16) + pixel_offset as u16,
+            source_y as u16,
+            color,
+            uses_variant_color,
+        ));
+    }
+
+    Ok(true)
+}
+
+const fn bitmap_dimensions(render_kind: crate::GbaPpuBackgroundRenderKind) -> (i32, i32) {
+    match render_kind {
+        crate::GbaPpuBackgroundRenderKind::BitmapMode3 => (GBA_PPU_BITMAP_MODE_3_WIDTH, GBA_PPU_BITMAP_MODE_3_HEIGHT),
+        crate::GbaPpuBackgroundRenderKind::BitmapMode5 => (GBA_PPU_BITMAP_MODE_5_WIDTH, GBA_PPU_BITMAP_MODE_5_HEIGHT),
+        crate::GbaPpuBackgroundRenderKind::BitmapMode4 | crate::GbaPpuBackgroundRenderKind::Text | crate::GbaPpuBackgroundRenderKind::Affine => (0, 0),
+    }
+}
+
+fn bitmap_page_byte_offset(scanline_preparation: GbaPpuScanlinePreparation) -> u32 {
+    if scanline_preparation.display_control().frame_select() {
+        GBA_PPU_BITMAP_PAGE_1_BYTE_OFFSET
+    } else {
+        0
+    }
 }

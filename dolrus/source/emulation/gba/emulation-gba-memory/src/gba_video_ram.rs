@@ -94,6 +94,25 @@ impl GbaVideoRam {
         word_bytes.copy_from_slice(&value.to_le_bytes());
         Ok(())
     }
+
+    pub(crate) fn copy_local_halfwords_aligned(
+        &self,
+        local_address: u32,
+        destination: &mut [u16],
+    ) -> Result<(), DolrusError> {
+        let translated_local_address = translate_local_address(local_address);
+        let byte_count = destination.len() * 2;
+        let halfword_bytes = self
+            .bytes
+            .get(translated_local_address..translated_local_address + byte_count)
+            .ok_or_else(|| out_of_range_error(local_address, translated_local_address))?;
+
+        for (destination_halfword, source_halfword_bytes) in destination.iter_mut().zip(halfword_bytes.chunks_exact(2)) {
+            *destination_halfword = u16::from_le_bytes([source_halfword_bytes[0], source_halfword_bytes[1]]);
+        }
+
+        Ok(())
+    }
 }
 
 impl Default for GbaVideoRam {

@@ -1006,6 +1006,16 @@ impl GbaMemoryMap {
         self.read_mapped_halfword_aligned_fast(video_ram_address)
     }
 
+    pub fn copy_video_ram_halfwords(
+        &self,
+        byte_offset: u32,
+        destination: &mut [u16],
+    ) -> Result<(), DolrusError> {
+        let aligned_byte_offset = byte_offset & !1;
+        self.video_ram()?
+            .copy_local_halfwords_aligned(aligned_byte_offset, destination)
+    }
+
     pub fn write_video_ram_byte(
         &mut self,
         byte_offset: u32,

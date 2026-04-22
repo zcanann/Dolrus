@@ -23,6 +23,20 @@ pub struct GbaPpuBitmapBackgroundPixel {
 }
 
 impl GbaPpuBitmapBackgroundPixel {
+    pub(crate) const fn new(
+        source_x: u16,
+        source_y: u16,
+        color: GbaPpuColor,
+        uses_variant_color: bool,
+    ) -> Self {
+        Self {
+            source_x,
+            source_y,
+            color,
+            uses_variant_color,
+        }
+    }
+
     pub const fn source_x(self) -> u16 {
         self.source_x
     }
@@ -96,12 +110,7 @@ impl GbaPpuScanlinePreparation {
             }
         };
 
-        Ok(Some(GbaPpuBitmapBackgroundPixel {
-            source_x,
-            source_y,
-            color,
-            uses_variant_color,
-        }))
+        Ok(Some(GbaPpuBitmapBackgroundPixel::new(source_x, source_y, color, uses_variant_color)))
     }
 }
 

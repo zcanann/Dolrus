@@ -1,0 +1,19 @@
+Session summary:
+- Added a bitmap scanline background cache so mode 3/4/5 output no longer re-resolves the BG2 bitmap source pixel from memory inside the compositor loop.
+- Added a fast path for common row-linear mode 3 and mode 5 bitmap segments: when BG2 is using the common contiguous scanline mapping, the renderer now bulk-copies VRAM halfwords for the visible segment and builds cached bitmap pixels from that row data.
+- Added reusable bulk VRAM halfword copy helpers in the GBA memory layer to support row-based bitmap rendering work.
+- Kept the existing scalar fallback for transformed / mosaic / mode 4 cases so correctness stays unchanged outside the fast-path shape.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs`
+- `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_video_ram.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_bitmap_background_pixel.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_bitmap_scanline_output.rs`
+
+Verification:
+- Ran `cargo fmt` from `dolrus/`.
+- Ran `cargo test --workspace --quiet` from `dolrus/` and it passed.
+
+Notes:
+- This is a first renderer-side bulk-load optimization, not the final SIMD overhaul. Mode 0, mode 1, and affine mode 2 scanline builders are still scalar per-pixel builders and remain the larger follow-up target.
+- The untracked `tmp_*.txt` files in the repo root were left untouched because they are unrelated temp outputs.
