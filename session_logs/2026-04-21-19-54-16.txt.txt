@@ -1,0 +1,45 @@
+Session date: 2026-04-21 19:54:16
+
+Summary:
+- executed the first desktop live-session presentation refactor pass
+- decoupled app repaint pacing from the fixed 16 ms UI timer
+- removed the session-owned `ColorImage` buffer chain so the client now builds its own reusable display buffer from native `GbaMachineVisibleFrame` scanline data
+
+What changed:
+- in `app-desktop`:
+  - updated `src/app.rs` to stop using `request_repaint_after(Duration::from_millis(16))` as the live-session clock
+  - updated `src/app_context.rs` and `src/models/desktop/desktop_app_state.rs` so desktop app state carries an `egui::Context` and passes it into live GBA session startup
+  - updated `src/models/desktop/desktop_gba_session.rs` so the worker now:
+    - publishes native `GbaMachineVisibleFrame` slots instead of `ColorImage` slots
+    - requests repaint only when a completed frame is actually published or when a worker error is recorded
+  - added `src/views/viewport/viewport_frame_presentation.rs` with the reusable scanline-to-client-display-buffer conversion helpers and tests that previously lived in the session worker
+  - updated `src/views/viewport/viewport_view.rs` so the viewport:
+    - clones the latest published native frame handle
+    - owns a reusable client-side `ColorImage` display buffer
+    - converts native scanline data into that client buffer only when `frame_serial` changes
+    - uploads from that viewport-owned display buffer instead of consuming a session-owned `ColorImage`
+  - updated `src/views/viewport/mod.rs` to expose the new viewport presentation helper module
+- kept the already-present workspace perf changes in the emulation crates intact rather than trying to split them out mid-session; they continued to validate under the full workspace test run
+- kept `HOTPATH_AUDIT.md` in the workspace as the planning/audit artifact from the earlier hot-path review
+
+Why:
+- the desktop frontend was using the UI loop as a pacing mechanism, which kept host-side `winit`/`user32`/`egui` churn hot even when no new frame had been published
+- the live session also carried an extra representation chain:
+  - `scanline/native output -> GbaMachineVisibleFrame -> ColorImage -> texture`
+- this pass changes that to:
+  - `scanline/native output -> GbaMachineVisibleFrame -> viewport-owned client display buffer -> texture`
+- that preserves the software renderer while removing the extra session-owned client frame buffer and separating repaint cadence from emulation cadence
+
+Validation:
+- from `dolrus/`
+- `cargo fmt`
+- `cargo test --workspace --quiet`
+
+State after this pass:
+- live-session repaints are now publication-driven instead of fixed-rate UI-timer-driven
+- the client now owns the `ColorImage` presentation buffer instead of the session worker owning it
+- the session publishes native visible-frame data and the viewport consumes it on serial change
+
+Next:
+- profile the new desktop path and confirm how much host/UI time and extra frame-buffer work moved down
+- if the desktop-present cost is still material, the next follow-up is to reduce or remove the remaining `GbaMachineVisibleFrame` full-frame copy so the client can consume an even more native presentation form directly

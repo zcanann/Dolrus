@@ -25,10 +25,10 @@ impl AppContext {
         launch_options: DesktopLaunchOptions,
     ) -> Self {
         Self {
-            context,
+            context: context.clone(),
             theme,
             docking_manager,
-            desktop_app_state: Arc::new(RwLock::new(DesktopAppState::load_with_launch_options(launch_options))),
+            desktop_app_state: Arc::new(RwLock::new(DesktopAppState::load_with_launch_options(context.clone(), launch_options))),
         }
     }
 }

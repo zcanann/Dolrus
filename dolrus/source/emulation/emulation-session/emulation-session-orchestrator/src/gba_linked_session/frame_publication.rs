@@ -31,28 +31,28 @@ impl GbaLinkedSession {
                 continue;
             }
 
-                let latest_completed_frame_index = machine_step_outcome
-                    .latest_completed_frame_index()
-                    .ok_or_else(|| {
-                        DolrusError::new(format!(
-                            "gba linked session machine {machine_index} reported completed frame handoffs without exposing the latest completed frame index"
-                        ))
-                    })?;
-                let completed_frame = self.machines[machine_index]
-                    .completed_frame()
-                    .cloned()
-                    .ok_or_else(|| {
-                        DolrusError::new(format!(
-                            "gba linked session machine {machine_index} reported completed frame handoffs without publishing a retained completed frame snapshot"
-                        ))
-                    })?;
-                if completed_frame.frame_index() != latest_completed_frame_index {
-                    return Err(DolrusError::new(format!(
-                        "gba linked session machine {machine_index} retained completed frame index {:?}, but the machine step outcome reported {:?}",
-                        completed_frame.frame_index(),
-                        latest_completed_frame_index
-                    )));
-                }
+            let latest_completed_frame_index = machine_step_outcome
+                .latest_completed_frame_index()
+                .ok_or_else(|| {
+                    DolrusError::new(format!(
+                        "gba linked session machine {machine_index} reported completed frame handoffs without exposing the latest completed frame index"
+                    ))
+                })?;
+            let completed_frame = self.machines[machine_index]
+                .completed_frame()
+                .cloned()
+                .ok_or_else(|| {
+                    DolrusError::new(format!(
+                        "gba linked session machine {machine_index} reported completed frame handoffs without publishing a retained completed frame snapshot"
+                    ))
+                })?;
+            if completed_frame.frame_index() != latest_completed_frame_index {
+                return Err(DolrusError::new(format!(
+                    "gba linked session machine {machine_index} retained completed frame index {:?}, but the machine step outcome reported {:?}",
+                    completed_frame.frame_index(),
+                    latest_completed_frame_index
+                )));
+            }
 
             completed_frame_publications.push(GbaLinkedSessionCompletedFramePublication::new(
                 self.topology_summary.console_handles()[machine_index],

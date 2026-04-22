@@ -20,10 +20,7 @@ impl GbaLinkedSession {
         if !pending_joybus_host_command_requests.is_empty() {
             return Ok(GbaLinkedSessionWaitedJoybusHostWorkBatch::new(
                 GbaLinkedSessionMachineVec::new(),
-                crate::GbaLinkedSessionBlockedJoybusHostWorkBatch::new(
-                    pending_joybus_host_command_requests,
-                    GbaLinkedSessionMachineVec::new(),
-                ),
+                crate::GbaLinkedSessionBlockedJoybusHostWorkBatch::new(pending_joybus_host_command_requests, GbaLinkedSessionMachineVec::new()),
             ));
         }
 
@@ -37,7 +34,11 @@ impl GbaLinkedSession {
                 return Ok(GbaLinkedSessionWaitedJoybusHostWorkBatch::new(
                     completed_frame_publications,
                     crate::GbaLinkedSessionBlockedJoybusHostWorkBatch::new(
-                        step_outcome.pending_joybus_host_command_requests().iter().copied().collect(),
+                        step_outcome
+                            .pending_joybus_host_command_requests()
+                            .iter()
+                            .copied()
+                            .collect(),
                         GbaLinkedSessionMachineVec::new(),
                     ),
                 ));

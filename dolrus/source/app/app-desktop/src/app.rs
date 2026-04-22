@@ -6,7 +6,6 @@ use crate::{app_context::AppContext, ui::theme::Theme};
 use eframe::egui::{CentralPanel, Context, Frame, Visuals};
 use epaint::{CornerRadius, Rgba, vec2};
 use std::sync::RwLock;
-use std::time::Duration;
 use std::{rc::Rc, sync::Arc};
 
 #[derive(Clone)]
@@ -60,14 +59,8 @@ impl eframe::App for App {
         context: &Context,
         _frame: &mut eframe::Frame,
     ) {
-        let session_is_active = if let Ok(mut desktop_app_state) = self.app_context.desktop_app_state.write() {
+        if let Ok(mut desktop_app_state) = self.app_context.desktop_app_state.write() {
             desktop_app_state.advance_gba_session();
-            desktop_app_state.has_active_gba_session()
-        } else {
-            false
-        };
-        if session_is_active {
-            context.request_repaint_after(Duration::from_millis(16));
         }
 
         let app_frame = Frame::new()

@@ -805,10 +805,11 @@ impl GbaMemoryMap {
                     return Ok(());
                 }
                 if is_oam_address(aligned_address) {
-                    self.object_attribute_memory_mut()?.write_local_halfword_aligned(
-                        mirrored_local_address(aligned_address, GBA_OAM_START_ADDRESS, GBA_OAM_BYTE_COUNT as u32),
-                        stored_halfword,
-                    )?;
+                    self.object_attribute_memory_mut()?
+                        .write_local_halfword_aligned(
+                            mirrored_local_address(aligned_address, GBA_OAM_START_ADDRESS, GBA_OAM_BYTE_COUNT as u32),
+                            stored_halfword,
+                        )?;
                     return Ok(());
                 }
             }
@@ -847,10 +848,8 @@ impl GbaMemoryMap {
                     return Ok(());
                 }
                 if is_oam_address(aligned_address) {
-                    self.object_attribute_memory_mut()?.write_local_word_aligned(
-                        mirrored_local_address(aligned_address, GBA_OAM_START_ADDRESS, GBA_OAM_BYTE_COUNT as u32),
-                        value,
-                    )?;
+                    self.object_attribute_memory_mut()?
+                        .write_local_word_aligned(mirrored_local_address(aligned_address, GBA_OAM_START_ADDRESS, GBA_OAM_BYTE_COUNT as u32), value)?;
                     return Ok(());
                 }
             }

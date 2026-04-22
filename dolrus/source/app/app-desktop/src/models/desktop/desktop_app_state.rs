@@ -1,5 +1,6 @@
 use crate::models::desktop::desktop_gba_session::DesktopGbaSession;
-use epaint::ColorImage;
+use eframe::egui::Context;
+use emulation_gba_machine::GbaMachineVisibleFrame;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -36,6 +37,7 @@ impl Default for DesktopSettings {
 }
 
 pub struct DesktopAppState {
+    context: Context,
     settings: DesktopSettings,
     settings_file_path: PathBuf,
     game_library_entries: Vec<GameLibraryEntry>,
@@ -47,10 +49,13 @@ pub struct DesktopAppState {
 
 impl DesktopAppState {
     pub fn load() -> Self {
-        Self::load_with_launch_options(DesktopLaunchOptions::default())
+        Self::load_with_launch_options(Context::default(), DesktopLaunchOptions::default())
     }
 
-    pub fn load_with_launch_options(launch_options: DesktopLaunchOptions) -> Self {
+    pub fn load_with_launch_options(
+        context: Context,
+        launch_options: DesktopLaunchOptions,
+    ) -> Self {
         let settings_file_path = default_settings_file_path();
         let settings = fs::read_to_string(&settings_file_path)
             .ok()
@@ -58,6 +63,7 @@ impl DesktopAppState {
             .unwrap_or_default();
 
         let mut desktop_app_state = Self {
+            context,
             settings,
             settings_file_path,
             game_library_entries: Vec::new(),
@@ -121,7 +127,7 @@ impl DesktopAppState {
 
     pub fn with_gba_frame_state<ResultValue>(
         &self,
-        callback: impl FnOnce(u64, &Arc<ColorImage>) -> ResultValue,
+        callback: impl FnOnce(u64, &Arc<GbaMachineVisibleFrame>) -> ResultValue,
     ) -> Option<ResultValue> {
         self.gba_session
             .as_ref()
@@ -340,7 +346,7 @@ impl DesktopAppState {
         self.launched_entry_path = Some(rom_path.clone());
         self.log(format!("Launch requested for {}", display_name));
 
-        match DesktopGbaSession::load_from_rom_path(&rom_path) {
+        match DesktopGbaSession::load_from_rom_path(&rom_path, self.context.clone()) {
             Ok(gba_session) => {
                 self.gba_session = Some(gba_session);
                 self.log(format!("Started live GBA session for {}", display_name));
@@ -387,6 +393,7 @@ fn resolve_launch_path(launch_path: PathBuf) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::{DesktopAppState, DesktopLaunchOptions, GameLibraryEntry, find_default_game_library_path, resolve_launch_path};
+    use eframe::egui::Context;
     use std::path::PathBuf;
 
     #[test]
@@ -426,9 +433,12 @@ mod tests {
 
     #[test]
     fn load_with_auto_boot_missing_file_logs_failure() {
-        let mut desktop_app_state = DesktopAppState::load_with_launch_options(DesktopLaunchOptions {
-            auto_boot_rom_path: Some(PathBuf::from("missing_auto_boot_game.gba")),
-        });
+        let mut desktop_app_state = DesktopAppState::load_with_launch_options(
+            Context::default(),
+            DesktopLaunchOptions {
+                auto_boot_rom_path: Some(PathBuf::from("missing_auto_boot_game.gba")),
+            },
+        );
 
         assert!(!desktop_app_state.has_active_gba_session());
         assert!(

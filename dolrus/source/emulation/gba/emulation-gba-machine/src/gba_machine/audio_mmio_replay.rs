@@ -16,10 +16,7 @@ pub(crate) enum GbaMachineInstructionAudioMmioWriteKind {
 
 impl Default for GbaMachineInstructionAudioMmioWriteKind {
     fn default() -> Self {
-        Self::Byte {
-            register_offset: 0,
-            value: 0,
-        }
+        Self::Byte { register_offset: 0, value: 0 }
     }
 }
 
@@ -199,8 +196,7 @@ impl GbaMachineInstructionAudioMmioReplayTracker {
             .checked_sub(self.pending_write_event_count)
             .expect("pending audio MMIO writes exceeded the captured write event span length");
         let pending_end = self.write_event_span.len;
-        let write_events: &mut [GbaMachineInstructionAudioMmioWriteEvent] =
-            scratch_slice_mut(write_event_scratch.as_mut_slice(), self.write_event_span);
+        let write_events: &mut [GbaMachineInstructionAudioMmioWriteEvent] = scratch_slice_mut(write_event_scratch.as_mut_slice(), self.write_event_span);
         for write_event in &mut write_events[pending_start..pending_end] {
             write_event.set_cycle_offset(cycle_offset);
         }

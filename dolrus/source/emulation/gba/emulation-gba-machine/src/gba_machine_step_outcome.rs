@@ -1,8 +1,6 @@
 use common_errors::DolrusError;
 use common_types::{FrameIndex, ScratchSpan, ScratchVec};
-use emulation_gba_audio::{
-    GbaAudioDirectSoundChannelId, GbaAudioDirectSoundStepSummary, GbaAudioStereoSample, GbaAudioTimerStepChunk,
-};
+use emulation_gba_audio::{GbaAudioDirectSoundChannelId, GbaAudioDirectSoundStepSummary, GbaAudioStereoSample, GbaAudioTimerStepChunk};
 use emulation_gba_ppu::GbaPpuStepOutcome;
 use emulation_gba_serial::GbaSerialStepOutcome;
 use emulation_gba_timers::{GBA_TIMER_COUNT, GbaTimerId};
@@ -190,10 +188,8 @@ impl GbaMachineStepOutcome {
         trailing_active_cycle_count: u32,
     ) -> Result<(), DolrusError> {
         for channel_id in GbaAudioDirectSoundChannelId::ALL {
-            self.audio_direct_sound_summaries[channel_id.index()].accumulate_with_trailing_cycles(
-                audio_step_chunk.direct_sound_summary(channel_id),
-                trailing_active_cycle_count,
-            )?;
+            self.audio_direct_sound_summaries[channel_id.index()]
+                .accumulate_with_trailing_cycles(audio_step_chunk.direct_sound_summary(channel_id), trailing_active_cycle_count)?;
         }
 
         let produced_stereo_samples = audio_step_chunk.produced_stereo_samples(produced_stereo_samples);
@@ -206,7 +202,8 @@ impl GbaMachineStepOutcome {
                 .len
                 .checked_add(produced_stereo_samples.len())
                 .ok_or_else(|| DolrusError::new("GBA machine audio produced stereo sample span overflowed"))?;
-            self.audio_produced_stereo_samples.extend_from_slice(produced_stereo_samples);
+            self.audio_produced_stereo_samples
+                .extend_from_slice(produced_stereo_samples);
         }
 
         Ok(())
@@ -235,7 +232,8 @@ impl GbaMachineStepOutcome {
                 .len
                 .checked_add(1)
                 .ok_or_else(|| DolrusError::new("GBA machine timer overflow span length overflowed"))?;
-            self.timer_overflow_post_event_cycle_counts.push(shifted_cycle_count);
+            self.timer_overflow_post_event_cycle_counts
+                .push(shifted_cycle_count);
         }
 
         Ok(())

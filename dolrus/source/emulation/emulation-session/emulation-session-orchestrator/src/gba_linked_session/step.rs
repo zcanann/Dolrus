@@ -51,10 +51,7 @@ impl GbaLinkedSession {
             GbaLinkedSessionSerialStepPlan::None => {
                 let mut multiplayer_link_step_outcome = GbaMultiplayerLinkStepOutcome::default();
                 let mut normal_link_step_outcome = GbaNormalLinkStepOutcome::default();
-                self.coordinate_guest_started_serial_transfer_after_machine_step(
-                    &mut multiplayer_link_step_outcome,
-                    &mut normal_link_step_outcome,
-                )?;
+                self.coordinate_guest_started_serial_transfer_after_machine_step(&mut multiplayer_link_step_outcome, &mut normal_link_step_outcome)?;
                 step_outcome.set_multiplayer_link_step_outcome(multiplayer_link_step_outcome);
                 step_outcome.set_normal_link_step_outcome(normal_link_step_outcome);
             }

@@ -18,8 +18,8 @@ use super::{
     arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState,
     arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefetchedOpcodeState,
     arm7tdmi_timing::{
-        GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiGamePakPrefetchState,
-        GbaMachineArm7tdmiInstructionCycleCounter, GbaMachineArm7tdmiInstructionTimingOutcome, GbaMachineArm7tdmiTimingSurface,
+        GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiGamePakPrefetchState, GbaMachineArm7tdmiInstructionCycleCounter,
+        GbaMachineArm7tdmiInstructionTimingOutcome, GbaMachineArm7tdmiTimingSurface,
     },
     audio_mmio_replay::{
         GbaMachineAudioMmioHalfwordSnapshot, GbaMachineInstructionAudioMmioReplayPlan, GbaMachineInstructionAudioMmioReplayTracker,
@@ -136,9 +136,7 @@ impl GbaMachineArm7tdmiInstructionRuntimeState {
     }
 
     pub(super) const fn is_idle(&self) -> bool {
-        self.instruction_cycle_counter.is_none()
-            && self.instruction_audio_mmio_replay_tracker.is_none()
-            && self.current_instruction_fetch_stream.is_none()
+        self.instruction_cycle_counter.is_none() && self.instruction_audio_mmio_replay_tracker.is_none() && self.current_instruction_fetch_stream.is_none()
     }
 
     const fn instruction_fetch_pending(&self) -> bool {
@@ -263,8 +261,7 @@ impl GbaMachineArm7tdmiCurrentInstructionFetchStream {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) -> bool {
-        self.instruction_address == instruction_address
-            && self.access_width == execution_mode_access_width(execution_mode)
+        self.instruction_address == instruction_address && self.access_width == execution_mode_access_width(execution_mode)
     }
 }
 
@@ -730,8 +727,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     ) -> Result<(), DolrusError> {
         self.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
-        let current_instruction_fetch_stream =
-            GbaMachineArm7tdmiCurrentInstructionFetchStream::build(&self.memory_map, instruction_address, execution_mode)?;
+        let current_instruction_fetch_stream = GbaMachineArm7tdmiCurrentInstructionFetchStream::build(&self.memory_map, instruction_address, execution_mode)?;
         self.instruction_runtime_state.current_instruction_fetch_stream = Some(current_instruction_fetch_stream);
         self.instruction_runtime_state.instruction_cycle_counter = Some(GbaMachineArm7tdmiInstructionCycleCounter::new_with_timing_surface(
             fetch_kind,

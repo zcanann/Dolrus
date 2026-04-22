@@ -7,9 +7,9 @@ use common_types::ScratchVec;
 
 use crate::{
     GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT, GbaAudioBiasControl, GbaAudioDirectSoundChannel, GbaAudioDirectSoundControl, GbaAudioEnableControl,
-    GbaAudioFrameSequencer, GbaAudioNoiseChannelPlaybackState, GbaAudioNoiseChannelRuntime, GbaAudioSquareChannelPlaybackState,
-    GbaAudioSquareChannelRuntime, GbaAudioSquareChannelSweepState, GbaAudioStereoSample, GbaAudioWaveChannelControl,
-    GbaAudioWaveChannelPlaybackState, GbaAudioWaveChannelRuntime, GbaAudioWaveRam,
+    GbaAudioFrameSequencer, GbaAudioNoiseChannelPlaybackState, GbaAudioNoiseChannelRuntime, GbaAudioSquareChannelPlaybackState, GbaAudioSquareChannelRuntime,
+    GbaAudioSquareChannelSweepState, GbaAudioStereoSample, GbaAudioWaveChannelControl, GbaAudioWaveChannelPlaybackState, GbaAudioWaveChannelRuntime,
+    GbaAudioWaveRam,
 };
 
 const GBA_AUDIO_SOUND1_ACTIVE_STATUS_BIT: u8 = 0x01;

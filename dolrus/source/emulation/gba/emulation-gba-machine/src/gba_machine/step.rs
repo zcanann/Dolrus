@@ -339,7 +339,9 @@ fn execute_arm7tdmi_instruction_budget(
             machine.runtime_scratch.runtime_audio_stereo_samples(),
             machine.runtime_scratch.runtime_timer_overflow_cycle_counts(),
         )?;
-        machine.runtime_scratch.store_runtime_step_chunks(runtime_step_chunk_recorder.into_chunks());
+        machine
+            .runtime_scratch
+            .store_runtime_step_chunks(runtime_step_chunk_recorder.into_chunks());
         return Ok(arm7tdmi_step_summary);
     }
     let mut available_cycles = elapsed_cycles - overrun_cycle_count;
@@ -354,7 +356,9 @@ fn execute_arm7tdmi_instruction_budget(
             machine.runtime_scratch.runtime_audio_stereo_samples(),
             machine.runtime_scratch.runtime_timer_overflow_cycle_counts(),
         )?;
-        machine.runtime_scratch.store_runtime_step_chunks(runtime_step_chunk_recorder.into_chunks());
+        machine
+            .runtime_scratch
+            .store_runtime_step_chunks(runtime_step_chunk_recorder.into_chunks());
         return Ok(arm7tdmi_step_summary);
     }
 
@@ -375,7 +379,9 @@ fn execute_arm7tdmi_instruction_budget(
             machine.runtime_scratch.runtime_audio_stereo_samples(),
             machine.runtime_scratch.runtime_timer_overflow_cycle_counts(),
         )?;
-        machine.runtime_scratch.store_runtime_step_chunks(runtime_step_chunk_recorder.into_chunks());
+        machine
+            .runtime_scratch
+            .store_runtime_step_chunks(runtime_step_chunk_recorder.into_chunks());
         return Ok(arm7tdmi_step_summary);
     }
 
@@ -432,12 +438,7 @@ fn execute_arm7tdmi_instruction_budget(
             service_pending_arm7tdmi_interrupt_request(machine)?;
         } else {
             synchronize_arm7tdmi_irq_entry_delay(machine)?;
-            consume_cycles_until_irq_entry_deadline_if_due(
-                machine,
-                &mut arm7tdmi_step_summary,
-                &mut runtime_step_chunk_recorder,
-                &mut available_cycles,
-            )?;
+            consume_cycles_until_irq_entry_deadline_if_due(machine, &mut arm7tdmi_step_summary, &mut runtime_step_chunk_recorder, &mut available_cycles)?;
             if service_pending_arm7tdmi_interrupt_request_if_delay_elapsed(machine)? {
                 continue;
             }
@@ -485,7 +486,9 @@ fn execute_arm7tdmi_instruction_budget(
         machine.runtime_scratch.runtime_audio_stereo_samples(),
         machine.runtime_scratch.runtime_timer_overflow_cycle_counts(),
     )?;
-    machine.runtime_scratch.store_runtime_step_chunks(runtime_step_chunk_recorder.into_chunks());
+    machine
+        .runtime_scratch
+        .store_runtime_step_chunks(runtime_step_chunk_recorder.into_chunks());
     Ok(arm7tdmi_step_summary)
 }
 
@@ -680,11 +683,7 @@ fn finalize_runtime_step_outcomes(
                 trailing_active_cycle_count,
             )?;
         }
-        step_outcome.accumulate_audio_step_chunk_with_trailing_cycles(
-            chunk.audio_step_chunk,
-            audio_stereo_samples,
-            trailing_active_cycle_count,
-        )?;
+        step_outcome.accumulate_audio_step_chunk_with_trailing_cycles(chunk.audio_step_chunk, audio_stereo_samples, trailing_active_cycle_count)?;
         arm7tdmi_step_summary
             .ppu_runtime_step_outcome
             .accumulate_with_trailing_cycles(chunk.ppu_runtime_step_outcome, trailing_active_cycle_count)?;
@@ -711,10 +710,11 @@ fn step_runtime_chunk(
 ) -> Result<GbaMachineRuntimeStepChunk, DolrusError> {
     let (timer_step_chunk, audio_step_chunk) = {
         let register_bank = machine.memory_map.io_register_bank_mut()?;
-        let timer_step_chunk =
-            machine
-                .timer_controller
-                .step_into_scratch(register_bank, active_cycle_count, &mut machine.runtime_scratch.runtime_timer_overflow_cycle_counts)?;
+        let timer_step_chunk = machine.timer_controller.step_into_scratch(
+            register_bank,
+            active_cycle_count,
+            &mut machine.runtime_scratch.runtime_timer_overflow_cycle_counts,
+        )?;
         let (timer_overflow_cycle_counts, runtime_audio_stereo_sample_scratch) = machine.runtime_scratch.runtime_step_timer_and_audio_scratch();
         let audio_step_chunk = machine.audio_controller.step_cycles_into_scratch(
             register_bank,
@@ -794,7 +794,9 @@ fn replay_instruction_audio_mmio_timed_step(
     active_cycle_count: u32,
 ) -> Result<(), DolrusError> {
     machine.audio_controller = audio_mmio_replay_plan.audio_controller_snapshot().clone();
-    let audio_mmio_snapshot_halfword_scratch = machine.runtime_scratch.instruction_audio_mmio_snapshot_halfwords();
+    let audio_mmio_snapshot_halfword_scratch = machine
+        .runtime_scratch
+        .instruction_audio_mmio_snapshot_halfwords();
     restore_audio_mmio_snapshot(
         machine.memory_map.io_register_bank_mut()?,
         audio_mmio_replay_plan.audio_mmio_snapshot(),
@@ -840,9 +842,7 @@ fn step_instruction_audio_mmio_replay_slice(
         apply_events_at_starting_cycle_offset,
     );
 
-    while let Some(write_event) =
-        audio_mmio_replay_plan.write_event(machine.runtime_scratch.instruction_audio_mmio_write_events(), write_event_index)
-    {
+    while let Some(write_event) = audio_mmio_replay_plan.write_event(machine.runtime_scratch.instruction_audio_mmio_write_events(), write_event_index) {
         if write_event.cycle_offset() > ending_cycle_offset {
             break;
         }

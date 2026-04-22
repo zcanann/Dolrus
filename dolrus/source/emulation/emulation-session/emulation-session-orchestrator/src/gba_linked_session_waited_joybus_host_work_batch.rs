@@ -26,7 +26,7 @@ impl GbaLinkedSessionWaitedJoybusHostWorkBatch {
     }
 
     pub fn into_parts(
-        self,
+        self
     ) -> (
         GbaLinkedSessionMachineVec<GbaLinkedSessionCompletedFramePublication>,
         GbaLinkedSessionBlockedJoybusHostWorkBatch,

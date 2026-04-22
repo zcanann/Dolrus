@@ -15,7 +15,7 @@ pub(super) struct GbaMachineRuntimeScratch {
 
 impl GbaMachineRuntimeScratch {
     pub(super) fn instruction_audio_mmio_replay_scratch(
-        &mut self,
+        &mut self
     ) -> (
         &mut ScratchVec<GbaMachineAudioMmioHalfwordSnapshot>,
         &mut ScratchVec<GbaMachineInstructionAudioMmioWriteEvent>,
@@ -47,13 +47,8 @@ impl GbaMachineRuntimeScratch {
         self.runtime_timer_overflow_cycle_counts.as_slice()
     }
 
-    pub(super) fn runtime_step_timer_and_audio_scratch(
-        &mut self,
-    ) -> (&[u32], &mut ScratchVec<GbaAudioStereoSample>) {
-        (
-            self.runtime_timer_overflow_cycle_counts.as_slice(),
-            &mut self.runtime_audio_stereo_samples,
-        )
+    pub(super) fn runtime_step_timer_and_audio_scratch(&mut self) -> (&[u32], &mut ScratchVec<GbaAudioStereoSample>) {
+        (self.runtime_timer_overflow_cycle_counts.as_slice(), &mut self.runtime_audio_stereo_samples)
     }
 
     pub(super) fn take_runtime_step_chunks(&mut self) -> ScratchVec<GbaMachineRuntimeStepChunk> {

@@ -1,16 +1,28 @@
 use crate::app_context::AppContext;
+use crate::views::viewport::viewport_frame_presentation::{new_client_display_buffer, sync_client_display_buffer_from_visible_frame};
 use eframe::egui::{Align2, Color32, Key, Rect, Response, Sense, TextureOptions, Ui, Widget, pos2, vec2};
 use emulation_gba_input::GbaKey;
-use epaint::{CornerRadius, TextureHandle};
+use emulation_gba_machine::GbaMachineVisibleFrame;
+use epaint::{ColorImage, CornerRadius, TextureHandle};
 use std::sync::{Arc, RwLock};
 
-const GBA_VIEWPORT_TEXTURE_WIDTH: usize = 240;
-const GBA_VIEWPORT_TEXTURE_HEIGHT: usize = 160;
+const GBA_VIEWPORT_TEXTURE_WIDTH: usize = GbaMachineVisibleFrame::VISIBLE_HORIZONTAL_PIXEL_COUNT;
+const GBA_VIEWPORT_TEXTURE_HEIGHT: usize = GbaMachineVisibleFrame::VISIBLE_SCANLINE_COUNT;
 
-#[derive(Default)]
 struct ViewportPresentationState {
     uploaded_frame_serial: Option<u64>,
     texture: Option<TextureHandle>,
+    display_buffer: Arc<ColorImage>,
+}
+
+impl Default for ViewportPresentationState {
+    fn default() -> Self {
+        Self {
+            uploaded_frame_serial: None,
+            texture: None,
+            display_buffer: Arc::new(new_client_display_buffer()),
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -30,27 +42,29 @@ impl ViewportView {
     }
 
     fn sync_texture_from_session_frame(&self) -> Option<TextureHandle> {
+        let (frame_serial, visible_frame) = {
+            let desktop_app_state = self.app_context.desktop_app_state.read().ok()?;
+            desktop_app_state.with_gba_frame_state(|frame_serial, visible_frame| (frame_serial, Arc::clone(visible_frame)))?
+        };
         let mut presentation_state = self.presentation_state.write().ok()?;
-        let desktop_app_state = self.app_context.desktop_app_state.read().ok()?;
-        desktop_app_state.with_gba_frame_state(|frame_serial, frame_buffer| {
-            if presentation_state.uploaded_frame_serial != Some(frame_serial) {
-                let color_image = Arc::clone(frame_buffer);
+        if presentation_state.uploaded_frame_serial != Some(frame_serial) {
+            sync_client_display_buffer_from_visible_frame(Arc::make_mut(&mut presentation_state.display_buffer), &visible_frame);
+            let display_buffer = Arc::clone(&presentation_state.display_buffer);
 
-                if let Some(texture) = presentation_state.texture.as_mut() {
-                    texture.set(color_image, TextureOptions::NEAREST);
-                } else {
-                    presentation_state.texture = Some(
-                        self.app_context
-                            .context
-                            .load_texture("dolrus_gba_viewport", color_image, TextureOptions::NEAREST),
-                    );
-                }
-
-                presentation_state.uploaded_frame_serial = Some(frame_serial);
+            if let Some(texture) = presentation_state.texture.as_mut() {
+                texture.set(display_buffer, TextureOptions::NEAREST);
+            } else {
+                presentation_state.texture = Some(
+                    self.app_context
+                        .context
+                        .load_texture("dolrus_gba_viewport", display_buffer, TextureOptions::NEAREST),
+                );
             }
 
-            presentation_state.texture.clone()
-        })?
+            presentation_state.uploaded_frame_serial = Some(frame_serial);
+        }
+
+        presentation_state.texture.clone()
     }
 
     fn resolve_viewport_image_rect(viewport_rect: Rect) -> Rect {

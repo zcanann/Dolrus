@@ -1,6 +1,6 @@
+use crate::{GBA_TIMER_COUNT, GbaTimerId};
 use common_errors::DolrusError;
 use common_types::{ScratchSpan, ScratchVec};
-use crate::{GBA_TIMER_COUNT, GbaTimerId};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct GbaTimerStepChunk {

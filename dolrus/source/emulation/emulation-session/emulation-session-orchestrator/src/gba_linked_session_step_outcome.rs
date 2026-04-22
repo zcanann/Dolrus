@@ -1,8 +1,8 @@
 use emulation_gba_machine::GbaMachineStepOutcome;
 
 use crate::{
-    GbaLinkedSessionCompletedFrameEvent, GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionJoybusHostCommandRequest,
-    GbaLinkedSessionMachineVec, GbaMultiplayerLinkStepOutcome, GbaNormalLinkStepOutcome,
+    GbaLinkedSessionCompletedFrameEvent, GbaLinkedSessionCompletedFramePublication, GbaLinkedSessionJoybusHostCommandRequest, GbaLinkedSessionMachineVec,
+    GbaMultiplayerLinkStepOutcome, GbaNormalLinkStepOutcome,
 };
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -96,9 +96,7 @@ impl GbaLinkedSessionStepOutcome {
         self.completed_frame_publications.as_mut()
     }
 
-    pub(crate) fn pending_joybus_host_command_requests_mut(
-        &mut self,
-    ) -> &mut GbaLinkedSessionMachineVec<GbaLinkedSessionJoybusHostCommandRequest> {
+    pub(crate) fn pending_joybus_host_command_requests_mut(&mut self) -> &mut GbaLinkedSessionMachineVec<GbaLinkedSessionJoybusHostCommandRequest> {
         &mut self.pending_joybus_host_command_requests
     }
 

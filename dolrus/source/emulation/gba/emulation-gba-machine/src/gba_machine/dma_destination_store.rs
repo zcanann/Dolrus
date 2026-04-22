@@ -272,7 +272,10 @@ pub(super) fn apply_staged_dma_mmio_writes(
     register_bank: &mut GbaIoRegisterBank,
     staged_dma_mmio_writes: GbaMachineStagedDmaMmioWrites,
 ) -> Result<(), DolrusError> {
-    for staged_write in staged_dma_mmio_writes.writes[..usize::from(staged_dma_mmio_writes.write_count)].iter().copied() {
+    for staged_write in staged_dma_mmio_writes.writes[..usize::from(staged_dma_mmio_writes.write_count)]
+        .iter()
+        .copied()
+    {
         dma_controller.write_mmio_halfword(register_bank, staged_write.register_offset, staged_write.value)?;
         refresh_audio_dma_binding_for_channel(register_bank, audio_dma_bindings, staged_write.channel_id)?;
     }

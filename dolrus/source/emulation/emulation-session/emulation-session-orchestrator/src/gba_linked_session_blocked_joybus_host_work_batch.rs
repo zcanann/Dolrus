@@ -26,7 +26,7 @@ impl GbaLinkedSessionBlockedJoybusHostWorkBatch {
     }
 
     pub fn into_parts(
-        self,
+        self
     ) -> (
         GbaLinkedSessionMachineVec<GbaLinkedSessionJoybusHostCommandRequest>,
         GbaLinkedSessionMachineVec<GbaLinkedSessionServicedJoybusHostCommand>,

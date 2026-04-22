@@ -103,8 +103,7 @@ impl GbaMachineArm7tdmiSequentialFetchQueue {
         let instruction_width_bytes = execution_mode.instruction_width_bytes();
         let trailing_instruction_address = instruction_address.wrapping_add(instruction_width_bytes.wrapping_mul(2));
         self.prefetched_future_opcodes[0] = self.prefetched_future_opcodes[1];
-        self.prefetched_future_opcodes[1] =
-            prefetched_opcode_for_address(memory_map, execution_mode, trailing_instruction_address, cartridge_rom_loaded);
+        self.prefetched_future_opcodes[1] = prefetched_opcode_for_address(memory_map, execution_mode, trailing_instruction_address, cartridge_rom_loaded);
     }
 }
 
@@ -204,12 +203,8 @@ mod tests {
 
         let mut memory_map = GbaMemoryMap::new().unwrap();
         let mut rom_bytes = vec![0; 0xC0];
-        rom_bytes[0x00..0x08].copy_from_slice(&[
-            0x11, 0x11, 0x22, 0x22, 0x33, 0x33, 0x44, 0x44,
-        ]);
-        memory_map
-            .load_cartridge_rom_bytes(&rom_bytes)
-            .unwrap();
+        rom_bytes[0x00..0x08].copy_from_slice(&[0x11, 0x11, 0x22, 0x22, 0x33, 0x33, 0x44, 0x44]);
+        memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
 
         let mut sequential_fetch_queue = GbaMachineArm7tdmiSequentialFetchQueue::new();
         sequential_fetch_queue.prime_prefetched_future_window(&mut memory_map, ArmExecutionMode::Thumb, FIRST_THUMB_ADDRESS);

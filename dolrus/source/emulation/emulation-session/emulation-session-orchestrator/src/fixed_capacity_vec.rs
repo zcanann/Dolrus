@@ -58,8 +58,10 @@ impl<T, const CAPACITY: usize> FixedCapacityVec<T, CAPACITY> {
         self.len += 1;
     }
 
-    pub fn extend<I>(&mut self, iter: I)
-    where
+    pub fn extend<I>(
+        &mut self,
+        iter: I,
+    ) where
         I: IntoIterator<Item = T>,
     {
         for item in iter {

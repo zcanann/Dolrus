@@ -126,10 +126,7 @@ impl GbaAudioController {
             &mut produced_stereo_sample_scratch,
         )?;
 
-        let step_outcome = GbaAudioTimerStepOutcome::from_chunk(
-            audio_step_chunk,
-            produced_stereo_sample_scratch.as_slice(),
-        );
+        let step_outcome = GbaAudioTimerStepOutcome::from_chunk(audio_step_chunk, produced_stereo_sample_scratch.as_slice());
         self.step_timer_overflow_cycle_count_scratch = timer_overflow_cycle_count_scratch;
         self.step_produced_stereo_sample_scratch = produced_stereo_sample_scratch;
 

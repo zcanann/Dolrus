@@ -99,8 +99,8 @@ impl GbaMachineArm7tdmiTimingSurface {
         access_width: Arm7tdmiMemoryAccessWidth,
         access_kind: GbaMachineArm7tdmiAccessKind,
     ) -> u32 {
-        self.instruction_fetch_waitstate_cycle_counts[access_region_index(access_region)][access_width_index(access_width)]
-            [access_kind_index(access_kind)] as u32
+        self.instruction_fetch_waitstate_cycle_counts[access_region_index(access_region)][access_width_index(access_width)][access_kind_index(access_kind)]
+            as u32
     }
 }
 
@@ -160,12 +160,7 @@ pub(super) fn instruction_fetch_access_cycle_count(
     access_width: Arm7tdmiMemoryAccessWidth,
     access_kind: GbaMachineArm7tdmiAccessKind,
 ) -> u32 {
-    instruction_fetch_access_cycle_count_for_region(
-        timing_surface,
-        GbaMachineArm7tdmiAccessRegion::from_address(address),
-        access_width,
-        access_kind,
-    )
+    instruction_fetch_access_cycle_count_for_region(timing_surface, GbaMachineArm7tdmiAccessRegion::from_address(address), access_width, access_kind)
 }
 
 pub(super) fn instruction_fetch_access_cycle_count_for_region(
@@ -259,16 +254,14 @@ fn build_access_cycle_counts(
                 let mut access_kind_index = 0;
                 while access_kind_index < ACCESS_KIND_COUNT {
                     let access_kind = access_kind_for_index(access_kind_index);
-                    access_cycle_counts[access_source_index][access_region_index][access_width_index][access_kind_index] = (base_access_cycle_count(
-                        access_source,
-                    )
-                    .saturating_add(waitstate_cycle_count_for_region_parts(
-                        waitstate_control,
-                        ewram_halfword_waitstate_cycles,
-                        access_region,
-                        access_width,
-                        access_kind,
-                    ))) as u8;
+                    access_cycle_counts[access_source_index][access_region_index][access_width_index][access_kind_index] =
+                        (base_access_cycle_count(access_source).saturating_add(waitstate_cycle_count_for_region_parts(
+                            waitstate_control,
+                            ewram_halfword_waitstate_cycles,
+                            access_region,
+                            access_width,
+                            access_kind,
+                        ))) as u8;
                     access_kind_index += 1;
                 }
                 access_width_index += 1;
@@ -296,13 +289,7 @@ fn build_instruction_fetch_waitstate_cycle_counts(
             while access_kind_index < ACCESS_KIND_COUNT {
                 let access_kind = access_kind_for_index(access_kind_index);
                 instruction_fetch_waitstate_cycle_counts[access_region_index][access_width_index][access_kind_index] =
-                    waitstate_cycle_count_for_region_parts(
-                        waitstate_control,
-                        ewram_halfword_waitstate_cycles,
-                        access_region,
-                        access_width,
-                        access_kind,
-                    ) as u8;
+                    waitstate_cycle_count_for_region_parts(waitstate_control, ewram_halfword_waitstate_cycles, access_region, access_width, access_kind) as u8;
                 access_kind_index += 1;
             }
             access_width_index += 1;
@@ -326,7 +313,9 @@ fn waitstate_cycle_count_for_region_parts(
         GbaMachineArm7tdmiAccessRegion::ZeroWait => 0,
         GbaMachineArm7tdmiAccessRegion::Ewram => {
             if access_width == Arm7tdmiMemoryAccessWidth::Word {
-                ewram_halfword_waitstate_cycles.saturating_mul(2).saturating_add(1) as u32
+                ewram_halfword_waitstate_cycles
+                    .saturating_mul(2)
+                    .saturating_add(1) as u32
             } else {
                 ewram_halfword_waitstate_cycles as u32
             }
