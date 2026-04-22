@@ -122,6 +122,13 @@ impl GbaMachine {
         let prefetched_opcode = self
             .arm7tdmi_sequential_fetch_queue
             .current_prefetched_opcode(current_execution_mode, current_instruction_address);
+        let cached_common_visible_rom_opcode_bits = cached_common_visible_rom_opcode_bits_for_execution(
+            self,
+            synthetic_no_bios_irq_handler_opcode_bits,
+            prefetched_opcode,
+            current_execution_mode,
+            current_instruction_address,
+        )?;
         let execution_result: Result<_, DolrusError> = (|| {
             let mut execution_context = self.begin_arm7tdmi_execution_context();
             let register_file = &mut *execution_context.register_file;
@@ -135,9 +142,11 @@ impl GbaMachine {
                     let opcode_bits = memory.load_current_opcode_bits(
                         instruction_address,
                         execution_mode,
-                        synthetic_no_bios_irq_handler_opcode_bits
-                            .map(GbaMachineArm7tdmiPrefetchedOpcodeState::Materialized)
-                            .or(prefetched_opcode),
+                        selected_prefetched_opcode_state(
+                            synthetic_no_bios_irq_handler_opcode_bits,
+                            prefetched_opcode,
+                            cached_common_visible_rom_opcode_bits,
+                        ),
                     )?;
                     let mut wait_cycle_count = arm_instruction_register_shift_wait_cycle_count(register_file, opcode_bits).unwrap_or(0);
                     wait_cycle_count =
@@ -159,7 +168,11 @@ impl GbaMachine {
                     (opcode_bits, execution_outcome)
                 }
                 ArmExecutionMode::Thumb => {
-                    let opcode_bits = memory.load_current_opcode_bits(instruction_address, execution_mode, prefetched_opcode)?;
+                    let opcode_bits = memory.load_current_opcode_bits(
+                        instruction_address,
+                        execution_mode,
+                        selected_prefetched_opcode_state(None, prefetched_opcode, cached_common_visible_rom_opcode_bits),
+                    )?;
                     let mut wait_cycle_count = thumb_instruction_register_shift_wait_cycle_count(opcode_bits as u16).unwrap_or(0);
                     wait_cycle_count = accumulate_internal_wait_cycles(
                         wait_cycle_count,
@@ -389,6 +402,40 @@ fn accumulate_internal_wait_cycles(
     current_wait_cycle_count
         .checked_add(additional_wait_cycle_count)
         .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI internal wait cycle count overflowed"))
+}
+
+fn cached_common_visible_rom_opcode_bits_for_execution(
+    machine: &mut GbaMachine,
+    synthetic_no_bios_irq_handler_opcode_bits: Option<u32>,
+    prefetched_opcode: Option<GbaMachineArm7tdmiPrefetchedOpcodeState>,
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+) -> Result<Option<u32>, DolrusError> {
+    if synthetic_no_bios_irq_handler_opcode_bits.is_some() || matches!(prefetched_opcode, Some(GbaMachineArm7tdmiPrefetchedOpcodeState::Materialized(_))) {
+        return Ok(None);
+    }
+
+    machine.cached_common_visible_rom_opcode_bits(instruction_address, execution_mode)
+}
+
+fn selected_prefetched_opcode_state(
+    synthetic_no_bios_irq_handler_opcode_bits: Option<u32>,
+    prefetched_opcode: Option<GbaMachineArm7tdmiPrefetchedOpcodeState>,
+    cached_common_visible_rom_opcode_bits: Option<u32>,
+) -> Option<GbaMachineArm7tdmiPrefetchedOpcodeState> {
+    if let Some(synthetic_no_bios_irq_handler_opcode_bits) = synthetic_no_bios_irq_handler_opcode_bits {
+        return Some(GbaMachineArm7tdmiPrefetchedOpcodeState::Materialized(synthetic_no_bios_irq_handler_opcode_bits));
+    }
+
+    match prefetched_opcode {
+        Some(GbaMachineArm7tdmiPrefetchedOpcodeState::Materialized(prefetched_opcode_bits)) => {
+            Some(GbaMachineArm7tdmiPrefetchedOpcodeState::Materialized(prefetched_opcode_bits))
+        }
+        Some(GbaMachineArm7tdmiPrefetchedOpcodeState::AddressOnly) => cached_common_visible_rom_opcode_bits
+            .map(GbaMachineArm7tdmiPrefetchedOpcodeState::Materialized)
+            .or(Some(GbaMachineArm7tdmiPrefetchedOpcodeState::AddressOnly)),
+        None => cached_common_visible_rom_opcode_bits.map(GbaMachineArm7tdmiPrefetchedOpcodeState::Materialized),
+    }
 }
 
 fn unsupported_opcode_error(

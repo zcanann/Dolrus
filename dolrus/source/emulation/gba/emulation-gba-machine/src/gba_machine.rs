@@ -1,3 +1,4 @@
+mod arm7tdmi_decode_cache;
 mod arm7tdmi_execution;
 mod arm7tdmi_execution_diagnostics;
 mod arm7tdmi_irq_delivery;
@@ -53,6 +54,7 @@ use emulation_gba_ppu::GbaPpuController;
 use emulation_gba_serial::GbaSerialController;
 use emulation_gba_timers::GbaTimerController;
 
+use self::arm7tdmi_decode_cache::GbaMachineArm7tdmiDecodeCache;
 use self::arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiExecutionDiagnostics;
 use self::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState;
 use self::arm7tdmi_memory::GbaMachineArm7tdmiInstructionRuntimeState;
@@ -71,6 +73,7 @@ pub struct GbaMachine {
     arm7tdmi_execution_enabled: bool,
     arm7tdmi_irq_entry_delay_remaining_cycles: Option<u32>,
     arm7tdmi_execution_diagnostics: GbaMachineArm7tdmiExecutionDiagnostics,
+    arm7tdmi_decode_cache: GbaMachineArm7tdmiDecodeCache,
     arm7tdmi_low_power_state: Option<GbaMachineArm7tdmiLowPowerState>,
     pending_no_bios_intr_wait_interrupt_mask: Option<u16>,
     arm7tdmi_sequential_fetch_queue: GbaMachineArm7tdmiSequentialFetchQueue,
@@ -139,6 +142,7 @@ impl GbaMachine {
             arm7tdmi_execution_enabled: false,
             arm7tdmi_irq_entry_delay_remaining_cycles: None,
             arm7tdmi_execution_diagnostics: GbaMachineArm7tdmiExecutionDiagnostics::new(),
+            arm7tdmi_decode_cache: GbaMachineArm7tdmiDecodeCache::new(),
             arm7tdmi_low_power_state: None,
             pending_no_bios_intr_wait_interrupt_mask: None,
             arm7tdmi_sequential_fetch_queue: GbaMachineArm7tdmiSequentialFetchQueue::new(),

@@ -1,0 +1,18 @@
+Session: ARM7TDMI ROM decode cache first slice
+Date: 2026-04-21 21:46:27 America/Los_Angeles
+
+Summary
+- Added a machine-owned ARM7TDMI decode cache plan document at `ARM_DECODE_CACHE_ARENA_PLAN.md`.
+- Added `arm7tdmi_decode_cache.rs` with a flat six-lane cache layout sized by region/mode and backed by contiguous lane-local arrays.
+- Wired the cache into `GbaMachine` ownership and into ARM/THUMB common visible ROM opcode fetch in `arm7tdmi_execution.rs`.
+- Kept the first implementation conservative: cache ROM opcode bits only, preserve existing execution/timing paths, and leave handler/block caching for later slices.
+- Invalidated ROM decode cache on cartridge ROM load/replace and on every machine-owned game pak fetch-state clear so GPIO/e-Reader-visible ROM changes cannot serve stale opcode bits.
+
+Validation
+- Ran `cargo fmt` from `dolrus/`.
+- Ran `cargo test -p emulation-gba-machine machine_cartridge_fetch_state_integration_tests`.
+- Ran `cargo test --workspace`.
+
+Notes
+- The first attempt only invalidated on ROM load/replace; cartridge hardware fetch-state integration tests exposed stale cached ROM words after rumble/RTC/light/gyro/tilt/e-Reader view changes.
+- Fixed that by treating decode-cache invalidation as part of `clear_machine_owned_game_pak_fetch_state()`, matching the existing architectural boundary for machine-owned visible cartridge fetch invalidation.

@@ -14,6 +14,7 @@ impl GbaMachine {
         rom_bytes: &[u8],
     ) -> Result<(), DolrusError> {
         self.memory_map.load_cartridge_rom_bytes(rom_bytes)?;
+        self.reset_arm7tdmi_rom_decode_cache();
         self.clear_machine_owned_game_pak_runtime_state()?;
         Ok(())
     }
@@ -25,6 +26,7 @@ impl GbaMachine {
     ) -> Result<(), DolrusError> {
         self.memory_map
             .replace_cartridge_rom_bytes_preserving_hardware_state_for_testing(rom_bytes)?;
+        self.reset_arm7tdmi_rom_decode_cache();
         self.clear_machine_owned_game_pak_runtime_state()?;
         Ok(())
     }
@@ -272,6 +274,7 @@ impl GbaMachine {
     }
 
     pub(super) fn clear_machine_owned_game_pak_fetch_state(&mut self) {
+        self.reset_arm7tdmi_rom_decode_cache();
         self.arm7tdmi_sequential_fetch_queue.clear();
         self.arm7tdmi_game_pak_prefetch_state = None;
         self.arm7tdmi_next_instruction_fetch_is_sequential = false;

@@ -2,203 +2,224 @@
 
 ## Scope
 
-This audit treats the supplied profile as a **single-GBA** sample and assumes the intended target is **up to 6 simultaneous GBAs**. In that world, even a 1-2% single-device hotspot is already meaningful.
+This audit is based on the new `app-desktop` profile sample supplied on April 21, 2026.
 
-Important reading rules for this profile:
+Reading rules for this profile:
 
-- The big `spawn_session_worker` / `std::thread` frames are wrappers, not root causes.
-- Many entries are **inclusive**. For example, `record_runtime_step_chunk` and `record_instruction_timer_audio_step_chunks` are mostly expensive because of what they call.
-- The right question is not "can we shave 10% off this function", but "what architectural change would remove this class of work from the steady-state hot path".
+- `spawn_session_worker`, `std::thread`, and top-level `winit` wrappers are mostly carriers, not the real root causes.
+- Many entries are inclusive. We care about hot *paths*, not just hot functions.
+- The goal here is not "trim 5% from a helper." The goal is to identify architectural changes that could plausibly produce a **10x improvement on an impactful path**.
 
 ## Executive Read
 
-The profile is no longer dominated by obvious allocation cliffs. The remaining cost centers are repeated whole-system work:
+The old audit is now stale in two important ways:
 
-- Per-instruction CPU fetch/timing/bookkeeping.
-- Per-runtime-chunk timer/audio/PPU scheduling and summary work.
-- Per-scanline PPU composition.
-- Per-frame CPU-side image materialization and desktop/UI repaint churn.
-- Per-DMA-transfer generic detached-bus routing.
+- The fixed `request_repaint_after(16 ms)` loop in `app.rs` is gone.
+- The old post-scanline color extraction / full-frame copy chain is no longer a first-order hotspot in this sample.
 
-That means most real 10x opportunities are **not** local function cleanups. They require changing the shape of the hot path.
+That is good news. It means some earlier cleanup worked.
+
+The bad news is that the remaining cost is now concentrated in deeper steady-state architecture:
+
+- ARM instruction execution, fetch classification, and timing bookkeeping.
+- Runtime chunk scheduling across timers/audio/serial/PPU.
+- Mode 0 scanline composition.
+- DMA transfer routing through generic detached-memory infrastructure.
+- Full desktop-shell repaint/present churn every time a frame is published.
+
+Those are much more "shape of the pipeline" problems than "optimize this one function" problems.
+
+## What Looks Improved Since The Last Audit
+
+These items appear materially less important in the new data:
+
+- The old fixed-rate desktop repaint clock was removed from [`app.rs`](dolrus/source/app/app-desktop/src/app.rs). The UI is still expensive, but not for the same reason as before.
+- The scalar post-render color extraction work is no longer a top hotspot. Recent sessions added raw-color scanline storage and SIMD scanline-to-`ColorImage` conversion, and the new profile reflects that.
+- Bitmap mode row loading got a new bulk-copy fast path in recent sessions. The current sample is still dominated by Mode 0 work, so bitmap-mode cleanup is not the main story right now.
+
+That does **not** mean presentation is solved. It means the remaining presentation cost is now mostly about whole-shell repaint behavior and texture upload cadence, not the old scalar conversion layer.
 
 ## Biggest 10x Candidates
 
-| Priority | Area | Profile evidence | Why the current shape is expensive | What it would take for a real 10x |
+| Priority | Area | Profile evidence | Why the current shape is expensive | What would enable a real 10x |
 | - | - | - | - | - |
-| 1 | Desktop repaint + present path | `winit` / `user32` / `run_ui_and_paint` roughly 20-22%, `app::update` forces `request_repaint_after(16 ms)` at [app.rs](dolrus/source/app/app-desktop/src/app.rs), texture upload in [viewport_view.rs](dolrus/source/app/app-desktop/src/views/viewport/viewport_view.rs) | The whole desktop shell is being driven at a fixed 60 Hz whenever a session is active, even if only the viewport changed. That means docking, layout, message dispatch, and painting all stay hot. | Make presentation event-driven instead of full-shell fixed-rate. Only repaint when a new frame arrives, input changes, or UI state changes. Stop using the docked workspace itself as the pacing clock. If 6 GBAs are visible, batch them into one atlas or one compositor pass instead of six independent texture/update paths. This is one of the cleanest ways to get an order-of-magnitude host-side win. |
-| 2 | Frame materialization and extra client buffers | `capture_current_visible_scanline` 8.34%, `write_visible_frame` 8.23%, `copy_visible_frame_to_color_image` 8.16%, `copy_raw_gba_scanline_to_color_image_row_simd` 8.05%, `pack_gba_colors_to_color32` 5.18% | We currently build scanline output, copy it into `GbaMachineVisibleFrame`, then convert that again into `ColorImage` for the client. The core issue is not "software vs GPU"; it is that the software path is carrying extra full-frame representations the machine does not actually need. | Collapse the pipeline. The normal path should be `scanlines/native GBA output -> client display buffer`, not `scanlines -> emulator-owned full frame -> client-owned full frame`. Keep richer intermediate frame objects only where debugging or inspection truly needs them. This is one of the biggest plausible wins in the software presentation path. |
-| 3 | Mode 0 scanline renderer | `resolve_scanline_output_from_register_bank` 8.11%, `resolve_mode_0_scanline_output` 7.75%, `resolve_mode_0_scanline_output_pixel` 5.41%, text/object helpers around 1.5-2.5% each | The renderer is still fundamentally per-pixel and repeatedly resolves candidates from layered state. Object lookup is scanline-cached, but each pixel still walks cached objects and background sources in a high-overhead way. | Replace per-pixel candidate resolution with a scanline raster pipeline. Pre-rasterize active background rows and object spans into line buffers, then do one cheap compositing pass. `resolve_object_cache` in [gba_ppu_object_pixel.rs](dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_object_pixel.rs) should evolve from "sorted list scanned for every pixel" into span coverage buffers. `text_source_color_with_cache` in [gba_ppu_text_background_pixel.rs](dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_text_background_pixel.rs) should feed row renderers, not per-pixel queries. This is the main path to a 10x PPU win. |
-| 4 | Runtime chunk scheduler and eventless stepping | `record_instruction_timer_audio_step_chunks` 22.78% inclusive, `record_runtime_step_chunk` 22.38% inclusive, `try_step_runtime_chunk_eventlessly` 11.26%, `step_runtime_chunk` 10.51%, timers/audio functions scattered through the 1-3% range | Even when nothing interesting happens, we still ask multiple subsystems whether work is needed, step them, sync register-bank-visible state, and record summaries. The eventless path is cheaper than the eventful path, but it still does too much per chunk. | Introduce a real "next event deadline" scheduler owned by the machine, not re-derived by polling each subsystem for every chunk. Timers/audio/serial should cache their next boundary and invalidate it only on relevant MMIO writes. Eventless stepping should advance raw internal counters without repeated readback syncs, and visible register-bank state should be committed only at boundaries or on reads. This is the best 10x route for the timer/audio/runtime cluster. |
-| 5 | DMA detached-bus routing | `service_all_pending_dma_transfers_with_audio_mmio_replay_summary` 5.11%, `service_next_dma_transfer_with_summary` 5.04%, `with_io_register_bank_and_non_io_memory_mut` 4.91%, `MappedBus::with_detached_device_view_mut` 4.67% | DMA is paying generic-bus costs in a fixed GBA topology. Splitting device arrays and routing through detached bus views is architecturally clean, but the hot path already knows exactly which memory families exist. | Add a specialized `GbaDmaFastMemoryView` for the real steady-state DMA path. Give it direct references to EWRAM, IWRAM, palette, VRAM, OAM, cartridge, and IO instead of going through `MappedBus` detachment. Keep the generic bus for correctness paths and tests if needed, but stop paying that abstraction tax on every DMA unit. Also batch same-channel sequential transfers instead of committing one transfer unit at a time when no MMIO-visible boundary intervenes. This is a realistic 10x candidate for the DMA-routing slice. |
-| 6 | ARM interpreter fetch/timing/data access | `execute_next_arm7tdmi_instruction` 34.43%, THUMB dispatch 6.79%, `begin_instruction_cycle_counting` 4.99%, `load_current_opcode_bits` 4.14%, `read_mapped_halfword_aligned_fast` 2.21%, `instruction_cycle_counter::new_with_timing_surface` 2.08% | Recent work has already removed obvious rebuilds, so the remaining cost is structural: every instruction still pays for fetch classification, timing accounting, memory routing, and generic interpreter dispatch. More small caches will help, but they will not get to 10x. | A 10x CPU-side win requires a decoded-interpreter or block-cache design. Decode THUMB/ARM instructions once into a compact form that carries opcode shape, common memory behavior, and base timing metadata. Have ROM and stable RAM pages use direct fast handlers, with a slow path for IO/self-modifying edges. Keep the model interpreter-only if desired, but stop rediscovering the same instruction facts every execution. Without this class of change, 10x on the ARM hot path is unlikely. |
+| 1 | ARM execution architecture | `GbaMachine::step_into` 79.17% inclusive, `execute_arm7tdmi_instruction_budget` 78.89%, `execute_next_arm7tdmi_instruction` 39.91%, THUMB dispatch 7.29%, `begin_instruction_cycle_counting` 6.02%, `load_current_opcode_bits` 4.56% | Every instruction still pays for fetch-stream classification, timing-surface use, memory routing, and interpreter dispatch. The obvious cache rebuild cliffs have been reduced, but the core model still rediscovers too much per instruction. | Move to a decoded interpreter / block cache. Decode THUMB/ARM instructions once into compact ops carrying handler shape, timing metadata, and common memory behavior. Use slow paths only for IO, self-modifying regions, and exceptional timing cases. |
+| 2 | Runtime chunk scheduler | `record_instruction_timer_audio_step_chunks` 25.89%, `record_runtime_step_chunk` 25.46%, `try_step_runtime_chunk_eventlessly` 12.59%, `step_runtime_chunk` 12.28%, timer/audio helpers spread across 1-4% | Even the "eventless" path still polls timers/audio/serial, steps them, and performs readback/bookkeeping work chunk after chunk. The machine is spending a lot of time deciding whether nothing happened. | Introduce machine-level cached deadlines for timers/audio/serial/PPU. Advance raw internal state to the next deadline instead of polling each subsystem on every runtime chunk. Commit visible MMIO readbacks lazily at true boundaries or on reads. |
+| 3 | Mode 0 PPU scanline composition | `resolve_scanline_output_from_register_bank` 10.15%, `resolve_scanline_output` 9.98%, `resolve_mode_0_scanline_output` 9.85%, `resolve_mode_0_scanline_output_pixel` 6.86%, text/object helpers 1-3% | The renderer is still fundamentally a per-pixel query/composite engine. It resolves background candidates and object visibility inside the scanline loop instead of rendering whole spans/rows first and compositing cheaply after. | Turn Mode 0 into a true line renderer: render text layers into row buffers, rasterize object spans once, then run one cheap compositing pass across the line. |
+| 4 | DMA routing architecture | `service_all_pending_dma_transfers_with_audio_mmio_replay_summary` 5.92%, `service_next_dma_transfer_with_summary` 5.86%, `with_io_register_bank_and_non_io_memory_mut` 5.72%, `MappedBus::with_detached_device_view_mut` 5.34% | DMA is paying generic bus detachment and device-view routing overhead on a hot path with a fixed GBA memory topology. The abstraction is cleaner than the workload. | Add a specialized `GbaDmaFastMemoryView` for the common steady-state path with direct references to WRAM/VRAM/palette/OAM/cartridge/IO. Batch sequential transfers when no MMIO-visible boundary interrupts them. |
+| 5 | Desktop shell repaint / present path | `winit` / `user32` / `run_ui_and_paint` around 18-20%, `app::update` 8.49%, `MainWindowView::ui` 8.07%, `DockRootView::ui` 6.86%, viewport sync/upload around 1-2% | The worker thread calls `context.request_repaint()` on each published frame from [`desktop_gba_session.rs`](dolrus/source/app/app-desktop/src/models/desktop/desktop_gba_session.rs). That wakes the whole docked workspace, not just the viewport. The profile shows the shell paying for it. | Decouple viewport presentation from full-workspace repaint. Move live GBA presentation into a render surface or invalidation path that does not require re-running the entire dock/UI tree each frame. |
 
-## What Is Actually Worth Doing
+## Current Architectural Read
 
-### 1. Stop treating the desktop shell as the frame clock.
+### 1. CPU is now the main "big enough to matter" path.
 
-Relevant code:
+The hottest meaningful path is:
 
-- [app.rs](dolrus/source/app/app-desktop/src/app.rs): fixed `request_repaint_after`.
-- [viewport_view.rs](dolrus/source/app/app-desktop/src/views/viewport/viewport_view.rs): per-frame texture sync/upload.
-- [dock_root_view.rs](dolrus/source/app/app-desktop/src/ui/widgets/docking/dock_root_view.rs): repaint requests during docking activity.
+- `spawn_session_worker`
+- `GbaMachine::step_into`
+- `execute_arm7tdmi_instruction_budget`
+- `execute_next_arm7tdmi_instruction`
 
-Why this matters:
+This matters because it is both:
 
-- The log shows a very large host/UI tax before we even count the emulation worker.
-- At 6 GBAs, a fixed-rate full-workspace redraw is exactly the wrong shape.
+- already the dominant cost in the sample, and
+- the path that scales directly with every additional active GBA.
 
-10x path:
+Recent work already chipped away at obvious overhead, but the profile still shows a lot of repeated instruction-time work:
 
-- Drive repaints from frame publication, not from `update()` timers.
-- If the viewport tab is hidden, stop uploading/presenting live frames.
-- Composite multiple GBA surfaces in one present path instead of independent texture churn.
-- Long term, consider a viewport-specific render surface that does not force the whole dock tree through layout/paint every frame.
+- instruction-cycle-counter setup,
+- opcode fetch stream handling,
+- access timing surface lookups,
+- memory access classification,
+- generic interpreter dispatch.
 
-### 2. Remove the extra emulator-owned client frame buffer chain.
+That means the remaining 10x opportunity is not another layer of tiny caches. It is a change in execution model.
 
-Relevant code:
+Best architectural bet:
 
-- [desktop_gba_session.rs](dolrus/source/app/app-desktop/src/models/desktop/desktop_gba_session.rs): `write_visible_frame`, `copy_visible_frame_to_color_image`, SIMD color packing.
-- [visible_frame.rs](dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/visible_frame.rs): scanline capture.
-- [gba_machine_visible_frame.rs](dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_visible_frame.rs): stored full-frame color buffer.
+- Add per-address decoded op caches.
+- Attach precomputed timing and access metadata to decoded ops.
+- Execute straight-line decoded blocks until control-flow or external-event boundaries.
+- Keep the slow path for IO and difficult timing edges.
 
-Current shape:
+This still fits an interpreter-first project. It just stops pretending every instruction is brand new.
 
-- PPU resolves scanline objects.
-- Scanline output writes `GbaPpuColor` values into `GbaMachineVisibleFrame`.
-- Desktop copies those colors into `ColorImage`.
-- The client then presents from that second full-frame representation.
+### 2. Runtime stepping is still shaped like repeated polling.
 
-10x path:
+The `step.rs` profile cluster is a strong signal that the machine spends too much time repeatedly asking:
 
-- Do not keep an extra emulator-owned RGBA-ish full frame just because the client wants a display buffer.
-- Let the client build its own display buffer directly from scanlines or another native software-render form.
-- Prefer `scanlines/native output -> client display buffer`.
-- Keep richer scanline/output objects behind a debug or introspection lane, not in the default present loop.
+- can timers step eventlessly,
+- can audio step eventlessly,
+- can serial step eventlessly,
+- what chunk do we record,
+- what summaries do we accumulate.
 
-### 3. Turn the PPU into a line renderer, not a per-pixel query engine.
+The timer code makes the shape especially clear:
 
-Relevant code:
+- `cycles_until_next_eventless_boundary()` scans timers.
+- `step_eventlessly()` still performs counter advancement and visible readback sync.
+- `sync_visible_counter_readbacks()` writes counter readbacks even in the eventless path.
 
-- [gba_ppu_mode_0_scanline_output.rs](dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output.rs)
-- [gba_ppu_object_pixel.rs](dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_object_pixel.rs)
-- [gba_ppu_text_background_pixel.rs](dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_text_background_pixel.rs)
+That is a good correctness shape, but not a good high-throughput shape.
 
-The current code is already organized cleanly, but the algorithm is still expensive:
+Best architectural bet:
 
-- `resolve_object_cache` builds a sorted object list for the scanline.
-- `resolve_object_pixel_from_visibility_with_cache` still walks cached objects per pixel.
-- Text background helpers cache tile rows, but the top-level flow still asks background/object questions pixel by pixel.
+- Give each subsystem a cached "next interesting cycle."
+- Keep a machine-level minimum deadline.
+- Invalidate subsystem deadlines only on relevant MMIO writes or real boundary crossings.
+- Delay visible register-bank synchronization until reads or true externally visible boundaries.
 
-10x path:
+This is the best way to turn a polling-heavy path into a mostly arithmetic one.
 
-- Build per-layer scanline buffers once.
-- Rasterize active object spans once.
-- Composite once.
-- Avoid per-pixel object scanning and repeated candidate assembly.
+### 3. Mode 0 still wants a line renderer, not a per-pixel resolver.
 
-This is the single most plausible route to a large PPU win without compromising correctness.
+The Mode 0 profile is still hot enough that it deserves algorithmic attention, not just local tuning.
 
-### 4. Replace polling-style eventless stepping with cached deadlines.
+Current shape in [`gba_ppu_mode_0_scanline_output.rs`](dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output.rs):
 
-Relevant code:
+- compute compositing and backdrop segments,
+- walk the scanline,
+- resolve frontmost/background/object candidates per pixel,
+- write both rich pixel structs and raw colors.
 
-- [step.rs](dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs)
-- [gba_timer_controller.rs](dolrus/source/emulation/gba/emulation-gba-timers/src/gba_timer_controller.rs)
-- [runtime_mixing.rs](dolrus/source/emulation/gba/emulation-gba-audio/src/gba_audio_controller/runtime_mixing.rs)
+The recent raw-color-array work was good. It removed follow-up extraction cost.
 
-The profiler showing `GbaTimerControl::enabled`, `GbaTimerId::index`, `cycles_until_next_eventless_boundary`, and timer/audio stepping is a symptom of repeated polling and tiny loops. Those leaf functions are not the real problem by themselves.
+But the expensive part is still before that:
 
-10x path:
+- background row lookup is still queried from inside the pixel loop,
+- object visibility is still resolved from inside the pixel loop,
+- candidate assembly and blend decisions still happen per pixel.
 
-- Maintain an aggregate next-boundary cache at the machine level.
-- Maintain active timer/channel masks so idle timers are not reconsidered every chunk.
-- Do not sync visible readbacks on every eventless advance.
-- Let subsystems publish "next interesting cycle" and update it only on writes or actual boundary crossings.
+Best architectural bet:
 
-This turns many tiny repeated costs into infrequent invalidation costs.
+- build per-layer row buffers first,
+- rasterize object coverage into scanline spans,
+- composite the finished row once.
 
-### 5. Specialize DMA around the real GBA topology.
+If we want a 10x-class win on the PPU path, this is where it comes from.
 
-Relevant code:
+### 4. DMA is paying abstraction tax on a fixed topology.
 
-- [dma_service.rs](dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_service.rs)
-- [gba_memory_map.rs](dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map.rs)
-- [mapped_bus.rs](dolrus/source/emulation/emulation-common/emulation-common-bus/src/mapped_bus.rs)
+The DMA cluster is one of the clearest "architecture versus hot path" cases in the sample.
 
-The current implementation is generic and correct, but DMA is paying abstraction overhead on a path that is both frequent and structurally fixed.
+The expensive part is not just copying bytes. It is:
 
-10x path:
+- opening detached views through the generic bus,
+- splitting IO versus non-IO memory access,
+- routing every transfer unit through a flexible abstraction layer.
 
-- Replace detached-bus DMA routing with a specialized fixed-field view.
-- Pre-resolve common route classes for source/destination pairs.
-- Collapse contiguous sequential transfers into one tight loop when no MMIO-visible side effect interrupts them.
+That flexibility is useful for architecture and tests, but the steady-state GBA DMA path already knows its topology.
 
-This should be treated as a hot-path specialization, not as a rejection of the broader bus architecture.
+Best architectural bet:
 
-### 6. Accept that CPU 10x means decoded interpretation.
+- keep the generic bus path for correctness and fallback,
+- introduce a specialized DMA access view for the common path,
+- pre-resolve common source/destination route classes,
+- batch contiguous transfer runs.
 
-Relevant code:
+This is a strong candidate for a large improvement without changing emulation semantics.
 
-- [arm7tdmi_execution.rs](dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs)
-- [arm7tdmi_memory.rs](dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs)
-- [instruction_cycle_counter.rs](dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/instruction_cycle_counter.rs)
-- [access_cycles.rs](dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_timing/access_cycles.rs)
+### 5. Presentation is still too "whole desktop" for a live viewport workload.
 
-Recent sessions already attacked the obvious fetch-stream/timing rebuild work. That was the right move, but it also means the remaining cost is the interpreter model itself.
+The old audit blamed the fixed repaint timer. That specific issue is gone.
 
-Realistic read:
+The new issue is narrower and more accurate:
 
-- Another few rounds of hot-path caching may get noticeable wins.
-- They are very unlikely to produce an order-of-magnitude gain.
+- the emulation worker publishes a frame,
+- [`desktop_gba_session.rs`](dolrus/source/app/app-desktop/src/models/desktop/desktop_gba_session.rs) calls `context.request_repaint()`,
+- the full docked desktop shell wakes up,
+- the profile shows `winit`, `user32`, `MainWindowView`, `DockRootView`, and other shell code paying for it.
 
-10x path:
+The viewport-side copy/upload path is no longer the dominant problem by itself:
 
-- Per-address decoded op cache.
-- Fast handlers for common THUMB op families.
-- Pre-resolved timing/memory metadata attached to decoded ops.
-- A slow path only for IO, exceptional timing cases, and self-modifying regions.
-- Optionally, execute straight-line blocks until a control-flow or external-event boundary instead of one instruction at a time.
+- `sync_client_display_buffer_from_visible_frame` is only around 1.7%,
+- scanline-to-`ColorImage` SIMD copy is only around 1.7%,
+- color packing is only around 1.1%.
 
-That still fits the "interpreter-first" project direction. It just stops re-decoding and re-classifying the same work forever.
+That means the best host-side architectural win is no longer "optimize the copy routine again."
 
-## Hot Leafs That Should Not Be Optimized In Isolation
+It is:
 
-These show up because their parent loops are too hot:
+- stop treating "one new GBA frame exists" as "rerun the whole desktop shell,"
+- isolate live viewport presentation from the rest of the docked workspace,
+- avoid waking game library / output / titlebar / docking code every frame.
+
+## What Not To Chase In Isolation
+
+These appear in the profile, but they are mostly symptoms of hotter parent loops:
 
 - `GbaTimerControl::enabled`
 - `GbaTimerId::index`
+- `GbaTimerController::read_control`
 - `GbaDmaChannelId::bit_mask`
-- small SIMD shift helpers in the frame conversion path
+- `instruction_cycle_counter` leaf helpers
+- small scanline pack/copy helpers
 
-If these matter in profile, the fix is usually:
+If these matter, the real fix is usually:
 
 - fewer loop iterations,
-- active masks instead of full scans,
-- pre-expanded metadata,
-- or removal of the entire parent path.
-
-Hand-tuning these leaf functions without changing the parent algorithm is unlikely to move the real wall clock.
+- cached masks / cached deadlines,
+- predecoded metadata,
+- or removal of the parent path entirely.
 
 ## Recommended Order
 
-1. Fix desktop repaint/present pacing and hide-or-batch inactive viewports.
-2. Cut the extra frame-buffer chain so the client builds its display buffer directly from native output.
-3. Introduce cached next-event deadlines for runtime stepping.
-4. Specialize DMA routing away from detached generic bus views.
-5. Rebuild the PPU around scanline raster buffers instead of per-pixel candidate resolution.
-6. Start a decoded ARM/THUMB interpreter fast path.
+1. Start a decoded-op ARM/THUMB fast path plan. This is the largest scalable win.
+2. Rework runtime stepping around cached subsystem deadlines instead of repeated eventless polling.
+3. Replace Mode 0 per-pixel composition with scanline row/span rendering.
+4. Specialize DMA away from detached generic bus routing on the common path.
+5. Decouple live viewport presentation from whole-shell desktop repaint.
 
 ## Bottom Line
 
-The profile says we are past the easy zero-allocation wins. The next serious gains require removing repeated work classes:
+The new data says the old easy wins were real, but we are now through them.
 
-- stop redrawing the whole desktop to show a new frame,
-- stop carrying extra full-frame client buffers the machine does not need,
-- stop composing scanlines pixel-by-pixel,
-- stop polling timers/audio/serial for every chunk,
-- stop routing DMA through generic detached-bus machinery,
-- and stop executing the CPU as if every instruction were brand new.
+The remaining serious opportunities are architectural:
 
-That is the level of change required to make the 6-GBA target credible.
+- decode instructions once instead of reclassifying them forever,
+- schedule subsystem deadlines instead of polling them chunk by chunk,
+- render Mode 0 scanlines as rows/spans instead of per-pixel candidate queries,
+- route DMA through a GBA-specific fast path,
+- and stop repainting the whole docked desktop just because one viewport published a new frame.
+
+If we want a path that can plausibly move by an order of magnitude, those are the bets worth making.
