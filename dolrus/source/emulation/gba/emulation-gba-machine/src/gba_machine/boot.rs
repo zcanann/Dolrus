@@ -103,6 +103,8 @@ impl GbaMachine {
                 .checked_add(payload_byte_index as u32)
                 .ok_or_else(|| DolrusError::new("gba multiboot payload staging address overflowed"))?;
             self.memory_map.write_u8(payload_address, *payload_byte)?;
+            self.arm7tdmi_decode_cache
+                .invalidate_work_ram_write(payload_address, Arm7tdmiMemoryAccessWidth::Byte);
         }
 
         if self.staged_multiboot_payload_byte_count > payload_bytes.len() {
@@ -111,6 +113,8 @@ impl GbaMachine {
                     .checked_add(stale_payload_byte_index as u32)
                     .ok_or_else(|| DolrusError::new("gba multiboot payload staging address overflowed"))?;
                 self.memory_map.write_u8(stale_payload_address, 0)?;
+                self.arm7tdmi_decode_cache
+                    .invalidate_work_ram_write(stale_payload_address, Arm7tdmiMemoryAccessWidth::Byte);
             }
         }
 

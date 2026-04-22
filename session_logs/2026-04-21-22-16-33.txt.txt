@@ -1,0 +1,26 @@
+Session: ARM7TDMI work RAM decode cache invalidation
+Date: 2026-04-21 22:16:33 America/Los_Angeles
+
+Summary
+- Extended the machine-owned ARM7TDMI decode cache from ROM-only lookup to execution-address lookup across common visible ROM, IWRAM, and EWRAM.
+- Added page-generation invalidation for IWRAM and EWRAM decode lanes so writable executable RAM can use cached handler-family dispatch without serving stale decoded entries.
+- Routed work-RAM decode invalidation through the machine-owned write paths: CPU common-mapped stores, general non-MMIO stores, HLE stores, machine scratch-word writes, multiboot payload staging, and DMA destination writes.
+- Kept the slice conservative: BIOS and other odd fetch regions still stay on the slow path, and timing semantics remain unchanged.
+
+Files changed
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_decode_cache.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/boot.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/dma_service.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/hle_software_interrupt.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/machine_work_ram_write_helpers.rs`
+
+Validation
+- Ran `cargo fmt` from `dolrus/`.
+- Ran `cargo test -p emulation-gba-machine cached_work_ram_decoded_instruction_tracks_iwram_and_ewram_writes -- --nocapture`.
+- Ran `cargo test --workspace`.
+
+Notes
+- A parallel targeted test run hit a transient Windows linker file-lock on the `emulation-gba-machine` test executable; rerunning sequentially passed cleanly.
+- This completes the writable work-RAM invalidation slice from the current decode-cache plan. The next remaining architectural step is the flat decoded block store and conservative block execution path.

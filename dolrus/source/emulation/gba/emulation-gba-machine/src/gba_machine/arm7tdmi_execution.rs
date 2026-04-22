@@ -126,7 +126,7 @@ impl GbaMachine {
         let prefetched_opcode = self
             .arm7tdmi_sequential_fetch_queue
             .current_prefetched_opcode(current_execution_mode, current_instruction_address);
-        let cached_common_visible_rom_decoded_instruction = cached_common_visible_rom_decoded_instruction_for_execution(
+        let cached_decoded_instruction = cached_decoded_instruction_for_execution(
             self,
             synthetic_no_bios_irq_handler_opcode_bits,
             prefetched_opcode,
@@ -149,13 +149,13 @@ impl GbaMachine {
                         selected_prefetched_opcode_state(
                             synthetic_no_bios_irq_handler_opcode_bits,
                             prefetched_opcode,
-                            cached_common_visible_rom_decoded_instruction.map(|instruction| instruction.raw_opcode_bits),
+                            cached_decoded_instruction.map(|instruction| instruction.raw_opcode_bits),
                         ),
                     )?;
                     let mut wait_cycle_count = arm_instruction_register_shift_wait_cycle_count(register_file, opcode_bits).unwrap_or(0);
                     wait_cycle_count =
                         accumulate_internal_wait_cycles(wait_cycle_count, arm_instruction_multiply_wait_cycle_count(register_file, opcode_bits)?)?;
-                    if cached_common_visible_rom_decoded_instruction
+                    if cached_decoded_instruction
                         .map(|instruction| instruction.flags.is_block_data_transfer())
                         .unwrap_or_else(|| arm_opcode_is_block_data_transfer(opcode_bits))
                     {
@@ -169,7 +169,7 @@ impl GbaMachine {
                             register_file,
                             memory,
                             opcode_bits,
-                            cached_common_visible_rom_decoded_instruction.map(|instruction| instruction.handler_kind),
+                            cached_decoded_instruction.map(|instruction| instruction.handler_kind),
                         )?
                         .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Arm)
                         .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?
@@ -186,7 +186,7 @@ impl GbaMachine {
                         selected_prefetched_opcode_state(
                             None,
                             prefetched_opcode,
-                            cached_common_visible_rom_decoded_instruction.map(|instruction| instruction.raw_opcode_bits),
+                            cached_decoded_instruction.map(|instruction| instruction.raw_opcode_bits),
                         ),
                     )?;
                     let mut wait_cycle_count = thumb_instruction_register_shift_wait_cycle_count(opcode_bits as u16).unwrap_or(0);
@@ -194,7 +194,7 @@ impl GbaMachine {
                         wait_cycle_count,
                         thumb_instruction_multiply_wait_cycle_count(register_file, opcode_bits as u16)?,
                     )?;
-                    if cached_common_visible_rom_decoded_instruction
+                    if cached_decoded_instruction
                         .map(|instruction| instruction.flags.is_block_data_transfer())
                         .unwrap_or_else(|| thumb_opcode_is_block_data_transfer(opcode_bits as u16))
                     {
@@ -208,7 +208,7 @@ impl GbaMachine {
                             register_file,
                             memory,
                             opcode_bits as u16,
-                            cached_common_visible_rom_decoded_instruction.map(|instruction| instruction.handler_kind),
+                            cached_decoded_instruction.map(|instruction| instruction.handler_kind),
                         )?
                         .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb)
                         .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?
@@ -428,7 +428,7 @@ fn accumulate_internal_wait_cycles(
         .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI internal wait cycle count overflowed"))
 }
 
-fn cached_common_visible_rom_decoded_instruction_for_execution(
+fn cached_decoded_instruction_for_execution(
     machine: &mut GbaMachine,
     synthetic_no_bios_irq_handler_opcode_bits: Option<u32>,
     prefetched_opcode: Option<GbaMachineArm7tdmiPrefetchedOpcodeState>,
@@ -439,7 +439,7 @@ fn cached_common_visible_rom_decoded_instruction_for_execution(
         return Ok(None);
     }
 
-    machine.cached_common_visible_rom_decoded_instruction(instruction_address, execution_mode)
+    machine.cached_arm7tdmi_decoded_instruction_for_execution_address(instruction_address, execution_mode)
 }
 
 fn selected_prefetched_opcode_state(

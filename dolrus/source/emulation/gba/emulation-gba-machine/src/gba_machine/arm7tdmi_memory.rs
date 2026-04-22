@@ -13,6 +13,7 @@ use emulation_gba_timers::GbaTimerController;
 
 use super::{
     GbaMachine,
+    arm7tdmi_decode_cache::GbaMachineArm7tdmiDecodeCache,
     arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiMemoryDiagnosticsView,
     arm7tdmi_irq_delivery::{request_game_pak_interrupt_from_register_bank, synchronize_arm7tdmi_irq_entry_delay_from_register_bank},
     arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState,
@@ -45,6 +46,7 @@ const GBA_SHARED_CALLBACK_ENTRY_WORD_ADDRESS: u32 = 0x0300_0C78;
 pub(crate) struct GbaMachineArm7tdmiMemoryView<'machine> {
     audio_controller: &'machine mut GbaAudioController,
     audio_dma_bindings: &'machine mut [Option<GbaDmaChannelId>; 2],
+    arm7tdmi_decode_cache: &'machine mut GbaMachineArm7tdmiDecodeCache,
     arm7tdmi_execution_diagnostics: GbaMachineArm7tdmiMemoryDiagnosticsView<'machine>,
     arm7tdmi_irq_entry_delay_remaining_cycles: &'machine mut Option<u32>,
     arm7tdmi_low_power_state: &'machine mut Option<GbaMachineArm7tdmiLowPowerState>,
@@ -321,7 +323,9 @@ impl GbaMachineArm7tdmiDataStoreAccess {
     ) -> Result<(), DolrusError> {
         memory_view
             .memory_map
-            .store_common_mapped_value(self.address, self.access_width, self.value)
+            .store_common_mapped_value(self.address, self.access_width, self.value)?;
+        memory_view.invalidate_arm7tdmi_decode_cache_for_work_ram_write(self.address, self.access_width);
+        Ok(())
     }
 }
 
@@ -365,6 +369,7 @@ impl GbaMachine {
             memory_view: GbaMachineArm7tdmiMemoryView {
                 audio_controller: &mut self.audio_controller,
                 audio_dma_bindings: &mut self.audio_dma_bindings,
+                arm7tdmi_decode_cache: &mut self.arm7tdmi_decode_cache,
                 arm7tdmi_execution_diagnostics: self.arm7tdmi_execution_diagnostics.memory_view(),
                 arm7tdmi_irq_entry_delay_remaining_cycles: &mut self.arm7tdmi_irq_entry_delay_remaining_cycles,
                 arm7tdmi_low_power_state: &mut self.arm7tdmi_low_power_state,
@@ -1079,6 +1084,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         let game_pak_interrupt_requested = self
             .memory_map
             .store_with_game_pak_interrupt_reporting(address, access_width, value)?;
+        self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(address, access_width);
         self.refresh_arm7tdmi_irq_entry_delay_if_interrupt_control_write(access_width.aligned_address(address))?;
         if game_pak_interrupt_requested.requested() {
             self.request_game_pak_interrupt_from_memory_side_effect(game_pak_interrupt_requested.additional_irq_entry_delay_cycles())?;
@@ -1129,6 +1135,15 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
 
         self.arm7tdmi_execution_diagnostics
             .record_data_store(execution_mode, instruction_address, access_width, address, value);
+    }
+
+    fn invalidate_arm7tdmi_decode_cache_for_work_ram_write(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) {
+        self.arm7tdmi_decode_cache
+            .invalidate_work_ram_write(address, access_width);
     }
 
     fn request_game_pak_interrupt_from_memory_side_effect(

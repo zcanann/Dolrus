@@ -12,6 +12,8 @@ impl GbaMachine {
         value: u32,
     ) -> Result<(), DolrusError> {
         self.memory_map.store(address, access_width, value)?;
+        self.arm7tdmi_decode_cache
+            .invalidate_work_ram_write(address, access_width);
         self.arm7tdmi_execution_diagnostics
             .record_machine_work_ram_write(machine_write_context, access_width, address, value);
         Ok(())

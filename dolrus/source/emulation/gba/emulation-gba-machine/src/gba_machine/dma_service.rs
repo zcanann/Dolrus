@@ -118,6 +118,8 @@ impl GbaMachine {
                     prepared_transfer.transferred_value(),
                     prepared_transfer.remaining_transfer_unit_count(),
                 )?;
+                self.arm7tdmi_decode_cache
+                    .invalidate_work_ram_write(prepared_transfer.destination_address(), prepared_transfer.transfer_width().access_width());
                 self.arm7tdmi_execution_diagnostics.record_dma_work_ram_write(
                     prepared_transfer.channel_id(),
                     prepared_transfer.source_address(),

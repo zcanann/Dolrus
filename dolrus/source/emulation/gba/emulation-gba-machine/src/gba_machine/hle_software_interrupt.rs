@@ -40,6 +40,8 @@ impl GbaMachine {
         value: u32,
     ) -> Result<(), DolrusError> {
         self.memory_map.store(address, access_width, value)?;
+        self.arm7tdmi_decode_cache
+            .invalidate_work_ram_write(address, access_width);
         self.record_active_hle_work_ram_write(access_width, address, value);
         Ok(())
     }
@@ -50,6 +52,8 @@ impl GbaMachine {
         value: u8,
     ) -> Result<(), DolrusError> {
         self.memory_map.write_u8(address, value)?;
+        self.arm7tdmi_decode_cache
+            .invalidate_work_ram_write(address, Arm7tdmiMemoryAccessWidth::Byte);
         self.record_active_hle_work_ram_write(Arm7tdmiMemoryAccessWidth::Byte, address, u32::from(value));
         Ok(())
     }

@@ -9,7 +9,9 @@ use super::GbaMachine;
 
 const GBA_ARM7TDMI_DECODE_CACHE_PAGE_SIZE_BYTES: u32 = 1024;
 const GBA_EWRAM_BYTE_COUNT: u32 = 0x0004_0000;
+const GBA_EWRAM_START_ADDRESS: u32 = 0x0200_0000;
 const GBA_IWRAM_BYTE_COUNT: u32 = 0x0000_8000;
+const GBA_IWRAM_START_ADDRESS: u32 = 0x0300_0000;
 const GBA_ROM_LOCAL_BASE_ADDRESS: u32 = 0;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -120,6 +122,29 @@ impl Arm7tdmiDecodeLane {
         self.handler_kinds.clear();
         self.flags.clear();
         self.valid_tags.clear();
+    }
+
+    fn invalidate_local_address_range(
+        &mut self,
+        local_address: u32,
+        byte_count: u32,
+    ) {
+        let Some(address_offset) = self.local_address_offset(local_address) else {
+            return;
+        };
+        let Some(last_byte_offset) = address_offset
+            .checked_add(byte_count.saturating_sub(1))
+            .map(|end_offset| end_offset.min(self.region_byte_len.saturating_sub(1)))
+        else {
+            return;
+        };
+
+        let first_page_index = (address_offset / self.page_size_bytes) as usize;
+        let last_page_index = (last_byte_offset / self.page_size_bytes) as usize;
+        for page_index in first_page_index..=last_page_index {
+            let next_generation = self.page_memory_generations[page_index].wrapping_add(1);
+            self.page_memory_generations[page_index] = if next_generation == 0 { 1 } else { next_generation };
+        }
     }
 
     fn cached_decoded_instruction(
@@ -288,6 +313,28 @@ impl GbaMachineArm7tdmiDecodeCache {
         self.thumb_rom.reset();
         self.arm_rom.reset();
     }
+
+    pub(super) fn invalidate_work_ram_write(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) {
+        let byte_count = access_width.byte_count();
+        if let Some(ewram_local_address) = ewram_local_address(address) {
+            self.thumb_ewram
+                .invalidate_local_address_range(ewram_local_address, byte_count);
+            self.arm_ewram
+                .invalidate_local_address_range(ewram_local_address, byte_count);
+            return;
+        }
+
+        if let Some(iwram_local_address) = iwram_local_address(address) {
+            self.thumb_iwram
+                .invalidate_local_address_range(iwram_local_address, byte_count);
+            self.arm_iwram
+                .invalidate_local_address_range(iwram_local_address, byte_count);
+        }
+    }
 }
 
 impl GbaMachine {
@@ -295,32 +342,72 @@ impl GbaMachine {
         self.arm7tdmi_decode_cache.reset_rom_lanes();
     }
 
-    pub(super) fn cached_common_visible_rom_decoded_instruction(
+    pub(super) fn cached_arm7tdmi_decoded_instruction_for_execution_address(
         &mut self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
-        let Some(cartridge_local_address) = self
-            .memory_map
-            .common_visible_rom_local_address(instruction_address)?
-        else {
-            return Ok(None);
-        };
-
         let access_width = match execution_mode {
             ArmExecutionMode::Arm => Arm7tdmiMemoryAccessWidth::Word,
             ArmExecutionMode::Thumb => Arm7tdmiMemoryAccessWidth::Halfword,
         };
-        let decode_lane = match execution_mode {
-            ArmExecutionMode::Arm => &mut self.arm7tdmi_decode_cache.arm_rom,
-            ArmExecutionMode::Thumb => &mut self.arm7tdmi_decode_cache.thumb_rom,
-        };
-        let memory_map = &mut self.memory_map;
+        if let Some(cartridge_local_address) = self
+            .memory_map
+            .common_visible_rom_local_address(instruction_address)?
+        {
+            let decode_lane = match execution_mode {
+                ArmExecutionMode::Arm => &mut self.arm7tdmi_decode_cache.arm_rom,
+                ArmExecutionMode::Thumb => &mut self.arm7tdmi_decode_cache.thumb_rom,
+            };
+            let memory_map = &mut self.memory_map;
 
-        decode_lane.cached_decoded_instruction(cartridge_local_address, |local_address| {
-            memory_map.load_common_visible_rom_opcode_bits_for_local_address(local_address, access_width)
-        })
+            return decode_lane.cached_decoded_instruction(cartridge_local_address, |local_address| {
+                memory_map.load_common_visible_rom_opcode_bits_for_local_address(local_address, access_width)
+            });
+        }
+
+        if let Some(ewram_local_address) = ewram_local_address(instruction_address) {
+            let decode_lane = match execution_mode {
+                ArmExecutionMode::Arm => &mut self.arm7tdmi_decode_cache.arm_ewram,
+                ArmExecutionMode::Thumb => &mut self.arm7tdmi_decode_cache.thumb_ewram,
+            };
+            let memory_map = &mut self.memory_map;
+
+            return decode_lane.cached_decoded_instruction(ewram_local_address, |local_address| {
+                memory_map.load_common_mapped_opcode_bits(GBA_EWRAM_START_ADDRESS + local_address, access_width)
+            });
+        }
+
+        if let Some(iwram_local_address) = iwram_local_address(instruction_address) {
+            let decode_lane = match execution_mode {
+                ArmExecutionMode::Arm => &mut self.arm7tdmi_decode_cache.arm_iwram,
+                ArmExecutionMode::Thumb => &mut self.arm7tdmi_decode_cache.thumb_iwram,
+            };
+            let memory_map = &mut self.memory_map;
+
+            return decode_lane.cached_decoded_instruction(iwram_local_address, |local_address| {
+                memory_map.load_common_mapped_opcode_bits(GBA_IWRAM_START_ADDRESS + local_address, access_width)
+            });
+        }
+
+        Ok(None)
     }
+}
+
+const fn ewram_local_address(address: u32) -> Option<u32> {
+    if (address >> 24) != (GBA_EWRAM_START_ADDRESS >> 24) {
+        return None;
+    }
+
+    Some(address.wrapping_sub(GBA_EWRAM_START_ADDRESS) % GBA_EWRAM_BYTE_COUNT)
+}
+
+const fn iwram_local_address(address: u32) -> Option<u32> {
+    if (address >> 24) != (GBA_IWRAM_START_ADDRESS >> 24) {
+        return None;
+    }
+
+    Some(address.wrapping_sub(GBA_IWRAM_START_ADDRESS) % GBA_IWRAM_BYTE_COUNT)
 }
 
 fn classify_handler_kind(
@@ -407,10 +494,10 @@ mod tests {
             .unwrap();
 
         let first_thumb_opcode = machine
-            .cached_common_visible_rom_decoded_instruction(0x0800_0000, ArmExecutionMode::Thumb)
+            .cached_arm7tdmi_decoded_instruction_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb)
             .unwrap();
         let first_arm_opcode = machine
-            .cached_common_visible_rom_decoded_instruction(0x0800_0000, ArmExecutionMode::Arm)
+            .cached_arm7tdmi_decoded_instruction_for_execution_address(0x0800_0000, ArmExecutionMode::Arm)
             .unwrap();
 
         assert_eq!(first_thumb_opcode.map(|instruction| instruction.raw_opcode_bits), Some(0x0000_1234));
@@ -421,10 +508,10 @@ mod tests {
             .unwrap();
 
         let second_thumb_opcode = machine
-            .cached_common_visible_rom_decoded_instruction(0x0800_0000, ArmExecutionMode::Thumb)
+            .cached_arm7tdmi_decoded_instruction_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb)
             .unwrap();
         let second_arm_opcode = machine
-            .cached_common_visible_rom_decoded_instruction(0x0800_0000, ArmExecutionMode::Arm)
+            .cached_arm7tdmi_decoded_instruction_for_execution_address(0x0800_0000, ArmExecutionMode::Arm)
             .unwrap();
 
         assert_eq!(second_thumb_opcode.map(|instruction| instruction.raw_opcode_bits), Some(0x0000_ABCD));
@@ -439,11 +526,11 @@ mod tests {
         machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
 
         let arm_instruction = machine
-            .cached_common_visible_rom_decoded_instruction(0x0800_0000, ArmExecutionMode::Arm)
+            .cached_arm7tdmi_decoded_instruction_for_execution_address(0x0800_0000, ArmExecutionMode::Arm)
             .unwrap()
             .unwrap();
         let thumb_instruction = machine
-            .cached_common_visible_rom_decoded_instruction(0x0800_0004, ArmExecutionMode::Thumb)
+            .cached_arm7tdmi_decoded_instruction_for_execution_address(0x0800_0004, ArmExecutionMode::Thumb)
             .unwrap()
             .unwrap();
 
@@ -451,5 +538,52 @@ mod tests {
         assert!(!arm_instruction.flags.is_block_data_transfer());
         assert_eq!(thumb_instruction.handler_kind, DecodedHandlerKind::ThumbBlockDataTransfer);
         assert!(thumb_instruction.flags.is_block_data_transfer());
+    }
+
+    #[test]
+    fn cached_work_ram_decoded_instruction_tracks_iwram_and_ewram_writes() {
+        let mut machine = GbaMachine::new().unwrap();
+
+        machine
+            .with_arm7tdmi_memory(|memory| memory.store_word_value(0x0300_0000, 0xEA00_0001))
+            .unwrap();
+        machine
+            .with_arm7tdmi_memory(|memory| memory.store_halfword_value(0x0200_0000, 0xB500))
+            .unwrap();
+
+        let iwram_arm_instruction = machine
+            .cached_arm7tdmi_decoded_instruction_for_execution_address(0x0300_0000, ArmExecutionMode::Arm)
+            .unwrap()
+            .unwrap();
+        let ewram_thumb_instruction = machine
+            .cached_arm7tdmi_decoded_instruction_for_execution_address(0x0200_0000, ArmExecutionMode::Thumb)
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(iwram_arm_instruction.raw_opcode_bits, 0xEA00_0001);
+        assert_eq!(iwram_arm_instruction.handler_kind, DecodedHandlerKind::ArmBranch);
+        assert_eq!(ewram_thumb_instruction.raw_opcode_bits, 0x0000_B500);
+        assert_eq!(ewram_thumb_instruction.handler_kind, DecodedHandlerKind::ThumbBlockDataTransfer);
+
+        machine
+            .with_arm7tdmi_memory(|memory| memory.store_word_value(0x0300_0000, 0xE1A0_0000))
+            .unwrap();
+        machine
+            .load_multiboot_payload_bytes(&0x46C0_B500u32.to_le_bytes())
+            .unwrap();
+
+        let updated_iwram_arm_instruction = machine
+            .cached_arm7tdmi_decoded_instruction_for_execution_address(0x0300_0000, ArmExecutionMode::Arm)
+            .unwrap()
+            .unwrap();
+        let updated_ewram_thumb_instruction = machine
+            .cached_arm7tdmi_decoded_instruction_for_execution_address(0x0200_00C0, ArmExecutionMode::Thumb)
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(updated_iwram_arm_instruction.raw_opcode_bits, 0xE1A0_0000);
+        assert_eq!(updated_iwram_arm_instruction.handler_kind, DecodedHandlerKind::ArmDataProcessingRegister);
+        assert_eq!(updated_ewram_thumb_instruction.raw_opcode_bits, 0x0000_B500);
+        assert_eq!(updated_ewram_thumb_instruction.handler_kind, DecodedHandlerKind::ThumbBlockDataTransfer);
     }
 }
