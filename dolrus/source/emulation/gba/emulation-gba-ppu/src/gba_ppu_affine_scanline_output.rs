@@ -153,6 +153,7 @@ impl GbaPpuAffineScanlineOutputPixel {
 pub struct GbaPpuAffineScanlineOutput {
     scanline: u16,
     pixels: [GbaPpuAffineScanlineOutputPixel; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    colors: [GbaPpuColor; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
 }
 
 impl GbaPpuAffineScanlineOutput {
@@ -160,6 +161,7 @@ impl GbaPpuAffineScanlineOutput {
         Self {
             scanline,
             pixels: [GBA_PPU_FORCED_BLANK_AFFINE_SCANLINE_OUTPUT_PIXEL; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            colors: [GBA_PPU_FORCED_BLANK_COLOR; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
         }
     }
 
@@ -176,6 +178,10 @@ impl GbaPpuAffineScanlineOutput {
 
     pub fn pixels(&self) -> &[GbaPpuAffineScanlineOutputPixel] {
         &self.pixels
+    }
+
+    pub fn colors(&self) -> &[GbaPpuColor] {
+        &self.colors
     }
 }
 
@@ -243,14 +249,19 @@ impl GbaPpuScanlinePreparation {
         let backdrop_plan = compositing_plan.resolve_backdrop_plan(memory_map.read_palette_entry(0)?);
         let object_cache = self.resolve_object_cache(memory_map)?;
         let mut pixels = [GBA_PPU_EMPTY_AFFINE_SCANLINE_OUTPUT_PIXEL; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+        let mut colors = [GbaPpuColor::new(0); GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
 
         for pixel in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
-            pixels[pixel as usize] = resolve_affine_scanline_output_pixel(self, memory_map, layer_plan, compositing_plan, backdrop_plan, &object_cache, pixel)?;
+            let resolved_pixel = resolve_affine_scanline_output_pixel(self, memory_map, layer_plan, compositing_plan, backdrop_plan, &object_cache, pixel)?;
+            let pixel_index = pixel as usize;
+            colors[pixel_index] = resolved_pixel.color();
+            pixels[pixel_index] = resolved_pixel;
         }
 
         Ok(Some(GbaPpuAffineScanlineOutput {
             scanline: self.scanline(),
             pixels,
+            colors,
         }))
     }
 }

@@ -1,0 +1,20 @@
+Session summary:
+- Removed the scalar scanline color-extraction pass between PPU scanline outputs and `GbaMachineVisibleFrame`.
+- Kept the rich per-pixel scanline structs used by tests/debugging, but added parallel raw-color arrays to each scanline output type so visible-frame capture can copy colors directly.
+- Updated mode 0, mode 1, affine mode 2, and bitmap mode 3/4/5 scanline outputs to write both the resolved pixel struct and the raw `GbaPpuColor` once during scanline construction.
+- Updated `GbaPpuScanlineOutput::write_colors_into(...)` to use slice copies from the stored raw-color arrays instead of scalar `pixel.color()` extraction loops.
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_1_scanline_output.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_affine_scanline_output.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_bitmap_scanline_output.rs`
+- `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_output.rs`
+
+Verification:
+- Ran `cargo fmt` from `dolrus/`.
+- Ran `cargo test --workspace --quiet` from `dolrus/` and it passed.
+
+Notes:
+- This is a first fast-path cut, not the final pixel architecture. The scalar per-pixel scanline builders still exist; this change removes the follow-up scalar extraction layer after scanline resolution.
+- The untracked `tmp_*.txt` files in the repo root were left untouched because they are unrelated temp outputs.

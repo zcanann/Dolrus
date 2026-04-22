@@ -156,6 +156,7 @@ impl GbaPpuMode0ScanlineOutputPixel {
 pub struct GbaPpuMode0ScanlineOutput {
     scanline: u16,
     pixels: [GbaPpuMode0ScanlineOutputPixel; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    colors: [GbaPpuColor; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
 }
 
 impl GbaPpuMode0ScanlineOutput {
@@ -163,6 +164,7 @@ impl GbaPpuMode0ScanlineOutput {
         Self {
             scanline,
             pixels: [GBA_PPU_FORCED_BLANK_MODE_0_SCANLINE_OUTPUT_PIXEL; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            colors: [GBA_PPU_FORCED_BLANK_COLOR; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
         }
     }
 
@@ -179,6 +181,10 @@ impl GbaPpuMode0ScanlineOutput {
 
     pub fn pixels(&self) -> &[GbaPpuMode0ScanlineOutputPixel] {
         &self.pixels
+    }
+
+    pub fn colors(&self) -> &[GbaPpuColor] {
+        &self.colors
     }
 }
 
@@ -253,6 +259,7 @@ impl GbaPpuScanlinePreparation {
         let backdrop_plan = compositing_plan.resolve_backdrop_plan(memory_map.read_palette_entry(0)?);
         let object_cache = self.resolve_object_cache(memory_map)?;
         let mut pixels = [GBA_PPU_EMPTY_MODE_0_SCANLINE_OUTPUT_PIXEL; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+        let mut colors = [GbaPpuColor::new(0); GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         let mut text_background_caches = [GbaPpuTextBackgroundPixelCache::new(); GBA_BACKGROUND_COUNT];
         let compositing_segments = compositing_plan.segments();
         let backdrop_segments = backdrop_plan.segments();
@@ -294,7 +301,7 @@ impl GbaPpuScanlinePreparation {
             }
 
             while pixel < span_end_pixel {
-                pixels[pixel as usize] = resolve_mode_0_scanline_output_pixel(
+                let resolved_pixel = resolve_mode_0_scanline_output_pixel(
                     self,
                     memory_map,
                     layer_plan,
@@ -304,6 +311,9 @@ impl GbaPpuScanlinePreparation {
                     &mut text_background_caches,
                     pixel,
                 )?;
+                let pixel_index = pixel as usize;
+                colors[pixel_index] = resolved_pixel.color();
+                pixels[pixel_index] = resolved_pixel;
                 pixel += 1;
             }
 
@@ -318,6 +328,7 @@ impl GbaPpuScanlinePreparation {
         Ok(Some(GbaPpuMode0ScanlineOutput {
             scanline: self.scanline(),
             pixels,
+            colors,
         }))
     }
 }

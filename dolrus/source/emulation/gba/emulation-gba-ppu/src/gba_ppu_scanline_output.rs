@@ -32,33 +32,11 @@ impl GbaPpuScanlineOutput {
         destination: &mut [GbaPpuColor],
     ) {
         match self {
-            Self::Mode0(scanline_output) => {
-                let pixels = scanline_output.pixels();
-                debug_assert_eq!(destination.len(), pixels.len());
-                for pixel_index in 0..pixels.len() {
-                    destination[pixel_index] = pixels[pixel_index].color();
-                }
-            }
-            Self::Mode1(scanline_output) => {
-                let pixels = scanline_output.pixels();
-                debug_assert_eq!(destination.len(), pixels.len());
-                for pixel_index in 0..pixels.len() {
-                    destination[pixel_index] = pixels[pixel_index].color();
-                }
-            }
-            Self::Mode2(scanline_output) => {
-                let pixels = scanline_output.pixels();
-                debug_assert_eq!(destination.len(), pixels.len());
-                for pixel_index in 0..pixels.len() {
-                    destination[pixel_index] = pixels[pixel_index].color();
-                }
-            }
+            Self::Mode0(scanline_output) => copy_scanline_colors(destination, scanline_output.colors()),
+            Self::Mode1(scanline_output) => copy_scanline_colors(destination, scanline_output.colors()),
+            Self::Mode2(scanline_output) => copy_scanline_colors(destination, scanline_output.colors()),
             Self::Mode3(scanline_output) | Self::Mode4(scanline_output) | Self::Mode5(scanline_output) => {
-                let pixels = scanline_output.pixels();
-                debug_assert_eq!(destination.len(), pixels.len());
-                for pixel_index in 0..pixels.len() {
-                    destination[pixel_index] = pixels[pixel_index].color();
-                }
+                copy_scanline_colors(destination, scanline_output.colors())
             }
         }
     }
@@ -91,6 +69,14 @@ impl GbaPpuScanlineOutput {
             Self::Mode3(scanline_output) | Self::Mode4(scanline_output) | Self::Mode5(scanline_output) => scanline_output.scanline(),
         }
     }
+}
+
+fn copy_scanline_colors(
+    destination: &mut [GbaPpuColor],
+    colors: &[GbaPpuColor],
+) {
+    debug_assert_eq!(destination.len(), colors.len());
+    destination.copy_from_slice(colors);
 }
 
 impl GbaPpuScanlinePreparation {
