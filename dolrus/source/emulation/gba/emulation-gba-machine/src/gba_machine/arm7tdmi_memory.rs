@@ -13,6 +13,7 @@ use emulation_gba_timers::GbaTimerController;
 
 use super::{
     GbaMachine,
+    arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockCursor, GbaMachineArm7tdmiBlockStore},
     arm7tdmi_decode_cache::GbaMachineArm7tdmiDecodeCache,
     arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiMemoryDiagnosticsView,
     arm7tdmi_irq_delivery::{request_game_pak_interrupt_from_register_bank, synchronize_arm7tdmi_irq_entry_delay_from_register_bank},
@@ -46,6 +47,8 @@ const GBA_SHARED_CALLBACK_ENTRY_WORD_ADDRESS: u32 = 0x0300_0C78;
 pub(crate) struct GbaMachineArm7tdmiMemoryView<'machine> {
     audio_controller: &'machine mut GbaAudioController,
     audio_dma_bindings: &'machine mut [Option<GbaDmaChannelId>; 2],
+    arm7tdmi_active_block_cursor: &'machine mut GbaMachineArm7tdmiActiveBlockCursor,
+    arm7tdmi_block_store: &'machine mut GbaMachineArm7tdmiBlockStore,
     arm7tdmi_decode_cache: &'machine mut GbaMachineArm7tdmiDecodeCache,
     arm7tdmi_execution_diagnostics: GbaMachineArm7tdmiMemoryDiagnosticsView<'machine>,
     arm7tdmi_irq_entry_delay_remaining_cycles: &'machine mut Option<u32>,
@@ -369,6 +372,8 @@ impl GbaMachine {
             memory_view: GbaMachineArm7tdmiMemoryView {
                 audio_controller: &mut self.audio_controller,
                 audio_dma_bindings: &mut self.audio_dma_bindings,
+                arm7tdmi_active_block_cursor: &mut self.arm7tdmi_active_block_cursor,
+                arm7tdmi_block_store: &mut self.arm7tdmi_block_store,
                 arm7tdmi_decode_cache: &mut self.arm7tdmi_decode_cache,
                 arm7tdmi_execution_diagnostics: self.arm7tdmi_execution_diagnostics.memory_view(),
                 arm7tdmi_irq_entry_delay_remaining_cycles: &mut self.arm7tdmi_irq_entry_delay_remaining_cycles,
@@ -1142,6 +1147,9 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) {
+        *self.arm7tdmi_active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
+        self.arm7tdmi_block_store
+            .invalidate_work_ram_write(address, access_width);
         self.arm7tdmi_decode_cache
             .invalidate_work_ram_write(address, access_width);
     }

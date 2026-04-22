@@ -275,6 +275,7 @@ impl GbaMachine {
 
     pub(super) fn clear_machine_owned_game_pak_fetch_state(&mut self) {
         self.reset_arm7tdmi_rom_decode_cache();
+        self.reset_arm7tdmi_rom_block_store();
         self.arm7tdmi_sequential_fetch_queue.clear();
         self.arm7tdmi_game_pak_prefetch_state = None;
         self.arm7tdmi_next_instruction_fetch_is_sequential = false;

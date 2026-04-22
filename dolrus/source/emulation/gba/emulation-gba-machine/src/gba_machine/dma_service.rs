@@ -94,6 +94,10 @@ impl GbaMachine {
         let active_game_pak_irq_entry_delay_cycles = &mut self.active_game_pak_irq_entry_delay_cycles;
         let pending_game_pak_irq_entry_delay_cycles = &mut self.pending_game_pak_irq_entry_delay_cycles;
         let arm7tdmi_low_power_state = &mut self.arm7tdmi_low_power_state;
+        let arm7tdmi_active_block_cursor = &mut self.arm7tdmi_active_block_cursor;
+        let arm7tdmi_block_store = &mut self.arm7tdmi_block_store;
+        let arm7tdmi_decode_cache = &mut self.arm7tdmi_decode_cache;
+        let arm7tdmi_execution_diagnostics = &mut self.arm7tdmi_execution_diagnostics;
 
         self.memory_map
             .with_io_register_bank_and_non_io_memory_mut(|register_bank, memory| {
@@ -118,9 +122,10 @@ impl GbaMachine {
                     prepared_transfer.transferred_value(),
                     prepared_transfer.remaining_transfer_unit_count(),
                 )?;
-                self.arm7tdmi_decode_cache
-                    .invalidate_work_ram_write(prepared_transfer.destination_address(), prepared_transfer.transfer_width().access_width());
-                self.arm7tdmi_execution_diagnostics.record_dma_work_ram_write(
+                *arm7tdmi_active_block_cursor = Default::default();
+                arm7tdmi_block_store.invalidate_work_ram_write(prepared_transfer.destination_address(), prepared_transfer.transfer_width().access_width());
+                arm7tdmi_decode_cache.invalidate_work_ram_write(prepared_transfer.destination_address(), prepared_transfer.transfer_width().access_width());
+                arm7tdmi_execution_diagnostics.record_dma_work_ram_write(
                     prepared_transfer.channel_id(),
                     prepared_transfer.source_address(),
                     prepared_transfer.transfer_width().access_width(),

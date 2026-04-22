@@ -4,6 +4,7 @@ use emulation_arm_arm7tdmi::{
 };
 use emulation_arm_core::ArmExecutionMode;
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
+use emulation_gba_memory::GbaMemoryMap;
 
 use super::GbaMachine;
 
@@ -335,6 +336,52 @@ impl GbaMachineArm7tdmiDecodeCache {
                 .invalidate_local_address_range(iwram_local_address, byte_count);
         }
     }
+
+    pub(super) fn cached_decoded_instruction_for_execution_address(
+        &mut self,
+        memory_map: &mut GbaMemoryMap,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
+        let access_width = match execution_mode {
+            ArmExecutionMode::Arm => Arm7tdmiMemoryAccessWidth::Word,
+            ArmExecutionMode::Thumb => Arm7tdmiMemoryAccessWidth::Halfword,
+        };
+        if let Some(cartridge_local_address) = memory_map.common_visible_rom_local_address(instruction_address)? {
+            let decode_lane = match execution_mode {
+                ArmExecutionMode::Arm => &mut self.arm_rom,
+                ArmExecutionMode::Thumb => &mut self.thumb_rom,
+            };
+
+            return decode_lane.cached_decoded_instruction(cartridge_local_address, |local_address| {
+                memory_map.load_common_visible_rom_opcode_bits_for_local_address(local_address, access_width)
+            });
+        }
+
+        if let Some(ewram_local_address) = ewram_local_address(instruction_address) {
+            let decode_lane = match execution_mode {
+                ArmExecutionMode::Arm => &mut self.arm_ewram,
+                ArmExecutionMode::Thumb => &mut self.thumb_ewram,
+            };
+
+            return decode_lane.cached_decoded_instruction(ewram_local_address, |local_address| {
+                memory_map.load_common_mapped_opcode_bits(GBA_EWRAM_START_ADDRESS + local_address, access_width)
+            });
+        }
+
+        if let Some(iwram_local_address) = iwram_local_address(instruction_address) {
+            let decode_lane = match execution_mode {
+                ArmExecutionMode::Arm => &mut self.arm_iwram,
+                ArmExecutionMode::Thumb => &mut self.thumb_iwram,
+            };
+
+            return decode_lane.cached_decoded_instruction(iwram_local_address, |local_address| {
+                memory_map.load_common_mapped_opcode_bits(GBA_IWRAM_START_ADDRESS + local_address, access_width)
+            });
+        }
+
+        Ok(None)
+    }
 }
 
 impl GbaMachine {
@@ -347,50 +394,8 @@ impl GbaMachine {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
-        let access_width = match execution_mode {
-            ArmExecutionMode::Arm => Arm7tdmiMemoryAccessWidth::Word,
-            ArmExecutionMode::Thumb => Arm7tdmiMemoryAccessWidth::Halfword,
-        };
-        if let Some(cartridge_local_address) = self
-            .memory_map
-            .common_visible_rom_local_address(instruction_address)?
-        {
-            let decode_lane = match execution_mode {
-                ArmExecutionMode::Arm => &mut self.arm7tdmi_decode_cache.arm_rom,
-                ArmExecutionMode::Thumb => &mut self.arm7tdmi_decode_cache.thumb_rom,
-            };
-            let memory_map = &mut self.memory_map;
-
-            return decode_lane.cached_decoded_instruction(cartridge_local_address, |local_address| {
-                memory_map.load_common_visible_rom_opcode_bits_for_local_address(local_address, access_width)
-            });
-        }
-
-        if let Some(ewram_local_address) = ewram_local_address(instruction_address) {
-            let decode_lane = match execution_mode {
-                ArmExecutionMode::Arm => &mut self.arm7tdmi_decode_cache.arm_ewram,
-                ArmExecutionMode::Thumb => &mut self.arm7tdmi_decode_cache.thumb_ewram,
-            };
-            let memory_map = &mut self.memory_map;
-
-            return decode_lane.cached_decoded_instruction(ewram_local_address, |local_address| {
-                memory_map.load_common_mapped_opcode_bits(GBA_EWRAM_START_ADDRESS + local_address, access_width)
-            });
-        }
-
-        if let Some(iwram_local_address) = iwram_local_address(instruction_address) {
-            let decode_lane = match execution_mode {
-                ArmExecutionMode::Arm => &mut self.arm7tdmi_decode_cache.arm_iwram,
-                ArmExecutionMode::Thumb => &mut self.arm7tdmi_decode_cache.thumb_iwram,
-            };
-            let memory_map = &mut self.memory_map;
-
-            return decode_lane.cached_decoded_instruction(iwram_local_address, |local_address| {
-                memory_map.load_common_mapped_opcode_bits(GBA_IWRAM_START_ADDRESS + local_address, access_width)
-            });
-        }
-
-        Ok(None)
+        self.arm7tdmi_decode_cache
+            .cached_decoded_instruction_for_execution_address(&mut self.memory_map, instruction_address, execution_mode)
     }
 }
 

@@ -1,0 +1,733 @@
+use common_errors::DolrusError;
+use common_types::{Arena, ArenaHandle, ScratchVec};
+use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
+use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
+use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
+use emulation_gba_memory::GbaMemoryMap;
+
+use super::GbaMachine;
+use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind, DecodedInstructionFlags, GbaMachineArm7tdmiDecodeCache};
+
+const GBA_ARM7TDMI_BLOCK_CACHE_PAGE_SIZE_BYTES: u32 = 1024;
+const GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT: usize = 16;
+const GBA_EWRAM_BYTE_COUNT: u32 = 0x0004_0000;
+const GBA_EWRAM_START_ADDRESS: u32 = 0x0200_0000;
+const GBA_IWRAM_BYTE_COUNT: u32 = 0x0000_8000;
+const GBA_IWRAM_START_ADDRESS: u32 = 0x0300_0000;
+const GBA_ROM_LOCAL_BASE_ADDRESS: u32 = 0;
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum Arm7tdmiBlockExitKind {
+    #[default]
+    ConservativeBoundary,
+    DecodeCacheMiss,
+    MaxOpCount,
+    PageBoundary,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct DecodedBlockHeader {
+    pub(super) start_address: u32,
+    pub(super) execution_mode: ArmExecutionMode,
+    pub(super) first_op_index: u32,
+    pub(super) op_count: u16,
+    pub(super) generation_stamp: u32,
+    pub(super) exit_kind: Arm7tdmiBlockExitKind,
+}
+
+impl Default for DecodedBlockHeader {
+    fn default() -> Self {
+        Self {
+            start_address: 0,
+            execution_mode: ArmExecutionMode::Arm,
+            first_op_index: 0,
+            op_count: 0,
+            generation_stamp: 0,
+            exit_kind: Arm7tdmiBlockExitKind::default(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct DecodedBlockOp {
+    flags: DecodedInstructionFlags,
+    handler_kind: DecodedHandlerKind,
+    instruction_address: u32,
+    raw_opcode_bits: u32,
+}
+
+impl DecodedBlockOp {
+    fn from_decoded_instruction(
+        instruction_address: u32,
+        decoded_instruction: CachedDecodedInstruction,
+    ) -> Self {
+        Self {
+            flags: decoded_instruction.flags,
+            handler_kind: decoded_instruction.handler_kind,
+            instruction_address,
+            raw_opcode_bits: decoded_instruction.raw_opcode_bits,
+        }
+    }
+
+    fn decoded_instruction(self) -> CachedDecodedInstruction {
+        CachedDecodedInstruction {
+            raw_opcode_bits: self.raw_opcode_bits,
+            handler_kind: self.handler_kind,
+            flags: self.flags,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiActiveBlockCursor {
+    header_handle: ArenaHandle,
+    next_op_offset: u16,
+}
+
+impl GbaMachineArm7tdmiActiveBlockCursor {
+    pub(super) const fn is_active(self) -> bool {
+        !self.header_handle.is_dummy()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Arm7tdmiBlockLaneSelector {
+    ArmEwram,
+    ArmIwram,
+    ArmRom,
+    ThumbEwram,
+    ThumbIwram,
+    ThumbRom,
+}
+
+#[derive(Debug)]
+struct Arm7tdmiBlockLookupLane {
+    base_address: u32,
+    region_byte_len: u32,
+    instruction_width_bytes: u8,
+    page_size_bytes: u32,
+    slots_per_page: u32,
+    page_memory_generations: Vec<u32>,
+    page_first_slot_indices: Vec<u32>,
+    block_handles: Vec<ArenaHandle>,
+    valid_tags: Vec<u32>,
+}
+
+impl Arm7tdmiBlockLookupLane {
+    const UNALLOCATED_PAGE_SLOT_INDEX: u32 = u32::MAX;
+
+    fn new(
+        base_address: u32,
+        region_byte_len: u32,
+        instruction_width_bytes: u8,
+    ) -> Self {
+        let page_count = region_byte_len.div_ceil(GBA_ARM7TDMI_BLOCK_CACHE_PAGE_SIZE_BYTES) as usize;
+        Self {
+            base_address,
+            region_byte_len,
+            instruction_width_bytes,
+            page_size_bytes: GBA_ARM7TDMI_BLOCK_CACHE_PAGE_SIZE_BYTES,
+            slots_per_page: GBA_ARM7TDMI_BLOCK_CACHE_PAGE_SIZE_BYTES / u32::from(instruction_width_bytes),
+            page_memory_generations: vec![1; page_count],
+            page_first_slot_indices: vec![Self::UNALLOCATED_PAGE_SLOT_INDEX; page_count],
+            block_handles: Vec::new(),
+            valid_tags: Vec::new(),
+        }
+    }
+
+    fn reset(&mut self) {
+        self.page_memory_generations.fill(1);
+        self.page_first_slot_indices
+            .fill(Self::UNALLOCATED_PAGE_SLOT_INDEX);
+        self.block_handles.clear();
+        self.valid_tags.clear();
+    }
+
+    fn invalidate_local_address_range(
+        &mut self,
+        local_address: u32,
+        byte_count: u32,
+    ) {
+        let Some(address_offset) = self.local_address_offset(local_address) else {
+            return;
+        };
+        let Some(last_byte_offset) = address_offset
+            .checked_add(byte_count.saturating_sub(1))
+            .map(|end_offset| end_offset.min(self.region_byte_len.saturating_sub(1)))
+        else {
+            return;
+        };
+
+        let first_page_index = (address_offset / self.page_size_bytes) as usize;
+        let last_page_index = (last_byte_offset / self.page_size_bytes) as usize;
+        for page_index in first_page_index..=last_page_index {
+            let next_generation = self.page_memory_generations[page_index].wrapping_add(1);
+            self.page_memory_generations[page_index] = if next_generation == 0 { 1 } else { next_generation };
+        }
+    }
+
+    fn cached_block_slot_state(
+        &self,
+        local_address: u32,
+    ) -> Result<Option<Option<ArenaHandle>>, DolrusError> {
+        let Some(address_offset) = self.local_address_offset(local_address) else {
+            return Ok(None);
+        };
+        let page_index = (address_offset / self.page_size_bytes) as usize;
+        let first_slot_index = self.page_first_slot_indices[page_index];
+        if first_slot_index == Self::UNALLOCATED_PAGE_SLOT_INDEX {
+            return Ok(None);
+        }
+
+        let slot_index = self.slot_index_for_address_offset(page_index, address_offset)?;
+        if self.valid_tags[slot_index] != self.page_memory_generations[page_index] {
+            return Ok(None);
+        }
+
+        let cached_handle = self.block_handles[slot_index];
+        if cached_handle.is_dummy() {
+            return Ok(Some(None));
+        }
+
+        Ok(Some(Some(cached_handle)))
+    }
+
+    fn store_cached_block_handle(
+        &mut self,
+        local_address: u32,
+        cached_handle: Option<ArenaHandle>,
+    ) -> Result<(), DolrusError> {
+        let Some(address_offset) = self.local_address_offset(local_address) else {
+            return Ok(());
+        };
+        let page_index = (address_offset / self.page_size_bytes) as usize;
+        let slot_index = self.ensure_slot_storage_for_address_offset(page_index, address_offset)?;
+        self.block_handles[slot_index] = cached_handle.unwrap_or_default();
+        self.valid_tags[slot_index] = self.page_memory_generations[page_index];
+        Ok(())
+    }
+
+    fn page_generation(
+        &self,
+        local_address: u32,
+    ) -> Option<u32> {
+        let address_offset = self.local_address_offset(local_address)?;
+        let page_index = (address_offset / self.page_size_bytes) as usize;
+        Some(self.page_memory_generations[page_index])
+    }
+
+    fn page_end_local_address(
+        &self,
+        local_address: u32,
+    ) -> Option<u32> {
+        let address_offset = self.local_address_offset(local_address)?;
+        let page_start_offset = (address_offset / self.page_size_bytes) * self.page_size_bytes;
+        page_start_offset
+            .checked_add(self.page_size_bytes)
+            .map(|page_end_offset| page_end_offset.min(self.region_byte_len))
+            .and_then(|page_end_offset| self.base_address.checked_add(page_end_offset))
+    }
+
+    fn local_address_offset(
+        &self,
+        local_address: u32,
+    ) -> Option<u32> {
+        let address_offset = local_address.checked_sub(self.base_address)?;
+        if address_offset >= self.region_byte_len {
+            return None;
+        }
+
+        Some(address_offset)
+    }
+
+    fn ensure_slot_storage_for_address_offset(
+        &mut self,
+        page_index: usize,
+        address_offset: u32,
+    ) -> Result<usize, DolrusError> {
+        let first_slot_index = self.page_first_slot_indices[page_index];
+        let first_slot_index = if first_slot_index == Self::UNALLOCATED_PAGE_SLOT_INDEX {
+            let first_slot_index = self.block_handles.len();
+            let slot_count = self.slots_per_page as usize;
+            let next_slot_len = first_slot_index
+                .checked_add(slot_count)
+                .ok_or_else(|| DolrusError::new("ARM7TDMI block cache slot storage length overflowed"))?;
+            self.block_handles.resize(next_slot_len, ArenaHandle::default());
+            self.valid_tags.resize(next_slot_len, 0);
+            self.page_first_slot_indices[page_index] = first_slot_index as u32;
+            first_slot_index as u32
+        } else {
+            first_slot_index
+        };
+
+        let slot_index_in_page = ((address_offset % self.page_size_bytes) / u32::from(self.instruction_width_bytes)) as usize;
+        (first_slot_index as usize)
+            .checked_add(slot_index_in_page)
+            .ok_or_else(|| DolrusError::new("ARM7TDMI block cache slot index overflowed"))
+    }
+
+    fn slot_index_for_address_offset(
+        &self,
+        page_index: usize,
+        address_offset: u32,
+    ) -> Result<usize, DolrusError> {
+        let first_slot_index = self.page_first_slot_indices[page_index];
+        if first_slot_index == Self::UNALLOCATED_PAGE_SLOT_INDEX {
+            return Err(DolrusError::new("ARM7TDMI block cache page slot storage was not allocated before slot lookup"));
+        }
+
+        let slot_index_in_page = ((address_offset % self.page_size_bytes) / u32::from(self.instruction_width_bytes)) as usize;
+        (first_slot_index as usize)
+            .checked_add(slot_index_in_page)
+            .ok_or_else(|| DolrusError::new("ARM7TDMI block cache slot index overflowed"))
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct GbaMachineArm7tdmiBlockStore {
+    cached_block_count: usize,
+    headers: Arena<DecodedBlockHeader>,
+    ops: Vec<DecodedBlockOp>,
+    builder_ops: ScratchVec<DecodedBlockOp>,
+    thumb_rom: Arm7tdmiBlockLookupLane,
+    thumb_iwram: Arm7tdmiBlockLookupLane,
+    thumb_ewram: Arm7tdmiBlockLookupLane,
+    arm_rom: Arm7tdmiBlockLookupLane,
+    arm_iwram: Arm7tdmiBlockLookupLane,
+    arm_ewram: Arm7tdmiBlockLookupLane,
+}
+
+impl GbaMachineArm7tdmiBlockStore {
+    pub(super) fn new() -> Self {
+        Self {
+            cached_block_count: 0,
+            headers: Arena::new(),
+            ops: Vec::new(),
+            builder_ops: ScratchVec::new(),
+            thumb_rom: Arm7tdmiBlockLookupLane::new(
+                GBA_ROM_LOCAL_BASE_ADDRESS,
+                GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32,
+                Arm7tdmiMemoryAccessWidth::Halfword.byte_count() as u8,
+            ),
+            thumb_iwram: Arm7tdmiBlockLookupLane::new(0, GBA_IWRAM_BYTE_COUNT, Arm7tdmiMemoryAccessWidth::Halfword.byte_count() as u8),
+            thumb_ewram: Arm7tdmiBlockLookupLane::new(0, GBA_EWRAM_BYTE_COUNT, Arm7tdmiMemoryAccessWidth::Halfword.byte_count() as u8),
+            arm_rom: Arm7tdmiBlockLookupLane::new(
+                GBA_ROM_LOCAL_BASE_ADDRESS,
+                GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32,
+                Arm7tdmiMemoryAccessWidth::Word.byte_count() as u8,
+            ),
+            arm_iwram: Arm7tdmiBlockLookupLane::new(0, GBA_IWRAM_BYTE_COUNT, Arm7tdmiMemoryAccessWidth::Word.byte_count() as u8),
+            arm_ewram: Arm7tdmiBlockLookupLane::new(0, GBA_EWRAM_BYTE_COUNT, Arm7tdmiMemoryAccessWidth::Word.byte_count() as u8),
+        }
+    }
+
+    fn lane(
+        &self,
+        lane_selector: Arm7tdmiBlockLaneSelector,
+    ) -> &Arm7tdmiBlockLookupLane {
+        match lane_selector {
+            Arm7tdmiBlockLaneSelector::ArmEwram => &self.arm_ewram,
+            Arm7tdmiBlockLaneSelector::ArmIwram => &self.arm_iwram,
+            Arm7tdmiBlockLaneSelector::ArmRom => &self.arm_rom,
+            Arm7tdmiBlockLaneSelector::ThumbEwram => &self.thumb_ewram,
+            Arm7tdmiBlockLaneSelector::ThumbIwram => &self.thumb_iwram,
+            Arm7tdmiBlockLaneSelector::ThumbRom => &self.thumb_rom,
+        }
+    }
+
+    fn lane_mut(
+        &mut self,
+        lane_selector: Arm7tdmiBlockLaneSelector,
+    ) -> &mut Arm7tdmiBlockLookupLane {
+        match lane_selector {
+            Arm7tdmiBlockLaneSelector::ArmEwram => &mut self.arm_ewram,
+            Arm7tdmiBlockLaneSelector::ArmIwram => &mut self.arm_iwram,
+            Arm7tdmiBlockLaneSelector::ArmRom => &mut self.arm_rom,
+            Arm7tdmiBlockLaneSelector::ThumbEwram => &mut self.thumb_ewram,
+            Arm7tdmiBlockLaneSelector::ThumbIwram => &mut self.thumb_iwram,
+            Arm7tdmiBlockLaneSelector::ThumbRom => &mut self.thumb_rom,
+        }
+    }
+
+    fn cached_block_slot_state(
+        &self,
+        lane_selector: Arm7tdmiBlockLaneSelector,
+        local_address: u32,
+    ) -> Result<Option<Option<ArenaHandle>>, DolrusError> {
+        self.lane(lane_selector).cached_block_slot_state(local_address)
+    }
+
+    fn cache_block_handle(
+        &mut self,
+        lane_selector: Arm7tdmiBlockLaneSelector,
+        local_address: u32,
+        cached_handle: Option<ArenaHandle>,
+    ) -> Result<(), DolrusError> {
+        self.lane_mut(lane_selector)
+            .store_cached_block_handle(local_address, cached_handle)
+    }
+
+    fn page_generation(
+        &self,
+        lane_selector: Arm7tdmiBlockLaneSelector,
+        local_address: u32,
+    ) -> Option<u32> {
+        self.lane(lane_selector).page_generation(local_address)
+    }
+
+    fn page_end_local_address(
+        &self,
+        lane_selector: Arm7tdmiBlockLaneSelector,
+        local_address: u32,
+    ) -> Option<u32> {
+        self.lane(lane_selector).page_end_local_address(local_address)
+    }
+
+    fn reset_rom_lanes(&mut self) {
+        self.thumb_rom.reset();
+        self.arm_rom.reset();
+    }
+
+    pub(super) fn invalidate_work_ram_write(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) {
+        let byte_count = access_width.byte_count();
+        if let Some(ewram_local_address) = ewram_local_address(address) {
+            self.thumb_ewram
+                .invalidate_local_address_range(ewram_local_address, byte_count);
+            self.arm_ewram
+                .invalidate_local_address_range(ewram_local_address, byte_count);
+            return;
+        }
+
+        if let Some(iwram_local_address) = iwram_local_address(address) {
+            self.thumb_iwram
+                .invalidate_local_address_range(iwram_local_address, byte_count);
+            self.arm_iwram
+                .invalidate_local_address_range(iwram_local_address, byte_count);
+        }
+    }
+
+    fn reset_builder(&mut self) {
+        self.builder_ops.reset();
+    }
+
+    fn push_builder_op(
+        &mut self,
+        builder_op: DecodedBlockOp,
+    ) {
+        self.builder_ops.push(builder_op);
+    }
+
+    fn builder_len(&self) -> usize {
+        self.builder_ops.len()
+    }
+
+    fn commit_builder_block(
+        &mut self,
+        start_address: u32,
+        execution_mode: ArmExecutionMode,
+        generation_stamp: u32,
+        exit_kind: Arm7tdmiBlockExitKind,
+    ) -> Result<ArenaHandle, DolrusError> {
+        let first_op_index = u32::try_from(self.ops.len()).map_err(|_| DolrusError::new("ARM7TDMI block cache op storage index overflowed"))?;
+        let op_count = u16::try_from(self.builder_ops.len()).map_err(|_| DolrusError::new("ARM7TDMI block cache op count overflowed"))?;
+        self.ops.extend_from_slice(self.builder_ops.as_slice());
+        self.builder_ops.reset();
+        self.cached_block_count = self.cached_block_count.saturating_add(1);
+
+        Ok(self.headers.insert(DecodedBlockHeader {
+            start_address,
+            execution_mode,
+            first_op_index,
+            op_count,
+            generation_stamp,
+            exit_kind,
+        }))
+    }
+
+    fn begin_block_cursor(
+        &self,
+        active_block_cursor: &mut GbaMachineArm7tdmiActiveBlockCursor,
+        block_handle: ArenaHandle,
+    ) -> Option<DecodedBlockOp> {
+        if !self.headers.is_valid_handle(block_handle) {
+            *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
+            return None;
+        }
+
+        let header = self.headers.get(block_handle);
+        if header.op_count == 0 {
+            *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
+            return None;
+        }
+
+        let first_op_index = usize::try_from(header.first_op_index).ok()?;
+        let first_block_op = *self.ops.get(first_op_index)?;
+        if header.op_count > 1 {
+            *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor {
+                header_handle: block_handle,
+                next_op_offset: 1,
+            };
+        } else {
+            *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
+        }
+
+        Some(first_block_op)
+    }
+
+    fn consume_active_block_op(
+        &self,
+        active_block_cursor: &mut GbaMachineArm7tdmiActiveBlockCursor,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> Option<DecodedBlockOp> {
+        if !active_block_cursor.is_active() || !self.headers.is_valid_handle(active_block_cursor.header_handle) {
+            *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
+            return None;
+        }
+
+        let header = self.headers.get(active_block_cursor.header_handle);
+        if header.execution_mode != execution_mode || active_block_cursor.next_op_offset >= header.op_count {
+            *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
+            return None;
+        }
+
+        let block_op_index = usize::try_from(header.first_op_index)
+            .ok()?
+            .checked_add(active_block_cursor.next_op_offset as usize)?;
+        let block_op = *self.ops.get(block_op_index)?;
+        if block_op.instruction_address != instruction_address {
+            *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
+            return None;
+        }
+
+        let next_op_offset = active_block_cursor.next_op_offset.saturating_add(1);
+        if next_op_offset >= header.op_count {
+            *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
+        } else {
+            active_block_cursor.next_op_offset = next_op_offset;
+        }
+
+        Some(block_op)
+    }
+
+    #[cfg(test)]
+    pub(super) const fn cached_block_count(&self) -> usize {
+        self.cached_block_count
+    }
+}
+
+impl GbaMachine {
+    pub(super) fn reset_arm7tdmi_rom_block_store(&mut self) {
+        self.arm7tdmi_active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
+        self.arm7tdmi_block_store.reset_rom_lanes();
+    }
+
+    pub(super) fn invalidate_arm7tdmi_work_ram_block_store_write(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) {
+        self.arm7tdmi_active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
+        self.arm7tdmi_block_store
+            .invalidate_work_ram_write(address, access_width);
+    }
+
+    pub(super) fn clear_active_arm7tdmi_block_cursor(&mut self) {
+        self.arm7tdmi_active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
+    }
+
+    pub(super) fn cached_arm7tdmi_block_decoded_instruction_for_execution(
+        &mut self,
+        synthetic_no_bios_irq_handler_opcode_bits: Option<u32>,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+    ) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
+        if synthetic_no_bios_irq_handler_opcode_bits.is_some() {
+            return Ok(None);
+        }
+
+        if let Some(active_block_op) =
+            self.arm7tdmi_block_store
+                .consume_active_block_op(&mut self.arm7tdmi_active_block_cursor, instruction_address, execution_mode)
+        {
+            return Ok(Some(active_block_op.decoded_instruction()));
+        }
+
+        let Some((lane_selector, local_address)) = arm7tdmi_block_lane_selector_for_execution_address(&self.memory_map, instruction_address, execution_mode)?
+        else {
+            return Ok(None);
+        };
+
+        match self
+            .arm7tdmi_block_store
+            .cached_block_slot_state(lane_selector, local_address)?
+        {
+            Some(Some(block_handle)) => {
+                let Some(first_block_op) = self
+                    .arm7tdmi_block_store
+                    .begin_block_cursor(&mut self.arm7tdmi_active_block_cursor, block_handle)
+                else {
+                    return Ok(None);
+                };
+                return Ok(Some(first_block_op.decoded_instruction()));
+            }
+            Some(None) => return Ok(None),
+            None => {}
+        }
+
+        let Some(compiled_block_handle) = compile_conservative_block_for_execution_address(
+            &mut self.arm7tdmi_block_store,
+            &mut self.arm7tdmi_decode_cache,
+            &mut self.memory_map,
+            instruction_address,
+            execution_mode,
+            lane_selector,
+            local_address,
+        )?
+        else {
+            return Ok(None);
+        };
+
+        let first_block_op = self
+            .arm7tdmi_block_store
+            .begin_block_cursor(&mut self.arm7tdmi_active_block_cursor, compiled_block_handle);
+        Ok(first_block_op.map(DecodedBlockOp::decoded_instruction))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn cached_arm7tdmi_block_count(&self) -> usize {
+        self.arm7tdmi_block_store.cached_block_count()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn arm7tdmi_has_active_block_cursor(&self) -> bool {
+        self.arm7tdmi_active_block_cursor.is_active()
+    }
+}
+
+fn arm7tdmi_block_lane_selector_for_execution_address(
+    memory_map: &GbaMemoryMap,
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+) -> Result<Option<(Arm7tdmiBlockLaneSelector, u32)>, DolrusError> {
+    if let Some(cartridge_local_address) = memory_map.common_visible_rom_local_address(instruction_address)? {
+        let lane_selector = match execution_mode {
+            ArmExecutionMode::Arm => Arm7tdmiBlockLaneSelector::ArmRom,
+            ArmExecutionMode::Thumb => Arm7tdmiBlockLaneSelector::ThumbRom,
+        };
+        return Ok(Some((lane_selector, cartridge_local_address)));
+    }
+
+    if let Some(ewram_local_address) = ewram_local_address(instruction_address) {
+        let lane_selector = match execution_mode {
+            ArmExecutionMode::Arm => Arm7tdmiBlockLaneSelector::ArmEwram,
+            ArmExecutionMode::Thumb => Arm7tdmiBlockLaneSelector::ThumbEwram,
+        };
+        return Ok(Some((lane_selector, ewram_local_address)));
+    }
+
+    if let Some(iwram_local_address) = iwram_local_address(instruction_address) {
+        let lane_selector = match execution_mode {
+            ArmExecutionMode::Arm => Arm7tdmiBlockLaneSelector::ArmIwram,
+            ArmExecutionMode::Thumb => Arm7tdmiBlockLaneSelector::ThumbIwram,
+        };
+        return Ok(Some((lane_selector, iwram_local_address)));
+    }
+
+    Ok(None)
+}
+
+fn compile_conservative_block_for_execution_address(
+    block_store: &mut GbaMachineArm7tdmiBlockStore,
+    decode_cache: &mut GbaMachineArm7tdmiDecodeCache,
+    memory_map: &mut GbaMemoryMap,
+    start_address: u32,
+    execution_mode: ArmExecutionMode,
+    lane_selector: Arm7tdmiBlockLaneSelector,
+    start_local_address: u32,
+) -> Result<Option<ArenaHandle>, DolrusError> {
+    let page_generation = block_store
+        .page_generation(lane_selector, start_local_address)
+        .ok_or_else(|| DolrusError::new("ARM7TDMI block cache page generation lookup failed"))?;
+    let page_end_local_address = block_store
+        .page_end_local_address(lane_selector, start_local_address)
+        .ok_or_else(|| DolrusError::new("ARM7TDMI block cache page end lookup failed"))?;
+    let instruction_width_bytes = execution_mode.instruction_width_bytes();
+    let mut current_instruction_address = start_address;
+    let mut current_local_address = start_local_address;
+    let mut block_exit_kind = Arm7tdmiBlockExitKind::ConservativeBoundary;
+
+    block_store.reset_builder();
+    loop {
+        let Some(decoded_instruction) =
+            decode_cache.cached_decoded_instruction_for_execution_address(memory_map, current_instruction_address, execution_mode)?
+        else {
+            block_exit_kind = Arm7tdmiBlockExitKind::DecodeCacheMiss;
+            break;
+        };
+        if !is_conservative_block_candidate(decoded_instruction) {
+            break;
+        }
+
+        block_store.push_builder_op(DecodedBlockOp::from_decoded_instruction(current_instruction_address, decoded_instruction));
+        if block_store.builder_len() >= GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT {
+            block_exit_kind = Arm7tdmiBlockExitKind::MaxOpCount;
+            break;
+        }
+
+        let Some(next_local_address) = current_local_address.checked_add(instruction_width_bytes) else {
+            break;
+        };
+        if next_local_address >= page_end_local_address {
+            block_exit_kind = Arm7tdmiBlockExitKind::PageBoundary;
+            break;
+        }
+
+        current_instruction_address = current_instruction_address.wrapping_add(instruction_width_bytes);
+        current_local_address = next_local_address;
+    }
+
+    if block_store.builder_len() < 2 {
+        block_store.cache_block_handle(lane_selector, start_local_address, None)?;
+        block_store.reset_builder();
+        return Ok(None);
+    }
+
+    let block_handle = block_store.commit_builder_block(start_address, execution_mode, page_generation, block_exit_kind)?;
+    block_store.cache_block_handle(lane_selector, start_local_address, Some(block_handle))?;
+    Ok(Some(block_handle))
+}
+
+fn is_conservative_block_candidate(decoded_instruction: CachedDecodedInstruction) -> bool {
+    match decoded_instruction.handler_kind {
+        DecodedHandlerKind::ArmDataProcessingImmediate | DecodedHandlerKind::ArmDataProcessingRegister => {
+            arm_opcode_destination_register_index(decoded_instruction.raw_opcode_bits) != ARM_PROGRAM_COUNTER_REGISTER_INDEX as u32
+        }
+        DecodedHandlerKind::ThumbAddressOperation | DecodedHandlerKind::ThumbDataProcessing => true,
+        _ => false,
+    }
+}
+
+const fn arm_opcode_destination_register_index(opcode_bits: u32) -> u32 {
+    (opcode_bits >> 12) & 0xF
+}
+
+const fn ewram_local_address(address: u32) -> Option<u32> {
+    if (address >> 24) != (GBA_EWRAM_START_ADDRESS >> 24) {
+        return None;
+    }
+
+    Some(address.wrapping_sub(GBA_EWRAM_START_ADDRESS) % GBA_EWRAM_BYTE_COUNT)
+}
+
+const fn iwram_local_address(address: u32) -> Option<u32> {
+    if (address >> 24) != (GBA_IWRAM_START_ADDRESS >> 24) {
+        return None;
+    }
+
+    Some(address.wrapping_sub(GBA_IWRAM_START_ADDRESS) % GBA_IWRAM_BYTE_COUNT)
+}

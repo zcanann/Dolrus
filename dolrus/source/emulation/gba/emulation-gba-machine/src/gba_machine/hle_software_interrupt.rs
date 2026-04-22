@@ -42,6 +42,7 @@ impl GbaMachine {
         self.memory_map.store(address, access_width, value)?;
         self.arm7tdmi_decode_cache
             .invalidate_work_ram_write(address, access_width);
+        self.invalidate_arm7tdmi_work_ram_block_store_write(address, access_width);
         self.record_active_hle_work_ram_write(access_width, address, value);
         Ok(())
     }
@@ -54,6 +55,7 @@ impl GbaMachine {
         self.memory_map.write_u8(address, value)?;
         self.arm7tdmi_decode_cache
             .invalidate_work_ram_write(address, Arm7tdmiMemoryAccessWidth::Byte);
+        self.invalidate_arm7tdmi_work_ram_block_store_write(address, Arm7tdmiMemoryAccessWidth::Byte);
         self.record_active_hle_work_ram_write(Arm7tdmiMemoryAccessWidth::Byte, address, u32::from(value));
         Ok(())
     }

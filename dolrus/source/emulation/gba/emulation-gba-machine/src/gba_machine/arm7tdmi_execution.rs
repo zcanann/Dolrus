@@ -126,6 +126,11 @@ impl GbaMachine {
         let prefetched_opcode = self
             .arm7tdmi_sequential_fetch_queue
             .current_prefetched_opcode(current_execution_mode, current_instruction_address);
+        let cached_block_decoded_instruction = self.cached_arm7tdmi_block_decoded_instruction_for_execution(
+            synthetic_no_bios_irq_handler_opcode_bits,
+            current_execution_mode,
+            current_instruction_address,
+        )?;
         let cached_decoded_instruction = cached_decoded_instruction_for_execution(
             self,
             synthetic_no_bios_irq_handler_opcode_bits,
@@ -133,6 +138,7 @@ impl GbaMachine {
             current_execution_mode,
             current_instruction_address,
         )?;
+        let cached_decoded_instruction = cached_block_decoded_instruction.or(cached_decoded_instruction);
         let execution_result: Result<_, DolrusError> = (|| {
             let mut execution_context = self.begin_arm7tdmi_execution_context();
             let register_file = &mut *execution_context.register_file;
@@ -271,6 +277,7 @@ impl GbaMachine {
         self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
         if instruction_step.writes_program_counter() {
+            self.clear_active_arm7tdmi_block_cursor();
             self.latch_external_bios_prefetch_after_bios_control_transfer(instruction_step.instruction_address())?;
             self.arm7tdmi_sequential_fetch_queue.clear();
             if diagnostics_enabled {

@@ -105,6 +105,7 @@ impl GbaMachine {
             self.memory_map.write_u8(payload_address, *payload_byte)?;
             self.arm7tdmi_decode_cache
                 .invalidate_work_ram_write(payload_address, Arm7tdmiMemoryAccessWidth::Byte);
+            self.invalidate_arm7tdmi_work_ram_block_store_write(payload_address, Arm7tdmiMemoryAccessWidth::Byte);
         }
 
         if self.staged_multiboot_payload_byte_count > payload_bytes.len() {
@@ -115,6 +116,7 @@ impl GbaMachine {
                 self.memory_map.write_u8(stale_payload_address, 0)?;
                 self.arm7tdmi_decode_cache
                     .invalidate_work_ram_write(stale_payload_address, Arm7tdmiMemoryAccessWidth::Byte);
+                self.invalidate_arm7tdmi_work_ram_block_store_write(stale_payload_address, Arm7tdmiMemoryAccessWidth::Byte);
             }
         }
 

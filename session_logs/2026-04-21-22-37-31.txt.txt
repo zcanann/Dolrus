@@ -1,0 +1,39 @@
+Session summary:
+- Implemented the next ARM7TDMI decode-cache phase as a machine-owned flat decoded block store with arena-backed headers, a flat op slab, and conservative active block cursor reuse.
+- Kept the public execution contract per-instruction, so DMA/audio replay/runtime chunk handling still happens instruction-by-instruction while repeated handler selection can reuse block metadata.
+
+Key changes:
+- Added `arm7tdmi_block_store.rs` with:
+  - `GbaMachineArm7tdmiBlockStore`.
+  - `Arena<DecodedBlockHeader>`.
+  - flat `Vec<DecodedBlockOp>`.
+  - `ScratchVec<DecodedBlockOp>` builder scratch.
+  - six flat lookup lanes for ROM/IWRAM/EWRAM across ARM and THUMB.
+  - generation-based work RAM invalidation and ROM-lane reset hooks.
+- Extended `GbaMachine` to own the block store and an active block cursor.
+- Refactored decode-cache access so block compilation can reuse cached decoded instructions without going back through the whole machine borrow.
+- Wired block lookup/compilation into `execute_next_arm7tdmi_instruction()` ahead of the existing decode-cache path, but still left execution semantics, timing, retire, and step contracts untouched.
+- Limited conservative block compilation to statically safe instruction families for now:
+  - ARM data-processing immediate/register with non-PC destination.
+  - THUMB data-processing.
+  - THUMB address operations.
+- Hooked block invalidation/reset into:
+  - work RAM write helpers,
+  - instruction memory-side work RAM writes,
+  - boot multiboot staging writes,
+  - DMA work RAM writes,
+  - HLE software interrupt writes,
+  - machine-owned game pak fetch-state resets.
+- Added focused block-store execution tests for:
+  - conservative block reuse across a loop back-edge,
+  - active cursor invalidation after a machine-owned work RAM write.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine block_store_tests -- --nocapture`
+- `cargo test --workspace`
+
+Notes:
+- The current block compiler is intentionally conservative and does not yet try to cache memory-touching, control-transfer, or timing-sensitive families.
+- Materialized prefetch state no longer blocks reuse of cached block handler metadata; we still let the existing fetch path provide the actual opcode bits when it already has them.
+- Unrelated root-level `tmp_*` files were left untouched.

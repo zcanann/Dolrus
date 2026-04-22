@@ -1,0 +1,100 @@
+use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
+
+use super::super::{GbaMachine, arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiMachineWorkRamWriteContext};
+use super::execution_test_support::write_word;
+
+const FIRST_INSTRUCTION_ADDRESS: u32 = 0x0200_0000;
+const SECOND_INSTRUCTION_ADDRESS: u32 = FIRST_INSTRUCTION_ADDRESS + 4;
+const THIRD_INSTRUCTION_ADDRESS: u32 = FIRST_INSTRUCTION_ADDRESS + 8;
+const BRANCH_INSTRUCTION_ADDRESS: u32 = FIRST_INSTRUCTION_ADDRESS + 12;
+const ARM_ADD_R0_OPCODE: u32 = 0xE280_0001;
+const ARM_ADD_R1_OPCODE: u32 = 0xE281_1001;
+const ARM_ADD_R2_OPCODE: u32 = 0xE282_2001;
+const ARM_ADD_R2_REPLACEMENT_OPCODE: u32 = 0xE282_2002;
+const ARM_BRANCH_TO_BLOCK_START_OPCODE: u32 = 0xEAFF_FFFB;
+
+#[test]
+fn arm_work_ram_conservative_block_reuses_the_same_cached_block_after_looping_back() {
+    let mut machine = build_arm_work_ram_block_test_machine();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    assert_eq!(first_instruction_step.opcode_bits(), ARM_ADD_R0_OPCODE);
+    assert_eq!(machine.cached_arm7tdmi_block_count(), 1);
+    assert!(machine.arm7tdmi_has_active_block_cursor());
+
+    let second_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(second_instruction_step.instruction_address(), SECOND_INSTRUCTION_ADDRESS);
+    assert_eq!(second_instruction_step.opcode_bits(), ARM_ADD_R1_OPCODE);
+    assert_eq!(machine.cached_arm7tdmi_block_count(), 1);
+    assert!(machine.arm7tdmi_has_active_block_cursor());
+
+    let third_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(third_instruction_step.instruction_address(), THIRD_INSTRUCTION_ADDRESS);
+    assert_eq!(third_instruction_step.opcode_bits(), ARM_ADD_R2_OPCODE);
+    assert_eq!(machine.cached_arm7tdmi_block_count(), 1);
+    assert!(!machine.arm7tdmi_has_active_block_cursor());
+
+    let branch_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(branch_instruction_step.instruction_address(), BRANCH_INSTRUCTION_ADDRESS);
+    assert_eq!(branch_instruction_step.opcode_bits(), ARM_BRANCH_TO_BLOCK_START_OPCODE);
+    assert_eq!(machine.cached_arm7tdmi_block_count(), 1);
+    assert!(!machine.arm7tdmi_has_active_block_cursor());
+
+    let looped_first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(looped_first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    assert_eq!(looped_first_instruction_step.opcode_bits(), ARM_ADD_R0_OPCODE);
+    assert_eq!(machine.cached_arm7tdmi_block_count(), 1);
+    assert!(machine.arm7tdmi_has_active_block_cursor());
+}
+
+#[test]
+fn arm_work_ram_machine_write_invalidates_the_active_block_cursor_before_the_next_instruction() {
+    let mut machine = build_arm_work_ram_block_test_machine();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    assert_eq!(machine.cached_arm7tdmi_block_count(), 1);
+    assert!(machine.arm7tdmi_has_active_block_cursor());
+
+    machine
+        .store_machine_work_ram_value(
+            GbaMachineArm7tdmiMachineWorkRamWriteContext::NoBiosIrqScratchWordsClear,
+            THIRD_INSTRUCTION_ADDRESS,
+            emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth::Word,
+            ARM_ADD_R2_REPLACEMENT_OPCODE,
+        )
+        .unwrap();
+
+    assert!(!machine.arm7tdmi_has_active_block_cursor());
+
+    let second_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let third_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(second_instruction_step.instruction_address(), SECOND_INSTRUCTION_ADDRESS);
+    assert_eq!(second_instruction_step.opcode_bits(), ARM_ADD_R1_OPCODE);
+    assert_eq!(third_instruction_step.instruction_address(), THIRD_INSTRUCTION_ADDRESS);
+}
+
+fn build_arm_work_ram_block_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_word(&mut machine, FIRST_INSTRUCTION_ADDRESS, ARM_ADD_R0_OPCODE);
+    write_word(&mut machine, SECOND_INSTRUCTION_ADDRESS, ARM_ADD_R1_OPCODE);
+    write_word(&mut machine, THIRD_INSTRUCTION_ADDRESS, ARM_ADD_R2_OPCODE);
+    write_word(&mut machine, BRANCH_INSTRUCTION_ADDRESS, ARM_BRANCH_TO_BLOCK_START_OPCODE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0)?;
+            register_file.write_register(1, 0)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, FIRST_INSTRUCTION_ADDRESS + 8)
+        })
+        .unwrap();
+
+    machine
+}
