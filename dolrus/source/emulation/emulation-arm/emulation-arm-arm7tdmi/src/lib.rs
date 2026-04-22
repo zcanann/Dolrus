@@ -43,7 +43,9 @@ pub use arm7tdmi_arm_halfword_signed_data_transfer_opcode::{
     Arm7tdmiArmHalfwordSignedDataTransferOffset, Arm7tdmiArmHalfwordSignedDataTransferOpcode, decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode,
 };
 pub use arm7tdmi_arm_load_store_execution_outcome::Arm7tdmiArmLoadStoreExecutionOutcome;
-pub use arm7tdmi_arm_opcode_execution::try_execute_arm7tdmi_arm_opcode;
+pub use arm7tdmi_arm_opcode_execution::{
+    Arm7tdmiArmOpcodeFamily, classify_arm7tdmi_arm_opcode_family, try_execute_arm7tdmi_arm_opcode, try_execute_arm7tdmi_arm_opcode_in_family,
+};
 pub use arm7tdmi_arm_opcode_execution_outcome::Arm7tdmiArmOpcodeExecutionOutcome;
 pub(crate) use arm7tdmi_arm_single_data_swap_execution::try_execute_arm7tdmi_arm_single_data_swap_opcode;
 pub use arm7tdmi_arm_single_data_swap_execution_outcome::Arm7tdmiArmSingleDataSwapExecutionOutcome;
@@ -63,5 +65,7 @@ pub use arm7tdmi_thumb_exception_execution_outcome::Arm7tdmiThumbExceptionExecut
 pub(crate) use arm7tdmi_thumb_load_store_execution::try_execute_arm7tdmi_thumb_load_store_opcode;
 pub use arm7tdmi_thumb_load_store_execution_outcome::Arm7tdmiThumbLoadStoreExecutionOutcome;
 pub use arm7tdmi_thumb_load_store_opcode::{Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation, decode_arm7tdmi_thumb_load_store_opcode};
-pub use arm7tdmi_thumb_opcode_execution::try_execute_arm7tdmi_thumb_opcode;
+pub use arm7tdmi_thumb_opcode_execution::{
+    Arm7tdmiThumbOpcodeFamily, classify_arm7tdmi_thumb_opcode_family, try_execute_arm7tdmi_thumb_opcode, try_execute_arm7tdmi_thumb_opcode_in_family,
+};
 pub use arm7tdmi_thumb_opcode_execution_outcome::Arm7tdmiThumbOpcodeExecutionOutcome;

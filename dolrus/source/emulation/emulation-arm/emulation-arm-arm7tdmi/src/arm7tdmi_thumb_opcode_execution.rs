@@ -52,7 +52,7 @@ const THUMB_BRANCH_WITH_LINK_SUFFIX_CLASS_MASK: u16 = 0xF800;
 const THUMB_BRANCH_WITH_LINK_SUFFIX_CLASS_BITS: u16 = 0xF800;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum ThumbOpcodeFamily {
+pub enum Arm7tdmiThumbOpcodeFamily {
     DataProcessing,
     RegisterOperation,
     LoadStore,
@@ -67,42 +67,51 @@ pub fn try_execute_arm7tdmi_thumb_opcode(
     memory: &mut impl Arm7tdmiMemory,
     opcode: u16,
 ) -> Result<Option<Arm7tdmiThumbOpcodeExecutionOutcome>, DolrusError> {
-    let Some(opcode_family) = classify_thumb_opcode_family(opcode) else {
+    let Some(opcode_family) = classify_arm7tdmi_thumb_opcode_family(opcode) else {
         return Ok(None);
     };
 
+    try_execute_arm7tdmi_thumb_opcode_in_family(register_file, memory, opcode, opcode_family)
+}
+
+pub fn try_execute_arm7tdmi_thumb_opcode_in_family(
+    register_file: &mut ArmRegisterFile,
+    memory: &mut impl Arm7tdmiMemory,
+    opcode: u16,
+    opcode_family: Arm7tdmiThumbOpcodeFamily,
+) -> Result<Option<Arm7tdmiThumbOpcodeExecutionOutcome>, DolrusError> {
     match opcode_family {
-        ThumbOpcodeFamily::DataProcessing => {
+        Arm7tdmiThumbOpcodeFamily::DataProcessing => {
             if let Some(execution_outcome) = try_execute_thumb_data_processing_opcode(register_file, opcode)? {
                 return Ok(Some(Arm7tdmiThumbOpcodeExecutionOutcome::DataProcessing(execution_outcome)));
             }
         }
-        ThumbOpcodeFamily::RegisterOperation => {
+        Arm7tdmiThumbOpcodeFamily::RegisterOperation => {
             if let Some(execution_outcome) = try_execute_thumb_register_operation_opcode(register_file, opcode)? {
                 return Ok(Some(Arm7tdmiThumbOpcodeExecutionOutcome::RegisterOperation(execution_outcome)));
             }
         }
-        ThumbOpcodeFamily::LoadStore => {
+        Arm7tdmiThumbOpcodeFamily::LoadStore => {
             if let Some(execution_outcome) = try_execute_arm7tdmi_thumb_load_store_opcode(register_file, memory, opcode)? {
                 return Ok(Some(Arm7tdmiThumbOpcodeExecutionOutcome::LoadStore(execution_outcome)));
             }
         }
-        ThumbOpcodeFamily::AddressOperation => {
+        Arm7tdmiThumbOpcodeFamily::AddressOperation => {
             if let Some(execution_outcome) = try_execute_thumb_address_operation_opcode(register_file, opcode)? {
                 return Ok(Some(Arm7tdmiThumbOpcodeExecutionOutcome::AddressOperation(execution_outcome)));
             }
         }
-        ThumbOpcodeFamily::BlockDataTransfer => {
+        Arm7tdmiThumbOpcodeFamily::BlockDataTransfer => {
             if let Some(execution_outcome) = try_execute_arm7tdmi_thumb_block_data_transfer_opcode(register_file, memory, opcode)? {
                 return Ok(Some(Arm7tdmiThumbOpcodeExecutionOutcome::BlockDataTransfer(execution_outcome)));
             }
         }
-        ThumbOpcodeFamily::Branch => {
+        Arm7tdmiThumbOpcodeFamily::Branch => {
             if let Some(execution_outcome) = try_execute_thumb_branch_opcode(register_file, opcode)? {
                 return Ok(Some(Arm7tdmiThumbOpcodeExecutionOutcome::Branch(execution_outcome)));
             }
         }
-        ThumbOpcodeFamily::Exception => {
+        Arm7tdmiThumbOpcodeFamily::Exception => {
             if let Some(execution_outcome) = try_execute_arm7tdmi_thumb_exception_opcode(register_file, opcode)? {
                 return Ok(Some(Arm7tdmiThumbOpcodeExecutionOutcome::Exception(execution_outcome)));
             }
@@ -112,16 +121,16 @@ pub fn try_execute_arm7tdmi_thumb_opcode(
     Ok(None)
 }
 
-fn classify_thumb_opcode_family(opcode: u16) -> Option<ThumbOpcodeFamily> {
+pub fn classify_arm7tdmi_thumb_opcode_family(opcode: u16) -> Option<Arm7tdmiThumbOpcodeFamily> {
     if opcode & THUMB_IMMEDIATE_DATA_PROCESSING_CLASS_MASK == THUMB_IMMEDIATE_DATA_PROCESSING_CLASS_BITS
         || opcode & THUMB_ADD_SUBTRACT_CLASS_MASK == THUMB_ADD_SUBTRACT_CLASS_BITS
         || opcode & THUMB_SHIFT_BY_IMMEDIATE_CLASS_MASK == THUMB_SHIFT_BY_IMMEDIATE_CLASS_BITS
     {
-        return Some(ThumbOpcodeFamily::DataProcessing);
+        return Some(Arm7tdmiThumbOpcodeFamily::DataProcessing);
     }
 
     if opcode & THUMB_REGISTER_ALU_CLASS_MASK == THUMB_REGISTER_ALU_CLASS_BITS || opcode & THUMB_HIGH_REGISTER_CLASS_MASK == THUMB_HIGH_REGISTER_CLASS_BITS {
-        return Some(ThumbOpcodeFamily::RegisterOperation);
+        return Some(Arm7tdmiThumbOpcodeFamily::RegisterOperation);
     }
 
     if opcode & THUMB_LITERAL_LOAD_CLASS_MASK == THUMB_LITERAL_LOAD_CLASS_BITS
@@ -131,24 +140,24 @@ fn classify_thumb_opcode_family(opcode: u16) -> Option<ThumbOpcodeFamily> {
         || opcode & THUMB_IMMEDIATE_OFFSET_HALFWORD_CLASS_MASK == THUMB_IMMEDIATE_OFFSET_HALFWORD_CLASS_BITS
         || opcode & THUMB_STACK_POINTER_RELATIVE_CLASS_MASK == THUMB_STACK_POINTER_RELATIVE_CLASS_BITS
     {
-        return Some(ThumbOpcodeFamily::LoadStore);
+        return Some(Arm7tdmiThumbOpcodeFamily::LoadStore);
     }
 
     if opcode & THUMB_EXCEPTION_CLASS_MASK == THUMB_UNDEFINED_INSTRUCTION_CLASS_BITS
         || opcode & THUMB_EXCEPTION_CLASS_MASK == THUMB_SOFTWARE_INTERRUPT_CLASS_BITS
     {
-        return Some(ThumbOpcodeFamily::Exception);
+        return Some(Arm7tdmiThumbOpcodeFamily::Exception);
     }
 
     if opcode & THUMB_BLOCK_DATA_TRANSFER_CLASS_MASK == THUMB_BLOCK_DATA_TRANSFER_CLASS_BITS || opcode & THUMB_PUSH_POP_CLASS_MASK == THUMB_PUSH_POP_CLASS_BITS
     {
-        return Some(ThumbOpcodeFamily::BlockDataTransfer);
+        return Some(Arm7tdmiThumbOpcodeFamily::BlockDataTransfer);
     }
 
     if opcode & THUMB_ADDRESS_REGISTER_CLASS_MASK == THUMB_ADDRESS_REGISTER_CLASS_BITS
         || opcode & THUMB_STACK_POINTER_ADJUST_CLASS_MASK == THUMB_STACK_POINTER_ADJUST_CLASS_BITS
     {
-        return Some(ThumbOpcodeFamily::AddressOperation);
+        return Some(Arm7tdmiThumbOpcodeFamily::AddressOperation);
     }
 
     if opcode & THUMB_CONDITIONAL_BRANCH_CLASS_MASK == THUMB_CONDITIONAL_BRANCH_CLASS_BITS
@@ -156,7 +165,7 @@ fn classify_thumb_opcode_family(opcode: u16) -> Option<ThumbOpcodeFamily> {
         || opcode & THUMB_BRANCH_WITH_LINK_PREFIX_CLASS_MASK == THUMB_BRANCH_WITH_LINK_PREFIX_CLASS_BITS
         || opcode & THUMB_BRANCH_WITH_LINK_SUFFIX_CLASS_MASK == THUMB_BRANCH_WITH_LINK_SUFFIX_CLASS_BITS
     {
-        return Some(ThumbOpcodeFamily::Branch);
+        return Some(Arm7tdmiThumbOpcodeFamily::Branch);
     }
 
     None
@@ -170,7 +179,9 @@ mod tests {
     };
     use emulation_arm_interpreter::{ThumbAddressOperationExecutionOutcome, ThumbBranchExecutionOutcome, ThumbDataProcessingExecutionOutcome};
 
-    use super::try_execute_arm7tdmi_thumb_opcode;
+    use super::{
+        Arm7tdmiThumbOpcodeFamily, classify_arm7tdmi_thumb_opcode_family, try_execute_arm7tdmi_thumb_opcode, try_execute_arm7tdmi_thumb_opcode_in_family,
+    };
     use crate::{
         Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferBaseWriteback, Arm7tdmiThumbBlockDataTransferExecutionOutcome,
         Arm7tdmiThumbExceptionExecutionOutcome, Arm7tdmiThumbOpcodeExecutionOutcome,
@@ -281,6 +292,28 @@ mod tests {
                 },
             ))
         );
+    }
+
+    #[test]
+    fn classifies_thumb_load_store_families_for_cached_dispatch() {
+        assert_eq!(classify_arm7tdmi_thumb_opcode_family(0x4800), Some(Arm7tdmiThumbOpcodeFamily::LoadStore));
+    }
+
+    #[test]
+    fn execute_in_known_thumb_family_matches_generic_dispatch() {
+        let mut generic_register_file = thumb_register_file();
+        let mut generic_memory = RecordingMemory::default();
+        let generic_execution_outcome = try_execute_arm7tdmi_thumb_opcode(&mut generic_register_file, &mut generic_memory, 0x21AB).unwrap();
+
+        let mut cached_register_file = thumb_register_file();
+        let mut cached_memory = RecordingMemory::default();
+        let cached_execution_outcome =
+            try_execute_arm7tdmi_thumb_opcode_in_family(&mut cached_register_file, &mut cached_memory, 0x21AB, Arm7tdmiThumbOpcodeFamily::DataProcessing)
+                .unwrap();
+
+        assert_eq!(cached_execution_outcome, generic_execution_outcome);
+        assert_eq!(cached_register_file, generic_register_file);
+        assert_eq!(cached_memory, generic_memory);
     }
 
     #[test]

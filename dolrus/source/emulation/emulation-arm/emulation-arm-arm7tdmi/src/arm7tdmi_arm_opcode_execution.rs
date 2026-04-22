@@ -11,52 +11,130 @@ use crate::{
     try_execute_arm7tdmi_arm_single_data_transfer_opcode,
 };
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Arm7tdmiArmOpcodeFamily {
+    Branch,
+    ProgramStatusTransfer,
+    SingleDataSwap,
+    HalfwordSignedDataTransfer,
+    Multiply,
+    BlockDataTransfer,
+    SingleDataTransfer,
+    Exception,
+    DataProcessingRegister,
+    DataProcessingImmediate,
+}
+
 pub fn try_execute_arm7tdmi_arm_opcode(
     register_file: &mut ArmRegisterFile,
     memory: &mut impl Arm7tdmiMemory,
     opcode: u32,
 ) -> Result<Option<Arm7tdmiArmOpcodeExecutionOutcome>, DolrusError> {
-    if let Some(execution_outcome) = try_execute_arm_branch_opcode(register_file, opcode)? {
-        return Ok(Some(Arm7tdmiArmOpcodeExecutionOutcome::Branch(execution_outcome)));
+    let Some(opcode_family) = classify_arm7tdmi_arm_opcode_family(opcode)? else {
+        return Ok(None);
+    };
+
+    try_execute_arm7tdmi_arm_opcode_in_family(register_file, memory, opcode, opcode_family)
+}
+
+pub fn classify_arm7tdmi_arm_opcode_family(opcode: u32) -> Result<Option<Arm7tdmiArmOpcodeFamily>, DolrusError> {
+    let mut register_file = ArmRegisterFile::default();
+    let mut memory = ClassifierMemory;
+
+    if try_execute_arm_branch_opcode(&mut register_file, opcode)?.is_some() {
+        return Ok(Some(Arm7tdmiArmOpcodeFamily::Branch));
     }
 
-    if let Some(execution_outcome) = try_execute_arm_program_status_transfer_opcode(register_file, opcode)? {
-        return Ok(Some(Arm7tdmiArmOpcodeExecutionOutcome::ProgramStatusTransfer(execution_outcome)));
+    if try_execute_arm_program_status_transfer_opcode(&mut register_file, opcode)?.is_some() {
+        return Ok(Some(Arm7tdmiArmOpcodeFamily::ProgramStatusTransfer));
     }
 
-    if let Some(execution_outcome) = try_execute_arm7tdmi_arm_single_data_swap_opcode(register_file, memory, opcode)? {
-        return Ok(Some(Arm7tdmiArmOpcodeExecutionOutcome::SingleDataSwap(execution_outcome)));
+    if try_execute_arm7tdmi_arm_single_data_swap_opcode(&mut register_file, &mut memory, opcode)?.is_some() {
+        return Ok(Some(Arm7tdmiArmOpcodeFamily::SingleDataSwap));
     }
 
-    if let Some(execution_outcome) = try_execute_arm7tdmi_arm_halfword_signed_data_transfer_opcode(register_file, memory, opcode)? {
-        return Ok(Some(Arm7tdmiArmOpcodeExecutionOutcome::HalfwordSignedDataTransfer(execution_outcome)));
+    if try_execute_arm7tdmi_arm_halfword_signed_data_transfer_opcode(&mut register_file, &mut memory, opcode)?.is_some() {
+        return Ok(Some(Arm7tdmiArmOpcodeFamily::HalfwordSignedDataTransfer));
     }
 
-    if let Some(execution_outcome) = try_execute_arm_multiply_opcode(register_file, opcode)? {
-        return Ok(Some(Arm7tdmiArmOpcodeExecutionOutcome::Multiply(execution_outcome)));
+    if try_execute_arm_multiply_opcode(&mut register_file, opcode)?.is_some() {
+        return Ok(Some(Arm7tdmiArmOpcodeFamily::Multiply));
     }
 
-    if let Some(execution_outcome) = try_execute_arm7tdmi_arm_block_data_transfer_opcode(register_file, memory, opcode)? {
-        return Ok(Some(Arm7tdmiArmOpcodeExecutionOutcome::BlockDataTransfer(execution_outcome)));
+    if try_execute_arm7tdmi_arm_block_data_transfer_opcode(&mut register_file, &mut memory, opcode)?.is_some() {
+        return Ok(Some(Arm7tdmiArmOpcodeFamily::BlockDataTransfer));
     }
 
-    if let Some(execution_outcome) = try_execute_arm7tdmi_arm_single_data_transfer_opcode(register_file, memory, opcode)? {
-        return Ok(Some(Arm7tdmiArmOpcodeExecutionOutcome::SingleDataTransfer(execution_outcome)));
+    if try_execute_arm7tdmi_arm_single_data_transfer_opcode(&mut register_file, &mut memory, opcode)?.is_some() {
+        return Ok(Some(Arm7tdmiArmOpcodeFamily::SingleDataTransfer));
     }
 
-    if let Some(execution_outcome) = try_execute_arm7tdmi_arm_exception_opcode(register_file, opcode)? {
-        return Ok(Some(Arm7tdmiArmOpcodeExecutionOutcome::Exception(execution_outcome)));
+    if try_execute_arm7tdmi_arm_exception_opcode(&mut register_file, opcode)?.is_some() {
+        return Ok(Some(Arm7tdmiArmOpcodeFamily::Exception));
     }
 
-    if let Some(execution_outcome) = try_execute_arm_data_processing_register_opcode(register_file, opcode)? {
-        return Ok(Some(Arm7tdmiArmOpcodeExecutionOutcome::DataProcessingRegister(execution_outcome)));
+    if try_execute_arm_data_processing_register_opcode(&mut register_file, opcode)?.is_some() {
+        return Ok(Some(Arm7tdmiArmOpcodeFamily::DataProcessingRegister));
     }
 
-    if let Some(execution_outcome) = try_execute_arm_data_processing_immediate_opcode(register_file, opcode)? {
-        return Ok(Some(Arm7tdmiArmOpcodeExecutionOutcome::DataProcessingImmediate(execution_outcome)));
+    if try_execute_arm_data_processing_immediate_opcode(&mut register_file, opcode)?.is_some() {
+        return Ok(Some(Arm7tdmiArmOpcodeFamily::DataProcessingImmediate));
     }
 
     Ok(None)
+}
+
+pub fn try_execute_arm7tdmi_arm_opcode_in_family(
+    register_file: &mut ArmRegisterFile,
+    memory: &mut impl Arm7tdmiMemory,
+    opcode: u32,
+    opcode_family: Arm7tdmiArmOpcodeFamily,
+) -> Result<Option<Arm7tdmiArmOpcodeExecutionOutcome>, DolrusError> {
+    match opcode_family {
+        Arm7tdmiArmOpcodeFamily::Branch => {
+            try_execute_arm_branch_opcode(register_file, opcode).map(|execution_outcome| execution_outcome.map(Arm7tdmiArmOpcodeExecutionOutcome::Branch))
+        }
+        Arm7tdmiArmOpcodeFamily::ProgramStatusTransfer => try_execute_arm_program_status_transfer_opcode(register_file, opcode)
+            .map(|execution_outcome| execution_outcome.map(Arm7tdmiArmOpcodeExecutionOutcome::ProgramStatusTransfer)),
+        Arm7tdmiArmOpcodeFamily::SingleDataSwap => try_execute_arm7tdmi_arm_single_data_swap_opcode(register_file, memory, opcode)
+            .map(|execution_outcome| execution_outcome.map(Arm7tdmiArmOpcodeExecutionOutcome::SingleDataSwap)),
+        Arm7tdmiArmOpcodeFamily::HalfwordSignedDataTransfer => try_execute_arm7tdmi_arm_halfword_signed_data_transfer_opcode(register_file, memory, opcode)
+            .map(|execution_outcome| execution_outcome.map(Arm7tdmiArmOpcodeExecutionOutcome::HalfwordSignedDataTransfer)),
+        Arm7tdmiArmOpcodeFamily::Multiply => {
+            try_execute_arm_multiply_opcode(register_file, opcode).map(|execution_outcome| execution_outcome.map(Arm7tdmiArmOpcodeExecutionOutcome::Multiply))
+        }
+        Arm7tdmiArmOpcodeFamily::BlockDataTransfer => try_execute_arm7tdmi_arm_block_data_transfer_opcode(register_file, memory, opcode)
+            .map(|execution_outcome| execution_outcome.map(Arm7tdmiArmOpcodeExecutionOutcome::BlockDataTransfer)),
+        Arm7tdmiArmOpcodeFamily::SingleDataTransfer => try_execute_arm7tdmi_arm_single_data_transfer_opcode(register_file, memory, opcode)
+            .map(|execution_outcome| execution_outcome.map(Arm7tdmiArmOpcodeExecutionOutcome::SingleDataTransfer)),
+        Arm7tdmiArmOpcodeFamily::Exception => try_execute_arm7tdmi_arm_exception_opcode(register_file, opcode)
+            .map(|execution_outcome| execution_outcome.map(Arm7tdmiArmOpcodeExecutionOutcome::Exception)),
+        Arm7tdmiArmOpcodeFamily::DataProcessingRegister => try_execute_arm_data_processing_register_opcode(register_file, opcode)
+            .map(|execution_outcome| execution_outcome.map(Arm7tdmiArmOpcodeExecutionOutcome::DataProcessingRegister)),
+        Arm7tdmiArmOpcodeFamily::DataProcessingImmediate => try_execute_arm_data_processing_immediate_opcode(register_file, opcode)
+            .map(|execution_outcome| execution_outcome.map(Arm7tdmiArmOpcodeExecutionOutcome::DataProcessingImmediate)),
+    }
+}
+
+struct ClassifierMemory;
+
+impl Arm7tdmiMemory for ClassifierMemory {
+    fn load(
+        &mut self,
+        _address: u32,
+        _access_width: crate::Arm7tdmiMemoryAccessWidth,
+    ) -> Result<u32, DolrusError> {
+        Ok(0)
+    }
+
+    fn store(
+        &mut self,
+        _address: u32,
+        _access_width: crate::Arm7tdmiMemoryAccessWidth,
+        _value: u32,
+    ) -> Result<(), DolrusError> {
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -65,7 +143,7 @@ mod tests {
     use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmPrivilegeMode, ArmProgramStatusRegister, ArmRegisterFile};
     use emulation_arm_interpreter::{ArmBranchExecutionOutcome, ArmProgramStatusTransferExecutionOutcome};
 
-    use super::try_execute_arm7tdmi_arm_opcode;
+    use super::{Arm7tdmiArmOpcodeFamily, classify_arm7tdmi_arm_opcode_family, try_execute_arm7tdmi_arm_opcode, try_execute_arm7tdmi_arm_opcode_in_family};
     use crate::{
         Arm7tdmiArmExceptionExecutionOutcome, Arm7tdmiArmOpcodeExecutionOutcome, Arm7tdmiArmSingleDataSwapExecutionOutcome, Arm7tdmiMemory,
         Arm7tdmiMemoryAccessWidth,
@@ -207,5 +285,26 @@ mod tests {
                 Arm7tdmiArmExceptionExecutionOutcome::SoftwareInterrupt { immediate: 0x0012_3456 },
             ))
         );
+    }
+
+    #[test]
+    fn classifies_arm_branch_families_for_cached_dispatch() {
+        assert_eq!(classify_arm7tdmi_arm_opcode_family(0xEA00_0001).unwrap(), Some(Arm7tdmiArmOpcodeFamily::Branch));
+    }
+
+    #[test]
+    fn execute_in_known_arm_family_matches_generic_dispatch() {
+        let mut generic_register_file = ArmRegisterFile::default();
+        let mut generic_memory = RecordingMemory::default();
+        let generic_execution_outcome = try_execute_arm7tdmi_arm_opcode(&mut generic_register_file, &mut generic_memory, 0xEA00_0001).unwrap();
+
+        let mut cached_register_file = ArmRegisterFile::default();
+        let mut cached_memory = RecordingMemory::default();
+        let cached_execution_outcome =
+            try_execute_arm7tdmi_arm_opcode_in_family(&mut cached_register_file, &mut cached_memory, 0xEA00_0001, Arm7tdmiArmOpcodeFamily::Branch).unwrap();
+
+        assert_eq!(cached_execution_outcome, generic_execution_outcome);
+        assert_eq!(cached_register_file, generic_register_file);
+        assert_eq!(cached_memory, generic_memory);
     }
 }

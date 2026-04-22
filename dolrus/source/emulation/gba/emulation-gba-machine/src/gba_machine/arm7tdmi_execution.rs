@@ -1,5 +1,8 @@
 use common_errors::DolrusError;
-use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, try_execute_arm7tdmi_arm_opcode, try_execute_arm7tdmi_thumb_opcode};
+use emulation_arm_arm7tdmi::{
+    Arm7tdmiArmOpcodeFamily, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbOpcodeFamily, try_execute_arm7tdmi_arm_opcode,
+    try_execute_arm7tdmi_arm_opcode_in_family, try_execute_arm7tdmi_thumb_opcode, try_execute_arm7tdmi_thumb_opcode_in_family,
+};
 use emulation_arm_core::{
     ARM_GENERAL_REGISTER_COUNT, ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister,
     ArmRegisterFile,
@@ -8,6 +11,7 @@ use emulation_arm_interpreter::ArmExceptionKind;
 use emulation_gba_firmware::{GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD, GBA_FIRMWARE_HLE_IRQ_RETURN_PREFETCH_WORD};
 
 use super::GbaMachine;
+use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind};
 use super::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefetchedOpcodeState;
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, arm_instruction_multiply_wait_cycle_count, arm_instruction_register_shift_wait_cycle_count,
@@ -122,7 +126,7 @@ impl GbaMachine {
         let prefetched_opcode = self
             .arm7tdmi_sequential_fetch_queue
             .current_prefetched_opcode(current_execution_mode, current_instruction_address);
-        let cached_common_visible_rom_opcode_bits = cached_common_visible_rom_opcode_bits_for_execution(
+        let cached_common_visible_rom_decoded_instruction = cached_common_visible_rom_decoded_instruction_for_execution(
             self,
             synthetic_no_bios_irq_handler_opcode_bits,
             prefetched_opcode,
@@ -145,22 +149,30 @@ impl GbaMachine {
                         selected_prefetched_opcode_state(
                             synthetic_no_bios_irq_handler_opcode_bits,
                             prefetched_opcode,
-                            cached_common_visible_rom_opcode_bits,
+                            cached_common_visible_rom_decoded_instruction.map(|instruction| instruction.raw_opcode_bits),
                         ),
                     )?;
                     let mut wait_cycle_count = arm_instruction_register_shift_wait_cycle_count(register_file, opcode_bits).unwrap_or(0);
                     wait_cycle_count =
                         accumulate_internal_wait_cycles(wait_cycle_count, arm_instruction_multiply_wait_cycle_count(register_file, opcode_bits)?)?;
-                    if arm_opcode_is_block_data_transfer(opcode_bits) {
+                    if cached_common_visible_rom_decoded_instruction
+                        .map(|instruction| instruction.flags.is_block_data_transfer())
+                        .unwrap_or_else(|| arm_opcode_is_block_data_transfer(opcode_bits))
+                    {
                         memory.buffer_block_transfer_prefetch_overlap();
                     }
                     let pending_hle_software_interrupt = decode_hle_arm_software_interrupt(bios_loaded, register_file, opcode_bits)?;
                     let execution_outcome = if let Some(pending_hle_software_interrupt) = pending_hle_software_interrupt {
                         GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(pending_hle_software_interrupt)
                     } else {
-                        try_execute_arm7tdmi_arm_opcode(register_file, memory, opcode_bits)?
-                            .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Arm)
-                            .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?
+                        execute_arm_opcode_with_optional_cached_handler_kind(
+                            register_file,
+                            memory,
+                            opcode_bits,
+                            cached_common_visible_rom_decoded_instruction.map(|instruction| instruction.handler_kind),
+                        )?
+                        .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Arm)
+                        .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?
                     };
                     if wait_cycle_count != 0 {
                         memory.record_prefetchable_wait_cycles(wait_cycle_count)?;
@@ -171,23 +183,35 @@ impl GbaMachine {
                     let opcode_bits = memory.load_current_opcode_bits(
                         instruction_address,
                         execution_mode,
-                        selected_prefetched_opcode_state(None, prefetched_opcode, cached_common_visible_rom_opcode_bits),
+                        selected_prefetched_opcode_state(
+                            None,
+                            prefetched_opcode,
+                            cached_common_visible_rom_decoded_instruction.map(|instruction| instruction.raw_opcode_bits),
+                        ),
                     )?;
                     let mut wait_cycle_count = thumb_instruction_register_shift_wait_cycle_count(opcode_bits as u16).unwrap_or(0);
                     wait_cycle_count = accumulate_internal_wait_cycles(
                         wait_cycle_count,
                         thumb_instruction_multiply_wait_cycle_count(register_file, opcode_bits as u16)?,
                     )?;
-                    if thumb_opcode_is_block_data_transfer(opcode_bits as u16) {
+                    if cached_common_visible_rom_decoded_instruction
+                        .map(|instruction| instruction.flags.is_block_data_transfer())
+                        .unwrap_or_else(|| thumb_opcode_is_block_data_transfer(opcode_bits as u16))
+                    {
                         memory.buffer_block_transfer_prefetch_overlap();
                     }
                     let pending_hle_software_interrupt = decode_hle_thumb_software_interrupt(bios_loaded, register_file, opcode_bits as u16);
                     let execution_outcome = if let Some(pending_hle_software_interrupt) = pending_hle_software_interrupt {
                         GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(pending_hle_software_interrupt)
                     } else {
-                        try_execute_arm7tdmi_thumb_opcode(register_file, memory, opcode_bits as u16)?
-                            .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb)
-                            .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?
+                        execute_thumb_opcode_with_optional_cached_handler_kind(
+                            register_file,
+                            memory,
+                            opcode_bits as u16,
+                            cached_common_visible_rom_decoded_instruction.map(|instruction| instruction.handler_kind),
+                        )?
+                        .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb)
+                        .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?
                     };
                     if wait_cycle_count != 0 {
                         memory.record_prefetchable_wait_cycles(wait_cycle_count)?;
@@ -404,18 +428,18 @@ fn accumulate_internal_wait_cycles(
         .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI internal wait cycle count overflowed"))
 }
 
-fn cached_common_visible_rom_opcode_bits_for_execution(
+fn cached_common_visible_rom_decoded_instruction_for_execution(
     machine: &mut GbaMachine,
     synthetic_no_bios_irq_handler_opcode_bits: Option<u32>,
     prefetched_opcode: Option<GbaMachineArm7tdmiPrefetchedOpcodeState>,
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
-) -> Result<Option<u32>, DolrusError> {
+) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
     if synthetic_no_bios_irq_handler_opcode_bits.is_some() || matches!(prefetched_opcode, Some(GbaMachineArm7tdmiPrefetchedOpcodeState::Materialized(_))) {
         return Ok(None);
     }
 
-    machine.cached_common_visible_rom_opcode_bits(instruction_address, execution_mode)
+    machine.cached_common_visible_rom_decoded_instruction(instruction_address, execution_mode)
 }
 
 fn selected_prefetched_opcode_state(
@@ -435,6 +459,69 @@ fn selected_prefetched_opcode_state(
             .map(GbaMachineArm7tdmiPrefetchedOpcodeState::Materialized)
             .or(Some(GbaMachineArm7tdmiPrefetchedOpcodeState::AddressOnly)),
         None => cached_common_visible_rom_opcode_bits.map(GbaMachineArm7tdmiPrefetchedOpcodeState::Materialized),
+    }
+}
+
+fn execute_arm_opcode_with_optional_cached_handler_kind(
+    register_file: &mut ArmRegisterFile,
+    memory: &mut impl Arm7tdmiMemory,
+    opcode_bits: u32,
+    cached_handler_kind: Option<DecodedHandlerKind>,
+) -> Result<Option<emulation_arm_arm7tdmi::Arm7tdmiArmOpcodeExecutionOutcome>, DolrusError> {
+    let Some(cached_handler_kind) = cached_handler_kind else {
+        return try_execute_arm7tdmi_arm_opcode(register_file, memory, opcode_bits);
+    };
+
+    let Some(opcode_family) = arm_opcode_family_for_handler_kind(cached_handler_kind) else {
+        return try_execute_arm7tdmi_arm_opcode(register_file, memory, opcode_bits);
+    };
+
+    try_execute_arm7tdmi_arm_opcode_in_family(register_file, memory, opcode_bits, opcode_family)
+}
+
+fn execute_thumb_opcode_with_optional_cached_handler_kind(
+    register_file: &mut ArmRegisterFile,
+    memory: &mut impl Arm7tdmiMemory,
+    opcode_bits: u16,
+    cached_handler_kind: Option<DecodedHandlerKind>,
+) -> Result<Option<emulation_arm_arm7tdmi::Arm7tdmiThumbOpcodeExecutionOutcome>, DolrusError> {
+    let Some(cached_handler_kind) = cached_handler_kind else {
+        return try_execute_arm7tdmi_thumb_opcode(register_file, memory, opcode_bits);
+    };
+
+    let Some(opcode_family) = thumb_opcode_family_for_handler_kind(cached_handler_kind) else {
+        return try_execute_arm7tdmi_thumb_opcode(register_file, memory, opcode_bits);
+    };
+
+    try_execute_arm7tdmi_thumb_opcode_in_family(register_file, memory, opcode_bits, opcode_family)
+}
+
+const fn arm_opcode_family_for_handler_kind(handler_kind: DecodedHandlerKind) -> Option<Arm7tdmiArmOpcodeFamily> {
+    match handler_kind {
+        DecodedHandlerKind::ArmBranch => Some(Arm7tdmiArmOpcodeFamily::Branch),
+        DecodedHandlerKind::ArmProgramStatusTransfer => Some(Arm7tdmiArmOpcodeFamily::ProgramStatusTransfer),
+        DecodedHandlerKind::ArmSingleDataSwap => Some(Arm7tdmiArmOpcodeFamily::SingleDataSwap),
+        DecodedHandlerKind::ArmHalfwordSignedDataTransfer => Some(Arm7tdmiArmOpcodeFamily::HalfwordSignedDataTransfer),
+        DecodedHandlerKind::ArmMultiply => Some(Arm7tdmiArmOpcodeFamily::Multiply),
+        DecodedHandlerKind::ArmBlockDataTransfer => Some(Arm7tdmiArmOpcodeFamily::BlockDataTransfer),
+        DecodedHandlerKind::ArmSingleDataTransfer => Some(Arm7tdmiArmOpcodeFamily::SingleDataTransfer),
+        DecodedHandlerKind::ArmException => Some(Arm7tdmiArmOpcodeFamily::Exception),
+        DecodedHandlerKind::ArmDataProcessingRegister => Some(Arm7tdmiArmOpcodeFamily::DataProcessingRegister),
+        DecodedHandlerKind::ArmDataProcessingImmediate => Some(Arm7tdmiArmOpcodeFamily::DataProcessingImmediate),
+        _ => None,
+    }
+}
+
+const fn thumb_opcode_family_for_handler_kind(handler_kind: DecodedHandlerKind) -> Option<Arm7tdmiThumbOpcodeFamily> {
+    match handler_kind {
+        DecodedHandlerKind::ThumbDataProcessing => Some(Arm7tdmiThumbOpcodeFamily::DataProcessing),
+        DecodedHandlerKind::ThumbRegisterOperation => Some(Arm7tdmiThumbOpcodeFamily::RegisterOperation),
+        DecodedHandlerKind::ThumbLoadStore => Some(Arm7tdmiThumbOpcodeFamily::LoadStore),
+        DecodedHandlerKind::ThumbAddressOperation => Some(Arm7tdmiThumbOpcodeFamily::AddressOperation),
+        DecodedHandlerKind::ThumbBlockDataTransfer => Some(Arm7tdmiThumbOpcodeFamily::BlockDataTransfer),
+        DecodedHandlerKind::ThumbBranch => Some(Arm7tdmiThumbOpcodeFamily::Branch),
+        DecodedHandlerKind::ThumbException => Some(Arm7tdmiThumbOpcodeFamily::Exception),
+        _ => None,
     }
 }
 

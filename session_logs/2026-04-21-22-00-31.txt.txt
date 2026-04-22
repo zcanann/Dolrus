@@ -1,0 +1,26 @@
+Session: ARM7TDMI ROM decode family dispatch
+Date: 2026-04-21 22:00:31 America/Los_Angeles
+
+Summary
+- Extended the machine-owned ARM7TDMI ROM decode cache to store cached handler-family metadata alongside cached opcode bits for common visible ROM instructions.
+- Added shared ARM and THUMB opcode-family classifiers plus family-specific execution entry points in `emulation-arm-arm7tdmi`, so the GBA machine can reuse decode results without re-running generic family discovery.
+- Wired `arm7tdmi_execution.rs` to dispatch through cached ARM/THUMB handler families when a ROM decode-cache entry is available, while preserving the existing timing, HLE software interrupt, and fallback execution paths.
+- Kept this slice conservative: no block execution yet, no writable-region decode caching yet, and no change to instruction timing semantics.
+
+Files changed
+- `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_arm_opcode_execution.rs`
+- `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/arm7tdmi_thumb_opcode_execution.rs`
+- `dolrus/source/emulation/emulation-arm/emulation-arm-arm7tdmi/src/lib.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_decode_cache.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+
+Validation
+- Ran `cargo fmt` from `dolrus/`.
+- Ran `cargo test -p emulation-arm-arm7tdmi --lib -- --nocapture`.
+- Ran `cargo test -p emulation-gba-machine arm7tdmi_decode_cache -- --nocapture`.
+- Ran `cargo test -p emulation-gba-machine --lib`.
+- Ran `cargo test --workspace`.
+
+Notes
+- The decode cache still only accelerates common visible ROM execution. BIOS and writable executable regions remain on the slow path for now.
+- ARM family classification intentionally reuses the existing ordered execution probes so cached dispatch preserves current precedence instead of introducing a parallel hand-rolled decoder with different matching behavior.
