@@ -1,0 +1,59 @@
+Session summary:
+- Continued the GBA runtime chunk scheduler work and completed Phase 2.
+- Added a compact machine-owned runtime deadline cache, threaded invalidation through the current scheduler mutation paths, and fixed the last low-power replacement-IRQ regressions by scoping cached deadlines to a single public machine step.
+
+What changed:
+- Updated `docs/architecture/gba-runtime-chunk-scheduler-plan.md`.
+  - marked Phase 2 complete.
+  - recorded the deliberate single-step cache lifetime so host-side machine mutation between `step(...)` calls stays safe.
+- Added `emulation-gba-machine/src/gba_machine/runtime_deadline_cache.rs`.
+  - introduced `GbaMachineRuntimeDeadlineCache`.
+  - added explicit cached deadline sources for PPU, audio, timer, serial, IRQ delay, and audio MMIO replay.
+  - added targeted invalidation helpers and focused cache-behavior tests.
+- Updated `emulation-gba-machine/src/gba_machine.rs`.
+  - added the runtime deadline cache as machine-owned state.
+- Updated `emulation-gba-machine/src/gba_machine/step.rs`.
+  - switched runtime-boundary queries over to the shared cache.
+  - decremented cached eventless deadlines after successful eventless advances.
+  - invalidated eventful deadline sources after runtime chunk servicing and audio replay mutations.
+  - added conservative exact-now edge guards while the invalidation surface was being finished.
+  - added zero-cycle PPU edge servicing so exact boundary wake paths stay legal.
+  - invalidated all cached deadlines at the start of each public machine step so external machine mutation between steps cannot leave stale cached boundaries behind.
+- Updated `emulation-gba-machine/src/gba_machine/mmio_store.rs`.
+  - threaded runtime deadline invalidation through machine-owned MMIO stores.
+- Updated `emulation-gba-machine/src/gba_machine/arm7tdmi_memory.rs`.
+  - threaded the runtime deadline cache through ARM7TDMI memory-side MMIO writes and IRQ side effects.
+- Updated `emulation-gba-machine/src/gba_machine/dma_destination_store.rs`.
+  - threaded runtime deadline invalidation through DMA MMIO destinations.
+- Updated `emulation-gba-machine/src/gba_machine/dma_service.rs`.
+  - passed the machine-owned runtime deadline cache into DMA destination stores.
+- Updated `emulation-gba-machine/src/gba_machine/arm7tdmi_irq_delivery.rs`.
+  - invalidated cached IRQ deadlines when IRQ delivery delay state changes.
+- Updated `emulation-gba-machine/src/gba_machine/game_pak.rs`.
+  - invalidated cached IRQ deadlines when Game Pak IRQ delay state changes.
+- Updated `emulation-gba-machine/src/gba_machine/serial.rs`.
+  - invalidated runtime deadlines when serial state changes affect scheduler-visible boundaries.
+- Updated machine reset / reset-like paths:
+  - `emulation-gba-machine/src/gba_machine/boot.rs`
+  - `emulation-gba-machine/src/gba_machine/hle_software_interrupt/soft_reset_helpers.rs`
+  - `emulation-gba-machine/src/gba_machine/hle_software_interrupt/register_reset_helpers.rs`
+  - reset cached runtime deadlines when machine-wide runtime state is rebuilt.
+- Updated `emulation-gba-ppu/src/gba_ppu_controller/timing.rs`.
+  - added an explicit exact-now PPU phase-edge service helper used by low-power and replacement-edge paths.
+
+Why this shape:
+- Phase 2 needed to cut repeated boundary recomputation without hiding scheduler state behind opaque logic.
+- Keeping the cache machine-owned but step-scoped preserves the intended hot-path win inside a step while staying safe for the existing repo pattern of mutating machine internals between public step calls in tests and setup helpers.
+- The zero-cycle PPU edge path keeps exact-boundary wake behavior explicit, which matters for both scheduler correctness and future TAS/debug tooling.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine machine_low_power_same_step_vblank_vcounter_dma_replacement_integration_tests -- --nocapture`
+- `cargo test -p emulation-gba-machine machine_low_power_same_step_audio_dma_replacement_integration_tests -- --nocapture`
+- `cargo test -p emulation-gba-machine machine_low_power_same_step_fresh_request_replacement_integration_tests -- --nocapture`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Notes:
+- Left unrelated untracked `tmp_*` artifacts alone.
+- The next clean move is Phase 3: stop using chunk-size predicate polling as the primary eventless decision and advance directly to the earliest cached runtime deadline.

@@ -79,6 +79,7 @@ impl GbaMachine {
         self.pending_game_pak_irq_entry_delay_cycles = None;
         self.arm7tdmi_game_pak_prefetch_state = None;
         self.arm7tdmi_next_instruction_fetch_is_sequential = false;
+        self.invalidate_all_runtime_deadlines();
         Ok(())
     }
 
@@ -162,6 +163,7 @@ impl GbaMachine {
         self.arm7tdmi_next_instruction_fetch_is_sequential = false;
         self.ppu_controller.initialize_skip_bios_timing_state();
         self.clear_no_bios_irq_scratch_words()?;
+        self.invalidate_all_runtime_deadlines();
         self.memory_map.with_io_register_bank_mut(|register_bank| {
             register_bank.mark_skipped_bios_boot();
             Ok(())
@@ -196,7 +198,9 @@ impl GbaMachine {
         self.memory_map.with_io_register_bank_mut(|register_bank| {
             register_bank.reset_to_power_on_defaults();
             Ok(())
-        })
+        })?;
+        self.invalidate_all_runtime_deadlines();
+        Ok(())
     }
 
     fn clear_no_bios_irq_scratch_words(&mut self) -> Result<(), DolrusError> {

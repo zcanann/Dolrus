@@ -264,6 +264,7 @@ impl GbaMachine {
             );
             Ok(())
         })?;
+        self.invalidate_runtime_irq_deadline();
 
         Ok(())
     }

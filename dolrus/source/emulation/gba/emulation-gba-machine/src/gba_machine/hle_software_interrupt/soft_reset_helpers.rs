@@ -39,6 +39,7 @@ impl GbaMachine {
         self.pending_game_pak_irq_entry_delay_cycles = None;
         self.arm7tdmi_game_pak_prefetch_state = None;
         self.arm7tdmi_next_instruction_fetch_is_sequential = false;
+        self.invalidate_all_runtime_deadlines();
         Ok(())
     }
 }

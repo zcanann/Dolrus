@@ -9,6 +9,7 @@ use emulation_gba_timers::GbaTimerController;
 use super::arm7tdmi_irq_delivery::synchronize_arm7tdmi_irq_entry_delay_from_register_bank;
 use super::mmio_addressing::{local_io_register_offset, next_halfword_address};
 use super::mmio_ownership::{GbaMachineOwnedMmioHalfwordKind, audio_mmio_word_register_offset, machine_owned_mmio_halfword_kind_for_register_offset};
+use super::runtime_deadline_cache::{GbaMachineRuntimeDeadlineCache, invalidate_runtime_deadlines_for_mmio_store};
 
 pub(super) fn store_machine_mmio_halfword(
     audio_controller: &mut GbaAudioController,
@@ -16,6 +17,7 @@ pub(super) fn store_machine_mmio_halfword(
     ppu_controller: &mut GbaPpuController,
     serial_controller: &mut GbaSerialController,
     timer_controller: &mut GbaTimerController,
+    runtime_deadline_cache: &mut GbaMachineRuntimeDeadlineCache,
     irq_entry_delay_remaining_cycles: &mut Option<u32>,
     active_game_pak_irq_entry_delay_cycles: &mut Option<u32>,
     pending_game_pak_irq_entry_delay_cycles: &mut Option<u32>,
@@ -54,6 +56,7 @@ pub(super) fn store_machine_mmio_halfword(
             pending_game_pak_irq_entry_delay_cycles,
         );
     }
+    invalidate_runtime_deadlines_for_mmio_store(runtime_deadline_cache, register_kind, touches_interrupt_control_halfword(register_offset));
 
     Ok(())
 }
@@ -64,6 +67,7 @@ pub(super) fn store_machine_mmio_word(
     ppu_controller: &mut GbaPpuController,
     serial_controller: &mut GbaSerialController,
     timer_controller: &mut GbaTimerController,
+    runtime_deadline_cache: &mut GbaMachineRuntimeDeadlineCache,
     irq_entry_delay_remaining_cycles: &mut Option<u32>,
     active_game_pak_irq_entry_delay_cycles: &mut Option<u32>,
     pending_game_pak_irq_entry_delay_cycles: &mut Option<u32>,
@@ -83,6 +87,7 @@ pub(super) fn store_machine_mmio_word(
         ppu_controller,
         serial_controller,
         timer_controller,
+        runtime_deadline_cache,
         irq_entry_delay_remaining_cycles,
         active_game_pak_irq_entry_delay_cycles,
         pending_game_pak_irq_entry_delay_cycles,
@@ -96,6 +101,7 @@ pub(super) fn store_machine_mmio_word(
         ppu_controller,
         serial_controller,
         timer_controller,
+        runtime_deadline_cache,
         irq_entry_delay_remaining_cycles,
         active_game_pak_irq_entry_delay_cycles,
         pending_game_pak_irq_entry_delay_cycles,

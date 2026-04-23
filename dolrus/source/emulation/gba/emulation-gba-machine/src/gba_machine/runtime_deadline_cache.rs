@@ -1,0 +1,291 @@
+use common_errors::DolrusError;
+
+use super::{GbaMachine, mmio_ownership::GbaMachineOwnedMmioHalfwordKind};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum GbaMachineRuntimeDeadlineSource {
+    Ppu,
+    Audio,
+    Timer,
+    Serial,
+    IrqDelay,
+    AudioMmioReplay,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct GbaMachineRuntimeDeadlineCache {
+    valid_sources_bitmask: u8,
+    armed_sources_bitmask: u8,
+    ppu_cycle_count: u32,
+    audio_cycle_count: u32,
+    timer_cycle_count: u32,
+    serial_cycle_count: u32,
+    irq_delay_cycle_count: u32,
+    audio_mmio_replay_cycle_count: u32,
+}
+
+impl GbaMachineRuntimeDeadlineCache {
+    const PPU_BIT: u8 = 1 << 0;
+    const AUDIO_BIT: u8 = 1 << 1;
+    const TIMER_BIT: u8 = 1 << 2;
+    const SERIAL_BIT: u8 = 1 << 3;
+    const IRQ_DELAY_BIT: u8 = 1 << 4;
+    const AUDIO_MMIO_REPLAY_BIT: u8 = 1 << 5;
+
+    const EVENTFUL_RUNTIME_STEP_SOURCES_BITMASK: u8 = Self::PPU_BIT | Self::AUDIO_BIT | Self::TIMER_BIT | Self::SERIAL_BIT;
+    const EVENTLESS_ADVANCEABLE_SOURCES_BITMASK: u8 = Self::PPU_BIT | Self::AUDIO_BIT | Self::TIMER_BIT;
+
+    pub(super) fn invalidate_all(&mut self) {
+        self.valid_sources_bitmask = 0;
+        self.armed_sources_bitmask = 0;
+    }
+
+    pub(super) fn invalidate_eventful_runtime_step_sources(&mut self) {
+        self.invalidate_sources_bitmask(Self::EVENTFUL_RUNTIME_STEP_SOURCES_BITMASK);
+    }
+
+    pub(super) fn invalidate_audio_source(&mut self) {
+        self.invalidate_source(GbaMachineRuntimeDeadlineSource::Audio);
+    }
+
+    pub(super) fn invalidate_irq_delay_source(&mut self) {
+        self.invalidate_source(GbaMachineRuntimeDeadlineSource::IrqDelay);
+    }
+
+    pub(super) fn invalidate_audio_mmio_replay_source(&mut self) {
+        self.invalidate_source(GbaMachineRuntimeDeadlineSource::AudioMmioReplay);
+    }
+
+    pub(super) fn invalidate_source(
+        &mut self,
+        source: GbaMachineRuntimeDeadlineSource,
+    ) {
+        self.invalidate_sources_bitmask(source.bitmask());
+    }
+
+    pub(super) fn invalidate_sources_for_mmio_store(
+        &mut self,
+        register_kind: Option<GbaMachineOwnedMmioHalfwordKind>,
+        touches_interrupt_control: bool,
+    ) {
+        match register_kind {
+            Some(GbaMachineOwnedMmioHalfwordKind::Audio) => self.invalidate_source(GbaMachineRuntimeDeadlineSource::Audio),
+            Some(GbaMachineOwnedMmioHalfwordKind::Ppu) => self.invalidate_source(GbaMachineRuntimeDeadlineSource::Ppu),
+            Some(GbaMachineOwnedMmioHalfwordKind::Serial) => self.invalidate_source(GbaMachineRuntimeDeadlineSource::Serial),
+            Some(GbaMachineOwnedMmioHalfwordKind::Timer) => self.invalidate_source(GbaMachineRuntimeDeadlineSource::Timer),
+            Some(GbaMachineOwnedMmioHalfwordKind::Dma | GbaMachineOwnedMmioHalfwordKind::Input) | None => {}
+        }
+
+        if register_kind.is_some() || touches_interrupt_control {
+            self.invalidate_irq_delay_source();
+        }
+    }
+
+    pub(super) fn consume_eventless_advanceable_cycles(
+        &mut self,
+        elapsed_cycles: u32,
+    ) {
+        if elapsed_cycles == 0 {
+            return;
+        }
+
+        self.consume_cycles_bitmask(Self::EVENTLESS_ADVANCEABLE_SOURCES_BITMASK, elapsed_cycles);
+    }
+
+    pub(super) fn is_valid(
+        self,
+        source: GbaMachineRuntimeDeadlineSource,
+    ) -> bool {
+        self.valid_sources_bitmask & source.bitmask() != 0
+    }
+
+    pub(super) fn cycle_count(
+        self,
+        source: GbaMachineRuntimeDeadlineSource,
+    ) -> Option<u32> {
+        if self.armed_sources_bitmask & source.bitmask() == 0 {
+            return None;
+        }
+
+        Some(match source {
+            GbaMachineRuntimeDeadlineSource::Ppu => self.ppu_cycle_count,
+            GbaMachineRuntimeDeadlineSource::Audio => self.audio_cycle_count,
+            GbaMachineRuntimeDeadlineSource::Timer => self.timer_cycle_count,
+            GbaMachineRuntimeDeadlineSource::Serial => self.serial_cycle_count,
+            GbaMachineRuntimeDeadlineSource::IrqDelay => self.irq_delay_cycle_count,
+            GbaMachineRuntimeDeadlineSource::AudioMmioReplay => self.audio_mmio_replay_cycle_count,
+        })
+    }
+
+    fn invalidate_sources_bitmask(
+        &mut self,
+        bitmask: u8,
+    ) {
+        self.valid_sources_bitmask &= !bitmask;
+        self.armed_sources_bitmask &= !bitmask;
+    }
+
+    fn consume_cycles_bitmask(
+        &mut self,
+        bitmask: u8,
+        elapsed_cycles: u32,
+    ) {
+        self.consume_source_cycles_if_armed(GbaMachineRuntimeDeadlineSource::Ppu, bitmask, elapsed_cycles);
+        self.consume_source_cycles_if_armed(GbaMachineRuntimeDeadlineSource::Audio, bitmask, elapsed_cycles);
+        self.consume_source_cycles_if_armed(GbaMachineRuntimeDeadlineSource::Timer, bitmask, elapsed_cycles);
+        self.consume_source_cycles_if_armed(GbaMachineRuntimeDeadlineSource::Serial, bitmask, elapsed_cycles);
+        self.consume_source_cycles_if_armed(GbaMachineRuntimeDeadlineSource::IrqDelay, bitmask, elapsed_cycles);
+        self.consume_source_cycles_if_armed(GbaMachineRuntimeDeadlineSource::AudioMmioReplay, bitmask, elapsed_cycles);
+    }
+
+    fn consume_source_cycles_if_armed(
+        &mut self,
+        source: GbaMachineRuntimeDeadlineSource,
+        bitmask: u8,
+        elapsed_cycles: u32,
+    ) {
+        if bitmask & source.bitmask() == 0 || !self.is_valid(source) || self.armed_sources_bitmask & source.bitmask() == 0 {
+            return;
+        }
+
+        let cycle_count = self
+            .cycle_count(source)
+            .expect("armed runtime deadline sources should always expose a cached cycle count");
+        self.set_cycle_count(source, Some(cycle_count.saturating_sub(elapsed_cycles)));
+    }
+
+    fn set_cycle_count(
+        &mut self,
+        source: GbaMachineRuntimeDeadlineSource,
+        cycle_count: Option<u32>,
+    ) {
+        let source_bitmask = source.bitmask();
+        self.valid_sources_bitmask |= source_bitmask;
+
+        match cycle_count {
+            Some(cycle_count) => {
+                self.armed_sources_bitmask |= source_bitmask;
+                match source {
+                    GbaMachineRuntimeDeadlineSource::Ppu => self.ppu_cycle_count = cycle_count,
+                    GbaMachineRuntimeDeadlineSource::Audio => self.audio_cycle_count = cycle_count,
+                    GbaMachineRuntimeDeadlineSource::Timer => self.timer_cycle_count = cycle_count,
+                    GbaMachineRuntimeDeadlineSource::Serial => self.serial_cycle_count = cycle_count,
+                    GbaMachineRuntimeDeadlineSource::IrqDelay => self.irq_delay_cycle_count = cycle_count,
+                    GbaMachineRuntimeDeadlineSource::AudioMmioReplay => self.audio_mmio_replay_cycle_count = cycle_count,
+                }
+            }
+            None => {
+                self.armed_sources_bitmask &= !source_bitmask;
+            }
+        }
+    }
+}
+
+impl GbaMachineRuntimeDeadlineSource {
+    const fn bitmask(self) -> u8 {
+        match self {
+            GbaMachineRuntimeDeadlineSource::Ppu => GbaMachineRuntimeDeadlineCache::PPU_BIT,
+            GbaMachineRuntimeDeadlineSource::Audio => GbaMachineRuntimeDeadlineCache::AUDIO_BIT,
+            GbaMachineRuntimeDeadlineSource::Timer => GbaMachineRuntimeDeadlineCache::TIMER_BIT,
+            GbaMachineRuntimeDeadlineSource::Serial => GbaMachineRuntimeDeadlineCache::SERIAL_BIT,
+            GbaMachineRuntimeDeadlineSource::IrqDelay => GbaMachineRuntimeDeadlineCache::IRQ_DELAY_BIT,
+            GbaMachineRuntimeDeadlineSource::AudioMmioReplay => GbaMachineRuntimeDeadlineCache::AUDIO_MMIO_REPLAY_BIT,
+        }
+    }
+}
+
+impl GbaMachine {
+    pub(super) fn invalidate_all_runtime_deadlines(&mut self) {
+        self.runtime_deadline_cache.invalidate_all();
+    }
+
+    pub(super) fn invalidate_eventful_runtime_step_deadlines(&mut self) {
+        self.runtime_deadline_cache
+            .invalidate_eventful_runtime_step_sources();
+    }
+
+    pub(super) fn invalidate_runtime_audio_deadline(&mut self) {
+        self.runtime_deadline_cache.invalidate_audio_source();
+    }
+
+    pub(super) fn invalidate_runtime_irq_deadline(&mut self) {
+        self.runtime_deadline_cache.invalidate_irq_delay_source();
+    }
+
+    pub(super) fn invalidate_runtime_audio_mmio_replay_deadline(&mut self) {
+        self.runtime_deadline_cache
+            .invalidate_audio_mmio_replay_source();
+    }
+
+    pub(super) fn consume_eventless_runtime_deadline_cycles(
+        &mut self,
+        elapsed_cycles: u32,
+    ) {
+        self.runtime_deadline_cache
+            .consume_eventless_advanceable_cycles(elapsed_cycles);
+    }
+
+    pub(super) fn cached_runtime_deadline_cycle_count(
+        &mut self,
+        source: GbaMachineRuntimeDeadlineSource,
+    ) -> Result<Option<u32>, DolrusError> {
+        if self.runtime_deadline_cache.is_valid(source) {
+            return Ok(self.runtime_deadline_cache.cycle_count(source));
+        }
+
+        let cycle_count = match source {
+            GbaMachineRuntimeDeadlineSource::Ppu => Some(self.ppu_controller.cycles_until_next_phase_edge()),
+            GbaMachineRuntimeDeadlineSource::Audio => Some(self.audio_controller.cycles_until_next_eventless_boundary()),
+            GbaMachineRuntimeDeadlineSource::Timer => self.timer_controller.cycles_until_next_eventless_boundary(),
+            GbaMachineRuntimeDeadlineSource::Serial => {
+                let register_bank = self.memory_map.io_register_bank()?;
+                self.serial_controller
+                    .cycles_until_next_eventless_boundary(register_bank)?
+            }
+            GbaMachineRuntimeDeadlineSource::IrqDelay => self.arm7tdmi_irq_entry_delay_remaining_cycles,
+            GbaMachineRuntimeDeadlineSource::AudioMmioReplay => self.arm7tdmi_audio_mmio_replay_overrun.as_ref().map(|_| 0),
+        };
+        self.runtime_deadline_cache.set_cycle_count(source, cycle_count);
+        Ok(cycle_count)
+    }
+}
+
+pub(super) fn invalidate_runtime_deadlines_for_mmio_store(
+    runtime_deadline_cache: &mut GbaMachineRuntimeDeadlineCache,
+    register_kind: Option<GbaMachineOwnedMmioHalfwordKind>,
+    touches_interrupt_control: bool,
+) {
+    runtime_deadline_cache.invalidate_sources_for_mmio_store(register_kind, touches_interrupt_control);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{GbaMachineRuntimeDeadlineCache, GbaMachineRuntimeDeadlineSource};
+
+    #[test]
+    fn cache_preserves_distinct_none_and_zero_cycle_states() {
+        let mut cache = GbaMachineRuntimeDeadlineCache::default();
+        cache.set_cycle_count(GbaMachineRuntimeDeadlineSource::Audio, None);
+        cache.set_cycle_count(GbaMachineRuntimeDeadlineSource::Ppu, Some(0));
+
+        assert!(cache.is_valid(GbaMachineRuntimeDeadlineSource::Audio));
+        assert_eq!(cache.cycle_count(GbaMachineRuntimeDeadlineSource::Audio), None);
+        assert!(cache.is_valid(GbaMachineRuntimeDeadlineSource::Ppu));
+        assert_eq!(cache.cycle_count(GbaMachineRuntimeDeadlineSource::Ppu), Some(0));
+    }
+
+    #[test]
+    fn eventless_consumption_only_updates_advanceable_sources() {
+        let mut cache = GbaMachineRuntimeDeadlineCache::default();
+        cache.set_cycle_count(GbaMachineRuntimeDeadlineSource::Ppu, Some(12));
+        cache.set_cycle_count(GbaMachineRuntimeDeadlineSource::Audio, Some(7));
+        cache.set_cycle_count(GbaMachineRuntimeDeadlineSource::Timer, Some(4));
+        cache.set_cycle_count(GbaMachineRuntimeDeadlineSource::Serial, Some(1));
+        cache.consume_eventless_advanceable_cycles(3);
+
+        assert_eq!(cache.cycle_count(GbaMachineRuntimeDeadlineSource::Ppu), Some(9));
+        assert_eq!(cache.cycle_count(GbaMachineRuntimeDeadlineSource::Audio), Some(4));
+        assert_eq!(cache.cycle_count(GbaMachineRuntimeDeadlineSource::Timer), Some(1));
+        assert_eq!(cache.cycle_count(GbaMachineRuntimeDeadlineSource::Serial), Some(1));
+    }
+}

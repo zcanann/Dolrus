@@ -11,7 +11,11 @@ impl GbaMachine {
         &mut self,
         elapsed_cycles: u32,
     ) -> bool {
-        self.serial_controller.advance_transfer_cycles(elapsed_cycles)
+        let advanced = self.serial_controller.advance_transfer_cycles(elapsed_cycles);
+        if advanced {
+            self.invalidate_eventful_runtime_step_deadlines();
+        }
+        advanced
     }
 
     pub fn serial_port_state(&self) -> Result<GbaSerialPortState, DolrusError> {
@@ -43,6 +47,7 @@ impl GbaMachine {
                 consume_arm7tdmi_irq_entry_delay_cycles(self, remaining_cycles_after_completion);
             }
         }
+        self.invalidate_eventful_runtime_step_deadlines();
 
         Ok(transfer_completed)
     }
@@ -51,6 +56,7 @@ impl GbaMachine {
         let serial_controller = &mut self.serial_controller;
         self.memory_map
             .with_io_register_bank_mut(|register_bank| serial_controller.activate_secondary_multiplayer_transfer(register_bank))
+            .inspect(|_| self.invalidate_eventful_runtime_step_deadlines())
     }
 
     pub fn activate_secondary_multiplayer_transfer_with_cycle_count(
@@ -60,7 +66,9 @@ impl GbaMachine {
         let serial_controller = &mut self.serial_controller;
         self.memory_map.with_io_register_bank_mut(|register_bank| {
             serial_controller.activate_secondary_multiplayer_transfer_with_cycle_count(register_bank, transfer_cycle_count)
-        })
+        })?;
+        self.invalidate_eventful_runtime_step_deadlines();
+        Ok(())
     }
 
     pub fn activate_secondary_normal_transfer(
@@ -70,6 +78,7 @@ impl GbaMachine {
         let serial_controller = &mut self.serial_controller;
         self.memory_map
             .with_io_register_bank_mut(|register_bank| serial_controller.activate_secondary_normal_transfer(register_bank, transfer_cycle_count))
+            .inspect(|_| self.invalidate_eventful_runtime_step_deadlines())
     }
 
     pub fn set_serial_connected_device_count(
@@ -79,6 +88,7 @@ impl GbaMachine {
         let serial_controller = &mut self.serial_controller;
         self.memory_map
             .with_io_register_bank_mut(|register_bank| serial_controller.set_connected_device_count(register_bank, connected_device_count))
+            .inspect(|_| self.invalidate_eventful_runtime_step_deadlines())
     }
 
     pub fn set_serial_multiplayer_device_id(
@@ -88,6 +98,7 @@ impl GbaMachine {
         let serial_controller = &mut self.serial_controller;
         self.memory_map
             .with_io_register_bank_mut(|register_bank| Ok(serial_controller.set_multiplayer_device_id(register_bank, multiplayer_device_id)))
+            .inspect(|_| self.invalidate_eventful_runtime_step_deadlines())
     }
 
     pub fn set_serial_multiplayer_ready(
@@ -98,7 +109,9 @@ impl GbaMachine {
         self.memory_map.with_io_register_bank_mut(|register_bank| {
             serial_controller.set_multiplayer_ready(register_bank, multiplayer_ready);
             Ok(())
-        })
+        })?;
+        self.invalidate_eventful_runtime_step_deadlines();
+        Ok(())
     }
 
     pub fn write_serial_multiplayer_send_data(
@@ -108,6 +121,7 @@ impl GbaMachine {
         let serial_controller = &self.serial_controller;
         self.memory_map
             .with_io_register_bank_mut(|register_bank| serial_controller.write_multiplayer_send_data(register_bank, send_value))
+            .inspect(|_| self.invalidate_eventful_runtime_step_deadlines())
     }
 
     pub fn write_serial_normal_8_data(
@@ -117,6 +131,7 @@ impl GbaMachine {
         let serial_controller = &mut self.serial_controller;
         self.memory_map
             .with_io_register_bank_mut(|register_bank| serial_controller.write_normal_8_data(register_bank, send_value))
+            .inspect(|_| self.invalidate_eventful_runtime_step_deadlines())
     }
 
     pub fn write_serial_normal_32_data(
@@ -126,6 +141,7 @@ impl GbaMachine {
         let serial_controller = &self.serial_controller;
         self.memory_map
             .with_io_register_bank_mut(|register_bank| serial_controller.write_normal_32_data(register_bank, send_value))
+            .inspect(|_| self.invalidate_eventful_runtime_step_deadlines())
     }
 
     pub fn write_serial_control(
@@ -135,6 +151,7 @@ impl GbaMachine {
         let serial_controller = &mut self.serial_controller;
         self.memory_map
             .with_io_register_bank_mut(|register_bank| serial_controller.write_serial_control(register_bank, serial_control_value))
+            .inspect(|_| self.invalidate_eventful_runtime_step_deadlines())
     }
 
     pub fn write_serial_joybus_control(
@@ -144,6 +161,7 @@ impl GbaMachine {
         let serial_controller = &self.serial_controller;
         self.memory_map
             .with_io_register_bank_mut(|register_bank| serial_controller.write_joybus_control(register_bank, joybus_control_value))
+            .inspect(|_| self.invalidate_eventful_runtime_step_deadlines())
     }
 
     pub fn write_serial_joybus_status(
@@ -153,6 +171,7 @@ impl GbaMachine {
         let serial_controller = &self.serial_controller;
         self.memory_map
             .with_io_register_bank_mut(|register_bank| serial_controller.write_joybus_status(register_bank, joybus_status_value))
+            .inspect(|_| self.invalidate_eventful_runtime_step_deadlines())
     }
 
     pub fn write_serial_joybus_transmit_data(
@@ -162,6 +181,7 @@ impl GbaMachine {
         let serial_controller = &self.serial_controller;
         self.memory_map
             .with_io_register_bank_mut(|register_bank| serial_controller.write_joybus_transmit_data(register_bank, transmit_value))
+            .inspect(|_| self.invalidate_eventful_runtime_step_deadlines())
     }
 
     pub fn execute_serial_joybus_command(
@@ -174,6 +194,7 @@ impl GbaMachine {
                 .with_io_register_bank_mut(|register_bank| serial_controller.execute_joybus_command(register_bank, joybus_command))?
         };
         synchronize_arm7tdmi_irq_entry_delay(self)?;
+        self.invalidate_eventful_runtime_step_deadlines();
 
         Ok(command_outcome)
     }
@@ -189,5 +210,6 @@ impl GbaMachine {
         let serial_controller = &mut self.serial_controller;
         self.memory_map
             .with_io_register_bank_mut(|register_bank| serial_controller.write_mode_control(register_bank, mode_control_value))
+            .inspect(|_| self.invalidate_eventful_runtime_step_deadlines())
     }
 }

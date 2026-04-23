@@ -90,6 +90,7 @@ impl GbaMachine {
         let ppu_controller = &mut self.ppu_controller;
         let serial_controller = &mut self.serial_controller;
         let timer_controller = &mut self.timer_controller;
+        let runtime_deadline_cache = &mut self.runtime_deadline_cache;
         let arm7tdmi_irq_entry_delay_remaining_cycles = &mut self.arm7tdmi_irq_entry_delay_remaining_cycles;
         let active_game_pak_irq_entry_delay_cycles = &mut self.active_game_pak_irq_entry_delay_cycles;
         let pending_game_pak_irq_entry_delay_cycles = &mut self.pending_game_pak_irq_entry_delay_cycles;
@@ -111,6 +112,7 @@ impl GbaMachine {
                     ppu_controller,
                     serial_controller,
                     timer_controller,
+                    runtime_deadline_cache,
                     arm7tdmi_irq_entry_delay_remaining_cycles,
                     active_game_pak_irq_entry_delay_cycles,
                     pending_game_pak_irq_entry_delay_cycles,

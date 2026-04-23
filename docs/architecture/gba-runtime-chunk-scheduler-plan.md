@@ -119,26 +119,27 @@ Phase 1 done means:
 
 Goal: avoid recomputing boundary distances from scratch whenever nothing relevant changed.
 
-- [ ] Add cached next-boundary fields for:
-  - [ ] PPU.
-  - [ ] timers.
-  - [ ] audio.
-  - [ ] serial.
-  - [ ] IRQ delay.
-  - [ ] audio MMIO replay when active.
-- [ ] Track which instruction or hardware actions invalidate which cached deadlines.
-- [ ] Refresh only the deadlines affected by:
-  - [ ] instruction retirement.
-  - [ ] DMA service.
-  - [ ] MMIO writes.
-  - [ ] mode transitions.
-  - [ ] low-power transitions.
-  - [ ] cartridge/PPU/audio/timer state changes.
-- [ ] Keep the cache compact and machine-owned.
+- [x] Add cached next-boundary fields for:
+  - [x] PPU.
+  - [x] timers.
+  - [x] audio.
+  - [x] serial.
+  - [x] IRQ delay.
+  - [x] audio MMIO replay when active.
+- [x] Track which instruction or hardware actions invalidate which cached deadlines.
+- [x] Refresh only the deadlines affected by:
+  - [x] instruction retirement.
+  - [x] DMA service.
+  - [x] MMIO writes.
+  - [x] mode transitions.
+  - [x] low-power transitions.
+  - [x] cartridge/PPU/audio/timer state changes.
+- [x] Keep the cache compact and machine-owned.
+- [x] Scope cache lifetime to a single public machine step so external machine mutation between `step(...)` calls cannot leave stale cross-step deadlines behind.
 
 Phase 2 done means:
 
-- [ ] the common scheduler path no longer rescans every subsystem boundary from first principles on every chunk candidate.
+- [x] the common scheduler path no longer rescans every subsystem boundary from first principles on every chunk candidate within a machine step.
 
 ### Phase 3. Replace predicate polling with deadline-driven eventless advance
 

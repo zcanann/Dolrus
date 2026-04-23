@@ -27,6 +27,7 @@ mod mmio_ownership;
 mod mmio_store;
 mod no_bios_interrupt_wait;
 mod recent_hle_software_interrupt_state;
+mod runtime_deadline_cache;
 mod runtime_scratch;
 mod runtime_state;
 mod scanline_output;
@@ -64,6 +65,7 @@ use self::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiSequentialFetchQueu
 use self::arm7tdmi_timing::{GbaMachineArm7tdmiGamePakPrefetchState, GbaMachineArm7tdmiTimingSurface};
 use self::audio_mmio_replay::GbaMachinePendingInstructionAudioMmioReplay;
 use self::frame_store::GbaMachineFrameStore;
+use self::runtime_deadline_cache::GbaMachineRuntimeDeadlineCache;
 use self::runtime_scratch::GbaMachineRuntimeScratch;
 
 #[derive(Debug)]
@@ -105,6 +107,7 @@ pub struct GbaMachine {
     frame_store: Box<GbaMachineFrameStore>,
     hle_fixed_return_timing_cache: Option<GbaMachineHleFixedReturnTimingCacheEntry>,
     sound_driver_get_jump_list_timing_cache: Option<GbaMachineSoundDriverGetJumpListTimingCacheEntry>,
+    runtime_deadline_cache: GbaMachineRuntimeDeadlineCache,
     runtime_scratch: GbaMachineRuntimeScratch,
 }
 
@@ -178,6 +181,7 @@ impl GbaMachine {
             frame_store: Box::new(GbaMachineFrameStore::new()),
             hle_fixed_return_timing_cache: None,
             sound_driver_get_jump_list_timing_cache: None,
+            runtime_deadline_cache: GbaMachineRuntimeDeadlineCache::default(),
             runtime_scratch: GbaMachineRuntimeScratch::default(),
         })
     }

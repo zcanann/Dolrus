@@ -9,10 +9,6 @@ const GBA_ARM7TDMI_IRQ_ENTRY_DELAY_CYCLE_COUNT: u32 = 7;
 const GBA_GAME_PAK_INTERRUPT_MASK: u16 = GbaInterruptKind::GamePak.bit_mask();
 const GBA_STOP_WAKE_INTERRUPT_MASK: u16 = GbaInterruptKind::GamePak.bit_mask() | GbaInterruptKind::Keypad.bit_mask() | GbaInterruptKind::Serial.bit_mask();
 
-pub(super) fn arm7tdmi_irq_entry_delay_remaining_cycles(machine: &GbaMachine) -> Option<u32> {
-    machine.arm7tdmi_irq_entry_delay_remaining_cycles
-}
-
 pub(super) fn synchronize_arm7tdmi_irq_entry_delay(machine: &mut GbaMachine) -> Result<(), DolrusError> {
     refresh_cached_interrupt_control_state(machine)?;
     let cached_interrupt_enable = machine.arm7tdmi_cached_interrupt_enable;
@@ -41,6 +37,7 @@ pub(super) fn synchronize_arm7tdmi_irq_entry_delay(machine: &mut GbaMachine) -> 
     if program_status_register.irq_disabled() && program_status_register.try_privilege_mode()? != ArmPrivilegeMode::Irq {
         cancel_arm7tdmi_irq_entry_delay_for_cpu_masked_low_power_wake(machine)?;
     }
+    machine.invalidate_runtime_irq_deadline();
 
     Ok(())
 }
@@ -244,6 +241,7 @@ pub(super) fn consume_arm7tdmi_irq_entry_delay_cycles(
     };
 
     machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(remaining_irq_entry_delay_cycle_count.saturating_sub(additional_active_cycle_count));
+    machine.invalidate_runtime_irq_deadline();
 }
 
 pub(super) fn arm7tdmi_low_power_state_wake_condition_is_met(machine: &mut GbaMachine) -> Result<bool, DolrusError> {
@@ -267,6 +265,7 @@ pub(super) fn cancel_arm7tdmi_irq_entry_delay_for_cpu_masked_low_power_wake(mach
     }
 
     machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
+    machine.invalidate_runtime_irq_deadline();
     Ok(())
 }
 

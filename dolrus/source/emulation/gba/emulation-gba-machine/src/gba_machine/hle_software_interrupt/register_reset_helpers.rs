@@ -59,6 +59,7 @@ impl GbaMachine {
             register_bank.apply_register_ram_reset(reset_flags);
             Ok(())
         })?;
+        self.invalidate_all_runtime_deadlines();
         synchronize_arm7tdmi_irq_entry_delay(self)
     }
 }

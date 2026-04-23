@@ -61,6 +61,28 @@ impl GbaPpuController {
         Ok(step_outcome)
     }
 
+    pub fn service_due_phase_edge(
+        &mut self,
+        register_bank: &mut GbaIoRegisterBank,
+    ) -> Result<GbaPpuStepOutcome, DolrusError> {
+        if self.remaining_phase_cycle_count != 0 {
+            return Err(DolrusError::new(format!(
+                "GBA PPU cannot service an immediate phase edge while {} cycles remain in the current phase",
+                self.remaining_phase_cycle_count
+            )));
+        }
+
+        let mut step_outcome = GbaPpuStepOutcome::default();
+        match self.phase {
+            super::GbaPpuHorizontalPhase::HBlank => self.enter_hdraw(register_bank, &mut step_outcome)?,
+            super::GbaPpuHorizontalPhase::HDraw => self.enter_hblank(register_bank, &mut step_outcome)?,
+        }
+
+        self.phase = self.phase.next();
+        self.remaining_phase_cycle_count = self.phase.cycle_count();
+        Ok(step_outcome)
+    }
+
     pub fn write_display_status(
         &self,
         register_bank: &mut GbaIoRegisterBank,

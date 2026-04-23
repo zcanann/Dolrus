@@ -17,6 +17,7 @@ use super::dma_audio_binding::refresh_audio_dma_binding_for_channel;
 use super::mmio_addressing::{local_io_register_offset, next_halfword_address};
 use super::mmio_ownership::{GbaMachineOwnedMmioHalfwordKind, dma_channel_id_for_register_offset, machine_owned_mmio_halfword_kind_for_register_offset};
 use super::mmio_store::{store_machine_mmio_halfword, store_machine_mmio_word};
+use super::runtime_deadline_cache::GbaMachineRuntimeDeadlineCache;
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 const GBA_IO_END_ADDRESS: u32 = 0x0400_FFFF;
 const GBA_IO_SYSTEM_CONTROL_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_POSTFLG_OFFSET as u32;
@@ -106,6 +107,7 @@ pub(super) fn store_dma_destination<Memory>(
     ppu_controller: &mut GbaPpuController,
     serial_controller: &mut GbaSerialController,
     timer_controller: &mut GbaTimerController,
+    runtime_deadline_cache: &mut GbaMachineRuntimeDeadlineCache,
     arm7tdmi_irq_entry_delay_remaining_cycles: &mut Option<u32>,
     active_game_pak_irq_entry_delay_cycles: &mut Option<u32>,
     pending_game_pak_irq_entry_delay_cycles: &mut Option<u32>,
@@ -169,6 +171,7 @@ where
             ppu_controller,
             serial_controller,
             timer_controller,
+            runtime_deadline_cache,
             arm7tdmi_irq_entry_delay_remaining_cycles,
             active_game_pak_irq_entry_delay_cycles,
             pending_game_pak_irq_entry_delay_cycles,
@@ -182,6 +185,7 @@ where
             ppu_controller,
             serial_controller,
             timer_controller,
+            runtime_deadline_cache,
             arm7tdmi_irq_entry_delay_remaining_cycles,
             active_game_pak_irq_entry_delay_cycles,
             pending_game_pak_irq_entry_delay_cycles,

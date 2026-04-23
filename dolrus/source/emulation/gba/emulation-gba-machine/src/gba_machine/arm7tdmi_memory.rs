@@ -34,6 +34,7 @@ use super::{
         machine_owned_mmio_halfword_kind_for_register_offset,
     },
     mmio_store::store_machine_mmio_halfword,
+    runtime_deadline_cache::GbaMachineRuntimeDeadlineCache,
     system_control::{write_halt_control_byte, write_post_boot_flag, write_system_control_halfword},
 };
 
@@ -59,6 +60,7 @@ pub(crate) struct GbaMachineArm7tdmiMemoryView<'machine> {
     instruction_runtime_state: &'machine mut GbaMachineArm7tdmiInstructionRuntimeState,
     instruction_audio_mmio_snapshot_halfword_scratch: &'machine mut ScratchVec<GbaMachineAudioMmioHalfwordSnapshot>,
     instruction_audio_mmio_write_event_scratch: &'machine mut ScratchVec<GbaMachineInstructionAudioMmioWriteEvent>,
+    runtime_deadline_cache: &'machine mut GbaMachineRuntimeDeadlineCache,
     memory_map: &'machine mut GbaMemoryMap,
     arm7tdmi_timing_surface: &'machine mut GbaMachineArm7tdmiTimingSurface,
     arm7tdmi_timing_surface_generation: &'machine mut u32,
@@ -384,6 +386,7 @@ impl GbaMachine {
                 instruction_runtime_state: &mut self.arm7tdmi_instruction_runtime_state,
                 instruction_audio_mmio_snapshot_halfword_scratch,
                 instruction_audio_mmio_write_event_scratch,
+                runtime_deadline_cache: &mut self.runtime_deadline_cache,
                 memory_map: &mut self.memory_map,
                 arm7tdmi_timing_surface: &mut self.arm7tdmi_timing_surface,
                 arm7tdmi_timing_surface_generation: &mut self.arm7tdmi_timing_surface_generation,
@@ -899,6 +902,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         let ppu_controller = &mut self.ppu_controller;
         let serial_controller = &mut self.serial_controller;
         let timer_controller = &mut self.timer_controller;
+        let runtime_deadline_cache = &mut self.runtime_deadline_cache;
         let irq_entry_delay_remaining_cycles = &mut self.arm7tdmi_irq_entry_delay_remaining_cycles;
         let active_game_pak_irq_entry_delay_cycles = &mut self.active_game_pak_irq_entry_delay_cycles;
         let pending_game_pak_irq_entry_delay_cycles = &mut self.pending_game_pak_irq_entry_delay_cycles;
@@ -909,6 +913,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
                 ppu_controller,
                 serial_controller,
                 timer_controller,
+                runtime_deadline_cache,
                 irq_entry_delay_remaining_cycles,
                 active_game_pak_irq_entry_delay_cycles,
                 pending_game_pak_irq_entry_delay_cycles,
@@ -957,6 +962,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             let ppu_controller = &mut self.ppu_controller;
             let serial_controller = &mut self.serial_controller;
             let timer_controller = &mut self.timer_controller;
+            let runtime_deadline_cache = &mut self.runtime_deadline_cache;
             let irq_entry_delay_remaining_cycles = &mut self.arm7tdmi_irq_entry_delay_remaining_cycles;
             let active_game_pak_irq_entry_delay_cycles = &mut self.active_game_pak_irq_entry_delay_cycles;
             let pending_game_pak_irq_entry_delay_cycles = &mut self.pending_game_pak_irq_entry_delay_cycles;
@@ -967,6 +973,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
                     ppu_controller,
                     serial_controller,
                     timer_controller,
+                    runtime_deadline_cache,
                     irq_entry_delay_remaining_cycles,
                     active_game_pak_irq_entry_delay_cycles,
                     pending_game_pak_irq_entry_delay_cycles,
@@ -1170,7 +1177,9 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
                 additional_irq_entry_delay_cycles,
             );
             Ok(())
-        })
+        })?;
+        self.runtime_deadline_cache.invalidate_irq_delay_source();
+        Ok(())
     }
 
     fn record_data_load_timing(

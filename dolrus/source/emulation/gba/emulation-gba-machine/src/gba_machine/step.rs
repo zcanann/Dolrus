@@ -1,16 +1,15 @@
 use common_errors::DolrusError;
 use common_types::{ScratchVec, ZeroIsNoneU32};
 use emulation_arm_core::ArmPrivilegeMode;
-use emulation_gba_audio::{GbaAudioController, GbaAudioStereoSample, GbaAudioTimerStepChunk};
+use emulation_gba_audio::{GbaAudioStereoSample, GbaAudioTimerStepChunk};
 use emulation_gba_dma::GbaDmaTransferTiming;
-use emulation_gba_io::GbaIoRegisterBank;
 use emulation_gba_ppu::GbaPpuStepOutcome;
 use emulation_gba_serial::GbaSerialStepOutcome;
 use emulation_gba_timers::{GbaTimerId, GbaTimerStepChunk};
 
 use super::arm7tdmi_irq_delivery::{
-    arm7tdmi_irq_entry_delay_remaining_cycles, arm7tdmi_low_power_state_wake_condition_is_met, consume_arm7tdmi_irq_entry_delay_cycles,
-    service_pending_arm7tdmi_interrupt_request, service_pending_arm7tdmi_interrupt_request_if_delay_elapsed, synchronize_arm7tdmi_irq_entry_delay,
+    arm7tdmi_low_power_state_wake_condition_is_met, consume_arm7tdmi_irq_entry_delay_cycles, service_pending_arm7tdmi_interrupt_request,
+    service_pending_arm7tdmi_interrupt_request_if_delay_elapsed, synchronize_arm7tdmi_irq_entry_delay,
 };
 use super::audio_dma_request::request_audio_dma_refills as request_special_audio_dma_refills;
 use super::audio_mmio_replay::{
@@ -18,6 +17,7 @@ use super::audio_mmio_replay::{
     GbaMachinePendingInstructionAudioMmioReplay, restore_audio_mmio_snapshot,
 };
 use super::dma_service::GbaMachineDmaServiceSummary;
+use super::runtime_deadline_cache::GbaMachineRuntimeDeadlineSource;
 use super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState};
 use crate::GbaMachineStepOutcome;
 use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionStep;
@@ -43,6 +43,10 @@ impl GbaMachine {
         step_outcome: &mut GbaMachineStepOutcome,
     ) -> Result<(), DolrusError> {
         step_outcome.reset();
+        // Keep deadline caching scoped to a single public machine step so host-side setup
+        // and tests can freely mutate machine state between step calls without leaving
+        // stale cross-step scheduler deadlines behind.
+        self.invalidate_all_runtime_deadlines();
         let arm7tdmi_step_summary = execute_arm7tdmi_instruction_budget(self, elapsed_cycles, step_outcome)?;
         let GbaMachineArm7tdmiStepSummary {
             executed_instruction_count,
@@ -396,27 +400,24 @@ fn runtime_boundary_candidate(
     cycle_count.map(|cycle_count| GbaMachineRuntimeBoundary::new(cycle_count, reason))
 }
 
-fn ppu_cycles_until_next_runtime_boundary(machine: &GbaMachine) -> Option<u32> {
-    Some(machine.ppu_controller.cycles_until_next_phase_edge())
+fn ppu_cycles_until_next_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<u32>, DolrusError> {
+    machine.cached_runtime_deadline_cycle_count(GbaMachineRuntimeDeadlineSource::Ppu)
 }
 
-fn audio_cycles_until_next_runtime_boundary(machine: &GbaMachine) -> Option<u32> {
-    Some(machine.audio_controller.cycles_until_next_eventless_boundary())
+fn audio_cycles_until_next_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<u32>, DolrusError> {
+    machine.cached_runtime_deadline_cycle_count(GbaMachineRuntimeDeadlineSource::Audio)
 }
 
-fn timer_cycles_until_next_runtime_boundary(machine: &GbaMachine) -> Option<u32> {
-    machine.timer_controller.cycles_until_next_eventless_boundary()
+fn timer_cycles_until_next_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<u32>, DolrusError> {
+    machine.cached_runtime_deadline_cycle_count(GbaMachineRuntimeDeadlineSource::Timer)
 }
 
-fn serial_cycles_until_next_runtime_boundary(machine: &GbaMachine) -> Result<Option<u32>, DolrusError> {
-    let register_bank = machine.memory_map.io_register_bank()?;
-    machine
-        .serial_controller
-        .cycles_until_next_eventless_boundary(register_bank)
+fn serial_cycles_until_next_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<u32>, DolrusError> {
+    machine.cached_runtime_deadline_cycle_count(GbaMachineRuntimeDeadlineSource::Serial)
 }
 
-fn irq_entry_delay_cycles_until_next_runtime_boundary(machine: &GbaMachine) -> Option<u32> {
-    arm7tdmi_irq_entry_delay_remaining_cycles(machine)
+fn irq_entry_delay_cycles_until_next_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<u32>, DolrusError> {
+    machine.cached_runtime_deadline_cycle_count(GbaMachineRuntimeDeadlineSource::IrqDelay)
 }
 
 fn low_power_wake_cycles_until_next_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<u32>, DolrusError> {
@@ -427,8 +428,8 @@ fn low_power_wake_cycles_until_next_runtime_boundary(machine: &mut GbaMachine) -
     Ok(None)
 }
 
-fn audio_mmio_replay_cycles_until_next_runtime_boundary(machine: &GbaMachine) -> Option<u32> {
-    machine.arm7tdmi_audio_mmio_replay_overrun.as_ref().map(|_| 0)
+fn audio_mmio_replay_cycles_until_next_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<u32>, DolrusError> {
+    machine.cached_runtime_deadline_cycle_count(GbaMachineRuntimeDeadlineSource::AudioMmioReplay)
 }
 
 fn record_runtime_boundary_candidate(
@@ -448,20 +449,20 @@ fn record_runtime_boundary_candidate(
     }
 }
 
-fn next_eventless_runtime_boundary(machine: &GbaMachine) -> Result<Option<GbaMachineRuntimeBoundary>, DolrusError> {
+fn next_eventless_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<GbaMachineRuntimeBoundary>, DolrusError> {
     let mut next_boundary = None;
     record_runtime_boundary_candidate(
         &mut next_boundary,
-        runtime_boundary_candidate(ppu_cycles_until_next_runtime_boundary(machine), GbaMachineRuntimeBoundaryReason::PpuPhaseEdge),
+        runtime_boundary_candidate(ppu_cycles_until_next_runtime_boundary(machine)?, GbaMachineRuntimeBoundaryReason::PpuPhaseEdge),
     );
     record_runtime_boundary_candidate(
         &mut next_boundary,
-        runtime_boundary_candidate(audio_cycles_until_next_runtime_boundary(machine), GbaMachineRuntimeBoundaryReason::AudioSample),
+        runtime_boundary_candidate(audio_cycles_until_next_runtime_boundary(machine)?, GbaMachineRuntimeBoundaryReason::AudioSample),
     );
     record_runtime_boundary_candidate(
         &mut next_boundary,
         runtime_boundary_candidate(
-            timer_cycles_until_next_runtime_boundary(machine),
+            timer_cycles_until_next_runtime_boundary(machine)?,
             GbaMachineRuntimeBoundaryReason::TimerOverflow,
         ),
     );
@@ -481,14 +482,14 @@ fn next_scheduler_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<Gb
     record_runtime_boundary_candidate(
         &mut next_boundary,
         runtime_boundary_candidate(
-            irq_entry_delay_cycles_until_next_runtime_boundary(machine),
+            irq_entry_delay_cycles_until_next_runtime_boundary(machine)?,
             GbaMachineRuntimeBoundaryReason::IrqEntryDeadline,
         ),
     );
     record_runtime_boundary_candidate(
         &mut next_boundary,
         runtime_boundary_candidate(
-            audio_mmio_replay_cycles_until_next_runtime_boundary(machine),
+            audio_mmio_replay_cycles_until_next_runtime_boundary(machine)?,
             GbaMachineRuntimeBoundaryReason::AudioMmioReplayWrite,
         ),
     );
@@ -609,16 +610,18 @@ fn execute_arm7tdmi_instruction_budget(
                 advance_machine_elapsed_cycles(machine, available_cycles)?;
                 record_low_power_or_idle_machine_cycles(&mut arm7tdmi_step_summary, machine, available_cycles)?;
                 let active_cycle_count = active_cycle_count_for_low_power_or_idle_machine(machine, available_cycles);
+                machine.invalidate_eventful_runtime_step_deadlines();
                 record_runtime_step_chunk(machine, &mut runtime_step_chunk_recorder, active_cycle_count)?;
                 break;
             }
 
-            if let Some(remaining_irq_entry_delay_cycle_count) = irq_entry_delay_cycles_until_next_runtime_boundary(machine) {
+            if let Some(remaining_irq_entry_delay_cycle_count) = irq_entry_delay_cycles_until_next_runtime_boundary(machine)? {
                 let low_power_irq_delay_cycle_count = machine
                     .arm7tdmi_irq_entry_delay_remaining_cycles
                     .unwrap_or(remaining_irq_entry_delay_cycle_count)
                     .min(available_cycles);
                 consume_machine_active_cycles(machine, &mut arm7tdmi_step_summary, low_power_irq_delay_cycle_count)?;
+                machine.invalidate_eventful_runtime_step_deadlines();
                 record_runtime_step_chunk(machine, &mut runtime_step_chunk_recorder, low_power_irq_delay_cycle_count)?;
                 available_cycles -= low_power_irq_delay_cycle_count;
 
@@ -798,7 +801,7 @@ fn consume_cycles_until_irq_entry_deadline_if_due(
     runtime_step_chunk_recorder: &mut GbaMachineRuntimeStepChunkRecorder,
     available_cycles: &mut u32,
 ) -> Result<(), DolrusError> {
-    let Some(remaining_irq_entry_delay_cycle_count) = irq_entry_delay_cycles_until_next_runtime_boundary(machine) else {
+    let Some(remaining_irq_entry_delay_cycle_count) = irq_entry_delay_cycles_until_next_runtime_boundary(machine)? else {
         return Ok(());
     };
     if remaining_irq_entry_delay_cycle_count == 0 || remaining_irq_entry_delay_cycle_count > *available_cycles {
@@ -844,6 +847,7 @@ fn record_overrun_runtime_step_chunk(
     let Some(mut pending_audio_mmio_replay) = machine.arm7tdmi_audio_mmio_replay_overrun.take() else {
         return record_runtime_step_chunk(machine, runtime_step_chunk_recorder, active_cycle_count);
     };
+    machine.invalidate_runtime_audio_mmio_replay_deadline();
 
     continue_instruction_audio_mmio_timed_step(
         machine,
@@ -854,6 +858,7 @@ fn record_overrun_runtime_step_chunk(
     )?;
     if !pending_audio_mmio_replay.consume_cycles(active_cycle_count)? {
         machine.arm7tdmi_audio_mmio_replay_overrun = Some(pending_audio_mmio_replay);
+        machine.invalidate_runtime_audio_mmio_replay_deadline();
     }
 
     Ok(())
@@ -892,6 +897,7 @@ fn record_instruction_timer_audio_step_chunks(
         instruction_step.cycle_count(),
         active_cycle_count,
     )?);
+    machine.invalidate_runtime_audio_mmio_replay_deadline();
     Ok(())
 }
 
@@ -978,6 +984,7 @@ fn step_runtime_chunk(
             .serial_controller
             .step_local_transfer_cycles(register_bank, active_cycle_count)?
     };
+    machine.invalidate_eventful_runtime_step_deadlines();
 
     Ok(GbaMachineRuntimeStepChunk::new(
         active_cycle_count,
@@ -995,6 +1002,17 @@ fn try_step_runtime_chunk_eventlessly(
     if active_cycle_count == 0 {
         return Ok(true);
     }
+    // Guard exact-now hardware edges even if a cached positive deadline was left behind by a
+    // yet-to-be-audited mutation path. This keeps the eventless fast path conservative while
+    // Phase 2 finishes tightening invalidation coverage.
+    if machine.ppu_controller.cycles_until_next_phase_edge() == 0
+        || machine.audio_controller.cycles_until_next_eventless_boundary() == 0
+        || machine.timer_controller.cycles_until_next_eventless_boundary() == Some(0)
+        || serial_cycles_until_next_runtime_boundary(machine)? == Some(0)
+    {
+        machine.invalidate_eventful_runtime_step_deadlines();
+        return Ok(false);
+    }
     if next_eventless_runtime_boundary(machine)?.is_some_and(|next_boundary| next_boundary.blocks_eventless_advance(active_cycle_count)) {
         return Ok(false);
     }
@@ -1010,6 +1028,7 @@ fn try_step_runtime_chunk_eventlessly(
     machine
         .ppu_controller
         .advance_cycles_without_phase_edge(active_cycle_count)?;
+    machine.consume_eventless_runtime_deadline_cycles(active_cycle_count);
 
     Ok(true)
 }
@@ -1021,6 +1040,7 @@ fn replay_instruction_audio_mmio_timed_step(
     active_cycle_count: u32,
 ) -> Result<(), DolrusError> {
     machine.audio_controller = audio_mmio_replay_plan.audio_controller_snapshot().clone();
+    machine.invalidate_runtime_audio_deadline();
     let audio_mmio_snapshot_halfword_scratch = machine
         .runtime_scratch
         .instruction_audio_mmio_snapshot_halfwords();
@@ -1081,18 +1101,15 @@ fn step_instruction_audio_mmio_replay_slice(
         record_runtime_step_chunk(machine, runtime_step_chunk_recorder, pre_write_cycle_count)?;
         elapsed_step_cycles = write_event.cycle_offset();
 
+        while let Some(grouped_write_event) =
+            audio_mmio_replay_plan.write_event(machine.runtime_scratch.instruction_audio_mmio_write_events(), write_event_index)
         {
-            let register_bank = machine.memory_map.io_register_bank_mut()?;
-            while let Some(grouped_write_event) =
-                audio_mmio_replay_plan.write_event(machine.runtime_scratch.instruction_audio_mmio_write_events(), write_event_index)
-            {
-                if grouped_write_event.cycle_offset() != elapsed_step_cycles {
-                    break;
-                }
-
-                apply_audio_mmio_write_event(&mut machine.audio_controller, register_bank, grouped_write_event)?;
-                write_event_index += 1;
+            if grouped_write_event.cycle_offset() != elapsed_step_cycles {
+                break;
             }
+
+            apply_audio_mmio_write_event(machine, grouped_write_event)?;
+            write_event_index += 1;
         }
     }
 
@@ -1126,17 +1143,29 @@ fn first_audio_mmio_replay_write_event_index(
 }
 
 fn apply_audio_mmio_write_event(
-    audio_controller: &mut GbaAudioController,
-    register_bank: &mut GbaIoRegisterBank,
+    machine: &mut GbaMachine,
     write_event: GbaMachineInstructionAudioMmioWriteEvent,
 ) -> Result<(), DolrusError> {
-    match write_event.write_kind() {
-        GbaMachineInstructionAudioMmioWriteKind::Byte { register_offset, value } => audio_controller.write_mmio_byte(register_bank, *register_offset, *value),
-        GbaMachineInstructionAudioMmioWriteKind::Halfword { register_offset, value } => {
-            audio_controller.write_mmio_halfword(register_bank, *register_offset, *value)
+    let register_bank = machine.memory_map.io_register_bank_mut()?;
+    let result = match write_event.write_kind() {
+        GbaMachineInstructionAudioMmioWriteKind::Byte { register_offset, value } => {
+            machine
+                .audio_controller
+                .write_mmio_byte(register_bank, *register_offset, *value)
         }
-        GbaMachineInstructionAudioMmioWriteKind::Word { register_offset, value } => audio_controller.write_mmio_word(register_bank, *register_offset, *value),
-    }
+        GbaMachineInstructionAudioMmioWriteKind::Halfword { register_offset, value } => {
+            machine
+                .audio_controller
+                .write_mmio_halfword(register_bank, *register_offset, *value)
+        }
+        GbaMachineInstructionAudioMmioWriteKind::Word { register_offset, value } => {
+            machine
+                .audio_controller
+                .write_mmio_word(register_bank, *register_offset, *value)
+        }
+    };
+    machine.invalidate_runtime_audio_deadline();
+    result
 }
 
 fn request_audio_dma_refills(
@@ -1200,16 +1229,14 @@ fn step_ppu_and_capture_visible_frame(
 
     while remaining_cycles != 0 {
         let cycles_until_next_phase_edge = machine.ppu_controller.cycles_until_next_phase_edge();
-        if cycles_until_next_phase_edge == 0 {
-            return Err(DolrusError::new(
-                "gba machine cannot advance the PPU because the next phase edge is zero cycles away",
-            ));
-        }
-
         let ppu_step_cycles = remaining_cycles.min(cycles_until_next_phase_edge);
         let ppu_step_outcome = {
             let register_bank = machine.memory_map.io_register_bank_mut()?;
-            machine.ppu_controller.step(register_bank, ppu_step_cycles)?
+            if cycles_until_next_phase_edge == 0 {
+                machine.ppu_controller.service_due_phase_edge(register_bank)?
+            } else {
+                machine.ppu_controller.step(register_bank, ppu_step_cycles)?
+            }
         };
 
         if ppu_step_outcome.hblank_start_count() != 0 {
@@ -1222,7 +1249,9 @@ fn step_ppu_and_capture_visible_frame(
             machine.clear_visible_frame();
         }
 
-        remaining_cycles -= ppu_step_cycles;
+        if cycles_until_next_phase_edge != 0 {
+            remaining_cycles -= ppu_step_cycles;
+        }
         total_step_outcome.record_ppu_phase_step(ppu_step_outcome, remaining_cycles);
         consume_post_non_cpu_event_cycles_if_irq_delay_was_newly_armed_by_ppu(machine, ppu_step_outcome, remaining_cycles)?;
     }
@@ -1437,10 +1466,10 @@ mod tests {
 
     #[test]
     fn eventless_runtime_boundary_reports_the_earliest_default_boundary() {
-        let machine = GbaMachine::new().unwrap();
+        let mut machine = GbaMachine::new().unwrap();
         let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
         let audio_boundary_cycle_count = machine.audio_controller.cycles_until_next_eventless_boundary();
-        let next_boundary = next_eventless_runtime_boundary(&machine).unwrap().unwrap();
+        let next_boundary = next_eventless_runtime_boundary(&mut machine).unwrap().unwrap();
 
         assert_eq!(next_boundary.cycle_count, ppu_phase_edge_cycle_count.min(audio_boundary_cycle_count));
         assert_eq!(
