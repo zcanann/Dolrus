@@ -1,0 +1,23 @@
+Session goal:
+- Keep advancing the Mode 0 compositor phase by staging the remaining per-pixel color-effect state that the final pass was still re-deriving inline.
+
+What I changed:
+- Extended `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_workspace.rs` with compact Mode 0 composition rows for frontmost target-1 enable state plus whether object/background alpha should fall back to the backdrop when no target-2 background row is selected.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output.rs` so the existing visible-background-state builder now records that extra color-effect state into the workspace alongside the staged frontmost/target-2 indices.
+- Switched the generic multi-background Mode 0 color path and rich output path to read the staged color-effect rows instead of re-deriving target-1 enable and backdrop alpha-target decisions per pixel.
+- Switched the backdrop-only and single-background fast paths to consume the already-staged frontmost-object winner row instead of recomputing object-vs-candidate priority locally.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` to record that target-1 and backdrop target-2 decisions are now staged into the reusable Mode 0 workspace before final composition.
+
+Why this matters:
+- After the winner-row pass, the final Mode 0 resolver still spent per pixel on deciding whether alpha should use a lower background, use the backdrop, or skip color effects entirely.
+- Those decisions depend only on already-staged row state and span-local backdrop flags, so they fit naturally into the same reusable workspace instead of being rediscovered in every resolver branch.
+- This keeps the common color-only path and the richer query path moving toward the same goal: a narrow final pass that consumes compact row-local state instead of making composition decisions ad hoc.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Reprofile and see whether the remaining Mode 0 compositor cost is now mostly rich output reconstruction versus the color-only path.
+- If we stay on Phase 5 after that, look at staging one more compact per-pixel composition classification row so the final pass can branch on a narrower precomputed output kind instead of open-coding the remaining winner/effect structure.
