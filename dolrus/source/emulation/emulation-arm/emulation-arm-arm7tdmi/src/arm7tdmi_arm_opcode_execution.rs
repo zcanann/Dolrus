@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use emulation_arm_core::ArmRegisterFile;
+use emulation_arm_core::{ArmPrivilegeMode, ArmProgramStatusRegister, ArmRegisterFile};
 use emulation_arm_interpreter::{
     try_execute_arm_branch_opcode, try_execute_arm_data_processing_immediate_opcode, try_execute_arm_data_processing_register_opcode,
     try_execute_arm_multiply_opcode, try_execute_arm_program_status_transfer_opcode,
@@ -38,7 +38,7 @@ pub fn try_execute_arm7tdmi_arm_opcode(
 }
 
 pub fn classify_arm7tdmi_arm_opcode_family(opcode: u32) -> Result<Option<Arm7tdmiArmOpcodeFamily>, DolrusError> {
-    let mut register_file = ArmRegisterFile::default();
+    let mut register_file = build_classifier_register_file()?;
     let mut memory = ClassifierMemory;
 
     if try_execute_arm_branch_opcode(&mut register_file, opcode)?.is_some() {
@@ -82,6 +82,13 @@ pub fn classify_arm7tdmi_arm_opcode_family(opcode: u32) -> Result<Option<Arm7tdm
     }
 
     Ok(None)
+}
+
+fn build_classifier_register_file() -> Result<ArmRegisterFile, DolrusError> {
+    let mut register_file = ArmRegisterFile::default();
+    register_file.set_privilege_mode(ArmPrivilegeMode::Supervisor)?;
+    register_file.set_saved_program_status_register(ArmProgramStatusRegister::from_bits(0x0000_001F))?;
+    Ok(register_file)
 }
 
 pub fn try_execute_arm7tdmi_arm_opcode_in_family(
@@ -290,6 +297,18 @@ mod tests {
     #[test]
     fn classifies_arm_branch_families_for_cached_dispatch() {
         assert_eq!(classify_arm7tdmi_arm_opcode_family(0xEA00_0001).unwrap(), Some(Arm7tdmiArmOpcodeFamily::Branch));
+    }
+
+    #[test]
+    fn classifies_program_status_transfer_families_without_runtime_mode_errors() {
+        assert_eq!(
+            classify_arm7tdmi_arm_opcode_family(0xE129_F000).unwrap(),
+            Some(Arm7tdmiArmOpcodeFamily::ProgramStatusTransfer)
+        );
+        assert_eq!(
+            classify_arm7tdmi_arm_opcode_family(0xE14F_0000).unwrap(),
+            Some(Arm7tdmiArmOpcodeFamily::ProgramStatusTransfer)
+        );
     }
 
     #[test]

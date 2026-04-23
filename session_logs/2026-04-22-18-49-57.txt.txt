@@ -1,0 +1,19 @@
+Session summary:
+- Fixed a live GBA launch regression where skip-BIOS cartridge startup could fail immediately with `arm privilege mode bits 0x1F do not expose a saved program status register`.
+- Traced the failure to ARM decode-cache page rebuild classification, not block execution: cached ARM page rebuilds were classifying every opcode in the page under a default System-mode register file, so later mode-sensitive program-status-transfer opcodes in the same ROM page could fail classification before the current instruction executed.
+
+Key changes:
+- Updated `classify_arm7tdmi_arm_opcode_family` in `emulation-arm-arm7tdmi` to build classifier state in Supervisor mode with a seeded SPSR before probing opcode families.
+- Added a unit regression covering ARM program-status-transfer family classification for mode-sensitive opcodes.
+- Added a GBA decode-cache regression showing that rebuilding a common-visible ROM page still succeeds when another ARM opcode later in the same page touches SPSR-specific transfer forms.
+- Removed temporary local-only Emerald repro tests before finalizing the change set.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-arm-arm7tdmi classifies_program_status_transfer_families_without_runtime_mode_errors -- --nocapture`
+- `cargo test -p emulation-gba-machine cached_common_visible_rom_page_rebuild_tolerates_mode_sensitive_arm_opcodes_elsewhere_in_the_page -- --nocapture`
+- `cargo test --workspace`
+
+Notes:
+- The root `tmp_*` files remain untracked and untouched.
+- The fix keeps the current cached-family classification strategy intact; it just makes the classifier context valid for privileged program-status-transfer forms encountered during page rebuild.

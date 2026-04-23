@@ -546,6 +546,22 @@ mod tests {
     }
 
     #[test]
+    fn cached_common_visible_rom_page_rebuild_tolerates_mode_sensitive_arm_opcodes_elsewhere_in_the_page() {
+        let mut machine = GbaMachine::new().unwrap();
+        let mut rom_bytes = build_test_cartridge_rom_with_entry_word(0xEA00_0001);
+        rom_bytes[0x0258..0x025C].copy_from_slice(&0xE14F_0000u32.to_le_bytes());
+        machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+        let entry_instruction = machine
+            .cached_arm7tdmi_decoded_instruction_for_execution_address(0x0800_0000, ArmExecutionMode::Arm)
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(entry_instruction.raw_opcode_bits, 0xEA00_0001);
+        assert_eq!(entry_instruction.handler_kind, DecodedHandlerKind::ArmBranch);
+    }
+
+    #[test]
     fn cached_work_ram_decoded_instruction_tracks_iwram_and_ewram_writes() {
         let mut machine = GbaMachine::new().unwrap();
 
