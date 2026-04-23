@@ -28,6 +28,9 @@ const GBA_PPU_OBJECT_ATTRIBUTE_2_TILE_INDEX_MASK: u16 = 0x03FF;
 const GBA_PPU_OBJECT_ATTRIBUTE_2_PRIORITY_MASK: u16 = 0x0C00;
 const GBA_PPU_OBJECT_ATTRIBUTE_2_PALETTE_BANK_MASK: u16 = 0xF000;
 const GBA_PPU_OBJECT_2D_TILE_ROW_BYTE_COUNT: u32 = 0x0400;
+const GBA_PPU_OBJECT_TILE_ROW_LANE_COUNT: usize = 8;
+const GBA_PPU_OBJECT_TILE_4BPP_ROW_BYTE_COUNT: usize = 4;
+const GBA_PPU_OBJECT_TILE_4BPP_NIBBLE_EXPANSION_LUT: [[u8; 2]; 256] = build_object_tile_4bpp_nibble_expansion_lut();
 const GBA_PPU_OBJECT_SIZE_DIMENSIONS: [(u16, u16); 16] = [
     (8, 8),
     (16, 16),
@@ -373,6 +376,79 @@ impl GbaPpuCachedObject {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaPpuResolvedObjectTileRow {
+    visible_mask: u8,
+    colors_by_source_x: [GbaPpuColor; GBA_PPU_OBJECT_TILE_ROW_LANE_COUNT],
+}
+
+impl GbaPpuResolvedObjectTileRow {
+    const fn new(
+        visible_mask: u8,
+        colors_by_source_x: [GbaPpuColor; GBA_PPU_OBJECT_TILE_ROW_LANE_COUNT],
+    ) -> Self {
+        Self {
+            visible_mask,
+            colors_by_source_x,
+        }
+    }
+
+    const fn visible_mask(self) -> u8 {
+        self.visible_mask
+    }
+
+    const fn colors_by_source_x(self) -> [GbaPpuColor; GBA_PPU_OBJECT_TILE_ROW_LANE_COUNT] {
+        self.colors_by_source_x
+    }
+
+    const fn source_x_visible(
+        self,
+        source_local_x: usize,
+    ) -> bool {
+        (self.visible_mask & (1 << source_local_x)) != 0
+    }
+
+    fn color(
+        self,
+        source_local_x: usize,
+    ) -> Option<GbaPpuColor> {
+        if !self.source_x_visible(source_local_x) {
+            return None;
+        }
+
+        Some(self.colors_by_source_x[source_local_x])
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaPpuObjectTileRowPaletteIndices {
+    visible_mask: u8,
+    palette_entry_indices_by_source_x: [u8; GBA_PPU_OBJECT_TILE_ROW_LANE_COUNT],
+}
+
+impl GbaPpuObjectTileRowPaletteIndices {
+    const fn new(
+        visible_mask: u8,
+        palette_entry_indices_by_source_x: [u8; GBA_PPU_OBJECT_TILE_ROW_LANE_COUNT],
+    ) -> Self {
+        Self {
+            visible_mask,
+            palette_entry_indices_by_source_x,
+        }
+    }
+
+    const fn visible_mask(self) -> u8 {
+        self.visible_mask
+    }
+
+    const fn palette_entry_index(
+        self,
+        source_local_x: usize,
+    ) -> u8 {
+        self.palette_entry_indices_by_source_x[source_local_x]
+    }
+}
+
 impl GbaPpuScanlinePreparation {
     pub(crate) fn resolve_object_cache_for_visibility(
         self,
@@ -520,7 +596,11 @@ impl GbaPpuScanlinePreparation {
                         .ok_or_else(|| DolrusError::new("object row staging lost a valid relative x inside an overlap span"))?;
                     let source_x = cached_object_source_x(self, *cached_object, pixel, relative_x);
                     let source_tile_x = source_x / 8;
-                    let row_colors = cached_object_row_colors(memory_map, self, *cached_object, source_x)?;
+                    let resolved_row = resolve_cached_object_row_output_colors(
+                        self,
+                        resolve_cached_object_row(memory_map, self, *cached_object, source_x)?,
+                        uses_variant_color,
+                    );
                     let mut span_end_pixel = pixel + 1;
 
                     while span_end_pixel < overlap_end_pixel {
@@ -548,14 +628,8 @@ impl GbaPpuScanlinePreparation {
                                     .ok_or_else(|| DolrusError::new("object row staging lost a valid relative x while emitting a span"))?,
                             ) % 8,
                         );
-                        let object_pixel = row_colors[source_local_x].map(|base_color| {
-                            object_pixel_from_resolved_color(
-                                self,
-                                *cached_object,
-                                source_local_x as u16 + (source_tile_x * 8),
-                                base_color,
-                                uses_variant_color,
-                            )
+                        let object_pixel = resolved_row.color(source_local_x).map(|resolved_color| {
+                            object_pixel_from_resolved_color(*cached_object, source_local_x as u16 + (source_tile_x * 8), resolved_color, uses_variant_color)
                         });
                         workspace.record_frontmost_object_pixel(pixel, object_pixel);
                         pixel += 1;
@@ -711,16 +785,15 @@ fn resolve_object_pixel_from_cached_object(
         return Ok(None);
     };
     let source_x = cached_object_source_x(scanline_preparation, cached_object, pixel, relative_x);
-    let Some(base_color) = cached_object_source_color(memory_map, scanline_preparation, cached_object, source_x)? else {
+    let resolved_row = resolve_cached_object_row_output_colors(
+        scanline_preparation,
+        resolve_cached_object_row(memory_map, scanline_preparation, cached_object, source_x)?,
+        uses_variant_color,
+    );
+    let Some(color) = resolved_row.color(usize::from(source_x % 8)) else {
         return Ok(None);
     };
-    Ok(Some(object_pixel_from_resolved_color(
-        scanline_preparation,
-        cached_object,
-        source_x,
-        base_color,
-        uses_variant_color,
-    )))
+    Ok(Some(object_pixel_from_resolved_color(cached_object, source_x, color, uses_variant_color)))
 }
 
 const fn object_relative_x(
@@ -796,29 +869,14 @@ fn object_source_y(
     }
 }
 
-fn cached_object_source_color(
+fn resolve_cached_object_row(
     memory_map: &GbaMemoryMap,
     scanline_preparation: GbaPpuScanlinePreparation,
     cached_object: GbaPpuCachedObject,
     source_x: u16,
-) -> Result<Option<GbaPpuColor>, DolrusError> {
-    let row_colors = cached_object_row_colors(memory_map, scanline_preparation, cached_object, source_x)?;
-    let palette_color = row_colors[usize::from(source_x % 8)];
-    if palette_color.is_none() {
-        return Ok(None);
-    }
-
-    Ok(palette_color)
-}
-
-fn cached_object_row_colors(
-    memory_map: &GbaMemoryMap,
-    scanline_preparation: GbaPpuScanlinePreparation,
-    cached_object: GbaPpuCachedObject,
-    source_x: u16,
-) -> Result<[Option<GbaPpuColor>; 8], DolrusError> {
+) -> Result<GbaPpuResolvedObjectTileRow, DolrusError> {
     if scanline_preparation.display_control().is_bitmap_mode() && cached_object.tile_index < 512 {
-        return Ok([None; 8]);
+        return Ok(GbaPpuResolvedObjectTileRow::new(0, [GbaPpuColor::new(0); GBA_PPU_OBJECT_TILE_ROW_LANE_COUNT]));
     }
 
     let tile_row_halfword_offset = cached_object_tile_row_halfword_offset(scanline_preparation, cached_object, source_x & !7);
@@ -842,51 +900,49 @@ fn cached_object_row_colors(
         }
     }
 
-    let mut colors_by_source_x = [None; 8];
-    for source_local_x in 0..8u16 {
-        let palette_entry_index = if cached_object.uses_256_color_tiles {
-            row_bytes[usize::from(source_local_x)]
-        } else {
-            let tile_row_byte = row_bytes[usize::from(source_local_x / 2)];
-            if (source_local_x & 1) == 0 {
-                tile_row_byte & 0x0F
-            } else {
-                tile_row_byte >> 4
-            }
-        };
+    let palette_indices = decode_object_tile_row_palette_indices(row_bytes, cached_object.uses_256_color_tiles);
+    let mut colors_by_source_x = [GbaPpuColor::new(0); GBA_PPU_OBJECT_TILE_ROW_LANE_COUNT];
+    let palette_entry_index_base = if cached_object.uses_256_color_tiles {
+        GBA_PPU_OBJECT_PALETTE_BASE_ENTRY_INDEX
+    } else {
+        GBA_PPU_OBJECT_PALETTE_BASE_ENTRY_INDEX + (usize::from(cached_object.palette_bank) * 16)
+    };
+    let mut remaining_visible_mask = palette_indices.visible_mask();
 
-        if palette_entry_index == 0 {
-            continue;
-        }
-
-        let palette_index = if cached_object.uses_256_color_tiles {
-            GBA_PPU_OBJECT_PALETTE_BASE_ENTRY_INDEX + usize::from(palette_entry_index)
-        } else {
-            GBA_PPU_OBJECT_PALETTE_BASE_ENTRY_INDEX + (usize::from(cached_object.palette_bank) * 16) + usize::from(palette_entry_index)
-        };
-        colors_by_source_x[usize::from(source_local_x)] = Some(GbaPpuColor::new(memory_map.read_palette_entry(palette_index)?));
+    while remaining_visible_mask != 0 {
+        let source_local_x = remaining_visible_mask.trailing_zeros() as usize;
+        let palette_index = palette_entry_index_base + usize::from(palette_indices.palette_entry_index(source_local_x));
+        colors_by_source_x[source_local_x] = GbaPpuColor::new(memory_map.read_palette_entry(palette_index)?);
+        remaining_visible_mask &= remaining_visible_mask - 1;
     }
 
-    Ok(colors_by_source_x)
+    Ok(GbaPpuResolvedObjectTileRow::new(palette_indices.visible_mask(), colors_by_source_x))
+}
+
+fn resolve_cached_object_row_output_colors(
+    scanline_preparation: GbaPpuScanlinePreparation,
+    resolved_row: GbaPpuResolvedObjectTileRow,
+    uses_variant_color: bool,
+) -> GbaPpuResolvedObjectTileRow {
+    if !uses_variant_color {
+        return resolved_row;
+    }
+
+    let resolved_row_colors = match scanline_preparation.blend_control().effect() {
+        GbaBlendEffect::Brighten => GbaPpuColor::brighten_row(resolved_row.colors_by_source_x(), scanline_preparation.brightness_coefficient()),
+        GbaBlendEffect::Darken => GbaPpuColor::darken_row(resolved_row.colors_by_source_x(), scanline_preparation.brightness_coefficient()),
+        GbaBlendEffect::None | GbaBlendEffect::Alpha => resolved_row.colors_by_source_x(),
+    };
+
+    GbaPpuResolvedObjectTileRow::new(resolved_row.visible_mask(), resolved_row_colors)
 }
 
 fn object_pixel_from_resolved_color(
-    scanline_preparation: GbaPpuScanlinePreparation,
     cached_object: GbaPpuCachedObject,
     source_x: u16,
-    base_color: GbaPpuColor,
+    color: GbaPpuColor,
     uses_variant_color: bool,
 ) -> GbaPpuObjectPixel {
-    let color = if !uses_variant_color {
-        base_color
-    } else {
-        match scanline_preparation.blend_control().effect() {
-            GbaBlendEffect::Brighten => base_color.brighten(scanline_preparation.brightness_coefficient()),
-            GbaBlendEffect::Darken => base_color.darken(scanline_preparation.brightness_coefficient()),
-            GbaBlendEffect::None | GbaBlendEffect::Alpha => base_color,
-        }
-    };
-
     GbaPpuObjectPixel::new(
         cached_object.object_index,
         cached_object.priority,
@@ -896,6 +952,61 @@ fn object_pixel_from_resolved_color(
         color,
         uses_variant_color,
     )
+}
+
+fn decode_object_tile_row_palette_indices(
+    row_bytes: [u8; GBA_PPU_OBJECT_TILE_ROW_LANE_COUNT],
+    uses_256_color_tiles: bool,
+) -> GbaPpuObjectTileRowPaletteIndices {
+    let palette_entry_indices_by_source_x = if uses_256_color_tiles {
+        row_bytes
+    } else {
+        unpack_4bpp_object_tile_row_palette_indices(row_bytes)
+    };
+
+    GbaPpuObjectTileRowPaletteIndices::new(
+        build_object_tile_row_visible_mask(palette_entry_indices_by_source_x),
+        palette_entry_indices_by_source_x,
+    )
+}
+
+fn unpack_4bpp_object_tile_row_palette_indices(row_bytes: [u8; GBA_PPU_OBJECT_TILE_ROW_LANE_COUNT]) -> [u8; GBA_PPU_OBJECT_TILE_ROW_LANE_COUNT] {
+    let mut palette_entry_indices_by_source_x = [0; GBA_PPU_OBJECT_TILE_ROW_LANE_COUNT];
+
+    for packed_byte_index in 0..GBA_PPU_OBJECT_TILE_4BPP_ROW_BYTE_COUNT {
+        let unpacked_nibbles = GBA_PPU_OBJECT_TILE_4BPP_NIBBLE_EXPANSION_LUT[row_bytes[packed_byte_index] as usize];
+        let source_local_x = packed_byte_index * 2;
+        palette_entry_indices_by_source_x[source_local_x] = unpacked_nibbles[0];
+        palette_entry_indices_by_source_x[source_local_x + 1] = unpacked_nibbles[1];
+    }
+
+    palette_entry_indices_by_source_x
+}
+
+const fn build_object_tile_row_visible_mask(palette_entry_indices_by_source_x: [u8; GBA_PPU_OBJECT_TILE_ROW_LANE_COUNT]) -> u8 {
+    let mut visible_mask = 0u8;
+    let mut source_local_x = 0usize;
+
+    while source_local_x < GBA_PPU_OBJECT_TILE_ROW_LANE_COUNT {
+        if palette_entry_indices_by_source_x[source_local_x] != 0 {
+            visible_mask |= 1 << source_local_x;
+        }
+        source_local_x += 1;
+    }
+
+    visible_mask
+}
+
+const fn build_object_tile_4bpp_nibble_expansion_lut() -> [[u8; 2]; 256] {
+    let mut expansion_lut = [[0; 2]; 256];
+    let mut packed_byte = 0usize;
+
+    while packed_byte < 256 {
+        expansion_lut[packed_byte] = [(packed_byte as u8) & 0x0F, (packed_byte as u8) >> 4];
+        packed_byte += 1;
+    }
+
+    expansion_lut
 }
 
 fn cached_object_tile_row_halfword_offset(

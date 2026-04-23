@@ -122,6 +122,103 @@ fn object_pixels_use_mosaic_anchors_and_current_scanline_state() {
 }
 
 #[test]
+fn object_pixels_preserve_adjacent_256_color_tile_row_order_across_the_full_tile_width() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x1000)?;
+            Ok(())
+        })
+        .unwrap();
+
+    for palette_index in 1..=8usize {
+        memory_map
+            .write_palette_entry(256 + palette_index, 0x0200 + palette_index as u16)
+            .unwrap();
+    }
+
+    memory_map
+        .write_video_ram_halfword(0x0001_0000, 0x0201)
+        .unwrap();
+    memory_map
+        .write_video_ram_halfword(0x0001_0002, 0x0403)
+        .unwrap();
+    memory_map
+        .write_video_ram_halfword(0x0001_0004, 0x0605)
+        .unwrap();
+    memory_map
+        .write_video_ram_halfword(0x0001_0006, 0x0807)
+        .unwrap();
+    write_object_attributes(&mut memory_map, 0, 0x2000, 0x0000, 0x0000);
+
+    for pixel in 0..8u16 {
+        let object_pixel = ppu_controller
+            .resolve_object_pixel(&memory_map, pixel)
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(object_pixel.source_x(), pixel);
+        assert_eq!(object_pixel.source_y(), 0);
+        assert_eq!(
+            object_pixel.color(),
+            GbaPpuColor::new(0x0201 + pixel),
+            "pixel {pixel} resolved the wrong 8bpp object tile-row color"
+        );
+    }
+}
+
+#[test]
+fn object_pixels_preserve_flipped_256_color_tile_row_order_across_the_full_tile_width() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x1000)?;
+            Ok(())
+        })
+        .unwrap();
+
+    for palette_index in 1..=8usize {
+        memory_map
+            .write_palette_entry(256 + palette_index, 0x0300 + palette_index as u16)
+            .unwrap();
+    }
+
+    memory_map
+        .write_video_ram_halfword(0x0001_0000, 0x0201)
+        .unwrap();
+    memory_map
+        .write_video_ram_halfword(0x0001_0002, 0x0403)
+        .unwrap();
+    memory_map
+        .write_video_ram_halfword(0x0001_0004, 0x0605)
+        .unwrap();
+    memory_map
+        .write_video_ram_halfword(0x0001_0006, 0x0807)
+        .unwrap();
+    write_object_attributes(&mut memory_map, 0, 0x2000, 0x1000, 0x0000);
+
+    for pixel in 0..8u16 {
+        let object_pixel = ppu_controller
+            .resolve_object_pixel(&memory_map, pixel)
+            .unwrap()
+            .unwrap();
+        let expected_palette_index = 8 - usize::from(pixel);
+
+        assert_eq!(object_pixel.source_x(), expected_palette_index as u16 - 1);
+        assert_eq!(object_pixel.source_y(), 0);
+        assert_eq!(
+            object_pixel.color(),
+            GbaPpuColor::new(0x0300 + expected_palette_index as u16),
+            "pixel {pixel} resolved the wrong flipped 8bpp object tile-row color"
+        );
+    }
+}
+
+#[test]
 fn object_pixels_respect_window_object_visibility() {
     let ppu_controller = GbaPpuController::new();
     let mut memory_map = GbaMemoryMap::new().unwrap();

@@ -1,0 +1,26 @@
+Session goal:
+- Keep pushing the GBA PPU object path down by removing remaining pixel-focused scalar row decode/variant-color work and reshaping object rows for the same portable-SIMD path the text renderer now uses.
+
+What I changed:
+- Reworked object tile-row decode in `gba_ppu_object_pixel.rs` so cached object rows now resolve into a `GbaPpuResolvedObjectTileRow` with a visibility bitmask plus `[GbaPpuColor; 8]` lane storage instead of `[Option<GbaPpuColor>; 8]`.
+- Added an object-row palette-index staging step (`GbaPpuObjectTileRowPaletteIndices`) plus a tiny 4bpp nibble-expansion LUT, so object row decode now stages one 8-lane palette-index row first and resolves only visible lanes to colors instead of branching per lane through `Option` construction.
+- Updated both cached object query resolution and frontmost object row staging to consume the new resolved-row representation, using `resolved_row.color(...)` at the edge instead of carrying `Option<GbaPpuColor>` through the whole row-decode path.
+- Moved object brighten/darken application to a row-level transform via the existing portable-SIMD `GbaPpuColor::brighten_row(...)` / `darken_row(...)` helpers, so object row query/staging now resolves variant-color effects once per decoded row instead of per pixel.
+- Added focused object tests that cover full-width 8bpp row ordering and flipped 8bpp row ordering, so the new object row decode shape is locked down the same way as the text path.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` to record that object rows now use the same mask-plus-lanes shape and portable-SIMD row color transforms.
+
+Why this matters:
+- This removes another remaining pixel-focused scalar hot shape in the PPU. Object rows now look much more like text rows: one decoded row, one visibility mask, and one optional row-level color transform.
+- That makes the object path a real sibling of the text path architecturally, which lowers future churn if we keep pushing on object row staging, query reuse, or any remaining per-pixel workspace/object construction overhead.
+- It also means portable SIMD is no longer limited to text-row variant colors and bitmap rows; object row variant colors now go through the same SIMD color machinery too.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_object_pixel_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_color_tests -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Reprofile and check whether the next remaining object-side cost is row decode frequency itself or the remaining per-pixel object pixel reconstruction/workspace write path during staging.
+- If object staging still shows up strongly, the next good move is likely a more direct row-span object workspace write surface, or a tiny object row cache keyed by tile-row identity so repeated query/staging access does not have to re-resolve identical rows.
