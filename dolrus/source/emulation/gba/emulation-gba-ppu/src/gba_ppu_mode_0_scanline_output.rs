@@ -3,9 +3,9 @@ use emulation_gba_io::{GBA_BACKGROUND_COUNT, GbaBackgroundId};
 use emulation_gba_memory::GbaMemoryMap;
 
 use crate::{
-    GbaPpuColor, GbaPpuObjectPixel, GbaPpuScanlineBackdropSegment, GbaPpuScanlineCompositingCandidate, GbaPpuScanlineCompositingSegment,
-    GbaPpuScanlineLayerPlan, GbaPpuScanlineObjectCache, GbaPpuScanlinePreparation, GbaPpuTextBackgroundPixel, GbaPpuTextBackgroundPixelCache,
-    alpha_effect_is_active, object_pixel_can_alpha_blend, object_pixel_is_frontmost_over_candidate,
+    GbaPpuColor, GbaPpuMode0RenderContext, GbaPpuObjectPixel, GbaPpuScanlineBackdropSegment, GbaPpuScanlineCompositingCandidate,
+    GbaPpuScanlineCompositingSegment, GbaPpuScanlinePreparation, GbaPpuTextBackgroundPixel, GbaPpuTextBackgroundPixelCache, alpha_effect_is_active,
+    object_pixel_can_alpha_blend, object_pixel_is_frontmost_over_candidate,
 };
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
@@ -254,15 +254,14 @@ impl GbaPpuScanlinePreparation {
             return Ok(Some(GbaPpuMode0ScanlineOutput::forced_blank(self.scanline())));
         }
 
-        let layer_plan = self.resolve_layer_plan();
-        let compositing_plan = layer_plan.resolve_compositing_plan();
-        let backdrop_plan = compositing_plan.resolve_backdrop_plan(memory_map.read_palette_entry(0)?);
-        let object_cache = self.resolve_object_cache(memory_map)?;
+        let render_context = self
+            .prepare_mode_0_render_context(memory_map)?
+            .ok_or_else(|| DolrusError::new("mode 0 render context unexpectedly missing for a non-blank mode 0 scanline"))?;
         let mut pixels = [GBA_PPU_EMPTY_MODE_0_SCANLINE_OUTPUT_PIXEL; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         let mut colors = [GbaPpuColor::new(0); GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         let mut text_background_caches = [GbaPpuTextBackgroundPixelCache::new(); GBA_BACKGROUND_COUNT];
-        let compositing_segments = compositing_plan.segments();
-        let backdrop_segments = backdrop_plan.segments();
+        let compositing_segments = render_context.compositing_segments();
+        let backdrop_segments = render_context.backdrop_segments();
         let mut compositing_segment_index = 0;
         let mut backdrop_segment_index = 0;
         let mut pixel = 0;
@@ -302,12 +301,10 @@ impl GbaPpuScanlinePreparation {
 
             while pixel < span_end_pixel {
                 let resolved_pixel = resolve_mode_0_scanline_output_pixel(
-                    self,
+                    &render_context,
                     memory_map,
-                    layer_plan,
                     compositing_segment,
                     backdrop_segment,
-                    &object_cache,
                     &mut text_background_caches,
                     pixel,
                 )?;
@@ -334,30 +331,23 @@ impl GbaPpuScanlinePreparation {
 }
 
 fn resolve_mode_0_scanline_output_pixel(
-    scanline_preparation: GbaPpuScanlinePreparation,
+    render_context: &GbaPpuMode0RenderContext,
     memory_map: &GbaMemoryMap,
-    layer_plan: GbaPpuScanlineLayerPlan,
     compositing_segment: GbaPpuScanlineCompositingSegment,
     backdrop_segment: GbaPpuScanlineBackdropSegment,
-    object_cache: &GbaPpuScanlineObjectCache,
     text_background_caches: &mut [GbaPpuTextBackgroundPixelCache; GBA_BACKGROUND_COUNT],
     pixel: u16,
 ) -> Result<GbaPpuMode0ScanlineOutputPixel, DolrusError> {
+    let scanline_preparation = render_context.scanline_preparation();
     let backdrop_color = backdrop_segment.backdrop_color();
-    let resolved_candidates = resolve_mode_0_output_candidates(
-        scanline_preparation,
-        memory_map,
-        compositing_segment,
-        backdrop_color,
-        text_background_caches,
-        pixel,
-    )?;
+    let resolved_candidates = resolve_mode_0_output_candidates(render_context, memory_map, compositing_segment, backdrop_color, text_background_caches, pixel)?;
     let Some(frontmost_candidate) = resolved_candidates.frontmost else {
         return Err(DolrusError::new(format!(
             "mode 0 scanline output resolved no visible candidate for pixel {pixel}"
         )));
     };
-    let frontmost_object = scanline_preparation.resolve_object_pixel_from_visibility_with_cache(memory_map, layer_plan.visibility(), object_cache, pixel)?;
+    let frontmost_object =
+        scanline_preparation.resolve_object_pixel_from_visibility_with_cache(memory_map, render_context.visibility(), render_context.object_cache(), pixel)?;
 
     if let Some(frontmost_object) =
         frontmost_object.filter(|frontmost_object| object_pixel_is_frontmost_over_candidate(*frontmost_object, frontmost_candidate.compositing_candidate))
@@ -428,13 +418,14 @@ fn resolve_mode_0_scanline_output_pixel(
 }
 
 fn resolve_mode_0_output_candidates(
-    scanline_preparation: GbaPpuScanlinePreparation,
+    render_context: &GbaPpuMode0RenderContext,
     memory_map: &GbaMemoryMap,
     compositing_segment: GbaPpuScanlineCompositingSegment,
     backdrop_color: GbaPpuColor,
     text_background_caches: &mut [GbaPpuTextBackgroundPixelCache; GBA_BACKGROUND_COUNT],
     pixel: u16,
 ) -> Result<GbaPpuResolvedMode0Candidates, DolrusError> {
+    let scanline_preparation = render_context.scanline_preparation();
     let mut resolved_candidates = GbaPpuResolvedMode0Candidates::default();
 
     for compositing_candidate_index in 0..compositing_segment.candidate_count() {

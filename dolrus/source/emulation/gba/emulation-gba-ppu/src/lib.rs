@@ -7,6 +7,7 @@ mod gba_ppu_bitmap_scanline_output;
 mod gba_ppu_color;
 mod gba_ppu_controller;
 mod gba_ppu_display_status;
+mod gba_ppu_mode_0_render_context;
 mod gba_ppu_mode_0_scanline_output;
 mod gba_ppu_mode_1_scanline_output;
 mod gba_ppu_object_pixel;
@@ -66,6 +67,7 @@ pub use gba_ppu_bitmap_scanline_output::{GbaPpuBitmapScanlineOutput, GbaPpuBitma
 pub use gba_ppu_color::GbaPpuColor;
 pub use gba_ppu_controller::GbaPpuController;
 pub use gba_ppu_display_status::GbaPpuDisplayStatus;
+pub(crate) use gba_ppu_mode_0_render_context::GbaPpuMode0RenderContext;
 pub use gba_ppu_mode_0_scanline_output::{GbaPpuMode0ScanlineOutput, GbaPpuMode0ScanlineOutputBackgroundPixel, GbaPpuMode0ScanlineOutputPixel};
 pub use gba_ppu_mode_1_scanline_output::{GbaPpuMode1ScanlineOutput, GbaPpuMode1ScanlineOutputBackgroundPixel, GbaPpuMode1ScanlineOutputPixel};
 pub(crate) use gba_ppu_object_pixel::GbaPpuScanlineObjectCache;

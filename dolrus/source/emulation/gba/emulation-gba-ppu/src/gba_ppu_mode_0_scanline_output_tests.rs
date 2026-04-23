@@ -4,6 +4,34 @@ use emulation_gba_memory::GbaMemoryMap;
 use crate::{GbaPpuColor, GbaPpuController, GbaPpuObjectMode};
 
 #[test]
+fn mode_0_render_context_packages_the_current_planner_stack_once_per_scanline() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x0300)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background0, 0x0400)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background1, 0x0501)?;
+            Ok(())
+        })
+        .unwrap();
+    memory_map.write_palette_entry(0, 0x4210).unwrap();
+
+    let register_bank = memory_map.io_register_bank().unwrap();
+    let scanline_preparation = ppu_controller.prepare_scanline(register_bank).unwrap();
+    let render_context = scanline_preparation
+        .prepare_mode_0_render_context(&memory_map)
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(render_context.scanline_preparation(), scanline_preparation);
+    assert_eq!(render_context.compositing_segments().len(), render_context.compositing_plan().segment_count());
+    assert_eq!(render_context.backdrop_segments().len(), render_context.compositing_plan().segment_count());
+    assert_eq!(render_context.layer_plan().visibility(), render_context.visibility());
+}
+
+#[test]
 fn resolves_mode_0_scanline_pixels_by_priority_across_text_layers_then_backdrop() {
     let ppu_controller = GbaPpuController::new();
     let mut memory_map = GbaMemoryMap::new().unwrap();
