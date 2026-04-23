@@ -377,7 +377,7 @@ impl GbaPpuCachedObject {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct GbaPpuResolvedObjectTileRow {
+pub(crate) struct GbaPpuResolvedObjectTileRow {
     visible_mask: u8,
     colors_by_source_x: [GbaPpuColor; GBA_PPU_OBJECT_TILE_ROW_LANE_COUNT],
 }
@@ -393,15 +393,15 @@ impl GbaPpuResolvedObjectTileRow {
         }
     }
 
-    const fn visible_mask(self) -> u8 {
+    pub(crate) const fn visible_mask(self) -> u8 {
         self.visible_mask
     }
 
-    const fn colors_by_source_x(self) -> [GbaPpuColor; GBA_PPU_OBJECT_TILE_ROW_LANE_COUNT] {
+    pub(crate) const fn colors_by_source_x(self) -> [GbaPpuColor; GBA_PPU_OBJECT_TILE_ROW_LANE_COUNT] {
         self.colors_by_source_x
     }
 
-    const fn source_x_visible(
+    pub(crate) const fn source_x_visible(
         self,
         source_local_x: usize,
     ) -> bool {
@@ -611,6 +611,26 @@ impl GbaPpuScanlinePreparation {
                             break;
                         }
                         span_end_pixel += 1;
+                    }
+
+                    if !cached_object.mosaic_enabled {
+                        let source_local_x_start = usize::from(source_x % 8);
+                        let span_len = usize::from(span_end_pixel - pixel);
+                        workspace.record_frontmost_object_row_span(
+                            pixel,
+                            cached_object.object_index,
+                            cached_object.priority,
+                            cached_object.mode,
+                            source_x,
+                            cached_object.source_y,
+                            resolved_row,
+                            source_local_x_start,
+                            span_len,
+                            cached_object.horizontal_flip,
+                            uses_variant_color,
+                        );
+                        pixel = span_end_pixel;
+                        continue;
                     }
 
                     while pixel < span_end_pixel {

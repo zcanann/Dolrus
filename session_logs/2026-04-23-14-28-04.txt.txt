@@ -1,0 +1,26 @@
+Session goal:
+- Keep pushing the GBA PPU object path down by removing the remaining per-pixel object reconstruction/workspace write overhead in the common staging path.
+
+What I changed:
+- Added direct frontmost-object row-span write support to `gba_ppu_scanline_workspace.rs`, so the object row buffer can now accept resolved row spans plus object metadata directly instead of only taking fully constructed `GbaPpuObjectPixel` values one pixel at a time.
+- Extended the object row buffer span write path to handle both forward and reverse source-x progression, which lets non-mosaic flipped object rows stream directly into workspace storage without losing correct source-coordinate metadata.
+- Updated `build_frontmost_object_row_with_cache(...)` in `gba_ppu_object_pixel.rs` so the hot non-mosaic object path now writes resolved row spans directly into the workspace. It still skips already-filled frontmost pixels in the row buffer and preserves frontmost ordering semantics.
+- Kept mosaic object rows on the older scalar fallback path, because object mosaic source coordinates are not linear across a covered span and forcing them through the direct span writer would have corrupted source metadata.
+- Opened the resolved object-row accessors at crate scope and re-exported the resolved row type so the workspace span writer can consume the row mask and color lanes directly.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` to record that the hot non-mosaic object row staging path now writes resolved spans directly into workspace storage while mosaic stays on the scalar fallback.
+
+Why this matters:
+- After the last session, object row decode and variant-color math were already row-shaped, but staging still rebuilt temporary `GbaPpuObjectPixel` values per covered pixel before unpacking them back into the workspace. That was exactly the kind of remaining pixel-focused overhead worth removing.
+- The hot non-mosaic object path now looks much more like the optimized text path: one resolved row, one direct workspace span write, and no temporary per-pixel wrapper object in the middle.
+- Keeping mosaic on the fallback path avoids a correctness trap. This is a targeted hot-path optimization, not a false generalization.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_object_pixel_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_color_tests -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Reprofile and confirm whether the next remaining object-side cost is row decode frequency/query reuse rather than staging writes.
+- If object-side costs still stand out, the next clean move is probably an object row cache keyed by tile-row identity for the slower query surface, or a more compact workspace visibility/source metadata shape if row-buffer writes themselves now dominate.

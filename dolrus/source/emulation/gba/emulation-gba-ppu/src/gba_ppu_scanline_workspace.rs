@@ -1,8 +1,8 @@
 use emulation_gba_io::{GBA_BACKGROUND_COUNT, GbaBackgroundId};
 
 use crate::{
-    GbaPpuColor, GbaPpuMode0ScanlineOutputPixel, GbaPpuObjectMode, GbaPpuObjectPixel, GbaPpuResolvedTextTileRow, GbaPpuTextBackgroundPixel,
-    GbaPpuTextBackgroundPixelCache,
+    GbaPpuColor, GbaPpuMode0ScanlineOutputPixel, GbaPpuObjectMode, GbaPpuObjectPixel, GbaPpuResolvedObjectTileRow, GbaPpuResolvedTextTileRow,
+    GbaPpuTextBackgroundPixel, GbaPpuTextBackgroundPixelCache,
 };
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
@@ -140,6 +140,35 @@ impl GbaPpuScanlineWorkspace {
         object_pixel: Option<GbaPpuObjectPixel>,
     ) {
         self.object_row.record_pixel(pixel, object_pixel);
+    }
+
+    pub(crate) fn record_frontmost_object_row_span(
+        &mut self,
+        start_pixel: u16,
+        object_index: u8,
+        priority: u8,
+        mode: GbaPpuObjectMode,
+        source_x_start: u16,
+        source_y: u16,
+        resolved_row: GbaPpuResolvedObjectTileRow,
+        source_local_x_start: usize,
+        span_len: usize,
+        source_x_descending: bool,
+        uses_variant_color: bool,
+    ) {
+        self.object_row.record_row_span(
+            start_pixel,
+            object_index,
+            priority,
+            mode,
+            source_x_start,
+            source_y,
+            resolved_row,
+            source_local_x_start,
+            span_len,
+            source_x_descending,
+            uses_variant_color,
+        );
     }
 
     pub(crate) fn frontmost_object_pixel(
@@ -288,6 +317,52 @@ impl GbaPpuObjectRowBuffer {
                 self.colors[pixel_index] = GBA_PPU_CLEAR_WORKSPACE_COLOR;
                 self.uses_variant_color[pixel_index] = false;
             }
+        }
+    }
+
+    fn record_row_span(
+        &mut self,
+        start_pixel: u16,
+        object_index: u8,
+        priority: u8,
+        mode: GbaPpuObjectMode,
+        source_x_start: u16,
+        source_y: u16,
+        resolved_row: GbaPpuResolvedObjectTileRow,
+        source_local_x_start: usize,
+        span_len: usize,
+        source_x_descending: bool,
+        uses_variant_color: bool,
+    ) {
+        let colors_by_source_x = resolved_row.colors_by_source_x();
+
+        for lane_index in 0..span_len {
+            let pixel_index = usize::from(start_pixel) + lane_index;
+            if self.visible_pixels[pixel_index] {
+                continue;
+            }
+
+            let source_local_x = if source_x_descending {
+                source_local_x_start - lane_index
+            } else {
+                source_local_x_start + lane_index
+            };
+            if !resolved_row.source_x_visible(source_local_x) {
+                continue;
+            }
+
+            self.visible_pixels[pixel_index] = true;
+            self.object_indices[pixel_index] = object_index;
+            self.priorities[pixel_index] = priority;
+            self.modes[pixel_index] = mode;
+            self.source_x[pixel_index] = if source_x_descending {
+                source_x_start - lane_index as u16
+            } else {
+                source_x_start + lane_index as u16
+            };
+            self.source_y[pixel_index] = source_y;
+            self.colors[pixel_index] = colors_by_source_x[source_local_x];
+            self.uses_variant_color[pixel_index] = uses_variant_color;
         }
     }
 

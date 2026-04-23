@@ -62,6 +62,7 @@ These are real properties of the current codebase, not aspirations.
 - [x] Text tile-row cache fills now decode one 8-lane palette-index row first and then resolve only the visible lanes to colors, removing per-lane format/flip branching from the hot text-row decode path and keeping the shape portable-SIMD-friendly.
 - [x] Packed RGB555 brighten/darken math now has reusable portable-SIMD row helpers in the PPU crate, and the current Mode 0 text-row variant path plus contiguous bitmap-row variant path both use them instead of scalar per-pixel color transforms.
 - [x] Object tile-row decode now also uses an 8-lane color row plus visibility mask instead of `[Option<GbaPpuColor>; 8]`, and the current object row query/staging paths now apply brighten/darken once per decoded row through the portable-SIMD row helpers.
+- [x] The hot non-mosaic object row staging path now writes resolved row spans directly into workspace storage instead of constructing temporary `GbaPpuObjectPixel` values for every covered pixel; mosaic rows stay on the scalar fallback path where source coordinates are not linear.
 - [x] Mode 0 now stages the frontmost visible object row into the reusable workspace before the final compositor loop runs.
 - [x] Mode 0 object row staging now reuses one decoded object tile row per touched tile-row span instead of decoding VRAM and palette state per covered pixel.
 - [x] The per-scanline object cache now groups visible objects into stable priority buckets and flattens once instead of insertion-sorting the cache on every visible object.
