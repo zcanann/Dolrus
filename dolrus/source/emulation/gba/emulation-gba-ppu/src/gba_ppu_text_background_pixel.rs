@@ -27,6 +27,20 @@ pub struct GbaPpuTextBackgroundPixel {
 }
 
 impl GbaPpuTextBackgroundPixel {
+    pub(crate) const fn new(
+        source_x: u16,
+        source_y: u16,
+        color: GbaPpuColor,
+        uses_variant_color: bool,
+    ) -> Self {
+        Self {
+            source_x,
+            source_y,
+            color,
+            uses_variant_color,
+        }
+    }
+
     pub const fn source_x(self) -> u16 {
         self.source_x
     }
@@ -146,12 +160,7 @@ impl GbaPpuScanlinePreparation {
             }
         };
 
-        Ok(Some(GbaPpuTextBackgroundPixel {
-            source_x,
-            source_y,
-            color,
-            uses_variant_color,
-        }))
+        Ok(Some(GbaPpuTextBackgroundPixel::new(source_x, source_y, color, uses_variant_color)))
     }
 
     pub(crate) fn resolve_text_background_pixel_from_background_layer_with_cache(
@@ -187,12 +196,7 @@ impl GbaPpuScanlinePreparation {
             }
         };
 
-        Ok(Some(GbaPpuTextBackgroundPixel {
-            source_x,
-            source_y,
-            color,
-            uses_variant_color,
-        }))
+        Ok(Some(GbaPpuTextBackgroundPixel::new(source_x, source_y, color, uses_variant_color)))
     }
 }
 

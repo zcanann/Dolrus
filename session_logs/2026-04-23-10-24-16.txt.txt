@@ -1,0 +1,24 @@
+Session Summary:
+- Started the first real Mode 0 row-generation pass on top of the reusable PPU scanline workspace.
+- Added fixed-capacity text background row buffers to the workspace so Mode 0 can stage background pixels once per scanline instead of resolving them from the final compositor loop.
+- Switched the Mode 0 final candidate path to read prebuilt workspace row data for text backgrounds while preserving the existing pixel output contract.
+- Narrowed the text background pixel construction surface with a shared constructor and updated the PPU renderer plan to mark the row-buffer milestone complete.
+
+Files Changed:
+- docs/architecture/gba-ppu-renderer-plan.md
+- dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_render_context.rs
+- dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output.rs
+- dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_workspace.rs
+- dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_text_background_pixel.rs
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture
+- cargo test -p emulation-gba-ppu gba_ppu_scanline_output_tests -- --nocapture
+- cargo test --workspace
+
+Notes:
+- Left the unrelated untracked tmp_* files alone.
+
+Next Step:
+- Replace the current per-pixel cached background row fill with touched-tile or segment-aware row generation, then start staging object rows/spans into the workspace so the final Mode 0 compositor can become a cheap merge pass.

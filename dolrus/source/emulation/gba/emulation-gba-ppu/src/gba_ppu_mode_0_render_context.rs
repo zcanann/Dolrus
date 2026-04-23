@@ -30,6 +30,10 @@ impl GbaPpuMode0RenderContext {
         self.layer_plan
     }
 
+    pub(crate) fn layer_segments(&self) -> &[crate::GbaPpuScanlineLayerSegment] {
+        self.layer_plan.segments()
+    }
+
     #[cfg(test)]
     pub(crate) const fn compositing_plan(self) -> GbaPpuScanlineCompositingPlan {
         self.compositing_plan

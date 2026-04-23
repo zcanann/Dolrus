@@ -1,6 +1,6 @@
 use emulation_gba_io::{GBA_BACKGROUND_COUNT, GbaBackgroundId};
 
-use crate::{GbaPpuColor, GbaPpuMode0ScanlineOutputPixel, GbaPpuTextBackgroundPixelCache};
+use crate::{GbaPpuColor, GbaPpuMode0ScanlineOutputPixel, GbaPpuTextBackgroundPixel, GbaPpuTextBackgroundPixelCache};
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
 const GBA_PPU_CLEAR_WORKSPACE_COLOR: GbaPpuColor = GbaPpuColor::new(0);
@@ -11,6 +11,7 @@ pub(crate) struct GbaPpuScanlineWorkspace {
     backdrop_colors: [GbaPpuColor; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     frontmost_background_ids: [Option<GbaBackgroundId>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     frontmost_object_indices: [Option<u8>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    text_background_rows: [GbaPpuTextBackgroundRowBuffer; GBA_BACKGROUND_COUNT],
     text_background_caches: [GbaPpuTextBackgroundPixelCache; GBA_BACKGROUND_COUNT],
 }
 
@@ -27,6 +28,7 @@ impl GbaPpuScanlineWorkspace {
             backdrop_colors: [GBA_PPU_CLEAR_WORKSPACE_COLOR; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             frontmost_background_ids: [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             frontmost_object_indices: [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            text_background_rows: [GbaPpuTextBackgroundRowBuffer::new(); GBA_BACKGROUND_COUNT],
             text_background_caches: [GbaPpuTextBackgroundPixelCache::new(); GBA_BACKGROUND_COUNT],
         }
     }
@@ -36,11 +38,29 @@ impl GbaPpuScanlineWorkspace {
         self.backdrop_colors = [GBA_PPU_CLEAR_WORKSPACE_COLOR; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.frontmost_background_ids = [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.frontmost_object_indices = [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+        self.text_background_rows = [GbaPpuTextBackgroundRowBuffer::new(); GBA_BACKGROUND_COUNT];
         self.text_background_caches = [GbaPpuTextBackgroundPixelCache::new(); GBA_BACKGROUND_COUNT];
     }
 
     pub(crate) fn text_background_caches_mut(&mut self) -> &mut [GbaPpuTextBackgroundPixelCache; GBA_BACKGROUND_COUNT] {
         &mut self.text_background_caches
+    }
+
+    pub(crate) fn record_text_background_pixel(
+        &mut self,
+        background_id: GbaBackgroundId,
+        pixel: u16,
+        background_pixel: Option<GbaPpuTextBackgroundPixel>,
+    ) {
+        self.text_background_rows[background_id.index()].record_pixel(pixel, background_pixel);
+    }
+
+    pub(crate) fn text_background_pixel(
+        &self,
+        background_id: GbaBackgroundId,
+        pixel: u16,
+    ) -> Option<GbaPpuTextBackgroundPixel> {
+        self.text_background_rows[background_id.index()].pixel(pixel)
     }
 
     pub(crate) fn record_mode_0_pixel(
@@ -89,6 +109,68 @@ impl GbaPpuScanlineWorkspace {
         pixel: u16,
     ) -> Option<u8> {
         self.frontmost_object_indices[pixel as usize]
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaPpuTextBackgroundRowBuffer {
+    visible_pixels: [bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    source_x: [u16; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    source_y: [u16; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    colors: [GbaPpuColor; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    uses_variant_color: [bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+}
+
+impl GbaPpuTextBackgroundRowBuffer {
+    const fn new() -> Self {
+        Self {
+            visible_pixels: [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            source_x: [0; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            source_y: [0; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            colors: [GBA_PPU_CLEAR_WORKSPACE_COLOR; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            uses_variant_color: [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+        }
+    }
+
+    fn record_pixel(
+        &mut self,
+        pixel: u16,
+        background_pixel: Option<GbaPpuTextBackgroundPixel>,
+    ) {
+        let pixel_index = pixel as usize;
+        match background_pixel {
+            Some(background_pixel) => {
+                self.visible_pixels[pixel_index] = true;
+                self.source_x[pixel_index] = background_pixel.source_x();
+                self.source_y[pixel_index] = background_pixel.source_y();
+                self.colors[pixel_index] = background_pixel.color();
+                self.uses_variant_color[pixel_index] = background_pixel.uses_variant_color();
+            }
+            None => {
+                self.visible_pixels[pixel_index] = false;
+                self.source_x[pixel_index] = 0;
+                self.source_y[pixel_index] = 0;
+                self.colors[pixel_index] = GBA_PPU_CLEAR_WORKSPACE_COLOR;
+                self.uses_variant_color[pixel_index] = false;
+            }
+        }
+    }
+
+    fn pixel(
+        &self,
+        pixel: u16,
+    ) -> Option<GbaPpuTextBackgroundPixel> {
+        let pixel_index = pixel as usize;
+        if !self.visible_pixels[pixel_index] {
+            return None;
+        }
+
+        Some(GbaPpuTextBackgroundPixel::new(
+            self.source_x[pixel_index],
+            self.source_y[pixel_index],
+            self.colors[pixel_index],
+            self.uses_variant_color[pixel_index],
+        ))
     }
 }
 

@@ -1,11 +1,11 @@
 use common_errors::DolrusError;
-use emulation_gba_io::{GBA_BACKGROUND_COUNT, GbaBackgroundId};
+use emulation_gba_io::GbaBackgroundId;
 use emulation_gba_memory::GbaMemoryMap;
 
 use crate::{
     GbaPpuColor, GbaPpuMode0RenderContext, GbaPpuObjectPixel, GbaPpuScanlineBackdropSegment, GbaPpuScanlineCompositingCandidate,
-    GbaPpuScanlineCompositingSegment, GbaPpuScanlinePreparation, GbaPpuScanlineWorkspace, GbaPpuTextBackgroundPixel, GbaPpuTextBackgroundPixelCache,
-    alpha_effect_is_active, object_pixel_can_alpha_blend, object_pixel_is_frontmost_over_candidate,
+    GbaPpuScanlineCompositingSegment, GbaPpuScanlinePreparation, GbaPpuScanlineWorkspace, GbaPpuTextBackgroundPixel, alpha_effect_is_active,
+    object_pixel_can_alpha_blend, object_pixel_is_frontmost_over_candidate,
 };
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
@@ -267,6 +267,7 @@ impl GbaPpuScanlinePreparation {
             .prepare_mode_0_render_context(memory_map)?
             .ok_or_else(|| DolrusError::new("mode 0 render context unexpectedly missing for a non-blank mode 0 scanline"))?;
         workspace.clear();
+        build_mode_0_text_background_rows(&render_context, memory_map, workspace)?;
         let mut pixels = [GBA_PPU_EMPTY_MODE_0_SCANLINE_OUTPUT_PIXEL; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         let mut colors = [GbaPpuColor::new(0); GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         let compositing_segments = render_context.compositing_segments();
@@ -309,14 +310,8 @@ impl GbaPpuScanlinePreparation {
             }
 
             while pixel < span_end_pixel {
-                let resolved_pixel = resolve_mode_0_scanline_output_pixel(
-                    &render_context,
-                    memory_map,
-                    compositing_segment,
-                    backdrop_segment,
-                    workspace.text_background_caches_mut(),
-                    pixel,
-                )?;
+                let resolved_pixel =
+                    resolve_mode_0_scanline_output_pixel(&render_context, memory_map, compositing_segment, backdrop_segment, workspace, pixel)?;
                 let pixel_index = pixel as usize;
                 colors[pixel_index] = resolved_pixel.color();
                 pixels[pixel_index] = resolved_pixel;
@@ -340,16 +335,48 @@ impl GbaPpuScanlinePreparation {
     }
 }
 
+fn build_mode_0_text_background_rows(
+    render_context: &GbaPpuMode0RenderContext,
+    memory_map: &GbaMemoryMap,
+    workspace: &mut GbaPpuScanlineWorkspace,
+) -> Result<(), DolrusError> {
+    for layer_segment in render_context.layer_segments() {
+        let start_pixel = u16::from(layer_segment.start_pixel());
+        let end_pixel = u16::from(layer_segment.end_pixel());
+
+        for background_id in GbaBackgroundId::ALL {
+            let Some(background_layer) = layer_segment.background_layer(background_id) else {
+                continue;
+            };
+            if background_layer.render_kind() != crate::GbaPpuBackgroundRenderKind::Text {
+                return Err(DolrusError::new("mode 0 render context only supports text background layers"));
+            }
+
+            for pixel in start_pixel..end_pixel {
+                let background_pixel = render_context.resolve_text_background_pixel_with_cache(
+                    memory_map,
+                    background_layer,
+                    pixel,
+                    &mut workspace.text_background_caches_mut()[background_id.index()],
+                )?;
+                workspace.record_text_background_pixel(background_id, pixel, background_pixel);
+            }
+        }
+    }
+
+    Ok(())
+}
+
 fn resolve_mode_0_scanline_output_pixel(
     render_context: &GbaPpuMode0RenderContext,
     memory_map: &GbaMemoryMap,
     compositing_segment: GbaPpuScanlineCompositingSegment,
     backdrop_segment: GbaPpuScanlineBackdropSegment,
-    text_background_caches: &mut [GbaPpuTextBackgroundPixelCache; GBA_BACKGROUND_COUNT],
+    workspace: &GbaPpuScanlineWorkspace,
     pixel: u16,
 ) -> Result<GbaPpuMode0ScanlineOutputPixel, DolrusError> {
     let backdrop_color = backdrop_segment.backdrop_color();
-    let resolved_candidates = resolve_mode_0_output_candidates(render_context, memory_map, compositing_segment, backdrop_color, text_background_caches, pixel)?;
+    let resolved_candidates = resolve_mode_0_output_candidates(render_context, compositing_segment, backdrop_color, workspace, pixel)?;
     let Some(frontmost_candidate) = resolved_candidates.frontmost else {
         return Err(DolrusError::new(format!(
             "mode 0 scanline output resolved no visible candidate for pixel {pixel}"
@@ -426,11 +453,10 @@ fn resolve_mode_0_scanline_output_pixel(
 }
 
 fn resolve_mode_0_output_candidates(
-    render_context: &GbaPpuMode0RenderContext,
-    memory_map: &GbaMemoryMap,
+    _render_context: &GbaPpuMode0RenderContext,
     compositing_segment: GbaPpuScanlineCompositingSegment,
     backdrop_color: GbaPpuColor,
-    text_background_caches: &mut [GbaPpuTextBackgroundPixelCache; GBA_BACKGROUND_COUNT],
+    workspace: &GbaPpuScanlineWorkspace,
     pixel: u16,
 ) -> Result<GbaPpuResolvedMode0Candidates, DolrusError> {
     let mut resolved_candidates = GbaPpuResolvedMode0Candidates::default();
@@ -445,13 +471,7 @@ fn resolve_mode_0_output_candidates(
                     return Err(DolrusError::new("mode 0 scanline output only supports text background layers"));
                 }
 
-                let Some(background_pixel) = render_context.resolve_text_background_pixel_with_cache(
-                    memory_map,
-                    background_layer,
-                    pixel,
-                    &mut text_background_caches[background_layer.background_id().index()],
-                )?
-                else {
+                let Some(background_pixel) = workspace.text_background_pixel(background_layer.background_id(), pixel) else {
                     continue;
                 };
                 GbaPpuResolvedMode0OutputCandidate::from_background(

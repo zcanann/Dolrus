@@ -54,11 +54,12 @@ These are real properties of the current codebase, not aspirations.
 - [x] Mode 0 now has an explicit render-context boundary that packages the current planner outputs for one scanline without changing rendering semantics.
 - [x] The Mode 0 final color loop now reaches the current scanline state through explicit render-context operations for blend state, text background lookup, and frontmost object lookup instead of poking raw preparation state directly.
 - [x] The PPU controller now owns a reusable scanline workspace with fixed-capacity row-local storage for final colors, backdrop colors, frontmost source ids, object ids, and text background row caches.
+- [x] Mode 0 now prebuilds text background row data into the reusable workspace before the final compositor loop runs.
 - [ ] `visible_frame.rs` calls `resolve_scanline_output_from_register_bank(...)` for each captured visible scanline, which rebuilds the query stack every time the machine captures a line.
 - [ ] `prepare_scanline(...) -> resolve_visibility() -> resolve_layer_plan() -> resolve_compositing_plan() -> resolve_backdrop_plan()` builds a planner stack before entering the pixel loop.
 - [ ] Mode 0 still resolves output one pixel at a time through `resolve_mode_0_scanline_output_pixel(...)`.
 - [ ] Each pixel re-enters `resolve_mode_0_output_candidates(...)`, which walks compositing candidates again instead of compositing from prebuilt row data.
-- [ ] Text backgrounds are still resolved on demand from the inner loop through `resolve_text_background_pixel_from_background_layer_with_cache(...)`.
+- [ ] Text backgrounds outside the new Mode 0 row path are still resolved on demand from inner loops through `resolve_text_background_pixel_from_background_layer_with_cache(...)`.
 - [ ] Object pixels are still queried per pixel through `resolve_object_pixel_from_visibility_with_cache(...)`, which scans the per-scanline object cache until it finds a hit.
 - [ ] The object cache is currently built by scanning all 128 objects and insertion-sorting visible objects into priority order for every rendered scanline.
 - [ ] The current planner-heavy representation is clean for correctness, but it keeps bouncing between many small value types instead of letting the renderer stream through compact row-local buffers.
@@ -160,7 +161,7 @@ Phase 2 done means:
 
 Goal: render active text backgrounds into row-local buffers before final composition.
 
-- [ ] Build a text background row generator that emits one row buffer per active background layer.
+- [x] Build a text background row generator that emits one row buffer per active background layer.
 - [ ] Resolve tile-row fetches once per touched tile span instead of once per candidate query.
 - [ ] Keep mosaic and scroll anchoring exact while generating row data.
 - [ ] Encode only the metadata the final compositor needs, not a heavyweight per-pixel object graph.
@@ -168,7 +169,7 @@ Goal: render active text backgrounds into row-local buffers before final composi
 
 Phase 3 done means:
 
-- [ ] Mode 0 backgrounds no longer depend on `resolve_text_background_pixel_from_background_layer_with_cache(...)` from the final pixel loop.
+- [x] Mode 0 backgrounds no longer depend on `resolve_text_background_pixel_from_background_layer_with_cache(...)` from the final pixel loop.
 
 ### Phase 4. Replace per-pixel object queries with object span or row emission
 
