@@ -80,9 +80,7 @@ pub(crate) use gba_ppu_scanline_compositing_plan::{GbaPpuScanlineCompositingCand
 pub(crate) use gba_ppu_scanline_layer_plan::{
     GbaPpuBackdropLayer, GbaPpuBackgroundLayer, GbaPpuBackgroundRenderKind, GbaPpuScanlineLayerPlan, GbaPpuScanlineLayerSegment,
 };
-pub(crate) use gba_ppu_scanline_object_compositing::{
-    alpha_effect_is_active, object_pixel_can_alpha_blend, object_pixel_is_frontmost_over_candidate,
-};
+pub(crate) use gba_ppu_scanline_object_compositing::{alpha_effect_is_active, object_pixel_can_alpha_blend, object_pixel_is_frontmost_over_candidate};
 pub use gba_ppu_scanline_output::GbaPpuScanlineOutput;
 pub(crate) use gba_ppu_scanline_preparation::{GbaPpuPreparedWindow, GbaPpuScanlinePreparation};
 pub(crate) use gba_ppu_scanline_visibility::{GbaPpuScanlineVisibility, GbaPpuScanlineVisibilitySegment};

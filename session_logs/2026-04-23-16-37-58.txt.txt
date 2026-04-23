@@ -1,0 +1,17 @@
+Goal: keep advancing the original GBA PPU renderer plan by deleting another small span-driven dependency from Mode 0 final composition.
+
+What changed:
+- Added a staged per-pixel Mode 0 object target-1 color-effect row to the reusable scanline workspace.
+- Folded that flag into the existing Mode 0 composition-state staging pass while span context is already available.
+- Reworked `build_mode_0_composition_kind_rows(...)` so it no longer walks Mode 0 common spans at all; it now streams across the workspace and decides composition kind entirely from staged row data plus the scanline-global alpha-effect state.
+- Updated the renderer plan to record that composition-kind generation is now fully workspace-driven instead of span-driven.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_scanline_workspace -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Keep shrinking the richer Mode 0 query surface, especially where it still rebuilds rich output-only structs per pixel that the hot color-write path does not need.
+- Reprofile after another meaningful structural pass to see whether the remaining Mode 0 cost is now dominated by unavoidable per-pixel blend/output work instead of planner leftovers.

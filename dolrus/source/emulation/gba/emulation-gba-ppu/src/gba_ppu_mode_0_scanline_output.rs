@@ -331,7 +331,7 @@ impl GbaPpuScanlinePreparation {
             .scanline_preparation()
             .build_frontmost_object_row_with_cache(memory_map, common_render_state.visibility(), common_render_state.object_cache(), workspace)?;
         build_mode_0_frontmost_object_rows(workspace);
-        build_mode_0_composition_kind_rows(common_render_state.scanline_preparation(), common_render_state.spans(), workspace)?;
+        build_mode_0_composition_kind_rows(common_render_state.scanline_preparation(), workspace)?;
         let mut pixels = [GBA_PPU_EMPTY_MODE_0_SCANLINE_OUTPUT_PIXEL; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         let mut colors = [GbaPpuColor::new(0); GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         let spans = common_render_state.spans();
@@ -408,7 +408,7 @@ impl GbaPpuScanlinePreparation {
             .scanline_preparation()
             .build_frontmost_object_row_with_cache(memory_map, common_render_state.visibility(), common_render_state.object_cache(), workspace)?;
         build_mode_0_frontmost_object_rows(workspace);
-        build_mode_0_composition_kind_rows(common_render_state.scanline_preparation(), common_render_state.spans(), workspace)?;
+        build_mode_0_composition_kind_rows(common_render_state.scanline_preparation(), workspace)?;
         let spans = common_render_state.spans();
         let mut span_index = 0;
         let mut pixel = 0;
@@ -695,6 +695,7 @@ fn build_mode_0_visible_background_state_rows(
                     workspace.record_mode_0_composition_state(
                         pixel,
                         frontmost_background_id,
+                        span_context.object_target_1_color_effect_enabled,
                         frontmost_background_id.map(|_| background_layer.priority()),
                         frontmost_candidate_target_1_color_effect_enabled,
                         object_alpha_target_2_background_id,
@@ -720,6 +721,7 @@ fn build_mode_0_visible_background_state_rows(
                     workspace.record_mode_0_composition_state(
                         pixel,
                         frontmost_background_id,
+                        span_context.object_target_1_color_effect_enabled,
                         visible_background_state
                             .frontmost_background
                             .map(|(_, frontmost_background_layer)| frontmost_background_layer.priority()),
@@ -757,37 +759,32 @@ fn build_mode_0_frontmost_object_rows(workspace: &mut GbaPpuScanlineWorkspace) {
 
 fn build_mode_0_composition_kind_rows(
     scanline_preparation: GbaPpuScanlinePreparation,
-    common_spans: &[GbaPpuMode0CommonSpan],
     workspace: &mut GbaPpuScanlineWorkspace,
 ) -> Result<(), DolrusError> {
     let alpha_effect_active = alpha_effect_is_active(scanline_preparation.blend_control().effect(), scanline_preparation.blend_alpha_coefficients());
 
-    for common_span in common_spans {
-        let span_context = GbaPpuMode0SpanCompositionContext::from_common_span(*common_span);
+    for pixel in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
+        let composition_kind = if workspace.mode_0_frontmost_object_is_frontmost(pixel) {
+            let frontmost_object_mode = workspace
+                .frontmost_object_mode(pixel)
+                .ok_or_else(|| DolrusError::new("mode 0 frontmost object mode unexpectedly missing while building composition kinds"))?;
 
-        for pixel in common_span.start_pixel()..common_span.end_pixel() {
-            let composition_kind = if workspace.mode_0_frontmost_object_is_frontmost(pixel) {
-                let frontmost_object_mode = workspace
-                    .frontmost_object_mode(pixel)
-                    .ok_or_else(|| DolrusError::new("mode 0 frontmost object mode unexpectedly missing while building composition kinds"))?;
-
-                if alpha_effect_active
-                    && (span_context.object_target_1_color_effect_enabled || matches!(frontmost_object_mode, crate::GbaPpuObjectMode::SemiTransparent))
-                {
-                    GbaPpuMode0CompositionKind::FrontmostObjectAlpha
-                } else {
-                    GbaPpuMode0CompositionKind::FrontmostObject
-                }
-            } else if workspace.mode_0_staged_frontmost_background_id(pixel).is_none() {
-                GbaPpuMode0CompositionKind::BackdropOnly
-            } else if alpha_effect_active && workspace.mode_0_frontmost_candidate_target_1_color_effect_enabled(pixel) {
-                GbaPpuMode0CompositionKind::FrontmostBackgroundAlpha
+            if alpha_effect_active
+                && (workspace.mode_0_object_target_1_color_effect_enabled(pixel) || matches!(frontmost_object_mode, crate::GbaPpuObjectMode::SemiTransparent))
+            {
+                GbaPpuMode0CompositionKind::FrontmostObjectAlpha
             } else {
-                GbaPpuMode0CompositionKind::FrontmostBackground
-            };
+                GbaPpuMode0CompositionKind::FrontmostObject
+            }
+        } else if workspace.mode_0_staged_frontmost_background_id(pixel).is_none() {
+            GbaPpuMode0CompositionKind::BackdropOnly
+        } else if alpha_effect_active && workspace.mode_0_frontmost_candidate_target_1_color_effect_enabled(pixel) {
+            GbaPpuMode0CompositionKind::FrontmostBackgroundAlpha
+        } else {
+            GbaPpuMode0CompositionKind::FrontmostBackground
+        };
 
-            workspace.record_mode_0_composition_kind(pixel, composition_kind);
-        }
+        workspace.record_mode_0_composition_kind(pixel, composition_kind);
     }
 
     Ok(())
