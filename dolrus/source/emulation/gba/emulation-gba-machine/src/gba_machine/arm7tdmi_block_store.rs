@@ -1,6 +1,10 @@
 use common_errors::DolrusError;
 use common_types::{Arena, ArenaHandle, ScratchVec};
-use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
+use emulation_arm_arm7tdmi::{
+    Arm7tdmiArmHalfwordSignedDataTransferOpcode, Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbLoadStoreOpcode,
+    Arm7tdmiThumbLoadStoreOperation, decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode,
+    decode_arm7tdmi_thumb_load_store_opcode,
+};
 use emulation_arm_core::ArmExecutionMode;
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
 use emulation_gba_memory::GbaMemoryMap;
@@ -898,8 +902,50 @@ fn is_conservative_block_candidate(decoded_instruction: CachedDecodedInstruction
         | DecodedHandlerKind::ThumbRegisterOperation
         | DecodedHandlerKind::ThumbAddressOperation
         | DecodedHandlerKind::ThumbDataProcessing => true,
+        DecodedHandlerKind::ArmSingleDataTransfer => is_arm_single_data_transfer_load_candidate(decoded_instruction.raw_opcode_bits),
+        DecodedHandlerKind::ArmHalfwordSignedDataTransfer => is_arm_halfword_signed_data_transfer_load_candidate(decoded_instruction.raw_opcode_bits),
+        DecodedHandlerKind::ThumbLoadStore => is_thumb_load_store_load_candidate(decoded_instruction.raw_opcode_bits as u16),
         _ => false,
     }
+}
+
+fn is_arm_single_data_transfer_load_candidate(raw_opcode_bits: u32) -> bool {
+    matches!(
+        decode_arm7tdmi_arm_single_data_transfer_opcode(raw_opcode_bits),
+        Some(Arm7tdmiArmSingleDataTransferOpcode::Load { .. })
+    )
+}
+
+fn is_arm_halfword_signed_data_transfer_load_candidate(raw_opcode_bits: u32) -> bool {
+    matches!(
+        decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(raw_opcode_bits),
+        Some(
+            Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadHalfword { .. }
+                | Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedByte { .. }
+                | Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedHalfword { .. }
+        )
+    )
+}
+
+fn is_thumb_load_store_load_candidate(raw_opcode_bits: u16) -> bool {
+    match decode_arm7tdmi_thumb_load_store_opcode(raw_opcode_bits) {
+        Some(Arm7tdmiThumbLoadStoreOpcode::LiteralLoad { .. }) => true,
+        Some(Arm7tdmiThumbLoadStoreOpcode::RegisterOffset { operation, .. }) | Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset { operation, .. }) => {
+            thumb_load_store_operation_is_load(operation)
+        }
+        None => false,
+    }
+}
+
+const fn thumb_load_store_operation_is_load(operation: Arm7tdmiThumbLoadStoreOperation) -> bool {
+    matches!(
+        operation,
+        Arm7tdmiThumbLoadStoreOperation::LoadWord
+            | Arm7tdmiThumbLoadStoreOperation::LoadByte
+            | Arm7tdmiThumbLoadStoreOperation::LoadHalfword
+            | Arm7tdmiThumbLoadStoreOperation::LoadSignedByte
+            | Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword
+    )
 }
 
 const fn ewram_local_address(address: u32) -> Option<u32> {

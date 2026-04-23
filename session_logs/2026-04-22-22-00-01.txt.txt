@@ -1,0 +1,28 @@
+Session summary:
+- Continued ARM7TDMI execution-model Phase 5 by widening conservative cached-block coverage to selected load-family instructions.
+- Kept the widening intentionally load-only so straight-line block reuse can grow without immediately colliding with executable work-RAM store invalidation behavior.
+
+What changed:
+- Updated `arm7tdmi_block_store.rs` to admit additional conservative block candidates only when the decoded instruction is a load:
+  - ARM single-data-transfer loads.
+  - ARM halfword and signed loads.
+  - THUMB load-store load variants.
+- Reused the existing ARM7TDMI opcode decoders for candidate classification instead of adding ad-hoc opcode bit tests.
+- Added focused block-store execution regressions covering:
+  - ARM word load block reuse.
+  - ARM signed halfword load block reuse.
+  - THUMB word load block reuse.
+- Updated `docs/architecture/arm7tdmi-execution-model-plan.md` so the audited current-state section matches the codebase and Phase 5 now explicitly records the load-first widening policy.
+
+Why this shape:
+- Load-side families are the first memory-visible widening step that still preserve the current active-block-cursor wins in common cases.
+- Store-family widening remains deferred because executable work-RAM writes still invalidate block state immediately, which would limit the architectural win unless that teardown policy is deliberately revisited.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine block_store_tests -- --nocapture`
+- `cargo test --workspace`
+
+Notes:
+- Left unrelated untracked `tmp_*` artifacts alone.
+- Next likely step: reprofile this widened path, then continue Phase 5 with additional evidence-backed load-side or otherwise timing-safe families before attempting store-family widening.

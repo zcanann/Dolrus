@@ -56,15 +56,17 @@ These are real properties of the current codebase, not aspirations.
 - [ ] Decode-lane slot storage is still lazily allocated on first page touch.
 - [ ] Block lookup slot storage is still lazily allocated on first block-slot touch.
 - [ ] Block headers can still grow dynamically through `Arena::insert(...)`.
-- [ ] Block op storage can still grow dynamically through `Vec::extend_from_slice(...)`.
-- [ ] The current block store still keeps ops as an array-of-structs `Vec<DecodedBlockOp>`.
+- [ ] Block op slab backing storage can still grow dynamically if reservation undershoots new coverage.
 - [ ] Conservative block compilation is intentionally narrow today:
   - [x] ARM data-processing immediate/register with decode-time non-PC / non-control-transfer gating.
   - [x] ARM multiply.
   - [x] ARM program status transfer.
+  - [x] ARM single-data-transfer loads.
+  - [x] ARM halfword and signed loads.
   - [x] THUMB data-processing.
   - [x] THUMB address operations.
   - [x] THUMB register operations that do not write the program counter.
+  - [x] THUMB load-store load variants.
 - [ ] Conservative blocks stop at:
   - [ ] first non-conservative decoded op.
   - [ ] page boundary.
@@ -209,6 +211,8 @@ Goal: grow useful coverage without letting rare correctness cases poison the fas
   - [ ] common in owner-relevant games.
   - [x] timing-safe to model with cached metadata.
   - [x] non-MMIO-heavy.
+- [x] Start memory-visible widening with load-side families that preserve active block reuse across the common case.
+- [ ] Defer store-family widening until executable RAM write invalidation and active-cursor teardown policy are deliberately revisited.
 - [ ] Keep page-local invalidation for writable executable RAM.
 - [ ] Keep odd Game Pak, BIOS, and MMIO-sensitive cases on the slow path until explicitly validated.
 - [ ] Reprofile after each meaningful coverage expansion.
