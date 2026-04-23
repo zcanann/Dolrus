@@ -1,0 +1,24 @@
+Session goal:
+- Keep hammering the GBA PPU text background path by reshaping text tile-row generation toward a future portable-SIMD implementation without introducing arch-specific code.
+
+What I changed:
+- Reworked `resolve_text_tile_row_colors(...)` in `gba_ppu_text_background_pixel.rs` so the cache fill path now decodes one 8-lane palette-index row first and then resolves only the visible lanes to colors by walking the opacity bitmask, instead of mixing format decode, horizontal flip handling, transparency checks, and palette lookup inside one per-lane loop.
+- Added a dedicated `GbaPpuTextTileRowPaletteIndices` row representation plus row helpers that unpack 4bpp bytes through a tiny nibble-expansion LUT, preserve 8bpp rows as direct 8-lane data, apply horizontal flip at the row level, and derive the visible mask once for the decoded row.
+- Removed the now-unused scalar cached-row palette-index helper after the row decode path stopped needing per-lane format branching.
+- Added focused text-background tests that cover full-width 8bpp tile-row ordering and flipped 8bpp tile-row ordering, so both decode formats and the row-level flip path stay locked down.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` to record that text tile-row cache fills now stage palette-index lanes before resolving visible colors.
+
+Why this matters:
+- This keeps the text background cache fill path moving in the right direction for portable SIMD: fixed-width row-lane data, one row-level format decode decision, one row-level flip decision, and a compact visible-lane mask that can later drive vector-friendly color resolution.
+- It also removes hot-path scalar branching that was still happening once per source lane in the text tile-row cache fill logic, which was exactly the kind of shape fighting a future `std::simd` rewrite.
+- No arch-specific intrinsics or unstable target-specific code were introduced; this is still plain portable Rust, just in a data shape that a later portable-SIMD pass can actually use.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_text_background_pixel_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Reprofile the PPU path and confirm whether text background row cache fill still shows up strongly after the row-decode cleanup.
+- If we stay on text background generation, the next good move is to attack the remaining row-write traffic and color-transform stages with the same lane-oriented shape, especially anything that can become one 8-lane portable-SIMD operation once `std::simd` is viable for the project toolchain.

@@ -182,6 +182,89 @@ fn text_background_4bpp_tile_rows_preserve_adjacent_pixel_order_across_the_full_
 }
 
 #[test]
+fn text_background_8bpp_tile_rows_preserve_adjacent_pixel_order_across_the_full_tile_width() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x0100)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background0, 0x0180)?;
+            Ok(())
+        })
+        .unwrap();
+
+    for palette_index in 1..=8usize {
+        memory_map
+            .write_palette_entry(palette_index, 0x0300 + palette_index as u16)
+            .unwrap();
+    }
+
+    memory_map.write_video_ram_halfword(0x0800, 0x0000).unwrap();
+    memory_map.write_video_ram_halfword(0x0000, 0x0201).unwrap();
+    memory_map.write_video_ram_halfword(0x0002, 0x0403).unwrap();
+    memory_map.write_video_ram_halfword(0x0004, 0x0605).unwrap();
+    memory_map.write_video_ram_halfword(0x0006, 0x0807).unwrap();
+
+    for pixel in 0..8u16 {
+        let text_pixel = ppu_controller
+            .resolve_text_background_pixel(&memory_map, GbaBackgroundId::Background0, pixel)
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(text_pixel.source_x(), pixel);
+        assert_eq!(text_pixel.source_y(), 0);
+        assert_eq!(
+            text_pixel.color(),
+            GbaPpuColor::new(0x0301 + pixel),
+            "pixel {pixel} resolved the wrong 8bpp palette entry"
+        );
+    }
+}
+
+#[test]
+fn text_background_8bpp_flipped_tile_rows_preserve_adjacent_pixel_order_across_the_full_tile_width() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x0100)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background0, 0x0480)?;
+            Ok(())
+        })
+        .unwrap();
+
+    for palette_index in 1..=8usize {
+        memory_map
+            .write_palette_entry(palette_index, 0x0400 + palette_index as u16)
+            .unwrap();
+    }
+
+    memory_map.write_video_ram_halfword(0x2000, 0x0400).unwrap();
+    memory_map.write_video_ram_halfword(0x0000, 0x0201).unwrap();
+    memory_map.write_video_ram_halfword(0x0002, 0x0403).unwrap();
+    memory_map.write_video_ram_halfword(0x0004, 0x0605).unwrap();
+    memory_map.write_video_ram_halfword(0x0006, 0x0807).unwrap();
+
+    for pixel in 0..8u16 {
+        let text_pixel = ppu_controller
+            .resolve_text_background_pixel(&memory_map, GbaBackgroundId::Background0, pixel)
+            .unwrap()
+            .unwrap();
+        let expected_palette_index = 8 - usize::from(pixel);
+
+        assert_eq!(text_pixel.source_x(), pixel);
+        assert_eq!(text_pixel.source_y(), 0);
+        assert_eq!(
+            text_pixel.color(),
+            GbaPpuColor::new(0x0400 + expected_palette_index as u16),
+            "pixel {pixel} resolved the wrong flipped 8bpp palette entry"
+        );
+    }
+}
+
+#[test]
 fn direct_text_background_layer_resolution_with_cache_matches_layer_plan_resolution_across_a_tile_span() {
     let ppu_controller = GbaPpuController::new();
     let mut memory_map = GbaMemoryMap::new().unwrap();

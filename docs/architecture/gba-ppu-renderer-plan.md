@@ -59,6 +59,7 @@ These are real properties of the current codebase, not aspirations.
 - [x] The hot non-mosaic Mode 0 text background row path now streams each tile-row span from one source-coordinate setup instead of re-resolving source coordinates inside the fill loop.
 - [x] Mode 0 text background row generation now coalesces adjacent common-path runs per background layer and writes row data directly into workspace storage instead of constructing temporary `GbaPpuTextBackgroundPixel` values for every pixel.
 - [x] Mode 0 text tile-row caches now store plain color lanes plus an opacity bitmask, and the non-mosaic row path now writes contiguous row spans through chunk-style workspace APIs instead of threading `Option<GbaPpuColor>` through every hot-path lane.
+- [x] Text tile-row cache fills now decode one 8-lane palette-index row first and then resolve only the visible lanes to colors, removing per-lane format/flip branching from the hot text-row decode path and keeping the shape portable-SIMD-friendly.
 - [x] Mode 0 now stages the frontmost visible object row into the reusable workspace before the final compositor loop runs.
 - [x] Mode 0 object row staging now reuses one decoded object tile row per touched tile-row span instead of decoding VRAM and palette state per covered pixel.
 - [x] The per-scanline object cache now groups visible objects into stable priority buckets and flattens once instead of insertion-sorting the cache on every visible object.

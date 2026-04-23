@@ -17,6 +17,9 @@ const GBA_PPU_TEXT_TILE_256_COLOR_BYTE_COUNT: u32 = 64;
 const GBA_PPU_TEXT_TILE_16_COLOR_ROW_BYTE_COUNT: u32 = 4;
 const GBA_PPU_TEXT_TILE_256_COLOR_ROW_BYTE_COUNT: u32 = 8;
 const GBA_PPU_BACKGROUND_CHARACTER_VRAM_LIMIT: u32 = 0x0001_0000;
+const GBA_PPU_TEXT_TILE_ROW_LANE_COUNT: usize = 8;
+const GBA_PPU_TEXT_TILE_4BPP_ROW_BYTE_COUNT: usize = 4;
+const GBA_PPU_TEXT_TILE_4BPP_NIBBLE_EXPANSION_LUT: [[u8; 2]; 256] = build_text_tile_4bpp_nibble_expansion_lut();
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GbaPpuTextBackgroundPixel {
@@ -129,6 +132,35 @@ impl GbaPpuResolvedTextTileRow {
         }
 
         Some(self.colors_by_source_x[source_local_x])
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaPpuTextTileRowPaletteIndices {
+    visible_mask: u8,
+    palette_entry_indices_by_source_x: [u8; GBA_PPU_TEXT_TILE_ROW_LANE_COUNT],
+}
+
+impl GbaPpuTextTileRowPaletteIndices {
+    const fn new(
+        visible_mask: u8,
+        palette_entry_indices_by_source_x: [u8; GBA_PPU_TEXT_TILE_ROW_LANE_COUNT],
+    ) -> Self {
+        Self {
+            visible_mask,
+            palette_entry_indices_by_source_x,
+        }
+    }
+
+    const fn visible_mask(self) -> u8 {
+        self.visible_mask
+    }
+
+    const fn palette_entry_index(
+        self,
+        source_local_x: usize,
+    ) -> u8 {
+        self.palette_entry_indices_by_source_x[source_local_x]
     }
 }
 
@@ -474,20 +506,6 @@ fn read_text_tile_row_bytes(
     Ok(row_bytes)
 }
 
-fn text_tile_palette_entry_index_from_cached_row(
-    row_bytes: [u8; 8],
-    uses_256_color_tiles: bool,
-    local_x: u16,
-) -> u8 {
-    if uses_256_color_tiles {
-        return row_bytes[usize::from(local_x)];
-    }
-
-    let tile_row_byte = row_bytes[usize::from(local_x / 2)];
-
-    if (local_x & 1) == 0 { tile_row_byte & 0x0F } else { tile_row_byte >> 4 }
-}
-
 fn resolve_text_tile_row_colors(
     memory_map: &GbaMemoryMap,
     background_control: GbaBackgroundControl,
@@ -495,30 +513,23 @@ fn resolve_text_tile_row_colors(
     row_bytes: [u8; 8],
 ) -> Result<GbaPpuResolvedTextTileRow, DolrusError> {
     let uses_256_color_tiles = background_control.uses_256_color_tiles();
-    let mut visible_mask = 0u8;
-    let mut colors_by_source_x = [GbaPpuColor::new(0); 8];
+    let palette_indices = decode_text_tile_row_palette_indices(row_bytes, uses_256_color_tiles, map_entry.horizontal_flip);
+    let mut colors_by_source_x = [GbaPpuColor::new(0); GBA_PPU_TEXT_TILE_ROW_LANE_COUNT];
+    let palette_entry_index_base = if uses_256_color_tiles {
+        0usize
+    } else {
+        usize::from(map_entry.palette_bank) * 16
+    };
+    let mut remaining_visible_mask = palette_indices.visible_mask();
 
-    for source_local_x in 0..GBA_PPU_TEXT_TILE_PIXEL_DIMENSION {
-        let local_x = if map_entry.horizontal_flip {
-            (GBA_PPU_TEXT_TILE_PIXEL_DIMENSION - 1) - source_local_x
-        } else {
-            source_local_x
-        };
-        let palette_entry_index = text_tile_palette_entry_index_from_cached_row(row_bytes, uses_256_color_tiles, local_x);
-        if palette_entry_index == 0 {
-            continue;
-        }
-
-        let palette_entry_index = if uses_256_color_tiles {
-            usize::from(palette_entry_index)
-        } else {
-            usize::from(map_entry.palette_bank) * 16 + usize::from(palette_entry_index)
-        };
-        visible_mask |= 1 << source_local_x;
-        colors_by_source_x[usize::from(source_local_x)] = GbaPpuColor::new(memory_map.read_palette_entry(palette_entry_index)?);
+    while remaining_visible_mask != 0 {
+        let source_local_x = remaining_visible_mask.trailing_zeros() as usize;
+        let palette_entry_index = palette_entry_index_base + usize::from(palette_indices.palette_entry_index(source_local_x));
+        colors_by_source_x[source_local_x] = GbaPpuColor::new(memory_map.read_palette_entry(palette_entry_index)?);
+        remaining_visible_mask &= remaining_visible_mask - 1;
     }
 
-    Ok(GbaPpuResolvedTextTileRow::new(visible_mask, colors_by_source_x))
+    Ok(GbaPpuResolvedTextTileRow::new(palette_indices.visible_mask(), colors_by_source_x))
 }
 
 fn read_text_tile_palette_entry_index(
@@ -557,4 +568,64 @@ const fn text_background_wrap_masks(background_control: GbaBackgroundControl) ->
         2 => (0x00FF, 0x01FF),
         _ => (0x01FF, 0x01FF),
     }
+}
+
+fn decode_text_tile_row_palette_indices(
+    row_bytes: [u8; GBA_PPU_TEXT_TILE_ROW_LANE_COUNT],
+    uses_256_color_tiles: bool,
+    horizontal_flip: bool,
+) -> GbaPpuTextTileRowPaletteIndices {
+    let mut palette_entry_indices_by_source_x = if uses_256_color_tiles {
+        row_bytes
+    } else {
+        unpack_4bpp_text_tile_row_palette_indices(row_bytes)
+    };
+
+    if horizontal_flip {
+        palette_entry_indices_by_source_x.reverse();
+    }
+
+    GbaPpuTextTileRowPaletteIndices::new(
+        build_visible_mask_from_palette_entry_indices(palette_entry_indices_by_source_x),
+        palette_entry_indices_by_source_x,
+    )
+}
+
+fn unpack_4bpp_text_tile_row_palette_indices(row_bytes: [u8; GBA_PPU_TEXT_TILE_ROW_LANE_COUNT]) -> [u8; GBA_PPU_TEXT_TILE_ROW_LANE_COUNT] {
+    let mut palette_entry_indices_by_source_x = [0; GBA_PPU_TEXT_TILE_ROW_LANE_COUNT];
+
+    for packed_byte_index in 0..GBA_PPU_TEXT_TILE_4BPP_ROW_BYTE_COUNT {
+        let unpacked_nibbles = GBA_PPU_TEXT_TILE_4BPP_NIBBLE_EXPANSION_LUT[row_bytes[packed_byte_index] as usize];
+        let source_local_x = packed_byte_index * 2;
+        palette_entry_indices_by_source_x[source_local_x] = unpacked_nibbles[0];
+        palette_entry_indices_by_source_x[source_local_x + 1] = unpacked_nibbles[1];
+    }
+
+    palette_entry_indices_by_source_x
+}
+
+const fn build_visible_mask_from_palette_entry_indices(palette_entry_indices_by_source_x: [u8; GBA_PPU_TEXT_TILE_ROW_LANE_COUNT]) -> u8 {
+    let mut visible_mask = 0u8;
+    let mut source_local_x = 0usize;
+
+    while source_local_x < GBA_PPU_TEXT_TILE_ROW_LANE_COUNT {
+        if palette_entry_indices_by_source_x[source_local_x] != 0 {
+            visible_mask |= 1 << source_local_x;
+        }
+        source_local_x += 1;
+    }
+
+    visible_mask
+}
+
+const fn build_text_tile_4bpp_nibble_expansion_lut() -> [[u8; 2]; 256] {
+    let mut expansion_lut = [[0; 2]; 256];
+    let mut packed_byte = 0usize;
+
+    while packed_byte < 256 {
+        expansion_lut[packed_byte] = [(packed_byte as u8) & 0x0F, (packed_byte as u8) >> 4];
+        packed_byte += 1;
+    }
+
+    expansion_lut
 }
