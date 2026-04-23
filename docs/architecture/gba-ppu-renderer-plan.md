@@ -1,0 +1,238 @@
+# GBA PPU Renderer Plan
+
+Purpose: rearchitect the GBA PPU scanline renderer so it scales toward many simultaneous GBAs without paying planner-heavy per-pixel costs on every visible line.
+
+This document is intentionally audit-first and phase-driven. It is meant to be the working checklist for the renderer rearchitecture, not a generic graphics wish list.
+
+## Outcome We Want
+
+- [ ] Visible scanline rendering is driven by compact row workspaces instead of repeated per-pixel planner queries.
+- [ ] Mode 0, and then the rest of the GBA display modes, render through a line-renderer architecture that separates row generation from final compositing.
+- [ ] Common visible-scanline rendering performs no heap allocation.
+- [ ] The renderer keeps similar hot data in the same memory region instead of bouncing between many small structs.
+- [ ] The per-GBA cost of visible-frame capture is low enough to scale toward 4-6 simultaneous GBAs.
+
+## Non-Negotiable Rules
+
+- [ ] Preserve visible output correctness, including layer priority, windowing, mosaic anchoring, affine state, blending, variant palette behavior, and backdrop rules.
+- [ ] Preserve current PPU timing, DMA trigger timing, IRQ timing, and frame publication behavior.
+- [ ] Keep the machine deterministic and single-owner. This is a renderer architecture plan, not a threading plan.
+- [ ] Do not add owned `Vec`s, boxed callbacks, or per-scanline heap objects to the hot path.
+- [ ] Keep scanline state explicit enough to support future TAS, tracing, and debugging tools.
+
+## Profile-Grounded Motivation
+
+From the latest profile after the runtime-scheduler work:
+
+- `step_ppu_and_capture_visible_frame`: `8.39%`
+- `GbaPpuController::resolve_scanline_output_from_register_bank`: `8.10%`
+- `GbaPpuScanlinePreparation::resolve_scanline_output`: `7.97%`
+- `GbaPpuScanlinePreparation::resolve_mode_0_scanline_output`: `7.89%`
+- `resolve_mode_0_scanline_output_pixel`: `5.55%`
+- `resolve_mode_0_output_candidates`: `3.86%`
+- `resolve_text_background_pixel_from_background_layer_with_cache`: `2.45%`
+- `resolve_object_cache`: `1.55%`
+
+The signal is pretty clear: the next PPU-class win is architectural, not a tiny helper tweak. The current Mode 0 path is spending too much time re-entering planner state and candidate resolution inside the inner pixel loop.
+
+## Audited Current State
+
+These are real properties of the current codebase, not aspirations.
+
+### Already in place
+
+- [x] The PPU already separates timing/state evolution from visible scanline query rendering.
+- [x] Visible-frame capture is already scanline-based instead of re-rendering full frames at presentation time.
+- [x] `GbaPpuScanlinePreparation` snapshots register-bank-derived scanline state once per render query.
+- [x] Window visibility, layer visibility, layer ordering, compositing, and backdrop state already have explicit intermediate representations.
+- [x] Object rendering already builds a per-scanline object cache rather than decoding object attributes from scratch for every pixel.
+- [x] Text background pixel lookup already has per-background scanline caches instead of resolving every tile row completely cold.
+- [x] The current architecture already has good semantic seams for testing correctness at the preparation, plan, and output levels.
+
+### Current structural costs from the audit
+
+- [ ] `visible_frame.rs` calls `resolve_scanline_output_from_register_bank(...)` for each captured visible scanline, which rebuilds the query stack every time the machine captures a line.
+- [ ] `prepare_scanline(...) -> resolve_visibility() -> resolve_layer_plan() -> resolve_compositing_plan() -> resolve_backdrop_plan()` builds a planner stack before entering the pixel loop.
+- [ ] Mode 0 still resolves output one pixel at a time through `resolve_mode_0_scanline_output_pixel(...)`.
+- [ ] Each pixel re-enters `resolve_mode_0_output_candidates(...)`, which walks compositing candidates again instead of compositing from prebuilt row data.
+- [ ] Text backgrounds are still resolved on demand from the inner loop through `resolve_text_background_pixel_from_background_layer_with_cache(...)`.
+- [ ] Object pixels are still queried per pixel through `resolve_object_pixel_from_visibility_with_cache(...)`, which scans the per-scanline object cache until it finds a hit.
+- [ ] The object cache is currently built by scanning all 128 objects and insertion-sorting visible objects into priority order for every rendered scanline.
+- [ ] The current planner-heavy representation is clean for correctness, but it keeps bouncing between many small value types instead of letting the renderer stream through compact row-local buffers.
+
+### Current architectural reading
+
+The current renderer is best described as:
+
+- prepare scanline state
+- derive several segmented plans
+- for each pixel, ask those plans what candidates exist
+- lazily resolve background pixels and object pixels
+- composite the answer
+
+That shape is correctness-friendly, but it is not the cheapest steady-state architecture when Mode 0 dominates the profile.
+
+## Architecture Thesis
+
+The next win is to move from a planner-heavy per-pixel compositor to a row-buffer renderer.
+
+The target Mode 0 stack is:
+
+- [ ] one scanline preparation snapshot
+- [ ] one compact row workspace for the scanline
+- [ ] row generation passes for the active background layers and objects
+- [ ] one cheap final compositing pass over prebuilt row data
+- [ ] one capture/publish handoff that reuses the rendered scanline directly
+
+In other words: do the expensive layer-specific work once per contributing row or span, not once per candidate per pixel.
+
+## Hot-Path Design Rules
+
+### Storage rules
+
+- [ ] Keep scanline workspaces machine-owned and reusable.
+- [ ] Prefer fixed-size row arrays and SoA-style parallel buffers over long-lived arrays of large composite structs.
+- [ ] Keep row-local metadata in dense arrays keyed by pixel index or compact span index.
+- [ ] Keep per-layer caches close to the row renderer that uses them.
+
+### Allocation rules
+
+- [ ] No heap allocation while rendering a visible scanline.
+- [ ] No per-scanline owned `Vec`s for candidates, spans, or object lists.
+- [ ] Reuse row workspaces, object staging, and tile-row scratch across scanlines.
+- [ ] Reserve any remaining scratch up front where practical.
+
+### Composition rules
+
+- [ ] Build background rows before final composition instead of re-querying background candidates inside the final loop.
+- [ ] Build object spans or row pixels before final composition instead of rescanning the object cache for every pixel.
+- [ ] Keep final compositing narrow: pick frontmost layers, apply blend rules, write final color.
+- [ ] Keep planner-style intermediate forms only where they still earn their keep for correctness or uncommon modes.
+
+## Mode-0-First Rebuild Strategy
+
+The profile is strongly Mode 0 driven, so the rearchitecture should start there and then generalize.
+
+- [ ] Treat Mode 0 as the first-class proving ground.
+- [ ] Keep the existing path as the correctness oracle while the new row renderer is built in parallel.
+- [ ] Generalize only after the Mode 0 row renderer wins in both profiling and test coverage.
+
+## Phased Checklist
+
+### Phase 1. Audit and isolate the current scanline query stack
+
+Goal: make the existing planner stack explicit enough that we can replace pieces without losing correctness.
+
+- [ ] Inventory which `GbaPpuScanlinePreparation` fields are used by final color generation versus only by intermediate plan building.
+- [ ] Inventory which plan layers are genuinely reused across modes versus mostly feeding Mode 0.
+- [ ] Add lightweight profiling or counters where needed to confirm:
+  - [ ] how often text background row cache misses happen inside the final loop
+  - [ ] how often object-cache scans walk deep into the object list
+  - [ ] how often segmented plans collapse to one or two large spans but still pay per-pixel planner overhead
+- [ ] Keep current semantics and tests intact while the audit lands.
+
+Phase 1 done means:
+
+- [ ] we can point to the exact planner-to-inner-loop boundaries we intend to remove.
+
+### Phase 2. Introduce a reusable scanline workspace
+
+Goal: give the renderer one machine-owned place to store row-local state without heap churn.
+
+- [ ] Add a reusable PPU scanline workspace owned by the machine or PPU controller.
+- [ ] Store row-local output in compact parallel arrays, for example:
+  - [ ] final colors
+  - [ ] background/frontmost source ids
+  - [ ] backdrop colors or blend metadata
+  - [ ] object-hit metadata
+- [ ] Add reusable row caches for background tile rows and object row spans.
+- [ ] Keep the workspace bounded and fixed-capacity for the visible scanline width.
+
+Phase 2 done means:
+
+- [ ] the renderer has a stable hot-path memory layout to target.
+
+### Phase 3. Replace per-pixel text background resolution with row generation
+
+Goal: render active text backgrounds into row-local buffers before final composition.
+
+- [ ] Build a text background row generator that emits one row buffer per active background layer.
+- [ ] Resolve tile-row fetches once per touched tile span instead of once per candidate query.
+- [ ] Keep mosaic and scroll anchoring exact while generating row data.
+- [ ] Encode only the metadata the final compositor needs, not a heavyweight per-pixel object graph.
+- [ ] Keep the existing path available as the correctness oracle during rollout.
+
+Phase 3 done means:
+
+- [ ] Mode 0 backgrounds no longer depend on `resolve_text_background_pixel_from_background_layer_with_cache(...)` from the final pixel loop.
+
+### Phase 4. Replace per-pixel object queries with object span or row emission
+
+Goal: stop rescanning the object cache for every pixel.
+
+- [ ] Build a scanline object staging pass that emits frontmost object coverage into a row buffer or compact spans.
+- [ ] Keep object priority, transparency, object-window behavior, and blend-target metadata exact.
+- [ ] Replace insertion-sorted object hits in the final loop with one row-local lookup.
+- [ ] Reuse object staging storage across scanlines.
+
+Phase 4 done means:
+
+- [ ] the final compositor no longer scans the object cache per pixel.
+
+### Phase 5. Collapse planner-heavy final composition into one row pass
+
+Goal: make final composition a cheap streaming pass over prebuilt row data.
+
+- [ ] Replace `resolve_mode_0_output_candidates(...)` style per-pixel candidate walks with direct row-buffer reads.
+- [ ] Apply backdrop, layer priority, object priority, and alpha/brightness rules in one final pass.
+- [ ] Keep variant palette handling and target-1/target-2 semantics exact.
+- [ ] Keep the final pass branch-light and data-local.
+
+Phase 5 done means:
+
+- [ ] Mode 0 visible scanline composition is row-buffer driven rather than planner-query driven.
+
+### Phase 6. Tighten the capture path and remove duplicate query work
+
+Goal: stop paying extra query overhead around scanline capture once the new renderer owns the hot path.
+
+- [ ] Rework visible-frame capture so it can consume the new rendered scanline directly.
+- [ ] Remove planner/query layers that no longer serve the common path.
+- [ ] Keep optional query APIs for tooling/tests where they still add value, but route them through the cheaper renderer path where possible.
+- [ ] Reprofile the PPU stack after the new Mode 0 path lands.
+
+Phase 6 done means:
+
+- [ ] the common visible-frame capture path no longer rebuilds unnecessary scanline query structure around the renderer.
+
+### Phase 7. Widen to the rest of the GBA display modes
+
+Goal: generalize the row-renderer shape after Mode 0 proves out.
+
+- [ ] Extend the row workspace approach to Mode 1 text+affine composition.
+- [ ] Reevaluate how much of the old segmented planner stack affine and bitmap modes still need.
+- [ ] Add mode-specific row generators where that is cheaper than forcing everything through one generic planner.
+- [ ] Reprofile again before deleting the old paths.
+
+Phase 7 done means:
+
+- [ ] the PPU renderer architecture is ready to scale across the common GBA modes instead of only the current Mode 0 hotspot.
+
+## Suggested First Implementation Bet
+
+If we only take one PPU architectural step first, it should be:
+
+- [ ] build a reusable Mode 0 scanline workspace and move text background resolution out of the final per-pixel loop.
+
+Why this first:
+
+- it attacks the hottest clearly-audited stack
+- it sets up the memory layout that later object and compositor work can reuse
+- it gives us a correctness-preserving path to compare against the current planner-heavy implementation
+
+## What Not To Chase First
+
+- [ ] Small helper cleanups in the current per-pixel resolver.
+- [ ] More tiny caches layered on top of the current planner-heavy pixel loop.
+- [ ] Presentation-side color conversion work before the PPU renderer itself is structurally cheaper.
+- [ ] Multi-threaded rendering experiments that would complicate determinism before the single-threaded architecture is cleaned up.

@@ -1,0 +1,35 @@
+Created an audited GBA PPU renderer architecture plan.
+
+Summary
+- Added `docs/architecture/gba-ppu-renderer-plan.md`.
+- Grounded the plan in the current profile and the actual Mode 0 scanline path in:
+  - `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_preparation.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_layer_plan.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_compositing_plan.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_object_pixel.rs`
+  - `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/visible_frame.rs`
+
+What the audit concluded
+- The current renderer is planner-heavy:
+  - prepare scanline state
+  - build visibility/layer/compositing/backdrop plans
+  - re-enter candidate resolution inside the per-pixel loop
+  - lazily resolve text background pixels and object pixels from that loop
+- The hottest structural issue is Mode 0 still resolving output one pixel at a time through `resolve_mode_0_scanline_output_pixel(...)` and `resolve_mode_0_output_candidates(...)`.
+- Visible-frame capture also rebuilds the scanline query stack for each captured visible scanline.
+- The next real architectural target is a Mode-0-first row-buffer renderer, not more small helper tweaks.
+
+Plan shape
+- Start Mode 0 first.
+- Introduce a reusable scanline workspace.
+- Move text background resolution out of the final pixel loop into row generation.
+- Replace per-pixel object cache scans with object row/span staging.
+- Collapse final composition into one cheap row pass.
+- Tighten visible-frame capture so it can consume the rendered scanline directly.
+
+Verification
+- No tests run. This was a docs-only architecture planning change.
+
+Notes
+- Left unrelated untracked `tmp_*` files alone.
