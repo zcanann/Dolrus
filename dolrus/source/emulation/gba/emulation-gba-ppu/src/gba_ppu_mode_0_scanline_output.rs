@@ -331,7 +331,7 @@ impl GbaPpuScanlinePreparation {
             .scanline_preparation()
             .build_frontmost_object_row_with_cache(memory_map, common_render_state.visibility(), common_render_state.object_cache(), workspace)?;
         build_mode_0_frontmost_object_rows(workspace);
-        build_mode_0_composition_kind_rows(common_render_state.scanline_preparation(), workspace)?;
+        build_mode_0_composition_kind_rows(common_render_state.scanline_preparation(), workspace);
         let mut pixels = [GBA_PPU_EMPTY_MODE_0_SCANLINE_OUTPUT_PIXEL; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         let mut colors = [GbaPpuColor::new(0); GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         let spans = common_render_state.spans();
@@ -408,7 +408,7 @@ impl GbaPpuScanlinePreparation {
             .scanline_preparation()
             .build_frontmost_object_row_with_cache(memory_map, common_render_state.visibility(), common_render_state.object_cache(), workspace)?;
         build_mode_0_frontmost_object_rows(workspace);
-        build_mode_0_composition_kind_rows(common_render_state.scanline_preparation(), workspace)?;
+        build_mode_0_composition_kind_rows(common_render_state.scanline_preparation(), workspace);
         let spans = common_render_state.spans();
         let mut span_index = 0;
         let mut pixel = 0;
@@ -744,6 +744,9 @@ fn build_mode_0_visible_background_state_rows(
 
 fn build_mode_0_frontmost_object_rows(workspace: &mut GbaPpuScanlineWorkspace) {
     for pixel in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
+        let frontmost_object_is_semi_transparent = workspace
+            .frontmost_object_mode(pixel)
+            .is_some_and(|frontmost_object_mode| matches!(frontmost_object_mode, crate::GbaPpuObjectMode::SemiTransparent));
         let frontmost_object_is_frontmost = workspace
             .frontmost_object_priority(pixel)
             .map(|frontmost_object_priority| {
@@ -753,6 +756,7 @@ fn build_mode_0_frontmost_object_rows(workspace: &mut GbaPpuScanlineWorkspace) {
                     .unwrap_or(true)
             })
             .unwrap_or(false);
+        workspace.record_mode_0_frontmost_object_is_semi_transparent(pixel, frontmost_object_is_semi_transparent);
         workspace.record_mode_0_frontmost_object_is_frontmost(pixel, frontmost_object_is_frontmost);
     }
 }
@@ -760,17 +764,13 @@ fn build_mode_0_frontmost_object_rows(workspace: &mut GbaPpuScanlineWorkspace) {
 fn build_mode_0_composition_kind_rows(
     scanline_preparation: GbaPpuScanlinePreparation,
     workspace: &mut GbaPpuScanlineWorkspace,
-) -> Result<(), DolrusError> {
+) {
     let alpha_effect_active = alpha_effect_is_active(scanline_preparation.blend_control().effect(), scanline_preparation.blend_alpha_coefficients());
 
     for pixel in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
         let composition_kind = if workspace.mode_0_frontmost_object_is_frontmost(pixel) {
-            let frontmost_object_mode = workspace
-                .frontmost_object_mode(pixel)
-                .ok_or_else(|| DolrusError::new("mode 0 frontmost object mode unexpectedly missing while building composition kinds"))?;
-
             if alpha_effect_active
-                && (workspace.mode_0_object_target_1_color_effect_enabled(pixel) || matches!(frontmost_object_mode, crate::GbaPpuObjectMode::SemiTransparent))
+                && (workspace.mode_0_object_target_1_color_effect_enabled(pixel) || workspace.mode_0_frontmost_object_is_semi_transparent(pixel))
             {
                 GbaPpuMode0CompositionKind::FrontmostObjectAlpha
             } else {
@@ -786,8 +786,6 @@ fn build_mode_0_composition_kind_rows(
 
         workspace.record_mode_0_composition_kind(pixel, composition_kind);
     }
-
-    Ok(())
 }
 
 fn resolve_mode_0_scanline_color_from_common_span(

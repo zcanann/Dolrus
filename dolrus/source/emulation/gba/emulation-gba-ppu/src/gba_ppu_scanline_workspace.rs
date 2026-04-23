@@ -25,6 +25,7 @@ pub(crate) struct GbaPpuScanlineWorkspace {
     frontmost_background_ids: [Option<GbaBackgroundId>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     frontmost_object_indices: [Option<u8>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     mode_0_frontmost_object_is_frontmost: [bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    mode_0_frontmost_object_is_semi_transparent: [bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     mode_0_object_target_1_color_effect_enabled: [bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     mode_0_frontmost_candidate_priority: [Option<u8>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     mode_0_frontmost_candidate_target_1_color_effect_enabled: [bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
@@ -52,6 +53,7 @@ impl GbaPpuScanlineWorkspace {
             frontmost_background_ids: [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             frontmost_object_indices: [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             mode_0_frontmost_object_is_frontmost: [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            mode_0_frontmost_object_is_semi_transparent: [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             mode_0_object_target_1_color_effect_enabled: [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             mode_0_frontmost_candidate_priority: [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             mode_0_frontmost_candidate_target_1_color_effect_enabled: [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
@@ -72,6 +74,7 @@ impl GbaPpuScanlineWorkspace {
         self.frontmost_background_ids = [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.frontmost_object_indices = [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.mode_0_frontmost_object_is_frontmost = [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+        self.mode_0_frontmost_object_is_semi_transparent = [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.mode_0_object_target_1_color_effect_enabled = [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.mode_0_frontmost_candidate_priority = [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.mode_0_frontmost_candidate_target_1_color_effect_enabled = [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
@@ -283,11 +286,26 @@ impl GbaPpuScanlineWorkspace {
         self.mode_0_frontmost_object_is_frontmost[pixel as usize] = frontmost_object_is_frontmost;
     }
 
+    pub(crate) fn record_mode_0_frontmost_object_is_semi_transparent(
+        &mut self,
+        pixel: u16,
+        frontmost_object_is_semi_transparent: bool,
+    ) {
+        self.mode_0_frontmost_object_is_semi_transparent[pixel as usize] = frontmost_object_is_semi_transparent;
+    }
+
     pub(crate) fn mode_0_frontmost_object_is_frontmost(
         &self,
         pixel: u16,
     ) -> bool {
         self.mode_0_frontmost_object_is_frontmost[pixel as usize]
+    }
+
+    pub(crate) fn mode_0_frontmost_object_is_semi_transparent(
+        &self,
+        pixel: u16,
+    ) -> bool {
+        self.mode_0_frontmost_object_is_semi_transparent[pixel as usize]
     }
 
     pub(crate) fn mode_0_staged_frontmost_background_id(

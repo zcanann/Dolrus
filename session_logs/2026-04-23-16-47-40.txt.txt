@@ -1,0 +1,17 @@
+Goal: keep advancing the original GBA PPU renderer plan by deleting another tiny dependency from Mode 0 composition-kind generation.
+
+What changed:
+- Added a staged per-pixel `frontmost object is semi-transparent` row to the reusable Mode 0 workspace.
+- Filled that row during the existing frontmost-object row pass while object mode was already being read.
+- Reworked `build_mode_0_composition_kind_rows(...)` so it no longer reads object mode from the object row or returns an error path for missing object mode; it now decides alpha eligibility entirely from staged booleans plus the scanline-global alpha-effect state.
+- Updated the renderer plan to record that composition-kind generation now consumes staged semi-transparency state instead of peeking back into the object row.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_scanline_workspace -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Keep shrinking the richer Mode 0 query surface where it still rebuilds output-only structs per pixel that the common color-write path avoids.
+- Reprofile after another meaningful structural pass to see whether the remaining Mode 0 cost is now mostly unavoidable final-color work versus richer query reconstruction.
