@@ -22,6 +22,7 @@ This document is intentionally audit-first and phase-driven. It is meant to be t
 - [ ] Keep the machine deterministic and single-owner. This is a renderer architecture plan, not a threading plan.
 - [ ] Do not add owned `Vec`s, boxed callbacks, or per-scanline heap objects to the hot path.
 - [ ] Keep scanline state explicit enough to support future TAS, tracing, and debugging tools.
+- [ ] Prefer fixed-capacity workspace storage, `Arena`, `ScratchVec`, or similarly reusable scratch surfaces over fresh allocation when temporary renderer storage is still required.
 
 ## Profile-Grounded Motivation
 
@@ -127,6 +128,7 @@ In other words: do the expensive layer-specific work once per contributing row o
 - [ ] Keep row-local metadata in dense arrays keyed by pixel index or compact span index.
 - [ ] Keep per-layer caches close to the row renderer that uses them.
 - [ ] Keep hot row representations lane-shaped and contiguous so portable SIMD stays available without architecture-specific rewrites.
+- [ ] Keep similar small hot-path objects adjacent in memory instead of scattering them across many independently-owned allocations.
 
 ### Allocation rules
 
@@ -134,6 +136,7 @@ In other words: do the expensive layer-specific work once per contributing row o
 - [ ] No per-scanline owned `Vec`s for candidates, spans, or object lists.
 - [ ] Reuse row workspaces, object staging, and tile-row scratch across scanlines.
 - [ ] Reserve any remaining scratch up front where practical.
+- [ ] If dynamic temporary storage survives in the renderer path, prefer `Arena` / `ScratchVec` style reuse over general-purpose allocation.
 
 ### Composition rules
 
@@ -182,6 +185,7 @@ Goal: give the renderer one machine-owned place to store row-local state without
   - [x] object-hit metadata
 - [x] Add reusable row caches for background tile rows and object row spans.
 - [x] Keep the workspace bounded and fixed-capacity for the visible scanline width.
+- [ ] Audit any remaining temporary renderer-side containers and either fold them into the workspace or move them onto `Arena` / `ScratchVec` style reusable scratch.
 
 Phase 2 done means:
 

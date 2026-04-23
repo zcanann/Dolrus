@@ -24,6 +24,7 @@ In practice, this means we should be suspicious of any repeated visible-scanline
 - Never accept "small" repeated costs without asking what they look like at 6x GBA scale.
 - Prefer removing categories of work over shaving instructions inside a category that still runs too often.
 - Prefer portable SIMD wherever the work is genuinely dense-lane and contiguous, and reshape data first when the current layout blocks it.
+- Prefer reusable scratch storage, adjacency, and fixed-capacity hot-path layouts over general allocation and pointer-heavy object graphs.
 
 ## What "Stupidly Free" Means Here
 
@@ -62,6 +63,7 @@ For hot paths, prefer representations that let the renderer stream forward throu
 - SoA row workspaces over arrays of composite structs
 - mode-specific compact plans over generic layered query surfaces
 - lane-shaped row buffers over formats that force scalar gather/scatter work
+- reusable scratch surfaces such as `Arena` / `ScratchVec` over short-lived heap-backed containers when fixed arrays are not sufficient
 
 ### 3. Keep mode-specific fast paths explicit
 
@@ -79,6 +81,7 @@ A helper that is beautifully general but sits in the common capture loop may be 
 - make cache misses sequential and predictable
 - keep temporary metadata narrow
 - scale linearly with the actually visible work
+- keep similar small hot objects adjacent in memory so the CPU sees a stream, not a pointer chase
 
 ## Remaining High-Leverage PPU Targets
 
@@ -90,6 +93,7 @@ These are the next classes of work to keep attacking until the PPU is boring in 
 - Object-cache construction that still touches too much OAM per scanline even after earlier culling.
 - Query-oriented metadata reconstruction that still leaks into the common visible-frame path.
 - Any remaining dense row decode/color/copy work that is still scalar only because the data shape has not been pushed fully portable-SIMD-friendly yet.
+- Any remaining renderer-side temporary containers that still allocate or fragment small related objects instead of reusing dense scratch storage.
 
 ## Budget Mindset
 
@@ -105,6 +109,7 @@ If the answer to 1 is no, or the answer to 2 is no, it is still a live optimizat
 - Preserve timing, determinism, and visible correctness first.
 - Keep optimization work understandable enough that future GC/Wii renderer work can reuse the same lessons.
 - Prefer portable SIMD, dense memory access, and structural deletion of repeated work over architecture-specific tricks.
+- Prefer `Arena`, `ScratchVec`, fixed-capacity workspaces, and adjacency-preserving layouts when temporary renderer storage cannot be eliminated entirely.
 - Reprofile after each meaningful structural pass, but do not burn sessions on tiny isolated tweaks when the profile already points to a larger class of repeated work.
 
 ## Current Working Heuristic

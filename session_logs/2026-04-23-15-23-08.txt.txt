@@ -1,0 +1,19 @@
+Session goal:
+- Make the PPU planning docs explicitly cover memory-efficiency concerns such as reusable scratch storage, adjacency, and allocation avoidance beyond the existing "no heap alloc" language.
+
+What I changed:
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` so the non-negotiable rules and hot-path rules now explicitly prefer fixed-capacity workspace storage plus `Arena` / `ScratchVec` style reusable scratch when temporary renderer storage still exists.
+- Added explicit adjacency guidance to the renderer plan so similar small hot-path objects are expected to stay close together in memory instead of being scattered across pointer-heavy layouts.
+- Added a Phase 2 follow-up item to the renderer plan to audit any remaining temporary renderer containers and either fold them into the workspace or move them onto reusable scratch surfaces.
+- Updated `docs/architecture/gba-ppu-scaleout-plan.md` so the scale-out cost rules now explicitly prefer reusable scratch storage, adjacency, and fixed-capacity layouts, and call out allocator-heavy / fragmented temporary containers as a remaining optimization target.
+
+Why this matters:
+- The existing docs already pushed toward dense row workspaces and no heap allocation on the visible path, but they did not call out the preferred fallback tools when fixed arrays are not enough.
+- Since the repo already has `Arena` / `ScratchVec` style utilities and the owner explicitly cares about memory efficiency and object adjacency, the plans should say that directly.
+- This makes future PPU work more consistent: if temporary renderer state survives, we should either eliminate it or move it onto reusable scratch instead of letting small heap-backed structures creep back in.
+
+Verification:
+- Not run. This was a docs-only planning pass with no Rust code changes.
+
+Next likely steps:
+- Keep treating temporary renderer allocations and fragmented small-object layouts as live performance bugs until the visible path is overwhelmingly workspace- and scratch-driven.
