@@ -1,0 +1,23 @@
+Session goal:
+- Keep pushing the Mode 0 compositor toward a precomputed row-driven pass by removing the remaining repeated object-vs-background winner comparison from the final per-pixel logic.
+
+What I changed:
+- Added a per-pixel `mode_0_frontmost_object_is_frontmost` row to `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_workspace.rs`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output.rs` so, after text rows, visible-background state, and the frontmost object row are staged, the renderer now builds one row of object-vs-current-candidate winner decisions into the workspace.
+- Switched the generic multi-background Mode 0 color path and rich output path to read that precomputed winner row instead of recomputing `object_priority_is_frontmost_over_candidate(...)` inline for every pixel.
+- Kept the existing span-specialized backdrop-only and single-background paths intact, so the common simple spans still avoid the heavier generic machinery.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` to record that the object-vs-background winner decision is now staged into the reusable workspace before final composition.
+
+Why this matters:
+- After the last pass, the generic final compositor was still doing one repeated priority comparison per pixel in both the color-only and rich output paths.
+- That decision depends only on already-staged row state, so it is better represented as another compact row buffer than as duplicated per-pixel logic inside the final pass.
+- This is a smaller step than staging full final colors, but it keeps shrinking the final compositor into a narrower consumer of precomputed rows instead of a place where winner discovery still happens ad hoc.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Reprofile again and check whether the remaining Mode 0 compositor cost is now mostly blend/alpha application and rich output reconstruction rather than winner discovery.
+- If we keep pushing Mode 0 before widening out, look at staging any remaining per-pixel alpha/backdrop selection decisions into the workspace so the final pass gets even closer to a direct streaming color write.
