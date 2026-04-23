@@ -1,0 +1,43 @@
+Session summary:
+- Added the initial GBA runtime chunk scheduler architecture checklist.
+- Executed the first scheduler phase by introducing an explicit runtime boundary model in the machine step path.
+- Added TAS/introspection guardrails to the scheduler plan so future performance work stays deterministic and explainable.
+
+What changed:
+- Added `docs/architecture/gba-runtime-chunk-scheduler-plan.md`.
+  - audited the current runtime chunk path against the current `step.rs`, timer, audio, serial, and PPU implementation.
+  - organized the work into phased scheduler changes centered on explicit runtime boundaries, deadline caching, bulk quiet advancement, and lighter edge summaries.
+  - added a dedicated TAS/introspection guardrail section so scheduler work preserves explicit boundary reasons for future tooling.
+- Updated `emulation-gba-machine/src/gba_machine/step.rs`.
+  - introduced explicit runtime boundary types:
+    - `GbaMachineRuntimeBoundaryReason`.
+    - `GbaMachineRuntimeBoundaryReasonSet`.
+    - `GbaMachineRuntimeBoundary`.
+  - added helper resolution for the current eventless runtime boundary set:
+    - PPU phase edge.
+    - audio sample boundary.
+    - timer overflow boundary.
+    - serial transfer boundary.
+  - added a broader scheduler-facing boundary resolver that can also surface:
+    - IRQ entry deadlines.
+    - low-power wake edges.
+    - pending audio MMIO replay write work.
+  - routed `try_step_runtime_chunk_eventlessly(...)` through the new boundary resolver instead of open-coding separate subsystem checks.
+- Added focused scheduler-boundary tests in `step.rs` covering:
+  - earliest default eventless boundary resolution.
+  - exact IRQ deadline reporting.
+  - low-power wake boundary reporting.
+  - equal-cycle boundary reason merging.
+
+Why this shape:
+- This keeps Phase 1 small but real: the machine now has one explicit place that can answer "what runtime boundary is next, and why?" without yet changing the larger scheduler contract.
+- The boundary reason model is also the right compatibility shape for future TAS and tracing surfaces because it preserves causality instead of hiding it behind opaque fast paths.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine step::tests -- --nocapture`
+- `cargo test --workspace`
+
+Notes:
+- Left unrelated untracked `tmp_*` artifacts alone.
+- Next likely scheduler step: keep Phase 1 moving by widening the explicit boundary vocabulary and query surface, then use it to start collapsing duplicate runtime-boundary rediscovery before introducing a cached deadline struct.
