@@ -1,0 +1,17 @@
+Session summary:
+- Continued the GBA PPU renderer plan by splitting the hot common Mode 0 color writer away from the richer per-pixel query resolver.
+- Added direct staged-row color accessors in `gba_ppu_scanline_workspace.rs` so the common writer can read background and frontmost object colors without rebuilding rich query structs.
+- Added a color-only `resolve_mode_0_scanline_color(...)` path in `gba_ppu_mode_0_scanline_output.rs` and routed the common `write_mode_0_scanline_colors_with_workspace(...)` loop through it, leaving `resolve_mode_0_scanline_output_pixel(...)` intact for the richer query surface.
+- Strengthened the direct-writer parity coverage in `gba_ppu_scanline_output_tests.rs` with a blended Mode 0 case and updated `docs/architecture/gba-ppu-renderer-plan.md` to record that the optional query surface now rides on a cheaper common renderer path.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-machine machine_display_input_integration_tests -- --nocapture`
+- `cargo test --workspace`
+
+Notes:
+- Left unrelated untracked `tmp_*` files alone.
+
+Next step:
+- Reprofile the PPU stack now that the common Mode 0 hot writer avoids rich per-pixel metadata construction, then use that data to choose between collapsing more of the remaining per-pixel blend/priority work or deleting additional planner/query layers that no longer serve the common path.

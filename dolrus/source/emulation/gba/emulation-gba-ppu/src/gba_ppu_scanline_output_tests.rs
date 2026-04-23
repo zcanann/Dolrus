@@ -65,8 +65,23 @@ fn forced_blank_unified_dispatch_returns_white_pixels_while_preserving_the_activ
 fn direct_scanline_color_writer_matches_mode_0_unified_dispatch_colors() {
     let ppu_controller = GbaPpuController::new();
     let mut memory_map = GbaMemoryMap::new().unwrap();
-    write_display_control(&ppu_controller, &mut memory_map, 0x0000);
-    write_backdrop_color(&mut memory_map, 0x1234);
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x0300)?;
+            ppu_controller.write_background_control(register_bank, emulation_gba_io::GbaBackgroundId::Background0, 0x0400)?;
+            ppu_controller.write_background_control(register_bank, emulation_gba_io::GbaBackgroundId::Background1, 0x0501)?;
+            ppu_controller.write_blend_control(register_bank, 0x0241)?;
+            ppu_controller.write_blend_alpha_coefficients(register_bank, 0x0808)?;
+            Ok(())
+        })
+        .unwrap();
+    write_backdrop_color(&mut memory_map, 0x4210);
+    memory_map.write_palette_entry(1, 0x001F).unwrap();
+    memory_map.write_palette_entry(2, 0x03E0).unwrap();
+    memory_map.write_video_ram_halfword(0x2000, 0x0000).unwrap();
+    memory_map.write_video_ram_halfword(0x2800, 0x0001).unwrap();
+    memory_map.write_video_ram_halfword(0x0000, 0x0001).unwrap();
+    memory_map.write_video_ram_halfword(0x0020, 0x0002).unwrap();
 
     let register_bank = memory_map.io_register_bank().unwrap();
     let scanline_output = ppu_controller.resolve_scanline_output(&memory_map).unwrap();
