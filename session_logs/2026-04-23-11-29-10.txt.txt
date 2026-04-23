@@ -1,0 +1,16 @@
+Session summary:
+- Continued the GBA PPU renderer plan by tightening the visible-frame capture path around the new row-buffer renderer.
+- Added a direct scanline-color write path in the PPU query layer so visible-frame capture can write mode-specific scanline colors straight into the destination row without first materializing a generic `GbaPpuScanlineOutput`.
+- Reworked `gba_machine/visible_frame.rs` and `gba_machine_visible_frame.rs` so the machine captures visible scanlines through direct row writes plus explicit capture marking.
+- Removed the now-unused generic visible-frame scanline-output capture helper and updated `docs/architecture/gba-ppu-renderer-plan.md` to mark the capture-path milestone complete.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine machine_display_input_integration_tests -- --nocapture`
+- `cargo test --workspace`
+
+Notes:
+- Left unrelated untracked `tmp_*` files alone.
+
+Next step:
+- Reprofile the PPU stack and then keep collapsing the remaining Mode 0 per-pixel blend/priority work, or start removing planner/query layers that no longer serve the common path now that capture no longer depends on the generic scanline-output wrapper.

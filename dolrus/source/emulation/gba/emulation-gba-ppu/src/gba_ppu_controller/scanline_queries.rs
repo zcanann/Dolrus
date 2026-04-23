@@ -189,4 +189,16 @@ impl GbaPpuController {
         self.prepare_scanline(register_bank)?
             .resolve_scanline_output_with_workspace(memory_map, &mut scanline_workspace)
     }
+
+    pub fn write_scanline_colors_from_register_bank(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+        memory_map: &GbaMemoryMap,
+        expected_scanline: u16,
+        destination: &mut [crate::GbaPpuColor],
+    ) -> Result<(), DolrusError> {
+        let mut scanline_workspace = self.scanline_workspace.borrow_mut();
+        self.prepare_scanline(register_bank)?
+            .write_scanline_colors_with_workspace(memory_map, expected_scanline, &mut scanline_workspace, destination)
+    }
 }

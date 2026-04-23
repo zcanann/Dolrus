@@ -62,18 +62,10 @@ impl GbaMachine {
             return Ok(());
         }
 
-        let scanline_output = self
-            .ppu_controller
-            .resolve_scanline_output_from_register_bank(register_bank, &self.memory_map)?;
-        if scanline_output.scanline() != current_scanline {
-            return Err(DolrusError::new(format!(
-                "gba machine visible frame capture expected scanline {current_scanline} but the PPU resolved scanline {}",
-                scanline_output.scanline()
-            )));
-        }
-
-        self.frame_store
-            .visible_frame
-            .capture_scanline_output(&scanline_output)
+        let visible_frame = &mut self.frame_store.visible_frame;
+        let scanline_pixels = visible_frame.scanline_pixels_mut(current_scanline)?;
+        self.ppu_controller
+            .write_scanline_colors_from_register_bank(register_bank, &self.memory_map, current_scanline, scanline_pixels)?;
+        visible_frame.mark_scanline_captured(current_scanline)
     }
 }

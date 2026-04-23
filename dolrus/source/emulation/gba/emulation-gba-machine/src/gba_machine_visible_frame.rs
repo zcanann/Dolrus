@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use emulation_gba_ppu::{GbaPpuColor, GbaPpuScanlineOutput};
+use emulation_gba_ppu::GbaPpuColor;
 
 const GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
 const GBA_VISIBLE_SCANLINE_COUNT: usize = 160;
@@ -78,20 +78,25 @@ impl GbaMachineVisibleFrame {
         self.captured_scanline_count = 0;
     }
 
-    pub(crate) fn capture_scanline_output(
+    pub(crate) fn scanline_pixels_mut(
         &mut self,
-        scanline_output: &GbaPpuScanlineOutput,
+        scanline: u16,
+    ) -> Result<&mut [GbaPpuColor; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT], DolrusError> {
+        self.pixels
+            .get_mut(scanline as usize)
+            .ok_or_else(|| DolrusError::new(format!("gba machine visible frame cannot capture non-visible scanline {scanline}")))
+    }
+
+    pub(crate) fn mark_scanline_captured(
+        &mut self,
+        scanline: u16,
     ) -> Result<(), DolrusError> {
-        let scanline = scanline_output.scanline();
-        let Some(scanline_pixels) = self.pixels.get_mut(scanline as usize) else {
+        let Some(scanline_captured) = self.captured_scanlines.get_mut(scanline as usize) else {
             return Err(DolrusError::new(format!(
-                "gba machine visible frame cannot capture non-visible scanline {scanline}"
+                "gba machine visible frame cannot mark non-visible scanline {scanline} as captured"
             )));
         };
 
-        scanline_output.write_colors_into(scanline_pixels);
-
-        let scanline_captured = &mut self.captured_scanlines[scanline as usize];
         if !*scanline_captured {
             *scanline_captured = true;
             self.captured_scanline_count += 1;

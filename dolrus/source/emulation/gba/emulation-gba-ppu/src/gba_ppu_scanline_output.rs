@@ -124,6 +124,72 @@ impl GbaPpuScanlinePreparation {
             ))),
         }
     }
+
+    pub(crate) fn write_scanline_colors_with_workspace(
+        self,
+        memory_map: &GbaMemoryMap,
+        expected_scanline: u16,
+        workspace: &mut GbaPpuScanlineWorkspace,
+        destination: &mut [GbaPpuColor],
+    ) -> Result<(), DolrusError> {
+        match self.display_control().display_mode() {
+            0 => {
+                let scanline_output = self
+                    .resolve_mode_0_scanline_output_with_workspace(memory_map, workspace)?
+                    .ok_or_else(|| missing_mode_output_error(0))?;
+                write_resolved_scanline_colors(destination, expected_scanline, scanline_output.scanline(), scanline_output.colors())
+            }
+            1 => {
+                let scanline_output = self
+                    .resolve_mode_1_scanline_output(memory_map)?
+                    .ok_or_else(|| missing_mode_output_error(1))?;
+                write_resolved_scanline_colors(destination, expected_scanline, scanline_output.scanline(), scanline_output.colors())
+            }
+            2 => {
+                let scanline_output = self
+                    .resolve_affine_scanline_output(memory_map)?
+                    .ok_or_else(|| missing_mode_output_error(2))?;
+                write_resolved_scanline_colors(destination, expected_scanline, scanline_output.scanline(), scanline_output.colors())
+            }
+            3 => {
+                let scanline_output = self
+                    .resolve_bitmap_scanline_output(memory_map)?
+                    .ok_or_else(|| missing_mode_output_error(3))?;
+                write_resolved_scanline_colors(destination, expected_scanline, scanline_output.scanline(), scanline_output.colors())
+            }
+            4 => {
+                let scanline_output = self
+                    .resolve_bitmap_scanline_output(memory_map)?
+                    .ok_or_else(|| missing_mode_output_error(4))?;
+                write_resolved_scanline_colors(destination, expected_scanline, scanline_output.scanline(), scanline_output.colors())
+            }
+            5 => {
+                let scanline_output = self
+                    .resolve_bitmap_scanline_output(memory_map)?
+                    .ok_or_else(|| missing_mode_output_error(5))?;
+                write_resolved_scanline_colors(destination, expected_scanline, scanline_output.scanline(), scanline_output.colors())
+            }
+            display_mode => Err(DolrusError::new(format!(
+                "gba ppu scanline output does not support display mode {display_mode}"
+            ))),
+        }
+    }
+}
+
+fn write_resolved_scanline_colors(
+    destination: &mut [GbaPpuColor],
+    expected_scanline: u16,
+    resolved_scanline: u16,
+    colors: &[GbaPpuColor],
+) -> Result<(), DolrusError> {
+    if resolved_scanline != expected_scanline {
+        return Err(DolrusError::new(format!(
+            "gba ppu scanline color write expected scanline {expected_scanline} but resolved scanline {resolved_scanline}"
+        )));
+    }
+
+    copy_scanline_colors(destination, colors);
+    Ok(())
 }
 
 fn missing_mode_output_error(display_mode: u8) -> DolrusError {

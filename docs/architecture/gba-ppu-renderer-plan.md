@@ -62,7 +62,7 @@ These are real properties of the current codebase, not aspirations.
 - [x] Mode 0 final composition now decides frontmost-object priority and object alpha-blend eligibility from staged row metadata before rebuilding rich object/background structs, so the winning path pays most of the reconstruction cost.
 - [x] Mode 0 final composition now defers frontmost-background reconstruction and background target-2 lookup until the object/background winner and alpha path actually need them.
 - [x] Mode 0 final composition now resolves visible background ordering and target-2 eligibility with one per-pixel staged-row scan that both the object path and background path reuse.
-- [ ] `visible_frame.rs` calls `resolve_scanline_output_from_register_bank(...)` for each captured visible scanline, which rebuilds the query stack every time the machine captures a line.
+- [x] Visible-frame capture now writes mode-specific scanline colors directly into the destination row, so the hot frame-capture path no longer builds a generic `GbaPpuScanlineOutput` wrapper first.
 - [ ] `prepare_scanline(...) -> resolve_visibility() -> resolve_layer_plan() -> resolve_compositing_plan() -> resolve_backdrop_plan()` builds a planner stack before entering the pixel loop.
 - [ ] Mode 0 still resolves output one pixel at a time through `resolve_mode_0_scanline_output_pixel(...)`.
 - [ ] Mode 0 final composition still runs one pixel at a time and still evaluates blend/priority rules per pixel even though candidate shape is now narrowed to direct row-buffer reads.
@@ -209,7 +209,7 @@ Phase 5 done means:
 
 Goal: stop paying extra query overhead around scanline capture once the new renderer owns the hot path.
 
-- [ ] Rework visible-frame capture so it can consume the new rendered scanline directly.
+- [x] Rework visible-frame capture so it can consume the new rendered scanline directly.
 - [ ] Remove planner/query layers that no longer serve the common path.
 - [ ] Keep optional query APIs for tooling/tests where they still add value, but route them through the cheaper renderer path where possible.
 - [ ] Reprofile the PPU stack after the new Mode 0 path lands.
