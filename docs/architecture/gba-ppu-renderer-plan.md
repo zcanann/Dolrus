@@ -61,6 +61,7 @@ These are real properties of the current codebase, not aspirations.
 - [x] Mode 0 object row staging now reuses one decoded object tile row per touched tile-row span instead of decoding VRAM and palette state per covered pixel.
 - [x] The per-scanline object cache now groups visible objects into stable priority buckets and flattens once instead of insertion-sorting the cache on every visible object.
 - [x] Object-cache construction now short-circuits when scanline visibility says objects are hidden everywhere, so common windowed cases no longer scan OAM just to prove that nothing can render.
+- [x] Object-cache construction now rejects disabled, mode-filtered, vertically inactive, and fully offscreen objects before loading full OAM attribute state, so common scanlines no longer pay full object decoding just to discard them.
 - [x] Mode 0 final composition now builds one span-level composition context per compositing span and reads staged background/object rows directly instead of rebuilding resolved candidate wrapper structs per pixel.
 - [x] Mode 0 final composition now decides frontmost-object priority and object alpha-blend eligibility from staged row metadata before rebuilding rich object/background structs, so the winning path pays most of the reconstruction cost.
 - [x] Mode 0 final composition now defers frontmost-background reconstruction and background target-2 lookup until the object/background winner and alpha path actually need them.
@@ -74,7 +75,7 @@ These are real properties of the current codebase, not aspirations.
 - [ ] Mode 0 final composition still runs one pixel at a time and still evaluates blend/priority rules per pixel even though candidate shape is now narrowed to direct row-buffer reads.
 - [ ] Text backgrounds outside the new Mode 0 row path are still resolved on demand from inner loops through `resolve_text_background_pixel_from_background_layer_with_cache(...)`.
 - [ ] Object pixels outside the new Mode 0 row path are still queried per pixel through `resolve_object_pixel_from_visibility_with_cache(...)`, which scans the per-scanline object cache until it finds a hit.
-- [ ] The object cache still scans all 128 objects for every rendered scanline even though the priority-order build is now cheaper.
+- [ ] The object cache still scans all 128 OAM headers for every rendered scanline even though full attribute decoding is now trimmed more aggressively.
 - [ ] The current planner-heavy representation is clean for correctness, but it keeps bouncing between many small value types instead of letting the renderer stream through compact row-local buffers.
 
 ### Current architectural reading

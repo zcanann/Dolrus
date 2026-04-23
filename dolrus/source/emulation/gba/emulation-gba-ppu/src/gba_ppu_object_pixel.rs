@@ -204,6 +204,116 @@ impl GbaPpuObjectAttributes {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaPpuObjectAttributesHeader {
+    attribute_0: u16,
+}
+
+impl GbaPpuObjectAttributesHeader {
+    fn load(
+        memory_map: &GbaMemoryMap,
+        object_index: u8,
+    ) -> Result<Self, DolrusError> {
+        let object_byte_offset = u32::from(object_index) * GBA_PPU_OBJECT_ATTRIBUTE_STRIDE_BYTE_COUNT;
+
+        Ok(Self {
+            attribute_0: memory_map.read_object_attribute_halfword(object_byte_offset + GBA_PPU_OBJECT_ATTRIBUTE_0_BYTE_OFFSET)?,
+        })
+    }
+
+    const fn into_attributes_with_attribute_1(
+        self,
+        attribute_1: u16,
+    ) -> GbaPpuObjectAttributesWithAttribute1 {
+        GbaPpuObjectAttributesWithAttribute1 {
+            attribute_0: self.attribute_0,
+            attribute_1,
+        }
+    }
+
+    const fn transformed(self) -> bool {
+        (self.attribute_0 & GBA_PPU_OBJECT_ATTRIBUTE_0_TRANSFORMED_MASK) != 0
+    }
+
+    const fn disabled(self) -> bool {
+        !self.transformed() && (self.attribute_0 & GBA_PPU_OBJECT_ATTRIBUTE_0_DOUBLE_SIZE_OR_DISABLE_MASK) != 0
+    }
+
+    const fn mode(self) -> GbaPpuObjectMode {
+        match (self.attribute_0 & GBA_PPU_OBJECT_ATTRIBUTE_0_MODE_MASK) >> 10 {
+            0 => GbaPpuObjectMode::Normal,
+            1 => GbaPpuObjectMode::SemiTransparent,
+            2 => GbaPpuObjectMode::ObjectWindow,
+            _ => GbaPpuObjectMode::Stereo,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaPpuObjectAttributesWithAttribute1 {
+    attribute_0: u16,
+    attribute_1: u16,
+}
+
+impl GbaPpuObjectAttributesWithAttribute1 {
+    fn load(
+        memory_map: &GbaMemoryMap,
+        object_index: u8,
+        header: GbaPpuObjectAttributesHeader,
+    ) -> Result<Self, DolrusError> {
+        let object_byte_offset = u32::from(object_index) * GBA_PPU_OBJECT_ATTRIBUTE_STRIDE_BYTE_COUNT;
+
+        Ok(header.into_attributes_with_attribute_1(memory_map.read_object_attribute_halfword(object_byte_offset + GBA_PPU_OBJECT_ATTRIBUTE_1_BYTE_OFFSET)?))
+    }
+
+    const fn into_attributes_with_attribute_2(
+        self,
+        attribute_2: u16,
+    ) -> GbaPpuObjectAttributes {
+        GbaPpuObjectAttributes {
+            attribute_0: self.attribute_0,
+            attribute_1: self.attribute_1,
+            attribute_2,
+        }
+    }
+
+    const fn y_position(self) -> u16 {
+        self.attribute_0 & GBA_PPU_OBJECT_ATTRIBUTE_0_Y_MASK
+    }
+
+    const fn transformed(self) -> bool {
+        (self.attribute_0 & GBA_PPU_OBJECT_ATTRIBUTE_0_TRANSFORMED_MASK) != 0
+    }
+
+    const fn mosaic_enabled(self) -> bool {
+        (self.attribute_0 & GBA_PPU_OBJECT_ATTRIBUTE_0_MOSAIC_MASK) != 0
+    }
+
+    const fn uses_256_color_tiles(self) -> bool {
+        (self.attribute_0 & GBA_PPU_OBJECT_ATTRIBUTE_0_256_COLOR_MASK) != 0
+    }
+
+    const fn shape(self) -> usize {
+        ((self.attribute_0 & GBA_PPU_OBJECT_ATTRIBUTE_0_SHAPE_MASK) >> 14) as usize
+    }
+
+    const fn x_position(self) -> i16 {
+        (((self.attribute_1 & GBA_PPU_OBJECT_ATTRIBUTE_1_X_MASK) as i16) << 7) >> 7
+    }
+
+    const fn horizontal_flip(self) -> bool {
+        !self.transformed() && (self.attribute_1 & GBA_PPU_OBJECT_ATTRIBUTE_1_HORIZONTAL_FLIP_MASK) != 0
+    }
+
+    const fn size(self) -> usize {
+        ((self.attribute_1 & GBA_PPU_OBJECT_ATTRIBUTE_1_SIZE_MASK) >> 14) as usize
+    }
+
+    const fn dimensions(self) -> (u16, u16) {
+        GBA_PPU_OBJECT_SIZE_DIMENSIONS[self.shape() * 4 + self.size()]
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct GbaPpuScanlineObjectCache {
     objects: [GbaPpuCachedObject; GBA_PPU_OBJECT_COUNT],
     object_count: usize,
@@ -288,8 +398,7 @@ impl GbaPpuScanlinePreparation {
         let mut priority_bucket_counts = [0usize; GBA_PPU_OBJECT_PRIORITY_COUNT];
 
         for object_index in 0..GBA_PPU_OBJECT_COUNT as u8 {
-            let object_attributes = GbaPpuObjectAttributes::load(memory_map, object_index)?;
-            let Some(cached_object) = cache_object_for_scanline(self, object_attributes, object_index) else {
+            let Some(cached_object) = cache_object_for_scanline_fast(self, memory_map, object_index)? else {
                 continue;
             };
 
@@ -463,6 +572,51 @@ fn cache_object_for_scanline(
         horizontal_flip: object_attributes.horizontal_flip(),
         mosaic_enabled: object_attributes.mosaic_enabled(),
     })
+}
+
+fn cache_object_for_scanline_fast(
+    scanline_preparation: GbaPpuScanlinePreparation,
+    memory_map: &GbaMemoryMap,
+    object_index: u8,
+) -> Result<Option<GbaPpuCachedObject>, DolrusError> {
+    let object_header = GbaPpuObjectAttributesHeader::load(memory_map, object_index)?;
+    if object_header.transformed() || object_header.disabled() || matches!(object_header.mode(), GbaPpuObjectMode::ObjectWindow | GbaPpuObjectMode::Stereo) {
+        return Ok(None);
+    }
+
+    let object_attributes_with_attribute_1 = GbaPpuObjectAttributesWithAttribute1::load(memory_map, object_index, object_header)?;
+    let (width, height) = object_attributes_with_attribute_1.dimensions();
+    if width == 0 || height == 0 {
+        return Ok(None);
+    }
+
+    let Some(relative_y) = object_relative_y(scanline_preparation.scanline(), object_attributes_with_attribute_1.y_position(), height) else {
+        return Ok(None);
+    };
+
+    let x_position = object_attributes_with_attribute_1.x_position();
+    let object_end_x = i32::from(x_position) + i32::from(width);
+    if x_position >= GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as i16 || object_end_x <= 0 {
+        return Ok(None);
+    }
+
+    let object_byte_offset = u32::from(object_index) * GBA_PPU_OBJECT_ATTRIBUTE_STRIDE_BYTE_COUNT;
+    let attribute_2 = memory_map.read_object_attribute_halfword(object_byte_offset + GBA_PPU_OBJECT_ATTRIBUTE_2_BYTE_OFFSET)?;
+    let object_attributes = object_attributes_with_attribute_1.into_attributes_with_attribute_2(attribute_2);
+
+    Ok(Some(GbaPpuCachedObject {
+        object_index,
+        priority: object_attributes.priority(),
+        mode: object_header.mode(),
+        x_position,
+        width,
+        source_y: object_source_y(scanline_preparation, object_attributes, relative_y, height),
+        tile_index: object_attributes.tile_index(),
+        palette_bank: object_attributes.palette_bank(),
+        uses_256_color_tiles: object_attributes_with_attribute_1.uses_256_color_tiles(),
+        horizontal_flip: object_attributes_with_attribute_1.horizontal_flip(),
+        mosaic_enabled: object_attributes_with_attribute_1.mosaic_enabled(),
+    }))
 }
 
 fn resolve_object_pixel_from_cached_object(
@@ -772,6 +926,48 @@ mod cache_equivalence_tests {
     }
 
     #[test]
+    fn fast_object_cache_matches_full_attribute_load_cache_behavior() {
+        let mut ppu_controller = GbaPpuController::new();
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+
+        memory_map
+            .with_io_register_bank_mut(|register_bank| {
+                ppu_controller.write_display_control(register_bank, 0x1040)?;
+                ppu_controller.write_mosaic_control(register_bank, 0x3300)?;
+                ppu_controller.step(register_bank, GBA_PPU_SCANLINE_CYCLE_COUNT * 3)?;
+                Ok(())
+            })
+            .unwrap();
+
+        write_object_attributes(&mut memory_map, 0, 0x1000, 0x0018, 0x1000);
+        write_object_attributes(&mut memory_map, 1, 0x1400, 0x101C, 0x2001);
+        write_object_attributes(&mut memory_map, 2, 0x0001, 0x001A, 0x0002);
+        write_object_attributes(&mut memory_map, 3, 0x0800, 0x0020, 0x0003);
+        write_object_attributes(&mut memory_map, 4, 0x0300, 0x0024, 0x0004);
+        write_object_attributes(&mut memory_map, 5, 0x0001, 0x01F8, 0x0005);
+        write_object_attributes(&mut memory_map, 6, 0x0001, 0x0070, 0x0006);
+        write_object_attributes(&mut memory_map, 7, 0x0001, 0x01F0, 0x0007);
+
+        let scanline_preparation = memory_map
+            .with_io_register_bank(|register_bank| ppu_controller.prepare_scanline(register_bank))
+            .unwrap();
+        let fast_object_cache = scanline_preparation.resolve_object_cache(&memory_map).unwrap();
+        let full_load_object_cache = resolve_object_cache_via_full_attribute_load(scanline_preparation, &memory_map).unwrap();
+        let visibility = scanline_preparation.resolve_visibility();
+
+        for pixel in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT {
+            let fast = scanline_preparation
+                .resolve_object_pixel_from_visibility_with_cache(&memory_map, visibility, &fast_object_cache, pixel)
+                .unwrap();
+            let full_load = scanline_preparation
+                .resolve_object_pixel_from_visibility_with_cache(&memory_map, visibility, &full_load_object_cache, pixel)
+                .unwrap();
+
+            assert_eq!(fast, full_load, "fast object cache diverged from the full-load cache at pixel {pixel}");
+        }
+    }
+
+    #[test]
     fn staged_frontmost_object_row_matches_cached_per_pixel_resolution_across_a_prepared_scanline() {
         let mut ppu_controller = GbaPpuController::new();
         let mut memory_map = GbaMemoryMap::new().unwrap();
@@ -941,6 +1137,35 @@ mod cache_equivalence_tests {
         }
 
         Ok(frontmost_object_pixel)
+    }
+
+    fn resolve_object_cache_via_full_attribute_load(
+        scanline_preparation: GbaPpuScanlinePreparation,
+        memory_map: &GbaMemoryMap,
+    ) -> Result<GbaPpuScanlineObjectCache, DolrusError> {
+        let mut priority_buckets = [[GbaPpuCachedObject::empty(); GBA_PPU_OBJECT_COUNT]; GBA_PPU_OBJECT_PRIORITY_COUNT];
+        let mut priority_bucket_counts = [0usize; GBA_PPU_OBJECT_PRIORITY_COUNT];
+
+        for object_index in 0..GBA_PPU_OBJECT_COUNT as u8 {
+            let object_attributes = GbaPpuObjectAttributes::load(memory_map, object_index)?;
+            let Some(cached_object) = cache_object_for_scanline(scanline_preparation, object_attributes, object_index) else {
+                continue;
+            };
+
+            let priority_index = usize::from(cached_object.priority);
+            let bucket_count = priority_bucket_counts[priority_index];
+            priority_buckets[priority_index][bucket_count] = cached_object;
+            priority_bucket_counts[priority_index] += 1;
+        }
+
+        let mut object_cache = GbaPpuScanlineObjectCache::new();
+        for priority_index in 0..GBA_PPU_OBJECT_PRIORITY_COUNT {
+            for bucket_index in 0..priority_bucket_counts[priority_index] {
+                object_cache.push(priority_buckets[priority_index][bucket_index]);
+            }
+        }
+
+        Ok(object_cache)
     }
 
     fn resolve_object_pixel_from_attributes_uncached(
