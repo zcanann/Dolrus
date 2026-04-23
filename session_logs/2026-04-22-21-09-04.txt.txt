@@ -1,0 +1,21 @@
+Session summary:
+- Executed Phase 3 of the ARM7TDMI execution-model plan by replacing persistent `Vec<DecodedBlockOp>` block storage with a struct-of-arrays `DecodedBlockOpSlab` in `arm7tdmi_block_store.rs`.
+- Kept block headers in dense `Arena<DecodedBlockHeader>` storage, preserved reusable temporary builder scratch in `ScratchVec<DecodedBlockOp>`, and left lookup lanes generation-based.
+- Updated `arm7tdmi-execution-model-plan.md` to mark the completed storage-layout work and clarify that conservative exit metadata remains block-header owned until Phase 4 introduces true in-block exits.
+
+Why this session:
+- Phase 2 removed most steady-state growth risk, but persistent block bodies were still stored as AoS records. That kept execution metadata less cache-friendly than the decode lanes and left avoidable structural overhead in the long-lived block cache.
+
+Key implementation details:
+- Added `DecodedBlockOpSlab` with parallel vectors for instruction addresses, raw opcode bits, handler kinds, flags, timing kinds, and memory kinds.
+- Swapped `GbaMachineArm7tdmiBlockStore::ops` from `Vec<DecodedBlockOp>` to `DecodedBlockOpSlab`.
+- Updated block commit and cursor-consumption paths to append into and read back from the slab.
+- Added a focused regression test proving committed block ops land in the parallel slabs with the expected values.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine arm7tdmi_block_store -- --nocapture`
+- `cargo test --workspace`
+
+Follow-up:
+- Phase 4 is next: turn conservative block reuse into true multi-op block execution so the machine can retire multiple cached decoded ops before returning to the per-instruction interpreter boundary.

@@ -87,6 +87,75 @@ impl DecodedBlockOp {
     }
 }
 
+#[derive(Debug, Default)]
+struct DecodedBlockOpSlab {
+    instruction_addresses: Vec<u32>,
+    raw_opcode_bits: Vec<u32>,
+    handler_kinds: Vec<DecodedHandlerKind>,
+    flags: Vec<DecodedInstructionFlags>,
+    timing_kinds: Vec<DecodedTimingKind>,
+    memory_kinds: Vec<DecodedMemoryKind>,
+}
+
+impl DecodedBlockOpSlab {
+    fn len(&self) -> usize {
+        self.instruction_addresses.len()
+    }
+
+    fn reserve_min_capacity(
+        &mut self,
+        min_capacity: usize,
+    ) {
+        reserve_vec_min_capacity(&mut self.instruction_addresses, min_capacity);
+        reserve_vec_min_capacity(&mut self.raw_opcode_bits, min_capacity);
+        reserve_vec_min_capacity(&mut self.handler_kinds, min_capacity);
+        reserve_vec_min_capacity(&mut self.flags, min_capacity);
+        reserve_vec_min_capacity(&mut self.timing_kinds, min_capacity);
+        reserve_vec_min_capacity(&mut self.memory_kinds, min_capacity);
+    }
+
+    fn push(
+        &mut self,
+        block_op: DecodedBlockOp,
+    ) {
+        self.instruction_addresses.push(block_op.instruction_address);
+        self.raw_opcode_bits.push(block_op.raw_opcode_bits);
+        self.handler_kinds.push(block_op.handler_kind);
+        self.flags.push(block_op.flags);
+        self.timing_kinds.push(block_op.timing_kind);
+        self.memory_kinds.push(block_op.memory_kind);
+    }
+
+    fn extend_from_slice(
+        &mut self,
+        block_ops: &[DecodedBlockOp],
+    ) {
+        let next_len = self.len().saturating_add(block_ops.len());
+        self.reserve_min_capacity(next_len);
+        for &block_op in block_ops {
+            self.push(block_op);
+        }
+    }
+
+    fn block_op(
+        &self,
+        index: usize,
+    ) -> Option<DecodedBlockOp> {
+        Some(DecodedBlockOp {
+            instruction_address: *self.instruction_addresses.get(index)?,
+            raw_opcode_bits: *self.raw_opcode_bits.get(index)?,
+            handler_kind: *self.handler_kinds.get(index)?,
+            flags: *self.flags.get(index)?,
+            timing_kind: *self.timing_kinds.get(index)?,
+            memory_kind: *self.memory_kinds.get(index)?,
+        })
+    }
+
+    fn capacity(&self) -> usize {
+        self.instruction_addresses.capacity()
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiActiveBlockCursor {
     header_handle: ArenaHandle,
@@ -330,7 +399,7 @@ impl Arm7tdmiBlockLookupLane {
 pub(super) struct GbaMachineArm7tdmiBlockStore {
     cached_block_count: usize,
     headers: Arena<DecodedBlockHeader>,
-    ops: Vec<DecodedBlockOp>,
+    ops: DecodedBlockOpSlab,
     builder_ops: ScratchVec<DecodedBlockOp>,
     thumb_rom: Arm7tdmiBlockLookupLane,
     thumb_iwram: Arm7tdmiBlockLookupLane,
@@ -345,7 +414,7 @@ impl GbaMachineArm7tdmiBlockStore {
         let mut block_store = Self {
             cached_block_count: 0,
             headers: Arena::new(),
-            ops: Vec::new(),
+            ops: DecodedBlockOpSlab::default(),
             builder_ops: ScratchVec::new(),
             thumb_rom: Arm7tdmiBlockLookupLane::new(
                 GBA_ROM_LOCAL_BASE_ADDRESS,
@@ -510,7 +579,7 @@ impl GbaMachineArm7tdmiBlockStore {
         }
 
         let first_op_index = usize::try_from(header.first_op_index).ok()?;
-        let first_block_op = *self.ops.get(first_op_index)?;
+        let first_block_op = self.ops.block_op(first_op_index)?;
         if header.op_count > 1 {
             *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor {
                 header_handle: block_handle,
@@ -543,7 +612,7 @@ impl GbaMachineArm7tdmiBlockStore {
         let block_op_index = usize::try_from(header.first_op_index)
             .ok()?
             .checked_add(active_block_cursor.next_op_offset as usize)?;
-        let block_op = *self.ops.get(block_op_index)?;
+        let block_op = self.ops.block_op(block_op_index)?;
         if block_op.instruction_address != instruction_address {
             *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
             return None;
@@ -608,7 +677,7 @@ impl GbaMachineArm7tdmiBlockStore {
         let minimum_header_capacity = reserved_page_count.saturating_add(1);
         let minimum_op_capacity = reserved_page_count.saturating_mul(GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT);
         self.headers.ensure_min_capacity(minimum_header_capacity);
-        reserve_vec_min_capacity(&mut self.ops, minimum_op_capacity);
+        self.ops.reserve_min_capacity(minimum_op_capacity);
         self.builder_ops
             .ensure_min_capacity(GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT);
     }
@@ -837,7 +906,12 @@ const fn iwram_local_address(address: u32) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
-    use super::{GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT, GBA_EWRAM_BYTE_COUNT, GBA_IWRAM_BYTE_COUNT, GbaMachine, GbaMachineArm7tdmiBlockStore};
+    use emulation_arm_core::ArmExecutionMode;
+
+    use super::{
+        Arm7tdmiBlockExitKind, CachedDecodedInstruction, DecodedBlockOp, DecodedHandlerKind, DecodedInstructionFlags, DecodedMemoryKind, DecodedTimingKind,
+        GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT, GBA_EWRAM_BYTE_COUNT, GBA_IWRAM_BYTE_COUNT, GbaMachine, GbaMachineArm7tdmiBlockStore,
+    };
 
     fn build_test_cartridge_rom() -> Vec<u8> {
         let mut rom_bytes = vec![0xFF; 0x0002_0000];
@@ -913,5 +987,48 @@ mod tests {
                     .arm_rom
                     .slot_count_for_byte_len(reserved_byte_count)
         );
+    }
+
+    #[test]
+    fn committed_block_ops_live_in_parallel_slabs() {
+        let mut block_store = GbaMachineArm7tdmiBlockStore::new();
+        block_store.push_builder_op(DecodedBlockOp::from_decoded_instruction(
+            0x0200_0000,
+            CachedDecodedInstruction {
+                raw_opcode_bits: 0xE280_0001,
+                handler_kind: DecodedHandlerKind::ArmDataProcessingImmediate,
+                flags: DecodedInstructionFlags::default(),
+                timing_kind: DecodedTimingKind::Ordinary,
+                memory_kind: DecodedMemoryKind::RegisterOnly,
+            },
+        ));
+        block_store.push_builder_op(DecodedBlockOp::from_decoded_instruction(
+            0x0200_0004,
+            CachedDecodedInstruction {
+                raw_opcode_bits: 0xE281_1001,
+                handler_kind: DecodedHandlerKind::ArmDataProcessingImmediate,
+                flags: DecodedInstructionFlags::default(),
+                timing_kind: DecodedTimingKind::Ordinary,
+                memory_kind: DecodedMemoryKind::RegisterOnly,
+            },
+        ));
+
+        let handle = block_store
+            .commit_builder_block(0x0200_0000, ArmExecutionMode::Arm, 1, Arm7tdmiBlockExitKind::ConservativeBoundary)
+            .unwrap();
+        let header = *block_store.headers.get(handle);
+
+        assert_eq!(header.first_op_index, 0);
+        assert_eq!(header.op_count, 2);
+        assert_eq!(block_store.ops.instruction_addresses.len(), 2);
+        assert_eq!(block_store.ops.raw_opcode_bits.len(), 2);
+        assert_eq!(block_store.ops.handler_kinds.len(), 2);
+        assert_eq!(block_store.ops.flags.len(), 2);
+        assert_eq!(block_store.ops.timing_kinds.len(), 2);
+        assert_eq!(block_store.ops.memory_kinds.len(), 2);
+        assert_eq!(block_store.ops.instruction_addresses[0], 0x0200_0000);
+        assert_eq!(block_store.ops.instruction_addresses[1], 0x0200_0004);
+        assert_eq!(block_store.ops.raw_opcode_bits[0], 0xE280_0001);
+        assert_eq!(block_store.ops.raw_opcode_bits[1], 0xE281_1001);
     }
 }

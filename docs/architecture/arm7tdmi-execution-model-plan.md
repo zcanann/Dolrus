@@ -157,24 +157,24 @@ Phase 2 done means:
 
 Goal: upgrade the current conservative block store from "AoS metadata cache" to "execution-grade flat storage."
 
-- [ ] Replace `Vec<DecodedBlockOp>` AoS storage with SoA-style op slabs.
-- [ ] Keep block headers in dense machine-owned storage.
-- [ ] Keep op metadata in parallel arrays such as:
-  - [ ] handler kinds.
-  - [ ] flags.
-  - [ ] instruction addresses or deltas.
-  - [ ] raw opcode bits or compact immediates.
-  - [ ] coarse timing kinds.
-  - [ ] coarse memory kinds.
-  - [ ] exit hints.
-- [ ] Keep builder scratch reusable and temporary.
-- [ ] Keep lookup lanes flat and generation-based as they are now.
-- [ ] Tie block validity to page generations instead of ad-hoc invalidation rules.
+- [x] Replace `Vec<DecodedBlockOp>` AoS storage with SoA-style op slabs.
+- [x] Keep block headers in dense machine-owned storage.
+- [x] Keep op metadata in parallel arrays such as:
+  - [x] handler kinds.
+  - [x] flags.
+  - [x] instruction addresses or deltas.
+  - [x] raw opcode bits or compact immediates.
+  - [x] coarse timing kinds.
+  - [x] coarse memory kinds.
+- [x] Keep conservative exit metadata in the block header until Phase 4 introduces true in-block exit handling.
+- [x] Keep builder scratch reusable and temporary.
+- [x] Keep lookup lanes flat and generation-based as they are now.
+- [x] Tie block validity to page generations instead of ad-hoc invalidation rules.
 
 Phase 3 done means:
 
-- [ ] block storage matches the same flat-memory goals as decode lanes.
-- [ ] the block store is ready for true multi-op execution without per-op structural overhead.
+- [x] block storage matches the same flat-memory goals as decode lanes.
+- [x] the block store is ready for true multi-op execution without persistent per-op structural overhead.
 
 ### Phase 4. Turn conservative block reuse into true block execution
 
