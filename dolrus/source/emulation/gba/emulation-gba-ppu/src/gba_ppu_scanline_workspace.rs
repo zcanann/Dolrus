@@ -1,6 +1,6 @@
 use emulation_gba_io::{GBA_BACKGROUND_COUNT, GbaBackgroundId};
 
-use crate::{GbaPpuColor, GbaPpuMode0ScanlineOutputPixel, GbaPpuTextBackgroundPixel, GbaPpuTextBackgroundPixelCache};
+use crate::{GbaPpuColor, GbaPpuMode0ScanlineOutputPixel, GbaPpuObjectMode, GbaPpuObjectPixel, GbaPpuTextBackgroundPixel, GbaPpuTextBackgroundPixelCache};
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
 const GBA_PPU_CLEAR_WORKSPACE_COLOR: GbaPpuColor = GbaPpuColor::new(0);
@@ -11,6 +11,7 @@ pub(crate) struct GbaPpuScanlineWorkspace {
     backdrop_colors: [GbaPpuColor; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     frontmost_background_ids: [Option<GbaBackgroundId>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     frontmost_object_indices: [Option<u8>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    object_row: GbaPpuObjectRowBuffer,
     text_background_rows: [GbaPpuTextBackgroundRowBuffer; GBA_BACKGROUND_COUNT],
     text_background_caches: [GbaPpuTextBackgroundPixelCache; GBA_BACKGROUND_COUNT],
 }
@@ -28,6 +29,7 @@ impl GbaPpuScanlineWorkspace {
             backdrop_colors: [GBA_PPU_CLEAR_WORKSPACE_COLOR; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             frontmost_background_ids: [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             frontmost_object_indices: [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            object_row: GbaPpuObjectRowBuffer::new(),
             text_background_rows: [GbaPpuTextBackgroundRowBuffer::new(); GBA_BACKGROUND_COUNT],
             text_background_caches: [GbaPpuTextBackgroundPixelCache::new(); GBA_BACKGROUND_COUNT],
         }
@@ -38,6 +40,7 @@ impl GbaPpuScanlineWorkspace {
         self.backdrop_colors = [GBA_PPU_CLEAR_WORKSPACE_COLOR; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.frontmost_background_ids = [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.frontmost_object_indices = [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+        self.object_row = GbaPpuObjectRowBuffer::new();
         self.text_background_rows = [GbaPpuTextBackgroundRowBuffer::new(); GBA_BACKGROUND_COUNT];
         self.text_background_caches = [GbaPpuTextBackgroundPixelCache::new(); GBA_BACKGROUND_COUNT];
     }
@@ -61,6 +64,28 @@ impl GbaPpuScanlineWorkspace {
         pixel: u16,
     ) -> Option<GbaPpuTextBackgroundPixel> {
         self.text_background_rows[background_id.index()].pixel(pixel)
+    }
+
+    pub(crate) fn has_frontmost_object_pixel(
+        &self,
+        pixel: u16,
+    ) -> bool {
+        self.object_row.has_pixel(pixel)
+    }
+
+    pub(crate) fn record_frontmost_object_pixel(
+        &mut self,
+        pixel: u16,
+        object_pixel: Option<GbaPpuObjectPixel>,
+    ) {
+        self.object_row.record_pixel(pixel, object_pixel);
+    }
+
+    pub(crate) fn frontmost_object_pixel(
+        &self,
+        pixel: u16,
+    ) -> Option<GbaPpuObjectPixel> {
+        self.object_row.pixel(pixel)
     }
 
     pub(crate) fn record_mode_0_pixel(
@@ -119,6 +144,90 @@ struct GbaPpuTextBackgroundRowBuffer {
     source_y: [u16; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     colors: [GbaPpuColor; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     uses_variant_color: [bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaPpuObjectRowBuffer {
+    visible_pixels: [bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    object_indices: [u8; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    priorities: [u8; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    modes: [GbaPpuObjectMode; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    source_x: [u16; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    source_y: [u16; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    colors: [GbaPpuColor; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    uses_variant_color: [bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+}
+
+impl GbaPpuObjectRowBuffer {
+    const fn new() -> Self {
+        Self {
+            visible_pixels: [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            object_indices: [0; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            priorities: [0; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            modes: [GbaPpuObjectMode::Normal; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            source_x: [0; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            source_y: [0; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            colors: [GBA_PPU_CLEAR_WORKSPACE_COLOR; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            uses_variant_color: [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+        }
+    }
+
+    fn has_pixel(
+        &self,
+        pixel: u16,
+    ) -> bool {
+        self.visible_pixels[pixel as usize]
+    }
+
+    fn record_pixel(
+        &mut self,
+        pixel: u16,
+        object_pixel: Option<GbaPpuObjectPixel>,
+    ) {
+        let pixel_index = pixel as usize;
+        match object_pixel {
+            Some(object_pixel) => {
+                self.visible_pixels[pixel_index] = true;
+                self.object_indices[pixel_index] = object_pixel.object_index();
+                self.priorities[pixel_index] = object_pixel.priority();
+                self.modes[pixel_index] = object_pixel.mode();
+                self.source_x[pixel_index] = object_pixel.source_x();
+                self.source_y[pixel_index] = object_pixel.source_y();
+                self.colors[pixel_index] = object_pixel.color();
+                self.uses_variant_color[pixel_index] = object_pixel.uses_variant_color();
+            }
+            None => {
+                self.visible_pixels[pixel_index] = false;
+                self.object_indices[pixel_index] = 0;
+                self.priorities[pixel_index] = 0;
+                self.modes[pixel_index] = GbaPpuObjectMode::Normal;
+                self.source_x[pixel_index] = 0;
+                self.source_y[pixel_index] = 0;
+                self.colors[pixel_index] = GBA_PPU_CLEAR_WORKSPACE_COLOR;
+                self.uses_variant_color[pixel_index] = false;
+            }
+        }
+    }
+
+    fn pixel(
+        &self,
+        pixel: u16,
+    ) -> Option<GbaPpuObjectPixel> {
+        let pixel_index = pixel as usize;
+        if !self.visible_pixels[pixel_index] {
+            return None;
+        }
+
+        Some(GbaPpuObjectPixel::new(
+            self.object_indices[pixel_index],
+            self.priorities[pixel_index],
+            self.modes[pixel_index],
+            self.source_x[pixel_index],
+            self.source_y[pixel_index],
+            self.colors[pixel_index],
+            self.uses_variant_color[pixel_index],
+        ))
+    }
 }
 
 impl GbaPpuTextBackgroundRowBuffer {

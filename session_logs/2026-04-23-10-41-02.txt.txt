@@ -1,0 +1,24 @@
+Session Summary:
+- Continued the GBA PPU renderer plan by replacing Mode 0's per-pixel frontmost object lookup with a staged scanline object row in the reusable workspace.
+- Extended the scanline workspace with compact object-row storage so the final compositor can read frontmost object pixels from row-local buffers instead of calling back into the object resolver per pixel.
+- Added a machine-owned object staging pass in the PPU object module that reuses the existing sorted scanline object cache, walks visibility segments, and emits frontmost object coverage into the workspace row.
+- Switched the Mode 0 final compositor to read staged object pixels from the workspace and updated the renderer plan to mark the first object-row staging milestones complete.
+- Added a focused regression that checks the staged frontmost object row matches the existing cached per-pixel object resolver across a prepared scanline.
+
+Files Changed:
+- docs/architecture/gba-ppu-renderer-plan.md
+- dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output.rs
+- dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_object_pixel.rs
+- dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_workspace.rs
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-ppu gba_ppu_object_pixel -- --nocapture
+- cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture
+- cargo test --workspace
+
+Notes:
+- Left the unrelated untracked tmp_* files alone.
+
+Next Step:
+- Keep pushing Phase 4 by reducing the per-pixel work inside object staging itself, likely by decoding object tile rows once per touched row span instead of resolving each covered pixel independently, then use the completed background/object rows to collapse more of Mode 0's planner-heavy final composition into direct row-buffer reads.

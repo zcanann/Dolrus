@@ -56,12 +56,13 @@ These are real properties of the current codebase, not aspirations.
 - [x] The PPU controller now owns a reusable scanline workspace with fixed-capacity row-local storage for final colors, backdrop colors, frontmost source ids, object ids, and text background row caches.
 - [x] Mode 0 now prebuilds text background row data into the reusable workspace before the final compositor loop runs.
 - [x] Mode 0 text background row generation now reuses one decoded tile row per touched tile-row span instead of re-entering the cached pixel helper for every pixel.
+- [x] Mode 0 now stages the frontmost visible object row into the reusable workspace before the final compositor loop runs.
 - [ ] `visible_frame.rs` calls `resolve_scanline_output_from_register_bank(...)` for each captured visible scanline, which rebuilds the query stack every time the machine captures a line.
 - [ ] `prepare_scanline(...) -> resolve_visibility() -> resolve_layer_plan() -> resolve_compositing_plan() -> resolve_backdrop_plan()` builds a planner stack before entering the pixel loop.
 - [ ] Mode 0 still resolves output one pixel at a time through `resolve_mode_0_scanline_output_pixel(...)`.
 - [ ] Each pixel re-enters `resolve_mode_0_output_candidates(...)`, which walks compositing candidates again instead of compositing from prebuilt row data.
 - [ ] Text backgrounds outside the new Mode 0 row path are still resolved on demand from inner loops through `resolve_text_background_pixel_from_background_layer_with_cache(...)`.
-- [ ] Object pixels are still queried per pixel through `resolve_object_pixel_from_visibility_with_cache(...)`, which scans the per-scanline object cache until it finds a hit.
+- [ ] Object pixels outside the new Mode 0 row path are still queried per pixel through `resolve_object_pixel_from_visibility_with_cache(...)`, which scans the per-scanline object cache until it finds a hit.
 - [ ] The object cache is currently built by scanning all 128 objects and insertion-sorting visible objects into priority order for every rendered scanline.
 - [ ] The current planner-heavy representation is clean for correctness, but it keeps bouncing between many small value types instead of letting the renderer stream through compact row-local buffers.
 
@@ -150,8 +151,8 @@ Goal: give the renderer one machine-owned place to store row-local state without
   - [x] final colors
   - [x] background/frontmost source ids
   - [x] backdrop colors or blend metadata
-  - [ ] object-hit metadata
-- [ ] Add reusable row caches for background tile rows and object row spans.
+  - [x] object-hit metadata
+- [x] Add reusable row caches for background tile rows and object row spans.
 - [x] Keep the workspace bounded and fixed-capacity for the visible scanline width.
 
 Phase 2 done means:
@@ -176,10 +177,10 @@ Phase 3 done means:
 
 Goal: stop rescanning the object cache for every pixel.
 
-- [ ] Build a scanline object staging pass that emits frontmost object coverage into a row buffer or compact spans.
+- [x] Build a scanline object staging pass that emits frontmost object coverage into a row buffer or compact spans.
 - [ ] Keep object priority, transparency, object-window behavior, and blend-target metadata exact.
-- [ ] Replace insertion-sorted object hits in the final loop with one row-local lookup.
-- [ ] Reuse object staging storage across scanlines.
+- [x] Replace insertion-sorted object hits in the final loop with one row-local lookup.
+- [x] Reuse object staging storage across scanlines.
 
 Phase 4 done means:
 

@@ -268,6 +268,9 @@ impl GbaPpuScanlinePreparation {
             .ok_or_else(|| DolrusError::new("mode 0 render context unexpectedly missing for a non-blank mode 0 scanline"))?;
         workspace.clear();
         build_mode_0_text_background_rows(&render_context, memory_map, workspace)?;
+        render_context
+            .scanline_preparation()
+            .build_frontmost_object_row_with_cache(memory_map, render_context.visibility(), render_context.object_cache(), workspace)?;
         let mut pixels = [GBA_PPU_EMPTY_MODE_0_SCANLINE_OUTPUT_PIXEL; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         let mut colors = [GbaPpuColor::new(0); GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         let compositing_segments = render_context.compositing_segments();
@@ -310,8 +313,7 @@ impl GbaPpuScanlinePreparation {
             }
 
             while pixel < span_end_pixel {
-                let resolved_pixel =
-                    resolve_mode_0_scanline_output_pixel(&render_context, memory_map, compositing_segment, backdrop_segment, workspace, pixel)?;
+                let resolved_pixel = resolve_mode_0_scanline_output_pixel(&render_context, compositing_segment, backdrop_segment, workspace, pixel)?;
                 let pixel_index = pixel as usize;
                 colors[pixel_index] = resolved_pixel.color();
                 pixels[pixel_index] = resolved_pixel;
@@ -402,7 +404,6 @@ fn build_mode_0_text_background_rows(
 
 fn resolve_mode_0_scanline_output_pixel(
     render_context: &GbaPpuMode0RenderContext,
-    memory_map: &GbaMemoryMap,
     compositing_segment: GbaPpuScanlineCompositingSegment,
     backdrop_segment: GbaPpuScanlineBackdropSegment,
     workspace: &GbaPpuScanlineWorkspace,
@@ -415,7 +416,7 @@ fn resolve_mode_0_scanline_output_pixel(
             "mode 0 scanline output resolved no visible candidate for pixel {pixel}"
         )));
     };
-    let frontmost_object = render_context.resolve_frontmost_object_pixel(memory_map, pixel)?;
+    let frontmost_object = workspace.frontmost_object_pixel(pixel);
 
     if let Some(frontmost_object) =
         frontmost_object.filter(|frontmost_object| object_pixel_is_frontmost_over_candidate(*frontmost_object, frontmost_candidate.compositing_candidate))
