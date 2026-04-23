@@ -617,40 +617,83 @@ fn build_mode_0_text_background_rows(
     memory_map: &GbaMemoryMap,
     workspace: &mut GbaPpuScanlineWorkspace,
 ) -> Result<(), DolrusError> {
-    for common_span in common_spans {
-        let start_pixel = common_span.start_pixel();
-        let end_pixel = common_span.end_pixel();
+    for background_id in GbaBackgroundId::ALL {
+        let mut active_run: Option<(GbaPpuBackgroundLayer, u16, u16)> = None;
 
-        for background_layer_index in 0..common_span.background_layer_count {
-            let Some(background_layer) = common_span.background_layers[background_layer_index] else {
-                continue;
-            };
+        for common_span in common_spans {
+            let current_layer = common_span.background_layer(background_id);
 
-            if background_layer.control().mosaic_enabled() {
-                build_mode_0_text_background_row_pixels_with_source_queries(
-                    scanline_preparation,
-                    memory_map,
-                    workspace,
-                    background_layer.background_id(),
-                    background_layer,
-                    start_pixel,
-                    end_pixel,
-                )?;
-            } else {
-                build_mode_0_text_background_row_pixels_without_mosaic(
-                    scanline_preparation,
-                    memory_map,
-                    workspace,
-                    background_layer.background_id(),
-                    background_layer,
-                    start_pixel,
-                    end_pixel,
-                )?;
+            match (active_run, current_layer) {
+                (Some((active_layer, active_start_pixel, active_end_pixel)), Some(current_layer))
+                    if active_layer == current_layer && active_end_pixel == common_span.start_pixel() =>
+                {
+                    active_run = Some((active_layer, active_start_pixel, common_span.end_pixel()));
+                }
+                (Some((active_layer, active_start_pixel, active_end_pixel)), current_layer) => {
+                    build_mode_0_text_background_row_pixels(
+                        scanline_preparation,
+                        memory_map,
+                        workspace,
+                        background_id,
+                        active_layer,
+                        active_start_pixel,
+                        active_end_pixel,
+                    )?;
+                    active_run = current_layer.map(|current_layer| (current_layer, common_span.start_pixel(), common_span.end_pixel()));
+                }
+                (None, Some(current_layer)) => {
+                    active_run = Some((current_layer, common_span.start_pixel(), common_span.end_pixel()));
+                }
+                (None, None) => {}
             }
+        }
+
+        if let Some((active_layer, active_start_pixel, active_end_pixel)) = active_run {
+            build_mode_0_text_background_row_pixels(
+                scanline_preparation,
+                memory_map,
+                workspace,
+                background_id,
+                active_layer,
+                active_start_pixel,
+                active_end_pixel,
+            )?;
         }
     }
 
     Ok(())
+}
+
+fn build_mode_0_text_background_row_pixels(
+    scanline_preparation: GbaPpuScanlinePreparation,
+    memory_map: &GbaMemoryMap,
+    workspace: &mut GbaPpuScanlineWorkspace,
+    background_id: GbaBackgroundId,
+    background_layer: GbaPpuBackgroundLayer,
+    start_pixel: u16,
+    end_pixel: u16,
+) -> Result<(), DolrusError> {
+    if background_layer.control().mosaic_enabled() {
+        build_mode_0_text_background_row_pixels_with_source_queries(
+            scanline_preparation,
+            memory_map,
+            workspace,
+            background_id,
+            background_layer,
+            start_pixel,
+            end_pixel,
+        )
+    } else {
+        build_mode_0_text_background_row_pixels_without_mosaic(
+            scanline_preparation,
+            memory_map,
+            workspace,
+            background_id,
+            background_layer,
+            start_pixel,
+            end_pixel,
+        )
+    }
 }
 
 fn build_mode_0_text_background_row_pixels_without_mosaic(
@@ -673,13 +716,17 @@ fn build_mode_0_text_background_row_pixels_without_mosaic(
             let background_cache = &mut workspace.text_background_caches_mut()[background_id.index()];
             scanline_preparation.cached_text_background_row_colors(memory_map, background_layer, source_x, source_y, background_cache)?
         };
+        let (resolved_row_colors, uses_variant_color) = resolve_mode_0_text_background_row_colors(scanline_preparation, background_layer, row_colors);
         let span_end_pixel = (pixel + (8 - (source_x % 8))).min(end_pixel);
         let mut source_local_x = usize::from(source_x % 8);
 
         while pixel < span_end_pixel {
-            let background_pixel = row_colors[source_local_x]
-                .map(|base_color| scanline_preparation.text_background_pixel_from_resolved_color(background_layer, source_x, source_y, base_color));
-            workspace.record_text_background_pixel(background_id, pixel, background_pixel);
+            match resolved_row_colors[source_local_x] {
+                Some(resolved_color) => {
+                    workspace.record_text_background_pixel_components(background_id, pixel, source_x, source_y, resolved_color, uses_variant_color)
+                }
+                None => workspace.clear_text_background_pixel(background_id, pixel),
+            }
             pixel += 1;
             source_x = source_x.wrapping_add(1) & background_width_mask;
             source_local_x += 1;
@@ -713,6 +760,7 @@ fn build_mode_0_text_background_row_pixels_with_source_queries(
             let background_cache = &mut workspace.text_background_caches_mut()[background_id.index()];
             scanline_preparation.cached_text_background_row_colors(memory_map, background_layer, source_x, source_y, background_cache)?
         };
+        let (resolved_row_colors, uses_variant_color) = resolve_mode_0_text_background_row_colors(scanline_preparation, background_layer, row_colors);
         let mut span_end_pixel = pixel + 1;
 
         while span_end_pixel < end_pixel {
@@ -730,14 +778,40 @@ fn build_mode_0_text_background_row_pixels_with_source_queries(
                 .text_background_source_pixel_coordinates(background_layer, pixel)
                 .ok_or_else(|| DolrusError::new("mode 0 text background source coordinates unexpectedly disappeared inside a row span"))?;
             let source_local_x = usize::from(span_source_x % 8);
-            let background_pixel = row_colors[source_local_x]
-                .map(|base_color| scanline_preparation.text_background_pixel_from_resolved_color(background_layer, span_source_x, span_source_y, base_color));
-            workspace.record_text_background_pixel(background_id, pixel, background_pixel);
+            match resolved_row_colors[source_local_x] {
+                Some(resolved_color) => {
+                    workspace.record_text_background_pixel_components(background_id, pixel, span_source_x, span_source_y, resolved_color, uses_variant_color)
+                }
+                None => workspace.clear_text_background_pixel(background_id, pixel),
+            }
             pixel += 1;
         }
     }
 
     Ok(())
+}
+
+fn resolve_mode_0_text_background_row_colors(
+    scanline_preparation: GbaPpuScanlinePreparation,
+    background_layer: GbaPpuBackgroundLayer,
+    row_colors: [Option<GbaPpuColor>; 8],
+) -> ([Option<GbaPpuColor>; 8], bool) {
+    let uses_variant_color =
+        background_layer.uses_variant_palette() && matches!(scanline_preparation.blend_control().effect(), GbaBlendEffect::Brighten | GbaBlendEffect::Darken);
+
+    if !uses_variant_color {
+        return (row_colors, false);
+    }
+
+    let resolved_row_colors = match scanline_preparation.blend_control().effect() {
+        GbaBlendEffect::Brighten => {
+            row_colors.map(|base_color| base_color.map(|base_color| base_color.brighten(scanline_preparation.brightness_coefficient())))
+        }
+        GbaBlendEffect::Darken => row_colors.map(|base_color| base_color.map(|base_color| base_color.darken(scanline_preparation.brightness_coefficient()))),
+        GbaBlendEffect::None | GbaBlendEffect::Alpha => row_colors,
+    };
+
+    (resolved_row_colors, true)
 }
 
 const fn mode_0_text_background_width_mask(background_layer: GbaPpuBackgroundLayer) -> u16 {
@@ -995,6 +1069,17 @@ impl GbaPpuMode0CommonSpan {
 
     const fn end_pixel(self) -> u16 {
         self.end_pixel
+    }
+
+    fn background_layer(
+        self,
+        background_id: GbaBackgroundId,
+    ) -> Option<GbaPpuBackgroundLayer> {
+        self.background_layers[..self.background_layer_count]
+            .iter()
+            .flatten()
+            .find(|background_layer| background_layer.background_id() == background_id)
+            .copied()
     }
 }
 

@@ -1,0 +1,23 @@
+Session goal:
+- Keep pushing the GBA PPU path down by attacking the remaining text background row-generation hotspot rather than switching systems early.
+
+What I changed:
+- Reworked `build_mode_0_text_background_rows(...)` so it now walks one background at a time and coalesces adjacent common-path runs when the effective `GbaPpuBackgroundLayer` state is unchanged, instead of rebuilding row state span-by-span for every background in every common span.
+- Added a direct text-background workspace write path in `gba_ppu_scanline_workspace.rs`, so Mode 0 row generation now writes source coordinates, resolved colors, and variant flags straight into the reusable row buffers instead of constructing temporary `GbaPpuTextBackgroundPixel` values for every pixel just to unpack them again.
+- Moved Mode 0 row-color transformation to a per-row operation, so brighten/darken variant handling is resolved once for the cached 8-pixel tile row before the inner pixel write loop runs.
+- Removed stale unused `emulation-gba-ppu` crate re-exports that were left behind after earlier Mode 0 planner/query cleanup.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` to record that Mode 0 background row generation now coalesces adjacent runs and writes directly into workspace storage.
+
+Why this matters:
+- Text background row generation is now the clearest remaining PPU-local hotspot after the earlier common-path and object-cache work, so shrinking repeated span setup and temporary per-pixel object construction is the right “stay on PPU until it is hammered down” move.
+- This keeps the PPU architecture moving in the same direction: longer row-local streaming work, fewer tiny per-pixel wrapper objects, and less duplicated work when common spans split for reasons that do not actually change a background layer’s row-generation state.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_scanline_output_tests -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Reprofile again and check whether text background row generation is still the dominant remaining PPU-local hotspot.
+- If it is, keep pushing on row-generation/cache traffic, likely by reducing repeated tile-row cache resolution and any remaining source-query-heavy mosaic path costs.

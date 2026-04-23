@@ -68,7 +68,6 @@ pub use gba_ppu_bitmap_scanline_output::{GbaPpuBitmapScanlineOutput, GbaPpuBitma
 pub use gba_ppu_color::GbaPpuColor;
 pub use gba_ppu_controller::GbaPpuController;
 pub use gba_ppu_display_status::GbaPpuDisplayStatus;
-pub(crate) use gba_ppu_mode_0_render_context::GbaPpuMode0RenderContext;
 pub use gba_ppu_mode_0_scanline_output::{GbaPpuMode0ScanlineOutput, GbaPpuMode0ScanlineOutputBackgroundPixel, GbaPpuMode0ScanlineOutputPixel};
 pub use gba_ppu_mode_1_scanline_output::{GbaPpuMode1ScanlineOutput, GbaPpuMode1ScanlineOutputBackgroundPixel, GbaPpuMode1ScanlineOutputPixel};
 pub(crate) use gba_ppu_object_pixel::GbaPpuScanlineObjectCache;
@@ -80,8 +79,7 @@ pub(crate) use gba_ppu_scanline_layer_plan::{
     GbaPpuBackdropLayer, GbaPpuBackgroundLayer, GbaPpuBackgroundRenderKind, GbaPpuScanlineLayerPlan, GbaPpuScanlineLayerSegment,
 };
 pub(crate) use gba_ppu_scanline_object_compositing::{
-    alpha_effect_is_active, object_mode_can_alpha_blend, object_pixel_can_alpha_blend, object_pixel_is_frontmost_over_candidate,
-    object_priority_is_frontmost_over_candidate,
+    alpha_effect_is_active, object_pixel_can_alpha_blend, object_pixel_is_frontmost_over_candidate, object_priority_is_frontmost_over_candidate,
 };
 pub use gba_ppu_scanline_output::GbaPpuScanlineOutput;
 pub(crate) use gba_ppu_scanline_preparation::{GbaPpuPreparedWindow, GbaPpuScanlinePreparation};

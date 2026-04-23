@@ -57,6 +57,7 @@ These are real properties of the current codebase, not aspirations.
 - [x] Mode 0 now prebuilds text background row data into the reusable workspace before the final compositor loop runs.
 - [x] Mode 0 text background row generation now reuses one decoded tile row per touched tile-row span instead of re-entering the cached pixel helper for every pixel.
 - [x] The hot non-mosaic Mode 0 text background row path now streams each tile-row span from one source-coordinate setup instead of re-resolving source coordinates inside the fill loop.
+- [x] Mode 0 text background row generation now coalesces adjacent common-path runs per background layer and writes row data directly into workspace storage instead of constructing temporary `GbaPpuTextBackgroundPixel` values for every pixel.
 - [x] Mode 0 now stages the frontmost visible object row into the reusable workspace before the final compositor loop runs.
 - [x] Mode 0 object row staging now reuses one decoded object tile row per touched tile-row span instead of decoding VRAM and palette state per covered pixel.
 - [x] The per-scanline object cache now groups visible objects into stable priority buckets and flattens once instead of insertion-sorting the cache on every visible object.

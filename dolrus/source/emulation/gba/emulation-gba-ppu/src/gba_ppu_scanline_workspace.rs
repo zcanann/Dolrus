@@ -58,6 +58,26 @@ impl GbaPpuScanlineWorkspace {
         self.text_background_rows[background_id.index()].record_pixel(pixel, background_pixel);
     }
 
+    pub(crate) fn record_text_background_pixel_components(
+        &mut self,
+        background_id: GbaBackgroundId,
+        pixel: u16,
+        source_x: u16,
+        source_y: u16,
+        color: GbaPpuColor,
+        uses_variant_color: bool,
+    ) {
+        self.text_background_rows[background_id.index()].record_pixel_components(pixel, source_x, source_y, color, uses_variant_color);
+    }
+
+    pub(crate) fn clear_text_background_pixel(
+        &mut self,
+        background_id: GbaBackgroundId,
+        pixel: u16,
+    ) {
+        self.text_background_rows[background_id.index()].clear_pixel(pixel);
+    }
+
     pub(crate) fn text_background_pixel(
         &self,
         background_id: GbaBackgroundId,
@@ -336,6 +356,34 @@ impl GbaPpuTextBackgroundRowBuffer {
                 self.uses_variant_color[pixel_index] = false;
             }
         }
+    }
+
+    fn record_pixel_components(
+        &mut self,
+        pixel: u16,
+        source_x: u16,
+        source_y: u16,
+        color: GbaPpuColor,
+        uses_variant_color: bool,
+    ) {
+        let pixel_index = pixel as usize;
+        self.visible_pixels[pixel_index] = true;
+        self.source_x[pixel_index] = source_x;
+        self.source_y[pixel_index] = source_y;
+        self.colors[pixel_index] = color;
+        self.uses_variant_color[pixel_index] = uses_variant_color;
+    }
+
+    fn clear_pixel(
+        &mut self,
+        pixel: u16,
+    ) {
+        let pixel_index = pixel as usize;
+        self.visible_pixels[pixel_index] = false;
+        self.source_x[pixel_index] = 0;
+        self.source_y[pixel_index] = 0;
+        self.colors[pixel_index] = GBA_PPU_CLEAR_WORKSPACE_COLOR;
+        self.uses_variant_color[pixel_index] = false;
     }
 
     fn pixel(
