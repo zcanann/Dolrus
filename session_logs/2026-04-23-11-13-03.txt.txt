@@ -1,0 +1,17 @@
+Session summary:
+- Continued the GBA PPU renderer plan by deferring more Mode 0 merge work until the winning path actually needs it.
+- Reworked `resolve_mode_0_scanline_output_pixel(...)` so object-winning pixels and non-alpha background pixels no longer eagerly reconstruct the frontmost background pixel or scan for background target-2 candidates up front.
+- Kept output semantics unchanged while making the common Mode 0 row-buffer merge path lazier around staged background data.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` to record the new audited state.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_object_pixel -- --nocapture`
+- `cargo test --workspace`
+
+Notes:
+- Left unrelated untracked `tmp_*` files alone.
+
+Next step:
+- Keep collapsing the remaining per-pixel blend/priority work into a more direct staged-row merge pass, then revisit the capture/query stack once the Mode 0 compositor owns more of the common path.

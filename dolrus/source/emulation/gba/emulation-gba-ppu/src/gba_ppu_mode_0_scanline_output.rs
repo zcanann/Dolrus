@@ -503,22 +503,9 @@ fn resolve_mode_0_scanline_output_pixel(
 ) -> Result<GbaPpuMode0ScanlineOutputPixel, DolrusError> {
     let backdrop_color = backdrop_segment.backdrop_color();
     let frontmost_visible_background = span_context.frontmost_visible_background(workspace, pixel);
-    let (frontmost_candidate, frontmost_background, background_alpha_target_2) = match frontmost_visible_background {
-        Some((frontmost_background_layer_index, frontmost_background_layer)) => {
-            let frontmost_background_pixel = workspace
-                .text_background_pixel(frontmost_background_layer.background_id(), pixel)
-                .ok_or_else(|| DolrusError::new("mode 0 visible background unexpectedly disappeared while resolving span composition"))?;
-
-            (
-                GbaPpuScanlineCompositingCandidate::Background(frontmost_background_layer),
-                Some(GbaPpuMode0ScanlineOutputBackgroundPixel::new(
-                    frontmost_background_layer.background_id(),
-                    frontmost_background_pixel,
-                )),
-                span_context.background_alpha_target_2(workspace, pixel, backdrop_color, frontmost_background_layer_index),
-            )
-        }
-        None => (GbaPpuScanlineCompositingCandidate::Backdrop(span_context.backdrop_layer), None, None),
+    let frontmost_candidate = match frontmost_visible_background {
+        Some((_, frontmost_background_layer)) => GbaPpuScanlineCompositingCandidate::Background(frontmost_background_layer),
+        None => GbaPpuScanlineCompositingCandidate::Backdrop(span_context.backdrop_layer),
     };
     let frontmost_object_is_frontmost = workspace
         .frontmost_object_priority(pixel)
@@ -563,13 +550,20 @@ fn resolve_mode_0_scanline_output_pixel(
         ));
     }
 
-    let Some(frontmost_background) = frontmost_background else {
+    let Some((frontmost_background_layer_index, frontmost_background_layer)) = frontmost_visible_background else {
         return Ok(GbaPpuMode0ScanlineOutputPixel::from_backdrop_color(backdrop_color));
     };
 
     if !alpha_effect_is_active(render_context.blend_control().effect(), render_context.blend_alpha_coefficients())
         || !frontmost_candidate.target_1_color_effect_enabled()
     {
+        let frontmost_background = workspace
+            .text_background_pixel(frontmost_background_layer.background_id(), pixel)
+            .map(|frontmost_background_pixel| {
+                GbaPpuMode0ScanlineOutputBackgroundPixel::new(frontmost_background_layer.background_id(), frontmost_background_pixel)
+            })
+            .ok_or_else(|| DolrusError::new("mode 0 visible background unexpectedly disappeared while resolving span composition"))?;
+
         return Ok(GbaPpuMode0ScanlineOutputPixel::from_frontmost_background(
             frontmost_background,
             backdrop_color,
@@ -579,6 +573,12 @@ fn resolve_mode_0_scanline_output_pixel(
             render_context.blend_alpha_coefficients(),
         ));
     }
+
+    let frontmost_background = workspace
+        .text_background_pixel(frontmost_background_layer.background_id(), pixel)
+        .map(|frontmost_background_pixel| GbaPpuMode0ScanlineOutputBackgroundPixel::new(frontmost_background_layer.background_id(), frontmost_background_pixel))
+        .ok_or_else(|| DolrusError::new("mode 0 visible background unexpectedly disappeared while resolving span composition"))?;
+    let background_alpha_target_2 = span_context.background_alpha_target_2(workspace, pixel, backdrop_color, frontmost_background_layer_index);
 
     Ok(GbaPpuMode0ScanlineOutputPixel::from_frontmost_background(
         frontmost_background,
