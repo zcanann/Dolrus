@@ -89,11 +89,55 @@ impl GbaPpuTextBackgroundPixelCache {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct GbaPpuResolvedTextTileRow {
+    visible_mask: u8,
+    colors_by_source_x: [GbaPpuColor; 8],
+}
+
+impl GbaPpuResolvedTextTileRow {
+    pub(crate) const fn new(
+        visible_mask: u8,
+        colors_by_source_x: [GbaPpuColor; 8],
+    ) -> Self {
+        Self {
+            visible_mask,
+            colors_by_source_x,
+        }
+    }
+
+    pub(crate) const fn visible_mask(self) -> u8 {
+        self.visible_mask
+    }
+
+    pub(crate) const fn colors_by_source_x(self) -> [GbaPpuColor; 8] {
+        self.colors_by_source_x
+    }
+
+    pub(crate) const fn source_x_visible(
+        self,
+        source_local_x: usize,
+    ) -> bool {
+        (self.visible_mask & (1 << source_local_x)) != 0
+    }
+
+    pub(crate) fn color(
+        self,
+        source_local_x: usize,
+    ) -> Option<GbaPpuColor> {
+        if !self.source_x_visible(source_local_x) {
+            return None;
+        }
+
+        Some(self.colors_by_source_x[source_local_x])
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaPpuTextBackgroundTileRowCache {
     tile_x: u16,
     tile_y: u16,
     source_row_y: u16,
-    colors_by_source_x: [Option<GbaPpuColor>; 8],
+    resolved_row: GbaPpuResolvedTextTileRow,
 }
 
 impl GbaPpuScanlinePreparation {
@@ -115,19 +159,19 @@ impl GbaPpuScanlinePreparation {
         ))
     }
 
-    pub(crate) fn cached_text_background_row_colors(
+    pub(crate) fn cached_text_background_row(
         self,
         memory_map: &GbaMemoryMap,
         background_layer: GbaPpuBackgroundLayer,
         source_x: u16,
         source_y: u16,
         cache: &mut GbaPpuTextBackgroundPixelCache,
-    ) -> Result<[Option<GbaPpuColor>; 8], DolrusError> {
+    ) -> Result<GbaPpuResolvedTextTileRow, DolrusError> {
         if background_layer.render_kind() != GbaPpuBackgroundRenderKind::Text {
-            return Ok([None; 8]);
+            return Ok(GbaPpuResolvedTextTileRow::new(0, [GbaPpuColor::new(0); 8]));
         }
 
-        Ok(cached_text_tile_row(memory_map, background_layer.control(), source_x, source_y, cache)?.colors_by_source_x)
+        Ok(cached_text_tile_row(memory_map, background_layer.control(), source_x, source_y, cache)?.resolved_row)
     }
 
     pub(crate) fn text_background_pixel_from_resolved_color(
@@ -306,7 +350,9 @@ fn text_source_color_with_cache(
     cache: &mut GbaPpuTextBackgroundPixelCache,
 ) -> Result<Option<GbaPpuColor>, DolrusError> {
     let tile_row = cached_text_tile_row(memory_map, background_control, source_x, source_y, cache)?;
-    Ok(tile_row.colors_by_source_x[usize::from(source_x % GBA_PPU_TEXT_TILE_PIXEL_DIMENSION)])
+    Ok(tile_row
+        .resolved_row
+        .color(usize::from(source_x % GBA_PPU_TEXT_TILE_PIXEL_DIMENSION)))
 }
 
 fn read_text_map_entry(
@@ -383,7 +429,7 @@ fn load_text_tile_row_cache(
         tile_x,
         tile_y,
         source_row_y,
-        colors_by_source_x: resolve_text_tile_row_colors(memory_map, background_control, map_entry, row_bytes)?,
+        resolved_row: resolve_text_tile_row_colors(memory_map, background_control, map_entry, row_bytes)?,
     })
 }
 
@@ -447,9 +493,10 @@ fn resolve_text_tile_row_colors(
     background_control: GbaBackgroundControl,
     map_entry: GbaPpuTextBackgroundMapEntry,
     row_bytes: [u8; 8],
-) -> Result<[Option<GbaPpuColor>; 8], DolrusError> {
+) -> Result<GbaPpuResolvedTextTileRow, DolrusError> {
     let uses_256_color_tiles = background_control.uses_256_color_tiles();
-    let mut colors_by_source_x = [None; 8];
+    let mut visible_mask = 0u8;
+    let mut colors_by_source_x = [GbaPpuColor::new(0); 8];
 
     for source_local_x in 0..GBA_PPU_TEXT_TILE_PIXEL_DIMENSION {
         let local_x = if map_entry.horizontal_flip {
@@ -467,10 +514,11 @@ fn resolve_text_tile_row_colors(
         } else {
             usize::from(map_entry.palette_bank) * 16 + usize::from(palette_entry_index)
         };
-        colors_by_source_x[usize::from(source_local_x)] = Some(GbaPpuColor::new(memory_map.read_palette_entry(palette_entry_index)?));
+        visible_mask |= 1 << source_local_x;
+        colors_by_source_x[usize::from(source_local_x)] = GbaPpuColor::new(memory_map.read_palette_entry(palette_entry_index)?);
     }
 
-    Ok(colors_by_source_x)
+    Ok(GbaPpuResolvedTextTileRow::new(visible_mask, colors_by_source_x))
 }
 
 fn read_text_tile_palette_entry_index(

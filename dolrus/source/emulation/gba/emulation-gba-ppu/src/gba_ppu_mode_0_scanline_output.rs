@@ -705,32 +705,31 @@ fn build_mode_0_text_background_row_pixels_without_mosaic(
     start_pixel: u16,
     end_pixel: u16,
 ) -> Result<(), DolrusError> {
-    let background_width_mask = mode_0_text_background_width_mask(background_layer);
     let mut pixel = start_pixel;
 
     while pixel < end_pixel {
-        let (mut source_x, source_y) = scanline_preparation
+        let (source_x, source_y) = scanline_preparation
             .text_background_source_pixel_coordinates(background_layer, pixel)
             .ok_or_else(|| DolrusError::new("mode 0 non-mosaic text background source coordinates unexpectedly disappeared"))?;
-        let row_colors = {
+        let resolved_row = {
             let background_cache = &mut workspace.text_background_caches_mut()[background_id.index()];
-            scanline_preparation.cached_text_background_row_colors(memory_map, background_layer, source_x, source_y, background_cache)?
+            scanline_preparation.cached_text_background_row(memory_map, background_layer, source_x, source_y, background_cache)?
         };
-        let (resolved_row_colors, uses_variant_color) = resolve_mode_0_text_background_row_colors(scanline_preparation, background_layer, row_colors);
+        let (resolved_row, uses_variant_color) = resolve_mode_0_text_background_row_colors(scanline_preparation, background_layer, resolved_row);
         let span_end_pixel = (pixel + (8 - (source_x % 8))).min(end_pixel);
-        let mut source_local_x = usize::from(source_x % 8);
-
-        while pixel < span_end_pixel {
-            match resolved_row_colors[source_local_x] {
-                Some(resolved_color) => {
-                    workspace.record_text_background_pixel_components(background_id, pixel, source_x, source_y, resolved_color, uses_variant_color)
-                }
-                None => workspace.clear_text_background_pixel(background_id, pixel),
-            }
-            pixel += 1;
-            source_x = source_x.wrapping_add(1) & background_width_mask;
-            source_local_x += 1;
-        }
+        let source_local_x = usize::from(source_x % 8);
+        let span_len = usize::from(span_end_pixel - pixel);
+        workspace.record_text_background_row_span(
+            background_id,
+            pixel,
+            source_x,
+            source_y,
+            resolved_row,
+            source_local_x,
+            span_len,
+            uses_variant_color,
+        );
+        pixel = span_end_pixel;
     }
 
     Ok(())
@@ -756,11 +755,11 @@ fn build_mode_0_text_background_row_pixels_with_source_queries(
         let source_tile_x = source_x / 8;
         let source_tile_y = source_y / 8;
         let source_row_y = source_y % 8;
-        let row_colors = {
+        let resolved_row = {
             let background_cache = &mut workspace.text_background_caches_mut()[background_id.index()];
-            scanline_preparation.cached_text_background_row_colors(memory_map, background_layer, source_x, source_y, background_cache)?
+            scanline_preparation.cached_text_background_row(memory_map, background_layer, source_x, source_y, background_cache)?
         };
-        let (resolved_row_colors, uses_variant_color) = resolve_mode_0_text_background_row_colors(scanline_preparation, background_layer, row_colors);
+        let (resolved_row, uses_variant_color) = resolve_mode_0_text_background_row_colors(scanline_preparation, background_layer, resolved_row);
         let mut span_end_pixel = pixel + 1;
 
         while span_end_pixel < end_pixel {
@@ -778,7 +777,7 @@ fn build_mode_0_text_background_row_pixels_with_source_queries(
                 .text_background_source_pixel_coordinates(background_layer, pixel)
                 .ok_or_else(|| DolrusError::new("mode 0 text background source coordinates unexpectedly disappeared inside a row span"))?;
             let source_local_x = usize::from(span_source_x % 8);
-            match resolved_row_colors[source_local_x] {
+            match resolved_row.color(source_local_x) {
                 Some(resolved_color) => {
                     workspace.record_text_background_pixel_components(background_id, pixel, span_source_x, span_source_y, resolved_color, uses_variant_color)
                 }
@@ -794,31 +793,26 @@ fn build_mode_0_text_background_row_pixels_with_source_queries(
 fn resolve_mode_0_text_background_row_colors(
     scanline_preparation: GbaPpuScanlinePreparation,
     background_layer: GbaPpuBackgroundLayer,
-    row_colors: [Option<GbaPpuColor>; 8],
-) -> ([Option<GbaPpuColor>; 8], bool) {
+    resolved_row: crate::GbaPpuResolvedTextTileRow,
+) -> (crate::GbaPpuResolvedTextTileRow, bool) {
     let uses_variant_color =
         background_layer.uses_variant_palette() && matches!(scanline_preparation.blend_control().effect(), GbaBlendEffect::Brighten | GbaBlendEffect::Darken);
 
     if !uses_variant_color {
-        return (row_colors, false);
+        return (resolved_row, false);
     }
 
     let resolved_row_colors = match scanline_preparation.blend_control().effect() {
-        GbaBlendEffect::Brighten => {
-            row_colors.map(|base_color| base_color.map(|base_color| base_color.brighten(scanline_preparation.brightness_coefficient())))
-        }
-        GbaBlendEffect::Darken => row_colors.map(|base_color| base_color.map(|base_color| base_color.darken(scanline_preparation.brightness_coefficient()))),
-        GbaBlendEffect::None | GbaBlendEffect::Alpha => row_colors,
+        GbaBlendEffect::Brighten => resolved_row
+            .colors_by_source_x()
+            .map(|base_color| base_color.brighten(scanline_preparation.brightness_coefficient())),
+        GbaBlendEffect::Darken => resolved_row
+            .colors_by_source_x()
+            .map(|base_color| base_color.darken(scanline_preparation.brightness_coefficient())),
+        GbaBlendEffect::None | GbaBlendEffect::Alpha => resolved_row.colors_by_source_x(),
     };
 
-    (resolved_row_colors, true)
-}
-
-const fn mode_0_text_background_width_mask(background_layer: GbaPpuBackgroundLayer) -> u16 {
-    match background_layer.control().screen_size() {
-        0 | 2 => 0x00FF,
-        _ => 0x01FF,
-    }
+    (crate::GbaPpuResolvedTextTileRow::new(resolved_row.visible_mask(), resolved_row_colors), true)
 }
 
 fn resolve_mode_0_scanline_color_from_common_span(

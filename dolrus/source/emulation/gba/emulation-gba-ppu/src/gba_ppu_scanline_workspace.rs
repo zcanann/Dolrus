@@ -1,6 +1,9 @@
 use emulation_gba_io::{GBA_BACKGROUND_COUNT, GbaBackgroundId};
 
-use crate::{GbaPpuColor, GbaPpuMode0ScanlineOutputPixel, GbaPpuObjectMode, GbaPpuObjectPixel, GbaPpuTextBackgroundPixel, GbaPpuTextBackgroundPixelCache};
+use crate::{
+    GbaPpuColor, GbaPpuMode0ScanlineOutputPixel, GbaPpuObjectMode, GbaPpuObjectPixel, GbaPpuResolvedTextTileRow, GbaPpuTextBackgroundPixel,
+    GbaPpuTextBackgroundPixelCache,
+};
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
 const GBA_PPU_CLEAR_WORKSPACE_COLOR: GbaPpuColor = GbaPpuColor::new(0);
@@ -76,6 +79,28 @@ impl GbaPpuScanlineWorkspace {
         pixel: u16,
     ) {
         self.text_background_rows[background_id.index()].clear_pixel(pixel);
+    }
+
+    pub(crate) fn record_text_background_row_span(
+        &mut self,
+        background_id: GbaBackgroundId,
+        start_pixel: u16,
+        source_x_start: u16,
+        source_y: u16,
+        resolved_row: GbaPpuResolvedTextTileRow,
+        source_local_x_start: usize,
+        span_len: usize,
+        uses_variant_color: bool,
+    ) {
+        self.text_background_rows[background_id.index()].record_row_span(
+            start_pixel,
+            source_x_start,
+            source_y,
+            resolved_row,
+            source_local_x_start,
+            span_len,
+            uses_variant_color,
+        );
     }
 
     pub(crate) fn text_background_pixel(
@@ -384,6 +409,30 @@ impl GbaPpuTextBackgroundRowBuffer {
         self.source_y[pixel_index] = 0;
         self.colors[pixel_index] = GBA_PPU_CLEAR_WORKSPACE_COLOR;
         self.uses_variant_color[pixel_index] = false;
+    }
+
+    fn record_row_span(
+        &mut self,
+        start_pixel: u16,
+        source_x_start: u16,
+        source_y: u16,
+        resolved_row: GbaPpuResolvedTextTileRow,
+        source_local_x_start: usize,
+        span_len: usize,
+        uses_variant_color: bool,
+    ) {
+        let end_pixel_index = usize::from(start_pixel) + span_len;
+        let colors_by_source_x = resolved_row.colors_by_source_x();
+        self.source_y[usize::from(start_pixel)..end_pixel_index].fill(source_y);
+
+        for lane_index in 0..span_len {
+            let pixel_index = usize::from(start_pixel) + lane_index;
+            let source_local_x = source_local_x_start + lane_index;
+            self.source_x[pixel_index] = source_x_start + lane_index as u16;
+            self.visible_pixels[pixel_index] = resolved_row.source_x_visible(source_local_x);
+            self.colors[pixel_index] = colors_by_source_x[source_local_x];
+            self.uses_variant_color[pixel_index] = uses_variant_color;
+        }
     }
 
     fn pixel(

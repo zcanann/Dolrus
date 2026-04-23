@@ -1,0 +1,25 @@
+Session goal:
+- Keep pushing the GBA PPU down, specifically by making text background generation more SIMD-ready without introducing arch-specific code.
+
+What I changed:
+- Reworked the text tile-row cache in `gba_ppu_text_background_pixel.rs` so it now stores a plain `[GbaPpuColor; 8]` lane array plus an 8-bit opacity mask (`GbaPpuResolvedTextTileRow`) instead of `[Option<GbaPpuColor>; 8]`.
+- Updated the cached text-background row API to return the new resolved-row representation, while preserving the existing per-pixel query surface by mapping the bitmask back to `Option<GbaPpuColor>` only where needed.
+- Added contiguous row-span write support in `gba_ppu_scanline_workspace.rs`, so the hot non-mosaic Mode 0 path can write an entire tile-row span into the background workspace through one chunk-style API instead of per-pixel `record_text_background_pixel_components(...)` calls.
+- Reworked the non-mosaic Mode 0 text background builder in `gba_ppu_mode_0_scanline_output.rs` to consume the new resolved-row representation and the new span-write API.
+- Kept the mosaic path correct, but left it on the more scalar per-pixel source-query path since it is less SIMD-friendly and not the first place to vectorize.
+- Updated the PPU plan doc to record that the hot text-row representation is now mask-plus-colors and chunk-write oriented, which is the right portable-SIMD shape for future row decode/vector work.
+
+Why this matters:
+- The previous hot path still pushed `Option<GbaPpuColor>` through each tile-row lane and then performed repeated per-pixel workspace writes. That shape is awkward for portable SIMD.
+- The new representation is much closer to a future `Simd`-backed path: fixed-width color lanes, a compact opacity mask, and chunk-level row writes instead of repeated tiny object/option plumbing.
+- This does not add arch-specific intrinsics or unstable target-specific code. It is a structural cleanup that makes a later portable-SIMD implementation realistic.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_text_background_pixel_tests -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Continue the portable-SIMD-friendly cleanup by reducing remaining scalar nibble/palette-lane decode work in `resolve_text_tile_row_colors(...)`.
+- If we stay on text background generation, the next good target is a row-decode stage that operates over 8-lane palette indices/colors directly before writing the span into the workspace.
