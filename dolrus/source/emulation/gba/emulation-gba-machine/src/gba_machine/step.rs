@@ -384,13 +384,6 @@ impl GbaMachineRuntimeBoundary {
         reasons.insert(reason);
         Self { cycle_count, reasons }
     }
-
-    fn blocks_eventless_advance(
-        self,
-        active_cycle_count: u32,
-    ) -> bool {
-        active_cycle_count >= self.cycle_count
-    }
 }
 
 fn runtime_boundary_candidate(
@@ -817,22 +810,24 @@ fn consume_cycles_until_irq_entry_deadline_if_due(
 fn record_runtime_step_chunk(
     machine: &mut GbaMachine,
     runtime_step_chunk_recorder: &mut GbaMachineRuntimeStepChunkRecorder,
-    active_cycle_count: u32,
+    mut active_cycle_count: u32,
 ) -> Result<(), DolrusError> {
-    if active_cycle_count == 0 {
-        return Ok(());
+    while active_cycle_count != 0 {
+        let Some(eventless_advance_cycle_count) = resolve_eventless_runtime_advance_cycle_count(machine, active_cycle_count)? else {
+            let next_chunk = step_runtime_chunk(machine, active_cycle_count)?;
+            if next_chunk.is_eventless() {
+                return runtime_step_chunk_recorder.record_eventless_cycles(next_chunk.active_cycle_count);
+            }
+
+            return runtime_step_chunk_recorder.push_eventful_chunk(next_chunk);
+        };
+
+        advance_eventless_runtime_cycles(machine, eventless_advance_cycle_count)?;
+        runtime_step_chunk_recorder.record_eventless_cycles(eventless_advance_cycle_count)?;
+        active_cycle_count -= eventless_advance_cycle_count;
     }
 
-    if try_step_runtime_chunk_eventlessly(machine, active_cycle_count)? {
-        return runtime_step_chunk_recorder.record_eventless_cycles(active_cycle_count);
-    }
-
-    let next_chunk = step_runtime_chunk(machine, active_cycle_count)?;
-    if next_chunk.is_eventless() {
-        return runtime_step_chunk_recorder.record_eventless_cycles(next_chunk.active_cycle_count);
-    }
-
-    runtime_step_chunk_recorder.push_eventful_chunk(next_chunk)
+    Ok(())
 }
 
 fn record_overrun_runtime_step_chunk(
@@ -995,12 +990,12 @@ fn step_runtime_chunk(
     ))
 }
 
-fn try_step_runtime_chunk_eventlessly(
+fn resolve_eventless_runtime_advance_cycle_count(
     machine: &mut GbaMachine,
     active_cycle_count: u32,
-) -> Result<bool, DolrusError> {
+) -> Result<Option<u32>, DolrusError> {
     if active_cycle_count == 0 {
-        return Ok(true);
+        return Ok(Some(0));
     }
     // Guard exact-now hardware edges even if a cached positive deadline was left behind by a
     // yet-to-be-audited mutation path. This keeps the eventless fast path conservative while
@@ -1011,11 +1006,23 @@ fn try_step_runtime_chunk_eventlessly(
         || serial_cycles_until_next_runtime_boundary(machine)? == Some(0)
     {
         machine.invalidate_eventful_runtime_step_deadlines();
-        return Ok(false);
+        return Ok(None);
     }
-    if next_eventless_runtime_boundary(machine)?.is_some_and(|next_boundary| next_boundary.blocks_eventless_advance(active_cycle_count)) {
-        return Ok(false);
+
+    let Some(next_boundary) = next_eventless_runtime_boundary(machine)? else {
+        return Ok(Some(active_cycle_count));
+    };
+    if next_boundary.cycle_count <= 1 {
+        return Ok(None);
     }
+
+    Ok(Some(active_cycle_count.min(next_boundary.cycle_count - 1)))
+}
+
+fn advance_eventless_runtime_cycles(
+    machine: &mut GbaMachine,
+    active_cycle_count: u32,
+) -> Result<(), DolrusError> {
     {
         let register_bank = machine.memory_map.io_register_bank_mut()?;
         machine
@@ -1030,6 +1037,21 @@ fn try_step_runtime_chunk_eventlessly(
         .advance_cycles_without_phase_edge(active_cycle_count)?;
     machine.consume_eventless_runtime_deadline_cycles(active_cycle_count);
 
+    Ok(())
+}
+
+fn try_step_runtime_chunk_eventlessly(
+    machine: &mut GbaMachine,
+    active_cycle_count: u32,
+) -> Result<bool, DolrusError> {
+    let Some(eventless_advance_cycle_count) = resolve_eventless_runtime_advance_cycle_count(machine, active_cycle_count)? else {
+        return Ok(false);
+    };
+    if eventless_advance_cycle_count != active_cycle_count {
+        return Ok(false);
+    }
+
+    advance_eventless_runtime_cycles(machine, active_cycle_count)?;
     Ok(true)
 }
 
@@ -1344,7 +1366,8 @@ mod tests {
     use super::{
         GbaMachineRuntimeBoundary, GbaMachineRuntimeBoundaryReason, GbaMachineRuntimeStepChunkRecorder, instruction_audio_mmio_replay_is_allowed,
         low_power_wake_cycles_until_next_runtime_boundary, next_eventless_runtime_boundary, next_scheduler_runtime_boundary,
-        record_instruction_timer_audio_step_chunks, record_runtime_boundary_candidate, runtime_boundary_candidate, try_step_runtime_chunk_eventlessly,
+        record_instruction_timer_audio_step_chunks, record_runtime_boundary_candidate, resolve_eventless_runtime_advance_cycle_count,
+        runtime_boundary_candidate, try_step_runtime_chunk_eventlessly,
     };
     use common_types::ScratchVec;
 
@@ -1462,6 +1485,21 @@ mod tests {
 
         assert!(!try_step_runtime_chunk_eventlessly(&mut machine, exact_audio_boundary_cycle_count).unwrap());
         assert_eq!(machine.ppu_controller.cycles_until_next_phase_edge(), starting_ppu_phase_cycle_count,);
+    }
+
+    #[test]
+    fn eventless_runtime_advance_cycle_count_stops_before_the_earliest_boundary() {
+        let mut machine = GbaMachine::new().unwrap();
+        let next_boundary = next_eventless_runtime_boundary(&mut machine).unwrap().unwrap();
+
+        assert_eq!(
+            resolve_eventless_runtime_advance_cycle_count(&mut machine, next_boundary.cycle_count + 16).unwrap(),
+            if next_boundary.cycle_count <= 1 {
+                None
+            } else {
+                Some(next_boundary.cycle_count - 1)
+            },
+        );
     }
 
     #[test]

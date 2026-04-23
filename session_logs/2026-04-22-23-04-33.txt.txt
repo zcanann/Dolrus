@@ -1,0 +1,34 @@
+Session summary:
+- Continued the GBA runtime chunk scheduler work and completed Phase 3.
+- Replaced the old all-or-nothing eventless predicate polling with deadline-driven quiet-span advancement sourced from the machine-owned runtime deadline cache.
+
+What changed:
+- Updated `docs/architecture/gba-runtime-chunk-scheduler-plan.md`.
+  - marked Phase 3 complete.
+- Updated `emulation-gba-machine/src/gba_machine/step.rs`.
+  - removed the old "this whole chunk is eventless or not" scheduler decision from the main runtime chunk path.
+  - added `resolve_eventless_runtime_advance_cycle_count(...)` to derive the next safe quiet span from the earliest cached runtime boundary and the caller budget.
+  - added `advance_eventless_runtime_cycles(...)` as the explicit bulk quiet-span advance helper.
+  - changed `record_runtime_step_chunk(...)` to:
+    - resolve the earliest cached runtime deadline,
+    - advance eventlessly for the safe prefix when possible,
+    - record those quiet cycles immediately,
+    - only fall back to the eventful runtime chunk path once the remaining budget is actually sitting on a boundary.
+  - kept the conservative exact-now edge guard so stale exact boundaries still force the eventful path instead of stepping past hardware-visible edges.
+  - retained the old `try_step_runtime_chunk_eventlessly(...)` helper for focused test coverage of the full-span eventless fast path.
+- Added a focused step test proving the new resolver stops one cycle before the earliest boundary instead of treating the whole caller budget as a binary eventless check.
+
+Why this shape:
+- This is the smallest change that meaningfully converts the scheduler from predicate polling to deadline-driven advancement without yet redesigning the eventful boundary-service path.
+- Quiet spans now come from one cache-backed boundary resolution step, which is the key structural win for multi-GBA scaling.
+- We deliberately did not yet split eventful servicing by boundary owner; that remains Phase 4.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine step::tests -- --nocapture`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Notes:
+- Left unrelated untracked `tmp_*` artifacts alone.
+- The next clean move is Phase 4: separate bulk quiet advancement from boundary servicing so we stop stepping all runtime subsystems for every boundary-containing chunk.

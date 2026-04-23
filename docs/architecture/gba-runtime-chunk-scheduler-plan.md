@@ -145,15 +145,15 @@ Phase 2 done means:
 
 Goal: advance once to the earliest real boundary instead of asking multiple subsystems whether a guessed chunk size is safe.
 
-- [ ] Compute the earliest armed runtime deadline from the machine cache.
-- [ ] Derive one eventless advance span from that deadline and the caller budget.
-- [ ] Advance eventlessly once for the whole safe span.
-- [ ] Keep exact-boundary behavior explicit so we do not step past a hardware edge by one cycle.
-- [ ] Preserve current behavior when no boundary is armed.
+- [x] Compute the earliest armed runtime deadline from the machine cache.
+- [x] Derive one eventless advance span from that deadline and the caller budget.
+- [x] Advance eventlessly once for the whole safe span.
+- [x] Keep exact-boundary behavior explicit so we do not step past a hardware edge by one cycle.
+- [x] Preserve current behavior when no boundary is armed.
 
 Phase 3 done means:
 
-- [ ] eventless runtime stepping is "resolve earliest deadline, advance once" instead of "poll everyone about this chunk size."
+- [x] eventless runtime stepping is "resolve earliest deadline, advance once" instead of "poll everyone about this chunk size."
 
 ### Phase 4. Separate bulk quiet advancement from edge servicing
 
