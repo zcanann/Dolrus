@@ -1,0 +1,19 @@
+Session goal:
+- Make sure the PPU planning docs treat portable SIMD as an explicit design target rather than only an implied consequence of the current renderer direction.
+
+What I changed:
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` so the desired renderer outcome now explicitly includes keeping hot row decode/color/copy surfaces shaped for portable SIMD where dense-lane wins exist.
+- Added SIMD-oriented storage/composition rules to the renderer plan, so lane-shaped contiguous row buffers are called out as a design requirement instead of being left implicit.
+- Added explicit portable-SIMD follow-up bullets to the text-row, object-row, and final-composition phases in the renderer plan.
+- Updated `docs/architecture/gba-ppu-scaleout-plan.md` so the scale-out cost rules now explicitly prefer portable SIMD for dense contiguous work and call out lane-shaped row buffers plus still-scalar dense-row work as live optimization targets.
+
+Why this matters:
+- The current docs already mentioned portable SIMD in places, but mostly as a record of work already landed rather than a standing requirement for the remaining architecture passes.
+- Since the repo owner wants anything SIMD-able to stay on the table, the planning surface should say that clearly.
+- This keeps future PPU work honest: if a dense row path stays scalar, we should know whether that is because the hardware semantics truly force it or because the data shape still needs to be improved.
+
+Verification:
+- Not run. This was a docs-only planning pass with no Rust code changes.
+
+Next likely steps:
+- Keep using the renderer plan plus the scale-out plan together when choosing the next PPU work so we continue favoring portable-SIMD-friendly row shapes over scalar helper churn.

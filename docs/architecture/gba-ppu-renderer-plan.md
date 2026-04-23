@@ -13,6 +13,7 @@ This document is intentionally audit-first and phase-driven. It is meant to be t
 - [ ] Common visible-scanline rendering performs no heap allocation.
 - [ ] The renderer keeps similar hot data in the same memory region instead of bouncing between many small structs.
 - [ ] The per-GBA cost of visible-frame capture is low enough to scale toward 4-6 simultaneous GBAs.
+- [ ] The hot row-decode, color-transform, and row-copy surfaces are shaped so portable SIMD can be applied anywhere it buys dense-lane wins.
 
 ## Non-Negotiable Rules
 
@@ -125,6 +126,7 @@ In other words: do the expensive layer-specific work once per contributing row o
 - [ ] Prefer fixed-size row arrays and SoA-style parallel buffers over long-lived arrays of large composite structs.
 - [ ] Keep row-local metadata in dense arrays keyed by pixel index or compact span index.
 - [ ] Keep per-layer caches close to the row renderer that uses them.
+- [ ] Keep hot row representations lane-shaped and contiguous so portable SIMD stays available without architecture-specific rewrites.
 
 ### Allocation rules
 
@@ -139,6 +141,7 @@ In other words: do the expensive layer-specific work once per contributing row o
 - [ ] Build object spans or row pixels before final composition instead of rescanning the object cache for every pixel.
 - [ ] Keep final compositing narrow: pick frontmost layers, apply blend rules, write final color.
 - [ ] Keep planner-style intermediate forms only where they still earn their keep for correctness or uncommon modes.
+- [ ] Prefer portable-SIMD-friendly row transforms and chunk writes whenever the work is dense-lane rather than scatter-heavy.
 
 ## Mode-0-First Rebuild Strategy
 
@@ -190,6 +193,7 @@ Goal: render active text backgrounds into row-local buffers before final composi
 
 - [x] Build a text background row generator that emits one row buffer per active background layer.
 - [x] Resolve tile-row fetches once per touched tile span instead of once per candidate query.
+- [ ] Keep the text row streamer shaped for portable SIMD from decode through row write, not just for isolated color transforms.
 - [ ] Keep mosaic and scroll anchoring exact while generating row data.
 - [ ] Encode only the metadata the final compositor needs, not a heavyweight per-pixel object graph.
 - [ ] Keep the existing path available as the correctness oracle during rollout.
@@ -204,6 +208,7 @@ Goal: stop rescanning the object cache for every pixel.
 
 - [x] Build a scanline object staging pass that emits frontmost object coverage into a row buffer or compact spans.
 - [x] Object row staging now reuses one decoded object tile row per touched tile-row span.
+- [ ] Keep object row decode and variant-color handling shaped for portable SIMD where the work stays dense and contiguous.
 - [ ] Keep object priority, transparency, object-window behavior, and blend-target metadata exact.
 - [x] Replace insertion-sorted object hits in the final loop with one row-local lookup.
 - [x] Reuse object staging storage across scanlines.
@@ -221,6 +226,7 @@ Goal: make final composition a cheap streaming pass over prebuilt row data.
 - [ ] Apply backdrop, layer priority, object priority, and alpha/brightness rules in one final pass.
 - [ ] Keep variant palette handling and target-1/target-2 semantics exact.
 - [ ] Keep the final pass branch-light and data-local.
+- [ ] Look for chunkable composition/color-write segments where portable SIMD can replace scalar final-color streaming without introducing scatter-heavy writes.
 
 Phase 5 done means:
 

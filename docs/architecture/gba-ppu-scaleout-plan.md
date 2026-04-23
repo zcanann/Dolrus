@@ -23,6 +23,7 @@ In practice, this means we should be suspicious of any repeated visible-scanline
 - Never let correctness-only query surfaces dictate the shape of the hot capture path.
 - Never accept "small" repeated costs without asking what they look like at 6x GBA scale.
 - Prefer removing categories of work over shaving instructions inside a category that still runs too often.
+- Prefer portable SIMD wherever the work is genuinely dense-lane and contiguous, and reshape data first when the current layout blocks it.
 
 ## What "Stupidly Free" Means Here
 
@@ -60,6 +61,7 @@ For hot paths, prefer representations that let the renderer stream forward throu
 - span buffers over repeated candidate walks
 - SoA row workspaces over arrays of composite structs
 - mode-specific compact plans over generic layered query surfaces
+- lane-shaped row buffers over formats that force scalar gather/scatter work
 
 ### 3. Keep mode-specific fast paths explicit
 
@@ -87,6 +89,7 @@ These are the next classes of work to keep attacking until the PPU is boring in 
 - Non-Mode-0 text/object users that still resolve pixels from inner loops instead of consuming staged rows.
 - Object-cache construction that still touches too much OAM per scanline even after earlier culling.
 - Query-oriented metadata reconstruction that still leaks into the common visible-frame path.
+- Any remaining dense row decode/color/copy work that is still scalar only because the data shape has not been pushed fully portable-SIMD-friendly yet.
 
 ## Budget Mindset
 
