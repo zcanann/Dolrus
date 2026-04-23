@@ -75,6 +75,13 @@ impl<T: Default> Arena<T> {
         min_capacity: usize,
     ) {
         self.reset();
+        self.ensure_min_capacity(min_capacity);
+    }
+
+    pub fn ensure_min_capacity(
+        &mut self,
+        min_capacity: usize,
+    ) {
         if self.slots.capacity() < min_capacity {
             self.slots.reserve(min_capacity - self.slots.capacity());
         }
@@ -132,6 +139,10 @@ impl<T: Default> Arena<T> {
 
         self.slots[0].value = T::default();
         &mut self.slots[0].value
+    }
+
+    pub fn capacity(&self) -> usize {
+        self.slots.capacity()
     }
 }
 

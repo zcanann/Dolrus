@@ -14,7 +14,7 @@ impl GbaMachine {
         rom_bytes: &[u8],
     ) -> Result<(), DolrusError> {
         self.memory_map.load_cartridge_rom_bytes(rom_bytes)?;
-        self.reset_arm7tdmi_rom_decode_cache();
+        self.reserve_arm7tdmi_rom_execution_capacity()?;
         self.clear_machine_owned_game_pak_runtime_state()?;
         Ok(())
     }
@@ -26,7 +26,7 @@ impl GbaMachine {
     ) -> Result<(), DolrusError> {
         self.memory_map
             .replace_cartridge_rom_bytes_preserving_hardware_state_for_testing(rom_bytes)?;
-        self.reset_arm7tdmi_rom_decode_cache();
+        self.reserve_arm7tdmi_rom_execution_capacity()?;
         self.clear_machine_owned_game_pak_runtime_state()?;
         Ok(())
     }
@@ -271,6 +271,16 @@ impl GbaMachine {
     fn clear_machine_owned_game_pak_runtime_state(&mut self) -> Result<(), DolrusError> {
         self.clear_machine_owned_game_pak_fetch_state();
         self.clear_machine_owned_game_pak_interrupt_state()
+    }
+
+    fn reserve_arm7tdmi_rom_execution_capacity(&mut self) -> Result<(), DolrusError> {
+        let visible_rom_byte_count = self.memory_map.cartridge_visible_rom_byte_count()?.unwrap_or(0);
+        let visible_rom_byte_count = visible_rom_byte_count.min(u32::MAX as usize) as u32;
+        self.arm7tdmi_decode_cache
+            .reserve_rom_lane_slot_capacity(visible_rom_byte_count);
+        self.arm7tdmi_block_store
+            .reserve_rom_capacity(visible_rom_byte_count);
+        Ok(())
     }
 
     pub(super) fn clear_machine_owned_game_pak_fetch_state(&mut self) {

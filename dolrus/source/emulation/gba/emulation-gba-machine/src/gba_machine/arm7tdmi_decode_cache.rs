@@ -10,6 +10,7 @@ use emulation_gba_memory::GbaMemoryMap;
 use super::GbaMachine;
 
 const GBA_ARM7TDMI_DECODE_CACHE_PAGE_SIZE_BYTES: u32 = 1024;
+const GBA_ARM7TDMI_INITIAL_ROM_DECODE_RESERVE_BYTE_COUNT: u32 = 0x0001_0000;
 const GBA_EWRAM_BYTE_COUNT: u32 = 0x0004_0000;
 const GBA_EWRAM_START_ADDRESS: u32 = 0x0200_0000;
 const GBA_IWRAM_BYTE_COUNT: u32 = 0x0000_8000;
@@ -218,6 +219,19 @@ impl Arm7tdmiDecodeLane {
         self.valid_tags.clear();
     }
 
+    fn reserve_slot_capacity_for_byte_len(
+        &mut self,
+        byte_len: u32,
+    ) {
+        let slot_count = self.slot_count_for_byte_len(byte_len);
+        reserve_vec_min_capacity(&mut self.raw_opcode_bits, slot_count);
+        reserve_vec_min_capacity(&mut self.handler_kinds, slot_count);
+        reserve_vec_min_capacity(&mut self.flags, slot_count);
+        reserve_vec_min_capacity(&mut self.timing_kinds, slot_count);
+        reserve_vec_min_capacity(&mut self.memory_kinds, slot_count);
+        reserve_vec_min_capacity(&mut self.valid_tags, slot_count);
+    }
+
     fn invalidate_local_address_range(
         &mut self,
         local_address: u32,
@@ -357,6 +371,19 @@ impl Arm7tdmiDecodeLane {
             .checked_add(slot_index_in_page)
             .ok_or_else(|| DolrusError::new("ARM7TDMI decode cache slot index overflowed"))
     }
+
+    fn slot_count_for_byte_len(
+        &self,
+        byte_len: u32,
+    ) -> usize {
+        let capped_byte_len = byte_len.min(self.region_byte_len);
+        if capped_byte_len == 0 {
+            return 0;
+        }
+
+        let page_count = capped_byte_len.div_ceil(self.page_size_bytes) as usize;
+        page_count.saturating_mul(self.slots_per_page as usize)
+    }
 }
 
 #[allow(dead_code)]
@@ -372,7 +399,7 @@ pub(super) struct GbaMachineArm7tdmiDecodeCache {
 
 impl GbaMachineArm7tdmiDecodeCache {
     pub(super) fn new() -> Self {
-        Self {
+        let mut decode_cache = Self {
             thumb_rom: Arm7tdmiDecodeLane::new(
                 ArmExecutionMode::Thumb,
                 GBA_ROM_LOCAL_BASE_ADDRESS,
@@ -409,7 +436,9 @@ impl GbaMachineArm7tdmiDecodeCache {
                 GBA_EWRAM_BYTE_COUNT,
                 Arm7tdmiMemoryAccessWidth::Word.byte_count() as u8,
             ),
-        }
+        };
+        decode_cache.reserve_work_ram_lane_slot_capacity();
+        decode_cache
     }
 
     fn reset_rom_lanes(&mut self) {
@@ -437,6 +466,17 @@ impl GbaMachineArm7tdmiDecodeCache {
             self.arm_iwram
                 .invalidate_local_address_range(iwram_local_address, byte_count);
         }
+    }
+
+    pub(super) fn reserve_rom_lane_slot_capacity(
+        &mut self,
+        visible_rom_byte_count: u32,
+    ) {
+        let reserved_byte_count = visible_rom_byte_count.min(GBA_ARM7TDMI_INITIAL_ROM_DECODE_RESERVE_BYTE_COUNT);
+        self.thumb_rom
+            .reserve_slot_capacity_for_byte_len(reserved_byte_count);
+        self.arm_rom
+            .reserve_slot_capacity_for_byte_len(reserved_byte_count);
     }
 
     pub(super) fn cached_decoded_instruction_for_execution_address(
@@ -483,6 +523,26 @@ impl GbaMachineArm7tdmiDecodeCache {
         }
 
         Ok(None)
+    }
+
+    fn reserve_work_ram_lane_slot_capacity(&mut self) {
+        self.thumb_iwram
+            .reserve_slot_capacity_for_byte_len(GBA_IWRAM_BYTE_COUNT);
+        self.arm_iwram
+            .reserve_slot_capacity_for_byte_len(GBA_IWRAM_BYTE_COUNT);
+        self.thumb_ewram
+            .reserve_slot_capacity_for_byte_len(GBA_EWRAM_BYTE_COUNT);
+        self.arm_ewram
+            .reserve_slot_capacity_for_byte_len(GBA_EWRAM_BYTE_COUNT);
+    }
+}
+
+fn reserve_vec_min_capacity<T>(
+    values: &mut Vec<T>,
+    min_capacity: usize,
+) {
+    if values.capacity() < min_capacity {
+        values.reserve(min_capacity - values.capacity());
     }
 }
 
@@ -660,7 +720,10 @@ impl From<Arm7tdmiThumbOpcodeFamily> for DecodedHandlerKind {
 mod tests {
     use emulation_arm_core::ArmExecutionMode;
 
-    use super::{DecodedHandlerKind, DecodedMemoryKind, DecodedTimingKind, GbaMachine};
+    use super::{
+        DecodedHandlerKind, DecodedMemoryKind, DecodedTimingKind, GBA_ARM7TDMI_INITIAL_ROM_DECODE_RESERVE_BYTE_COUNT, GBA_EWRAM_BYTE_COUNT,
+        GBA_IWRAM_BYTE_COUNT, GbaMachine,
+    };
 
     fn build_test_cartridge_rom_with_entry_word(entry_word: u32) -> Vec<u8> {
         let mut rom_bytes = vec![0xFF; 0x0002_0000];
@@ -793,6 +856,83 @@ mod tests {
 
         assert_eq!(entry_instruction.raw_opcode_bits, 0xEA00_0001);
         assert_eq!(entry_instruction.handler_kind, DecodedHandlerKind::ArmBranch);
+    }
+
+    #[test]
+    fn work_ram_decode_lanes_reserve_full_slot_capacity_up_front() {
+        let machine = GbaMachine::new().unwrap();
+
+        assert!(
+            machine
+                .arm7tdmi_decode_cache
+                .thumb_iwram
+                .raw_opcode_bits
+                .capacity()
+                >= machine
+                    .arm7tdmi_decode_cache
+                    .thumb_iwram
+                    .slot_count_for_byte_len(GBA_IWRAM_BYTE_COUNT)
+        );
+        assert!(
+            machine
+                .arm7tdmi_decode_cache
+                .arm_iwram
+                .raw_opcode_bits
+                .capacity()
+                >= machine
+                    .arm7tdmi_decode_cache
+                    .arm_iwram
+                    .slot_count_for_byte_len(GBA_IWRAM_BYTE_COUNT)
+        );
+        assert!(
+            machine
+                .arm7tdmi_decode_cache
+                .thumb_ewram
+                .raw_opcode_bits
+                .capacity()
+                >= machine
+                    .arm7tdmi_decode_cache
+                    .thumb_ewram
+                    .slot_count_for_byte_len(GBA_EWRAM_BYTE_COUNT)
+        );
+        assert!(
+            machine
+                .arm7tdmi_decode_cache
+                .arm_ewram
+                .raw_opcode_bits
+                .capacity()
+                >= machine
+                    .arm7tdmi_decode_cache
+                    .arm_ewram
+                    .slot_count_for_byte_len(GBA_EWRAM_BYTE_COUNT)
+        );
+    }
+
+    #[test]
+    fn cartridge_load_reserves_bounded_rom_decode_slot_capacity() {
+        let mut machine = GbaMachine::new().unwrap();
+        let rom_bytes = build_test_cartridge_rom_with_entry_word(0xEA00_0001);
+        machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+        let reserved_byte_count = (rom_bytes.len() as u32).min(GBA_ARM7TDMI_INITIAL_ROM_DECODE_RESERVE_BYTE_COUNT);
+        assert!(
+            machine
+                .arm7tdmi_decode_cache
+                .thumb_rom
+                .raw_opcode_bits
+                .capacity()
+                >= machine
+                    .arm7tdmi_decode_cache
+                    .thumb_rom
+                    .slot_count_for_byte_len(reserved_byte_count)
+        );
+        assert!(
+            machine.arm7tdmi_decode_cache.arm_rom.raw_opcode_bits.capacity()
+                >= machine
+                    .arm7tdmi_decode_cache
+                    .arm_rom
+                    .slot_count_for_byte_len(reserved_byte_count)
+        );
     }
 
     #[test]

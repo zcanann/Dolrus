@@ -134,19 +134,19 @@ Phase 1 done means:
 
 Goal: stop first-touch growth and block commits from surprising the allocator during normal runs.
 
-- [ ] Reserve decode-lane slot capacity for IWRAM and EWRAM up front.
-- [ ] Reserve ROM lane slot capacity on cartridge load.
-- [ ] Reserve block lookup slot capacity up front for IWRAM and EWRAM.
-- [ ] Reserve ROM block lookup capacity on cartridge load.
-- [ ] Add minimum-capacity reset or reserve paths for:
-  - [ ] block header arena.
-  - [ ] block op slab.
-  - [ ] block builder scratch.
-- [ ] Audit all `Vec` growth reachable from:
-  - [ ] page rebuild.
-  - [ ] block compile.
-  - [ ] block commit.
-  - [ ] active block reuse.
+- [x] Reserve decode-lane slot capacity for IWRAM and EWRAM up front.
+- [x] Reserve bounded ROM decode-lane startup slot capacity on cartridge load.
+- [x] Reserve block lookup slot capacity up front for IWRAM and EWRAM.
+- [x] Reserve bounded ROM block-lookup startup capacity on cartridge load.
+- [x] Add minimum-capacity reset or reserve paths for:
+  - [x] block header arena.
+  - [x] block op slab.
+  - [x] block builder scratch.
+- [x] Audit all `Vec` growth reachable from:
+  - [x] page rebuild.
+  - [x] block compile.
+  - [x] block commit.
+  - [x] active block reuse.
 
 Phase 2 done means:
 

@@ -11,6 +11,7 @@ use super::arm7tdmi_decode_cache::{
 };
 
 const GBA_ARM7TDMI_BLOCK_CACHE_PAGE_SIZE_BYTES: u32 = 1024;
+const GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT: u32 = 0x0001_0000;
 const GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT: usize = 16;
 const GBA_EWRAM_BYTE_COUNT: u32 = 0x0004_0000;
 const GBA_EWRAM_START_ADDRESS: u32 = 0x0200_0000;
@@ -151,6 +152,15 @@ impl Arm7tdmiBlockLookupLane {
         self.valid_tags.clear();
     }
 
+    fn reserve_slot_capacity_for_byte_len(
+        &mut self,
+        byte_len: u32,
+    ) {
+        let slot_count = self.slot_count_for_byte_len(byte_len);
+        reserve_vec_min_capacity(&mut self.block_handles, slot_count);
+        reserve_vec_min_capacity(&mut self.valid_tags, slot_count);
+    }
+
     fn invalidate_local_address_range(
         &mut self,
         local_address: u32,
@@ -289,6 +299,31 @@ impl Arm7tdmiBlockLookupLane {
             .checked_add(slot_index_in_page)
             .ok_or_else(|| DolrusError::new("ARM7TDMI block cache slot index overflowed"))
     }
+
+    fn slot_count_for_byte_len(
+        &self,
+        byte_len: u32,
+    ) -> usize {
+        let capped_byte_len = byte_len.min(self.region_byte_len);
+        if capped_byte_len == 0 {
+            return 0;
+        }
+
+        let page_count = capped_byte_len.div_ceil(self.page_size_bytes) as usize;
+        page_count.saturating_mul(self.slots_per_page as usize)
+    }
+
+    fn page_count_for_byte_len(
+        &self,
+        byte_len: u32,
+    ) -> usize {
+        let capped_byte_len = byte_len.min(self.region_byte_len);
+        if capped_byte_len == 0 {
+            return 0;
+        }
+
+        capped_byte_len.div_ceil(self.page_size_bytes) as usize
+    }
 }
 
 #[derive(Debug)]
@@ -307,7 +342,7 @@ pub(super) struct GbaMachineArm7tdmiBlockStore {
 
 impl GbaMachineArm7tdmiBlockStore {
     pub(super) fn new() -> Self {
-        Self {
+        let mut block_store = Self {
             cached_block_count: 0,
             headers: Arena::new(),
             ops: Vec::new(),
@@ -326,7 +361,9 @@ impl GbaMachineArm7tdmiBlockStore {
             ),
             arm_iwram: Arm7tdmiBlockLookupLane::new(0, GBA_IWRAM_BYTE_COUNT, Arm7tdmiMemoryAccessWidth::Word.byte_count() as u8),
             arm_ewram: Arm7tdmiBlockLookupLane::new(0, GBA_EWRAM_BYTE_COUNT, Arm7tdmiMemoryAccessWidth::Word.byte_count() as u8),
-        }
+        };
+        block_store.reserve_work_ram_capacity();
+        block_store
     }
 
     fn lane(
@@ -525,6 +562,64 @@ impl GbaMachineArm7tdmiBlockStore {
     #[cfg(test)]
     pub(super) const fn cached_block_count(&self) -> usize {
         self.cached_block_count
+    }
+
+    pub(super) fn reserve_rom_capacity(
+        &mut self,
+        visible_rom_byte_count: u32,
+    ) {
+        let reserved_byte_count = visible_rom_byte_count.min(GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT);
+        self.thumb_rom
+            .reserve_slot_capacity_for_byte_len(reserved_byte_count);
+        self.arm_rom
+            .reserve_slot_capacity_for_byte_len(reserved_byte_count);
+
+        let reserved_page_count = self.thumb_rom.page_count_for_byte_len(reserved_byte_count) + self.arm_rom.page_count_for_byte_len(reserved_byte_count);
+        self.reserve_block_storage_for_page_count(
+            self.work_ram_reserved_page_count()
+                .saturating_add(reserved_page_count),
+        );
+    }
+
+    fn reserve_work_ram_capacity(&mut self) {
+        self.thumb_iwram
+            .reserve_slot_capacity_for_byte_len(GBA_IWRAM_BYTE_COUNT);
+        self.arm_iwram
+            .reserve_slot_capacity_for_byte_len(GBA_IWRAM_BYTE_COUNT);
+        self.thumb_ewram
+            .reserve_slot_capacity_for_byte_len(GBA_EWRAM_BYTE_COUNT);
+        self.arm_ewram
+            .reserve_slot_capacity_for_byte_len(GBA_EWRAM_BYTE_COUNT);
+
+        self.reserve_block_storage_for_page_count(self.work_ram_reserved_page_count());
+    }
+
+    fn work_ram_reserved_page_count(&self) -> usize {
+        self.thumb_iwram.page_count_for_byte_len(GBA_IWRAM_BYTE_COUNT)
+            + self.arm_iwram.page_count_for_byte_len(GBA_IWRAM_BYTE_COUNT)
+            + self.thumb_ewram.page_count_for_byte_len(GBA_EWRAM_BYTE_COUNT)
+            + self.arm_ewram.page_count_for_byte_len(GBA_EWRAM_BYTE_COUNT)
+    }
+
+    fn reserve_block_storage_for_page_count(
+        &mut self,
+        reserved_page_count: usize,
+    ) {
+        let minimum_header_capacity = reserved_page_count.saturating_add(1);
+        let minimum_op_capacity = reserved_page_count.saturating_mul(GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT);
+        self.headers.ensure_min_capacity(minimum_header_capacity);
+        reserve_vec_min_capacity(&mut self.ops, minimum_op_capacity);
+        self.builder_ops
+            .ensure_min_capacity(GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT);
+    }
+}
+
+fn reserve_vec_min_capacity<T>(
+    values: &mut Vec<T>,
+    min_capacity: usize,
+) {
+    if values.capacity() < min_capacity {
+        values.reserve(min_capacity - values.capacity());
     }
 }
 
@@ -738,4 +833,85 @@ const fn iwram_local_address(address: u32) -> Option<u32> {
     }
 
     Some(address.wrapping_sub(GBA_IWRAM_START_ADDRESS) % GBA_IWRAM_BYTE_COUNT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT, GBA_EWRAM_BYTE_COUNT, GBA_IWRAM_BYTE_COUNT, GbaMachine, GbaMachineArm7tdmiBlockStore};
+
+    fn build_test_cartridge_rom() -> Vec<u8> {
+        let mut rom_bytes = vec![0xFF; 0x0002_0000];
+        rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_0000u32.to_le_bytes());
+        rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
+        rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
+        rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
+        rom_bytes[0x00B2] = 0x96;
+        rom_bytes[0x00BC] = 3;
+        let header_sum = rom_bytes[0x00A0..=0x00BC]
+            .iter()
+            .fold(0u8, |running_sum, header_byte| running_sum.wrapping_add(*header_byte));
+        rom_bytes[0x00BD] = 0u8.wrapping_sub(header_sum).wrapping_sub(0x19);
+        rom_bytes
+    }
+
+    #[test]
+    fn work_ram_block_lookup_lanes_reserve_full_slot_capacity_up_front() {
+        let block_store = GbaMachineArm7tdmiBlockStore::new();
+
+        assert!(
+            block_store.thumb_iwram.block_handles.capacity()
+                >= block_store
+                    .thumb_iwram
+                    .slot_count_for_byte_len(GBA_IWRAM_BYTE_COUNT)
+        );
+        assert!(
+            block_store.arm_iwram.block_handles.capacity()
+                >= block_store
+                    .arm_iwram
+                    .slot_count_for_byte_len(GBA_IWRAM_BYTE_COUNT)
+        );
+        assert!(
+            block_store.thumb_ewram.block_handles.capacity()
+                >= block_store
+                    .thumb_ewram
+                    .slot_count_for_byte_len(GBA_EWRAM_BYTE_COUNT)
+        );
+        assert!(
+            block_store.arm_ewram.block_handles.capacity()
+                >= block_store
+                    .arm_ewram
+                    .slot_count_for_byte_len(GBA_EWRAM_BYTE_COUNT)
+        );
+        assert!(block_store.headers.capacity() >= block_store.work_ram_reserved_page_count().saturating_add(1));
+        assert!(
+            block_store.ops.capacity()
+                >= block_store
+                    .work_ram_reserved_page_count()
+                    .saturating_mul(super::GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT)
+        );
+        assert!(block_store.builder_ops.capacity() >= super::GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT);
+    }
+
+    #[test]
+    fn cartridge_load_reserves_bounded_rom_block_capacity() {
+        let mut machine = GbaMachine::new().unwrap();
+        let rom_bytes = build_test_cartridge_rom();
+        machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+        let reserved_byte_count = (rom_bytes.len() as u32).min(GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT);
+        assert!(
+            machine.arm7tdmi_block_store.thumb_rom.block_handles.capacity()
+                >= machine
+                    .arm7tdmi_block_store
+                    .thumb_rom
+                    .slot_count_for_byte_len(reserved_byte_count)
+        );
+        assert!(
+            machine.arm7tdmi_block_store.arm_rom.block_handles.capacity()
+                >= machine
+                    .arm7tdmi_block_store
+                    .arm_rom
+                    .slot_count_for_byte_len(reserved_byte_count)
+        );
+    }
 }

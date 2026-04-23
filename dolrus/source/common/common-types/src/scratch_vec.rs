@@ -33,6 +33,13 @@ impl<T: Default> ScratchVec<T> {
         min_capacity: usize,
     ) {
         self.reset();
+        self.ensure_min_capacity(min_capacity);
+    }
+
+    pub fn ensure_min_capacity(
+        &mut self,
+        min_capacity: usize,
+    ) {
         if self.values.capacity() < min_capacity {
             self.values.reserve(min_capacity - self.values.capacity());
         }
@@ -59,6 +66,10 @@ impl<T: Default> ScratchVec<T> {
 
     pub fn is_empty(&self) -> bool {
         self.values.is_empty()
+    }
+
+    pub fn capacity(&self) -> usize {
+        self.values.capacity()
     }
 
     pub fn last(&self) -> &T {

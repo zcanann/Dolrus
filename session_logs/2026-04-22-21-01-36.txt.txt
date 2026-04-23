@@ -1,0 +1,33 @@
+Session: ARM7TDMI execution model Phase 2 reservation pass
+Date: 2026-04-22 21:01:36 America/Los_Angeles
+
+Summary
+- Advanced Phase 2 of `docs/architecture/arm7tdmi-execution-model-plan.md`.
+- Added reservation-backed capacity management for ARM7TDMI decode lanes and block-cache storage.
+- Kept the ROM side memory-conscious by using bounded startup reservation instead of full-window preallocation.
+
+Code changes
+- Added `ensure_min_capacity(...)` and `capacity()` helpers to `Arena` and `ScratchVec` in `common-types`.
+- Updated `arm7tdmi_decode_cache.rs`:
+  - pre-reserve full IWRAM and EWRAM decode-lane slot capacity during machine construction.
+  - reserve a bounded ROM decode startup window on cartridge load.
+  - added tests covering work-RAM and ROM reservation behavior.
+- Updated `arm7tdmi_block_store.rs`:
+  - pre-reserve full IWRAM and EWRAM block-lookup slot capacity during machine construction.
+  - reserve a bounded ROM block-lookup startup window on cartridge load.
+  - reserve minimum shared block-header, op-slab, and builder-scratch capacity.
+  - added tests covering block-store reservation behavior.
+- Updated `game_pak.rs` so cartridge load and ROM replacement seed ROM decode/block reservation before runtime fetch state is cleared.
+- Updated the architecture checklist to mark the completed Phase 2 reservation items accurately.
+
+Verification
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-gba-machine arm7tdmi_decode_cache -- --nocapture`.
+- Ran `cargo test -p emulation-gba-machine block_store_tests -- --nocapture`.
+- Ran `cargo test --workspace`.
+
+Notes
+- Workspace tests passed.
+- The ROM reservation is intentionally bounded to a startup window rather than the full visible ROM window so multi-GBA memory use stays sane.
+- This means the broad Phase 2 direction is in place, but extremely wide ROM execution footprints can still trigger later growth outside the reserved startup window.
+- The next architectural step is still Phase 3: replace AoS `DecodedBlockOp` storage with execution-grade flat/SoA block storage.
