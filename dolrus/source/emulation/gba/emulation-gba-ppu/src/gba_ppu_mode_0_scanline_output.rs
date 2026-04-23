@@ -5,7 +5,7 @@ use emulation_gba_memory::GbaMemoryMap;
 use crate::{
     GbaPpuBackdropLayer, GbaPpuBackgroundLayer, GbaPpuColor, GbaPpuMode0RenderContext, GbaPpuObjectPixel, GbaPpuScanlineBackdropSegment,
     GbaPpuScanlineCompositingCandidate, GbaPpuScanlineCompositingSegment, GbaPpuScanlinePreparation, GbaPpuScanlineWorkspace, GbaPpuTextBackgroundPixel,
-    alpha_effect_is_active, object_pixel_can_alpha_blend, object_pixel_is_frontmost_over_candidate,
+    alpha_effect_is_active, object_mode_can_alpha_blend, object_priority_is_frontmost_over_candidate,
 };
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
@@ -254,20 +254,16 @@ impl GbaPpuMode0SpanCompositionContext {
         self,
         workspace: &GbaPpuScanlineWorkspace,
         pixel: u16,
-    ) -> Option<(usize, GbaPpuBackgroundLayer, GbaPpuMode0ScanlineOutputBackgroundPixel)> {
+    ) -> Option<(usize, GbaPpuBackgroundLayer)> {
         for background_layer_index in 0..self.background_layer_count {
             let Some(background_layer) = self.background_layers[background_layer_index] else {
                 continue;
             };
-            let Some(background_pixel) = workspace.text_background_pixel(background_layer.background_id(), pixel) else {
+            if !workspace.has_text_background_pixel(background_layer.background_id(), pixel) {
                 continue;
-            };
+            }
 
-            return Some((
-                background_layer_index,
-                background_layer,
-                GbaPpuMode0ScanlineOutputBackgroundPixel::new(background_layer.background_id(), background_pixel),
-            ));
+            return Some((background_layer_index, background_layer));
         }
 
         None
@@ -508,22 +504,40 @@ fn resolve_mode_0_scanline_output_pixel(
     let backdrop_color = backdrop_segment.backdrop_color();
     let frontmost_visible_background = span_context.frontmost_visible_background(workspace, pixel);
     let (frontmost_candidate, frontmost_background, background_alpha_target_2) = match frontmost_visible_background {
-        Some((frontmost_background_layer_index, frontmost_background_layer, frontmost_background)) => (
-            GbaPpuScanlineCompositingCandidate::Background(frontmost_background_layer),
-            Some(frontmost_background),
-            span_context.background_alpha_target_2(workspace, pixel, backdrop_color, frontmost_background_layer_index),
-        ),
+        Some((frontmost_background_layer_index, frontmost_background_layer)) => {
+            let frontmost_background_pixel = workspace
+                .text_background_pixel(frontmost_background_layer.background_id(), pixel)
+                .ok_or_else(|| DolrusError::new("mode 0 visible background unexpectedly disappeared while resolving span composition"))?;
+
+            (
+                GbaPpuScanlineCompositingCandidate::Background(frontmost_background_layer),
+                Some(GbaPpuMode0ScanlineOutputBackgroundPixel::new(
+                    frontmost_background_layer.background_id(),
+                    frontmost_background_pixel,
+                )),
+                span_context.background_alpha_target_2(workspace, pixel, backdrop_color, frontmost_background_layer_index),
+            )
+        }
         None => (GbaPpuScanlineCompositingCandidate::Backdrop(span_context.backdrop_layer), None, None),
     };
-    let frontmost_object = workspace.frontmost_object_pixel(pixel);
+    let frontmost_object_is_frontmost = workspace
+        .frontmost_object_priority(pixel)
+        .map(|frontmost_object_priority| object_priority_is_frontmost_over_candidate(frontmost_object_priority, frontmost_candidate))
+        .unwrap_or(false);
 
-    if let Some(frontmost_object) = frontmost_object.filter(|frontmost_object| object_pixel_is_frontmost_over_candidate(*frontmost_object, frontmost_candidate))
-    {
-        if !object_pixel_can_alpha_blend(
+    if frontmost_object_is_frontmost {
+        let frontmost_object_mode = workspace
+            .frontmost_object_mode(pixel)
+            .ok_or_else(|| DolrusError::new("mode 0 frontmost object mode unexpectedly missing while resolving span composition"))?;
+        let frontmost_object = workspace
+            .frontmost_object_pixel(pixel)
+            .ok_or_else(|| DolrusError::new("mode 0 frontmost object unexpectedly disappeared while resolving span composition"))?;
+
+        if !object_mode_can_alpha_blend(
             render_context.blend_control().effect(),
             render_context.blend_alpha_coefficients(),
             compositing_segment,
-            frontmost_object,
+            frontmost_object_mode,
         ) {
             return Ok(GbaPpuMode0ScanlineOutputPixel::from_frontmost_object(
                 frontmost_object,

@@ -1,0 +1,18 @@
+Session summary:
+- Continued the GBA PPU renderer plan by tightening the Mode 0 final merge path around the staged scanline workspace.
+- Reworked Mode 0 span composition so it now decides frontmost-object priority and object alpha-blend eligibility from staged row metadata before materializing full `GbaPpuObjectPixel` values.
+- Added raw staged-row accessors in `gba_ppu_scanline_workspace.rs` and split reusable object-priority/object-mode compositing helpers into `gba_ppu_scanline_object_compositing.rs`.
+- Kept visible output semantics unchanged while reducing eager object/background reconstruction in the common Mode 0 merge path.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` to record this new audited state.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_object_pixel -- --nocapture`
+- `cargo test --workspace`
+
+Notes:
+- Left unrelated untracked `tmp_*` files alone.
+
+Next step:
+- Keep narrowing the remaining per-pixel Mode 0 compositor so backdrop/background/object blend selection becomes a more direct row-buffer merge pass, then revisit the visible-frame capture/query stack once the final pass owns more of the common work.

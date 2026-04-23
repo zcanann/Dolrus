@@ -59,6 +59,7 @@ These are real properties of the current codebase, not aspirations.
 - [x] Mode 0 now stages the frontmost visible object row into the reusable workspace before the final compositor loop runs.
 - [x] Mode 0 object row staging now reuses one decoded object tile row per touched tile-row span instead of decoding VRAM and palette state per covered pixel.
 - [x] Mode 0 final composition now builds one span-level composition context per compositing span and reads staged background/object rows directly instead of rebuilding resolved candidate wrapper structs per pixel.
+- [x] Mode 0 final composition now decides frontmost-object priority and object alpha-blend eligibility from staged row metadata before rebuilding rich object/background structs, so the winning path pays most of the reconstruction cost.
 - [ ] `visible_frame.rs` calls `resolve_scanline_output_from_register_bank(...)` for each captured visible scanline, which rebuilds the query stack every time the machine captures a line.
 - [ ] `prepare_scanline(...) -> resolve_visibility() -> resolve_layer_plan() -> resolve_compositing_plan() -> resolve_backdrop_plan()` builds a planner stack before entering the pixel loop.
 - [ ] Mode 0 still resolves output one pixel at a time through `resolve_mode_0_scanline_output_pixel(...)`.

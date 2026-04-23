@@ -66,6 +66,14 @@ impl GbaPpuScanlineWorkspace {
         self.text_background_rows[background_id.index()].pixel(pixel)
     }
 
+    pub(crate) fn has_text_background_pixel(
+        &self,
+        background_id: GbaBackgroundId,
+        pixel: u16,
+    ) -> bool {
+        self.text_background_rows[background_id.index()].has_pixel(pixel)
+    }
+
     pub(crate) fn has_frontmost_object_pixel(
         &self,
         pixel: u16,
@@ -86,6 +94,20 @@ impl GbaPpuScanlineWorkspace {
         pixel: u16,
     ) -> Option<GbaPpuObjectPixel> {
         self.object_row.pixel(pixel)
+    }
+
+    pub(crate) fn frontmost_object_priority(
+        &self,
+        pixel: u16,
+    ) -> Option<u8> {
+        self.object_row.priority(pixel)
+    }
+
+    pub(crate) fn frontmost_object_mode(
+        &self,
+        pixel: u16,
+    ) -> Option<GbaPpuObjectMode> {
+        self.object_row.mode(pixel)
     }
 
     pub(crate) fn record_mode_0_pixel(
@@ -228,6 +250,30 @@ impl GbaPpuObjectRowBuffer {
             self.uses_variant_color[pixel_index],
         ))
     }
+
+    fn priority(
+        &self,
+        pixel: u16,
+    ) -> Option<u8> {
+        let pixel_index = pixel as usize;
+        if !self.visible_pixels[pixel_index] {
+            return None;
+        }
+
+        Some(self.priorities[pixel_index])
+    }
+
+    fn mode(
+        &self,
+        pixel: u16,
+    ) -> Option<GbaPpuObjectMode> {
+        let pixel_index = pixel as usize;
+        if !self.visible_pixels[pixel_index] {
+            return None;
+        }
+
+        Some(self.modes[pixel_index])
+    }
 }
 
 impl GbaPpuTextBackgroundRowBuffer {
@@ -280,6 +326,13 @@ impl GbaPpuTextBackgroundRowBuffer {
             self.colors[pixel_index],
             self.uses_variant_color[pixel_index],
         ))
+    }
+
+    fn has_pixel(
+        &self,
+        pixel: u16,
+    ) -> bool {
+        self.visible_pixels[pixel as usize]
     }
 }
 
