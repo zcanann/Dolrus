@@ -157,8 +157,9 @@ impl GbaPpuController {
         memory_map: &GbaMemoryMap,
     ) -> Result<Option<GbaPpuMode0ScanlineOutput>, DolrusError> {
         memory_map.with_io_register_bank(|register_bank| {
+            let mut scanline_workspace = self.scanline_workspace.borrow_mut();
             self.prepare_scanline(register_bank)?
-                .resolve_mode_0_scanline_output(memory_map)
+                .resolve_mode_0_scanline_output_with_workspace(memory_map, &mut scanline_workspace)
         })
     }
 
@@ -184,7 +185,8 @@ impl GbaPpuController {
         register_bank: &GbaIoRegisterBank,
         memory_map: &GbaMemoryMap,
     ) -> Result<GbaPpuScanlineOutput, DolrusError> {
+        let mut scanline_workspace = self.scanline_workspace.borrow_mut();
         self.prepare_scanline(register_bank)?
-            .resolve_scanline_output(memory_map)
+            .resolve_scanline_output_with_workspace(memory_map, &mut scanline_workspace)
     }
 }

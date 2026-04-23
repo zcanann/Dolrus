@@ -4,9 +4,11 @@ mod register_write_dispatch;
 mod scanline_queries;
 mod timing;
 
+use std::cell::RefCell;
+
 use emulation_gba_io::{GbaAffineBackgroundId, GbaDisplayControl, GbaIoRegisterBank};
 
-use crate::gba_ppu_affine_background_state::GbaPpuAffineBackgroundState;
+use crate::{GbaPpuScanlineWorkspace, gba_ppu_affine_background_state::GbaPpuAffineBackgroundState};
 
 const GBA_PPU_HDRAW_CYCLE_COUNT: u32 = 1008;
 const GBA_PPU_HBLANK_CYCLE_COUNT: u32 = 224;
@@ -41,6 +43,7 @@ pub struct GbaPpuController {
     phase: GbaPpuHorizontalPhase,
     affine_background_2_state: GbaPpuAffineBackgroundState,
     affine_background_3_state: GbaPpuAffineBackgroundState,
+    scanline_workspace: RefCell<GbaPpuScanlineWorkspace>,
 }
 
 impl Default for GbaPpuController {
@@ -56,6 +59,7 @@ impl GbaPpuController {
             phase: GbaPpuHorizontalPhase::HDraw,
             affine_background_2_state: GbaPpuAffineBackgroundState::new(),
             affine_background_3_state: GbaPpuAffineBackgroundState::new(),
+            scanline_workspace: RefCell::new(GbaPpuScanlineWorkspace::new()),
         }
     }
 

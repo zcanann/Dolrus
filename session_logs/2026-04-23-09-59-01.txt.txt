@@ -1,0 +1,42 @@
+Started Phase 2 of the GBA PPU renderer plan by adding a reusable scanline workspace owned by the PPU controller and routing the Mode 0/common scanline output path through it.
+
+Summary
+- Added `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_workspace.rs`.
+  - introduced `GbaPpuScanlineWorkspace`, a fixed-capacity reusable scanline workspace with row-local storage for:
+    - final colors
+    - backdrop colors
+    - frontmost background ids
+    - frontmost object indices
+    - text background row caches
+  - added clear/reset behavior so repeated scanline queries do not retain stale row or cache state.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller.rs`.
+  - the PPU controller now owns a reusable scanline workspace through interior mutability so public query APIs stay stable.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_controller/scanline_queries.rs`.
+  - the controller’s Mode 0 scanline query and generic scanline output path now borrow and reuse the controller-owned workspace.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output.rs`.
+  - added `resolve_mode_0_scanline_output_with_workspace(...)`.
+  - moved text background row caches out of stack-local storage and into the reusable workspace.
+  - recorded row-local Mode 0 output metadata into the workspace while preserving the existing output structs.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_output.rs`.
+  - added `resolve_scanline_output_with_workspace(...)` so the shared scanline-output path can reuse the controller-owned workspace.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output_tests.rs`.
+  - added a regression proving the controller-owned workspace clears cached text background rows between repeated Mode 0 queries.
+  - added a regression proving the standalone local-workspace preparation path still matches the controller-owned workspace path.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md`.
+  - marked the first real Phase 2 workspace item complete and recorded the fixed-capacity row-local storage that now exists.
+
+Why this step
+- Phase 2 is about giving the renderer one reusable hot-path memory target before the row generators land.
+- This change does not yet replace the planner-heavy renderer shape, but it moves the common Mode 0 path onto machine-owned reusable row-local storage instead of rebuilding all scratch on the stack every time.
+- That gives us a stable place to put upcoming row buffers for text backgrounds, object staging, and the final compositor without changing the public query surface first.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p platform-file-dialog --lib -- --nocapture`
+- `cargo test --workspace`
+
+Notes
+- The first `cargo test --workspace` run hit a transient `platform-file-dialog` failure at the end even though the targeted PPU work was green; rerunning that crate in isolation passed, and the second full workspace run passed cleanly.
+- Left unrelated untracked `tmp_*` artifacts alone.
+- The next clean PPU task is still inside Phase 2: start using the reusable workspace for real row output generation, beginning with a text-background row path for Mode 0 instead of only storing mirrored final-output metadata.

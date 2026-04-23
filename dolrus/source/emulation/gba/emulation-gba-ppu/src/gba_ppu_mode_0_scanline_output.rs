@@ -4,8 +4,8 @@ use emulation_gba_memory::GbaMemoryMap;
 
 use crate::{
     GbaPpuColor, GbaPpuMode0RenderContext, GbaPpuObjectPixel, GbaPpuScanlineBackdropSegment, GbaPpuScanlineCompositingCandidate,
-    GbaPpuScanlineCompositingSegment, GbaPpuScanlinePreparation, GbaPpuTextBackgroundPixel, GbaPpuTextBackgroundPixelCache, alpha_effect_is_active,
-    object_pixel_can_alpha_blend, object_pixel_is_frontmost_over_candidate,
+    GbaPpuScanlineCompositingSegment, GbaPpuScanlinePreparation, GbaPpuScanlineWorkspace, GbaPpuTextBackgroundPixel, GbaPpuTextBackgroundPixelCache,
+    alpha_effect_is_active, object_pixel_can_alpha_blend, object_pixel_is_frontmost_over_candidate,
 };
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
@@ -247,6 +247,15 @@ impl GbaPpuScanlinePreparation {
         self,
         memory_map: &GbaMemoryMap,
     ) -> Result<Option<GbaPpuMode0ScanlineOutput>, DolrusError> {
+        let mut workspace = GbaPpuScanlineWorkspace::new();
+        self.resolve_mode_0_scanline_output_with_workspace(memory_map, &mut workspace)
+    }
+
+    pub(crate) fn resolve_mode_0_scanline_output_with_workspace(
+        self,
+        memory_map: &GbaMemoryMap,
+        workspace: &mut GbaPpuScanlineWorkspace,
+    ) -> Result<Option<GbaPpuMode0ScanlineOutput>, DolrusError> {
         if self.display_control().display_mode() != 0 {
             return Ok(None);
         }
@@ -257,9 +266,9 @@ impl GbaPpuScanlinePreparation {
         let render_context = self
             .prepare_mode_0_render_context(memory_map)?
             .ok_or_else(|| DolrusError::new("mode 0 render context unexpectedly missing for a non-blank mode 0 scanline"))?;
+        workspace.clear();
         let mut pixels = [GBA_PPU_EMPTY_MODE_0_SCANLINE_OUTPUT_PIXEL; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         let mut colors = [GbaPpuColor::new(0); GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
-        let mut text_background_caches = [GbaPpuTextBackgroundPixelCache::new(); GBA_BACKGROUND_COUNT];
         let compositing_segments = render_context.compositing_segments();
         let backdrop_segments = render_context.backdrop_segments();
         let mut compositing_segment_index = 0;
@@ -305,12 +314,13 @@ impl GbaPpuScanlinePreparation {
                     memory_map,
                     compositing_segment,
                     backdrop_segment,
-                    &mut text_background_caches,
+                    workspace.text_background_caches_mut(),
                     pixel,
                 )?;
                 let pixel_index = pixel as usize;
                 colors[pixel_index] = resolved_pixel.color();
                 pixels[pixel_index] = resolved_pixel;
+                workspace.record_mode_0_pixel(pixel, resolved_pixel);
                 pixel += 1;
             }
 

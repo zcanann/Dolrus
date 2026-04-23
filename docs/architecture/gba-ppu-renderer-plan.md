@@ -53,6 +53,7 @@ These are real properties of the current codebase, not aspirations.
 
 - [x] Mode 0 now has an explicit render-context boundary that packages the current planner outputs for one scanline without changing rendering semantics.
 - [x] The Mode 0 final color loop now reaches the current scanline state through explicit render-context operations for blend state, text background lookup, and frontmost object lookup instead of poking raw preparation state directly.
+- [x] The PPU controller now owns a reusable scanline workspace with fixed-capacity row-local storage for final colors, backdrop colors, frontmost source ids, object ids, and text background row caches.
 - [ ] `visible_frame.rs` calls `resolve_scanline_output_from_register_bank(...)` for each captured visible scanline, which rebuilds the query stack every time the machine captures a line.
 - [ ] `prepare_scanline(...) -> resolve_visibility() -> resolve_layer_plan() -> resolve_compositing_plan() -> resolve_backdrop_plan()` builds a planner stack before entering the pixel loop.
 - [ ] Mode 0 still resolves output one pixel at a time through `resolve_mode_0_scanline_output_pixel(...)`.
@@ -142,14 +143,14 @@ Phase 1 done means:
 
 Goal: give the renderer one machine-owned place to store row-local state without heap churn.
 
-- [ ] Add a reusable PPU scanline workspace owned by the machine or PPU controller.
+- [x] Add a reusable PPU scanline workspace owned by the machine or PPU controller.
 - [ ] Store row-local output in compact parallel arrays, for example:
-  - [ ] final colors
-  - [ ] background/frontmost source ids
-  - [ ] backdrop colors or blend metadata
+  - [x] final colors
+  - [x] background/frontmost source ids
+  - [x] backdrop colors or blend metadata
   - [ ] object-hit metadata
 - [ ] Add reusable row caches for background tile rows and object row spans.
-- [ ] Keep the workspace bounded and fixed-capacity for the visible scanline width.
+- [x] Keep the workspace bounded and fixed-capacity for the visible scanline width.
 
 Phase 2 done means:
 

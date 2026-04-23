@@ -20,6 +20,7 @@ mod gba_ppu_scanline_output;
 mod gba_ppu_scanline_preparation;
 mod gba_ppu_scanline_visibility;
 mod gba_ppu_scanline_window_layout;
+mod gba_ppu_scanline_workspace;
 mod gba_ppu_step_outcome;
 mod gba_ppu_text_background_pixel;
 
@@ -85,6 +86,7 @@ pub(crate) use gba_ppu_scanline_visibility::{GbaPpuScanlineVisibility, GbaPpuSca
 #[cfg(test)]
 pub(crate) use gba_ppu_scanline_window_layout::GbaPpuScanlineWindowLayout;
 pub(crate) use gba_ppu_scanline_window_layout::GbaPpuScanlineWindowSegment;
+pub(crate) use gba_ppu_scanline_workspace::GbaPpuScanlineWorkspace;
 pub use gba_ppu_step_outcome::GbaPpuStepOutcome;
 pub use gba_ppu_text_background_pixel::GbaPpuTextBackgroundPixel;
 pub(crate) use gba_ppu_text_background_pixel::GbaPpuTextBackgroundPixelCache;

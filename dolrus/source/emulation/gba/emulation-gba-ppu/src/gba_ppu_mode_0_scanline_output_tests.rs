@@ -87,6 +87,86 @@ fn mode_0_render_context_exposes_the_current_final_color_inputs() {
 }
 
 #[test]
+fn controller_owned_mode_0_workspace_clears_cached_text_background_rows_between_queries() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x0100)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background0, 0x0400)?;
+            Ok(())
+        })
+        .unwrap();
+    memory_map.write_palette_entry(0, 0x4210).unwrap();
+    memory_map.write_palette_entry(1, 0x001F).unwrap();
+    memory_map.write_video_ram_halfword(0x2000, 0x0000).unwrap();
+    memory_map.write_video_ram_halfword(0x0000, 0x0001).unwrap();
+
+    let first_scanline_output = ppu_controller
+        .resolve_mode_0_scanline_output(&memory_map)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        first_scanline_output
+            .pixel(0)
+            .unwrap()
+            .frontmost_background()
+            .unwrap()
+            .background_id(),
+        GbaBackgroundId::Background0
+    );
+
+    memory_map.write_video_ram_halfword(0x0000, 0x0000).unwrap();
+
+    let second_scanline_output = ppu_controller
+        .resolve_mode_0_scanline_output(&memory_map)
+        .unwrap()
+        .unwrap();
+    let second_pixel = second_scanline_output.pixel(0).unwrap();
+
+    assert!(second_pixel.uses_backdrop_only());
+    assert_eq!(second_pixel.backdrop_color(), GbaPpuColor::new(0x4210));
+    assert_eq!(second_pixel.color(), GbaPpuColor::new(0x4210));
+}
+
+#[test]
+fn standalone_mode_0_preparation_paths_match_the_controller_owned_workspace_path() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x0300)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background0, 0x0400)?;
+            Ok(())
+        })
+        .unwrap();
+    memory_map.write_palette_entry(0, 0x4210).unwrap();
+    memory_map.write_palette_entry(1, 0x001F).unwrap();
+    memory_map.write_video_ram_halfword(0x2000, 0x0000).unwrap();
+    memory_map.write_video_ram_halfword(0x0000, 0x0001).unwrap();
+
+    let register_bank = memory_map.io_register_bank().unwrap();
+    let scanline_preparation = ppu_controller.prepare_scanline(register_bank).unwrap();
+    let direct_mode_0_output = scanline_preparation
+        .resolve_mode_0_scanline_output(&memory_map)
+        .unwrap()
+        .unwrap();
+    let generic_scanline_output = scanline_preparation
+        .resolve_scanline_output(&memory_map)
+        .unwrap();
+    let controller_output = ppu_controller
+        .resolve_mode_0_scanline_output(&memory_map)
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(direct_mode_0_output, controller_output);
+    assert_eq!(generic_scanline_output.color(0), controller_output.pixel(0).map(|pixel| pixel.color()));
+    assert_eq!(generic_scanline_output.scanline(), controller_output.scanline());
+}
+
+#[test]
 fn resolves_mode_0_scanline_pixels_by_priority_across_text_layers_then_backdrop() {
     let ppu_controller = GbaPpuController::new();
     let mut memory_map = GbaMemoryMap::new().unwrap();

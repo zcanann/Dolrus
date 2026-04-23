@@ -3,6 +3,7 @@ use emulation_gba_memory::GbaMemoryMap;
 
 use crate::{
     GbaPpuAffineScanlineOutput, GbaPpuBitmapScanlineOutput, GbaPpuColor, GbaPpuMode0ScanlineOutput, GbaPpuMode1ScanlineOutput, GbaPpuScanlinePreparation,
+    GbaPpuScanlineWorkspace,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -84,9 +85,18 @@ impl GbaPpuScanlinePreparation {
         self,
         memory_map: &GbaMemoryMap,
     ) -> Result<GbaPpuScanlineOutput, DolrusError> {
+        let mut workspace = GbaPpuScanlineWorkspace::new();
+        self.resolve_scanline_output_with_workspace(memory_map, &mut workspace)
+    }
+
+    pub(crate) fn resolve_scanline_output_with_workspace(
+        self,
+        memory_map: &GbaMemoryMap,
+        workspace: &mut GbaPpuScanlineWorkspace,
+    ) -> Result<GbaPpuScanlineOutput, DolrusError> {
         match self.display_control().display_mode() {
             0 => self
-                .resolve_mode_0_scanline_output(memory_map)?
+                .resolve_mode_0_scanline_output_with_workspace(memory_map, workspace)?
                 .map(GbaPpuScanlineOutput::Mode0)
                 .ok_or_else(|| missing_mode_output_error(0)),
             1 => self
