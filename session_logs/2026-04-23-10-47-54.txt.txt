@@ -1,0 +1,23 @@
+Session Summary:
+- Continued the GBA PPU renderer plan by reducing per-pixel work inside Mode 0 object staging itself.
+- Reworked the object-row staging path so it now decodes one object tile row per touched tile-row span, then streams that span into the reusable workspace instead of re-reading VRAM and palette state for every covered pixel.
+- Refactored the object module so both the legacy cached per-pixel path and the staged row path share the same resolved object-pixel construction logic.
+- Added a focused Mode 0 regression that verifies flipped object tile-row ordering still holds through the new staged object-row decoder.
+- Updated the PPU renderer plan to mark the object tile-row-per-span milestone complete.
+
+Files Changed:
+- docs/architecture/gba-ppu-renderer-plan.md
+- dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output_tests.rs
+- dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_object_pixel.rs
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-ppu gba_ppu_object_pixel -- --nocapture
+- cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture
+- cargo test --workspace
+
+Notes:
+- Left the unrelated untracked tmp_* files alone.
+
+Next Step:
+- Shift the next PPU phase toward collapsing more of Mode 0 final composition itself: consume the staged background/object rows and segment metadata through a cheaper direct row-buffer pass so `resolve_mode_0_output_candidates(...)` stops rebuilding candidate state per pixel.

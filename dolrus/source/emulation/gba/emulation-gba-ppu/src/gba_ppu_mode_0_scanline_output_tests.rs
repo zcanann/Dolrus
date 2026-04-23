@@ -407,6 +407,51 @@ fn mode_0_object_pixels_take_priority_over_equal_priority_backgrounds() {
 }
 
 #[test]
+fn mode_0_workspace_object_row_generation_preserves_flipped_tile_row_order_across_a_tile_span() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x1100)?;
+            Ok(())
+        })
+        .unwrap();
+
+    for palette_index in 1..=8usize {
+        memory_map
+            .write_palette_entry(256 + palette_index, 0x0300 + palette_index as u16)
+            .unwrap();
+    }
+
+    memory_map
+        .write_video_ram_halfword(0x0001_0000, 0x4321)
+        .unwrap();
+    memory_map
+        .write_video_ram_halfword(0x0001_0002, 0x8765)
+        .unwrap();
+    write_object_attributes(&mut memory_map, 0, 0x0000, 0x1000, 0x0000);
+
+    let scanline_output = ppu_controller
+        .resolve_mode_0_scanline_output(&memory_map)
+        .unwrap()
+        .unwrap();
+
+    for pixel in 0..8u16 {
+        let resolved_pixel = scanline_output.pixel(pixel).unwrap();
+        let expected_palette_index = 8 - usize::from(pixel);
+
+        assert_eq!(
+            resolved_pixel.color(),
+            GbaPpuColor::new(0x0300 + expected_palette_index as u16),
+            "pixel {pixel} resolved the wrong flipped object tile-row color"
+        );
+        assert_eq!(resolved_pixel.frontmost_background(), None);
+        assert_eq!(resolved_pixel.frontmost_object().unwrap().object_index(), 0);
+    }
+}
+
+#[test]
 fn alpha_blends_frontmost_mode_0_object_pixels_with_lower_visible_text_targets() {
     let ppu_controller = GbaPpuController::new();
     let mut memory_map = GbaMemoryMap::new().unwrap();

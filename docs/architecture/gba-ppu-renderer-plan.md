@@ -57,6 +57,7 @@ These are real properties of the current codebase, not aspirations.
 - [x] Mode 0 now prebuilds text background row data into the reusable workspace before the final compositor loop runs.
 - [x] Mode 0 text background row generation now reuses one decoded tile row per touched tile-row span instead of re-entering the cached pixel helper for every pixel.
 - [x] Mode 0 now stages the frontmost visible object row into the reusable workspace before the final compositor loop runs.
+- [x] Mode 0 object row staging now reuses one decoded object tile row per touched tile-row span instead of decoding VRAM and palette state per covered pixel.
 - [ ] `visible_frame.rs` calls `resolve_scanline_output_from_register_bank(...)` for each captured visible scanline, which rebuilds the query stack every time the machine captures a line.
 - [ ] `prepare_scanline(...) -> resolve_visibility() -> resolve_layer_plan() -> resolve_compositing_plan() -> resolve_backdrop_plan()` builds a planner stack before entering the pixel loop.
 - [ ] Mode 0 still resolves output one pixel at a time through `resolve_mode_0_scanline_output_pixel(...)`.
@@ -178,6 +179,7 @@ Phase 3 done means:
 Goal: stop rescanning the object cache for every pixel.
 
 - [x] Build a scanline object staging pass that emits frontmost object coverage into a row buffer or compact spans.
+- [x] Object row staging now reuses one decoded object tile row per touched tile-row span.
 - [ ] Keep object priority, transparency, object-window behavior, and blend-target metadata exact.
 - [x] Replace insertion-sorted object hits in the final loop with one row-local lookup.
 - [x] Reuse object staging storage across scanlines.
