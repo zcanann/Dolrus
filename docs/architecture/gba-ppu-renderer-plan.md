@@ -55,6 +55,7 @@ These are real properties of the current codebase, not aspirations.
 - [x] The Mode 0 final color loop now reaches the current scanline state through explicit render-context operations for blend state, text background lookup, and frontmost object lookup instead of poking raw preparation state directly.
 - [x] The PPU controller now owns a reusable scanline workspace with fixed-capacity row-local storage for final colors, backdrop colors, frontmost source ids, object ids, and text background row caches.
 - [x] Mode 0 now prebuilds text background row data into the reusable workspace before the final compositor loop runs.
+- [x] Mode 0 text background row generation now reuses one decoded tile row per touched tile-row span instead of re-entering the cached pixel helper for every pixel.
 - [ ] `visible_frame.rs` calls `resolve_scanline_output_from_register_bank(...)` for each captured visible scanline, which rebuilds the query stack every time the machine captures a line.
 - [ ] `prepare_scanline(...) -> resolve_visibility() -> resolve_layer_plan() -> resolve_compositing_plan() -> resolve_backdrop_plan()` builds a planner stack before entering the pixel loop.
 - [ ] Mode 0 still resolves output one pixel at a time through `resolve_mode_0_scanline_output_pixel(...)`.
@@ -162,7 +163,7 @@ Phase 2 done means:
 Goal: render active text backgrounds into row-local buffers before final composition.
 
 - [x] Build a text background row generator that emits one row buffer per active background layer.
-- [ ] Resolve tile-row fetches once per touched tile span instead of once per candidate query.
+- [x] Resolve tile-row fetches once per touched tile span instead of once per candidate query.
 - [ ] Keep mosaic and scroll anchoring exact while generating row data.
 - [ ] Encode only the metadata the final compositor needs, not a heavyweight per-pixel object graph.
 - [ ] Keep the existing path available as the correctness oracle during rollout.

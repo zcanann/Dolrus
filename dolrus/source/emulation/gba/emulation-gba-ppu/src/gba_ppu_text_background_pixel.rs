@@ -97,6 +97,50 @@ struct GbaPpuTextBackgroundTileRowCache {
 }
 
 impl GbaPpuScanlinePreparation {
+    pub(crate) fn text_background_source_pixel_coordinates(
+        self,
+        background_layer: GbaPpuBackgroundLayer,
+        pixel: u16,
+    ) -> Option<(u16, u16)> {
+        if pixel >= GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT || background_layer.render_kind() != GbaPpuBackgroundRenderKind::Text {
+            return None;
+        }
+
+        Some(text_source_pixel_coordinates(
+            self,
+            background_layer.control(),
+            background_layer.horizontal_offset(),
+            background_layer.vertical_offset(),
+            pixel,
+        ))
+    }
+
+    pub(crate) fn cached_text_background_row_colors(
+        self,
+        memory_map: &GbaMemoryMap,
+        background_layer: GbaPpuBackgroundLayer,
+        source_x: u16,
+        source_y: u16,
+        cache: &mut GbaPpuTextBackgroundPixelCache,
+    ) -> Result<[Option<GbaPpuColor>; 8], DolrusError> {
+        if background_layer.render_kind() != GbaPpuBackgroundRenderKind::Text {
+            return Ok([None; 8]);
+        }
+
+        Ok(cached_text_tile_row(memory_map, background_layer.control(), source_x, source_y, cache)?.colors_by_source_x)
+    }
+
+    pub(crate) fn text_background_pixel_from_resolved_color(
+        self,
+        background_layer: GbaPpuBackgroundLayer,
+        source_x: u16,
+        source_y: u16,
+        base_color: GbaPpuColor,
+    ) -> GbaPpuTextBackgroundPixel {
+        let (color, uses_variant_color) = resolve_text_background_output_color(self, background_layer, base_color);
+        GbaPpuTextBackgroundPixel::new(source_x, source_y, color, uses_variant_color)
+    }
+
     pub fn resolve_text_background_pixel(
         self,
         memory_map: &GbaMemoryMap,
@@ -134,33 +178,19 @@ impl GbaPpuScanlinePreparation {
         background_layer: GbaPpuBackgroundLayer,
         pixel: u16,
     ) -> Result<Option<GbaPpuTextBackgroundPixel>, DolrusError> {
-        if pixel >= GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT || background_layer.render_kind() != GbaPpuBackgroundRenderKind::Text {
+        let Some((source_x, source_y)) = self.text_background_source_pixel_coordinates(background_layer, pixel) else {
             return Ok(None);
-        }
-
-        let (source_x, source_y) = text_source_pixel_coordinates(
-            self,
-            background_layer.control(),
-            background_layer.horizontal_offset(),
-            background_layer.vertical_offset(),
-            pixel,
-        );
+        };
         let Some(base_color) = text_source_color(memory_map, background_layer.control(), source_x, source_y)? else {
             return Ok(None);
         };
-        let uses_variant_color =
-            background_layer.uses_variant_palette() && matches!(self.blend_control().effect(), GbaBlendEffect::Brighten | GbaBlendEffect::Darken);
-        let color = if !uses_variant_color {
-            base_color
-        } else {
-            match self.blend_control().effect() {
-                GbaBlendEffect::Brighten => base_color.brighten(self.brightness_coefficient()),
-                GbaBlendEffect::Darken => base_color.darken(self.brightness_coefficient()),
-                GbaBlendEffect::None | GbaBlendEffect::Alpha => base_color,
-            }
-        };
 
-        Ok(Some(GbaPpuTextBackgroundPixel::new(source_x, source_y, color, uses_variant_color)))
+        Ok(Some(self.text_background_pixel_from_resolved_color(
+            background_layer,
+            source_x,
+            source_y,
+            base_color,
+        )))
     }
 
     pub(crate) fn resolve_text_background_pixel_from_background_layer_with_cache(
@@ -170,34 +200,40 @@ impl GbaPpuScanlinePreparation {
         pixel: u16,
         cache: &mut GbaPpuTextBackgroundPixelCache,
     ) -> Result<Option<GbaPpuTextBackgroundPixel>, DolrusError> {
-        if pixel >= GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT || background_layer.render_kind() != GbaPpuBackgroundRenderKind::Text {
+        let Some((source_x, source_y)) = self.text_background_source_pixel_coordinates(background_layer, pixel) else {
             return Ok(None);
-        }
-
-        let (source_x, source_y) = text_source_pixel_coordinates(
-            self,
-            background_layer.control(),
-            background_layer.horizontal_offset(),
-            background_layer.vertical_offset(),
-            pixel,
-        );
+        };
         let Some(base_color) = text_source_color_with_cache(memory_map, background_layer.control(), source_x, source_y, cache)? else {
             return Ok(None);
         };
-        let uses_variant_color =
-            background_layer.uses_variant_palette() && matches!(self.blend_control().effect(), GbaBlendEffect::Brighten | GbaBlendEffect::Darken);
-        let color = if !uses_variant_color {
-            base_color
-        } else {
-            match self.blend_control().effect() {
-                GbaBlendEffect::Brighten => base_color.brighten(self.brightness_coefficient()),
-                GbaBlendEffect::Darken => base_color.darken(self.brightness_coefficient()),
-                GbaBlendEffect::None | GbaBlendEffect::Alpha => base_color,
-            }
-        };
 
-        Ok(Some(GbaPpuTextBackgroundPixel::new(source_x, source_y, color, uses_variant_color)))
+        Ok(Some(self.text_background_pixel_from_resolved_color(
+            background_layer,
+            source_x,
+            source_y,
+            base_color,
+        )))
     }
+}
+
+fn resolve_text_background_output_color(
+    scanline_preparation: GbaPpuScanlinePreparation,
+    background_layer: GbaPpuBackgroundLayer,
+    base_color: GbaPpuColor,
+) -> (GbaPpuColor, bool) {
+    let uses_variant_color =
+        background_layer.uses_variant_palette() && matches!(scanline_preparation.blend_control().effect(), GbaBlendEffect::Brighten | GbaBlendEffect::Darken);
+    let color = if !uses_variant_color {
+        base_color
+    } else {
+        match scanline_preparation.blend_control().effect() {
+            GbaBlendEffect::Brighten => base_color.brighten(scanline_preparation.brightness_coefficient()),
+            GbaBlendEffect::Darken => base_color.darken(scanline_preparation.brightness_coefficient()),
+            GbaBlendEffect::None | GbaBlendEffect::Alpha => base_color,
+        }
+    };
+
+    (color, uses_variant_color)
 }
 
 fn text_source_pixel_coordinates(

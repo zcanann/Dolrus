@@ -331,6 +331,47 @@ fn alpha_blends_frontmost_mode_0_text_pixels_with_backdrop_when_lower_text_targe
 }
 
 #[test]
+fn mode_0_workspace_text_row_generation_preserves_flipped_tile_row_order_across_a_tile_span() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x0100)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background0, 0x0400)?;
+            Ok(())
+        })
+        .unwrap();
+
+    for palette_index in 1..=8usize {
+        memory_map
+            .write_palette_entry(palette_index, 0x0200 + palette_index as u16)
+            .unwrap();
+    }
+
+    memory_map.write_video_ram_halfword(0x2000, 0x0400).unwrap();
+    memory_map.write_video_ram_halfword(0x0000, 0x4321).unwrap();
+    memory_map.write_video_ram_halfword(0x0002, 0x8765).unwrap();
+
+    let scanline_output = ppu_controller
+        .resolve_mode_0_scanline_output(&memory_map)
+        .unwrap()
+        .unwrap();
+
+    for pixel in 0..8u16 {
+        let resolved_pixel = scanline_output.pixel(pixel).unwrap();
+        let expected_palette_index = 8 - usize::from(pixel);
+
+        assert_eq!(
+            resolved_pixel.color(),
+            GbaPpuColor::new(0x0200 + expected_palette_index as u16),
+            "pixel {pixel} resolved the wrong flipped tile-row color"
+        );
+        assert_eq!(resolved_pixel.frontmost_background().unwrap().background_id(), GbaBackgroundId::Background0);
+    }
+}
+
+#[test]
 fn mode_0_object_pixels_take_priority_over_equal_priority_backgrounds() {
     let ppu_controller = GbaPpuController::new();
     let mut memory_map = GbaMemoryMap::new().unwrap();

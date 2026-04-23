@@ -1,0 +1,24 @@
+Session Summary:
+- Continued the GBA PPU renderer plan by replacing Mode 0's per-pixel cached text background row fill with a touched-tile-row span generator.
+- Added scanline-preparation helpers to expose text background source coordinates, cached decoded tile-row colors, and resolved output color construction so the row builder can stream spans without re-entering the old pixel helper for every pixel.
+- Switched the Mode 0 workspace row builder to fetch one decoded tile row per touched tile-row span, then emit the span into the reusable workspace.
+- Added a focused Mode 0 regression that verifies flipped tile-row ordering still holds across the full tile width through the new workspace path.
+- Updated the PPU renderer plan to mark the tile-row-per-span milestone complete.
+
+Files Changed:
+- docs/architecture/gba-ppu-renderer-plan.md
+- dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output.rs
+- dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output_tests.rs
+- dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_text_background_pixel.rs
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture
+- cargo test -p emulation-gba-ppu gba_ppu_text_background_pixel_tests -- --nocapture
+- cargo test --workspace
+
+Notes:
+- Left the unrelated untracked tmp_* files alone.
+
+Next Step:
+- Keep pushing Phase 3 by making the Mode 0 background row generator less per-pixel in its source-coordinate walk where possible, or begin the complementary object-row/object-span staging pass so the final compositor can stop consulting per-pixel object queries.
