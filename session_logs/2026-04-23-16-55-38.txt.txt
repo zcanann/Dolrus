@@ -1,0 +1,18 @@
+Goal: continue the original GBA PPU renderer plan by routing more of the richer Mode 0 query surface through the cheaper common final-color path.
+
+What changed:
+- Reworked the rich Mode 0 output constructors so they now accept an already-resolved final color instead of recomputing alpha-blend math internally.
+- Changed `resolve_mode_0_scanline_output_with_workspace(...)` to resolve final color through the common color resolver first, then build the richer `GbaPpuMode0ScanlineOutputPixel` metadata from that resolved color and staged row data.
+- Simplified the temporary `GbaPpuMode0AlphaTarget2` helper so it now carries only the metadata the rich query path actually exposes.
+- Stopped mirroring each resolved rich query pixel back into the workspace as a redundant side effect, since the returned `GbaPpuMode0ScanlineOutput` already owns that data.
+- Updated the renderer plan to record that the richer query surface now sources final colors from the same common color resolver as the hot path.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_scanline_workspace -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Keep shrinking the richer Mode 0 query surface where it still rebuilds rich output-only structs per pixel that the common color-write path does not need.
+- Reprofile after another meaningful structural pass to see whether the remaining Mode 0 cost is now dominated by unavoidable final-color work versus query-only reconstruction.

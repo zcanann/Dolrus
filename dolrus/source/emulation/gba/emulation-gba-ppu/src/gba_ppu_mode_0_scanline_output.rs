@@ -78,18 +78,12 @@ impl GbaPpuMode0ScanlineOutputPixel {
     }
 
     fn from_frontmost_background(
+        color: GbaPpuColor,
         frontmost_background: GbaPpuMode0ScanlineOutputBackgroundPixel,
         backdrop_color: GbaPpuColor,
         alpha_target_2_background: Option<GbaPpuMode0ScanlineOutputBackgroundPixel>,
         alpha_blended_with_backdrop: bool,
-        alpha_target_2_color: Option<GbaPpuColor>,
-        alpha_coefficients: emulation_gba_io::GbaBlendAlphaCoefficients,
     ) -> Self {
-        let color = match alpha_target_2_color {
-            Some(alpha_target_2_color) => alpha_target_2_color.alpha_blend(frontmost_background.color(), alpha_coefficients),
-            None => frontmost_background.color(),
-        };
-
         Self {
             color,
             frontmost_background: Some(frontmost_background),
@@ -101,18 +95,12 @@ impl GbaPpuMode0ScanlineOutputPixel {
     }
 
     fn from_frontmost_object(
+        color: GbaPpuColor,
         frontmost_object: GbaPpuObjectPixel,
         backdrop_color: GbaPpuColor,
         alpha_target_2_background: Option<GbaPpuMode0ScanlineOutputBackgroundPixel>,
         alpha_blended_with_backdrop: bool,
-        alpha_target_2_color: Option<GbaPpuColor>,
-        alpha_coefficients: emulation_gba_io::GbaBlendAlphaCoefficients,
     ) -> Self {
-        let color = match alpha_target_2_color {
-            Some(alpha_target_2_color) => alpha_target_2_color.alpha_blend(frontmost_object.color(), alpha_coefficients),
-            None => frontmost_object.color(),
-        };
-
         Self {
             color,
             frontmost_background: None,
@@ -191,7 +179,6 @@ impl GbaPpuMode0ScanlineOutput {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 struct GbaPpuMode0AlphaTarget2 {
     background: Option<GbaPpuMode0ScanlineOutputBackgroundPixel>,
-    color: Option<GbaPpuColor>,
     blended_with_backdrop: bool,
 }
 
@@ -199,15 +186,13 @@ impl GbaPpuMode0AlphaTarget2 {
     const fn from_background(background: GbaPpuMode0ScanlineOutputBackgroundPixel) -> Self {
         Self {
             background: Some(background),
-            color: Some(background.color()),
             blended_with_backdrop: false,
         }
     }
 
-    const fn from_backdrop(backdrop_color: GbaPpuColor) -> Self {
+    const fn from_backdrop() -> Self {
         Self {
             background: None,
-            color: Some(backdrop_color),
             blended_with_backdrop: true,
         }
     }
@@ -359,11 +344,11 @@ impl GbaPpuScanlinePreparation {
             }
 
             while pixel < span_end_pixel {
-                let resolved_pixel = resolve_mode_0_scanline_output_pixel_from_common_span(common_render_state.scanline_preparation(), workspace, pixel)?;
+                let resolved_color = resolve_mode_0_scanline_color_from_common_span(common_render_state.scanline_preparation(), workspace, pixel)?;
+                let resolved_pixel = resolve_mode_0_scanline_output_pixel_from_common_span(resolved_color, workspace, pixel)?;
                 let pixel_index = pixel as usize;
-                colors[pixel_index] = resolved_pixel.color();
+                colors[pixel_index] = resolved_color;
                 pixels[pixel_index] = resolved_pixel;
-                workspace.record_mode_0_pixel(pixel, resolved_pixel);
                 pixel += 1;
             }
 
@@ -856,7 +841,7 @@ fn resolve_mode_0_scanline_color_from_common_span(
 }
 
 fn resolve_mode_0_scanline_output_pixel_from_common_span(
-    scanline_preparation: GbaPpuScanlinePreparation,
+    resolved_color: GbaPpuColor,
     workspace: &GbaPpuScanlineWorkspace,
     pixel: u16,
 ) -> Result<GbaPpuMode0ScanlineOutputPixel, DolrusError> {
@@ -864,14 +849,13 @@ fn resolve_mode_0_scanline_output_pixel_from_common_span(
     Ok(match workspace.mode_0_composition_kind(pixel) {
         GbaPpuMode0CompositionKind::BackdropOnly => GbaPpuMode0ScanlineOutputPixel::from_backdrop_color(backdrop_color),
         GbaPpuMode0CompositionKind::FrontmostObject => GbaPpuMode0ScanlineOutputPixel::from_frontmost_object(
+            resolved_color,
             workspace
                 .frontmost_object_pixel(pixel)
                 .ok_or_else(|| DolrusError::new("mode 0 frontmost object unexpectedly disappeared while resolving span composition"))?,
             backdrop_color,
             None,
             false,
-            None,
-            scanline_preparation.blend_alpha_coefficients(),
         ),
         GbaPpuMode0CompositionKind::FrontmostObjectAlpha => {
             let frontmost_object = workspace
@@ -886,18 +870,17 @@ fn resolve_mode_0_scanline_output_pixel_from_common_span(
                 ))),
                 None => workspace
                     .mode_0_object_alpha_uses_backdrop(pixel)
-                    .then_some(GbaPpuMode0AlphaTarget2::from_backdrop(backdrop_color)),
+                    .then_some(GbaPpuMode0AlphaTarget2::from_backdrop()),
             };
 
             GbaPpuMode0ScanlineOutputPixel::from_frontmost_object(
+                resolved_color,
                 frontmost_object,
                 backdrop_color,
                 alpha_target_2.and_then(|alpha_target_2| alpha_target_2.background),
                 alpha_target_2
                     .map(|alpha_target_2| alpha_target_2.blended_with_backdrop)
                     .unwrap_or(false),
-                alpha_target_2.and_then(|alpha_target_2| alpha_target_2.color),
-                scanline_preparation.blend_alpha_coefficients(),
             )
         }
         GbaPpuMode0CompositionKind::FrontmostBackground => {
@@ -911,14 +894,7 @@ fn resolve_mode_0_scanline_output_pixel_from_common_span(
                     .ok_or_else(|| DolrusError::new("mode 0 visible background unexpectedly missing while resolving span composition"))?,
             );
 
-            GbaPpuMode0ScanlineOutputPixel::from_frontmost_background(
-                frontmost_background,
-                backdrop_color,
-                None,
-                false,
-                None,
-                scanline_preparation.blend_alpha_coefficients(),
-            )
+            GbaPpuMode0ScanlineOutputPixel::from_frontmost_background(resolved_color, frontmost_background, backdrop_color, None, false)
         }
         GbaPpuMode0CompositionKind::FrontmostBackgroundAlpha => {
             let frontmost_background_id = workspace
@@ -939,18 +915,17 @@ fn resolve_mode_0_scanline_output_pixel_from_common_span(
                 ))),
                 None => workspace
                     .mode_0_background_alpha_uses_backdrop(pixel)
-                    .then_some(GbaPpuMode0AlphaTarget2::from_backdrop(backdrop_color)),
+                    .then_some(GbaPpuMode0AlphaTarget2::from_backdrop()),
             };
 
             GbaPpuMode0ScanlineOutputPixel::from_frontmost_background(
+                resolved_color,
                 frontmost_background,
                 backdrop_color,
                 background_alpha_target_2.and_then(|alpha_target_2| alpha_target_2.background),
                 background_alpha_target_2
                     .map(|alpha_target_2| alpha_target_2.blended_with_backdrop)
                     .unwrap_or(false),
-                background_alpha_target_2.and_then(|alpha_target_2| alpha_target_2.color),
-                scanline_preparation.blend_alpha_coefficients(),
             )
         }
     })

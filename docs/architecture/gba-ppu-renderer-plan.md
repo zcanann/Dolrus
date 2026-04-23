@@ -97,6 +97,7 @@ These are real properties of the current codebase, not aspirations.
 - [x] The common Mode 0 scanline color-write path now prepares raw layer/compositing/backdrop state directly instead of routing through the richer `GbaPpuMode0RenderContext` wrapper.
 - [x] The common Mode 0 scanline color-write path now builds one compact visibility-derived span plan directly instead of allocating the full `resolve_layer_plan() -> resolve_compositing_plan() -> resolve_color_effect_plan() -> resolve_backdrop_plan()` chain first.
 - [x] The richer Mode 0 query surface now reuses the same compact visibility-derived span plan as the common color-write path instead of rebuilding the full planner chain first.
+- [x] The richer Mode 0 query surface now also sources final pixel colors from the same common color resolver as the hot path, instead of recomputing blend math inside the rich-output resolver.
 - [ ] The richer Mode 0 query surface still resolves output one pixel at a time, but it now does so from the compact common span plan instead of the full planner chain.
 - [ ] Mode 0 final composition still runs one pixel at a time and still evaluates blend/priority rules per pixel even though candidate shape is now narrowed to direct row-buffer reads.
 - [ ] Text backgrounds outside the new Mode 0 row path are still resolved on demand from inner loops through `resolve_text_background_pixel_from_background_layer_with_cache(...)`.
