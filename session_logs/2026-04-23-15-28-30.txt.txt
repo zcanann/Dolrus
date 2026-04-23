@@ -1,0 +1,25 @@
+Session goal:
+- Keep executing the PPU scale-out plan by shaving more generic hot-path overhead out of Mode 0 text background generation, even where the remaining single-instance profile percentages are starting to look smaller.
+
+What I changed:
+- Added a direct `load_text_background_output_row_for_tile_row(...)` path in `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_text_background_pixel.rs` so the common Mode 0 non-mosaic text row builder can load one touched tile row by tile-row identity without routing through the broader per-background scanline cache helper.
+- Split shared text-row variant-color decisions and row-color materialization into reusable helpers so the direct loader and the existing cached path share the same brighten/darken behavior instead of carrying duplicated logic.
+- Refactored text tile-row loading so the cache fill path reuses one direct row loader instead of duplicating VRAM/palette/tile-row setup internally.
+- Switched the hot non-mosaic Mode 0 text row builder in `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output.rs` over to the direct row loader while leaving the richer cached path in place for mosaic and query-oriented callers.
+- Added a regression in `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output_tests.rs` covering variant-color application across a full touched tile span on the workspace-backed Mode 0 path.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` to record that the common non-mosaic Mode 0 text row path now bypasses the generic scanline cache surface.
+
+Why this matters:
+- The latest text-row profile cluster had already lost most of its obvious self-time, which meant the next win was not another tiny helper tweak but trimming generic plumbing from the remaining hot common path.
+- In the common non-mosaic Mode 0 case we now walk tile rows strictly forward and consume them immediately, so paying the broader cache-layer surface on every touched row was extra overhead without much reuse benefit.
+- This keeps the common path denser and more stream-like while preserving the cached/query surface for the cases that still need it, which fits the broader "many GBAs plus more consoles" cost model the renderer plan is targeting.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_text_background_pixel_tests -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Reprofile again and see whether the remaining Mode 0 text/background cost has shifted mostly into final composition / visibility scans rather than row materialization.
+- If the text-row cluster is no longer the clearest win, move the next pass onto the remaining per-pixel composition surfaces while keeping the same portable-SIMD and reusable-workspace constraints.

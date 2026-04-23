@@ -435,6 +435,58 @@ fn mode_0_workspace_text_row_generation_wraps_non_mosaic_source_x_across_backgro
 }
 
 #[test]
+fn mode_0_workspace_text_row_generation_applies_variant_colors_across_a_tile_span() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x0100)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background0, 0x0180)?;
+            ppu_controller.write_blend_control(register_bank, 0x0081)?;
+            ppu_controller.write_brightness_coefficient(register_bank, 0x0008)?;
+            Ok(())
+        })
+        .unwrap();
+
+    for palette_index in 1..=8usize {
+        memory_map
+            .write_palette_entry(palette_index, 0x0600 + palette_index as u16)
+            .unwrap();
+    }
+
+    memory_map.write_video_ram_halfword(0x0800, 0x0000).unwrap();
+    memory_map.write_video_ram_halfword(0x0000, 0x0201).unwrap();
+    memory_map.write_video_ram_halfword(0x0002, 0x0403).unwrap();
+    memory_map.write_video_ram_halfword(0x0004, 0x0605).unwrap();
+    memory_map.write_video_ram_halfword(0x0006, 0x0807).unwrap();
+
+    let scanline_output = ppu_controller
+        .resolve_mode_0_scanline_output(&memory_map)
+        .unwrap()
+        .unwrap();
+
+    for pixel in 0..8u16 {
+        let resolved_pixel = scanline_output.pixel(pixel).unwrap();
+        let expected_base_color = GbaPpuColor::new(0x0601 + pixel);
+
+        assert_eq!(
+            resolved_pixel.color(),
+            expected_base_color.brighten(emulation_gba_io::GbaBrightnessCoefficient::new(0x0008)),
+            "pixel {pixel} resolved the wrong variant tile-row color"
+        );
+        assert!(
+            resolved_pixel
+                .frontmost_background()
+                .unwrap()
+                .background_pixel()
+                .uses_variant_color(),
+            "pixel {pixel} did not preserve the variant-color marker"
+        );
+    }
+}
+
+#[test]
 fn mode_0_object_pixels_take_priority_over_equal_priority_backgrounds() {
     let ppu_controller = GbaPpuController::new();
     let mut memory_map = GbaMemoryMap::new().unwrap();
