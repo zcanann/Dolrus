@@ -803,12 +803,8 @@ fn resolve_mode_0_text_background_row_colors(
     }
 
     let resolved_row_colors = match scanline_preparation.blend_control().effect() {
-        GbaBlendEffect::Brighten => resolved_row
-            .colors_by_source_x()
-            .map(|base_color| base_color.brighten(scanline_preparation.brightness_coefficient())),
-        GbaBlendEffect::Darken => resolved_row
-            .colors_by_source_x()
-            .map(|base_color| base_color.darken(scanline_preparation.brightness_coefficient())),
+        GbaBlendEffect::Brighten => GbaPpuColor::brighten_row(resolved_row.colors_by_source_x(), scanline_preparation.brightness_coefficient()),
+        GbaBlendEffect::Darken => GbaPpuColor::darken_row(resolved_row.colors_by_source_x(), scanline_preparation.brightness_coefficient()),
         GbaBlendEffect::None | GbaBlendEffect::Alpha => resolved_row.colors_by_source_x(),
     };
 

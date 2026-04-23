@@ -515,17 +515,18 @@ fn fill_bitmap_background_segment_fast(
     let uses_variant_color =
         background_layer.uses_variant_palette() && matches!(scanline_preparation.blend_control().effect(), GbaBlendEffect::Brighten | GbaBlendEffect::Darken);
 
-    for pixel_offset in 0..valid_pixel_count {
-        let base_color = GbaPpuColor::new(raw_colors[pixel_offset]);
-        let color = if !uses_variant_color {
-            base_color
-        } else {
-            match scanline_preparation.blend_control().effect() {
-                GbaBlendEffect::Brighten => base_color.brighten(scanline_preparation.brightness_coefficient()),
-                GbaBlendEffect::Darken => base_color.darken(scanline_preparation.brightness_coefficient()),
-                GbaBlendEffect::None | GbaBlendEffect::Alpha => base_color,
+    if uses_variant_color {
+        match scanline_preparation.blend_control().effect() {
+            GbaBlendEffect::Brighten => {
+                GbaPpuColor::brighten_raw_color_slice(&mut raw_colors[..valid_pixel_count], scanline_preparation.brightness_coefficient())
             }
-        };
+            GbaBlendEffect::Darken => GbaPpuColor::darken_raw_color_slice(&mut raw_colors[..valid_pixel_count], scanline_preparation.brightness_coefficient()),
+            GbaBlendEffect::None | GbaBlendEffect::Alpha => {}
+        }
+    }
+
+    for pixel_offset in 0..valid_pixel_count {
+        let color = GbaPpuColor::new(raw_colors[pixel_offset]);
 
         bitmap_background_pixels[start_pixel as usize + pixel_offset] = Some(GbaPpuBitmapBackgroundPixel::new(
             (source_x_start as u16) + pixel_offset as u16,

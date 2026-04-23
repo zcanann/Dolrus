@@ -1,3 +1,5 @@
+#![feature(portable_simd)]
+
 mod gba_ppu_affine_background_pixel;
 mod gba_ppu_affine_background_state;
 mod gba_ppu_affine_scanline_output;

@@ -1,0 +1,26 @@
+Session goal:
+- Keep pushing the GBA PPU down by SIMD-ing remaining pixel-focused color work where the data shape is already row-local and portable-SIMD-friendly.
+
+What I changed:
+- Enabled `portable_simd` for the `emulation-gba-ppu` crate so the PPU hot path can use the same portable SIMD surface the desktop viewport path already uses.
+- Reworked `gba_ppu_color.rs` so packed RGB555 brighten/darken math now has reusable portable-SIMD helpers for fixed 8-lane rows and 16-lane contiguous chunks, plus slice-level in-place raw-color transforms for longer contiguous bitmap runs.
+- Updated the Mode 0 text background row variant-color path in `gba_ppu_mode_0_scanline_output.rs` to use the new 8-lane SIMD brighten/darken helpers instead of scalar per-lane `map(...)` calls over the cached text row.
+- Updated the contiguous bitmap row path in `gba_ppu_bitmap_scanline_output.rs` so brighten/darken now runs over the copied raw color slice in-place via the new SIMD helpers before pixel metadata objects are constructed.
+- Added focused color tests in `gba_ppu_color_tests.rs` that verify the SIMD row helpers and SIMD raw-slice helpers exactly match the existing scalar brighten/darken behavior.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` to record that the current text-row and bitmap-row variant-color paths now use portable-SIMD RGB555 color math.
+
+Why this matters:
+- This moves real PPU pixel math onto portable SIMD instead of just preparing for it structurally. The data was already in the right shape for these paths: fixed 8-lane text rows and contiguous bitmap row slices.
+- The text background hot path no longer pays scalar per-color brighten/darken work once a cached row has been resolved, and bitmap rows no longer branch on blend effect per pixel while walking contiguous copied color data.
+- The implementation stays portable and architecture-agnostic. No target-specific intrinsics were introduced; this is entirely `std::simd`.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_color_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_bitmap_scanline_output_tests -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Reprofile and see whether the next remaining pixel-focused PPU target is object row color math, especially the current object tile-row decode/variant-color path that still resolves row colors more scalarly than the text path.
+- If the profile still points at object rows, reshape object tile-row decode into the same mask-plus-lanes form as text rows so its cached row decode and variant-color work can move onto the same portable-SIMD helpers.
