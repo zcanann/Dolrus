@@ -1,0 +1,24 @@
+Session goal:
+- Keep trimming the common GBA PPU Mode 0 path for multi-GBA scaling by removing remaining rich-query-only planner work and cutting more wasted object-cache work.
+
+What I changed:
+- Routed the richer `resolve_mode_0_scanline_output_with_workspace(...)` path onto the same compact visibility-derived common span plan already used by the hot color writer, so the rich query surface no longer rebuilds the full Mode 0 planner chain first.
+- Removed dead Mode 0 query-path plumbing that no longer serves the common renderer path, including the unused render-context layer-segment accessor and stale imports/helpers in the scanline output module.
+- Added `GbaPpuScanlineVisibility::objects_visible_in_pixel_range(...)` so object-cache construction can reject objects whose horizontal coverage never overlaps an object-visible window segment on the current scanline.
+- Reworked visibility-aware object-cache construction to use the new horizontal-overlap test before full attribute decode, preserving correctness while skipping more useless OAM work on windowed scanlines.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` to mark the rich query path/common-path planner trim and visibility-aware object culling progress that is now actually landed.
+
+Why this matters:
+- The common Mode 0 path and the richer query path now share more of the same compact scanline architecture, which reduces duplicated planner work and keeps the correctness surface closer to the hot path.
+- Windowed scanlines can now skip more object work before full decode, which is exactly the kind of amplified per-scanline cost we want to squeeze out before 4-6 simultaneous GBAs.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_object_pixel -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_scanline_output_tests -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Reprofile the new PPU path after these latest common-path and object-cache cuts.
+- If PPU is still the dominant multi-GBA hotspot, keep attacking either the residual full 128-header OAM scan or the remaining per-pixel Mode 0 blend/priority work.

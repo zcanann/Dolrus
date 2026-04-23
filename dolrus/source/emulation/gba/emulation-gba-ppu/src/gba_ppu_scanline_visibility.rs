@@ -185,6 +185,17 @@ impl GbaPpuScanlineVisibility {
             .any(GbaPpuScanlineVisibilitySegment::objects_visible)
     }
 
+    pub fn objects_visible_in_pixel_range(
+        &self,
+        start_pixel: u16,
+        end_pixel: u16,
+    ) -> bool {
+        self.segments()
+            .iter()
+            .copied()
+            .any(|segment| segment.objects_visible() && start_pixel < u16::from(segment.end_pixel()) && end_pixel > u16::from(segment.start_pixel()))
+    }
+
     pub fn segment_containing_pixel(
         &self,
         pixel: u16,

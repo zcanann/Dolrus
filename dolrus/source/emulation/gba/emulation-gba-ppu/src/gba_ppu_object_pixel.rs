@@ -383,7 +383,7 @@ impl GbaPpuScanlinePreparation {
             return Ok(GbaPpuScanlineObjectCache::new());
         }
 
-        self.resolve_object_cache(memory_map)
+        self.resolve_object_cache_with_visibility(memory_map, visibility)
     }
 
     pub(crate) fn resolve_object_cache(
@@ -399,6 +399,35 @@ impl GbaPpuScanlinePreparation {
 
         for object_index in 0..GBA_PPU_OBJECT_COUNT as u8 {
             let Some(cached_object) = cache_object_for_scanline_fast(self, memory_map, object_index)? else {
+                continue;
+            };
+
+            let priority_index = usize::from(cached_object.priority);
+            let bucket_count = priority_bucket_counts[priority_index];
+            priority_buckets[priority_index][bucket_count] = cached_object;
+            priority_bucket_counts[priority_index] += 1;
+        }
+
+        let mut object_cache = GbaPpuScanlineObjectCache::new();
+        for priority_index in 0..GBA_PPU_OBJECT_PRIORITY_COUNT {
+            for bucket_index in 0..priority_bucket_counts[priority_index] {
+                object_cache.push(priority_buckets[priority_index][bucket_index]);
+            }
+        }
+
+        Ok(object_cache)
+    }
+
+    fn resolve_object_cache_with_visibility(
+        self,
+        memory_map: &GbaMemoryMap,
+        visibility: GbaPpuScanlineVisibility,
+    ) -> Result<GbaPpuScanlineObjectCache, DolrusError> {
+        let mut priority_buckets = [[GbaPpuCachedObject::empty(); GBA_PPU_OBJECT_COUNT]; GBA_PPU_OBJECT_PRIORITY_COUNT];
+        let mut priority_bucket_counts = [0usize; GBA_PPU_OBJECT_PRIORITY_COUNT];
+
+        for object_index in 0..GBA_PPU_OBJECT_COUNT as u8 {
+            let Some(cached_object) = cache_object_for_scanline_fast_with_visibility(self, memory_map, visibility, object_index)? else {
                 continue;
             };
 
@@ -597,6 +626,58 @@ fn cache_object_for_scanline_fast(
     let x_position = object_attributes_with_attribute_1.x_position();
     let object_end_x = i32::from(x_position) + i32::from(width);
     if x_position >= GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as i16 || object_end_x <= 0 {
+        return Ok(None);
+    }
+
+    let object_byte_offset = u32::from(object_index) * GBA_PPU_OBJECT_ATTRIBUTE_STRIDE_BYTE_COUNT;
+    let attribute_2 = memory_map.read_object_attribute_halfword(object_byte_offset + GBA_PPU_OBJECT_ATTRIBUTE_2_BYTE_OFFSET)?;
+    let object_attributes = object_attributes_with_attribute_1.into_attributes_with_attribute_2(attribute_2);
+
+    Ok(Some(GbaPpuCachedObject {
+        object_index,
+        priority: object_attributes.priority(),
+        mode: object_header.mode(),
+        x_position,
+        width,
+        source_y: object_source_y(scanline_preparation, object_attributes, relative_y, height),
+        tile_index: object_attributes.tile_index(),
+        palette_bank: object_attributes.palette_bank(),
+        uses_256_color_tiles: object_attributes_with_attribute_1.uses_256_color_tiles(),
+        horizontal_flip: object_attributes_with_attribute_1.horizontal_flip(),
+        mosaic_enabled: object_attributes_with_attribute_1.mosaic_enabled(),
+    }))
+}
+
+fn cache_object_for_scanline_fast_with_visibility(
+    scanline_preparation: GbaPpuScanlinePreparation,
+    memory_map: &GbaMemoryMap,
+    visibility: GbaPpuScanlineVisibility,
+    object_index: u8,
+) -> Result<Option<GbaPpuCachedObject>, DolrusError> {
+    let object_header = GbaPpuObjectAttributesHeader::load(memory_map, object_index)?;
+    if object_header.transformed() || object_header.disabled() || matches!(object_header.mode(), GbaPpuObjectMode::ObjectWindow | GbaPpuObjectMode::Stereo) {
+        return Ok(None);
+    }
+
+    let object_attributes_with_attribute_1 = GbaPpuObjectAttributesWithAttribute1::load(memory_map, object_index, object_header)?;
+    let (width, height) = object_attributes_with_attribute_1.dimensions();
+    if width == 0 || height == 0 {
+        return Ok(None);
+    }
+
+    let Some(relative_y) = object_relative_y(scanline_preparation.scanline(), object_attributes_with_attribute_1.y_position(), height) else {
+        return Ok(None);
+    };
+
+    let x_position = object_attributes_with_attribute_1.x_position();
+    let object_end_x = i32::from(x_position) + i32::from(width);
+    if x_position >= GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as i16 || object_end_x <= 0 {
+        return Ok(None);
+    }
+
+    let overlap_start_pixel = x_position.max(0) as u16;
+    let overlap_end_pixel = object_end_x.min(i32::from(GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT)) as u16;
+    if !visibility.objects_visible_in_pixel_range(overlap_start_pixel, overlap_end_pixel) {
         return Ok(None);
     }
 
@@ -1100,6 +1181,75 @@ mod cache_equivalence_tests {
 
         assert!(!visibility.any_objects_visible());
         assert!(object_cache.objects().is_empty());
+    }
+
+    #[test]
+    fn visibility_aware_object_cache_matches_full_cache_behavior_when_windows_hide_objects_outside_a_small_span() {
+        let mut ppu_controller = GbaPpuController::new();
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+
+        memory_map
+            .with_io_register_bank_mut(|register_bank| {
+                ppu_controller.write_display_control(register_bank, 0x3040)?;
+                ppu_controller.write_window_bounds(
+                    register_bank,
+                    emulation_gba_io::GbaWindowId::Window0,
+                    emulation_gba_io::GbaWindowAxis::Horizontal,
+                    0x2840,
+                )?;
+                ppu_controller.write_window_bounds(
+                    register_bank,
+                    emulation_gba_io::GbaWindowId::Window0,
+                    emulation_gba_io::GbaWindowAxis::Vertical,
+                    0x00A0,
+                )?;
+                ppu_controller.write_window_control_register(register_bank, emulation_gba_io::GBA_IO_REGISTER_WININ_OFFSET, 0x0010)?;
+                ppu_controller.write_window_control_register(register_bank, emulation_gba_io::GBA_IO_REGISTER_WINOUT_OFFSET, 0x0000)?;
+                ppu_controller.step(register_bank, GBA_PPU_SCANLINE_CYCLE_COUNT * 3)?;
+                Ok(())
+            })
+            .unwrap();
+
+        write_object_attributes(&mut memory_map, 0, 0x0001, 0x0010, 0x0000);
+        write_object_attributes(&mut memory_map, 1, 0x0001, 0x0030, 0x0400);
+        write_object_attributes(&mut memory_map, 2, 0x0001, 0x0050, 0x0800);
+        memory_map.write_palette_entry(257, 0x001F).unwrap();
+        memory_map.write_palette_entry(273, 0x03E0).unwrap();
+        memory_map.write_palette_entry(289, 0x7C00).unwrap();
+        memory_map
+            .write_video_ram_halfword(0x0001_0000, 0x1111)
+            .unwrap();
+        memory_map
+            .write_video_ram_halfword(0x0001_0020, 0x2222)
+            .unwrap();
+        memory_map
+            .write_video_ram_halfword(0x0001_0040, 0x3333)
+            .unwrap();
+
+        let (scanline_preparation, visibility) = memory_map
+            .with_io_register_bank(|register_bank| {
+                let scanline_preparation = ppu_controller.prepare_scanline(register_bank)?;
+                Ok::<_, DolrusError>((scanline_preparation, scanline_preparation.resolve_visibility()))
+            })
+            .unwrap();
+        let visibility_aware_cache = scanline_preparation
+            .resolve_object_cache_for_visibility(&memory_map, visibility)
+            .unwrap();
+        let full_load_cache = resolve_object_cache_via_full_attribute_load(scanline_preparation, &memory_map).unwrap();
+
+        for pixel in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT {
+            let visibility_aware = scanline_preparation
+                .resolve_object_pixel_from_visibility_with_cache(&memory_map, visibility, &visibility_aware_cache, pixel)
+                .unwrap();
+            let full_load = scanline_preparation
+                .resolve_object_pixel_from_visibility_with_cache(&memory_map, visibility, &full_load_cache, pixel)
+                .unwrap();
+
+            assert_eq!(
+                visibility_aware, full_load,
+                "visibility-aware object cache diverged from the full-load cache at pixel {pixel}"
+            );
+        }
     }
 
     fn resolve_object_pixel_from_visibility_uncached(

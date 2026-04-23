@@ -71,12 +71,12 @@ These are real properties of the current codebase, not aspirations.
 - [x] The common Mode 0 scanline color-write path now resolves final colors through a color-only per-pixel path instead of constructing rich `GbaPpuMode0ScanlineOutputPixel` metadata on the hot capture path.
 - [x] The common Mode 0 scanline color-write path now prepares raw layer/compositing/backdrop state directly instead of routing through the richer `GbaPpuMode0RenderContext` wrapper.
 - [x] The common Mode 0 scanline color-write path now builds one compact visibility-derived span plan directly instead of allocating the full `resolve_layer_plan() -> resolve_compositing_plan() -> resolve_color_effect_plan() -> resolve_backdrop_plan()` chain first.
-- [ ] The richer query surface still builds `prepare_scanline(...) -> resolve_visibility() -> resolve_layer_plan() -> resolve_compositing_plan() -> resolve_backdrop_plan()` before entering its per-pixel path.
-- [ ] The richer Mode 0 query surface still resolves output one pixel at a time through `resolve_mode_0_scanline_output_pixel(...)`.
+- [x] The richer Mode 0 query surface now reuses the same compact visibility-derived span plan as the common color-write path instead of rebuilding the full planner chain first.
+- [ ] The richer Mode 0 query surface still resolves output one pixel at a time, but it now does so from the compact common span plan instead of the full planner chain.
 - [ ] Mode 0 final composition still runs one pixel at a time and still evaluates blend/priority rules per pixel even though candidate shape is now narrowed to direct row-buffer reads.
 - [ ] Text backgrounds outside the new Mode 0 row path are still resolved on demand from inner loops through `resolve_text_background_pixel_from_background_layer_with_cache(...)`.
 - [ ] Object pixels outside the new Mode 0 row path are still queried per pixel through `resolve_object_pixel_from_visibility_with_cache(...)`, which scans the per-scanline object cache until it finds a hit.
-- [ ] The object cache still scans all 128 OAM headers for every rendered scanline even though full attribute decoding is now trimmed more aggressively.
+- [ ] The object cache still scans all 128 OAM headers for every rendered scanline, although it now rejects whole horizontal ranges earlier by checking overlap against object-visible window spans before full attribute decoding.
 - [ ] The current planner-heavy representation is clean for correctness, but it keeps bouncing between many small value types instead of letting the renderer stream through compact row-local buffers.
 
 ### Current architectural reading
@@ -144,7 +144,7 @@ Goal: make the existing planner stack explicit enough that we can replace pieces
 
 - [x] Introduce an explicit Mode 0 render context that packages the current scanline planner outputs without changing output behavior.
 - [x] Inventory which `GbaPpuScanlinePreparation` fields are used by final color generation versus only by intermediate plan building.
-- [ ] Inventory which plan layers are genuinely reused across modes versus mostly feeding Mode 0.
+- [x] Inventory which plan layers are genuinely reused across modes versus mostly feeding Mode 0.
 - [ ] Add lightweight profiling or counters where needed to confirm:
   - [ ] how often text background row cache misses happen inside the final loop
   - [ ] how often object-cache scans walk deep into the object list
@@ -195,6 +195,7 @@ Goal: stop rescanning the object cache for every pixel.
 - [ ] Keep object priority, transparency, object-window behavior, and blend-target metadata exact.
 - [x] Replace insertion-sorted object hits in the final loop with one row-local lookup.
 - [x] Reuse object staging storage across scanlines.
+- [x] Cull object-cache work earlier when visibility windows prove that a scanline or horizontal pixel range cannot show objects.
 
 Phase 4 done means:
 
@@ -218,7 +219,7 @@ Phase 5 done means:
 Goal: stop paying extra query overhead around scanline capture once the new renderer owns the hot path.
 
 - [x] Rework visible-frame capture so it can consume the new rendered scanline directly.
-- [ ] Remove planner/query layers that no longer serve the common path.
+- [x] Remove planner/query layers that no longer serve the common path.
 - [x] Keep optional query APIs for tooling/tests where they still add value, but route them through the cheaper renderer path where possible.
 - [ ] Reprofile the PPU stack after the new Mode 0 path lands.
 
