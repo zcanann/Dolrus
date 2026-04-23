@@ -1,0 +1,17 @@
+Session summary:
+- Continued the GBA PPU renderer plan by collapsing more of Mode 0 final composition onto the staged row buffers.
+- Replaced the old per-pixel resolved-candidate rebuild in `gba_ppu_mode_0_scanline_output.rs` with a span-level composition context that precomputes ordered background layers and backdrop state once per compositing span.
+- Kept output semantics the same while making the final pixel loop consume staged text-background rows and staged frontmost object rows more directly.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` to mark the first Phase 5 composition item complete and record the new audited state.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_object_pixel -- --nocapture`
+- `cargo test --workspace`
+
+Notes:
+- Left unrelated untracked `tmp_*` files alone.
+
+Next step:
+- Keep collapsing Mode 0 final composition so the remaining per-pixel loop becomes a narrower row-buffer merge pass, then tighten the visible-frame capture path once the new compositor owns more of the common work.
