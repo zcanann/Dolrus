@@ -883,15 +883,20 @@ fn compile_conservative_block_for_execution_address(
 }
 
 fn is_conservative_block_candidate(decoded_instruction: CachedDecodedInstruction) -> bool {
+    if decoded_instruction.flags.writes_program_counter_candidate()
+        || decoded_instruction.flags.control_transfer_candidate()
+        || decoded_instruction.flags.slow_path_required()
+    {
+        return false;
+    }
+
     match decoded_instruction.handler_kind {
-        DecodedHandlerKind::ArmDataProcessingImmediate
+        DecodedHandlerKind::ArmMultiply
+        | DecodedHandlerKind::ArmDataProcessingImmediate
         | DecodedHandlerKind::ArmDataProcessingRegister
+        | DecodedHandlerKind::ThumbRegisterOperation
         | DecodedHandlerKind::ThumbAddressOperation
-        | DecodedHandlerKind::ThumbDataProcessing => {
-            !decoded_instruction.flags.writes_program_counter_candidate()
-                && !decoded_instruction.flags.control_transfer_candidate()
-                && !decoded_instruction.flags.slow_path_required()
-        }
+        | DecodedHandlerKind::ThumbDataProcessing => true,
         _ => false,
     }
 }

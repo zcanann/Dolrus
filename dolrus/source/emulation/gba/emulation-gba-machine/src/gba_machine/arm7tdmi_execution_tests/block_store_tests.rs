@@ -1,18 +1,25 @@
-use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
+use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 use super::super::{GbaMachine, arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiMachineWorkRamWriteContext};
-use super::execution_test_support::write_word;
+use super::execution_test_support::{write_halfword, write_word};
 use crate::GbaMachineStepOutcome;
 
 const FIRST_INSTRUCTION_ADDRESS: u32 = 0x0200_0000;
 const SECOND_INSTRUCTION_ADDRESS: u32 = FIRST_INSTRUCTION_ADDRESS + 4;
 const THIRD_INSTRUCTION_ADDRESS: u32 = FIRST_INSTRUCTION_ADDRESS + 8;
 const BRANCH_INSTRUCTION_ADDRESS: u32 = FIRST_INSTRUCTION_ADDRESS + 12;
+const THUMB_FIRST_INSTRUCTION_ADDRESS: u32 = 0x0200_0100;
+const THUMB_SECOND_INSTRUCTION_ADDRESS: u32 = THUMB_FIRST_INSTRUCTION_ADDRESS + 2;
+const THUMB_THIRD_INSTRUCTION_ADDRESS: u32 = THUMB_FIRST_INSTRUCTION_ADDRESS + 4;
+const THUMB_BRANCH_INSTRUCTION_ADDRESS: u32 = THUMB_FIRST_INSTRUCTION_ADDRESS + 6;
 const ARM_ADD_R0_OPCODE: u32 = 0xE280_0001;
 const ARM_ADD_R1_OPCODE: u32 = 0xE281_1001;
 const ARM_ADD_R2_OPCODE: u32 = 0xE282_2001;
 const ARM_ADD_R2_REPLACEMENT_OPCODE: u32 = 0xE282_2002;
 const ARM_BRANCH_TO_BLOCK_START_OPCODE: u32 = 0xEAFF_FFFB;
+const ARM_MUL_R1_R2_R3_OPCODE: u32 = 0xE001_0392;
+const THUMB_HIGH_REGISTER_NOP_OPCODE: u16 = 0x46C0;
+const THUMB_BRANCH_TO_BLOCK_START_OPCODE: u16 = 0xE7FB;
 
 #[test]
 fn arm_work_ram_conservative_block_reuses_the_same_cached_block_after_looping_back() {
@@ -103,6 +110,88 @@ fn step_budget_executes_active_block_tail_as_a_burst() {
     assert!(step_outcome.executed_arm7tdmi_instruction_count() >= 2);
 }
 
+#[test]
+fn arm_multiply_starts_a_cached_block_and_reuses_it_after_looping_back() {
+    let mut machine = build_arm_multiply_block_test_machine();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    assert_eq!(first_instruction_step.opcode_bits(), ARM_MUL_R1_R2_R3_OPCODE);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 7);
+    assert_eq!(machine.cached_arm7tdmi_block_count(), 1);
+    assert!(machine.arm7tdmi_has_active_block_cursor());
+
+    let second_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(second_instruction_step.instruction_address(), SECOND_INSTRUCTION_ADDRESS);
+    assert_eq!(second_instruction_step.opcode_bits(), ARM_ADD_R1_OPCODE);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 8);
+    assert_eq!(machine.cached_arm7tdmi_block_count(), 1);
+    assert!(machine.arm7tdmi_has_active_block_cursor());
+
+    let third_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(third_instruction_step.instruction_address(), THIRD_INSTRUCTION_ADDRESS);
+    assert_eq!(third_instruction_step.opcode_bits(), ARM_ADD_R2_OPCODE);
+    assert_eq!(machine.cached_arm7tdmi_block_count(), 1);
+    assert!(!machine.arm7tdmi_has_active_block_cursor());
+
+    let branch_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(branch_instruction_step.instruction_address(), BRANCH_INSTRUCTION_ADDRESS);
+    assert_eq!(branch_instruction_step.opcode_bits(), ARM_BRANCH_TO_BLOCK_START_OPCODE);
+    assert_eq!(machine.cached_arm7tdmi_block_count(), 1);
+    assert!(!machine.arm7tdmi_has_active_block_cursor());
+
+    let looped_first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(looped_first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    assert_eq!(looped_first_instruction_step.opcode_bits(), ARM_MUL_R1_R2_R3_OPCODE);
+    assert_eq!(machine.cached_arm7tdmi_block_count(), 1);
+    assert!(machine.arm7tdmi_has_active_block_cursor());
+}
+
+#[test]
+fn thumb_high_register_operations_start_a_cached_block_and_reuse_it_after_looping_back() {
+    let mut machine = build_thumb_register_operation_block_test_machine();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), THUMB_FIRST_INSTRUCTION_ADDRESS);
+    assert_eq!(first_instruction_step.opcode_bits(), u32::from(THUMB_HIGH_REGISTER_NOP_OPCODE));
+    assert_eq!(machine.cached_arm7tdmi_block_count(), 1);
+    assert!(machine.arm7tdmi_has_active_block_cursor());
+
+    let second_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(second_instruction_step.instruction_address(), THUMB_SECOND_INSTRUCTION_ADDRESS);
+    assert_eq!(second_instruction_step.opcode_bits(), u32::from(THUMB_HIGH_REGISTER_NOP_OPCODE));
+    assert_eq!(machine.cached_arm7tdmi_block_count(), 1);
+    assert!(machine.arm7tdmi_has_active_block_cursor());
+
+    let third_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(third_instruction_step.instruction_address(), THUMB_THIRD_INSTRUCTION_ADDRESS);
+    assert_eq!(third_instruction_step.opcode_bits(), u32::from(THUMB_HIGH_REGISTER_NOP_OPCODE));
+    assert_eq!(machine.cached_arm7tdmi_block_count(), 1);
+    assert!(!machine.arm7tdmi_has_active_block_cursor());
+
+    let branch_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(branch_instruction_step.instruction_address(), THUMB_BRANCH_INSTRUCTION_ADDRESS);
+    assert_eq!(branch_instruction_step.opcode_bits(), u32::from(THUMB_BRANCH_TO_BLOCK_START_OPCODE));
+    assert_eq!(machine.cached_arm7tdmi_block_count(), 1);
+    assert!(!machine.arm7tdmi_has_active_block_cursor());
+
+    let looped_first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(looped_first_instruction_step.instruction_address(), THUMB_FIRST_INSTRUCTION_ADDRESS);
+    assert_eq!(looped_first_instruction_step.opcode_bits(), u32::from(THUMB_HIGH_REGISTER_NOP_OPCODE));
+    assert_eq!(machine.cached_arm7tdmi_block_count(), 1);
+    assert!(machine.arm7tdmi_has_active_block_cursor());
+}
+
 fn build_arm_work_ram_block_test_machine() -> GbaMachine {
     let mut machine = GbaMachine::new().unwrap();
     write_word(&mut machine, FIRST_INSTRUCTION_ADDRESS, ARM_ADD_R0_OPCODE);
@@ -114,6 +203,45 @@ fn build_arm_work_ram_block_test_machine() -> GbaMachine {
             register_file.write_register(0, 0)?;
             register_file.write_register(1, 0)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, FIRST_INSTRUCTION_ADDRESS + 8)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_arm_multiply_block_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_word(&mut machine, FIRST_INSTRUCTION_ADDRESS, ARM_MUL_R1_R2_R3_OPCODE);
+    write_word(&mut machine, SECOND_INSTRUCTION_ADDRESS, ARM_ADD_R1_OPCODE);
+    write_word(&mut machine, THIRD_INSTRUCTION_ADDRESS, ARM_ADD_R2_OPCODE);
+    write_word(&mut machine, BRANCH_INSTRUCTION_ADDRESS, ARM_BRANCH_TO_BLOCK_START_OPCODE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(1, 0)?;
+            register_file.write_register(2, 7)?;
+            register_file.write_register(3, 1)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, FIRST_INSTRUCTION_ADDRESS + 8)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_thumb_register_operation_block_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, THUMB_FIRST_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    write_halfword(&mut machine, THUMB_SECOND_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    write_halfword(&mut machine, THUMB_THIRD_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    write_halfword(&mut machine, THUMB_BRANCH_INSTRUCTION_ADDRESS, THUMB_BRANCH_TO_BLOCK_START_OPCODE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(8, 0x1234_5678)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
         })
         .unwrap();
     machine.arm7tdmi_execution_enabled = true;

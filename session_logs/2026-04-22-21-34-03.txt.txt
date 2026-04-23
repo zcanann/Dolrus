@@ -1,0 +1,28 @@
+Session: ARM7TDMI execution model Phase 5 coverage widening pass
+Date: 2026-04-22 21:34:03 America/Los_Angeles
+
+Summary
+- Advanced the first meaningful Phase 5 widening step in `docs/architecture/arm7tdmi-execution-model-plan.md`.
+- Expanded conservative decoded-block coverage only for additional register-only families that fit the current block-exit model cleanly.
+- Kept MMIO-sensitive and memory-sensitive families out of the widened path for now.
+
+Code changes
+- Updated `arm7tdmi_block_store.rs`:
+  - widened `is_conservative_block_candidate(...)` to admit `ArmMultiply` and non-control-transfer `ThumbRegisterOperation` instructions.
+  - kept the existing fast-path safety gates for program-counter writes, control-transfer candidates, and explicit slow-path instructions.
+- Updated `arm7tdmi_execution_tests/block_store_tests.rs`:
+  - added an ARM multiply block test that proves a multiply-led block is cached, reused, and loop-stable.
+  - added a THUMB high-register-operation block test that proves non-control-transfer register operations now compile into cached blocks and reuse correctly.
+- Updated `arm7tdmi-execution-model-plan.md`:
+  - refreshed the audited current-state bullets to reflect the widened conservative families.
+  - marked the first Phase 5 widening milestone complete and noted that the chosen families are timing-safe and non-MMIO-heavy.
+
+Verification
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-gba-machine block_store_tests -- --nocapture`.
+- Ran `cargo test --workspace`.
+
+Notes
+- Workspace tests passed.
+- This widening pass was intentionally limited to register-only families so the new block execution path grows without taking on load/store, MMIO, or other memory-visible correctness risk.
+- The next Phase 5 step should stay evidence-driven and likely target more common register-only fallthrough families before touching memory-heavy instruction classes.

@@ -60,8 +60,10 @@ These are real properties of the current codebase, not aspirations.
 - [ ] The current block store still keeps ops as an array-of-structs `Vec<DecodedBlockOp>`.
 - [ ] Conservative block compilation is intentionally narrow today:
   - [x] ARM data-processing immediate/register with decode-time non-PC / non-control-transfer gating.
-  - [ ] THUMB data-processing only.
-  - [ ] THUMB address operations only.
+  - [x] ARM multiply.
+  - [x] THUMB data-processing.
+  - [x] THUMB address operations.
+  - [x] THUMB register operations that do not write the program counter.
 - [ ] Conservative blocks stop at:
   - [ ] first non-conservative decoded op.
   - [ ] page boundary.
@@ -201,11 +203,11 @@ Phase 4 done means:
 
 Goal: grow useful coverage without letting rare correctness cases poison the fast path.
 
-- [ ] Expand beyond the current conservative families.
+- [x] Expand beyond the current conservative families.
 - [ ] Prioritize families that are:
   - [ ] common in owner-relevant games.
-  - [ ] timing-safe to model with cached metadata.
-  - [ ] non-MMIO-heavy.
+  - [x] timing-safe to model with cached metadata.
+  - [x] non-MMIO-heavy.
 - [ ] Keep page-local invalidation for writable executable RAM.
 - [ ] Keep odd Game Pak, BIOS, and MMIO-sensitive cases on the slow path until explicitly validated.
 - [ ] Reprofile after each meaningful coverage expansion.
