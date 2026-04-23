@@ -971,6 +971,24 @@ impl GbaMemoryMap {
         self.read_mapped_halfword_aligned_fast(palette_entry_address)
     }
 
+    pub fn copy_palette_entries(
+        &self,
+        start_palette_entry_index: usize,
+        destination: &mut [u16],
+    ) -> Result<(), DolrusError> {
+        let end_palette_entry_index = start_palette_entry_index + destination.len();
+        if end_palette_entry_index > GBA_PALETTE_RAM_ENTRY_COUNT {
+            return Err(DolrusError::new(format!(
+                "gba palette entry range {}..{} is out of range; valid entries are 0..{}",
+                start_palette_entry_index, end_palette_entry_index, GBA_PALETTE_RAM_ENTRY_COUNT
+            )));
+        }
+
+        let palette_entry_address = (start_palette_entry_index as u32) * 2;
+        self.palette_ram()?
+            .copy_local_halfwords_aligned(palette_entry_address, destination)
+    }
+
     pub fn write_palette_entry(
         &mut self,
         palette_entry_index: usize,

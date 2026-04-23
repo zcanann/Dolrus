@@ -144,6 +144,21 @@ fn rejects_out_of_range_palette_entry_reads() {
 }
 
 #[test]
+fn palette_entry_copy_helpers_read_contiguous_ranges() {
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+    let mut copied_entries = [0u16; 4];
+
+    memory_map.write_palette_entry(4, 0x1111).unwrap();
+    memory_map.write_palette_entry(5, 0x2222).unwrap();
+    memory_map.write_palette_entry(6, 0x3333).unwrap();
+    memory_map.write_palette_entry(7, 0x4444).unwrap();
+
+    memory_map.copy_palette_entries(4, &mut copied_entries).unwrap();
+
+    assert_eq!(copied_entries, [0x1111, 0x2222, 0x3333, 0x4444]);
+}
+
+#[test]
 fn routes_vram_through_the_mirrored_window_and_applies_mode_sensitive_byte_store_rules() {
     let mut memory_map = GbaMemoryMap::new().unwrap();
 

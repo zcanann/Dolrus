@@ -81,6 +81,25 @@ impl GbaMemoryRegion {
         Ok(u32::from_le_bytes([word_bytes[0], word_bytes[1], word_bytes[2], word_bytes[3]]))
     }
 
+    pub(crate) fn copy_local_halfwords_aligned(
+        &self,
+        local_address: u32,
+        destination: &mut [u16],
+    ) -> Result<(), DolrusError> {
+        let local_index = local_address as usize;
+        let byte_count = destination.len() * 2;
+        let halfword_bytes = self
+            .bytes
+            .get(local_index..local_index + byte_count)
+            .ok_or_else(|| out_of_range_error(self.region_name, local_address))?;
+
+        for (destination_halfword, source_halfword_bytes) in destination.iter_mut().zip(halfword_bytes.chunks_exact(2)) {
+            *destination_halfword = u16::from_le_bytes([source_halfword_bytes[0], source_halfword_bytes[1]]);
+        }
+
+        Ok(())
+    }
+
     pub(crate) fn write_local_halfword_aligned(
         &mut self,
         local_address: u32,

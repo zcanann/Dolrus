@@ -1,0 +1,27 @@
+Session goal:
+- Follow the latest reprofile by tightening the remaining hot GBA PPU text tile-row load path before moving outside the renderer.
+
+What I changed:
+- Added contiguous palette-range copying to `gba_memory_region.rs` / `gba_memory_map.rs`, exposing `copy_palette_entries(...)` so hot PPU paths can read palette banks as one dense halfword block instead of lane-by-lane helper calls.
+- Added a focused memory-map regression test in `gba_memory_map_device_routing_tests.rs` covering contiguous palette copies.
+- Reworked `gba_ppu_text_background_pixel.rs` so text tile-row cache fills now read tile-row VRAM through `copy_video_ram_halfwords(...)` into packed halfwords instead of 2-4 individual halfword reads.
+- Changed text row color resolution so 4bpp rows copy the entire 16-entry palette bank once and resolve visible lanes from that local bank, instead of issuing repeated `read_palette_entry(...)` calls for each visible lane.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` to record that hot text tile-row cache fills now use contiguous VRAM row copies and whole-bank 4bpp palette copies.
+
+Why this matters:
+- The fresh profile had shifted the remaining PPU heat back onto `build_mode_0_text_background_row_pixels_without_mosaic`, `cached_text_background_row`, `load_text_tile_row_cache`, and the text tile-row decode helpers.
+- This pass goes straight at that shape: fewer tiny memory-map helper calls while loading each new text tile row, and denser palette access for the common 4bpp text path.
+- The renderer architecture stays the same, but the work done per newly touched text tile row is smaller and more cache-friendly.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-memory gba_memory_map_device_routing_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_text_background_pixel_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_1_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_bitmap_scanline_output_tests -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Reprofile again and confirm how much of the remaining text cost moved out of `load_text_tile_row_cache(...)` and friends.
+- If text row generation is still the top PPU hotspot, the next clean move is probably pushing map-entry/tile-row identity reuse further so we do even less per newly touched text tile row.
