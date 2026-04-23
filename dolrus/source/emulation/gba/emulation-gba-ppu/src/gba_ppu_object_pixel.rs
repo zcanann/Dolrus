@@ -6,6 +6,7 @@ use crate::{GbaPpuColor, GbaPpuScanlinePreparation, GbaPpuScanlineVisibility, Gb
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: u16 = 240;
 const GBA_PPU_OBJECT_COUNT: usize = 128;
+const GBA_PPU_OBJECT_PRIORITY_COUNT: usize = 4;
 const GBA_PPU_OBJECT_ATTRIBUTE_STRIDE_BYTE_COUNT: u32 = 8;
 const GBA_PPU_OBJECT_ATTRIBUTE_0_BYTE_OFFSET: u32 = 0;
 const GBA_PPU_OBJECT_ATTRIBUTE_1_BYTE_OFFSET: u32 = 2;
@@ -216,17 +217,11 @@ impl GbaPpuScanlineObjectCache {
         }
     }
 
-    fn push_sorted(
+    fn push(
         &mut self,
         object: GbaPpuCachedObject,
     ) {
-        let mut insertion_index = self.object_count;
-        while insertion_index != 0 && self.objects[insertion_index - 1].sort_key() > object.sort_key() {
-            self.objects[insertion_index] = self.objects[insertion_index - 1];
-            insertion_index -= 1;
-        }
-
-        self.objects[insertion_index] = object;
+        self.objects[self.object_count] = object;
         self.object_count += 1;
     }
 
@@ -266,10 +261,6 @@ impl GbaPpuCachedObject {
             mosaic_enabled: false,
         }
     }
-
-    const fn sort_key(self) -> u16 {
-        ((self.priority as u16) << 8) | self.object_index as u16
-    }
 }
 
 impl GbaPpuScanlinePreparation {
@@ -277,7 +268,12 @@ impl GbaPpuScanlinePreparation {
         self,
         memory_map: &GbaMemoryMap,
     ) -> Result<GbaPpuScanlineObjectCache, DolrusError> {
-        let mut object_cache = GbaPpuScanlineObjectCache::new();
+        if !self.object_rendering_enabled() {
+            return Ok(GbaPpuScanlineObjectCache::new());
+        }
+
+        let mut priority_buckets = [[GbaPpuCachedObject::empty(); GBA_PPU_OBJECT_COUNT]; GBA_PPU_OBJECT_PRIORITY_COUNT];
+        let mut priority_bucket_counts = [0usize; GBA_PPU_OBJECT_PRIORITY_COUNT];
 
         for object_index in 0..GBA_PPU_OBJECT_COUNT as u8 {
             let object_attributes = GbaPpuObjectAttributes::load(memory_map, object_index)?;
@@ -285,7 +281,17 @@ impl GbaPpuScanlinePreparation {
                 continue;
             };
 
-            object_cache.push_sorted(cached_object);
+            let priority_index = usize::from(cached_object.priority);
+            let bucket_count = priority_bucket_counts[priority_index];
+            priority_buckets[priority_index][bucket_count] = cached_object;
+            priority_bucket_counts[priority_index] += 1;
+        }
+
+        let mut object_cache = GbaPpuScanlineObjectCache::new();
+        for priority_index in 0..GBA_PPU_OBJECT_PRIORITY_COUNT {
+            for bucket_index in 0..priority_bucket_counts[priority_index] {
+                object_cache.push(priority_buckets[priority_index][bucket_index]);
+            }
         }
 
         Ok(object_cache)
@@ -821,6 +827,41 @@ mod cache_equivalence_tests {
 
             assert_eq!(staged, cached, "staged object row diverged at pixel {pixel}");
         }
+    }
+
+    #[test]
+    fn object_cache_orders_visible_objects_by_priority_then_object_index() {
+        let mut ppu_controller = GbaPpuController::new();
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+
+        memory_map
+            .with_io_register_bank_mut(|register_bank| {
+                ppu_controller.write_display_control(register_bank, 0x1040)?;
+                ppu_controller.step(register_bank, GBA_PPU_SCANLINE_CYCLE_COUNT * 9)?;
+                Ok(())
+            })
+            .unwrap();
+
+        write_object_attributes(&mut memory_map, 0, 0x0009, 0x0000, 0x0800);
+        write_object_attributes(&mut memory_map, 1, 0x0009, 0x0008, 0x0000);
+        write_object_attributes(&mut memory_map, 2, 0x0009, 0x0010, 0x0800);
+        write_object_attributes(&mut memory_map, 3, 0x0009, 0x0018, 0x0400);
+
+        let scanline_preparation = memory_map
+            .with_io_register_bank(|register_bank| ppu_controller.prepare_scanline(register_bank))
+            .unwrap();
+        let object_cache = scanline_preparation.resolve_object_cache(&memory_map).unwrap();
+        let ordered_objects = object_cache.objects();
+
+        assert_eq!(ordered_objects.len(), 4);
+        assert_eq!(ordered_objects[0].priority, 0);
+        assert_eq!(ordered_objects[0].object_index, 1);
+        assert_eq!(ordered_objects[1].priority, 1);
+        assert_eq!(ordered_objects[1].object_index, 3);
+        assert_eq!(ordered_objects[2].priority, 2);
+        assert_eq!(ordered_objects[2].object_index, 0);
+        assert_eq!(ordered_objects[3].priority, 2);
+        assert_eq!(ordered_objects[3].object_index, 2);
     }
 
     fn resolve_object_pixel_from_visibility_uncached(

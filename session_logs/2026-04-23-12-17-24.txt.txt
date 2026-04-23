@@ -1,0 +1,17 @@
+Session summary:
+- Continued the GBA PPU renderer plan by tightening per-scanline object-cache construction, which the recent profile still showed as a remaining PPU-side cost.
+- Reworked `resolve_object_cache(...)` in `gba_ppu_object_pixel.rs` to build four stable priority buckets in OAM order and flatten them once, instead of insertion-sorting the live cache on every visible object.
+- Added a focused cache-ordering regression to lock in the expected priority-then-object-index ordering and kept the existing cached-vs-uncached object equivalence coverage green.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` to record the cheaper object-cache build shape while keeping the “still scans all 128 objects per scanline” follow-up visible.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_object_pixel -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test --workspace`
+
+Notes:
+- Left unrelated untracked `tmp_*` files alone.
+
+Next step:
+- Keep pushing the PPU path by either reducing the all-128-object scan itself or removing more planner/render-context work from the common scanline path before the next reprofile.
