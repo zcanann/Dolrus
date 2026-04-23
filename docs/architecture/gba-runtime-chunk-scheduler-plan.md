@@ -159,17 +159,17 @@ Phase 3 done means:
 
 Goal: stop treating eventless spans and eventful boundaries as the same kind of chunk.
 
-- [ ] Split the current runtime path into:
-  - [ ] bulk eventless advance.
-  - [ ] boundary servicing.
-- [ ] Service only the subsystems whose edge actually fired at the chosen boundary.
-- [ ] Avoid stepping all runtime subsystems for a boundary that only belongs to one or two of them.
-- [ ] Preserve first-post-edge cycle bookkeeping for DMA and IRQ follow-up work.
-- [ ] Keep PPU scanline capture and completed-frame publication attached to the actual PPU boundary path.
+- [x] Split the current runtime path into:
+  - [x] bulk eventless advance.
+  - [x] boundary servicing.
+- [x] Service only the subsystems whose edge actually fired at the chosen boundary.
+- [x] Avoid stepping all runtime subsystems for a boundary that only belongs to one or two of them.
+- [x] Preserve first-post-edge cycle bookkeeping for DMA and IRQ follow-up work.
+- [x] Keep PPU scanline capture and completed-frame publication attached to the actual PPU boundary path.
 
 Phase 4 done means:
 
-- [ ] quiet spans are cheap and edges are explicit.
+- [x] quiet spans are cheap and edges are explicit.
 
 ### Phase 5. Collapse chunk-recording overhead into lighter edge summaries
 

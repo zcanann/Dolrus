@@ -1,0 +1,33 @@
+Session summary:
+- Continued the GBA runtime chunk scheduler work and completed Phase 4.
+- Split quiet-span advancement from explicit runtime-boundary servicing while preserving same-step IRQ rearm and DMA-visible post-edge timing.
+
+What changed:
+- Updated `docs/architecture/gba-runtime-chunk-scheduler-plan.md`.
+  - marked Phase 4 complete.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`.
+  - changed `record_runtime_step_chunk(...)` to keep bulk eventless advancement separate from explicit boundary servicing instead of treating any boundary-containing range as one generic runtime chunk.
+  - added `service_runtime_boundary_chunk(...)` so exact one-cycle runtime boundaries can service only the owning subsystems while leaving the surrounding quiet span on the cheap eventless path.
+  - kept the runtime chunk recorder contract intact by coalescing any quiet prefix into the following eventful chunk, which preserves the existing trailing-cycle math used by final outcome accumulation.
+  - preserved PPU-owned follow-up behavior by restoring first-post-edge cycle metadata and same-step IRQ-delay consumption for split-out PPU boundaries.
+  - added a focused regression proving the recorder keeps the coalesced boundary chunk shape after splitting the quiet prefix internally.
+- Tightened integration behavior through existing tests rather than changing scheduler-visible semantics.
+  - same-step PPU IRQ rearm still consumes the cycles remaining after the scanline edge within one machine step.
+  - same-step halt rearm cases still preserve the expected rearmed IRQ delay after stale requests are cleared before a fresh PPU edge.
+
+Why this shape:
+- Phase 3 already made quiet spans deadline-driven. Phase 4 finishes the architectural split by making boundary work explicit instead of forcing boundary-containing ranges back through the old "step everything" chunk path.
+- This keeps the per-GBA common case cheap while preserving the timing-visible edge work that TAS, DMA timing, and IRQ delivery still rely on.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine step::tests -- --nocapture`
+- `cargo test -p emulation-gba-machine machine_ppu_interrupt_integration_tests -- --nocapture`
+- `cargo test -p emulation-gba-machine machine_halt_same_step_irq_rearm_integration_tests -- --nocapture`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Notes:
+- Removed the temporary `dolrus/tmp_phase4_crate_test_output.txt` artifact created during failure triage.
+- Left unrelated untracked `tmp_*` artifacts alone.
+- The next clean move is Phase 5: collapse chunk-recording overhead into lighter edge summaries now that quiet advancement and boundary servicing have distinct paths.

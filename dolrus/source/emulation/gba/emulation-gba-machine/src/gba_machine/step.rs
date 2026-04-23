@@ -350,7 +350,6 @@ impl GbaMachineRuntimeBoundaryReasonSet {
         };
     }
 
-    #[cfg(test)]
     fn contains(
         self,
         reason: GbaMachineRuntimeBoundaryReason,
@@ -825,6 +824,22 @@ fn record_runtime_step_chunk(
         advance_eventless_runtime_cycles(machine, eventless_advance_cycle_count)?;
         runtime_step_chunk_recorder.record_eventless_cycles(eventless_advance_cycle_count)?;
         active_cycle_count -= eventless_advance_cycle_count;
+
+        if active_cycle_count == 0 {
+            break;
+        }
+
+        if let Some(next_boundary) = next_eventless_runtime_boundary(machine)? {
+            if next_boundary.cycle_count == 1 {
+                let next_chunk = service_runtime_boundary_chunk(machine, next_boundary.reasons, active_cycle_count - 1)?;
+                if next_chunk.is_eventless() {
+                    runtime_step_chunk_recorder.record_eventless_cycles(next_chunk.active_cycle_count)?;
+                } else {
+                    runtime_step_chunk_recorder.push_eventful_chunk(next_chunk)?;
+                }
+                active_cycle_count -= 1;
+            }
+        }
     }
 
     Ok(())
@@ -983,6 +998,103 @@ fn step_runtime_chunk(
 
     Ok(GbaMachineRuntimeStepChunk::new(
         active_cycle_count,
+        timer_step_chunk,
+        audio_step_chunk,
+        ppu_runtime_step_outcome,
+        serial_step_outcome,
+    ))
+}
+
+fn service_runtime_boundary_chunk(
+    machine: &mut GbaMachine,
+    boundary_reasons: GbaMachineRuntimeBoundaryReasonSet,
+    remaining_cycles_after_boundary: u32,
+) -> Result<GbaMachineRuntimeStepChunk, DolrusError> {
+    const BOUNDARY_SERVICE_CYCLE_COUNT: u32 = 1;
+
+    let timer_or_audio_boundary =
+        boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::TimerOverflow) || boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::AudioSample);
+    let timer_step_chunk = {
+        let register_bank = machine.memory_map.io_register_bank_mut()?;
+        if boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::TimerOverflow) {
+            machine.timer_controller.step_into_scratch(
+                register_bank,
+                BOUNDARY_SERVICE_CYCLE_COUNT,
+                &mut machine.runtime_scratch.runtime_timer_overflow_cycle_counts,
+            )?
+        } else {
+            machine
+                .timer_controller
+                .step_eventlessly(register_bank, BOUNDARY_SERVICE_CYCLE_COUNT)?;
+            GbaTimerStepChunk::default()
+        }
+    };
+    let audio_step_chunk = {
+        let register_bank = machine.memory_map.io_register_bank_mut()?;
+        if timer_or_audio_boundary {
+            let (timer_overflow_cycle_counts, runtime_audio_stereo_sample_scratch) = machine.runtime_scratch.runtime_step_timer_and_audio_scratch();
+            machine.audio_controller.step_cycles_into_scratch(
+                register_bank,
+                BOUNDARY_SERVICE_CYCLE_COUNT,
+                timer_step_chunk,
+                timer_overflow_cycle_counts,
+                runtime_audio_stereo_sample_scratch,
+            )?
+        } else {
+            machine
+                .audio_controller
+                .step_eventlessly(register_bank, BOUNDARY_SERVICE_CYCLE_COUNT)?;
+            GbaAudioTimerStepChunk::default()
+        }
+    };
+    let ppu_runtime_step_outcome = if boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge) {
+        let irq_delay_was_inactive = machine.arm7tdmi_irq_entry_delay_remaining_cycles.is_none();
+        let mut ppu_runtime_step_outcome = step_ppu_and_capture_visible_frame(machine, BOUNDARY_SERVICE_CYCLE_COUNT)?;
+        let ppu_step_outcome = ppu_runtime_step_outcome.ppu_step_outcome;
+        if remaining_cycles_after_boundary != 0 {
+            if ppu_step_outcome.hblank_start_count() != 0
+                && ppu_runtime_step_outcome
+                    .first_hblank_post_edge_cycle_count
+                    .is_none()
+            {
+                ppu_runtime_step_outcome
+                    .first_hblank_post_edge_cycle_count
+                    .set(remaining_cycles_after_boundary);
+            }
+            if ppu_step_outcome.vblank_entry_count() != 0
+                && ppu_runtime_step_outcome
+                    .first_vblank_post_edge_cycle_count
+                    .is_none()
+            {
+                ppu_runtime_step_outcome
+                    .first_vblank_post_edge_cycle_count
+                    .set(remaining_cycles_after_boundary);
+            }
+            if irq_delay_was_inactive
+                && machine.arm7tdmi_irq_entry_delay_remaining_cycles.is_some()
+                && (ppu_step_outcome.hblank_start_count() != 0 || ppu_step_outcome.vblank_entry_count() != 0 || ppu_step_outcome.vcounter_match_count() != 0)
+            {
+                consume_arm7tdmi_irq_entry_delay_cycles(machine, remaining_cycles_after_boundary);
+            }
+        }
+
+        ppu_runtime_step_outcome
+    } else {
+        machine
+            .ppu_controller
+            .advance_cycles_without_phase_edge(BOUNDARY_SERVICE_CYCLE_COUNT)?;
+        GbaMachinePpuRuntimeStepOutcome::default()
+    };
+    let serial_step_outcome = {
+        let register_bank = machine.memory_map.io_register_bank()?;
+        machine
+            .serial_controller
+            .step_local_transfer_cycles(register_bank, BOUNDARY_SERVICE_CYCLE_COUNT)?
+    };
+    machine.invalidate_eventful_runtime_step_deadlines();
+
+    Ok(GbaMachineRuntimeStepChunk::new(
+        BOUNDARY_SERVICE_CYCLE_COUNT,
         timer_step_chunk,
         audio_step_chunk,
         ppu_runtime_step_outcome,
@@ -1366,8 +1478,8 @@ mod tests {
     use super::{
         GbaMachineRuntimeBoundary, GbaMachineRuntimeBoundaryReason, GbaMachineRuntimeStepChunkRecorder, instruction_audio_mmio_replay_is_allowed,
         low_power_wake_cycles_until_next_runtime_boundary, next_eventless_runtime_boundary, next_scheduler_runtime_boundary,
-        record_instruction_timer_audio_step_chunks, record_runtime_boundary_candidate, resolve_eventless_runtime_advance_cycle_count,
-        runtime_boundary_candidate, try_step_runtime_chunk_eventlessly,
+        record_instruction_timer_audio_step_chunks, record_runtime_boundary_candidate, record_runtime_step_chunk,
+        resolve_eventless_runtime_advance_cycle_count, runtime_boundary_candidate, try_step_runtime_chunk_eventlessly,
     };
     use common_types::ScratchVec;
 
@@ -1500,6 +1612,20 @@ mod tests {
                 Some(next_boundary.cycle_count - 1)
             },
         );
+    }
+
+    #[test]
+    fn runtime_chunk_recording_coalesces_the_quiet_prefix_into_the_boundary_chunk() {
+        let mut machine = GbaMachine::new().unwrap();
+        let next_boundary = next_eventless_runtime_boundary(&mut machine).unwrap().unwrap();
+        let mut runtime_step_chunk_recorder = GbaMachineRuntimeStepChunkRecorder::with_reused_chunks(ScratchVec::new());
+
+        record_runtime_step_chunk(&mut machine, &mut runtime_step_chunk_recorder, next_boundary.cycle_count).unwrap();
+
+        assert_eq!(runtime_step_chunk_recorder.trailing_eventless_active_cycle_count(), 0);
+        assert_eq!(runtime_step_chunk_recorder.as_slice().len(), 1);
+        assert_eq!(runtime_step_chunk_recorder.as_slice()[0].active_cycle_count, next_boundary.cycle_count);
+        assert!(!runtime_step_chunk_recorder.as_slice()[0].is_eventless());
     }
 
     #[test]
