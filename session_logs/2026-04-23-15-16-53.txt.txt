@@ -1,0 +1,21 @@
+Session goal:
+- Add a small companion plan document that keeps GBA PPU optimization work framed around multi-device scale-out cost, not just single-instance hotspot percentages.
+
+What I changed:
+- Added `docs/architecture/gba-ppu-scaleout-plan.md` as a compact companion to the renderer plan.
+- Framed the PPU cost problem explicitly around the repo owner's target of several concurrent GBAs plus other console emulation, rather than "one GBA is acceptable."
+- Recorded concrete cost rules for the hot path: prefer per-row/per-span work over per-pixel work, prefer deleting repeated work categories over shaving isolated helpers, and keep correctness/debug query surfaces from dictating the shape of the common capture path.
+- Listed the remaining high-leverage PPU work classes that are still worth attacking even when their single-instance percentages start looking smaller.
+- Added a short companion-note link in `docs/architecture/gba-ppu-renderer-plan.md` so the renderer checklist and the scale-out mindset stay connected.
+
+Why this matters:
+- The recent profile still shows multiple nontrivial PPU costs even after substantial renderer cleanup.
+- Because the long-term target is several live GBAs alongside other emulation and app work, a "mild" visible-scanline hot path is not actually mild once multiplied across devices and frames.
+- This document gives us a stable bar for deciding when a remaining PPU cost is still a real problem versus when it is genuinely close to the hardware floor.
+
+Verification:
+- Not run. This was a docs-only planning pass with no Rust code changes.
+
+Next likely steps:
+- Keep using the new scale-out doc as the filter for whether a remaining PPU hotspot is still worth chasing.
+- Continue the current renderer work until the common visible path is dominated mostly by unavoidable row decode/composition rather than rediscovery/control-flow overhead.

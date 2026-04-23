@@ -2,6 +2,8 @@
 
 Purpose: rearchitect the GBA PPU scanline renderer so it scales toward many simultaneous GBAs without paying planner-heavy per-pixel costs on every visible line.
 
+Companion note: `gba-ppu-scaleout-plan.md` captures the stricter "6 GBAs plus other consoles" cost mindset that should guide which remaining PPU costs are still worth chasing even after they stop looking dramatic in a single-instance profile.
+
 This document is intentionally audit-first and phase-driven. It is meant to be the working checklist for the renderer rearchitecture, not a generic graphics wish list.
 
 ## Outcome We Want
