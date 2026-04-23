@@ -167,7 +167,14 @@ impl GbaMachine {
                     {
                         memory.buffer_block_transfer_prefetch_overlap();
                     }
-                    let pending_hle_software_interrupt = decode_hle_arm_software_interrupt(bios_loaded, register_file, opcode_bits)?;
+                    let pending_hle_software_interrupt = if cached_decoded_instruction
+                        .map(|instruction| instruction.flags.hle_software_interrupt_candidate())
+                        .unwrap_or(true)
+                    {
+                        decode_hle_arm_software_interrupt(bios_loaded, register_file, opcode_bits)?
+                    } else {
+                        None
+                    };
                     let execution_outcome = if let Some(pending_hle_software_interrupt) = pending_hle_software_interrupt {
                         GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(pending_hle_software_interrupt)
                     } else {
@@ -206,7 +213,14 @@ impl GbaMachine {
                     {
                         memory.buffer_block_transfer_prefetch_overlap();
                     }
-                    let pending_hle_software_interrupt = decode_hle_thumb_software_interrupt(bios_loaded, register_file, opcode_bits as u16);
+                    let pending_hle_software_interrupt = if cached_decoded_instruction
+                        .map(|instruction| instruction.flags.hle_software_interrupt_candidate())
+                        .unwrap_or(true)
+                    {
+                        decode_hle_thumb_software_interrupt(bios_loaded, register_file, opcode_bits as u16)
+                    } else {
+                        None
+                    };
                     let execution_outcome = if let Some(pending_hle_software_interrupt) = pending_hle_software_interrupt {
                         GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(pending_hle_software_interrupt)
                     } else {
@@ -438,11 +452,11 @@ fn accumulate_internal_wait_cycles(
 fn cached_decoded_instruction_for_execution(
     machine: &mut GbaMachine,
     synthetic_no_bios_irq_handler_opcode_bits: Option<u32>,
-    prefetched_opcode: Option<GbaMachineArm7tdmiPrefetchedOpcodeState>,
+    _prefetched_opcode: Option<GbaMachineArm7tdmiPrefetchedOpcodeState>,
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
 ) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
-    if synthetic_no_bios_irq_handler_opcode_bits.is_some() || matches!(prefetched_opcode, Some(GbaMachineArm7tdmiPrefetchedOpcodeState::Materialized(_))) {
+    if synthetic_no_bios_irq_handler_opcode_bits.is_some() {
         return Ok(None);
     }
 

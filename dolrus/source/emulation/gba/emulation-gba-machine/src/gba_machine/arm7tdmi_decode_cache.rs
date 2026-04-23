@@ -4,6 +4,7 @@ use emulation_arm_arm7tdmi::{
 };
 use emulation_arm_core::ArmExecutionMode;
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
+use emulation_gba_firmware::GbaFirmwareHleSoftwareInterrupt;
 use emulation_gba_memory::GbaMemoryMap;
 
 use super::GbaMachine;
@@ -45,14 +46,34 @@ pub(super) struct DecodedInstructionFlags {
 
 impl DecodedInstructionFlags {
     const BLOCK_DATA_TRANSFER_BIT: u8 = 1 << 0;
+    const WRITES_PROGRAM_COUNTER_BIT: u8 = 1 << 1;
+    const CONTROL_TRANSFER_BIT: u8 = 1 << 2;
+    const HLE_SOFTWARE_INTERRUPT_CANDIDATE_BIT: u8 = 1 << 3;
+    const SLOW_PATH_REQUIRED_BIT: u8 = 1 << 4;
 
-    const fn from_handler_kind(handler_kind: DecodedHandlerKind) -> Self {
+    const fn new(
+        execution_mode: ArmExecutionMode,
+        raw_opcode_bits: u32,
+        handler_kind: DecodedHandlerKind,
+    ) -> Self {
         let mut raw_bits = 0;
         if matches!(
             handler_kind,
             DecodedHandlerKind::ArmBlockDataTransfer | DecodedHandlerKind::ThumbBlockDataTransfer
         ) {
             raw_bits |= Self::BLOCK_DATA_TRANSFER_BIT;
+        }
+        if writes_program_counter_candidate(execution_mode, raw_opcode_bits, handler_kind) {
+            raw_bits |= Self::WRITES_PROGRAM_COUNTER_BIT;
+        }
+        if control_transfer_candidate(execution_mode, raw_opcode_bits, handler_kind) {
+            raw_bits |= Self::CONTROL_TRANSFER_BIT;
+        }
+        if hle_software_interrupt_candidate(execution_mode, raw_opcode_bits) {
+            raw_bits |= Self::HLE_SOFTWARE_INTERRUPT_CANDIDATE_BIT;
+        }
+        if slow_path_required(handler_kind) {
+            raw_bits |= Self::SLOW_PATH_REQUIRED_BIT;
         }
 
         Self { raw_bits }
@@ -61,6 +82,70 @@ impl DecodedInstructionFlags {
     pub(super) const fn is_block_data_transfer(self) -> bool {
         self.raw_bits & Self::BLOCK_DATA_TRANSFER_BIT != 0
     }
+
+    pub(super) const fn writes_program_counter_candidate(self) -> bool {
+        self.raw_bits & Self::WRITES_PROGRAM_COUNTER_BIT != 0
+    }
+
+    pub(super) const fn control_transfer_candidate(self) -> bool {
+        self.raw_bits & Self::CONTROL_TRANSFER_BIT != 0
+    }
+
+    pub(super) const fn hle_software_interrupt_candidate(self) -> bool {
+        self.raw_bits & Self::HLE_SOFTWARE_INTERRUPT_CANDIDATE_BIT != 0
+    }
+
+    pub(super) const fn slow_path_required(self) -> bool {
+        self.raw_bits & Self::SLOW_PATH_REQUIRED_BIT != 0
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum DecodedTimingKind {
+    #[default]
+    Ordinary,
+    BranchOrControlTransfer,
+    Multiply,
+    SingleMemoryAccess,
+    BlockMemoryAccess,
+    Exception,
+}
+
+impl DecodedTimingKind {
+    const fn from_handler_kind(handler_kind: DecodedHandlerKind) -> Self {
+        match handler_kind {
+            DecodedHandlerKind::ArmBranch | DecodedHandlerKind::ThumbBranch => Self::BranchOrControlTransfer,
+            DecodedHandlerKind::ArmMultiply => Self::Multiply,
+            DecodedHandlerKind::ArmSingleDataSwap
+            | DecodedHandlerKind::ArmHalfwordSignedDataTransfer
+            | DecodedHandlerKind::ArmSingleDataTransfer
+            | DecodedHandlerKind::ThumbLoadStore => Self::SingleMemoryAccess,
+            DecodedHandlerKind::ArmBlockDataTransfer | DecodedHandlerKind::ThumbBlockDataTransfer => Self::BlockMemoryAccess,
+            DecodedHandlerKind::ArmException | DecodedHandlerKind::ThumbException => Self::Exception,
+            _ => Self::Ordinary,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum DecodedMemoryKind {
+    #[default]
+    RegisterOnly,
+    SingleMemoryAccess,
+    BlockMemoryAccess,
+}
+
+impl DecodedMemoryKind {
+    const fn from_handler_kind(handler_kind: DecodedHandlerKind) -> Self {
+        match handler_kind {
+            DecodedHandlerKind::ArmSingleDataSwap
+            | DecodedHandlerKind::ArmHalfwordSignedDataTransfer
+            | DecodedHandlerKind::ArmSingleDataTransfer
+            | DecodedHandlerKind::ThumbLoadStore => Self::SingleMemoryAccess,
+            DecodedHandlerKind::ArmBlockDataTransfer | DecodedHandlerKind::ThumbBlockDataTransfer => Self::BlockMemoryAccess,
+            _ => Self::RegisterOnly,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -68,6 +153,8 @@ pub(super) struct CachedDecodedInstruction {
     pub(super) raw_opcode_bits: u32,
     pub(super) handler_kind: DecodedHandlerKind,
     pub(super) flags: DecodedInstructionFlags,
+    pub(super) timing_kind: DecodedTimingKind,
+    pub(super) memory_kind: DecodedMemoryKind,
 }
 
 #[derive(Debug)]
@@ -84,6 +171,8 @@ struct Arm7tdmiDecodeLane {
     raw_opcode_bits: Vec<u32>,
     handler_kinds: Vec<DecodedHandlerKind>,
     flags: Vec<DecodedInstructionFlags>,
+    timing_kinds: Vec<DecodedTimingKind>,
+    memory_kinds: Vec<DecodedMemoryKind>,
     valid_tags: Vec<u32>,
 }
 
@@ -110,6 +199,8 @@ impl Arm7tdmiDecodeLane {
             raw_opcode_bits: Vec::new(),
             handler_kinds: Vec::new(),
             flags: Vec::new(),
+            timing_kinds: Vec::new(),
+            memory_kinds: Vec::new(),
             valid_tags: Vec::new(),
         }
     }
@@ -122,6 +213,8 @@ impl Arm7tdmiDecodeLane {
         self.raw_opcode_bits.clear();
         self.handler_kinds.clear();
         self.flags.clear();
+        self.timing_kinds.clear();
+        self.memory_kinds.clear();
         self.valid_tags.clear();
     }
 
@@ -170,6 +263,8 @@ impl Arm7tdmiDecodeLane {
             raw_opcode_bits: self.raw_opcode_bits[slot_index],
             handler_kind: self.handler_kinds[slot_index],
             flags: self.flags[slot_index],
+            timing_kind: self.timing_kinds[slot_index],
+            memory_kind: self.memory_kinds[slot_index],
         }))
     }
 
@@ -193,9 +288,12 @@ impl Arm7tdmiDecodeLane {
             let slot_index = first_slot_index + slot_index_in_page;
             let raw_opcode_bits = build_opcode_bits_for_local_address(local_address)?;
             let handler_kind = classify_handler_kind(self.execution_mode, raw_opcode_bits)?;
+            let flags = DecodedInstructionFlags::new(self.execution_mode, raw_opcode_bits, handler_kind);
             self.raw_opcode_bits[slot_index] = raw_opcode_bits;
             self.handler_kinds[slot_index] = handler_kind;
-            self.flags[slot_index] = DecodedInstructionFlags::from_handler_kind(handler_kind);
+            self.flags[slot_index] = flags;
+            self.timing_kinds[slot_index] = DecodedTimingKind::from_handler_kind(handler_kind);
+            self.memory_kinds[slot_index] = DecodedMemoryKind::from_handler_kind(handler_kind);
             self.valid_tags[slot_index] = page_generation;
         }
 
@@ -223,6 +321,10 @@ impl Arm7tdmiDecodeLane {
             .resize(next_slot_len, DecodedHandlerKind::default());
         self.flags
             .resize(next_slot_len, DecodedInstructionFlags::default());
+        self.timing_kinds
+            .resize(next_slot_len, DecodedTimingKind::default());
+        self.memory_kinds
+            .resize(next_slot_len, DecodedMemoryKind::default());
         self.valid_tags.resize(next_slot_len, 0);
         self.page_first_slot_indices[page_index] = first_slot_index as u32;
         Ok(first_slot_index)
@@ -429,6 +531,100 @@ fn classify_handler_kind(
     }
 }
 
+const fn writes_program_counter_candidate(
+    execution_mode: ArmExecutionMode,
+    raw_opcode_bits: u32,
+    handler_kind: DecodedHandlerKind,
+) -> bool {
+    match handler_kind {
+        DecodedHandlerKind::ArmBranch => true,
+        DecodedHandlerKind::ArmProgramStatusTransfer => false,
+        DecodedHandlerKind::ArmSingleDataSwap => false,
+        DecodedHandlerKind::ArmHalfwordSignedDataTransfer | DecodedHandlerKind::ArmSingleDataTransfer => arm_opcode_loads_program_counter(raw_opcode_bits),
+        DecodedHandlerKind::ArmMultiply => false,
+        DecodedHandlerKind::ArmBlockDataTransfer => arm_block_transfer_loads_program_counter(raw_opcode_bits),
+        DecodedHandlerKind::ArmException => true,
+        DecodedHandlerKind::ArmDataProcessingRegister | DecodedHandlerKind::ArmDataProcessingImmediate => {
+            arm_opcode_destination_register_index(raw_opcode_bits) == 15
+        }
+        DecodedHandlerKind::ThumbDataProcessing => false,
+        DecodedHandlerKind::ThumbRegisterOperation => thumb_register_operation_writes_program_counter(raw_opcode_bits as u16),
+        DecodedHandlerKind::ThumbLoadStore => false,
+        DecodedHandlerKind::ThumbAddressOperation => false,
+        DecodedHandlerKind::ThumbBlockDataTransfer => thumb_block_transfer_loads_program_counter(raw_opcode_bits as u16),
+        DecodedHandlerKind::ThumbBranch => true,
+        DecodedHandlerKind::ThumbException => true,
+        DecodedHandlerKind::Unknown => {
+            let _ = execution_mode;
+            true
+        }
+    }
+}
+
+const fn control_transfer_candidate(
+    execution_mode: ArmExecutionMode,
+    raw_opcode_bits: u32,
+    handler_kind: DecodedHandlerKind,
+) -> bool {
+    if matches!(
+        handler_kind,
+        DecodedHandlerKind::ArmBranch | DecodedHandlerKind::ArmException | DecodedHandlerKind::ThumbBranch | DecodedHandlerKind::ThumbException
+    ) {
+        return true;
+    }
+
+    writes_program_counter_candidate(execution_mode, raw_opcode_bits, handler_kind)
+}
+
+const fn hle_software_interrupt_candidate(
+    execution_mode: ArmExecutionMode,
+    raw_opcode_bits: u32,
+) -> bool {
+    match execution_mode {
+        ArmExecutionMode::Arm => GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(raw_opcode_bits).is_some(),
+        ArmExecutionMode::Thumb => GbaFirmwareHleSoftwareInterrupt::decode_thumb_opcode(raw_opcode_bits as u16).is_some(),
+    }
+}
+
+const fn slow_path_required(handler_kind: DecodedHandlerKind) -> bool {
+    matches!(handler_kind, DecodedHandlerKind::Unknown)
+}
+
+const fn arm_opcode_destination_register_index(raw_opcode_bits: u32) -> u32 {
+    (raw_opcode_bits >> 12) & 0xF
+}
+
+const fn arm_opcode_loads_program_counter(raw_opcode_bits: u32) -> bool {
+    let load = raw_opcode_bits & (1 << 20) != 0;
+    load && arm_opcode_destination_register_index(raw_opcode_bits) == 15
+}
+
+const fn arm_block_transfer_loads_program_counter(raw_opcode_bits: u32) -> bool {
+    let load = raw_opcode_bits & (1 << 20) != 0;
+    let register_list = raw_opcode_bits as u16;
+    load && (register_list == 0 || register_list & (1 << 15) != 0)
+}
+
+const fn thumb_block_transfer_loads_program_counter(raw_opcode_bits: u16) -> bool {
+    let load = raw_opcode_bits & (1 << 11) != 0;
+    let register_list = ((raw_opcode_bits >> 8) & 0x1) << 15 | (raw_opcode_bits & 0x00FF);
+    load && (register_list == 0 || register_list & (1 << 15) != 0)
+}
+
+const fn thumb_register_operation_writes_program_counter(raw_opcode_bits: u16) -> bool {
+    if raw_opcode_bits & 0xFC00 != 0x4400 {
+        return false;
+    }
+
+    let high_register_operation = ((raw_opcode_bits >> 8) & 0x3) as u8;
+    let destination_register_index = ((raw_opcode_bits & 0x0007) | if raw_opcode_bits & (1 << 7) == 0 { 0 } else { 8 }) as usize;
+    match high_register_operation {
+        0 | 2 => destination_register_index == 15,
+        3 => true,
+        _ => false,
+    }
+}
+
 impl From<Arm7tdmiArmOpcodeFamily> for DecodedHandlerKind {
     fn from(value: Arm7tdmiArmOpcodeFamily) -> Self {
         match value {
@@ -464,7 +660,7 @@ impl From<Arm7tdmiThumbOpcodeFamily> for DecodedHandlerKind {
 mod tests {
     use emulation_arm_core::ArmExecutionMode;
 
-    use super::{DecodedHandlerKind, GbaMachine};
+    use super::{DecodedHandlerKind, DecodedMemoryKind, DecodedTimingKind, GbaMachine};
 
     fn build_test_cartridge_rom_with_entry_word(entry_word: u32) -> Vec<u8> {
         let mut rom_bytes = vec![0xFF; 0x0002_0000];
@@ -541,8 +737,46 @@ mod tests {
 
         assert_eq!(arm_instruction.handler_kind, DecodedHandlerKind::ArmBranch);
         assert!(!arm_instruction.flags.is_block_data_transfer());
+        assert!(arm_instruction.flags.writes_program_counter_candidate());
+        assert!(arm_instruction.flags.control_transfer_candidate());
+        assert!(!arm_instruction.flags.hle_software_interrupt_candidate());
+        assert_eq!(arm_instruction.timing_kind, DecodedTimingKind::BranchOrControlTransfer);
+        assert_eq!(arm_instruction.memory_kind, DecodedMemoryKind::RegisterOnly);
         assert_eq!(thumb_instruction.handler_kind, DecodedHandlerKind::ThumbBlockDataTransfer);
         assert!(thumb_instruction.flags.is_block_data_transfer());
+        assert!(!thumb_instruction.flags.writes_program_counter_candidate());
+        assert!(!thumb_instruction.flags.control_transfer_candidate());
+        assert_eq!(thumb_instruction.timing_kind, DecodedTimingKind::BlockMemoryAccess);
+        assert_eq!(thumb_instruction.memory_kind, DecodedMemoryKind::BlockMemoryAccess);
+    }
+
+    #[test]
+    fn cached_common_visible_rom_decoded_instruction_marks_hle_and_program_counter_candidates() {
+        let mut machine = GbaMachine::new().unwrap();
+        let mut rom_bytes = build_test_cartridge_rom_with_entry_word(0xEF00_0001);
+        rom_bytes[0x0004..0x0008].copy_from_slice(&0x0000_46C7u32.to_le_bytes());
+        machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+        let arm_instruction = machine
+            .cached_arm7tdmi_decoded_instruction_for_execution_address(0x0800_0000, ArmExecutionMode::Arm)
+            .unwrap()
+            .unwrap();
+        let thumb_instruction = machine
+            .cached_arm7tdmi_decoded_instruction_for_execution_address(0x0800_0004, ArmExecutionMode::Thumb)
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(arm_instruction.handler_kind, DecodedHandlerKind::ArmException);
+        assert!(arm_instruction.flags.writes_program_counter_candidate());
+        assert!(arm_instruction.flags.control_transfer_candidate());
+        assert!(arm_instruction.flags.hle_software_interrupt_candidate());
+        assert_eq!(arm_instruction.timing_kind, DecodedTimingKind::Exception);
+        assert_eq!(arm_instruction.memory_kind, DecodedMemoryKind::RegisterOnly);
+
+        assert_eq!(thumb_instruction.handler_kind, DecodedHandlerKind::ThumbRegisterOperation);
+        assert!(thumb_instruction.flags.writes_program_counter_candidate());
+        assert!(thumb_instruction.flags.control_transfer_candidate());
+        assert!(!thumb_instruction.flags.hle_software_interrupt_candidate());
     }
 
     #[test]

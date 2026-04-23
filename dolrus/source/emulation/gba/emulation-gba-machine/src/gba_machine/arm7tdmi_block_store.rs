@@ -1,12 +1,14 @@
 use common_errors::DolrusError;
 use common_types::{Arena, ArenaHandle, ScratchVec};
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
-use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
+use emulation_arm_core::ArmExecutionMode;
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
 use emulation_gba_memory::GbaMemoryMap;
 
 use super::GbaMachine;
-use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind, DecodedInstructionFlags, GbaMachineArm7tdmiDecodeCache};
+use super::arm7tdmi_decode_cache::{
+    CachedDecodedInstruction, DecodedHandlerKind, DecodedInstructionFlags, DecodedMemoryKind, DecodedTimingKind, GbaMachineArm7tdmiDecodeCache,
+};
 
 const GBA_ARM7TDMI_BLOCK_CACHE_PAGE_SIZE_BYTES: u32 = 1024;
 const GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT: usize = 16;
@@ -53,7 +55,9 @@ struct DecodedBlockOp {
     flags: DecodedInstructionFlags,
     handler_kind: DecodedHandlerKind,
     instruction_address: u32,
+    memory_kind: DecodedMemoryKind,
     raw_opcode_bits: u32,
+    timing_kind: DecodedTimingKind,
 }
 
 impl DecodedBlockOp {
@@ -65,7 +69,9 @@ impl DecodedBlockOp {
             flags: decoded_instruction.flags,
             handler_kind: decoded_instruction.handler_kind,
             instruction_address,
+            memory_kind: decoded_instruction.memory_kind,
             raw_opcode_bits: decoded_instruction.raw_opcode_bits,
+            timing_kind: decoded_instruction.timing_kind,
         }
     }
 
@@ -74,6 +80,8 @@ impl DecodedBlockOp {
             raw_opcode_bits: self.raw_opcode_bits,
             handler_kind: self.handler_kind,
             flags: self.flags,
+            timing_kind: self.timing_kind,
+            memory_kind: self.memory_kind,
         }
     }
 }
@@ -704,16 +712,16 @@ fn compile_conservative_block_for_execution_address(
 
 fn is_conservative_block_candidate(decoded_instruction: CachedDecodedInstruction) -> bool {
     match decoded_instruction.handler_kind {
-        DecodedHandlerKind::ArmDataProcessingImmediate | DecodedHandlerKind::ArmDataProcessingRegister => {
-            arm_opcode_destination_register_index(decoded_instruction.raw_opcode_bits) != ARM_PROGRAM_COUNTER_REGISTER_INDEX as u32
+        DecodedHandlerKind::ArmDataProcessingImmediate
+        | DecodedHandlerKind::ArmDataProcessingRegister
+        | DecodedHandlerKind::ThumbAddressOperation
+        | DecodedHandlerKind::ThumbDataProcessing => {
+            !decoded_instruction.flags.writes_program_counter_candidate()
+                && !decoded_instruction.flags.control_transfer_candidate()
+                && !decoded_instruction.flags.slow_path_required()
         }
-        DecodedHandlerKind::ThumbAddressOperation | DecodedHandlerKind::ThumbDataProcessing => true,
         _ => false,
     }
-}
-
-const fn arm_opcode_destination_register_index(opcode_bits: u32) -> u32 {
-    (opcode_bits >> 12) & 0xF
 }
 
 const fn ewram_local_address(address: u32) -> Option<u32> {

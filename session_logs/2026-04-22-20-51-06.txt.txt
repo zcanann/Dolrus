@@ -1,0 +1,27 @@
+Session: ARM7TDMI execution model Phase 1
+Date: 2026-04-22 20:51:06 America/Los_Angeles
+
+Summary
+- Executed Phase 1 of `docs/architecture/arm7tdmi-execution-model-plan.md`.
+- Expanded ARM7TDMI decoded-instruction metadata so the common execution path can reuse more facts after a cache hit instead of rediscovering them per instruction.
+- Updated the plan checklist to reflect the new audited state.
+
+Code changes
+- Expanded `arm7tdmi_decode_cache.rs` decode-lane metadata with:
+  - richer cached flags for program-counter writes, control-transfer candidates, HLE software interrupt candidates, and slow-path-required instructions.
+  - coarse `DecodedTimingKind` and `DecodedMemoryKind` metadata stored in parallel arrays.
+- Updated `arm7tdmi_execution.rs` so common executable-region execution keeps using decoded lookup even when the prefetched opcode is materialized, except for the explicit synthetic no-BIOS IRQ handler case.
+- Reused cached HLE software interrupt candidate flags to avoid redundant HLE decode work on non-candidate instructions.
+- Updated `arm7tdmi_block_store.rs` so cached block ops retain the new metadata and conservative block eligibility uses decode-time control-flow and slow-path hints instead of narrower raw opcode checks.
+- Marked Phase 1 completed in `docs/architecture/arm7tdmi-execution-model-plan.md`.
+
+Verification
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-gba-machine arm7tdmi_decode_cache -- --nocapture`.
+- Ran `cargo test -p emulation-gba-machine block_store_tests -- --nocapture`.
+- Ran `cargo test --workspace`.
+
+Notes
+- Workspace tests passed.
+- Existing warnings about deprecated `step(...)` helpers are still present but unrelated to this change.
+- The next architectural phase is still Phase 2: reserve decode and block storage so first-touch growth does not reach steady-state execution.
