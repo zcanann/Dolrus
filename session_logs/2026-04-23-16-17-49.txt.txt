@@ -1,0 +1,22 @@
+Session goal:
+- Keep advancing the Mode 0 compositor phase by removing the remaining backdrop-only and single-background resolver split now that the staged composition-kind row already classifies those outcomes.
+
+What I changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output.rs` so the final Mode 0 color-write loop now streams every span through one common color resolver instead of switching between backdrop-only, single-background, and generic resolver functions.
+- Updated the richer Mode 0 output path in the same file to stream every span through one common rich-output resolver, again consuming the staged composition-kind row instead of dispatching to span-specialized resolver variants.
+- Removed the now-redundant backdrop-only and single-background resolver helpers for both the color-only and rich-output paths.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` to record that the final pass now uses one common resolver per output surface rather than a resolver split by span background count.
+
+Why this matters:
+- After staging the composition-kind row, the final pass still paid an outer resolver split based on span shape even though the per-pixel staged row already encoded which of those outcomes applied.
+- Keeping three resolver families around also duplicated logic and kept the final pass structurally broader than it needed to be.
+- This change makes the final Mode 0 loops more direct: they walk spans, call one resolver, and let the precomputed composition-kind row determine the exact outcome.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Reprofile and see whether the remaining Mode 0 cost is now mostly rich output reconstruction versus the direct color-write path.
+- If we stay on Phase 5 before widening out, look at whether the richer output surface can stage or reuse more compact background/object reconstruction data instead of rebuilding the richer wrappers per pixel.
