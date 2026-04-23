@@ -447,34 +447,48 @@ fn execute_arm7tdmi_instruction_budget(
             }
         }
 
-        let instruction_step = machine.execute_next_arm7tdmi_instruction()?;
-        if instruction_step.cycle_count() == 0 {
-            return Err(DolrusError::new("gba machine ARM7TDMI timing recorded a zero-cycle instruction"));
-        }
-        arm7tdmi_step_summary.executed_instruction_count = arm7tdmi_step_summary
-            .executed_instruction_count
-            .checked_add(1)
-            .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI instruction count overflowed during machine stepping"))?;
-        let post_instruction_dma_service_summary = machine.service_all_pending_dma_transfers_with_audio_mmio_replay_summary()?;
-        arm7tdmi_step_summary.serviced_dma_transfer_count = arm7tdmi_step_summary
-            .serviced_dma_transfer_count
-            .checked_add(post_instruction_dma_service_summary.serviced_transfer_count())
-            .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI step serviced DMA transfer count overflowed after instruction execution"))?;
-        let consumed_instruction_cycle_count = instruction_step.cycle_count().min(available_cycles);
-        consume_machine_active_cycles(machine, &mut arm7tdmi_step_summary, consumed_instruction_cycle_count)?;
-        record_instruction_timer_audio_step_chunks(
-            machine,
-            &mut runtime_step_chunk_recorder,
-            &instruction_step,
-            consumed_instruction_cycle_count,
-            post_instruction_dma_service_summary,
-        )?;
+        let mut next_instruction_step = Some(machine.execute_next_arm7tdmi_instruction()?);
+        loop {
+            let instruction_step = next_instruction_step
+                .take()
+                .expect("ARM7TDMI instruction step should exist while the block execution loop is active");
+            if instruction_step.cycle_count() == 0 {
+                return Err(DolrusError::new("gba machine ARM7TDMI timing recorded a zero-cycle instruction"));
+            }
+            arm7tdmi_step_summary.executed_instruction_count = arm7tdmi_step_summary
+                .executed_instruction_count
+                .checked_add(1)
+                .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI instruction count overflowed during machine stepping"))?;
+            let post_instruction_dma_service_summary = machine.service_all_pending_dma_transfers_with_audio_mmio_replay_summary()?;
+            arm7tdmi_step_summary.serviced_dma_transfer_count = arm7tdmi_step_summary
+                .serviced_dma_transfer_count
+                .checked_add(post_instruction_dma_service_summary.serviced_transfer_count())
+                .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI step serviced DMA transfer count overflowed after instruction execution"))?;
+            let consumed_instruction_cycle_count = instruction_step.cycle_count().min(available_cycles);
+            consume_machine_active_cycles(machine, &mut arm7tdmi_step_summary, consumed_instruction_cycle_count)?;
+            record_instruction_timer_audio_step_chunks(
+                machine,
+                &mut runtime_step_chunk_recorder,
+                &instruction_step,
+                consumed_instruction_cycle_count,
+                post_instruction_dma_service_summary,
+            )?;
 
-        if instruction_step.cycle_count() > available_cycles {
-            machine.arm7tdmi_cycle_overrun = instruction_step.cycle_count() - available_cycles;
-            available_cycles = 0;
-        } else {
+            if instruction_step.cycle_count() > available_cycles {
+                machine.arm7tdmi_cycle_overrun = instruction_step.cycle_count() - available_cycles;
+                available_cycles = 0;
+                break;
+            }
+
             available_cycles -= instruction_step.cycle_count();
+            if available_cycles == 0 {
+                break;
+            }
+
+            let Some(active_block_tail_step) = try_execute_next_active_block_tail_instruction(machine)? else {
+                break;
+            };
+            next_instruction_step = Some(active_block_tail_step);
         }
     }
 
@@ -545,6 +559,40 @@ fn active_cycle_count_for_low_power_or_idle_machine(
         Some(GbaMachineArm7tdmiLowPowerState::Stop) => 0,
         Some(GbaMachineArm7tdmiLowPowerState::Halt) | None => remaining_available_cycles,
     }
+}
+
+fn try_execute_next_active_block_tail_instruction(machine: &mut GbaMachine) -> Result<Option<GbaMachineArm7tdmiInstructionStep>, DolrusError> {
+    if machine
+        .arm7tdmi_register_file()
+        .program_status_register()
+        .try_privilege_mode()?
+        == ArmPrivilegeMode::Irq
+    {
+        machine.arm7tdmi_low_power_state = None;
+    }
+
+    if machine.pending_no_bios_intr_wait_interrupt_mask.is_some()
+        && machine.arm7tdmi_low_power_state.is_none()
+        && machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()?
+            != ArmPrivilegeMode::Irq
+        && !machine.complete_pending_no_bios_intr_wait_after_irq_handler_return()?
+    {
+        return Ok(None);
+    }
+
+    if machine.arm7tdmi_low_power_state.is_some() {
+        return Ok(None);
+    }
+
+    synchronize_arm7tdmi_irq_entry_delay(machine)?;
+    if service_pending_arm7tdmi_interrupt_request_if_delay_elapsed(machine)? {
+        return Ok(None);
+    }
+
+    machine.execute_next_arm7tdmi_instruction_from_active_block_tail()
 }
 
 fn consume_cycles_until_irq_entry_deadline_if_due(

@@ -71,6 +71,8 @@ pub struct GbaMachine {
     audio_controller: GbaAudioController,
     audio_dma_bindings: [Option<GbaDmaChannelId>; 2],
     arm7tdmi_audio_mmio_replay_overrun: Option<GbaMachinePendingInstructionAudioMmioReplay>,
+    #[cfg(test)]
+    arm7tdmi_active_block_burst_execution_count: u32,
     arm7tdmi_cycle_overrun: u32,
     arm7tdmi_execution_enabled: bool,
     arm7tdmi_irq_entry_delay_remaining_cycles: Option<u32>,
@@ -142,6 +144,8 @@ impl GbaMachine {
             audio_controller: GbaAudioController::new(),
             audio_dma_bindings: [None, None],
             arm7tdmi_audio_mmio_replay_overrun: None,
+            #[cfg(test)]
+            arm7tdmi_active_block_burst_execution_count: 0,
             arm7tdmi_cycle_overrun: 0,
             arm7tdmi_execution_enabled: false,
             arm7tdmi_irq_entry_delay_remaining_cycles: None,

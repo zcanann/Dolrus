@@ -1,0 +1,33 @@
+Session: ARM7TDMI execution model Phase 4 block execution pass
+Date: 2026-04-22 21:25:21 America/Los_Angeles
+
+Summary
+- Advanced Phase 4 of `docs/architecture/arm7tdmi-execution-model-plan.md`.
+- Turned conservative active-block reuse into real multi-op retirement inside the ARM7TDMI instruction-budget loop.
+- Preserved the existing per-instruction interpreter semantics, timing bookkeeping, DMA servicing, and slow-path exits while letting steady-state execution stay inside cached block tails.
+
+Code changes
+- Updated `arm7tdmi_execution.rs`:
+  - split the per-instruction executor so cached decoded instructions can be fed directly into the existing execution contract.
+  - added a direct active-block-tail execution path that consumes cached decoded ops without re-running block lookup on every in-block instruction.
+  - fixed the cached-override path so supplied decoded metadata is consumed directly instead of re-querying the block/decode caches first.
+- Updated `arm7tdmi_block_store.rs`:
+  - exposed a dedicated helper for consuming the next active block op as cached decoded execution metadata.
+  - reused that helper from the older conservative single-op block lookup path.
+- Updated `step.rs`:
+  - taught `execute_arm7tdmi_instruction_budget(...)` to continue retiring instructions directly from the active cached block tail until a true exit boundary or budget stop occurs.
+  - kept low-power, no-bios interrupt wait, IRQ-delay synchronization, and pending IRQ delivery checks on the block-tail path.
+- Updated `gba_machine.rs` and `block_store_tests.rs`:
+  - added a test-only burst counter and a focused regression test proving `step_into(...)` can retire multiple instructions from an active cached block in one budget pass.
+- Updated the architecture checklist to mark the Phase 4 block-execution items complete.
+
+Verification
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-gba-machine block_store_tests -- --nocapture`.
+- Ran `cargo test -p emulation-gba-machine step::tests -- --nocapture`.
+- Ran `cargo test --workspace`.
+
+Notes
+- Workspace tests passed.
+- The new loop still exits at explicit block boundaries such as control transfer, IRQ-sensitive boundaries, and any path that falls back to the older slow interpreter contract.
+- The next architectural step is Phase 5: widen cached-block coverage so more ARM and Thumb instruction families can stay on the new multi-op path.

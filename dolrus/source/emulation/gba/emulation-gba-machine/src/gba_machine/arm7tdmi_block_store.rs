@@ -712,6 +712,17 @@ impl GbaMachine {
         self.arm7tdmi_active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
     }
 
+    pub(super) fn consume_active_arm7tdmi_block_decoded_instruction_for_execution(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+    ) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
+        Ok(self
+            .arm7tdmi_block_store
+            .consume_active_block_op(&mut self.arm7tdmi_active_block_cursor, instruction_address, execution_mode)
+            .map(DecodedBlockOp::decoded_instruction))
+    }
+
     pub(super) fn cached_arm7tdmi_block_decoded_instruction_for_execution(
         &mut self,
         synthetic_no_bios_irq_handler_opcode_bits: Option<u32>,
@@ -722,11 +733,8 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        if let Some(active_block_op) =
-            self.arm7tdmi_block_store
-                .consume_active_block_op(&mut self.arm7tdmi_active_block_cursor, instruction_address, execution_mode)
-        {
-            return Ok(Some(active_block_op.decoded_instruction()));
+        if let Some(active_block_op) = self.consume_active_arm7tdmi_block_decoded_instruction_for_execution(execution_mode, instruction_address)? {
+            return Ok(Some(active_block_op));
         }
 
         let Some((lane_selector, local_address)) = arm7tdmi_block_lane_selector_for_execution_address(&self.memory_map, instruction_address, execution_mode)?

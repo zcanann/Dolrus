@@ -2,6 +2,7 @@ use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
 
 use super::super::{GbaMachine, arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiMachineWorkRamWriteContext};
 use super::execution_test_support::write_word;
+use crate::GbaMachineStepOutcome;
 
 const FIRST_INSTRUCTION_ADDRESS: u32 = 0x0200_0000;
 const SECOND_INSTRUCTION_ADDRESS: u32 = FIRST_INSTRUCTION_ADDRESS + 4;
@@ -82,6 +83,26 @@ fn arm_work_ram_machine_write_invalidates_the_active_block_cursor_before_the_nex
     assert_eq!(third_instruction_step.instruction_address(), THIRD_INSTRUCTION_ADDRESS);
 }
 
+#[test]
+fn step_budget_executes_active_block_tail_as_a_burst() {
+    let mut machine = build_arm_work_ram_block_test_machine();
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    assert_eq!(machine.arm7tdmi_active_block_burst_execution_count(), 0);
+
+    let mut step_outcome = GbaMachineStepOutcome::default();
+    machine.step_into(64, &mut step_outcome).unwrap();
+
+    assert!(
+        machine.arm7tdmi_active_block_burst_execution_count() >= 1,
+        "expected at least one direct block-tail execution, saw burst_count={} and executed_instruction_count={}",
+        machine.arm7tdmi_active_block_burst_execution_count(),
+        step_outcome.executed_arm7tdmi_instruction_count()
+    );
+    assert!(step_outcome.executed_arm7tdmi_instruction_count() >= 2);
+}
+
 fn build_arm_work_ram_block_test_machine() -> GbaMachine {
     let mut machine = GbaMachine::new().unwrap();
     write_word(&mut machine, FIRST_INSTRUCTION_ADDRESS, ARM_ADD_R0_OPCODE);
@@ -95,6 +116,7 @@ fn build_arm_work_ram_block_test_machine() -> GbaMachine {
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, FIRST_INSTRUCTION_ADDRESS + 8)
         })
         .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
 
     machine
 }

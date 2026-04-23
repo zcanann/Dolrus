@@ -180,22 +180,22 @@ Phase 3 done means:
 
 Goal: stop merely feeding one decoded instruction at a time from block storage and start executing block bodies as block bodies.
 
-- [ ] Add a real decoded-block execution loop.
-- [ ] Retire multiple decoded ops from one block until a true exit boundary.
-- [ ] Keep the existing interpreter as the fallback path.
-- [ ] Preserve current timing and retirement semantics at block exits.
-- [ ] Keep block exits explicit:
-  - [ ] control transfer.
-  - [ ] mode change.
-  - [ ] HLE software interrupt.
-  - [ ] slow-path op.
-  - [ ] IRQ-sensitive boundary.
-  - [ ] invalidation boundary.
+- [x] Add a real decoded-block execution loop.
+- [x] Retire multiple decoded ops from one block until a true exit boundary.
+- [x] Keep the existing interpreter as the fallback path.
+- [x] Preserve current timing and retirement semantics at block exits.
+- [x] Keep block exits explicit:
+  - [x] control transfer.
+  - [x] mode change.
+  - [x] HLE software interrupt.
+  - [x] slow-path op.
+  - [x] IRQ-sensitive boundary.
+  - [x] invalidation boundary.
 
 Phase 4 done means:
 
-- [ ] straight-line code runs as a block instead of a sequence of isolated interpreter rediscoveries.
-- [ ] active block cursor reuse is no longer just a metadata trick.
+- [x] straight-line code runs as a block instead of a sequence of isolated interpreter rediscoveries.
+- [x] active block cursor reuse is no longer just a metadata trick.
 
 ### Phase 5. Widen block coverage carefully
 

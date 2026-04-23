@@ -86,6 +86,28 @@ impl GbaMachine {
     }
 
     pub(crate) fn execute_next_arm7tdmi_instruction(&mut self) -> Result<GbaMachineArm7tdmiInstructionStep, DolrusError> {
+        self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction(None)
+    }
+
+    pub(super) fn execute_next_arm7tdmi_instruction_from_active_block_tail(&mut self) -> Result<Option<GbaMachineArm7tdmiInstructionStep>, DolrusError> {
+        let Some(cached_decoded_instruction) = self.consume_active_arm7tdmi_block_decoded_instruction_for_current_execution()? else {
+            return Ok(None);
+        };
+        #[cfg(test)]
+        {
+            self.arm7tdmi_active_block_burst_execution_count = self
+                .arm7tdmi_active_block_burst_execution_count
+                .saturating_add(1);
+        }
+
+        self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction(Some(cached_decoded_instruction))
+            .map(Some)
+    }
+
+    fn execute_next_arm7tdmi_instruction_with_cached_decoded_instruction(
+        &mut self,
+        cached_decoded_instruction_override: Option<CachedDecodedInstruction>,
+    ) -> Result<GbaMachineArm7tdmiInstructionStep, DolrusError> {
         let fetch_kind = if self.arm7tdmi_next_instruction_fetch_is_sequential {
             GbaMachineArm7tdmiFetchKind::Sequential
         } else {
@@ -126,19 +148,23 @@ impl GbaMachine {
         let prefetched_opcode = self
             .arm7tdmi_sequential_fetch_queue
             .current_prefetched_opcode(current_execution_mode, current_instruction_address);
-        let cached_block_decoded_instruction = self.cached_arm7tdmi_block_decoded_instruction_for_execution(
-            synthetic_no_bios_irq_handler_opcode_bits,
-            current_execution_mode,
-            current_instruction_address,
-        )?;
-        let cached_decoded_instruction = cached_decoded_instruction_for_execution(
-            self,
-            synthetic_no_bios_irq_handler_opcode_bits,
-            prefetched_opcode,
-            current_execution_mode,
-            current_instruction_address,
-        )?;
-        let cached_decoded_instruction = cached_block_decoded_instruction.or(cached_decoded_instruction);
+        let cached_decoded_instruction = if let Some(cached_decoded_instruction_override) = cached_decoded_instruction_override {
+            Some(cached_decoded_instruction_override)
+        } else {
+            let cached_block_decoded_instruction = self.cached_arm7tdmi_block_decoded_instruction_for_execution(
+                synthetic_no_bios_irq_handler_opcode_bits,
+                current_execution_mode,
+                current_instruction_address,
+            )?;
+            let cached_decoded_instruction = cached_decoded_instruction_for_execution(
+                self,
+                synthetic_no_bios_irq_handler_opcode_bits,
+                prefetched_opcode,
+                current_execution_mode,
+                current_instruction_address,
+            )?;
+            cached_block_decoded_instruction.or(cached_decoded_instruction)
+        };
         let execution_result: Result<_, DolrusError> = (|| {
             let mut execution_context = self.begin_arm7tdmi_execution_context();
             let register_file = &mut *execution_context.register_file;
@@ -380,6 +406,21 @@ impl GbaMachine {
         }
 
         Ok(instruction_step)
+    }
+
+    fn consume_active_arm7tdmi_block_decoded_instruction_for_current_execution(&mut self) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
+        let execution_mode = self
+            .arm7tdmi_register_file
+            .program_status_register()
+            .execution_mode();
+        let instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, execution_mode)?;
+
+        self.consume_active_arm7tdmi_block_decoded_instruction_for_execution(execution_mode, instruction_address)
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn arm7tdmi_active_block_burst_execution_count(&self) -> u32 {
+        self.arm7tdmi_active_block_burst_execution_count
     }
 }
 
