@@ -1,0 +1,34 @@
+Continued Phase 1 of the GBA PPU renderer plan by turning the Mode 0 scanline audit into an explicit final-color interface.
+
+Summary
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_render_context.rs`.
+  - added explicit Mode 0 final-color accessors for:
+    - scanline
+    - blend control
+    - blend alpha coefficients
+    - cached text background pixel lookup
+    - frontmost object lookup
+  - kept the existing packaged planner stack intact, but made the hot loop depend on the render context’s narrow final-color surface instead of directly poking `GbaPpuScanlinePreparation`.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output.rs`.
+  - rewired the Mode 0 final pixel loop to consume blend state, text background pixels, and object pixels through the render context.
+  - removed direct final-loop dependency on raw `GbaPpuScanlinePreparation` except through the explicit render-context surface.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output_tests.rs`.
+  - added a focused regression proving the render context exposes the same final-color inputs as the old direct preparation path.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md`.
+  - marked the `GbaPpuScanlinePreparation` final-color inventory item complete.
+  - recorded that the planner-to-inner-loop boundary is now explicit enough to point at concretely.
+
+Why this step
+- The renderer plan’s Phase 1 is about making the current Mode 0 query stack explicit before replacing it.
+- The previous step packaged the planner stack once per scanline.
+- This step narrows the hot loop’s dependency surface so we now know exactly what current final color generation still pulls from scanline preparation.
+- That gives us a cleaner seam for the upcoming row-workspace and row-generator work, because the inner loop is now anchored to a smaller contract instead of the whole preparation object.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test --workspace`
+
+Notes
+- Left unrelated untracked `tmp_*` artifacts alone.
+- Phase 1 is still not fully complete. The next clean PPU task is the remaining plan-layer inventory work: decide which segmented planner layers are genuinely shared across display modes versus mostly feeding the current Mode 0 path before we introduce the reusable scanline workspace.

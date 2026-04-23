@@ -1,7 +1,11 @@
 use common_errors::DolrusError;
+use emulation_gba_io::{GbaBlendAlphaCoefficients, GbaBlendControl};
 use emulation_gba_memory::GbaMemoryMap;
 
-use crate::{GbaPpuScanlineBackdropPlan, GbaPpuScanlineCompositingPlan, GbaPpuScanlineLayerPlan, GbaPpuScanlineObjectCache, GbaPpuScanlinePreparation};
+use crate::{
+    GbaPpuBackgroundLayer, GbaPpuObjectPixel, GbaPpuScanlineBackdropPlan, GbaPpuScanlineCompositingPlan, GbaPpuScanlineLayerPlan, GbaPpuScanlineObjectCache,
+    GbaPpuScanlinePreparation, GbaPpuTextBackgroundPixel, GbaPpuTextBackgroundPixelCache,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct GbaPpuMode0RenderContext {
@@ -13,6 +17,10 @@ pub(crate) struct GbaPpuMode0RenderContext {
 }
 
 impl GbaPpuMode0RenderContext {
+    pub(crate) const fn scanline(self) -> u16 {
+        self.scanline_preparation.scanline()
+    }
+
     pub(crate) const fn scanline_preparation(self) -> GbaPpuScanlinePreparation {
         self.scanline_preparation
     }
@@ -41,6 +49,34 @@ impl GbaPpuMode0RenderContext {
 
     pub(crate) const fn visibility(self) -> crate::GbaPpuScanlineVisibility {
         self.layer_plan.visibility()
+    }
+
+    pub(crate) const fn blend_control(self) -> GbaBlendControl {
+        self.scanline_preparation.blend_control()
+    }
+
+    pub(crate) const fn blend_alpha_coefficients(self) -> GbaBlendAlphaCoefficients {
+        self.scanline_preparation.blend_alpha_coefficients()
+    }
+
+    pub(crate) fn resolve_text_background_pixel_with_cache(
+        &self,
+        memory_map: &GbaMemoryMap,
+        background_layer: GbaPpuBackgroundLayer,
+        pixel: u16,
+        cache: &mut GbaPpuTextBackgroundPixelCache,
+    ) -> Result<Option<GbaPpuTextBackgroundPixel>, DolrusError> {
+        self.scanline_preparation
+            .resolve_text_background_pixel_from_background_layer_with_cache(memory_map, background_layer, pixel, cache)
+    }
+
+    pub(crate) fn resolve_frontmost_object_pixel(
+        &self,
+        memory_map: &GbaMemoryMap,
+        pixel: u16,
+    ) -> Result<Option<GbaPpuObjectPixel>, DolrusError> {
+        self.scanline_preparation
+            .resolve_object_pixel_from_visibility_with_cache(memory_map, self.visibility(), self.object_cache(), pixel)
     }
 }
 

@@ -32,6 +32,61 @@ fn mode_0_render_context_packages_the_current_planner_stack_once_per_scanline() 
 }
 
 #[test]
+fn mode_0_render_context_exposes_the_current_final_color_inputs() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x0300)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background0, 0x0400)?;
+            ppu_controller.write_blend_control(register_bank, 0x2241)?;
+            ppu_controller.write_blend_alpha_coefficients(register_bank, 0x0808)?;
+            Ok(())
+        })
+        .unwrap();
+    memory_map.write_palette_entry(0, 0x4210).unwrap();
+    memory_map.write_palette_entry(1, 0x001F).unwrap();
+    memory_map.write_video_ram_halfword(0x2000, 0x0000).unwrap();
+    memory_map.write_video_ram_halfword(0x0000, 0x0001).unwrap();
+
+    let register_bank = memory_map.io_register_bank().unwrap();
+    let scanline_preparation = ppu_controller.prepare_scanline(register_bank).unwrap();
+    let render_context = scanline_preparation
+        .prepare_mode_0_render_context(&memory_map)
+        .unwrap()
+        .unwrap();
+    let background_layer = render_context
+        .layer_plan()
+        .segment_containing_pixel(0)
+        .unwrap()
+        .background_layer(GbaBackgroundId::Background0)
+        .unwrap();
+    let mut render_context_cache = crate::GbaPpuTextBackgroundPixelCache::new();
+    let mut preparation_cache = crate::GbaPpuTextBackgroundPixelCache::new();
+
+    assert_eq!(render_context.scanline(), scanline_preparation.scanline());
+    assert_eq!(render_context.blend_control(), scanline_preparation.blend_control());
+    assert_eq!(render_context.blend_alpha_coefficients(), scanline_preparation.blend_alpha_coefficients());
+    assert_eq!(
+        render_context
+            .resolve_text_background_pixel_with_cache(&memory_map, background_layer, 0, &mut render_context_cache)
+            .unwrap(),
+        scanline_preparation
+            .resolve_text_background_pixel_from_background_layer_with_cache(&memory_map, background_layer, 0, &mut preparation_cache)
+            .unwrap()
+    );
+    assert_eq!(
+        render_context
+            .resolve_frontmost_object_pixel(&memory_map, 0)
+            .unwrap(),
+        scanline_preparation
+            .resolve_object_pixel_from_visibility_with_cache(&memory_map, render_context.visibility(), render_context.object_cache(), 0,)
+            .unwrap()
+    );
+}
+
+#[test]
 fn resolves_mode_0_scanline_pixels_by_priority_across_text_layers_then_backdrop() {
     let ppu_controller = GbaPpuController::new();
     let mut memory_map = GbaMemoryMap::new().unwrap();

@@ -52,6 +52,7 @@ These are real properties of the current codebase, not aspirations.
 ### Current structural costs from the audit
 
 - [x] Mode 0 now has an explicit render-context boundary that packages the current planner outputs for one scanline without changing rendering semantics.
+- [x] The Mode 0 final color loop now reaches the current scanline state through explicit render-context operations for blend state, text background lookup, and frontmost object lookup instead of poking raw preparation state directly.
 - [ ] `visible_frame.rs` calls `resolve_scanline_output_from_register_bank(...)` for each captured visible scanline, which rebuilds the query stack every time the machine captures a line.
 - [ ] `prepare_scanline(...) -> resolve_visibility() -> resolve_layer_plan() -> resolve_compositing_plan() -> resolve_backdrop_plan()` builds a planner stack before entering the pixel loop.
 - [ ] Mode 0 still resolves output one pixel at a time through `resolve_mode_0_scanline_output_pixel(...)`.
@@ -125,7 +126,7 @@ The profile is strongly Mode 0 driven, so the rearchitecture should start there 
 Goal: make the existing planner stack explicit enough that we can replace pieces without losing correctness.
 
 - [x] Introduce an explicit Mode 0 render context that packages the current scanline planner outputs without changing output behavior.
-- [ ] Inventory which `GbaPpuScanlinePreparation` fields are used by final color generation versus only by intermediate plan building.
+- [x] Inventory which `GbaPpuScanlinePreparation` fields are used by final color generation versus only by intermediate plan building.
 - [ ] Inventory which plan layers are genuinely reused across modes versus mostly feeding Mode 0.
 - [ ] Add lightweight profiling or counters where needed to confirm:
   - [ ] how often text background row cache misses happen inside the final loop
@@ -135,7 +136,7 @@ Goal: make the existing planner stack explicit enough that we can replace pieces
 
 Phase 1 done means:
 
-- [ ] we can point to the exact planner-to-inner-loop boundaries we intend to remove.
+- [x] we can point to the exact planner-to-inner-loop boundaries we intend to remove.
 
 ### Phase 2. Introduce a reusable scanline workspace
 

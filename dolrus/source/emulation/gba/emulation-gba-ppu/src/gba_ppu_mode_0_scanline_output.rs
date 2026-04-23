@@ -323,7 +323,7 @@ impl GbaPpuScanlinePreparation {
         }
 
         Ok(Some(GbaPpuMode0ScanlineOutput {
-            scanline: self.scanline(),
+            scanline: render_context.scanline(),
             pixels,
             colors,
         }))
@@ -338,7 +338,6 @@ fn resolve_mode_0_scanline_output_pixel(
     text_background_caches: &mut [GbaPpuTextBackgroundPixelCache; GBA_BACKGROUND_COUNT],
     pixel: u16,
 ) -> Result<GbaPpuMode0ScanlineOutputPixel, DolrusError> {
-    let scanline_preparation = render_context.scanline_preparation();
     let backdrop_color = backdrop_segment.backdrop_color();
     let resolved_candidates = resolve_mode_0_output_candidates(render_context, memory_map, compositing_segment, backdrop_color, text_background_caches, pixel)?;
     let Some(frontmost_candidate) = resolved_candidates.frontmost else {
@@ -346,15 +345,14 @@ fn resolve_mode_0_scanline_output_pixel(
             "mode 0 scanline output resolved no visible candidate for pixel {pixel}"
         )));
     };
-    let frontmost_object =
-        scanline_preparation.resolve_object_pixel_from_visibility_with_cache(memory_map, render_context.visibility(), render_context.object_cache(), pixel)?;
+    let frontmost_object = render_context.resolve_frontmost_object_pixel(memory_map, pixel)?;
 
     if let Some(frontmost_object) =
         frontmost_object.filter(|frontmost_object| object_pixel_is_frontmost_over_candidate(*frontmost_object, frontmost_candidate.compositing_candidate))
     {
         if !object_pixel_can_alpha_blend(
-            scanline_preparation.blend_control().effect(),
-            scanline_preparation.blend_alpha_coefficients(),
+            render_context.blend_control().effect(),
+            render_context.blend_alpha_coefficients(),
             compositing_segment,
             frontmost_object,
         ) {
@@ -364,7 +362,7 @@ fn resolve_mode_0_scanline_output_pixel(
                 None,
                 false,
                 None,
-                scanline_preparation.blend_alpha_coefficients(),
+                render_context.blend_alpha_coefficients(),
             ));
         }
 
@@ -380,7 +378,7 @@ fn resolve_mode_0_scanline_output_pixel(
                 .is_none()
                 && alpha_target_2_candidate.is_some(),
             alpha_target_2_candidate.map(GbaPpuResolvedMode0OutputCandidate::color),
-            scanline_preparation.blend_alpha_coefficients(),
+            render_context.blend_alpha_coefficients(),
         ));
     }
 
@@ -388,7 +386,7 @@ fn resolve_mode_0_scanline_output_pixel(
         return Ok(GbaPpuMode0ScanlineOutputPixel::from_backdrop_color(backdrop_color));
     };
 
-    if !alpha_effect_is_active(scanline_preparation.blend_control().effect(), scanline_preparation.blend_alpha_coefficients())
+    if !alpha_effect_is_active(render_context.blend_control().effect(), render_context.blend_alpha_coefficients())
         || !frontmost_candidate.target_1_color_effect_enabled()
     {
         return Ok(GbaPpuMode0ScanlineOutputPixel::from_frontmost_background(
@@ -397,7 +395,7 @@ fn resolve_mode_0_scanline_output_pixel(
             None,
             false,
             None,
-            scanline_preparation.blend_alpha_coefficients(),
+            render_context.blend_alpha_coefficients(),
         ));
     }
 
@@ -413,7 +411,7 @@ fn resolve_mode_0_scanline_output_pixel(
             .is_none()
             && alpha_target_2_candidate.is_some(),
         alpha_target_2_candidate.map(GbaPpuResolvedMode0OutputCandidate::color),
-        scanline_preparation.blend_alpha_coefficients(),
+        render_context.blend_alpha_coefficients(),
     ))
 }
 
@@ -425,7 +423,6 @@ fn resolve_mode_0_output_candidates(
     text_background_caches: &mut [GbaPpuTextBackgroundPixelCache; GBA_BACKGROUND_COUNT],
     pixel: u16,
 ) -> Result<GbaPpuResolvedMode0Candidates, DolrusError> {
-    let scanline_preparation = render_context.scanline_preparation();
     let mut resolved_candidates = GbaPpuResolvedMode0Candidates::default();
 
     for compositing_candidate_index in 0..compositing_segment.candidate_count() {
@@ -438,7 +435,7 @@ fn resolve_mode_0_output_candidates(
                     return Err(DolrusError::new("mode 0 scanline output only supports text background layers"));
                 }
 
-                let Some(background_pixel) = scanline_preparation.resolve_text_background_pixel_from_background_layer_with_cache(
+                let Some(background_pixel) = render_context.resolve_text_background_pixel_with_cache(
                     memory_map,
                     background_layer,
                     pixel,
