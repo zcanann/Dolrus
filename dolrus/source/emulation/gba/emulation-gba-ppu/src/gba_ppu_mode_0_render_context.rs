@@ -96,7 +96,7 @@ impl GbaPpuScanlinePreparation {
         let layer_plan = self.resolve_layer_plan();
         let compositing_plan = layer_plan.resolve_compositing_plan();
         let backdrop_plan = compositing_plan.resolve_backdrop_plan(memory_map.read_palette_entry(0)?);
-        let object_cache = self.resolve_object_cache(memory_map)?;
+        let object_cache = self.resolve_object_cache_for_visibility(memory_map, layer_plan.visibility())?;
 
         Ok(Some(GbaPpuMode0RenderContext {
             backdrop_plan,

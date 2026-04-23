@@ -60,6 +60,7 @@ These are real properties of the current codebase, not aspirations.
 - [x] Mode 0 now stages the frontmost visible object row into the reusable workspace before the final compositor loop runs.
 - [x] Mode 0 object row staging now reuses one decoded object tile row per touched tile-row span instead of decoding VRAM and palette state per covered pixel.
 - [x] The per-scanline object cache now groups visible objects into stable priority buckets and flattens once instead of insertion-sorting the cache on every visible object.
+- [x] Object-cache construction now short-circuits when scanline visibility says objects are hidden everywhere, so common windowed cases no longer scan OAM just to prove that nothing can render.
 - [x] Mode 0 final composition now builds one span-level composition context per compositing span and reads staged background/object rows directly instead of rebuilding resolved candidate wrapper structs per pixel.
 - [x] Mode 0 final composition now decides frontmost-object priority and object alpha-blend eligibility from staged row metadata before rebuilding rich object/background structs, so the winning path pays most of the reconstruction cost.
 - [x] Mode 0 final composition now defers frontmost-background reconstruction and background target-2 lookup until the object/background winner and alpha path actually need them.
@@ -67,6 +68,7 @@ These are real properties of the current codebase, not aspirations.
 - [x] Visible-frame capture now writes mode-specific scanline colors directly into the destination row, so the hot frame-capture path no longer builds a generic `GbaPpuScanlineOutput` wrapper first.
 - [x] The common Mode 0 scanline color-write path now skips the `GbaPpuMode0ScanlineOutput` container, the `pixels[]` query array, and `workspace.record_mode_0_pixel(...)`, while leaving the richer query surface intact for tests and tooling.
 - [x] The common Mode 0 scanline color-write path now resolves final colors through a color-only per-pixel path instead of constructing rich `GbaPpuMode0ScanlineOutputPixel` metadata on the hot capture path.
+- [x] The common Mode 0 scanline color-write path now prepares raw layer/compositing/backdrop state directly instead of routing through the richer `GbaPpuMode0RenderContext` wrapper.
 - [ ] `prepare_scanline(...) -> resolve_visibility() -> resolve_layer_plan() -> resolve_compositing_plan() -> resolve_backdrop_plan()` builds a planner stack before entering the pixel loop.
 - [ ] The richer Mode 0 query surface still resolves output one pixel at a time through `resolve_mode_0_scanline_output_pixel(...)`.
 - [ ] Mode 0 final composition still runs one pixel at a time and still evaluates blend/priority rules per pixel even though candidate shape is now narrowed to direct row-buffer reads.

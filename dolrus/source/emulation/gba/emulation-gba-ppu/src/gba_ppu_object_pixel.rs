@@ -264,6 +264,18 @@ impl GbaPpuCachedObject {
 }
 
 impl GbaPpuScanlinePreparation {
+    pub(crate) fn resolve_object_cache_for_visibility(
+        self,
+        memory_map: &GbaMemoryMap,
+        visibility: GbaPpuScanlineVisibility,
+    ) -> Result<GbaPpuScanlineObjectCache, DolrusError> {
+        if !self.object_rendering_enabled() || !visibility.any_objects_visible() {
+            return Ok(GbaPpuScanlineObjectCache::new());
+        }
+
+        self.resolve_object_cache(memory_map)
+    }
+
     pub(crate) fn resolve_object_cache(
         self,
         memory_map: &GbaMemoryMap,
@@ -862,6 +874,36 @@ mod cache_equivalence_tests {
         assert_eq!(ordered_objects[2].object_index, 0);
         assert_eq!(ordered_objects[3].priority, 2);
         assert_eq!(ordered_objects[3].object_index, 2);
+    }
+
+    #[test]
+    fn object_cache_for_visibility_is_empty_when_scanline_windows_hide_objects_everywhere() {
+        let ppu_controller = GbaPpuController::new();
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+
+        memory_map
+            .with_io_register_bank_mut(|register_bank| {
+                ppu_controller.write_display_control(register_bank, 0x2040)?;
+                ppu_controller.write_window_control_register(register_bank, emulation_gba_io::GBA_IO_REGISTER_WINOUT_OFFSET, 0x0000)?;
+                Ok(())
+            })
+            .unwrap();
+
+        write_object_attributes(&mut memory_map, 0, 0x0000, 0x0000, 0x0000);
+        write_object_attributes(&mut memory_map, 1, 0x0000, 0x0008, 0x0400);
+
+        let (scanline_preparation, visibility) = memory_map
+            .with_io_register_bank(|register_bank| {
+                let scanline_preparation = ppu_controller.prepare_scanline(register_bank)?;
+                Ok::<_, DolrusError>((scanline_preparation, scanline_preparation.resolve_visibility()))
+            })
+            .unwrap();
+        let object_cache = scanline_preparation
+            .resolve_object_cache_for_visibility(&memory_map, visibility)
+            .unwrap();
+
+        assert!(!visibility.any_objects_visible());
+        assert!(object_cache.objects().is_empty());
     }
 
     fn resolve_object_pixel_from_visibility_uncached(

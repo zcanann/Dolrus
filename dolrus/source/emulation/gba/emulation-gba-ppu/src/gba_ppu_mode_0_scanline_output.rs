@@ -220,6 +220,15 @@ struct GbaPpuMode0SpanCompositionContext {
     backdrop_layer: GbaPpuBackdropLayer,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaPpuMode0CommonRenderState {
+    scanline_preparation: GbaPpuScanlinePreparation,
+    layer_plan: crate::GbaPpuScanlineLayerPlan,
+    compositing_plan: crate::GbaPpuScanlineCompositingPlan,
+    backdrop_plan: crate::GbaPpuScanlineBackdropPlan,
+    object_cache: crate::GbaPpuScanlineObjectCache,
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 struct GbaPpuMode0VisibleBackgroundState {
     frontmost_background: Option<(usize, GbaPpuBackgroundLayer)>,
@@ -457,7 +466,7 @@ impl GbaPpuScanlinePreparation {
             .prepare_mode_0_render_context(memory_map)?
             .ok_or_else(|| DolrusError::new("mode 0 render context unexpectedly missing for a non-blank mode 0 scanline"))?;
         workspace.clear();
-        build_mode_0_text_background_rows(&render_context, memory_map, workspace)?;
+        build_mode_0_text_background_rows(render_context.scanline_preparation(), render_context.layer_segments(), memory_map, workspace)?;
         render_context
             .scanline_preparation()
             .build_frontmost_object_row_with_cache(memory_map, render_context.visibility(), render_context.object_cache(), workspace)?;
@@ -549,16 +558,19 @@ impl GbaPpuScanlinePreparation {
             return Ok(());
         }
 
-        let render_context = self
-            .prepare_mode_0_render_context(memory_map)?
-            .ok_or_else(|| DolrusError::new("mode 0 render context unexpectedly missing for a non-blank mode 0 scanline"))?;
+        let common_render_state = self.prepare_mode_0_common_render_state(memory_map)?;
         workspace.clear();
-        build_mode_0_text_background_rows(&render_context, memory_map, workspace)?;
-        render_context
+        build_mode_0_text_background_rows(
+            common_render_state.scanline_preparation,
+            common_render_state.layer_plan.segments(),
+            memory_map,
+            workspace,
+        )?;
+        common_render_state
             .scanline_preparation()
-            .build_frontmost_object_row_with_cache(memory_map, render_context.visibility(), render_context.object_cache(), workspace)?;
-        let compositing_segments = render_context.compositing_segments();
-        let backdrop_segments = render_context.backdrop_segments();
+            .build_frontmost_object_row_with_cache(memory_map, common_render_state.visibility(), common_render_state.object_cache(), workspace)?;
+        let compositing_segments = common_render_state.compositing_segments();
+        let backdrop_segments = common_render_state.backdrop_segments();
         let mut compositing_segment_index = 0;
         let mut backdrop_segment_index = 0;
         let mut pixel = 0;
@@ -598,8 +610,14 @@ impl GbaPpuScanlinePreparation {
 
             let span_context = GbaPpuMode0SpanCompositionContext::from_compositing_segment(compositing_segment)?;
             while pixel < span_end_pixel {
-                destination[pixel as usize] =
-                    resolve_mode_0_scanline_color(&render_context, &span_context, compositing_segment, backdrop_segment, workspace, pixel)?;
+                destination[pixel as usize] = resolve_mode_0_scanline_color(
+                    common_render_state.scanline_preparation(),
+                    &span_context,
+                    compositing_segment,
+                    backdrop_segment,
+                    workspace,
+                    pixel,
+                )?;
                 pixel += 1;
             }
 
@@ -613,16 +631,55 @@ impl GbaPpuScanlinePreparation {
 
         Ok(())
     }
+
+    fn prepare_mode_0_common_render_state(
+        self,
+        memory_map: &GbaMemoryMap,
+    ) -> Result<GbaPpuMode0CommonRenderState, DolrusError> {
+        let layer_plan = self.resolve_layer_plan();
+        let compositing_plan = layer_plan.resolve_compositing_plan();
+        let backdrop_plan = compositing_plan.resolve_backdrop_plan(memory_map.read_palette_entry(0)?);
+        let object_cache = self.resolve_object_cache_for_visibility(memory_map, layer_plan.visibility())?;
+
+        Ok(GbaPpuMode0CommonRenderState {
+            scanline_preparation: self,
+            layer_plan,
+            compositing_plan,
+            backdrop_plan,
+            object_cache,
+        })
+    }
+}
+
+impl GbaPpuMode0CommonRenderState {
+    const fn scanline_preparation(self) -> GbaPpuScanlinePreparation {
+        self.scanline_preparation
+    }
+
+    const fn visibility(self) -> crate::GbaPpuScanlineVisibility {
+        self.layer_plan.visibility()
+    }
+
+    fn compositing_segments(&self) -> &[crate::GbaPpuScanlineCompositingSegment] {
+        self.compositing_plan.segments()
+    }
+
+    fn backdrop_segments(&self) -> &[crate::GbaPpuScanlineBackdropSegment] {
+        self.backdrop_plan.segments()
+    }
+
+    fn object_cache(&self) -> &crate::GbaPpuScanlineObjectCache {
+        &self.object_cache
+    }
 }
 
 fn build_mode_0_text_background_rows(
-    render_context: &GbaPpuMode0RenderContext,
+    scanline_preparation: GbaPpuScanlinePreparation,
+    layer_segments: &[crate::GbaPpuScanlineLayerSegment],
     memory_map: &GbaMemoryMap,
     workspace: &mut GbaPpuScanlineWorkspace,
 ) -> Result<(), DolrusError> {
-    let scanline_preparation = render_context.scanline_preparation();
-
-    for layer_segment in render_context.layer_segments() {
+    for layer_segment in layer_segments {
         let start_pixel = u16::from(layer_segment.start_pixel());
         let end_pixel = u16::from(layer_segment.end_pixel());
 
@@ -756,7 +813,7 @@ const fn mode_0_text_background_width_mask(background_layer: GbaPpuBackgroundLay
 }
 
 fn resolve_mode_0_scanline_color(
-    render_context: &GbaPpuMode0RenderContext,
+    scanline_preparation: GbaPpuScanlinePreparation,
     span_context: &GbaPpuMode0SpanCompositionContext,
     compositing_segment: GbaPpuScanlineCompositingSegment,
     backdrop_segment: GbaPpuScanlineBackdropSegment,
@@ -783,8 +840,8 @@ fn resolve_mode_0_scanline_color(
             .ok_or_else(|| DolrusError::new("mode 0 frontmost object color unexpectedly disappeared while resolving scanline color"))?;
 
         if !object_mode_can_alpha_blend(
-            render_context.blend_control().effect(),
-            render_context.blend_alpha_coefficients(),
+            scanline_preparation.blend_control().effect(),
+            scanline_preparation.blend_alpha_coefficients(),
             compositing_segment,
             frontmost_object_mode,
         ) {
@@ -793,7 +850,7 @@ fn resolve_mode_0_scanline_color(
 
         return Ok(
             match visible_background_state.object_alpha_target_2_color(*span_context, workspace, pixel, backdrop_color)? {
-                Some(alpha_target_2_color) => alpha_target_2_color.alpha_blend(frontmost_object_color, render_context.blend_alpha_coefficients()),
+                Some(alpha_target_2_color) => alpha_target_2_color.alpha_blend(frontmost_object_color, scanline_preparation.blend_alpha_coefficients()),
                 None => frontmost_object_color,
             },
         );
@@ -803,7 +860,7 @@ fn resolve_mode_0_scanline_color(
         return Ok(backdrop_color);
     };
 
-    if !alpha_effect_is_active(render_context.blend_control().effect(), render_context.blend_alpha_coefficients())
+    if !alpha_effect_is_active(scanline_preparation.blend_control().effect(), scanline_preparation.blend_alpha_coefficients())
         || !frontmost_candidate.target_1_color_effect_enabled()
     {
         return Ok(frontmost_background_color);
@@ -811,7 +868,7 @@ fn resolve_mode_0_scanline_color(
 
     Ok(
         match visible_background_state.background_alpha_target_2_color(*span_context, workspace, pixel, backdrop_color)? {
-            Some(alpha_target_2_color) => alpha_target_2_color.alpha_blend(frontmost_background_color, render_context.blend_alpha_coefficients()),
+            Some(alpha_target_2_color) => alpha_target_2_color.alpha_blend(frontmost_background_color, scanline_preparation.blend_alpha_coefficients()),
             None => frontmost_background_color,
         },
     )

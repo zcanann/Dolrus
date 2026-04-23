@@ -1,0 +1,18 @@
+Session summary:
+- Continued the GBA PPU renderer plan by tackling both remaining seams from the last checkpoint: cases where we still scanned all 128 objects unnecessarily, and richer render-context setup that the common Mode 0 color writer no longer needed.
+- Added `any_objects_visible()` to scanline visibility and `resolve_object_cache_for_visibility(...)` so Mode 0, Mode 1, affine, and bitmap scanline paths can skip object-cache construction when windows hide objects across the whole scanline.
+- Kept the richer `GbaPpuMode0RenderContext` query surface intact, but moved the common Mode 0 scanline color writer onto raw prepared layer/compositing/backdrop/object state instead of building the richer render-context wrapper first.
+- Added a focused regression in `gba_ppu_object_pixel.rs` to lock in the visibility-aware object-cache short-circuit and updated `docs/architecture/gba-ppu-renderer-plan.md` to record both audited wins.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_object_pixel -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_scanline_output_tests -- --nocapture`
+- `cargo test --workspace`
+
+Notes:
+- Left unrelated untracked `tmp_*` files alone.
+
+Next step:
+- Keep pushing the common PPU path by reducing the all-128-object scan itself further or deleting more planner/query work that still only serves the richer query surface.

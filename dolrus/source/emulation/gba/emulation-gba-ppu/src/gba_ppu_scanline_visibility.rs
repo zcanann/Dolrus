@@ -178,6 +178,13 @@ impl GbaPpuScanlineVisibility {
         &self.segments[..self.segment_count]
     }
 
+    pub fn any_objects_visible(&self) -> bool {
+        self.segments()
+            .iter()
+            .copied()
+            .any(GbaPpuScanlineVisibilitySegment::objects_visible)
+    }
+
     pub fn segment_containing_pixel(
         &self,
         pixel: u16,
