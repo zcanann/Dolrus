@@ -396,6 +396,41 @@ fn runtime_boundary_candidate(
     cycle_count.map(|cycle_count| GbaMachineRuntimeBoundary::new(cycle_count, reason))
 }
 
+fn ppu_cycles_until_next_runtime_boundary(machine: &GbaMachine) -> Option<u32> {
+    Some(machine.ppu_controller.cycles_until_next_phase_edge())
+}
+
+fn audio_cycles_until_next_runtime_boundary(machine: &GbaMachine) -> Option<u32> {
+    Some(machine.audio_controller.cycles_until_next_eventless_boundary())
+}
+
+fn timer_cycles_until_next_runtime_boundary(machine: &GbaMachine) -> Option<u32> {
+    machine.timer_controller.cycles_until_next_eventless_boundary()
+}
+
+fn serial_cycles_until_next_runtime_boundary(machine: &GbaMachine) -> Result<Option<u32>, DolrusError> {
+    let register_bank = machine.memory_map.io_register_bank()?;
+    machine
+        .serial_controller
+        .cycles_until_next_eventless_boundary(register_bank)
+}
+
+fn irq_entry_delay_cycles_until_next_runtime_boundary(machine: &GbaMachine) -> Option<u32> {
+    arm7tdmi_irq_entry_delay_remaining_cycles(machine)
+}
+
+fn low_power_wake_cycles_until_next_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<u32>, DolrusError> {
+    if machine.arm7tdmi_low_power_state.is_some() && arm7tdmi_low_power_state_wake_condition_is_met(machine)? {
+        return Ok(Some(0));
+    }
+
+    Ok(None)
+}
+
+fn audio_mmio_replay_cycles_until_next_runtime_boundary(machine: &GbaMachine) -> Option<u32> {
+    machine.arm7tdmi_audio_mmio_replay_overrun.as_ref().map(|_| 0)
+}
+
 fn record_runtime_boundary_candidate(
     next_boundary: &mut Option<GbaMachineRuntimeBoundary>,
     candidate: Option<GbaMachineRuntimeBoundary>,
@@ -417,37 +452,26 @@ fn next_eventless_runtime_boundary(machine: &GbaMachine) -> Result<Option<GbaMac
     let mut next_boundary = None;
     record_runtime_boundary_candidate(
         &mut next_boundary,
-        runtime_boundary_candidate(
-            Some(machine.ppu_controller.cycles_until_next_phase_edge()),
-            GbaMachineRuntimeBoundaryReason::PpuPhaseEdge,
-        ),
+        runtime_boundary_candidate(ppu_cycles_until_next_runtime_boundary(machine), GbaMachineRuntimeBoundaryReason::PpuPhaseEdge),
+    );
+    record_runtime_boundary_candidate(
+        &mut next_boundary,
+        runtime_boundary_candidate(audio_cycles_until_next_runtime_boundary(machine), GbaMachineRuntimeBoundaryReason::AudioSample),
     );
     record_runtime_boundary_candidate(
         &mut next_boundary,
         runtime_boundary_candidate(
-            Some(machine.audio_controller.cycles_until_next_eventless_boundary()),
-            GbaMachineRuntimeBoundaryReason::AudioSample,
-        ),
-    );
-    record_runtime_boundary_candidate(
-        &mut next_boundary,
-        runtime_boundary_candidate(
-            machine.timer_controller.cycles_until_next_eventless_boundary(),
+            timer_cycles_until_next_runtime_boundary(machine),
             GbaMachineRuntimeBoundaryReason::TimerOverflow,
         ),
     );
-    {
-        let register_bank = machine.memory_map.io_register_bank()?;
-        record_runtime_boundary_candidate(
-            &mut next_boundary,
-            runtime_boundary_candidate(
-                machine
-                    .serial_controller
-                    .cycles_until_next_eventless_boundary(register_bank)?,
-                GbaMachineRuntimeBoundaryReason::SerialTransfer,
-            ),
-        );
-    }
+    record_runtime_boundary_candidate(
+        &mut next_boundary,
+        runtime_boundary_candidate(
+            serial_cycles_until_next_runtime_boundary(machine)?,
+            GbaMachineRuntimeBoundaryReason::SerialTransfer,
+        ),
+    );
 
     Ok(next_boundary)
 }
@@ -457,22 +481,24 @@ fn next_scheduler_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<Gb
     record_runtime_boundary_candidate(
         &mut next_boundary,
         runtime_boundary_candidate(
-            arm7tdmi_irq_entry_delay_remaining_cycles(machine),
+            irq_entry_delay_cycles_until_next_runtime_boundary(machine),
             GbaMachineRuntimeBoundaryReason::IrqEntryDeadline,
         ),
     );
-    if machine.arm7tdmi_audio_mmio_replay_overrun.is_some() {
-        record_runtime_boundary_candidate(
-            &mut next_boundary,
-            Some(GbaMachineRuntimeBoundary::new(0, GbaMachineRuntimeBoundaryReason::AudioMmioReplayWrite)),
-        );
-    }
-    if machine.arm7tdmi_low_power_state.is_some() && arm7tdmi_low_power_state_wake_condition_is_met(machine)? {
-        record_runtime_boundary_candidate(
-            &mut next_boundary,
-            Some(GbaMachineRuntimeBoundary::new(0, GbaMachineRuntimeBoundaryReason::LowPowerWake)),
-        );
-    }
+    record_runtime_boundary_candidate(
+        &mut next_boundary,
+        runtime_boundary_candidate(
+            audio_mmio_replay_cycles_until_next_runtime_boundary(machine),
+            GbaMachineRuntimeBoundaryReason::AudioMmioReplayWrite,
+        ),
+    );
+    record_runtime_boundary_candidate(
+        &mut next_boundary,
+        runtime_boundary_candidate(
+            low_power_wake_cycles_until_next_runtime_boundary(machine)?,
+            GbaMachineRuntimeBoundaryReason::LowPowerWake,
+        ),
+    );
 
     Ok(next_boundary)
 }
@@ -579,7 +605,7 @@ fn execute_arm7tdmi_instruction_budget(
         }
 
         if machine.arm7tdmi_low_power_state.is_some() {
-            if !arm7tdmi_low_power_state_wake_condition_is_met(machine)? {
+            if low_power_wake_cycles_until_next_runtime_boundary(machine)?.is_none() {
                 advance_machine_elapsed_cycles(machine, available_cycles)?;
                 record_low_power_or_idle_machine_cycles(&mut arm7tdmi_step_summary, machine, available_cycles)?;
                 let active_cycle_count = active_cycle_count_for_low_power_or_idle_machine(machine, available_cycles);
@@ -587,10 +613,10 @@ fn execute_arm7tdmi_instruction_budget(
                 break;
             }
 
-            if machine.arm7tdmi_irq_entry_delay_remaining_cycles.is_some() {
+            if let Some(remaining_irq_entry_delay_cycle_count) = irq_entry_delay_cycles_until_next_runtime_boundary(machine) {
                 let low_power_irq_delay_cycle_count = machine
                     .arm7tdmi_irq_entry_delay_remaining_cycles
-                    .unwrap()
+                    .unwrap_or(remaining_irq_entry_delay_cycle_count)
                     .min(available_cycles);
                 consume_machine_active_cycles(machine, &mut arm7tdmi_step_summary, low_power_irq_delay_cycle_count)?;
                 record_runtime_step_chunk(machine, &mut runtime_step_chunk_recorder, low_power_irq_delay_cycle_count)?;
@@ -772,7 +798,7 @@ fn consume_cycles_until_irq_entry_deadline_if_due(
     runtime_step_chunk_recorder: &mut GbaMachineRuntimeStepChunkRecorder,
     available_cycles: &mut u32,
 ) -> Result<(), DolrusError> {
-    let Some(remaining_irq_entry_delay_cycle_count) = arm7tdmi_irq_entry_delay_remaining_cycles(machine) else {
+    let Some(remaining_irq_entry_delay_cycle_count) = irq_entry_delay_cycles_until_next_runtime_boundary(machine) else {
         return Ok(());
     };
     if remaining_irq_entry_delay_cycle_count == 0 || remaining_irq_entry_delay_cycle_count > *available_cycles {
@@ -1288,8 +1314,8 @@ mod tests {
     use super::super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState, dma_service::GbaMachineDmaServiceSummary};
     use super::{
         GbaMachineRuntimeBoundary, GbaMachineRuntimeBoundaryReason, GbaMachineRuntimeStepChunkRecorder, instruction_audio_mmio_replay_is_allowed,
-        next_eventless_runtime_boundary, next_scheduler_runtime_boundary, record_instruction_timer_audio_step_chunks, record_runtime_boundary_candidate,
-        runtime_boundary_candidate, try_step_runtime_chunk_eventlessly,
+        low_power_wake_cycles_until_next_runtime_boundary, next_eventless_runtime_boundary, next_scheduler_runtime_boundary,
+        record_instruction_timer_audio_step_chunks, record_runtime_boundary_candidate, runtime_boundary_candidate, try_step_runtime_chunk_eventlessly,
     };
     use common_types::ScratchVec;
 
@@ -1444,6 +1470,29 @@ mod tests {
                 .reasons
                 .contains(GbaMachineRuntimeBoundaryReason::IrqEntryDeadline)
         );
+    }
+
+    #[test]
+    fn scheduler_runtime_boundary_surfaces_positive_irq_deadlines() {
+        let mut machine = GbaMachine::new().unwrap();
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(1);
+
+        let next_boundary = next_scheduler_runtime_boundary(&mut machine).unwrap().unwrap();
+
+        assert_eq!(next_boundary.cycle_count, 1);
+        assert!(
+            next_boundary
+                .reasons
+                .contains(GbaMachineRuntimeBoundaryReason::IrqEntryDeadline)
+        );
+    }
+
+    #[test]
+    fn low_power_wake_runtime_boundary_is_unarmed_without_a_pending_wake_source() {
+        let mut machine = GbaMachine::new().unwrap();
+        machine.arm7tdmi_low_power_state = Some(GbaMachineArm7tdmiLowPowerState::Halt);
+
+        assert_eq!(low_power_wake_cycles_until_next_runtime_boundary(&mut machine).unwrap(), None);
     }
 
     #[test]

@@ -1,0 +1,38 @@
+Session summary:
+- Continued the GBA runtime chunk scheduler work and closed out Phase 1.
+- Standardized explicit runtime-boundary queries across the current scheduler sources and pushed that model deeper into the live step path.
+
+What changed:
+- Updated `docs/architecture/gba-runtime-chunk-scheduler-plan.md`.
+  - cleaned up the Phase 1 checklist after the implementation work landed.
+  - marked Phase 1 complete.
+  - removed stale audit language that claimed the machine still lacked an explicit scheduler-boundary reason list.
+- Updated `emulation-gba-machine/src/gba_machine/step.rs`.
+  - added explicit helper queries for runtime-boundary timing sources:
+    - PPU phase edge.
+    - audio sample boundary.
+    - timer overflow boundary.
+    - serial transfer boundary.
+    - IRQ entry delay boundary.
+    - low-power wake boundary.
+    - audio MMIO replay boundary.
+  - rewired `next_eventless_runtime_boundary(...)` and `next_scheduler_runtime_boundary(...)` to build from those helper queries instead of directly open-coding each source.
+  - replaced more ad-hoc low-power and IRQ-delay field peeks in the main machine step loop with the explicit boundary-query helpers.
+  - kept the current stepping behavior intact while making the runtime-boundary vocabulary reusable for future scheduler phases.
+- Added focused tests in `step.rs` covering:
+  - positive IRQ deadline boundaries.
+  - unarmed low-power wake boundaries.
+  - the existing exact IRQ and low-power wake edge reporting through the scheduler resolver.
+
+Why this shape:
+- This turns Phase 1 into a real compatibility layer instead of a one-off boundary struct.
+- The current step path now uses the same runtime-boundary vocabulary that later phases will cache and schedule against, which lowers the risk of Phase 2 becoming a parallel architecture.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine step::tests -- --nocapture`
+- `cargo test --workspace`
+
+Notes:
+- Left unrelated untracked `tmp_*` artifacts alone.
+- The next clean move is Phase 2: add compact machine-owned deadline cache fields and start invalidating only the affected boundary sources instead of recomputing them all from first principles.

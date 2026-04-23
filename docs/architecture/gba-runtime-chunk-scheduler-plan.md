@@ -59,14 +59,6 @@ These are real properties of the current codebase, not aspirations.
 - [ ] PPU runtime stepping still loops phase-by-phase inside `step_ppu_and_capture_visible_frame(...)` for every eventful chunk.
 - [ ] Audio MMIO replay still re-enters runtime chunk recording recursively, which fragments otherwise simple runtime spans.
 - [ ] Runtime chunk accumulation still materializes chunk records and replays them during finalization instead of using a lighter-weight edge summary model.
-- [ ] The machine does not yet have one explicit list of scheduler boundary reasons such as:
-  - [ ] PPU phase edge.
-  - [ ] Timer overflow.
-  - [ ] Audio sample boundary.
-  - [ ] Serial transfer completion edge.
-  - [ ] Audio MMIO replay write.
-  - [ ] IRQ entry deadline.
-  - [ ] Low-power wake boundary.
 
 ## Architecture Thesis
 
@@ -113,15 +105,15 @@ The target runtime stack is:
 
 Goal: stop treating each subsystem check as an isolated predicate and define one shared runtime boundary vocabulary.
 
-- [ ] Introduce a compact runtime boundary reason model for the GBA machine.
-- [ ] Standardize subsystem-facing "cycles until next runtime boundary" queries where they do not already exist.
-- [ ] Distinguish "no boundary armed" from "boundary is exactly now" without extra ad-hoc conditionals.
-- [ ] Make IRQ entry delay and low-power wake boundaries first-class scheduler concepts.
-- [ ] Keep the current step path intact while the new boundary model is audited in parallel.
+- [x] Introduce a compact runtime boundary reason model for the GBA machine.
+- [x] Standardize subsystem-facing "cycles until next runtime boundary" queries where they do not already exist.
+- [x] Distinguish "no boundary armed" from "boundary is exactly now" without extra ad-hoc conditionals.
+- [x] Make IRQ entry delay and low-power wake boundaries first-class scheduler concepts.
+- [x] Keep the current step path intact while the new boundary model is audited in parallel.
 
 Phase 1 done means:
 
-- [ ] one place in the machine can describe the next possible runtime boundary and why it exists.
+- [x] one place in the machine can describe the next possible runtime boundary and why it exists.
 
 ### Phase 2. Add a machine-owned deadline cache
 
