@@ -29,6 +29,28 @@ pub struct GbaPpuBackgroundLayer {
 }
 
 impl GbaPpuBackgroundLayer {
+    pub(crate) const fn new(
+        background_id: GbaBackgroundId,
+        render_kind: GbaPpuBackgroundRenderKind,
+        control: GbaBackgroundControl,
+        horizontal_offset: GbaBackgroundOffset,
+        vertical_offset: GbaBackgroundOffset,
+        target_1_color_effect_enabled: bool,
+        target_2_color_effect_enabled: bool,
+        uses_variant_palette: bool,
+    ) -> Self {
+        Self {
+            background_id,
+            render_kind,
+            control,
+            horizontal_offset,
+            vertical_offset,
+            target_1_color_effect_enabled,
+            target_2_color_effect_enabled,
+            uses_variant_palette,
+        }
+    }
+
     pub const fn background_id(self) -> GbaBackgroundId {
         self.background_id
     }
@@ -74,11 +96,23 @@ pub struct GbaPpuBackdropLayer {
 }
 
 impl GbaPpuBackdropLayer {
-    const fn empty() -> Self {
+    pub(crate) const fn empty() -> Self {
         Self {
             target_1_color_effect_enabled: false,
             target_2_color_effect_enabled: false,
             uses_variant_palette: false,
+        }
+    }
+
+    pub(crate) const fn new(
+        target_1_color_effect_enabled: bool,
+        target_2_color_effect_enabled: bool,
+        uses_variant_palette: bool,
+    ) -> Self {
+        Self {
+            target_1_color_effect_enabled,
+            target_2_color_effect_enabled,
+            uses_variant_palette,
         }
     }
 

@@ -70,7 +70,8 @@ These are real properties of the current codebase, not aspirations.
 - [x] The common Mode 0 scanline color-write path now skips the `GbaPpuMode0ScanlineOutput` container, the `pixels[]` query array, and `workspace.record_mode_0_pixel(...)`, while leaving the richer query surface intact for tests and tooling.
 - [x] The common Mode 0 scanline color-write path now resolves final colors through a color-only per-pixel path instead of constructing rich `GbaPpuMode0ScanlineOutputPixel` metadata on the hot capture path.
 - [x] The common Mode 0 scanline color-write path now prepares raw layer/compositing/backdrop state directly instead of routing through the richer `GbaPpuMode0RenderContext` wrapper.
-- [ ] `prepare_scanline(...) -> resolve_visibility() -> resolve_layer_plan() -> resolve_compositing_plan() -> resolve_backdrop_plan()` builds a planner stack before entering the pixel loop.
+- [x] The common Mode 0 scanline color-write path now builds one compact visibility-derived span plan directly instead of allocating the full `resolve_layer_plan() -> resolve_compositing_plan() -> resolve_color_effect_plan() -> resolve_backdrop_plan()` chain first.
+- [ ] The richer query surface still builds `prepare_scanline(...) -> resolve_visibility() -> resolve_layer_plan() -> resolve_compositing_plan() -> resolve_backdrop_plan()` before entering its per-pixel path.
 - [ ] The richer Mode 0 query surface still resolves output one pixel at a time through `resolve_mode_0_scanline_output_pixel(...)`.
 - [ ] Mode 0 final composition still runs one pixel at a time and still evaluates blend/priority rules per pixel even though candidate shape is now narrowed to direct row-buffer reads.
 - [ ] Text backgrounds outside the new Mode 0 row path are still resolved on demand from inner loops through `resolve_text_background_pixel_from_background_layer_with_cache(...)`.
