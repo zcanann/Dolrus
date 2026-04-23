@@ -1,0 +1,23 @@
+Session goal:
+- Keep advancing the next Mode 0 compositor phase by removing the remaining per-pixel multi-background visibility rescan from the generic final-composition path.
+
+What I changed:
+- Added per-pixel Mode 0 composition-state storage to `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_workspace.rs` for the frontmost visible background layer index plus the object-alpha and background-alpha target-2 background layer indices.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output.rs` so, after text background rows are staged, the renderer builds one visible-background-state row into the workspace before final composition begins.
+- Switched the generic multi-background Mode 0 color-write path and rich output path to consume that staged composition-state row instead of calling the background visibility scan inside the final per-pixel compositor.
+- Kept the existing backdrop-only and single-background fast paths intact, so the common simple spans still bypass the multi-background machinery entirely.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` to record that per-pixel visible-background winner/target-2 metadata is now staged into the reusable workspace before the final pass.
+
+Why this matters:
+- Before this pass, the simple spans were specialized, but the remaining multi-background path still rediscovered frontmost and target-2 backgrounds inside the final compositor itself.
+- This change moves more of Mode 0 toward the intended row-buffer architecture: one pass stages compact composition metadata, and the final pass consumes that metadata instead of rescanning staged background rows for every pixel.
+- Even if the total work is not yet minimized, the work is now in a more reusable, data-local shape that is easier to keep branch-light and easier to profile or SIMD-shape later.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Reprofile again and see whether the remaining Mode 0 compositor cost is now dominated by blend/object winner logic rather than background-state discovery.
+- If we stay on Mode 0 after that, keep narrowing the final pass toward a compact precomputed composition row and look for dense row segments where portable SIMD can help without introducing scatter-heavy writes.

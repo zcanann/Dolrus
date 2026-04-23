@@ -14,6 +14,9 @@ pub(crate) struct GbaPpuScanlineWorkspace {
     backdrop_colors: [GbaPpuColor; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     frontmost_background_ids: [Option<GbaBackgroundId>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     frontmost_object_indices: [Option<u8>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    mode_0_frontmost_background_layer_indices: [Option<u8>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    mode_0_object_alpha_target_2_background_layer_indices: [Option<u8>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    mode_0_background_alpha_target_2_background_layer_indices: [Option<u8>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     object_row: GbaPpuObjectRowBuffer,
     text_background_rows: [GbaPpuTextBackgroundRowBuffer; GBA_BACKGROUND_COUNT],
     text_background_caches: [GbaPpuTextBackgroundPixelCache; GBA_BACKGROUND_COUNT],
@@ -32,6 +35,9 @@ impl GbaPpuScanlineWorkspace {
             backdrop_colors: [GBA_PPU_CLEAR_WORKSPACE_COLOR; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             frontmost_background_ids: [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             frontmost_object_indices: [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            mode_0_frontmost_background_layer_indices: [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            mode_0_object_alpha_target_2_background_layer_indices: [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            mode_0_background_alpha_target_2_background_layer_indices: [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             object_row: GbaPpuObjectRowBuffer::new(),
             text_background_rows: [GbaPpuTextBackgroundRowBuffer::new(); GBA_BACKGROUND_COUNT],
             text_background_caches: [GbaPpuTextBackgroundPixelCache::new(); GBA_BACKGROUND_COUNT],
@@ -43,6 +49,9 @@ impl GbaPpuScanlineWorkspace {
         self.backdrop_colors = [GBA_PPU_CLEAR_WORKSPACE_COLOR; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.frontmost_background_ids = [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.frontmost_object_indices = [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+        self.mode_0_frontmost_background_layer_indices = [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+        self.mode_0_object_alpha_target_2_background_layer_indices = [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+        self.mode_0_background_alpha_target_2_background_layer_indices = [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.object_row = GbaPpuObjectRowBuffer::new();
         self.text_background_rows = [GbaPpuTextBackgroundRowBuffer::new(); GBA_BACKGROUND_COUNT];
         self.text_background_caches = [GbaPpuTextBackgroundPixelCache::new(); GBA_BACKGROUND_COUNT];
@@ -197,6 +206,40 @@ impl GbaPpuScanlineWorkspace {
         pixel: u16,
     ) -> Option<GbaPpuObjectMode> {
         self.object_row.mode(pixel)
+    }
+
+    pub(crate) fn record_mode_0_visible_background_state(
+        &mut self,
+        pixel: u16,
+        frontmost_background_layer_index: Option<u8>,
+        object_alpha_target_2_background_layer_index: Option<u8>,
+        background_alpha_target_2_background_layer_index: Option<u8>,
+    ) {
+        let pixel_index = pixel as usize;
+        self.mode_0_frontmost_background_layer_indices[pixel_index] = frontmost_background_layer_index;
+        self.mode_0_object_alpha_target_2_background_layer_indices[pixel_index] = object_alpha_target_2_background_layer_index;
+        self.mode_0_background_alpha_target_2_background_layer_indices[pixel_index] = background_alpha_target_2_background_layer_index;
+    }
+
+    pub(crate) fn mode_0_frontmost_background_layer_index(
+        &self,
+        pixel: u16,
+    ) -> Option<u8> {
+        self.mode_0_frontmost_background_layer_indices[pixel as usize]
+    }
+
+    pub(crate) fn mode_0_object_alpha_target_2_background_layer_index(
+        &self,
+        pixel: u16,
+    ) -> Option<u8> {
+        self.mode_0_object_alpha_target_2_background_layer_indices[pixel as usize]
+    }
+
+    pub(crate) fn mode_0_background_alpha_target_2_background_layer_index(
+        &self,
+        pixel: u16,
+    ) -> Option<u8> {
+        self.mode_0_background_alpha_target_2_background_layer_indices[pixel as usize]
     }
 
     pub(crate) fn record_mode_0_pixel(
