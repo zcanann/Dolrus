@@ -8,6 +8,7 @@ use crate::{
 };
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
+const GBA_PPU_TEXT_TILE_PIXEL_DIMENSION: u16 = 8;
 const GBA_PPU_EMPTY_MODE_0_SCANLINE_OUTPUT_PIXEL: GbaPpuMode0ScanlineOutputPixel = GbaPpuMode0ScanlineOutputPixel::empty();
 const GBA_PPU_FORCED_BLANK_COLOR: GbaPpuColor = GbaPpuColor::new(0x7FFF);
 const GBA_PPU_FORCED_BLANK_MODE_0_SCANLINE_OUTPUT_PIXEL: GbaPpuMode0ScanlineOutputPixel =
@@ -705,19 +706,25 @@ fn build_mode_0_text_background_row_pixels_without_mosaic(
     start_pixel: u16,
     end_pixel: u16,
 ) -> Result<(), DolrusError> {
+    let background_control = background_layer.control();
+    let horizontal_wrap_mask = crate::gba_ppu_text_background_pixel::text_background_horizontal_wrap_mask(background_control);
+    let (mut source_x, source_y) = scanline_preparation
+        .text_background_source_pixel_coordinates(background_layer, start_pixel)
+        .ok_or_else(|| DolrusError::new("mode 0 non-mosaic text background source coordinates unexpectedly disappeared"))?;
+    let source_row_y = source_y % GBA_PPU_TEXT_TILE_PIXEL_DIMENSION;
+    let tile_y = source_y / GBA_PPU_TEXT_TILE_PIXEL_DIMENSION;
     let mut pixel = start_pixel;
 
     while pixel < end_pixel {
-        let (source_x, source_y) = scanline_preparation
-            .text_background_source_pixel_coordinates(background_layer, pixel)
-            .ok_or_else(|| DolrusError::new("mode 0 non-mosaic text background source coordinates unexpectedly disappeared"))?;
+        let tile_x = source_x / GBA_PPU_TEXT_TILE_PIXEL_DIMENSION;
+        let source_local_x = usize::from(source_x % GBA_PPU_TEXT_TILE_PIXEL_DIMENSION);
         let (resolved_row, uses_variant_color) = {
             let background_cache = &mut workspace.text_background_caches_mut()[background_id.index()];
-            scanline_preparation.cached_text_background_output_row(memory_map, background_layer, source_x, source_y, background_cache)?
+            scanline_preparation.cached_text_background_output_row_for_tile_row(memory_map, background_layer, tile_x, tile_y, source_row_y, background_cache)?
         };
-        let span_end_pixel = (pixel + (8 - (source_x % 8))).min(end_pixel);
-        let source_local_x = usize::from(source_x % 8);
-        let span_len = usize::from(span_end_pixel - pixel);
+        let span_len_pixels = (GBA_PPU_TEXT_TILE_PIXEL_DIMENSION - (source_local_x as u16)).min(end_pixel - pixel);
+        let span_end_pixel = pixel + span_len_pixels;
+        let span_len = usize::from(span_len_pixels);
         workspace.record_text_background_row_span(
             background_id,
             pixel,
@@ -729,6 +736,7 @@ fn build_mode_0_text_background_row_pixels_without_mosaic(
             uses_variant_color,
         );
         pixel = span_end_pixel;
+        source_x = (source_x + span_len_pixels) & horizontal_wrap_mask;
     }
 
     Ok(())

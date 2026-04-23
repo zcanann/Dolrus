@@ -372,6 +372,69 @@ fn mode_0_workspace_text_row_generation_preserves_flipped_tile_row_order_across_
 }
 
 #[test]
+fn mode_0_workspace_text_row_generation_wraps_non_mosaic_source_x_across_background_width() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x0100)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background0, 0x0180)?;
+            ppu_controller.write_background_offset(
+                register_bank,
+                GbaBackgroundId::Background0,
+                emulation_gba_io::GbaBackgroundOffsetAxis::Horizontal,
+                252,
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+    for palette_index in 1..=15usize {
+        memory_map
+            .write_palette_entry(palette_index, 0x0500 + palette_index as u16)
+            .unwrap();
+    }
+
+    memory_map.write_video_ram_halfword(0x0800, 0x0000).unwrap();
+    memory_map.write_video_ram_halfword(0x083E, 0x001F).unwrap();
+    memory_map.write_video_ram_halfword(0x0000, 0x0A09).unwrap();
+    memory_map.write_video_ram_halfword(0x0002, 0x0C0B).unwrap();
+    memory_map.write_video_ram_halfword(0x0004, 0x0E0D).unwrap();
+    memory_map.write_video_ram_halfword(0x0006, 0x010F).unwrap();
+    memory_map.write_video_ram_halfword(0x07C0, 0x0201).unwrap();
+    memory_map.write_video_ram_halfword(0x07C2, 0x0403).unwrap();
+    memory_map.write_video_ram_halfword(0x07C4, 0x0605).unwrap();
+    memory_map.write_video_ram_halfword(0x07C6, 0x0807).unwrap();
+
+    let scanline_output = ppu_controller
+        .resolve_mode_0_scanline_output(&memory_map)
+        .unwrap()
+        .unwrap();
+
+    for pixel in 0..8u16 {
+        let resolved_pixel = scanline_output.pixel(pixel).unwrap();
+        let expected_source_x = if pixel < 4 { 252 + pixel } else { pixel - 4 };
+        let expected_palette_index = if pixel < 4 { 5 + usize::from(pixel) } else { 9 + usize::from(pixel - 4) };
+
+        assert_eq!(
+            resolved_pixel.color(),
+            GbaPpuColor::new(0x0500 + expected_palette_index as u16),
+            "pixel {pixel} resolved the wrong wrapped tile-row color"
+        );
+        assert_eq!(
+            resolved_pixel
+                .frontmost_background()
+                .unwrap()
+                .background_pixel()
+                .source_x(),
+            expected_source_x,
+            "pixel {pixel} recorded the wrong wrapped source x"
+        );
+    }
+}
+
+#[test]
 fn mode_0_object_pixels_take_priority_over_equal_priority_backgrounds() {
     let ppu_controller = GbaPpuController::new();
     let mut memory_map = GbaMemoryMap::new().unwrap();

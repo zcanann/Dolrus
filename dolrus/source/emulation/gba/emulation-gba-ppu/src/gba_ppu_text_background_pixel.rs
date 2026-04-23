@@ -201,13 +201,26 @@ impl GbaPpuScanlinePreparation {
         source_y: u16,
         cache: &mut GbaPpuTextBackgroundPixelCache,
     ) -> Result<(GbaPpuResolvedTextTileRow, bool), DolrusError> {
+        let (tile_x, tile_y, source_row_y) = text_tile_row_coordinates(source_x, source_y);
+        self.cached_text_background_output_row_for_tile_row(memory_map, background_layer, tile_x, tile_y, source_row_y, cache)
+    }
+
+    pub(crate) fn cached_text_background_output_row_for_tile_row(
+        self,
+        memory_map: &GbaMemoryMap,
+        background_layer: GbaPpuBackgroundLayer,
+        tile_x: u16,
+        tile_y: u16,
+        source_row_y: u16,
+        cache: &mut GbaPpuTextBackgroundPixelCache,
+    ) -> Result<(GbaPpuResolvedTextTileRow, bool), DolrusError> {
         if background_layer.render_kind() != GbaPpuBackgroundRenderKind::Text {
             return Ok((GbaPpuResolvedTextTileRow::new(0, [GbaPpuColor::new(0); 8]), false));
         }
 
         let uses_variant_color =
             background_layer.uses_variant_palette() && matches!(self.blend_control().effect(), GbaBlendEffect::Brighten | GbaBlendEffect::Darken);
-        ensure_cached_text_tile_row(memory_map, background_layer.control(), source_x, source_y, cache)?;
+        ensure_cached_text_tile_row_for_tile_row(memory_map, background_layer.control(), tile_x, tile_y, source_row_y, cache)?;
         let tile_row = cache
             .tile_row
             .as_mut()
@@ -400,8 +413,16 @@ fn read_text_map_entry(
     source_x: u16,
     source_y: u16,
 ) -> Result<GbaPpuTextBackgroundMapEntry, DolrusError> {
-    let tile_x = source_x / GBA_PPU_TEXT_TILE_PIXEL_DIMENSION;
-    let tile_y = source_y / GBA_PPU_TEXT_TILE_PIXEL_DIMENSION;
+    let (tile_x, tile_y, _) = text_tile_row_coordinates(source_x, source_y);
+    read_text_map_entry_for_tile(memory_map, background_control, tile_x, tile_y)
+}
+
+fn read_text_map_entry_for_tile(
+    memory_map: &GbaMemoryMap,
+    background_control: GbaBackgroundControl,
+    tile_x: u16,
+    tile_y: u16,
+) -> Result<GbaPpuTextBackgroundMapEntry, DolrusError> {
     let screenblock_width = if (background_control.screen_size() & 1) != 0 { 2u32 } else { 1u32 };
     let screenblock_index =
         u32::from(tile_x / GBA_PPU_TEXT_SCREENBLOCK_TILE_DIMENSION) + (u32::from(tile_y / GBA_PPU_TEXT_SCREENBLOCK_TILE_DIMENSION) * screenblock_width);
@@ -414,48 +435,36 @@ fn read_text_map_entry(
     Ok(GbaPpuTextBackgroundMapEntry::new(memory_map.read_video_ram_halfword(map_entry_byte_offset)?))
 }
 
-fn ensure_cached_text_tile_row(
+fn ensure_cached_text_tile_row_for_tile_row(
     memory_map: &GbaMemoryMap,
     background_control: GbaBackgroundControl,
-    source_x: u16,
-    source_y: u16,
+    tile_x: u16,
+    tile_y: u16,
+    source_row_y: u16,
     cache: &mut GbaPpuTextBackgroundPixelCache,
 ) -> Result<(), DolrusError> {
-    let tile_x = source_x / GBA_PPU_TEXT_TILE_PIXEL_DIMENSION;
-    let tile_y = source_y / GBA_PPU_TEXT_TILE_PIXEL_DIMENSION;
-    let source_row_y = source_y % GBA_PPU_TEXT_TILE_PIXEL_DIMENSION;
-
-    if !matches!(
+    if matches!(
         cache.tile_row,
         Some(tile_row)
             if tile_row.tile_x == tile_x
                 && tile_row.tile_y == tile_y
                 && tile_row.source_row_y == source_row_y
     ) {
-        cache.tile_row = Some(load_text_tile_row_cache(
-            memory_map,
-            background_control,
-            source_x,
-            source_y,
-            tile_x,
-            tile_y,
-            source_row_y,
-        )?);
+        return Ok(());
     }
 
+    cache.tile_row = Some(load_text_tile_row_cache(memory_map, background_control, tile_x, tile_y, source_row_y)?);
     Ok(())
 }
 
 fn load_text_tile_row_cache(
     memory_map: &GbaMemoryMap,
     background_control: GbaBackgroundControl,
-    source_x: u16,
-    source_y: u16,
     tile_x: u16,
     tile_y: u16,
     source_row_y: u16,
 ) -> Result<GbaPpuTextBackgroundTileRowCache, DolrusError> {
-    let map_entry = read_text_map_entry(memory_map, background_control, source_x, source_y)?;
+    let map_entry = read_text_map_entry_for_tile(memory_map, background_control, tile_x, tile_y)?;
     let mut local_y = source_row_y;
     if map_entry.vertical_flip {
         local_y = (GBA_PPU_TEXT_TILE_PIXEL_DIMENSION - 1) - local_y;
@@ -578,6 +587,21 @@ fn read_text_tile_palette_entry_index(
     let tile_row_byte = memory_map.read_video_ram_byte(tile_row_byte_offset + u32::from(local_x / 2))?;
 
     Ok(if (local_x & 1) == 0 { tile_row_byte & 0x0F } else { tile_row_byte >> 4 })
+}
+
+const fn text_tile_row_coordinates(
+    source_x: u16,
+    source_y: u16,
+) -> (u16, u16, u16) {
+    (
+        source_x / GBA_PPU_TEXT_TILE_PIXEL_DIMENSION,
+        source_y / GBA_PPU_TEXT_TILE_PIXEL_DIMENSION,
+        source_y % GBA_PPU_TEXT_TILE_PIXEL_DIMENSION,
+    )
+}
+
+pub(crate) const fn text_background_horizontal_wrap_mask(background_control: GbaBackgroundControl) -> u16 {
+    text_background_wrap_masks(background_control).0
 }
 
 const fn text_background_wrap_masks(background_control: GbaBackgroundControl) -> (u16, u16) {

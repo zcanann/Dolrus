@@ -1,0 +1,24 @@
+Session goal:
+- Follow the remaining Mode 0 text-background profile cluster by cutting repeated source progression and tile-row identity setup from the hot non-mosaic row builder before reprofiling again.
+
+What I changed:
+- Reworked `gba_ppu_mode_0_scanline_output.rs` so the non-mosaic Mode 0 text row builder computes source coordinates once at run start, advances a wrapped linear `source_x` cursor across the run, and enters the text-row cache by `(tile_x, tile_y, source_row_y)` instead of re-querying full source coordinates at each tile-row span.
+- Extended `gba_ppu_text_background_pixel.rs` with a direct `cached_text_background_output_row_for_tile_row(...)` path that accepts tile-row identity explicitly, plus shared helpers for tile-row coordinate derivation and tile-based text map entry lookup.
+- Tightened the text-row cache fill path so cache misses now load from tile coordinates directly, avoiding the extra source-coordinate-to-tile-key rebuild on the new hot row path.
+- Added a focused Mode 0 regression in `gba_ppu_mode_0_scanline_output_tests.rs` that proves non-mosaic text row generation wraps `source_x` correctly across the background-width seam while preserving the expected colors and recorded source metadata.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` to record that the hot non-mosaic text path now advances a wrapped linear source cursor and enters the cache by tile-row identity.
+
+Why this matters:
+- The last two profiles still had the remaining PPU heat clustered around Mode 0 text row generation, cached text background rows, and text tile-row cache loads.
+- We had already tightened VRAM/palette loads and cached variant-colored rows, so the next meaningful cut was the control flow around those loads rather than another micro-optimization inside decode.
+- This pass keeps the work squarely inside the renderer and makes the hottest non-mosaic text path cheaper without changing the visible-output contract.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_text_background_pixel_tests -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Reprofile again and confirm whether the remaining Mode 0 text cost is now mostly final-compositor background scans or the still-generic mosaic/text query paths.
+- If the text cluster is still materially hot, the next clean move is likely reducing remaining per-pixel background visibility/composition work rather than pushing further on text tile-row loading.
