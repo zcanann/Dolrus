@@ -7,6 +7,16 @@ use crate::{
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
 const GBA_PPU_CLEAR_WORKSPACE_COLOR: GbaPpuColor = GbaPpuColor::new(0);
+const GBA_PPU_EMPTY_MODE_0_COMPOSITION_KIND: GbaPpuMode0CompositionKind = GbaPpuMode0CompositionKind::BackdropOnly;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum GbaPpuMode0CompositionKind {
+    BackdropOnly,
+    FrontmostObject,
+    FrontmostObjectAlpha,
+    FrontmostBackground,
+    FrontmostBackgroundAlpha,
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct GbaPpuScanlineWorkspace {
@@ -21,6 +31,7 @@ pub(crate) struct GbaPpuScanlineWorkspace {
     mode_0_object_alpha_uses_backdrop: [bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     mode_0_background_alpha_target_2_background_layer_indices: [Option<u8>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     mode_0_background_alpha_uses_backdrop: [bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    mode_0_composition_kinds: [GbaPpuMode0CompositionKind; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     object_row: GbaPpuObjectRowBuffer,
     text_background_rows: [GbaPpuTextBackgroundRowBuffer; GBA_BACKGROUND_COUNT],
     text_background_caches: [GbaPpuTextBackgroundPixelCache; GBA_BACKGROUND_COUNT],
@@ -46,6 +57,7 @@ impl GbaPpuScanlineWorkspace {
             mode_0_object_alpha_uses_backdrop: [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             mode_0_background_alpha_target_2_background_layer_indices: [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             mode_0_background_alpha_uses_backdrop: [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            mode_0_composition_kinds: [GBA_PPU_EMPTY_MODE_0_COMPOSITION_KIND; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             object_row: GbaPpuObjectRowBuffer::new(),
             text_background_rows: [GbaPpuTextBackgroundRowBuffer::new(); GBA_BACKGROUND_COUNT],
             text_background_caches: [GbaPpuTextBackgroundPixelCache::new(); GBA_BACKGROUND_COUNT],
@@ -64,6 +76,7 @@ impl GbaPpuScanlineWorkspace {
         self.mode_0_object_alpha_uses_backdrop = [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.mode_0_background_alpha_target_2_background_layer_indices = [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.mode_0_background_alpha_uses_backdrop = [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+        self.mode_0_composition_kinds = [GBA_PPU_EMPTY_MODE_0_COMPOSITION_KIND; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.object_row = GbaPpuObjectRowBuffer::new();
         self.text_background_rows = [GbaPpuTextBackgroundRowBuffer::new(); GBA_BACKGROUND_COUNT];
         self.text_background_caches = [GbaPpuTextBackgroundPixelCache::new(); GBA_BACKGROUND_COUNT];
@@ -294,6 +307,21 @@ impl GbaPpuScanlineWorkspace {
         pixel: u16,
     ) -> bool {
         self.mode_0_background_alpha_uses_backdrop[pixel as usize]
+    }
+
+    pub(crate) fn record_mode_0_composition_kind(
+        &mut self,
+        pixel: u16,
+        composition_kind: GbaPpuMode0CompositionKind,
+    ) {
+        self.mode_0_composition_kinds[pixel as usize] = composition_kind;
+    }
+
+    pub(crate) fn mode_0_composition_kind(
+        &self,
+        pixel: u16,
+    ) -> GbaPpuMode0CompositionKind {
+        self.mode_0_composition_kinds[pixel as usize]
     }
 
     pub(crate) fn record_mode_0_pixel(

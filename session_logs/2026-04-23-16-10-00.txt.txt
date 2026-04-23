@@ -1,0 +1,23 @@
+Session goal:
+- Keep advancing the Mode 0 compositor phase by staging one more compact per-pixel composition classification row so the final pass can branch on precomputed output kind instead of open-coding the remaining winner/effect structure.
+
+What I changed:
+- Added `GbaPpuMode0CompositionKind` to `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_scanline_workspace.rs` and gave the reusable workspace one per-pixel row of those composition kinds.
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output.rs` so, after visible-background state and object-vs-background winner rows are staged, the renderer now builds a per-pixel composition-kind row for Mode 0.
+- Switched the generic Mode 0 color path and rich output path to match on that staged composition kind instead of re-deriving the remaining backdrop/object/background branch tree inline.
+- Switched the backdrop-only and single-background fast paths to use that same staged composition-kind row, keeping the specialized span loops while removing another layer of ad hoc per-pixel branching.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` to record that the final compositor now consumes a precomputed composition-kind row.
+
+Why this matters:
+- After the previous passes, the final Mode 0 path still had the same winner/effect branch structure duplicated across the color-only and rich output resolvers.
+- The actual decision now depends only on already-staged row state plus scanline-global blend state, so it is better represented as one compact row than as repeated per-pixel control flow.
+- This keeps the hot capture path and the richer query path aligned around the same row-driven composition model and makes the remaining final pass easier to profile as a consumer rather than a decision engine.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Reprofile and see whether the remaining Mode 0 cost is now mostly rich output reconstruction versus the direct color-write path.
+- If we keep pushing Phase 5 before widening out, look at whether the richer Mode 0 query path can share more direct reconstruction helpers or compact output rows so it stops paying as much per-pixel rebuild cost.
