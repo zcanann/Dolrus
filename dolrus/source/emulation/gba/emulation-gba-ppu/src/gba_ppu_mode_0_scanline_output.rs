@@ -487,14 +487,58 @@ impl GbaPpuScanlinePreparation {
             }
 
             let span_context = GbaPpuMode0SpanCompositionContext::from_common_span(span);
-            while pixel < span_end_pixel {
-                let resolved_pixel =
-                    resolve_mode_0_scanline_output_pixel_from_common_span(common_render_state.scanline_preparation(), &span_context, span, workspace, pixel)?;
-                let pixel_index = pixel as usize;
-                colors[pixel_index] = resolved_pixel.color();
-                pixels[pixel_index] = resolved_pixel;
-                workspace.record_mode_0_pixel(pixel, resolved_pixel);
-                pixel += 1;
+            match span.background_layer_count {
+                0 => {
+                    while pixel < span_end_pixel {
+                        let resolved_pixel = resolve_mode_0_scanline_output_pixel_from_backdrop_only_span(
+                            common_render_state.scanline_preparation(),
+                            &span_context,
+                            span,
+                            workspace,
+                            pixel,
+                        )?;
+                        let pixel_index = pixel as usize;
+                        colors[pixel_index] = resolved_pixel.color();
+                        pixels[pixel_index] = resolved_pixel;
+                        workspace.record_mode_0_pixel(pixel, resolved_pixel);
+                        pixel += 1;
+                    }
+                }
+                1 => {
+                    let background_layer = span.background_layers[0]
+                        .ok_or_else(|| DolrusError::new("mode 0 single-background span unexpectedly missing its frontmost background layer"))?;
+                    while pixel < span_end_pixel {
+                        let resolved_pixel = resolve_mode_0_scanline_output_pixel_from_single_background_span(
+                            common_render_state.scanline_preparation(),
+                            &span_context,
+                            span,
+                            background_layer,
+                            workspace,
+                            pixel,
+                        )?;
+                        let pixel_index = pixel as usize;
+                        colors[pixel_index] = resolved_pixel.color();
+                        pixels[pixel_index] = resolved_pixel;
+                        workspace.record_mode_0_pixel(pixel, resolved_pixel);
+                        pixel += 1;
+                    }
+                }
+                _ => {
+                    while pixel < span_end_pixel {
+                        let resolved_pixel = resolve_mode_0_scanline_output_pixel_from_common_span(
+                            common_render_state.scanline_preparation(),
+                            &span_context,
+                            span,
+                            workspace,
+                            pixel,
+                        )?;
+                        let pixel_index = pixel as usize;
+                        colors[pixel_index] = resolved_pixel.color();
+                        pixels[pixel_index] = resolved_pixel;
+                        workspace.record_mode_0_pixel(pixel, resolved_pixel);
+                        pixel += 1;
+                    }
+                }
             }
 
             if pixel == span.end_pixel() {
@@ -561,10 +605,41 @@ impl GbaPpuScanlinePreparation {
             }
 
             let span_context = GbaPpuMode0SpanCompositionContext::from_common_span(span);
-            while pixel < span_end_pixel {
-                destination[pixel as usize] =
-                    resolve_mode_0_scanline_color_from_common_span(common_render_state.scanline_preparation(), &span_context, span, workspace, pixel)?;
-                pixel += 1;
+            match span.background_layer_count {
+                0 => {
+                    while pixel < span_end_pixel {
+                        destination[pixel as usize] = resolve_mode_0_scanline_color_from_backdrop_only_span(
+                            common_render_state.scanline_preparation(),
+                            &span_context,
+                            span,
+                            workspace,
+                            pixel,
+                        )?;
+                        pixel += 1;
+                    }
+                }
+                1 => {
+                    let background_layer = span.background_layers[0]
+                        .ok_or_else(|| DolrusError::new("mode 0 single-background span unexpectedly missing its frontmost background layer"))?;
+                    while pixel < span_end_pixel {
+                        destination[pixel as usize] = resolve_mode_0_scanline_color_from_single_background_span(
+                            common_render_state.scanline_preparation(),
+                            &span_context,
+                            span,
+                            background_layer,
+                            workspace,
+                            pixel,
+                        )?;
+                        pixel += 1;
+                    }
+                }
+                _ => {
+                    while pixel < span_end_pixel {
+                        destination[pixel as usize] =
+                            resolve_mode_0_scanline_color_from_common_span(common_render_state.scanline_preparation(), &span_context, span, workspace, pixel)?;
+                        pixel += 1;
+                    }
+                }
             }
 
             if pixel == span.end_pixel() {
@@ -850,6 +925,118 @@ fn resolve_mode_0_scanline_color_from_common_span(
     )
 }
 
+fn resolve_mode_0_scanline_color_from_backdrop_only_span(
+    scanline_preparation: GbaPpuScanlinePreparation,
+    span_context: &GbaPpuMode0SpanCompositionContext,
+    common_span: GbaPpuMode0CommonSpan,
+    workspace: &GbaPpuScanlineWorkspace,
+    pixel: u16,
+) -> Result<GbaPpuColor, DolrusError> {
+    let backdrop_color = common_span.backdrop_color;
+    let frontmost_object_is_frontmost = workspace
+        .frontmost_object_priority(pixel)
+        .map(|frontmost_object_priority| {
+            object_priority_is_frontmost_over_candidate(
+                frontmost_object_priority,
+                GbaPpuScanlineCompositingCandidate::Backdrop(span_context.backdrop_layer),
+            )
+        })
+        .unwrap_or(false);
+
+    if !frontmost_object_is_frontmost {
+        return Ok(backdrop_color);
+    }
+
+    let frontmost_object_mode = workspace
+        .frontmost_object_mode(pixel)
+        .ok_or_else(|| DolrusError::new("mode 0 frontmost object mode unexpectedly missing while resolving backdrop-only scanline color"))?;
+    let frontmost_object_color = workspace
+        .frontmost_object_color(pixel)
+        .ok_or_else(|| DolrusError::new("mode 0 frontmost object color unexpectedly disappeared while resolving backdrop-only scanline color"))?;
+
+    if !object_mode_can_alpha_blend_from_common_span(scanline_preparation, *span_context, frontmost_object_mode) {
+        return Ok(frontmost_object_color);
+    }
+
+    Ok(if span_context.backdrop_layer.target_2_color_effect_enabled() {
+        backdrop_color.alpha_blend(frontmost_object_color, scanline_preparation.blend_alpha_coefficients())
+    } else {
+        frontmost_object_color
+    })
+}
+
+fn resolve_mode_0_scanline_color_from_single_background_span(
+    scanline_preparation: GbaPpuScanlinePreparation,
+    span_context: &GbaPpuMode0SpanCompositionContext,
+    common_span: GbaPpuMode0CommonSpan,
+    background_layer: GbaPpuBackgroundLayer,
+    workspace: &GbaPpuScanlineWorkspace,
+    pixel: u16,
+) -> Result<GbaPpuColor, DolrusError> {
+    let backdrop_color = common_span.backdrop_color;
+    let background_id = background_layer.background_id();
+    let background_visible = workspace.has_text_background_pixel(background_id, pixel);
+    let frontmost_candidate = if background_visible {
+        GbaPpuScanlineCompositingCandidate::Background(background_layer)
+    } else {
+        GbaPpuScanlineCompositingCandidate::Backdrop(span_context.backdrop_layer)
+    };
+    let frontmost_object_is_frontmost = workspace
+        .frontmost_object_priority(pixel)
+        .map(|frontmost_object_priority| object_priority_is_frontmost_over_candidate(frontmost_object_priority, frontmost_candidate))
+        .unwrap_or(false);
+
+    if frontmost_object_is_frontmost {
+        let frontmost_object_mode = workspace
+            .frontmost_object_mode(pixel)
+            .ok_or_else(|| DolrusError::new("mode 0 frontmost object mode unexpectedly missing while resolving single-background scanline color"))?;
+        let frontmost_object_color = workspace
+            .frontmost_object_color(pixel)
+            .ok_or_else(|| DolrusError::new("mode 0 frontmost object color unexpectedly disappeared while resolving single-background scanline color"))?;
+
+        if !object_mode_can_alpha_blend_from_common_span(scanline_preparation, *span_context, frontmost_object_mode) {
+            return Ok(frontmost_object_color);
+        }
+
+        let alpha_target_2_color = if background_visible && background_layer.target_2_color_effect_enabled() {
+            Some(
+                workspace
+                    .text_background_color(background_id, pixel)
+                    .ok_or_else(|| DolrusError::new("mode 0 single-background target-2 color unexpectedly disappeared while resolving object alpha"))?,
+            )
+        } else if span_context.backdrop_layer.target_2_color_effect_enabled() {
+            Some(backdrop_color)
+        } else {
+            None
+        };
+
+        return Ok(match alpha_target_2_color {
+            Some(alpha_target_2_color) => alpha_target_2_color.alpha_blend(frontmost_object_color, scanline_preparation.blend_alpha_coefficients()),
+            None => frontmost_object_color,
+        });
+    }
+
+    if !background_visible {
+        return Ok(backdrop_color);
+    }
+
+    let frontmost_background_color = workspace
+        .text_background_color(background_id, pixel)
+        .ok_or_else(|| DolrusError::new("mode 0 single-background color unexpectedly disappeared while resolving scanline color"))?;
+
+    if !alpha_effect_is_active(scanline_preparation.blend_control().effect(), scanline_preparation.blend_alpha_coefficients())
+        || !background_layer.target_1_color_effect_enabled()
+    {
+        return Ok(frontmost_background_color);
+    }
+
+    Ok(if span_context.backdrop_layer.target_2_color_effect_enabled() {
+        backdrop_color.alpha_blend(frontmost_background_color, scanline_preparation.blend_alpha_coefficients())
+    } else {
+        frontmost_background_color
+    })
+}
+
 fn resolve_mode_0_scanline_output_pixel_from_common_span(
     scanline_preparation: GbaPpuScanlinePreparation,
     span_context: &GbaPpuMode0SpanCompositionContext,
@@ -935,6 +1122,165 @@ fn resolve_mode_0_scanline_output_pixel_from_common_span(
             .map(|alpha_target_2| alpha_target_2.blended_with_backdrop)
             .unwrap_or(false),
         background_alpha_target_2.and_then(|alpha_target_2| alpha_target_2.color),
+        scanline_preparation.blend_alpha_coefficients(),
+    ))
+}
+
+fn resolve_mode_0_scanline_output_pixel_from_backdrop_only_span(
+    scanline_preparation: GbaPpuScanlinePreparation,
+    span_context: &GbaPpuMode0SpanCompositionContext,
+    common_span: GbaPpuMode0CommonSpan,
+    workspace: &GbaPpuScanlineWorkspace,
+    pixel: u16,
+) -> Result<GbaPpuMode0ScanlineOutputPixel, DolrusError> {
+    let backdrop_color = common_span.backdrop_color;
+    let frontmost_object_is_frontmost = workspace
+        .frontmost_object_priority(pixel)
+        .map(|frontmost_object_priority| {
+            object_priority_is_frontmost_over_candidate(
+                frontmost_object_priority,
+                GbaPpuScanlineCompositingCandidate::Backdrop(span_context.backdrop_layer),
+            )
+        })
+        .unwrap_or(false);
+
+    if !frontmost_object_is_frontmost {
+        return Ok(GbaPpuMode0ScanlineOutputPixel::from_backdrop_color(backdrop_color));
+    }
+
+    let frontmost_object_mode = workspace
+        .frontmost_object_mode(pixel)
+        .ok_or_else(|| DolrusError::new("mode 0 frontmost object mode unexpectedly missing while resolving backdrop-only span composition"))?;
+    let frontmost_object = workspace
+        .frontmost_object_pixel(pixel)
+        .ok_or_else(|| DolrusError::new("mode 0 frontmost object unexpectedly disappeared while resolving backdrop-only span composition"))?;
+
+    if !object_mode_can_alpha_blend_from_common_span(scanline_preparation, *span_context, frontmost_object_mode) {
+        return Ok(GbaPpuMode0ScanlineOutputPixel::from_frontmost_object(
+            frontmost_object,
+            backdrop_color,
+            None,
+            false,
+            None,
+            scanline_preparation.blend_alpha_coefficients(),
+        ));
+    }
+
+    Ok(GbaPpuMode0ScanlineOutputPixel::from_frontmost_object(
+        frontmost_object,
+        backdrop_color,
+        None,
+        span_context.backdrop_layer.target_2_color_effect_enabled(),
+        span_context
+            .backdrop_layer
+            .target_2_color_effect_enabled()
+            .then_some(backdrop_color),
+        scanline_preparation.blend_alpha_coefficients(),
+    ))
+}
+
+fn resolve_mode_0_scanline_output_pixel_from_single_background_span(
+    scanline_preparation: GbaPpuScanlinePreparation,
+    span_context: &GbaPpuMode0SpanCompositionContext,
+    common_span: GbaPpuMode0CommonSpan,
+    background_layer: GbaPpuBackgroundLayer,
+    workspace: &GbaPpuScanlineWorkspace,
+    pixel: u16,
+) -> Result<GbaPpuMode0ScanlineOutputPixel, DolrusError> {
+    let backdrop_color = common_span.backdrop_color;
+    let background_id = background_layer.background_id();
+    let background_visible = workspace.has_text_background_pixel(background_id, pixel);
+    let frontmost_candidate = if background_visible {
+        GbaPpuScanlineCompositingCandidate::Background(background_layer)
+    } else {
+        GbaPpuScanlineCompositingCandidate::Backdrop(span_context.backdrop_layer)
+    };
+    let frontmost_object_is_frontmost = workspace
+        .frontmost_object_priority(pixel)
+        .map(|frontmost_object_priority| object_priority_is_frontmost_over_candidate(frontmost_object_priority, frontmost_candidate))
+        .unwrap_or(false);
+
+    if frontmost_object_is_frontmost {
+        let frontmost_object_mode = workspace
+            .frontmost_object_mode(pixel)
+            .ok_or_else(|| DolrusError::new("mode 0 frontmost object mode unexpectedly missing while resolving single-background span composition"))?;
+        let frontmost_object = workspace
+            .frontmost_object_pixel(pixel)
+            .ok_or_else(|| DolrusError::new("mode 0 frontmost object unexpectedly disappeared while resolving single-background span composition"))?;
+
+        if !object_mode_can_alpha_blend_from_common_span(scanline_preparation, *span_context, frontmost_object_mode) {
+            return Ok(GbaPpuMode0ScanlineOutputPixel::from_frontmost_object(
+                frontmost_object,
+                backdrop_color,
+                None,
+                false,
+                None,
+                scanline_preparation.blend_alpha_coefficients(),
+            ));
+        }
+
+        let alpha_target_2_background = if background_visible && background_layer.target_2_color_effect_enabled() {
+            Some(GbaPpuMode0ScanlineOutputBackgroundPixel::new(
+                background_id,
+                workspace
+                    .text_background_pixel(background_id, pixel)
+                    .ok_or_else(|| DolrusError::new("mode 0 single-background target-2 pixel unexpectedly disappeared while resolving object alpha"))?,
+            ))
+        } else {
+            None
+        };
+        let alpha_blended_with_backdrop = alpha_target_2_background.is_none() && span_context.backdrop_layer.target_2_color_effect_enabled();
+        let alpha_target_2_color = match alpha_target_2_background {
+            Some(alpha_target_2_background) => Some(alpha_target_2_background.color()),
+            None => span_context
+                .backdrop_layer
+                .target_2_color_effect_enabled()
+                .then_some(backdrop_color),
+        };
+
+        return Ok(GbaPpuMode0ScanlineOutputPixel::from_frontmost_object(
+            frontmost_object,
+            backdrop_color,
+            alpha_target_2_background,
+            alpha_blended_with_backdrop,
+            alpha_target_2_color,
+            scanline_preparation.blend_alpha_coefficients(),
+        ));
+    }
+
+    if !background_visible {
+        return Ok(GbaPpuMode0ScanlineOutputPixel::from_backdrop_color(backdrop_color));
+    }
+
+    let frontmost_background = GbaPpuMode0ScanlineOutputBackgroundPixel::new(
+        background_id,
+        workspace
+            .text_background_pixel(background_id, pixel)
+            .ok_or_else(|| DolrusError::new("mode 0 single-background pixel unexpectedly disappeared while resolving span composition"))?,
+    );
+
+    if !alpha_effect_is_active(scanline_preparation.blend_control().effect(), scanline_preparation.blend_alpha_coefficients())
+        || !background_layer.target_1_color_effect_enabled()
+    {
+        return Ok(GbaPpuMode0ScanlineOutputPixel::from_frontmost_background(
+            frontmost_background,
+            backdrop_color,
+            None,
+            false,
+            None,
+            scanline_preparation.blend_alpha_coefficients(),
+        ));
+    }
+
+    Ok(GbaPpuMode0ScanlineOutputPixel::from_frontmost_background(
+        frontmost_background,
+        backdrop_color,
+        None,
+        span_context.backdrop_layer.target_2_color_effect_enabled(),
+        span_context
+            .backdrop_layer
+            .target_2_color_effect_enabled()
+            .then_some(backdrop_color),
         scanline_preparation.blend_alpha_coefficients(),
     ))
 }

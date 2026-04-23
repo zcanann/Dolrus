@@ -1,0 +1,24 @@
+Session goal:
+- Move into the next Mode 0 PPU phase by making final composition more row-buffer-driven in the common simple cases instead of always routing every span through the generic multi-background compositor logic.
+
+What I changed:
+- Updated `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output.rs` so both the color-only hot path and the richer Mode 0 output path now dispatch per span based on background count.
+- Added a dedicated backdrop-only composition path for spans where no text backgrounds are visible, avoiding the generic visible-background scan and resolving directly from staged object/backdrop state.
+- Added a dedicated single-background composition path for spans where exactly one text background is visible, so those pixels now resolve directly from that staged row plus backdrop/object state instead of walking the generic visible-background resolver.
+- Kept the existing multi-background compositor path intact for the spans that still genuinely need layered visible-background scanning.
+- Added targeted regressions in `dolrus/source/emulation/gba/emulation-gba-ppu/src/gba_ppu_mode_0_scanline_output_tests.rs` covering single-background alpha-to-backdrop behavior and fully background-free backdrop output.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` to record that backdrop-only and single-background spans now use dedicated final-composition fast paths.
+
+Why this matters:
+- The current Mode 0 renderer is already heavily row-buffered, but the final compositor was still treating the simplest spans like the general case and rescanning layered background visibility per pixel.
+- Across many simultaneous GBAs, even that "mild" generic per-pixel logic compounds quickly, especially on spans that have no business paying multi-background composition costs.
+- This keeps Phase 5 moving in the right direction: the final pass is still exact, but more of it now streams over prebuilt row data with span-specialized logic instead of fallback-general logic.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Reprofile again and check whether the remaining Mode 0 composition cost is now concentrated in true multi-background spans rather than the simpler span shapes.
+- If so, keep pushing the multi-background compositor toward a narrower row-driven representation instead of reintroducing generic per-pixel candidate scanning.
