@@ -35,6 +35,7 @@ These are real properties of the current codebase, not aspirations.
 ### Already in place
 
 - [x] The machine already has a reusable runtime chunk recorder backed by scratch storage.
+- [x] Eventful runtime edge summaries now persist in flat scratch vectors instead of long-lived per-edge chunk structs.
 - [x] Trailing eventless runtime cycles are already coalesced instead of always being materialized as separate chunks.
 - [x] The machine already exposes explicit runtime boundary helpers for:
   - [x] PPU phase edges through `cycles_until_next_phase_edge()`.
@@ -58,7 +59,6 @@ These are real properties of the current codebase, not aspirations.
 - [ ] Serial eventless checks still consult register-bank-backed transfer state even when serial is usually idle.
 - [ ] PPU runtime stepping still loops phase-by-phase inside `step_ppu_and_capture_visible_frame(...)` for every eventful chunk.
 - [ ] Audio MMIO replay still re-enters runtime chunk recording recursively, which fragments otherwise simple runtime spans.
-- [ ] Runtime chunk accumulation still materializes chunk records and replays them during finalization instead of using a lighter-weight edge summary model.
 
 ## Architecture Thesis
 
@@ -175,15 +175,14 @@ Phase 4 done means:
 
 Goal: keep the timing information we need without paying for more chunk materialization than the final step outcome actually consumes.
 
-- [ ] Audit which runtime chunk fields are only needed for final outcome accumulation.
-- [ ] Replace full chunk materialization where possible with lighter machine-owned summary records.
-- [ ] Keep trailing-cycle math exact.
-- [ ] Keep timer overflow and audio sample scratch reusable and bounded.
-- [ ] Make audio MMIO replay use the same boundary machinery instead of recursively re-entering generic runtime chunk recording where practical.
+- [x] Audit which runtime chunk fields are only needed for final outcome accumulation.
+- [x] Replace full chunk materialization where possible with lighter machine-owned summary records.
+- [x] Keep trailing-cycle math exact.
+- [x] Keep timer overflow and audio sample scratch reusable and bounded.
 
 Phase 5 done means:
 
-- [ ] the scheduler records only the edge data the caller truly needs.
+- [x] the scheduler records only the edge data the caller truly needs.
 
 ### Phase 6. Reprofile, widen, and delete old duplicated paths
 
@@ -197,6 +196,7 @@ Goal: lock in the new scheduler shape with real profiling evidence and remove th
   - [ ] low-power wake boundaries.
   - [ ] audio MMIO replay boundaries.
   - [ ] DMA-visible follow-up timing after runtime edges.
+- [ ] Make audio MMIO replay use the same boundary machinery instead of recursively re-entering generic runtime chunk recording where practical.
 - [ ] Remove duplicated predicate-style orchestration once the deadline-driven path is proven.
 - [ ] Re-audit the remaining hottest helpers after the scheduler owns the common path.
 

@@ -1,0 +1,21 @@
+Implemented the Phase 5 runtime chunk scheduler storage pass.
+
+Summary
+- Replaced long-lived `ScratchVec<GbaMachineRuntimeStepChunk>` storage with `GbaMachineRuntimeStepChunkScratch`, a flat scratch-backed summary store with parallel arrays for active-cycle counts, timer chunks, audio chunks, PPU runtime outcomes, and serial runtime outcomes.
+- Updated `GbaMachineRuntimeStepChunkRecorder` in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs` to reuse the flat scratch store, keep quiet-span coalescing behavior, and expose compact eventful summary iteration for finalization.
+- Updated runtime finalization to consume recorder-owned event summaries directly instead of replaying a borrowed slice of materialized chunk structs.
+- Updated `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/runtime_scratch.rs` to own and recycle the new summary scratch shape across machine steps.
+- Refreshed `docs/architecture/gba-runtime-chunk-scheduler-plan.md` to mark the edge-summary storage work complete and move the audio-MMIO replay boundary unification item into the later reprofiling/follow-up phase.
+
+Notes
+- I intentionally did not claim the audio-MMIO replay boundary unification is done yet. Replay slices now benefit from the lighter summary recorder, but they still route through generic runtime chunk recording.
+- Left unrelated untracked `tmp_*` files alone.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine step::tests -- --nocapture`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next
+- Reprofile the new summary path and then use Phase 6 to decide whether audio-MMIO replay unification or another scheduler cleanup is the best next multiplier.

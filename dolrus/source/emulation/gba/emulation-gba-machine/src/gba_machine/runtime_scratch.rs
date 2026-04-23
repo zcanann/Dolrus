@@ -2,14 +2,14 @@ use common_types::ScratchVec;
 use emulation_gba_audio::GbaAudioStereoSample;
 
 use super::audio_mmio_replay::{GbaMachineAudioMmioHalfwordSnapshot, GbaMachineInstructionAudioMmioWriteEvent};
-use super::step::GbaMachineRuntimeStepChunk;
+use super::step::GbaMachineRuntimeStepChunkScratch;
 
 #[derive(Debug, Default)]
 pub(super) struct GbaMachineRuntimeScratch {
     pub(super) instruction_audio_mmio_snapshot_halfwords: ScratchVec<GbaMachineAudioMmioHalfwordSnapshot>,
     pub(super) instruction_audio_mmio_write_events: ScratchVec<GbaMachineInstructionAudioMmioWriteEvent>,
     pub(super) runtime_audio_stereo_samples: ScratchVec<GbaAudioStereoSample>,
-    pub(super) runtime_step_chunks: ScratchVec<GbaMachineRuntimeStepChunk>,
+    pub(super) runtime_step_chunk_scratch: GbaMachineRuntimeStepChunkScratch,
     pub(super) runtime_timer_overflow_cycle_counts: ScratchVec<u32>,
 }
 
@@ -51,14 +51,14 @@ impl GbaMachineRuntimeScratch {
         (self.runtime_timer_overflow_cycle_counts.as_slice(), &mut self.runtime_audio_stereo_samples)
     }
 
-    pub(super) fn take_runtime_step_chunks(&mut self) -> ScratchVec<GbaMachineRuntimeStepChunk> {
-        std::mem::take(&mut self.runtime_step_chunks)
+    pub(super) fn take_runtime_step_chunk_scratch(&mut self) -> GbaMachineRuntimeStepChunkScratch {
+        std::mem::take(&mut self.runtime_step_chunk_scratch)
     }
 
-    pub(super) fn store_runtime_step_chunks(
+    pub(super) fn store_runtime_step_chunk_scratch(
         &mut self,
-        chunks: ScratchVec<GbaMachineRuntimeStepChunk>,
+        chunk_scratch: GbaMachineRuntimeStepChunkScratch,
     ) {
-        self.runtime_step_chunks = chunks;
+        self.runtime_step_chunk_scratch = chunk_scratch;
     }
 }
