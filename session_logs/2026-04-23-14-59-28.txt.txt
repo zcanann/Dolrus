@@ -1,0 +1,25 @@
+Session goal:
+- Follow the latest reprofile by removing the remaining repeated variant-color work around cached GBA text tile rows in the Mode 0 text path.
+
+What I changed:
+- Extended `GbaPpuTextBackgroundTileRowCache` in `gba_ppu_text_background_pixel.rs` so each cached text tile row now keeps both its decoded base row and a lazily materialized output-colored row, plus a validity bit for the variant row.
+- Added `cached_text_background_output_row(...)` on `GbaPpuScanlinePreparation`, which returns the already output-colored cached row plus the `uses_variant_color` flag for the current background/scanline state.
+- Switched `resolve_text_background_pixel_from_background_layer_with_cache(...)` to read directly from the cached output row instead of fetching the base cached color and reapplying brighten/darken outside the cache.
+- Updated both Mode 0 text row builders in `gba_ppu_mode_0_scanline_output.rs` to consume the cached output row directly, removing the extra `resolve_mode_0_text_background_row_colors(...)` layer from the hot path.
+- Added a focused regression test in `gba_ppu_text_background_pixel_tests.rs` proving that cached variant-row text background resolution matches uncached resolution across a tile span.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` to record that cached text rows now also reuse a lazily materialized output-colored row.
+
+Why this matters:
+- After the last pass, the reprofile still showed the remaining PPU heat concentrated around Mode 0 text row generation and the cached text tile-row helpers.
+- The cache was still only storing the base decoded row, so the cached row consumers were paying output-color transform work again outside the cache.
+- This brings the text path closer to the object path shape: decode once, optionally transform once, and then let all callers consume the cached row representation directly.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_text_background_pixel_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Reprofile again and see whether the remaining Mode 0 text cost is now mostly map-entry/source progression overhead rather than cached row materialization.
+- If text row generation still stands out, the next clean move is probably to make the non-mosaic row builder walk source coordinates/tile identity more directly instead of querying source coordinates again at each span boundary.

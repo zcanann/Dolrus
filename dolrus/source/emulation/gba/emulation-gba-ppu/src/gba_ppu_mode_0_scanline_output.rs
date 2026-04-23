@@ -711,11 +711,10 @@ fn build_mode_0_text_background_row_pixels_without_mosaic(
         let (source_x, source_y) = scanline_preparation
             .text_background_source_pixel_coordinates(background_layer, pixel)
             .ok_or_else(|| DolrusError::new("mode 0 non-mosaic text background source coordinates unexpectedly disappeared"))?;
-        let resolved_row = {
+        let (resolved_row, uses_variant_color) = {
             let background_cache = &mut workspace.text_background_caches_mut()[background_id.index()];
-            scanline_preparation.cached_text_background_row(memory_map, background_layer, source_x, source_y, background_cache)?
+            scanline_preparation.cached_text_background_output_row(memory_map, background_layer, source_x, source_y, background_cache)?
         };
-        let (resolved_row, uses_variant_color) = resolve_mode_0_text_background_row_colors(scanline_preparation, background_layer, resolved_row);
         let span_end_pixel = (pixel + (8 - (source_x % 8))).min(end_pixel);
         let source_local_x = usize::from(source_x % 8);
         let span_len = usize::from(span_end_pixel - pixel);
@@ -755,11 +754,10 @@ fn build_mode_0_text_background_row_pixels_with_source_queries(
         let source_tile_x = source_x / 8;
         let source_tile_y = source_y / 8;
         let source_row_y = source_y % 8;
-        let resolved_row = {
+        let (resolved_row, uses_variant_color) = {
             let background_cache = &mut workspace.text_background_caches_mut()[background_id.index()];
-            scanline_preparation.cached_text_background_row(memory_map, background_layer, source_x, source_y, background_cache)?
+            scanline_preparation.cached_text_background_output_row(memory_map, background_layer, source_x, source_y, background_cache)?
         };
-        let (resolved_row, uses_variant_color) = resolve_mode_0_text_background_row_colors(scanline_preparation, background_layer, resolved_row);
         let mut span_end_pixel = pixel + 1;
 
         while span_end_pixel < end_pixel {
@@ -788,27 +786,6 @@ fn build_mode_0_text_background_row_pixels_with_source_queries(
     }
 
     Ok(())
-}
-
-fn resolve_mode_0_text_background_row_colors(
-    scanline_preparation: GbaPpuScanlinePreparation,
-    background_layer: GbaPpuBackgroundLayer,
-    resolved_row: crate::GbaPpuResolvedTextTileRow,
-) -> (crate::GbaPpuResolvedTextTileRow, bool) {
-    let uses_variant_color =
-        background_layer.uses_variant_palette() && matches!(scanline_preparation.blend_control().effect(), GbaBlendEffect::Brighten | GbaBlendEffect::Darken);
-
-    if !uses_variant_color {
-        return (resolved_row, false);
-    }
-
-    let resolved_row_colors = match scanline_preparation.blend_control().effect() {
-        GbaBlendEffect::Brighten => GbaPpuColor::brighten_row(resolved_row.colors_by_source_x(), scanline_preparation.brightness_coefficient()),
-        GbaBlendEffect::Darken => GbaPpuColor::darken_row(resolved_row.colors_by_source_x(), scanline_preparation.brightness_coefficient()),
-        GbaBlendEffect::None | GbaBlendEffect::Alpha => resolved_row.colors_by_source_x(),
-    };
-
-    (crate::GbaPpuResolvedTextTileRow::new(resolved_row.visible_mask(), resolved_row_colors), true)
 }
 
 fn resolve_mode_0_scanline_color_from_common_span(

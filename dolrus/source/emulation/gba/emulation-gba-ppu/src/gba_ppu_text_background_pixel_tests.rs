@@ -331,3 +331,54 @@ fn direct_text_background_layer_resolution_with_cache_matches_layer_plan_resolut
         })
         .unwrap();
 }
+
+#[test]
+fn cached_variant_text_background_layer_resolution_matches_uncached_resolution_across_a_tile_span() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x0100)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background0, 0x0180)?;
+            ppu_controller.write_blend_control(register_bank, 0x0081)?;
+            ppu_controller.write_brightness_coefficient(register_bank, 0x0008)?;
+            Ok(())
+        })
+        .unwrap();
+
+    for palette_index in 1..=8usize {
+        memory_map
+            .write_palette_entry(palette_index, 0x1200 + palette_index as u16)
+            .unwrap();
+    }
+
+    memory_map.write_video_ram_halfword(0x0800, 0x0000).unwrap();
+    memory_map.write_video_ram_halfword(0x0000, 0x0201).unwrap();
+    memory_map.write_video_ram_halfword(0x0002, 0x0403).unwrap();
+    memory_map.write_video_ram_halfword(0x0004, 0x0605).unwrap();
+    memory_map.write_video_ram_halfword(0x0006, 0x0807).unwrap();
+
+    memory_map
+        .with_io_register_bank(|register_bank| {
+            let scanline_preparation = ppu_controller.prepare_scanline(register_bank)?;
+            let layer_plan = scanline_preparation.resolve_layer_plan();
+            let background_layer = layer_plan
+                .segment_containing_pixel(0)
+                .unwrap()
+                .background_layer(GbaBackgroundId::Background0)
+                .unwrap();
+            let mut cache = GbaPpuTextBackgroundPixelCache::new();
+
+            for pixel in 0..8u16 {
+                let uncached = scanline_preparation.resolve_text_background_pixel_from_background_layer(&memory_map, background_layer, pixel)?;
+                let cached =
+                    scanline_preparation.resolve_text_background_pixel_from_background_layer_with_cache(&memory_map, background_layer, pixel, &mut cache)?;
+
+                assert_eq!(cached, uncached, "pixel {pixel} cached variant text background resolution diverged");
+            }
+
+            Ok(())
+        })
+        .unwrap();
+}

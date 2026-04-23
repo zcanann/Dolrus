@@ -169,7 +169,9 @@ struct GbaPpuTextBackgroundTileRowCache {
     tile_x: u16,
     tile_y: u16,
     source_row_y: u16,
-    resolved_row: GbaPpuResolvedTextTileRow,
+    base_row: GbaPpuResolvedTextTileRow,
+    variant_row: GbaPpuResolvedTextTileRow,
+    variant_row_valid: bool,
 }
 
 impl GbaPpuScanlinePreparation {
@@ -191,19 +193,41 @@ impl GbaPpuScanlinePreparation {
         ))
     }
 
-    pub(crate) fn cached_text_background_row(
+    pub(crate) fn cached_text_background_output_row(
         self,
         memory_map: &GbaMemoryMap,
         background_layer: GbaPpuBackgroundLayer,
         source_x: u16,
         source_y: u16,
         cache: &mut GbaPpuTextBackgroundPixelCache,
-    ) -> Result<GbaPpuResolvedTextTileRow, DolrusError> {
+    ) -> Result<(GbaPpuResolvedTextTileRow, bool), DolrusError> {
         if background_layer.render_kind() != GbaPpuBackgroundRenderKind::Text {
-            return Ok(GbaPpuResolvedTextTileRow::new(0, [GbaPpuColor::new(0); 8]));
+            return Ok((GbaPpuResolvedTextTileRow::new(0, [GbaPpuColor::new(0); 8]), false));
         }
 
-        Ok(cached_text_tile_row(memory_map, background_layer.control(), source_x, source_y, cache)?.resolved_row)
+        let uses_variant_color =
+            background_layer.uses_variant_palette() && matches!(self.blend_control().effect(), GbaBlendEffect::Brighten | GbaBlendEffect::Darken);
+        ensure_cached_text_tile_row(memory_map, background_layer.control(), source_x, source_y, cache)?;
+        let tile_row = cache
+            .tile_row
+            .as_mut()
+            .expect("text background tile row cache is always populated after a fill");
+
+        if !uses_variant_color {
+            return Ok((tile_row.base_row, false));
+        }
+
+        if !tile_row.variant_row_valid {
+            let variant_row_colors = match self.blend_control().effect() {
+                GbaBlendEffect::Brighten => GbaPpuColor::brighten_row(tile_row.base_row.colors_by_source_x(), self.brightness_coefficient()),
+                GbaBlendEffect::Darken => GbaPpuColor::darken_row(tile_row.base_row.colors_by_source_x(), self.brightness_coefficient()),
+                GbaBlendEffect::None | GbaBlendEffect::Alpha => tile_row.base_row.colors_by_source_x(),
+            };
+            tile_row.variant_row = GbaPpuResolvedTextTileRow::new(tile_row.base_row.visible_mask(), variant_row_colors);
+            tile_row.variant_row_valid = true;
+        }
+
+        Ok((tile_row.variant_row, true))
     }
 
     pub(crate) fn text_background_pixel_from_resolved_color(
@@ -279,16 +303,12 @@ impl GbaPpuScanlinePreparation {
         let Some((source_x, source_y)) = self.text_background_source_pixel_coordinates(background_layer, pixel) else {
             return Ok(None);
         };
-        let Some(base_color) = text_source_color_with_cache(memory_map, background_layer.control(), source_x, source_y, cache)? else {
+        let (resolved_row, uses_variant_color) = self.cached_text_background_output_row(memory_map, background_layer, source_x, source_y, cache)?;
+        let Some(color) = resolved_row.color(usize::from(source_x % GBA_PPU_TEXT_TILE_PIXEL_DIMENSION)) else {
             return Ok(None);
         };
 
-        Ok(Some(self.text_background_pixel_from_resolved_color(
-            background_layer,
-            source_x,
-            source_y,
-            base_color,
-        )))
+        Ok(Some(GbaPpuTextBackgroundPixel::new(source_x, source_y, color, uses_variant_color)))
     }
 }
 
@@ -374,19 +394,6 @@ fn text_source_color(
     Ok(Some(GbaPpuColor::new(memory_map.read_palette_entry(palette_entry_index)?)))
 }
 
-fn text_source_color_with_cache(
-    memory_map: &GbaMemoryMap,
-    background_control: GbaBackgroundControl,
-    source_x: u16,
-    source_y: u16,
-    cache: &mut GbaPpuTextBackgroundPixelCache,
-) -> Result<Option<GbaPpuColor>, DolrusError> {
-    let tile_row = cached_text_tile_row(memory_map, background_control, source_x, source_y, cache)?;
-    Ok(tile_row
-        .resolved_row
-        .color(usize::from(source_x % GBA_PPU_TEXT_TILE_PIXEL_DIMENSION)))
-}
-
 fn read_text_map_entry(
     memory_map: &GbaMemoryMap,
     background_control: GbaBackgroundControl,
@@ -407,13 +414,13 @@ fn read_text_map_entry(
     Ok(GbaPpuTextBackgroundMapEntry::new(memory_map.read_video_ram_halfword(map_entry_byte_offset)?))
 }
 
-fn cached_text_tile_row(
+fn ensure_cached_text_tile_row(
     memory_map: &GbaMemoryMap,
     background_control: GbaBackgroundControl,
     source_x: u16,
     source_y: u16,
     cache: &mut GbaPpuTextBackgroundPixelCache,
-) -> Result<GbaPpuTextBackgroundTileRowCache, DolrusError> {
+) -> Result<(), DolrusError> {
     let tile_x = source_x / GBA_PPU_TEXT_TILE_PIXEL_DIMENSION;
     let tile_y = source_y / GBA_PPU_TEXT_TILE_PIXEL_DIMENSION;
     let source_row_y = source_y % GBA_PPU_TEXT_TILE_PIXEL_DIMENSION;
@@ -436,9 +443,7 @@ fn cached_text_tile_row(
         )?);
     }
 
-    Ok(cache
-        .tile_row
-        .expect("text background tile row cache is always populated after a fill"))
+    Ok(())
 }
 
 fn load_text_tile_row_cache(
@@ -461,7 +466,9 @@ fn load_text_tile_row_cache(
         tile_x,
         tile_y,
         source_row_y,
-        resolved_row: resolve_text_tile_row_colors(memory_map, background_control, map_entry, row_halfwords)?,
+        base_row: resolve_text_tile_row_colors(memory_map, background_control, map_entry, row_halfwords)?,
+        variant_row: GbaPpuResolvedTextTileRow::new(0, [GbaPpuColor::new(0); 8]),
+        variant_row_valid: false,
     })
 }
 
