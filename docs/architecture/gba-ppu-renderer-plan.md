@@ -56,6 +56,7 @@ These are real properties of the current codebase, not aspirations.
 - [x] The PPU controller now owns a reusable scanline workspace with fixed-capacity row-local storage for final colors, backdrop colors, frontmost source ids, object ids, and text background row caches.
 - [x] Mode 0 now prebuilds text background row data into the reusable workspace before the final compositor loop runs.
 - [x] Mode 0 text background row generation now reuses one decoded tile row per touched tile-row span instead of re-entering the cached pixel helper for every pixel.
+- [x] The hot non-mosaic Mode 0 text background row path now streams each tile-row span from one source-coordinate setup instead of re-resolving source coordinates inside the fill loop.
 - [x] Mode 0 now stages the frontmost visible object row into the reusable workspace before the final compositor loop runs.
 - [x] Mode 0 object row staging now reuses one decoded object tile row per touched tile-row span instead of decoding VRAM and palette state per covered pixel.
 - [x] Mode 0 final composition now builds one span-level composition context per compositing span and reads staged background/object rows directly instead of rebuilding resolved candidate wrapper structs per pixel.

@@ -1,0 +1,17 @@
+Session summary:
+- Continued the GBA PPU renderer plan by tightening `build_mode_0_text_background_rows(...)`, which the latest reprofile called out as a clearer remaining PPU-local hotspot.
+- Split Mode 0 text background row generation into a dominant non-mosaic fast path and a conservative mosaic fallback in `gba_ppu_mode_0_scanline_output.rs`.
+- The new non-mosaic path now sets up source coordinates once per tile-row span, reuses one cached row decode, and streams `source_x` forward across the fill loop instead of re-resolving source coordinates for every pixel in the hot case.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` to record the new audited state.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_scanline_output_tests -- --nocapture`
+- `cargo test --workspace`
+
+Notes:
+- Left unrelated untracked `tmp_*` files alone.
+
+Next step:
+- Reprofile the PPU stack to see how much `build_mode_0_text_background_rows(...)` moved and decide whether the next win is object-cache construction or planner/render-context removal from the common path.

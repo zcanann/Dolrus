@@ -634,50 +634,125 @@ fn build_mode_0_text_background_rows(
                 return Err(DolrusError::new("mode 0 render context only supports text background layers"));
             }
 
-            let mut pixel = start_pixel;
-
-            while pixel < end_pixel {
-                let Some((source_x, source_y)) = scanline_preparation.text_background_source_pixel_coordinates(background_layer, pixel) else {
-                    workspace.record_text_background_pixel(background_id, pixel, None);
-                    pixel += 1;
-                    continue;
-                };
-                let source_tile_x = source_x / 8;
-                let source_tile_y = source_y / 8;
-                let source_row_y = source_y % 8;
-                let row_colors = {
-                    let background_cache = &mut workspace.text_background_caches_mut()[background_id.index()];
-                    scanline_preparation.cached_text_background_row_colors(memory_map, background_layer, source_x, source_y, background_cache)?
-                };
-                let mut span_end_pixel = pixel + 1;
-
-                while span_end_pixel < end_pixel {
-                    let Some((next_source_x, next_source_y)) = scanline_preparation.text_background_source_pixel_coordinates(background_layer, span_end_pixel)
-                    else {
-                        break;
-                    };
-                    if (next_source_x / 8) != source_tile_x || (next_source_y / 8) != source_tile_y || (next_source_y % 8) != source_row_y {
-                        break;
-                    }
-                    span_end_pixel += 1;
-                }
-
-                while pixel < span_end_pixel {
-                    let (span_source_x, span_source_y) = scanline_preparation
-                        .text_background_source_pixel_coordinates(background_layer, pixel)
-                        .ok_or_else(|| DolrusError::new("mode 0 text background source coordinates unexpectedly disappeared inside a row span"))?;
-                    let source_local_x = usize::from(span_source_x % 8);
-                    let background_pixel = row_colors[source_local_x].map(|base_color| {
-                        scanline_preparation.text_background_pixel_from_resolved_color(background_layer, span_source_x, span_source_y, base_color)
-                    });
-                    workspace.record_text_background_pixel(background_id, pixel, background_pixel);
-                    pixel += 1;
-                }
+            if background_layer.control().mosaic_enabled() {
+                build_mode_0_text_background_row_pixels_with_source_queries(
+                    scanline_preparation,
+                    memory_map,
+                    workspace,
+                    background_id,
+                    background_layer,
+                    start_pixel,
+                    end_pixel,
+                )?;
+            } else {
+                build_mode_0_text_background_row_pixels_without_mosaic(
+                    scanline_preparation,
+                    memory_map,
+                    workspace,
+                    background_id,
+                    background_layer,
+                    start_pixel,
+                    end_pixel,
+                )?;
             }
         }
     }
 
     Ok(())
+}
+
+fn build_mode_0_text_background_row_pixels_without_mosaic(
+    scanline_preparation: GbaPpuScanlinePreparation,
+    memory_map: &GbaMemoryMap,
+    workspace: &mut GbaPpuScanlineWorkspace,
+    background_id: GbaBackgroundId,
+    background_layer: GbaPpuBackgroundLayer,
+    start_pixel: u16,
+    end_pixel: u16,
+) -> Result<(), DolrusError> {
+    let background_width_mask = mode_0_text_background_width_mask(background_layer);
+    let mut pixel = start_pixel;
+
+    while pixel < end_pixel {
+        let (mut source_x, source_y) = scanline_preparation
+            .text_background_source_pixel_coordinates(background_layer, pixel)
+            .ok_or_else(|| DolrusError::new("mode 0 non-mosaic text background source coordinates unexpectedly disappeared"))?;
+        let row_colors = {
+            let background_cache = &mut workspace.text_background_caches_mut()[background_id.index()];
+            scanline_preparation.cached_text_background_row_colors(memory_map, background_layer, source_x, source_y, background_cache)?
+        };
+        let span_end_pixel = (pixel + (8 - (source_x % 8))).min(end_pixel);
+        let mut source_local_x = usize::from(source_x % 8);
+
+        while pixel < span_end_pixel {
+            let background_pixel = row_colors[source_local_x]
+                .map(|base_color| scanline_preparation.text_background_pixel_from_resolved_color(background_layer, source_x, source_y, base_color));
+            workspace.record_text_background_pixel(background_id, pixel, background_pixel);
+            pixel += 1;
+            source_x = source_x.wrapping_add(1) & background_width_mask;
+            source_local_x += 1;
+        }
+    }
+
+    Ok(())
+}
+
+fn build_mode_0_text_background_row_pixels_with_source_queries(
+    scanline_preparation: GbaPpuScanlinePreparation,
+    memory_map: &GbaMemoryMap,
+    workspace: &mut GbaPpuScanlineWorkspace,
+    background_id: GbaBackgroundId,
+    background_layer: GbaPpuBackgroundLayer,
+    start_pixel: u16,
+    end_pixel: u16,
+) -> Result<(), DolrusError> {
+    let mut pixel = start_pixel;
+
+    while pixel < end_pixel {
+        let Some((source_x, source_y)) = scanline_preparation.text_background_source_pixel_coordinates(background_layer, pixel) else {
+            workspace.record_text_background_pixel(background_id, pixel, None);
+            pixel += 1;
+            continue;
+        };
+        let source_tile_x = source_x / 8;
+        let source_tile_y = source_y / 8;
+        let source_row_y = source_y % 8;
+        let row_colors = {
+            let background_cache = &mut workspace.text_background_caches_mut()[background_id.index()];
+            scanline_preparation.cached_text_background_row_colors(memory_map, background_layer, source_x, source_y, background_cache)?
+        };
+        let mut span_end_pixel = pixel + 1;
+
+        while span_end_pixel < end_pixel {
+            let Some((next_source_x, next_source_y)) = scanline_preparation.text_background_source_pixel_coordinates(background_layer, span_end_pixel) else {
+                break;
+            };
+            if (next_source_x / 8) != source_tile_x || (next_source_y / 8) != source_tile_y || (next_source_y % 8) != source_row_y {
+                break;
+            }
+            span_end_pixel += 1;
+        }
+
+        while pixel < span_end_pixel {
+            let (span_source_x, span_source_y) = scanline_preparation
+                .text_background_source_pixel_coordinates(background_layer, pixel)
+                .ok_or_else(|| DolrusError::new("mode 0 text background source coordinates unexpectedly disappeared inside a row span"))?;
+            let source_local_x = usize::from(span_source_x % 8);
+            let background_pixel = row_colors[source_local_x]
+                .map(|base_color| scanline_preparation.text_background_pixel_from_resolved_color(background_layer, span_source_x, span_source_y, base_color));
+            workspace.record_text_background_pixel(background_id, pixel, background_pixel);
+            pixel += 1;
+        }
+    }
+
+    Ok(())
+}
+
+const fn mode_0_text_background_width_mask(background_layer: GbaPpuBackgroundLayer) -> u16 {
+    match background_layer.control().screen_size() {
+        0 | 2 => 0x00FF,
+        _ => 0x01FF,
+    }
 }
 
 fn resolve_mode_0_scanline_color(
