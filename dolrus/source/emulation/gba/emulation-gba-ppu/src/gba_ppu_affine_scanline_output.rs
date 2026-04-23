@@ -250,9 +250,19 @@ impl GbaPpuScanlinePreparation {
         let object_cache = self.resolve_object_cache_for_visibility(memory_map, layer_plan.visibility())?;
         let mut pixels = [GBA_PPU_EMPTY_AFFINE_SCANLINE_OUTPUT_PIXEL; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         let mut colors = [GbaPpuColor::new(0); GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+        let mut object_row_cache = crate::GbaPpuScanlineObjectRowCache::new();
 
         for pixel in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
-            let resolved_pixel = resolve_affine_scanline_output_pixel(self, memory_map, layer_plan, compositing_plan, backdrop_plan, &object_cache, pixel)?;
+            let resolved_pixel = resolve_affine_scanline_output_pixel(
+                self,
+                memory_map,
+                layer_plan,
+                compositing_plan,
+                backdrop_plan,
+                &object_cache,
+                &mut object_row_cache,
+                pixel,
+            )?;
             let pixel_index = pixel as usize;
             colors[pixel_index] = resolved_pixel.color();
             pixels[pixel_index] = resolved_pixel;
@@ -273,6 +283,7 @@ fn resolve_affine_scanline_output_pixel(
     compositing_plan: GbaPpuScanlineCompositingPlan,
     backdrop_plan: GbaPpuScanlineBackdropPlan,
     object_cache: &GbaPpuScanlineObjectCache,
+    object_row_cache: &mut crate::GbaPpuScanlineObjectRowCache,
     pixel: u16,
 ) -> Result<GbaPpuAffineScanlineOutputPixel, DolrusError> {
     let compositing_segment = compositing_plan
@@ -289,7 +300,8 @@ fn resolve_affine_scanline_output_pixel(
         .copied()
         .next()
         .ok_or_else(|| DolrusError::new(format!("affine scanline output resolved no visible candidate for pixel {pixel}")))?;
-    let frontmost_object = scanline_preparation.resolve_object_pixel_from_visibility_with_cache(memory_map, layer_plan.visibility(), object_cache, pixel)?;
+    let frontmost_object =
+        scanline_preparation.resolve_object_pixel_from_visibility_with_row_cache(memory_map, layer_plan.visibility(), object_cache, object_row_cache, pixel)?;
 
     if let Some(frontmost_object) =
         frontmost_object.filter(|frontmost_object| object_pixel_is_frontmost_over_candidate(*frontmost_object, frontmost_candidate.compositing_candidate))

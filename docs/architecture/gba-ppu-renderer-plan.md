@@ -63,6 +63,7 @@ These are real properties of the current codebase, not aspirations.
 - [x] Packed RGB555 brighten/darken math now has reusable portable-SIMD row helpers in the PPU crate, and the current Mode 0 text-row variant path plus contiguous bitmap-row variant path both use them instead of scalar per-pixel color transforms.
 - [x] Object tile-row decode now also uses an 8-lane color row plus visibility mask instead of `[Option<GbaPpuColor>; 8]`, and the current object row query/staging paths now apply brighten/darken once per decoded row through the portable-SIMD row helpers.
 - [x] The hot non-mosaic object row staging path now writes resolved row spans directly into workspace storage instead of constructing temporary `GbaPpuObjectPixel` values for every covered pixel; mosaic rows stay on the scalar fallback path where source coordinates are not linear.
+- [x] The remaining bitmap, affine, and Mode 1 object query loops now reuse a scanline-local resolved object-row cache keyed per object/tile/variant state, so they stop re-decoding identical tile rows for each covered pixel.
 - [x] Mode 0 now stages the frontmost visible object row into the reusable workspace before the final compositor loop runs.
 - [x] Mode 0 object row staging now reuses one decoded object tile row per touched tile-row span instead of decoding VRAM and palette state per covered pixel.
 - [x] The per-scanline object cache now groups visible objects into stable priority buckets and flattens once instead of insertion-sorting the cache on every visible object.
@@ -81,7 +82,7 @@ These are real properties of the current codebase, not aspirations.
 - [ ] The richer Mode 0 query surface still resolves output one pixel at a time, but it now does so from the compact common span plan instead of the full planner chain.
 - [ ] Mode 0 final composition still runs one pixel at a time and still evaluates blend/priority rules per pixel even though candidate shape is now narrowed to direct row-buffer reads.
 - [ ] Text backgrounds outside the new Mode 0 row path are still resolved on demand from inner loops through `resolve_text_background_pixel_from_background_layer_with_cache(...)`.
-- [ ] Object pixels outside the new Mode 0 row path are still queried per pixel through `resolve_object_pixel_from_visibility_with_cache(...)`, which scans the per-scanline object cache until it finds a hit.
+- [ ] Object pixels outside the new Mode 0 row path are still queried per pixel, although the current bitmap, affine, and Mode 1 loops now reuse scanline-local resolved object rows instead of re-decoding identical tile rows on each pixel.
 - [ ] The object cache still scans all 128 OAM headers for every rendered scanline, although it now rejects whole horizontal ranges earlier by checking overlap against object-visible window spans before full attribute decoding.
 - [ ] The current planner-heavy representation is clean for correctness, but it keeps bouncing between many small value types instead of letting the renderer stream through compact row-local buffers.
 

@@ -303,6 +303,7 @@ impl GbaPpuScanlinePreparation {
         let mut pixels = [GBA_PPU_EMPTY_MODE_1_SCANLINE_OUTPUT_PIXEL; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         let mut colors = [GbaPpuColor::new(0); GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         let mut text_background_caches = [GbaPpuTextBackgroundPixelCache::new(); GBA_BACKGROUND_COUNT];
+        let mut object_row_cache = crate::GbaPpuScanlineObjectRowCache::new();
         let compositing_segments = compositing_plan.segments();
         let backdrop_segments = backdrop_plan.segments();
         let mut compositing_segment_index = 0;
@@ -350,6 +351,7 @@ impl GbaPpuScanlinePreparation {
                     compositing_segment,
                     backdrop_segment,
                     &object_cache,
+                    &mut object_row_cache,
                     &mut text_background_caches,
                     pixel,
                 )?;
@@ -382,6 +384,7 @@ fn resolve_mode_1_scanline_output_pixel(
     compositing_segment: GbaPpuScanlineCompositingSegment,
     backdrop_segment: GbaPpuScanlineBackdropSegment,
     object_cache: &GbaPpuScanlineObjectCache,
+    object_row_cache: &mut crate::GbaPpuScanlineObjectRowCache,
     text_background_caches: &mut [GbaPpuTextBackgroundPixelCache; GBA_BACKGROUND_COUNT],
     pixel: u16,
 ) -> Result<GbaPpuMode1ScanlineOutputPixel, DolrusError> {
@@ -400,7 +403,8 @@ fn resolve_mode_1_scanline_output_pixel(
             "mode 1 scanline output resolved no visible candidate for pixel {pixel}"
         )));
     };
-    let frontmost_object = scanline_preparation.resolve_object_pixel_from_visibility_with_cache(memory_map, layer_plan.visibility(), object_cache, pixel)?;
+    let frontmost_object =
+        scanline_preparation.resolve_object_pixel_from_visibility_with_row_cache(memory_map, layer_plan.visibility(), object_cache, object_row_cache, pixel)?;
 
     if let Some(frontmost_object) =
         frontmost_object.filter(|frontmost_object| object_pixel_is_frontmost_over_candidate(*frontmost_object, frontmost_candidate.compositing_candidate))

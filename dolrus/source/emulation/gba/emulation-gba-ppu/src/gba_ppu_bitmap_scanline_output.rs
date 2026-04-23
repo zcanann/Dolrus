@@ -235,6 +235,7 @@ impl GbaPpuScanlinePreparation {
         let bitmap_background_pixels = build_bitmap_background_pixel_cache(self, memory_map, layer_plan)?;
         let mut pixels = [GBA_PPU_EMPTY_BITMAP_SCANLINE_OUTPUT_PIXEL; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         let mut colors = [GbaPpuColor::new(0); GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+        let mut object_row_cache = crate::GbaPpuScanlineObjectRowCache::new();
 
         for pixel in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
             let resolved_pixel = resolve_bitmap_scanline_output_pixel(
@@ -244,6 +245,7 @@ impl GbaPpuScanlinePreparation {
                 compositing_plan,
                 backdrop_plan,
                 &object_cache,
+                &mut object_row_cache,
                 &bitmap_background_pixels,
                 pixel,
             )?;
@@ -267,6 +269,7 @@ fn resolve_bitmap_scanline_output_pixel(
     compositing_plan: GbaPpuScanlineCompositingPlan,
     backdrop_plan: GbaPpuScanlineBackdropPlan,
     object_cache: &GbaPpuScanlineObjectCache,
+    object_row_cache: &mut crate::GbaPpuScanlineObjectRowCache,
     bitmap_background_pixels: &[Option<GbaPpuBitmapBackgroundPixel>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     pixel: u16,
 ) -> Result<GbaPpuBitmapScanlineOutputPixel, DolrusError> {
@@ -292,7 +295,8 @@ fn resolve_bitmap_scanline_output_pixel(
         .copied()
         .next()
         .ok_or_else(|| DolrusError::new(format!("bitmap scanline output resolved no visible candidate for pixel {pixel}")))?;
-    let frontmost_object = scanline_preparation.resolve_object_pixel_from_visibility_with_cache(memory_map, layer_plan.visibility(), object_cache, pixel)?;
+    let frontmost_object =
+        scanline_preparation.resolve_object_pixel_from_visibility_with_row_cache(memory_map, layer_plan.visibility(), object_cache, object_row_cache, pixel)?;
 
     if let Some(frontmost_object) =
         frontmost_object.filter(|frontmost_object| object_pixel_is_frontmost_over_candidate(*frontmost_object, frontmost_candidate.compositing_candidate))

@@ -1,0 +1,28 @@
+Session goal:
+- Keep pushing the GBA PPU object path down by removing repeated object tile-row decode from the remaining per-pixel object query surfaces.
+
+What I changed:
+- Added a scanline-local `GbaPpuScanlineObjectRowCache` in `gba_ppu_object_pixel.rs` that keeps the last resolved object tile row per object index, with separate cached base-color and variant-color rows for the current 8-pixel source tile.
+- Threaded a new `resolve_object_pixel_from_visibility_with_row_cache(...)` helper through the object query path so repeated per-pixel object lookups can reuse resolved rows instead of re-decoding the same VRAM/palette tile row on each pixel.
+- Updated the bitmap, affine, and Mode 1 scanline renderers to allocate one shared object row cache per scanline and reuse it across the full pixel loop.
+- Switched object row staging in `build_frontmost_object_row_with_cache(...)` over to the same shared resolved-row helper, so repeated visibility-segment hits can also reuse decoded object tile rows.
+- Re-exported the new row-cache type from `lib.rs`, added an internal equivalence test that compares the shared-row-cache query path against the fresh-resolution path across a prepared scanline, and updated `docs/architecture/gba-ppu-renderer-plan.md` to record the new reuse.
+
+Why this matters:
+- The common non-Mode-0 object path was still paying a lot of scalar-looking work by re-decoding identical 8-pixel object rows while walking pixels left-to-right.
+- This keeps the object data shape SIMD-friendly and row-oriented while reducing repeat decode/cache traffic on the remaining per-pixel renderers.
+- The richer one-pixel query surface still exists for tests and tooling, but the scanline renderers now behave more like the optimized staged paths by reusing resolved rows scanline-locally.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_object_pixel_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_1_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_bitmap_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_affine_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu shared_object_row_cache_matches_fresh_cached_resolution_across_a_prepared_scanline -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Reprofile the PPU again and check whether the next object-side cost is still per-pixel cache scanning/frontmost-object selection rather than row decode.
+- If the object query path is still visible, the next clean move is probably pushing more modes toward staged frontmost-object rows or tightening how the remaining query surfaces walk the per-scanline object cache.

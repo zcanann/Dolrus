@@ -73,7 +73,7 @@ pub use gba_ppu_display_status::GbaPpuDisplayStatus;
 pub use gba_ppu_mode_0_scanline_output::{GbaPpuMode0ScanlineOutput, GbaPpuMode0ScanlineOutputBackgroundPixel, GbaPpuMode0ScanlineOutputPixel};
 pub use gba_ppu_mode_1_scanline_output::{GbaPpuMode1ScanlineOutput, GbaPpuMode1ScanlineOutputBackgroundPixel, GbaPpuMode1ScanlineOutputPixel};
 pub use gba_ppu_object_pixel::{GbaPpuObjectMode, GbaPpuObjectPixel};
-pub(crate) use gba_ppu_object_pixel::{GbaPpuResolvedObjectTileRow, GbaPpuScanlineObjectCache};
+pub(crate) use gba_ppu_object_pixel::{GbaPpuResolvedObjectTileRow, GbaPpuScanlineObjectCache, GbaPpuScanlineObjectRowCache};
 pub(crate) use gba_ppu_scanline_backdrop_plan::{GbaPpuScanlineBackdropPlan, GbaPpuScanlineBackdropSegment};
 pub(crate) use gba_ppu_scanline_color_effect_plan::{GbaPpuScanlineColorEffectPlan, GbaPpuScanlineColorEffectSegment};
 pub(crate) use gba_ppu_scanline_compositing_plan::{GbaPpuScanlineCompositingCandidate, GbaPpuScanlineCompositingPlan, GbaPpuScanlineCompositingSegment};
