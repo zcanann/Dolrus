@@ -61,6 +61,7 @@ These are real properties of the current codebase, not aspirations.
 - [ ] Conservative block compilation is intentionally narrow today:
   - [x] ARM data-processing immediate/register with decode-time non-PC / non-control-transfer gating.
   - [x] ARM multiply.
+  - [x] ARM program status transfer.
   - [x] THUMB data-processing.
   - [x] THUMB address operations.
   - [x] THUMB register operations that do not write the program counter.

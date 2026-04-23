@@ -892,6 +892,7 @@ fn is_conservative_block_candidate(decoded_instruction: CachedDecodedInstruction
 
     match decoded_instruction.handler_kind {
         DecodedHandlerKind::ArmMultiply
+        | DecodedHandlerKind::ArmProgramStatusTransfer
         | DecodedHandlerKind::ArmDataProcessingImmediate
         | DecodedHandlerKind::ArmDataProcessingRegister
         | DecodedHandlerKind::ThumbRegisterOperation

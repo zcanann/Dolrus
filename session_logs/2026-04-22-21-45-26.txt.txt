@@ -1,0 +1,27 @@
+Session: ARM7TDMI execution model Phase 5 program-status widening pass
+Date: 2026-04-22 21:45:26 America/Los_Angeles
+
+Summary
+- Advanced the next Phase 5 widening step in `docs/architecture/arm7tdmi-execution-model-plan.md`.
+- Expanded conservative decoded-block coverage to include `ArmProgramStatusTransfer`.
+- Kept the widening register-only and execution-structure-friendly instead of moving into memory-heavy instruction families.
+
+Code changes
+- Updated `arm7tdmi_block_store.rs`:
+  - widened `is_conservative_block_candidate(...)` to admit `ArmProgramStatusTransfer` alongside the existing ARM ALU, multiply, and safe THUMB register-only families.
+  - kept the existing front-door safety gates for control-transfer candidates, program-counter writes, and explicit slow-path instructions.
+- Updated `arm7tdmi_execution_tests/block_store_tests.rs`:
+  - added an `MRS`-led block test proving current-program-status-register reads can compile into a cached block, execute through the active block cursor, and reuse correctly after a loop back.
+  - added an `MSR CPSR_flg,#imm` block test proving flag-only current-program-status writes can also participate in the cached block path without leaving ARM state.
+- Updated `arm7tdmi-execution-model-plan.md`:
+  - refreshed the audited conservative-family list to include ARM program-status-transfer coverage.
+
+Verification
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test -p emulation-gba-machine block_store_tests -- --nocapture`.
+- Ran `cargo test --workspace`.
+
+Notes
+- Workspace tests passed.
+- This step stays aligned with the current execution-model rules because program-status-transfer opcodes are register-only and the active block cursor already falls out naturally if execution mode no longer matches the cached block header on the next instruction.
+- The next good Phase 5 target is still evidence-driven widening of additional register-only fallthrough patterns before considering any memory-visible load/store families.
