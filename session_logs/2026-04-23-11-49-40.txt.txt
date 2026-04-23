@@ -1,0 +1,17 @@
+Session summary:
+- Continued the GBA PPU renderer plan by splitting the common Mode 0 color-write path away from the richer scanline query surface.
+- Added a dedicated Mode 0 scanline color writer in `gba_ppu_mode_0_scanline_output.rs` and routed the unified `write_scanline_colors_with_workspace(...)` path through it for display mode 0.
+- The common Mode 0 scanline write path now skips the `GbaPpuMode0ScanlineOutput` container, skips the `pixels[]` query array, and skips `workspace.record_mode_0_pixel(...)`, while keeping the richer query/output path intact for tests and tooling.
+- Added a focused parity test in `gba_ppu_scanline_output_tests.rs` to confirm the direct color writer matches the unified scanline-output surface, and updated `docs/architecture/gba-ppu-renderer-plan.md` to record the new audited state.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-machine machine_display_input_integration_tests -- --nocapture`
+- `cargo test --workspace`
+
+Notes:
+- Left unrelated untracked `tmp_*` files alone.
+
+Next step:
+- Reprofile the PPU stack now that the common Mode 0 color-write path is leaner, then use that data to choose between collapsing more of the remaining per-pixel Mode 0 blend/priority work or removing additional planner/query layers that no longer serve the common path.

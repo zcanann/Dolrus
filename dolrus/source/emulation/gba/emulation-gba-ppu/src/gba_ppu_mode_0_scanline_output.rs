@@ -467,6 +467,93 @@ impl GbaPpuScanlinePreparation {
             colors,
         }))
     }
+
+    pub(crate) fn write_mode_0_scanline_colors_with_workspace(
+        self,
+        memory_map: &GbaMemoryMap,
+        expected_scanline: u16,
+        workspace: &mut GbaPpuScanlineWorkspace,
+        destination: &mut [GbaPpuColor],
+    ) -> Result<(), DolrusError> {
+        if self.display_control().display_mode() != 0 {
+            return Err(DolrusError::new("mode 0 color writer requires display mode 0"));
+        }
+        if self.scanline() != expected_scanline {
+            return Err(DolrusError::new(format!(
+                "gba mode 0 color write expected scanline {expected_scanline} but resolved scanline {}",
+                self.scanline()
+            )));
+        }
+        if self.display_control().forced_blank() {
+            destination.copy_from_slice(&[GBA_PPU_FORCED_BLANK_COLOR; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT]);
+            return Ok(());
+        }
+
+        let render_context = self
+            .prepare_mode_0_render_context(memory_map)?
+            .ok_or_else(|| DolrusError::new("mode 0 render context unexpectedly missing for a non-blank mode 0 scanline"))?;
+        workspace.clear();
+        build_mode_0_text_background_rows(&render_context, memory_map, workspace)?;
+        render_context
+            .scanline_preparation()
+            .build_frontmost_object_row_with_cache(memory_map, render_context.visibility(), render_context.object_cache(), workspace)?;
+        let compositing_segments = render_context.compositing_segments();
+        let backdrop_segments = render_context.backdrop_segments();
+        let mut compositing_segment_index = 0;
+        let mut backdrop_segment_index = 0;
+        let mut pixel = 0;
+
+        while pixel < GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
+            let compositing_segment = compositing_segments
+                .get(compositing_segment_index)
+                .copied()
+                .ok_or_else(|| DolrusError::new(format!("mode 0 scanline color write could not find a compositing segment for pixel {pixel}")))?;
+            if pixel < compositing_segment.start_pixel() || pixel >= compositing_segment.end_pixel() {
+                return Err(DolrusError::new(format!(
+                    "mode 0 scanline color write found an invalid compositing segment range {}..{} for pixel {pixel}",
+                    compositing_segment.start_pixel(),
+                    compositing_segment.end_pixel()
+                )));
+            }
+            let backdrop_segment = backdrop_segments
+                .get(backdrop_segment_index)
+                .copied()
+                .ok_or_else(|| DolrusError::new(format!("mode 0 scanline color write could not find a backdrop segment for pixel {pixel}")))?;
+            if pixel < backdrop_segment.start_pixel() || pixel >= backdrop_segment.end_pixel() {
+                return Err(DolrusError::new(format!(
+                    "mode 0 scanline color write found an invalid backdrop segment range {}..{} for pixel {pixel}",
+                    backdrop_segment.start_pixel(),
+                    backdrop_segment.end_pixel()
+                )));
+            }
+
+            let span_end_pixel = compositing_segment
+                .end_pixel()
+                .min(backdrop_segment.end_pixel());
+            if span_end_pixel <= pixel {
+                return Err(DolrusError::new(format!(
+                    "mode 0 scanline color write found a non-advancing segment span at pixel {pixel}"
+                )));
+            }
+
+            let span_context = GbaPpuMode0SpanCompositionContext::from_compositing_segment(compositing_segment)?;
+            while pixel < span_end_pixel {
+                let resolved_pixel =
+                    resolve_mode_0_scanline_output_pixel(&render_context, &span_context, compositing_segment, backdrop_segment, workspace, pixel)?;
+                destination[pixel as usize] = resolved_pixel.color();
+                pixel += 1;
+            }
+
+            if pixel == compositing_segment.end_pixel() {
+                compositing_segment_index += 1;
+            }
+            if pixel == backdrop_segment.end_pixel() {
+                backdrop_segment_index += 1;
+            }
+        }
+
+        Ok(())
+    }
 }
 
 fn build_mode_0_text_background_rows(

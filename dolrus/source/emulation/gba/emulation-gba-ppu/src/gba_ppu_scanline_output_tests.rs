@@ -62,6 +62,26 @@ fn forced_blank_unified_dispatch_returns_white_pixels_while_preserving_the_activ
 }
 
 #[test]
+fn direct_scanline_color_writer_matches_mode_0_unified_dispatch_colors() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+    write_display_control(&ppu_controller, &mut memory_map, 0x0000);
+    write_backdrop_color(&mut memory_map, 0x1234);
+
+    let register_bank = memory_map.io_register_bank().unwrap();
+    let scanline_output = ppu_controller.resolve_scanline_output(&memory_map).unwrap();
+    let mut written_colors = [GbaPpuColor::new(0); 240];
+    let mut expected_colors = [GbaPpuColor::new(0); 240];
+
+    ppu_controller
+        .write_scanline_colors_from_register_bank(register_bank, &memory_map, 0, &mut written_colors)
+        .unwrap();
+    scanline_output.write_colors_into(&mut expected_colors);
+
+    assert_eq!(written_colors, expected_colors);
+}
+
+#[test]
 fn reports_invalid_display_modes_from_the_unified_dispatch_surface() {
     let ppu_controller = GbaPpuController::new();
     let mut memory_map = GbaMemoryMap::new().unwrap();

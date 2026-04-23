@@ -63,6 +63,7 @@ These are real properties of the current codebase, not aspirations.
 - [x] Mode 0 final composition now defers frontmost-background reconstruction and background target-2 lookup until the object/background winner and alpha path actually need them.
 - [x] Mode 0 final composition now resolves visible background ordering and target-2 eligibility with one per-pixel staged-row scan that both the object path and background path reuse.
 - [x] Visible-frame capture now writes mode-specific scanline colors directly into the destination row, so the hot frame-capture path no longer builds a generic `GbaPpuScanlineOutput` wrapper first.
+- [x] The common Mode 0 scanline color-write path now skips the `GbaPpuMode0ScanlineOutput` container, the `pixels[]` query array, and `workspace.record_mode_0_pixel(...)`, while leaving the richer query surface intact for tests and tooling.
 - [ ] `prepare_scanline(...) -> resolve_visibility() -> resolve_layer_plan() -> resolve_compositing_plan() -> resolve_backdrop_plan()` builds a planner stack before entering the pixel loop.
 - [ ] Mode 0 still resolves output one pixel at a time through `resolve_mode_0_scanline_output_pixel(...)`.
 - [ ] Mode 0 final composition still runs one pixel at a time and still evaluates blend/priority rules per pixel even though candidate shape is now narrowed to direct row-buffer reads.

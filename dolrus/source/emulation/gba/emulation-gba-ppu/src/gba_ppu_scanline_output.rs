@@ -133,12 +133,7 @@ impl GbaPpuScanlinePreparation {
         destination: &mut [GbaPpuColor],
     ) -> Result<(), DolrusError> {
         match self.display_control().display_mode() {
-            0 => {
-                let scanline_output = self
-                    .resolve_mode_0_scanline_output_with_workspace(memory_map, workspace)?
-                    .ok_or_else(|| missing_mode_output_error(0))?;
-                write_resolved_scanline_colors(destination, expected_scanline, scanline_output.scanline(), scanline_output.colors())
-            }
+            0 => self.write_mode_0_scanline_colors_with_workspace(memory_map, expected_scanline, workspace, destination),
             1 => {
                 let scanline_output = self
                     .resolve_mode_1_scanline_output(memory_map)?
