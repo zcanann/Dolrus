@@ -1,0 +1,17 @@
+Session summary:
+- Continued the GBA PPU renderer plan by collapsing repeated Mode 0 background-list walks inside the final compositor.
+- Reworked `resolve_mode_0_scanline_output_pixel(...)` so one staged-row visibility scan now determines frontmost visible background, object target-2 eligibility, and background target-2 eligibility for the current pixel.
+- Kept visible output semantics unchanged while removing repeated ordered-background scans from the object path and background path.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` to record the new audited state.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_object_pixel -- --nocapture`
+- `cargo test --workspace`
+
+Notes:
+- Left unrelated untracked `tmp_*` files alone.
+
+Next step:
+- Keep shrinking the remaining per-pixel Mode 0 blend/priority logic into a more direct staged-row merge pass, then revisit the capture/query stack once the final compositor owns more of the common path.
