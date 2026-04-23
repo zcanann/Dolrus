@@ -3,8 +3,8 @@ use emulation_gba_io::{GBA_BACKGROUND_COUNT, GbaBackgroundId, GbaBlendEffect};
 use emulation_gba_memory::GbaMemoryMap;
 
 use crate::{
-    GbaPpuBackdropLayer, GbaPpuBackgroundLayer, GbaPpuColor, GbaPpuMode0CompositionKind, GbaPpuObjectPixel, GbaPpuScanlineCompositingCandidate,
-    GbaPpuScanlinePreparation, GbaPpuScanlineWorkspace, GbaPpuTextBackgroundPixel, alpha_effect_is_active, object_priority_is_frontmost_over_candidate,
+    GbaPpuBackdropLayer, GbaPpuBackgroundLayer, GbaPpuColor, GbaPpuMode0CompositionKind, GbaPpuObjectPixel, GbaPpuScanlinePreparation, GbaPpuScanlineWorkspace,
+    GbaPpuTextBackgroundPixel, alpha_effect_is_active,
 };
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
@@ -330,7 +330,7 @@ impl GbaPpuScanlinePreparation {
         common_render_state
             .scanline_preparation()
             .build_frontmost_object_row_with_cache(memory_map, common_render_state.visibility(), common_render_state.object_cache(), workspace)?;
-        build_mode_0_frontmost_object_rows(common_render_state.spans(), workspace)?;
+        build_mode_0_frontmost_object_rows(workspace);
         build_mode_0_composition_kind_rows(common_render_state.scanline_preparation(), common_render_state.spans(), workspace)?;
         let mut pixels = [GBA_PPU_EMPTY_MODE_0_SCANLINE_OUTPUT_PIXEL; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         let mut colors = [GbaPpuColor::new(0); GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
@@ -407,7 +407,7 @@ impl GbaPpuScanlinePreparation {
         common_render_state
             .scanline_preparation()
             .build_frontmost_object_row_with_cache(memory_map, common_render_state.visibility(), common_render_state.object_cache(), workspace)?;
-        build_mode_0_frontmost_object_rows(common_render_state.spans(), workspace)?;
+        build_mode_0_frontmost_object_rows(workspace);
         build_mode_0_composition_kind_rows(common_render_state.scanline_preparation(), common_render_state.spans(), workspace)?;
         let spans = common_render_state.spans();
         let mut span_index = 0;
@@ -695,6 +695,7 @@ fn build_mode_0_visible_background_state_rows(
                     workspace.record_mode_0_composition_state(
                         pixel,
                         frontmost_background_id,
+                        frontmost_background_id.map(|_| background_layer.priority()),
                         frontmost_candidate_target_1_color_effect_enabled,
                         object_alpha_target_2_background_id,
                         object_alpha_target_2_background_id.is_none() && span_context.backdrop_layer.target_2_color_effect_enabled(),
@@ -721,6 +722,9 @@ fn build_mode_0_visible_background_state_rows(
                         frontmost_background_id,
                         visible_background_state
                             .frontmost_background
+                            .map(|(_, frontmost_background_layer)| frontmost_background_layer.priority()),
+                        visible_background_state
+                            .frontmost_background
                             .map(|(_, frontmost_background_layer)| frontmost_background_layer.target_1_color_effect_enabled())
                             .unwrap_or_else(|| span_context.backdrop_layer.target_1_color_effect_enabled()),
                         object_alpha_target_2_background_id,
@@ -736,27 +740,19 @@ fn build_mode_0_visible_background_state_rows(
     Ok(())
 }
 
-fn build_mode_0_frontmost_object_rows(
-    common_spans: &[GbaPpuMode0CommonSpan],
-    workspace: &mut GbaPpuScanlineWorkspace,
-) -> Result<(), DolrusError> {
-    for common_span in common_spans {
-        let span_context = GbaPpuMode0SpanCompositionContext::from_common_span(*common_span);
-
-        for pixel in common_span.start_pixel()..common_span.end_pixel() {
-            let frontmost_candidate = match mode_0_frontmost_background_layer_from_workspace(*common_span, workspace, pixel)? {
-                Some(frontmost_background_layer) => GbaPpuScanlineCompositingCandidate::Background(frontmost_background_layer),
-                None => GbaPpuScanlineCompositingCandidate::Backdrop(span_context.backdrop_layer),
-            };
-            let frontmost_object_is_frontmost = workspace
-                .frontmost_object_priority(pixel)
-                .map(|frontmost_object_priority| object_priority_is_frontmost_over_candidate(frontmost_object_priority, frontmost_candidate))
-                .unwrap_or(false);
-            workspace.record_mode_0_frontmost_object_is_frontmost(pixel, frontmost_object_is_frontmost);
-        }
+fn build_mode_0_frontmost_object_rows(workspace: &mut GbaPpuScanlineWorkspace) {
+    for pixel in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
+        let frontmost_object_is_frontmost = workspace
+            .frontmost_object_priority(pixel)
+            .map(|frontmost_object_priority| {
+                workspace
+                    .mode_0_frontmost_candidate_priority(pixel)
+                    .map(|frontmost_candidate_priority| frontmost_object_priority <= frontmost_candidate_priority)
+                    .unwrap_or(true)
+            })
+            .unwrap_or(false);
+        workspace.record_mode_0_frontmost_object_is_frontmost(pixel, frontmost_object_is_frontmost);
     }
-
-    Ok(())
 }
 
 fn build_mode_0_composition_kind_rows(
@@ -795,21 +791,6 @@ fn build_mode_0_composition_kind_rows(
     }
 
     Ok(())
-}
-
-fn mode_0_frontmost_background_layer_from_workspace(
-    common_span: GbaPpuMode0CommonSpan,
-    workspace: &GbaPpuScanlineWorkspace,
-    pixel: u16,
-) -> Result<Option<GbaPpuBackgroundLayer>, DolrusError> {
-    workspace
-        .mode_0_staged_frontmost_background_id(pixel)
-        .map(|background_id| {
-            common_span
-                .background_layer(background_id)
-                .ok_or_else(|| DolrusError::new(format!("mode 0 composition state pointed at missing background id {:?}", background_id)))
-        })
-        .transpose()
 }
 
 fn resolve_mode_0_scanline_color_from_common_span(

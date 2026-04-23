@@ -1,0 +1,17 @@
+Goal: continue the original GBA PPU renderer plan by deleting another small slice of per-pixel Mode 0 composition overhead.
+
+What changed:
+- Staged the frontmost non-object candidate priority per pixel in the reusable Mode 0 workspace alongside the already-staged frontmost background id and color-effect state.
+- Reworked the Mode 0 object-winner row builder to compare the frontmost object priority directly against that staged priority instead of rebuilding a backdrop/background compositing candidate wrapper per pixel.
+- Removed the now-stale crate-local re-export of `object_priority_is_frontmost_over_candidate` from `lib.rs`.
+- Updated the renderer plan to record that the object-winner row now consumes staged candidate priority directly.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_scanline_workspace -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Keep shrinking the richer Mode 0 query surface if we stay on this phase, especially where it still rebuilds output-only structs per pixel that the common color-write path does not need.
+- Reprofile after another meaningful structural pass to see whether the remaining Mode 0 cost is now mostly unavoidable per-pixel composition versus richer query reconstruction.
