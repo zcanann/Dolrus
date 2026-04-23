@@ -25,11 +25,10 @@ pub(crate) struct GbaPpuScanlineWorkspace {
     frontmost_background_ids: [Option<GbaBackgroundId>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     frontmost_object_indices: [Option<u8>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     mode_0_frontmost_object_is_frontmost: [bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
-    mode_0_frontmost_background_layer_indices: [Option<u8>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     mode_0_frontmost_candidate_target_1_color_effect_enabled: [bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
-    mode_0_object_alpha_target_2_background_layer_indices: [Option<u8>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    mode_0_object_alpha_target_2_background_ids: [Option<GbaBackgroundId>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     mode_0_object_alpha_uses_backdrop: [bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
-    mode_0_background_alpha_target_2_background_layer_indices: [Option<u8>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    mode_0_background_alpha_target_2_background_ids: [Option<GbaBackgroundId>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     mode_0_background_alpha_uses_backdrop: [bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     mode_0_composition_kinds: [GbaPpuMode0CompositionKind; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     object_row: GbaPpuObjectRowBuffer,
@@ -51,11 +50,10 @@ impl GbaPpuScanlineWorkspace {
             frontmost_background_ids: [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             frontmost_object_indices: [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             mode_0_frontmost_object_is_frontmost: [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
-            mode_0_frontmost_background_layer_indices: [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             mode_0_frontmost_candidate_target_1_color_effect_enabled: [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
-            mode_0_object_alpha_target_2_background_layer_indices: [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            mode_0_object_alpha_target_2_background_ids: [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             mode_0_object_alpha_uses_backdrop: [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
-            mode_0_background_alpha_target_2_background_layer_indices: [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            mode_0_background_alpha_target_2_background_ids: [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             mode_0_background_alpha_uses_backdrop: [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             mode_0_composition_kinds: [GBA_PPU_EMPTY_MODE_0_COMPOSITION_KIND; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             object_row: GbaPpuObjectRowBuffer::new(),
@@ -70,11 +68,10 @@ impl GbaPpuScanlineWorkspace {
         self.frontmost_background_ids = [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.frontmost_object_indices = [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.mode_0_frontmost_object_is_frontmost = [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
-        self.mode_0_frontmost_background_layer_indices = [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.mode_0_frontmost_candidate_target_1_color_effect_enabled = [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
-        self.mode_0_object_alpha_target_2_background_layer_indices = [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+        self.mode_0_object_alpha_target_2_background_ids = [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.mode_0_object_alpha_uses_backdrop = [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
-        self.mode_0_background_alpha_target_2_background_layer_indices = [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+        self.mode_0_background_alpha_target_2_background_ids = [None; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.mode_0_background_alpha_uses_backdrop = [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.mode_0_composition_kinds = [GBA_PPU_EMPTY_MODE_0_COMPOSITION_KIND; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.object_row = GbaPpuObjectRowBuffer::new();
@@ -233,22 +230,38 @@ impl GbaPpuScanlineWorkspace {
         self.object_row.mode(pixel)
     }
 
+    pub(crate) fn record_mode_0_backdrop_span(
+        &mut self,
+        start_pixel: u16,
+        end_pixel: u16,
+        backdrop_color: GbaPpuColor,
+    ) {
+        self.backdrop_colors[usize::from(start_pixel)..usize::from(end_pixel)].fill(backdrop_color);
+    }
+
+    pub(crate) fn mode_0_staged_backdrop_color(
+        &self,
+        pixel: u16,
+    ) -> GbaPpuColor {
+        self.backdrop_colors[pixel as usize]
+    }
+
     pub(crate) fn record_mode_0_composition_state(
         &mut self,
         pixel: u16,
-        frontmost_background_layer_index: Option<u8>,
+        frontmost_background_id: Option<GbaBackgroundId>,
         frontmost_candidate_target_1_color_effect_enabled: bool,
-        object_alpha_target_2_background_layer_index: Option<u8>,
+        object_alpha_target_2_background_id: Option<GbaBackgroundId>,
         object_alpha_uses_backdrop: bool,
-        background_alpha_target_2_background_layer_index: Option<u8>,
+        background_alpha_target_2_background_id: Option<GbaBackgroundId>,
         background_alpha_uses_backdrop: bool,
     ) {
         let pixel_index = pixel as usize;
-        self.mode_0_frontmost_background_layer_indices[pixel_index] = frontmost_background_layer_index;
+        self.frontmost_background_ids[pixel_index] = frontmost_background_id;
         self.mode_0_frontmost_candidate_target_1_color_effect_enabled[pixel_index] = frontmost_candidate_target_1_color_effect_enabled;
-        self.mode_0_object_alpha_target_2_background_layer_indices[pixel_index] = object_alpha_target_2_background_layer_index;
+        self.mode_0_object_alpha_target_2_background_ids[pixel_index] = object_alpha_target_2_background_id;
         self.mode_0_object_alpha_uses_backdrop[pixel_index] = object_alpha_uses_backdrop;
-        self.mode_0_background_alpha_target_2_background_layer_indices[pixel_index] = background_alpha_target_2_background_layer_index;
+        self.mode_0_background_alpha_target_2_background_ids[pixel_index] = background_alpha_target_2_background_id;
         self.mode_0_background_alpha_uses_backdrop[pixel_index] = background_alpha_uses_backdrop;
     }
 
@@ -267,11 +280,11 @@ impl GbaPpuScanlineWorkspace {
         self.mode_0_frontmost_object_is_frontmost[pixel as usize]
     }
 
-    pub(crate) fn mode_0_frontmost_background_layer_index(
+    pub(crate) fn mode_0_staged_frontmost_background_id(
         &self,
         pixel: u16,
-    ) -> Option<u8> {
-        self.mode_0_frontmost_background_layer_indices[pixel as usize]
+    ) -> Option<GbaBackgroundId> {
+        self.frontmost_background_ids[pixel as usize]
     }
 
     pub(crate) fn mode_0_frontmost_candidate_target_1_color_effect_enabled(
@@ -281,11 +294,11 @@ impl GbaPpuScanlineWorkspace {
         self.mode_0_frontmost_candidate_target_1_color_effect_enabled[pixel as usize]
     }
 
-    pub(crate) fn mode_0_object_alpha_target_2_background_layer_index(
+    pub(crate) fn mode_0_object_alpha_target_2_background_id(
         &self,
         pixel: u16,
-    ) -> Option<u8> {
-        self.mode_0_object_alpha_target_2_background_layer_indices[pixel as usize]
+    ) -> Option<GbaBackgroundId> {
+        self.mode_0_object_alpha_target_2_background_ids[pixel as usize]
     }
 
     pub(crate) fn mode_0_object_alpha_uses_backdrop(
@@ -295,11 +308,11 @@ impl GbaPpuScanlineWorkspace {
         self.mode_0_object_alpha_uses_backdrop[pixel as usize]
     }
 
-    pub(crate) fn mode_0_background_alpha_target_2_background_layer_index(
+    pub(crate) fn mode_0_background_alpha_target_2_background_id(
         &self,
         pixel: u16,
-    ) -> Option<u8> {
-        self.mode_0_background_alpha_target_2_background_layer_indices[pixel as usize]
+    ) -> Option<GbaBackgroundId> {
+        self.mode_0_background_alpha_target_2_background_ids[pixel as usize]
     }
 
     pub(crate) fn mode_0_background_alpha_uses_backdrop(

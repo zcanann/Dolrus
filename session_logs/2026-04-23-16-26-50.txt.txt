@@ -1,0 +1,18 @@
+Goal: keep advancing the original GBA PPU renderer plan by deleting another slice of repeated Mode 0 final-composition work.
+
+What changed:
+- Staged per-pixel backdrop colors into the reusable Mode 0 workspace before final composition instead of pulling backdrop color back through common span state in the final resolvers.
+- Changed staged Mode 0 composition state to store resolved background ids for the frontmost background and alpha target-2 backgrounds instead of storing layer indices.
+- Updated the final color-only resolver and the richer Mode 0 output resolver to consume those staged ids and staged backdrop colors directly, removing the per-pixel layer-index-to-span remap step from both paths.
+- Kept the span-driven object-frontmost winner pass intact; it still uses the common span because object priority decisions need the full background layer record, but the final resolvers no longer do.
+- Updated the renderer plan to record that Mode 0 final composition now stages backdrop colors and resolved background ids directly in the workspace.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_scanline_workspace -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Reprofile and see whether the remaining Mode 0 final-pass cost is now mostly the rich-output reconstruction path versus the hot color-write path.
+- If staying on Phase 5 without reprofiling first, look at staging more of the rich-output-only metadata so the query surface rebuilds less per pixel while keeping the color-write path lean.
