@@ -1,0 +1,35 @@
+Session focus:
+- Fix the Brother Bear regression after the conservative ARM7TDMI instruction batching work.
+- Use the new runtime failure reporting to confirm the actual failure shape and validate the fix.
+
+What I found:
+- The new runtime failure report in `session_logs/runtime_failures/gba-session-failure-1777063792641.txt` captured the real error:
+  - `Live linked GBA session stepping failed: gba machine expected an active block tail instruction but no tail instruction was available`
+- The crash was not a generic title-screen failure. It was a control-flow regression in the new batched stepping loop.
+
+Root cause:
+- The batching loop could discover an active block-tail instruction, then flush batched runtime cycles before attempting to execute that tail.
+- That flush can legitimately change machine state by surfacing interrupts or clearing the active block cursor.
+- The pre-batching implementation treated `try_execute_next_active_block_tail_instruction(...) == None` as a normal signal to leave the inner block-burst loop and return to the outer stepping loop.
+- The new batched path had turned that `None` into a hard error, which is what Brother Bear tripped.
+
+Fix:
+- Updated `emulation-gba-machine/src/gba_machine/step.rs` so the `ActiveBlockTail` path no longer treats a missing tail as fatal.
+- When `try_execute_next_active_block_tail_instruction(...)` returns `None`, the loop now:
+  - flushes any pending batched runtime cycles
+  - breaks out of the inner burst loop
+  - falls back to the outer stepping loop, matching the old behavior
+
+Validation:
+- `cargo fmt --all`
+- `cargo test --workspace`
+- `cargo build -p app-desktop`
+- Direct Brother Bear smoke boot with:
+  - `target/debug/app-desktop.exe --desktop-shell-native --boot "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba"`
+- Result of the post-fix smoke boot in this environment:
+  - the process stayed alive for the full 35-second observation window
+  - no new runtime failure report was written
+  - the earlier block-tail failure report remained the latest report, which is consistent with the regression no longer reproducing in that smoke run
+
+Notes:
+- I left the existing `session_logs/runtime_failures/gba-session-failure-1777063792641.txt` artifact in place because it is the concrete evidence that led to the fix.

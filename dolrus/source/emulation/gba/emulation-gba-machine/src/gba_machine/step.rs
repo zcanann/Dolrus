@@ -729,8 +729,22 @@ fn execute_arm7tdmi_instruction_budget(
 
             let instruction_step = match current_instruction_source {
                 GbaMachineArm7tdmiInstructionExecutionSource::Standard => machine.execute_next_arm7tdmi_instruction()?,
-                GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail => try_execute_next_active_block_tail_instruction(machine)?
-                    .ok_or_else(|| DolrusError::new("gba machine expected an active block tail instruction but no tail instruction was available"))?,
+                GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail => {
+                    let Some(active_block_tail_step) = try_execute_next_active_block_tail_instruction(machine)? else {
+                        // Runtime chunk flushing can surface interrupts or clear the active block cursor
+                        // between tail discovery and the next tail execution attempt. Fall back to the
+                        // outer instruction loop instead of treating that as a fatal invariant break.
+                        flush_batched_instruction_runtime_cycles(
+                            machine,
+                            machine_step_outcome,
+                            &mut arm7tdmi_step_summary,
+                            &mut runtime_step_accumulator,
+                            &mut batched_instruction_runtime_cycle_count,
+                        )?;
+                        break;
+                    };
+                    active_block_tail_step
+                }
             };
             if instruction_step.cycle_count() == 0 {
                 return Err(DolrusError::new("gba machine ARM7TDMI timing recorded a zero-cycle instruction"));
