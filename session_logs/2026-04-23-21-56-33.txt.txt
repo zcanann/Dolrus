@@ -1,0 +1,28 @@
+Session Summary:
+- Added persistent scaled-row caching inside the native GBA viewport compositor so repeated paints can reuse nearest-neighbor row expansion work until the visible frame or destination size changes.
+
+Motivation:
+- The previous slices of the current batch already:
+  - moved the source path to a canonical packed frame cache,
+  - tightened viewport dirty/copy regions,
+  - and clipped shell composition to the actual paint rect.
+- The next obvious remaining waste inside the same batch was that nearest-neighbor scaling still rebuilt scaled rows repeatedly across paints, even when the same visible frame and viewport size were being repainted.
+
+Implementation Notes:
+- Updated `source/app/app-desktop/src/desktop_shell/native_gba_viewport_compositor.rs`.
+  - Replaced the single `scaled_row` scratch buffer with a persistent `scaled_source_rows` cache sized for the current destination width across all `160` GBA scanlines.
+  - Added `scaled_source_row_validity` tracking so each source scanline's scaled row is only rebuilt once for the current visible-frame identity and destination width.
+  - Changed `render_visible_frame_nearest(...)` to copy directly from the cached scaled source row that corresponds to each destination row's nearest-neighbor source row.
+  - Reset the scaled-row validity cache when:
+    - the visible frame identity changes,
+    - or the destination width changes.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p app-desktop --lib`
+- `cargo test --workspace`
+- Smoke launched `target/debug/app-desktop.exe` for two seconds on the default native shell path and confirmed it started successfully.
+
+Notes:
+- Left unrelated `tmp_*` files untouched.
+- This is a good stopping point for the current implementation batch. The next useful step should be a profile pass against the accumulated batch instead of stacking more speculative work first.
