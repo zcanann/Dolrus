@@ -1,0 +1,24 @@
+Session Summary
+- Reduced `docs/architecture/app-desktop-performance-execution-plan.md` into a tighter execution-only render plan.
+
+Changes
+- Removed speculative branching and profile-gated decision points from the active sequence.
+- Kept only the stages we can execute directly across a run of sessions without stopping to re-profile:
+  - paint contract,
+  - viewport scaler rewrite,
+  - dirty-rect-native viewport work,
+  - native-shell source split from packed publication,
+  - minimal packed conversion cleanup,
+  - shell composite tightening,
+  - conservative present tightening.
+- Moved DXGI/D3D11 and similar presenter replacement ideas into an explicit future-work section instead of the active plan.
+
+Why This Pass
+- The previous version still left too much room for mid-plan re-ranking and "maybe next" work.
+- The owner asked for a plan we can execute directly with zero re-profiling between stages and without pulling in farther-reach present-backend work.
+
+Verification
+- No Rust code changed in this pass, so I did not run `cargo test --workspace`.
+
+Notes
+- Unrelated untracked `tmp_*` files were left untouched.
