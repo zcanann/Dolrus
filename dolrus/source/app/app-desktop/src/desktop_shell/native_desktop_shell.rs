@@ -1,3 +1,4 @@
+use crate::desktop_shell::native_gba_viewport_compositor::NativeGbaViewportCompositorCache;
 use crate::desktop_shell::native_software_compositor::{
     NativeSoftwareCompositeOp, NativeSoftwareCompositorRect, NativeSoftwareCompositorSurface, NativeSoftwareCompositorTarget, composite_operations,
 };
@@ -12,10 +13,8 @@ use crate::models::{
     },
 };
 use crate::views::{
-    game_library::game_library_view::GameLibraryView,
-    output::output_view::OutputView,
-    settings::settings_view::SettingsView,
-    viewport::{viewport_frame_presentation::*, viewport_view::ViewportView},
+    game_library::game_library_view::GameLibraryView, output::output_view::OutputView, settings::settings_view::SettingsView,
+    viewport::viewport_view::ViewportView,
 };
 use anyhow::{Result, anyhow};
 use emulation_gba_input::GbaKey;
@@ -108,8 +107,7 @@ struct NativeDesktopShellWindowState {
     ui_dirty: bool,
     cached_ui_state_serial: Option<u64>,
     cached_viewport_content_rect: Option<NativeShellRect>,
-    displayed_frame_serial: Option<u64>,
-    packed_display_buffer: Vec<u32>,
+    viewport_compositor_cache: NativeGbaViewportCompositorCache,
     pressed_keys_mask: u16,
     hit_targets: Vec<NativeDesktopShellHitTarget>,
 }
@@ -296,8 +294,7 @@ fn run_native_desktop_shell_windows(
         ui_dirty: true,
         cached_ui_state_serial: None,
         cached_viewport_content_rect: None,
-        displayed_frame_serial: None,
-        packed_display_buffer: new_packed_client_display_buffer(),
+        viewport_compositor_cache: NativeGbaViewportCompositorCache::default(),
         pressed_keys_mask: 0,
         hit_targets: Vec::new(),
     });
@@ -566,7 +563,7 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
         return;
     }
 
-    let (frame_serial, visible_frame, ui_state_serial, shell_snapshot) = {
+    let (visible_frame, ui_state_serial, shell_snapshot) = {
         let desktop_app_state = match window_state.desktop_app_state.read() {
             Ok(desktop_app_state) => desktop_app_state,
             Err(_) => {
@@ -577,7 +574,7 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
             }
         };
 
-        let visible_frame_state = desktop_app_state.with_gba_frame_state(|frame_serial, visible_frame| (frame_serial, Arc::clone(visible_frame)));
+        let visible_frame = desktop_app_state.with_gba_frame_state(|_, visible_frame| Arc::clone(visible_frame));
         let ui_state_serial = desktop_app_state.ui_state_serial();
         let should_refresh_ui_snapshot = window_state.ui_dirty || window_state.cached_ui_state_serial != Some(ui_state_serial);
         let shell_snapshot = should_refresh_ui_snapshot.then(|| NativeDesktopShellSnapshot {
@@ -603,10 +600,7 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
                 .launched_entry()
                 .map(|entry| entry.name.clone()),
         });
-        match visible_frame_state {
-            Some((frame_serial, visible_frame)) => (Some(frame_serial), Some(visible_frame), ui_state_serial, shell_snapshot),
-            None => (None, None, ui_state_serial, shell_snapshot),
-        }
+        (visible_frame, ui_state_serial, shell_snapshot)
     };
 
     let Some(backbuffer_device_context) =
@@ -626,12 +620,6 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
         return;
     };
 
-    if let (Some(frame_serial), Some(visible_frame)) = (frame_serial, visible_frame.as_ref()) {
-        if window_state.displayed_frame_serial != Some(frame_serial) {
-            sync_packed_client_display_buffer_from_visible_frame(&mut window_state.packed_display_buffer, visible_frame);
-            window_state.displayed_frame_serial = Some(frame_serial);
-        }
-    }
     if let Some(shell_snapshot) = shell_snapshot.as_ref() {
         unsafe {
             let black_brush = GetStockObject(BLACK_BRUSH) as HBRUSH;
@@ -656,7 +644,7 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
         window_state.ui_dirty = false;
     }
 
-    composite_native_desktop_shell_surfaces(window_state, visible_frame.is_some());
+    composite_native_desktop_shell_surfaces(window_state, visible_frame.as_deref(), shell_snapshot.is_some());
 
     unsafe {
         BitBlt(
@@ -775,27 +763,44 @@ fn destroy_native_desktop_shell_backbuffer(shell_backbuffer: &mut Option<NativeD
 #[cfg(target_os = "windows")]
 fn composite_native_desktop_shell_surfaces(
     window_state: &mut NativeDesktopShellWindowState,
-    has_visible_frame: bool,
+    visible_frame: Option<&GbaMachineVisibleFrame>,
+    copy_full_ui_surface: bool,
 ) {
     let (Some(shell_backbuffer), Some(ui_backbuffer)) = (window_state.shell_backbuffer.as_mut(), window_state.ui_backbuffer.as_ref()) else {
         return;
     };
-    let target_rect = NativeSoftwareCompositorRect {
-        left: 0,
-        top: 0,
-        right: shell_backbuffer.width,
-        bottom: shell_backbuffer.height,
+    let copy_rect = if copy_full_ui_surface {
+        NativeSoftwareCompositorRect {
+            left: 0,
+            top: 0,
+            right: shell_backbuffer.width,
+            bottom: shell_backbuffer.height,
+        }
+    } else {
+        window_state
+            .cached_viewport_content_rect
+            .map(native_compositor_rect_from_shell_rect)
+            .unwrap_or(NativeSoftwareCompositorRect {
+                left: 0,
+                top: 0,
+                right: shell_backbuffer.width,
+                bottom: shell_backbuffer.height,
+            })
     };
-    let ui_surface = native_compositor_surface_for_backbuffer(ui_backbuffer);
+    let ui_surface = if copy_full_ui_surface {
+        native_compositor_surface_for_backbuffer(ui_backbuffer)
+    } else {
+        native_compositor_surface_for_backbuffer_region(ui_backbuffer, copy_rect)
+    };
     let composite_operations_list = [NativeSoftwareCompositeOp::CopySurface {
         surface: ui_surface,
-        destination_rect: target_rect,
+        destination_rect: copy_rect,
     }];
     let mut compositor_target = native_compositor_target_for_backbuffer(shell_backbuffer);
     composite_operations(&mut compositor_target, &composite_operations_list);
 
-    if has_visible_frame {
-        render_native_viewport_frame(window_state);
+    if let Some(visible_frame) = visible_frame {
+        render_native_viewport_frame(window_state, visible_frame);
     }
 }
 
@@ -806,6 +811,22 @@ fn native_compositor_surface_for_backbuffer(backbuffer: &NativeDesktopShellBackb
         width: backbuffer.width as usize,
         height: backbuffer.height as usize,
         stride: backbuffer.width as usize,
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn native_compositor_surface_for_backbuffer_region(
+    backbuffer: &NativeDesktopShellBackbuffer,
+    region: NativeSoftwareCompositorRect,
+) -> NativeSoftwareCompositorSurface<'_> {
+    let stride = backbuffer.width as usize;
+    let source_offset = region.top as usize * stride + region.left as usize;
+    let source_pixel_count = stride * backbuffer.height as usize - source_offset;
+    NativeSoftwareCompositorSurface {
+        pixels: unsafe { std::slice::from_raw_parts(backbuffer.bitmap_pixels.add(source_offset), source_pixel_count) },
+        width: region.width() as usize,
+        height: region.height() as usize,
+        stride,
     }
 }
 
@@ -1272,7 +1293,10 @@ fn native_viewport_destination_rect(content_rect: NativeShellRect) -> NativeShel
 }
 
 #[cfg(target_os = "windows")]
-fn render_native_viewport_frame(window_state: &mut NativeDesktopShellWindowState) {
+fn render_native_viewport_frame(
+    window_state: &mut NativeDesktopShellWindowState,
+    visible_frame: &GbaMachineVisibleFrame,
+) {
     let Some(content_rect) = window_state.cached_viewport_content_rect else {
         return;
     };
@@ -1281,20 +1305,14 @@ fn render_native_viewport_frame(window_state: &mut NativeDesktopShellWindowState
     };
 
     let mut compositor_target = native_compositor_target_for_backbuffer(shell_backbuffer);
-    let viewport_surface = NativeSoftwareCompositorSurface {
-        pixels: &window_state.packed_display_buffer,
-        width: GbaMachineVisibleFrame::VISIBLE_HORIZONTAL_PIXEL_COUNT,
-        height: GbaMachineVisibleFrame::VISIBLE_SCANLINE_COUNT,
-        stride: GbaMachineVisibleFrame::VISIBLE_HORIZONTAL_PIXEL_COUNT,
-    };
     let viewport_destination_rect = native_viewport_destination_rect(content_rect);
-    composite_operations(
-        &mut compositor_target,
-        &[NativeSoftwareCompositeOp::ScaleSurfaceNearest {
-            surface: viewport_surface,
-            destination_rect: native_compositor_rect_from_shell_rect(viewport_destination_rect),
-        }],
-    );
+    window_state
+        .viewport_compositor_cache
+        .render_visible_frame_nearest(
+            &mut compositor_target,
+            visible_frame,
+            native_compositor_rect_from_shell_rect(viewport_destination_rect),
+        );
 }
 
 #[cfg(target_os = "windows")]

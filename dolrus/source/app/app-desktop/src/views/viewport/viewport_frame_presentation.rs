@@ -1,6 +1,5 @@
 use emulation_gba_machine::GbaMachineVisibleFrame;
 use epaint::{Color32, ColorImage};
-use rayon::prelude::{IndexedParallelIterator, ParallelIterator, ParallelSliceMut};
 use std::simd::{Simd, num::SimdUint};
 
 const GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = GbaMachineVisibleFrame::VISIBLE_HORIZONTAL_PIXEL_COUNT;
@@ -36,20 +35,20 @@ pub fn sync_packed_client_display_buffer_from_visible_frame(
 ) {
     debug_assert_eq!(display_buffer.len(), GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT * GBA_VISIBLE_SCANLINE_COUNT);
 
-    display_buffer
-        .par_chunks_mut(GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT)
+    for (scanline_index, packed_scanline_pixels) in display_buffer
+        .chunks_mut(GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT)
         .enumerate()
-        .for_each(|(scanline_index, packed_scanline_pixels)| {
-            let Some(scanline_colors) = visible_frame.scanline_colors(scanline_index as u16) else {
-                packed_scanline_pixels.fill(OPAQUE_BLACK_COLOR32_PACKED);
-                return;
-            };
+    {
+        let Some(scanline_colors) = visible_frame.scanline_colors(scanline_index as u16) else {
+            packed_scanline_pixels.fill(OPAQUE_BLACK_COLOR32_PACKED);
+            continue;
+        };
 
-            // GBA scanline storage is a contiguous `[repr(transparent)]` wrapper over `u16`, so we can
-            // reinterpret a whole row and run a packed conversion over it without per-pixel method calls.
-            let raw_scanline_colors = unsafe { &*(scanline_colors as *const _ as *const [u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT]) };
-            copy_raw_gba_scanline_row_to_packed_buffer(packed_scanline_pixels, raw_scanline_colors);
-        });
+        // GBA scanline storage is a contiguous `[repr(transparent)]` wrapper over `u16`, so we can
+        // reinterpret a whole row and run a packed conversion over it without per-pixel method calls.
+        let raw_scanline_colors = unsafe { &*(scanline_colors as *const _ as *const [u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT]) };
+        copy_raw_gba_scanline_row_to_packed_buffer(packed_scanline_pixels, raw_scanline_colors);
+    }
 }
 
 fn copy_raw_gba_scanline_to_color_image_row(
@@ -59,7 +58,7 @@ fn copy_raw_gba_scanline_to_color_image_row(
     copy_raw_gba_scanline_row_to_packed_buffer(color32_pixels_as_packed_u32s(scanline_pixels), raw_scanline_colors);
 }
 
-fn copy_raw_gba_scanline_row_to_packed_buffer(
+pub(crate) fn copy_raw_gba_scanline_row_to_packed_buffer(
     packed_scanline_pixels: &mut [u32],
     raw_scanline_colors: &[u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT],
 ) {

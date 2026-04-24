@@ -1,0 +1,40 @@
+Session Summary:
+- Removed the native shell's old steal-heavy `rayon` viewport conversion path from the hot path.
+- Added a specialized native GBA viewport compositor that scales directly from `GbaMachineVisibleFrame` into the destination shell backbuffer.
+- Stopped restoring the entire cached UI surface on every live-frame repaint when only the viewport region needs to be refreshed.
+
+Motivation:
+- Recent native shell profiles showed the architecture shift worked: GDI was no longer the main cost, while the real hot path was software composition and the leftover globally scheduled source-row conversion.
+- The user direction for the shell is destination-oriented composition that can eventually place many emulator surfaces arbitrarily, not a special-case `240x160` pipeline.
+- This pass was meant to take the obvious next steps before deeper band-parallel work:
+  - remove the old over-scheduled frame conversion seam,
+  - render the GBA viewport directly into destination space,
+  - keep SIMD where it still pays cleanly,
+  - and avoid full-window UI restores when the shell chrome did not change.
+
+Implementation Notes:
+- Added `native_gba_viewport_compositor.rs` under `app-desktop/src/desktop_shell/`.
+  - Introduced `NativeGbaViewportCompositorCache`, which caches destination-space source-row and source-column maps for nearest-neighbor scaling.
+  - It converts only the currently needed GBA source row with the existing SIMD row conversion helper and reuses a cached scaled row for vertically duplicated destination rows.
+- Reworked `native_desktop_shell.rs` so the native shell no longer stores or updates a packed full-frame viewport buffer.
+  - The shell now composites the cached UI surface into the shell backbuffer first.
+  - It then renders the live GBA frame directly into the destination viewport rectangle through the new native viewport compositor.
+- Optimized cached-UI restore behavior.
+  - When the non-viewport UI changed, the full cached UI surface is copied as before.
+  - When only the live viewport changed, the shell restores just the viewport content region from the cached UI backbuffer before redrawing the viewport.
+- Removed the direct `rayon` dependency from `app-desktop`.
+- Simplified `viewport_frame_presentation.rs` back to a straightforward serial scanline loop while keeping the existing SIMD scanline conversion schedule.
+  - Exposed `copy_raw_gba_scanline_row_to_packed_buffer(...)` as a crate-visible helper so the new native viewport compositor can reuse the same row conversion logic.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p app-desktop --lib`
+- `cargo test --workspace`
+- Smoke launched `target/debug/app-desktop.exe` on the default native shell path for two seconds and confirmed it stayed up.
+
+Notes:
+- Left unrelated `tmp_*` files untouched.
+- The next meaningful profile should be much cleaner:
+  - the old global-pool `rayon` wall should be gone from the native viewport path,
+  - the remaining native hot path should mostly reflect destination-space viewport composition and cached-UI restore.
+- If the compositor is still the main cost after this pass, the next likely step is coarse destination-band work inside the compositor itself, not a return to tiny source-row scheduling.

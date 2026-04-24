@@ -270,7 +270,6 @@ dependencies = [
  "image",
  "log",
  "platform-file-dialog",
- "rayon",
  "serde",
  "serde_json",
  "smallvec",
