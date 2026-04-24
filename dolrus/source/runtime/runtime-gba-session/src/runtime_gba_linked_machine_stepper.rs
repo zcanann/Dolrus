@@ -1,0 +1,146 @@
+use common_errors::DolrusError;
+use emulation_gba_machine::{GbaMachine, GbaMachineStepOutcome};
+use emulation_session_orchestrator::GbaLinkedSessionMachineStepper;
+use std::{
+    sync::mpsc::{self, Receiver, Sender},
+    thread::{self, JoinHandle},
+};
+
+enum MachineStepCommand {
+    Step {
+        machine_pointer: usize,
+        machine_step_outcome_pointer: usize,
+        elapsed_cycles: u32,
+    },
+    Stop,
+}
+
+struct RuntimeGbaLinkedMachineStepWorker {
+    command_sender: Sender<MachineStepCommand>,
+    result_receiver: Receiver<Result<(), DolrusError>>,
+    join_handle: Option<JoinHandle<()>>,
+}
+
+pub struct RuntimeGbaLinkedMachineStepper {
+    worker_threads: Vec<RuntimeGbaLinkedMachineStepWorker>,
+}
+
+impl RuntimeGbaLinkedMachineStepper {
+    pub fn new(machine_count: usize) -> Result<Self, DolrusError> {
+        let mut worker_threads = Vec::with_capacity(machine_count.saturating_sub(1));
+        for machine_index in 1..machine_count {
+            let (command_sender, command_receiver) = mpsc::channel();
+            let (result_sender, result_receiver) = mpsc::channel();
+            let join_handle = thread::Builder::new()
+                .name(format!("gba-linked-step-{machine_index}"))
+                .spawn(move || run_machine_step_worker(command_receiver, result_sender))
+                .map_err(|error| DolrusError::new(format!("Failed to spawn linked GBA machine worker {machine_index}: {error}")))?;
+            worker_threads.push(RuntimeGbaLinkedMachineStepWorker {
+                command_sender,
+                result_receiver,
+                join_handle: Some(join_handle),
+            });
+        }
+
+        Ok(Self { worker_threads })
+    }
+}
+
+impl Drop for RuntimeGbaLinkedMachineStepper {
+    fn drop(&mut self) {
+        for worker_thread in &self.worker_threads {
+            let _ = worker_thread.command_sender.send(MachineStepCommand::Stop);
+        }
+
+        for worker_thread in &mut self.worker_threads {
+            if let Some(join_handle) = worker_thread.join_handle.take() {
+                let _ = join_handle.join();
+            }
+        }
+    }
+}
+
+impl GbaLinkedSessionMachineStepper for RuntimeGbaLinkedMachineStepper {
+    fn step_machines_into_outcomes(
+        &mut self,
+        machines: &mut [GbaMachine],
+        elapsed_cycles: u32,
+        machine_step_outcomes: &mut [GbaMachineStepOutcome],
+    ) -> Result<(), DolrusError> {
+        debug_assert_eq!(machines.len(), machine_step_outcomes.len());
+        debug_assert_eq!(self.worker_threads.len(), machines.len().saturating_sub(1));
+
+        if machines.is_empty() {
+            return Ok(());
+        }
+
+        // SAFETY:
+        // Each helper thread receives raw pointers to a distinct machine/outcome slot pair in
+        // `machines[1..]` / `machine_step_outcomes[1..]`. The coordinator thread only touches slot
+        // zero while helpers are running, and waits for every helper result before accessing the
+        // remaining slots again.
+        for (worker_thread, (machine, machine_step_outcome)) in self.worker_threads.iter().zip(
+            machines[1..]
+                .iter_mut()
+                .zip(machine_step_outcomes[1..].iter_mut()),
+        ) {
+            worker_thread
+                .command_sender
+                .send(MachineStepCommand::Step {
+                    machine_pointer: machine as *mut GbaMachine as usize,
+                    machine_step_outcome_pointer: machine_step_outcome as *mut GbaMachineStepOutcome as usize,
+                    elapsed_cycles,
+                })
+                .map_err(|error| DolrusError::new(format!("Failed to dispatch linked GBA machine step job: {error}")))?;
+        }
+
+        let main_thread_step_result = machines[0].step_into(elapsed_cycles, &mut machine_step_outcomes[0]);
+        let mut step_error = main_thread_step_result.err();
+
+        for worker_thread in &self.worker_threads {
+            match worker_thread.result_receiver.recv() {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) if step_error.is_none() => step_error = Some(error),
+                Ok(Err(_)) => {}
+                Err(error) if step_error.is_none() => {
+                    step_error = Some(DolrusError::new(format!(
+                        "Linked GBA machine worker stopped before reporting a step result: {error}"
+                    )));
+                }
+                Err(_) => {}
+            }
+        }
+
+        if let Some(step_error) = step_error {
+            return Err(step_error);
+        }
+
+        Ok(())
+    }
+}
+
+fn run_machine_step_worker(
+    command_receiver: Receiver<MachineStepCommand>,
+    result_sender: Sender<Result<(), DolrusError>>,
+) {
+    while let Ok(command) = command_receiver.recv() {
+        match command {
+            MachineStepCommand::Step {
+                machine_pointer,
+                machine_step_outcome_pointer,
+                elapsed_cycles,
+            } => {
+                let step_result = unsafe {
+                    let machine = &mut *(machine_pointer as *mut GbaMachine);
+                    let machine_step_outcome = &mut *(machine_step_outcome_pointer as *mut GbaMachineStepOutcome);
+                    machine.step_into(elapsed_cycles, machine_step_outcome)
+                };
+
+                if result_sender.send(step_result).is_err() {
+                    return;
+                }
+            }
+            MachineStepCommand::Stop => return,
+        }
+    }
+}

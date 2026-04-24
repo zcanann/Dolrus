@@ -1,3 +1,4 @@
+mod runtime_gba_linked_machine_stepper;
 mod runtime_gba_linked_session;
 mod runtime_gba_linked_session_published_frame;
 

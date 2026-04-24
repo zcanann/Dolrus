@@ -1,0 +1,20 @@
+Replaced the linked-session Rayon bridge with a fixed helper-thread machine stepper for the live desktop runtime so multi-GBA stepping has lower scheduler overhead and more predictable control.
+
+Changes made:
+- Added `source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session_machine_stepper.rs` with a public `GbaLinkedSessionMachineStepper` trait plus the default serial stepper.
+- Refactored `GbaLinkedSession::step_into(...)` in `source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/step.rs` to delegate the per-epoch machine stepping through that stepper seam, and added `step_into_with_machine_stepper(...)` for runtime-controlled execution.
+- Added `source/runtime/runtime-gba-session/src/runtime_gba_linked_machine_stepper.rs`, a fixed helper-thread stepper that keeps one long-lived worker per secondary console and dispatches epoch work via channels instead of Rayon work-stealing.
+- Updated `runtime_gba_linked_session.rs` to use the fixed machine stepper in the live linked-session worker.
+- Removed the temporary Rayon dependency from the workspace/runtime/orchestrator crates.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+- Controlled native-shell smoke boot of `game_library/gba/007 - Everything or Nothing (U) (M3).gba` for ~3 seconds using `target/debug/app-desktop.exe --desktop-shell-native --boot "<rom>"`, then forced shutdown.
+- Smoke boot produced no stderr output.
+- Process sample during smoke boot reported `THREAD_COUNT=9`, consistent with the app now having explicit linked-session helper threads plus the existing shell/runtime threads.
+
+Notes:
+- This keeps the orchestrator’s deterministic coordination flow intact. Only the per-machine `GbaMachine::step_into(...)` phase is delegated to fixed workers.
+- The runtime stepper uses raw pointers internally to hand distinct machine/outcome slots to helper threads. The safety invariant is that the coordinator only touches slot zero while helpers are running and waits for every helper result before re-accessing the remaining slots.
+- Root-level `tmp_*` probe files were left untouched.

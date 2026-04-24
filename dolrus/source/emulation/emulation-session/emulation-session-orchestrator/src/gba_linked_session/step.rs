@@ -1,7 +1,9 @@
 use common_errors::DolrusError;
-use rayon::prelude::*;
 
-use crate::{GbaLinkedSessionMachineVec, GbaLinkedSessionStepOutcome, GbaMultiplayerLinkStepOutcome, GbaNormalLinkStepOutcome};
+use crate::{
+    GbaLinkedSessionMachineStepper, GbaLinkedSessionMachineVec, GbaLinkedSessionStepOutcome, GbaMultiplayerLinkStepOutcome, GbaNormalLinkStepOutcome,
+    SerialGbaLinkedSessionMachineStepper,
+};
 
 use super::{GbaLinkedSession, GbaLinkedSessionSerialStepPlan};
 
@@ -22,6 +24,16 @@ impl GbaLinkedSession {
         elapsed_cycles: u32,
         step_outcome: &mut GbaLinkedSessionStepOutcome,
     ) -> Result<(), DolrusError> {
+        let mut serial_machine_stepper = SerialGbaLinkedSessionMachineStepper;
+        self.step_into_with_machine_stepper(elapsed_cycles, step_outcome, &mut serial_machine_stepper)
+    }
+
+    pub fn step_into_with_machine_stepper(
+        &mut self,
+        elapsed_cycles: u32,
+        step_outcome: &mut GbaLinkedSessionStepOutcome,
+        machine_stepper: &mut impl GbaLinkedSessionMachineStepper,
+    ) -> Result<(), DolrusError> {
         step_outcome.reset();
 
         let serial_port_states = self.collect_serial_port_states()?;
@@ -38,7 +50,7 @@ impl GbaLinkedSession {
         self.synchronize_serial_mode_compatibility(&serial_port_states)?;
         let synchronized_serial_port_states = self.collect_serial_port_states()?;
         let serial_step_plan = self.prepare_serial_step(&synchronized_serial_port_states)?;
-        step_machines_into_outcomes(&mut self.machines, elapsed_cycles, step_outcome.machine_step_outcomes_mut())?;
+        step_machines_into_outcomes(&mut self.machines, elapsed_cycles, step_outcome.machine_step_outcomes_mut(), machine_stepper)?;
         let completed_frame_publications = self.collect_completed_frame_publications(step_outcome.machine_step_outcomes())?;
         step_outcome
             .completed_frame_publications_mut()
@@ -95,16 +107,14 @@ fn step_machines_into_outcomes(
     machines: &mut [emulation_gba_machine::GbaMachine],
     elapsed_cycles: u32,
     machine_step_outcomes: &mut GbaLinkedSessionMachineVec<emulation_gba_machine::GbaMachineStepOutcome>,
+    machine_stepper: &mut impl GbaLinkedSessionMachineStepper,
 ) -> Result<(), DolrusError> {
     while machine_step_outcomes.len() < machines.len() {
         machine_step_outcomes.push(emulation_gba_machine::GbaMachineStepOutcome::default());
     }
     machine_step_outcomes.truncate(machines.len());
 
-    machines
-        .par_iter_mut()
-        .zip(machine_step_outcomes.par_iter_mut())
-        .try_for_each(|(machine, machine_step_outcome)| machine.step_into(elapsed_cycles, machine_step_outcome))?;
+    machine_stepper.step_machines_into_outcomes(machines, elapsed_cycles, machine_step_outcomes.as_mut_slice())?;
 
     Ok(())
 }

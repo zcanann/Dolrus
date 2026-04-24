@@ -13,7 +13,6 @@ emulation-gba-link.workspace = true
 emulation-gba-machine.workspace = true
 emulation-gba-serial.workspace = true
 emulation-session-types.workspace = true
-rayon.workspace = true
 
 [lib]
 path = "src/lib.rs"
