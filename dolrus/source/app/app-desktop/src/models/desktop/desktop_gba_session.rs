@@ -195,7 +195,7 @@ fn spawn_session_worker(
                 if latest_step_completed_frame_index != latest_completed_frame_index {
                     if let Some(completed_frame) = machine.completed_frame() {
                         latest_completed_frame_index = Some(completed_frame.frame_index().0);
-                        if write_visible_frame(&frame_state, completed_frame.visible_frame()) {
+                        if write_visible_frame(&frame_state, &repaint_signal, completed_frame.visible_frame()) {
                             published_completed_frame = true;
                         }
                     }
@@ -222,6 +222,7 @@ fn write_worker_error(
 
 fn write_visible_frame(
     frame_state: &Arc<RwLock<DesktopGbaSessionRawFrameState>>,
+    repaint_signal: &DesktopRepaintSignal,
     visible_frame: &GbaMachineVisibleFrame,
 ) -> bool {
     let Ok(mut frame_state) = frame_state.write() else {
@@ -241,6 +242,8 @@ fn write_visible_frame(
     staged_published_frame.sync_from_visible_frame(visible_frame);
     frame_state.published_frame_slot_index = writable_published_frame_slot_index;
     frame_state.frame_serial = frame_state.frame_serial.saturating_add(1);
+    drop(frame_state);
+    repaint_signal.request_repaint();
     true
 }
 

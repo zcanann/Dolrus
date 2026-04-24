@@ -1,0 +1,22 @@
+Session Summary
+- Fixed a repaint regression introduced during the raw visible-frame publication cleanup where live GBA viewport updates stopped appearing until some unrelated window event, like a resize, forced a repaint.
+
+Changes
+- In `dolrus/source/app/app-desktop/src/models/desktop/desktop_gba_session.rs`:
+  - Threaded `DesktopRepaintSignal` through the visible-frame publication helper.
+  - Request a repaint immediately after publishing a new visible frame into the session ring buffer.
+  - Explicitly drop the frame-state write lock before requesting repaint so the paint path does not contend on the same lock unnecessarily.
+
+Why This Pass
+- The previous render-path cleanup removed the packed-frame worker pipeline, which also removed the only repaint trigger that fired when a new frame became visible to the desktop clients.
+- Raw visible frames were still being published correctly, but neither the native shell nor the egui viewport would repaint until some external message invalidated the window.
+- Restoring repaint notification at the actual visible-frame publication point fixes the regression without reintroducing the deleted packed-frame path.
+
+Verification
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/` successfully.
+- Ran a 2-second controlled smoke launch of `target/debug/app-desktop.exe --desktop-shell native`.
+
+Notes
+- Workspace tests still report the existing warning set, including the current `unsafe_op_in_unsafe_fn` warnings in `native_gba_viewport_compositor.rs`; this pass did not change warning policy.
+- Unrelated untracked `tmp_*` files were left untouched.
