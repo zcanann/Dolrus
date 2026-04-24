@@ -63,11 +63,21 @@ impl GbaLinkedSession {
         &self,
         serial_port_states: &[GbaSerialPortState],
     ) -> Result<(), DolrusError> {
+        let single_machine_session = self.machines.len() == 1;
+
         for (machine_index, serial_port_state) in serial_port_states.iter().enumerate() {
             let Some(unsupported_activity) = serial_port_state.unsupported_activity() else {
                 continue;
             };
             if unsupported_activity == GbaSerialUnsupportedActivity::JoyBus {
+                continue;
+            }
+            if single_machine_session
+                && matches!(
+                    unsupported_activity,
+                    GbaSerialUnsupportedActivity::Uart | GbaSerialUnsupportedActivity::Gpio
+                )
+            {
                 continue;
             }
 

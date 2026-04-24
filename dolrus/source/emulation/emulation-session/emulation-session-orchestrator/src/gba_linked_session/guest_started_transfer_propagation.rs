@@ -30,6 +30,9 @@ impl GbaLinkedSession {
                 Ok(())
             }
             GbaSerialTransferRequest::Normal8 { .. } | GbaSerialTransferRequest::Normal32 { .. } => {
+                if self.machines.len() == 1 {
+                    return Ok(());
+                }
                 self.propagate_guest_started_normal_transfer(active_transfer_mode, &post_step_serial_port_states, &active_transfers)?;
                 normal_link_step_outcome.record_propagated_primary_transfer_start();
                 Ok(())
@@ -96,9 +99,7 @@ impl GbaLinkedSession {
     ) -> Result<(), DolrusError> {
         let machine_count = self.machines.len();
         if machine_count < 2 {
-            return Err(DolrusError::new(
-                "gba linked session cannot coordinate a normal serial transfer with fewer than two attached machines",
-            ));
+            return Ok(());
         }
 
         for (machine_index, serial_port_state) in serial_port_states.iter().enumerate() {
@@ -246,7 +247,7 @@ mod tests {
     }
 
     #[test]
-    fn guest_started_normal_8_propagation_rejects_single_machine_session() {
+    fn guest_started_normal_8_propagation_tolerates_single_machine_session() {
         run_guest_started_alignment_test("emulation-session-guest-start-normal-8-single-machine-test", || {
             let mut session = GbaLinkedSession::new(SessionId(684), 1).unwrap();
             configure_normal_8_port(&mut session, 0, 0x11, 0x4000);
@@ -260,14 +261,10 @@ mod tests {
                 },
             )];
 
-            let propagation_error = session
+            session
                 .propagate_guest_started_normal_transfer(GbaSerialMode::Normal8, &serial_port_states, &active_transfers)
-                .unwrap_err();
+                .unwrap();
 
-            assert_eq!(
-                propagation_error.message(),
-                "gba linked session cannot coordinate a normal serial transfer with fewer than two attached machines"
-            );
             assert_eq!(session.machine(0).unwrap().active_serial_transfer().unwrap(), None);
         });
     }

@@ -1,0 +1,20 @@
+Read `README.md`, `docs/architecture/dependency-rules.md`, and the recent session logs (`2026-04-24-15-23-56.txt.txt`, `2026-04-24-13-58-19.txt.txt`) before continuing.
+
+Today I followed up on the crash-smoke baseline and fixed the largest hard-failure bucket I had just identified: single-machine linked sessions crashing on unsupported serial activity and then on normal serial transfer coordination. The original whole-library idle smoke run had shown 124 `unsupported Gpio serial activity` worker failures, concentrated in Pokemon-family ROMs. The first narrow fix was in `serial_port_state.rs`: single-machine linked sessions now tolerate unsupported UART and GPIO activity instead of rejecting them up front, while leaving multi-machine rejection behavior intact and still treating JoyBus through its existing path.
+
+That first fix exposed the next policy hole immediately in real repros: after the GPIO rejection disappeared, single-machine sessions began failing with `gba linked session cannot coordinate a normal serial transfer with fewer than two attached machines`. I fixed that by allowing single-machine normal-transfer preparation and propagation to degrade into no-op coordination instead of erroring. In `serial_step_preparation.rs`, single-machine normal transfers now return a `Normal` step plan without trying to activate nonexistent peers. In `guest_started_transfer_propagation.rs`, guest-started normal transfer propagation now short-circuits cleanly for single-machine sessions, and the helper itself now tolerates that case too so the policy is consistent through the whole call stack.
+
+I also added/updated orchestrator tests to lock in the new behavior:
+- existing two-machine UART/GPIO rejection tests still pass
+- new single-machine UART/GPIO tolerance tests pass
+- new single-machine active Normal8 step tolerance test passes
+- the guest-started normal-transfer propagation private test now expects single-machine no-op tolerance instead of rejection
+
+Verification:
+- `cargo test -p emulation-session-orchestrator gba_linked_session_unsupported_serial_activity_tests`
+- `cargo test -p emulation-session-orchestrator guest_started_normal_8_propagation_tolerates_single_machine_session`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Pokemon - Blattgruene Edition (G).gba" --scenario idle --duration-seconds 4`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Pokemon - Emerald (J) [T+Chi(Simp)].gba" --scenario idle --duration-seconds 4`
+- `cargo test --workspace`
+
+The two Pokemon repro ROMs now come back `VisibleProgress` instead of crashing inside linked-session serial coordination. I did not rerun the full 482-ROM crash campaign because the 4-second-per-ROM baseline is expensive, but the targeted bucket repros that used to fail now survive.

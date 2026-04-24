@@ -76,9 +76,14 @@ impl GbaLinkedSession {
     ) -> Result<GbaLinkedSessionSerialStepPlan, DolrusError> {
         let machine_count = self.machines.len();
         if machine_count < 2 {
-            return Err(DolrusError::new(
-                "gba linked session cannot coordinate a normal serial transfer with fewer than two attached machines",
-            ));
+            return Ok(GbaLinkedSessionSerialStepPlan::Normal {
+                prepared_serial_port_states: serial_port_states
+                    .iter()
+                    .cloned()
+                    .collect::<GbaLinkedSessionMachineVec<_>>(),
+                transfer_mode: active_transfer_mode,
+                propagated_primary_transfer_start: false,
+            });
         }
 
         for (machine_index, serial_port_state) in serial_port_states.iter().enumerate() {
