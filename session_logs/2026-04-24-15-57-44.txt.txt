@@ -1,0 +1,67 @@
+Session focus:
+- Start using the new headless boot smoke tooling as a crash-investigation campaign runner instead of one-off manual ROM launches.
+- Find the dominant hard-failure buckets across the local GBA library before investing in deeper black-screen diagnostics.
+
+What I ran:
+- `cargo run -p app-headless -- gba-boot-smoke --rom-dir ..\game_library\gba --scenario idle --duration-seconds 4 --json-out ..\session_logs\boot_smoke_idle_2026-04-24.json`
+
+Corpus:
+- 482 `.gba` files discovered under `game_library/gba`.
+- Single scenario for this first pass: `idle`.
+- Short window on purpose: 4 seconds per ROM to surface worker crashes quickly instead of waiting for deeper menu/input progression.
+
+Outcome summary:
+- `visible-progress`: 175
+- `static-visible-frame`: 25
+- `worker-error`: 282
+
+Important note:
+- The command exited non-zero because `gba-boot-smoke` currently treats any non-success case as a failing batch, but it still wrote the full JSON report.
+- Report artifact: `session_logs/boot_smoke_idle_2026-04-24.json`
+
+Crash bucket summary from the JSON report:
+- `unsupported Gpio serial activity`: 124 cases.
+  - Representative ROMs:
+    - `Pokemon - Blattgruene Edition (G).gba`
+    - `Pokemon - Edicion Esmeralda (S).gba`
+    - many Pokemon/Emerald/FireRed-family hacks and translations.
+  - Current failure string:
+    - `Live linked GBA session stepping failed: gba linked session cannot coordinate unsupported Gpio serial activity on machine 0`
+- `ROM is read-only` writes: 124 cases.
+  - Representative ROMs:
+    - `Pokemon - Emerald (J) [T+Chi].gba`
+    - `Pokemon - Emerald Beta001fix (Sapphire Hack).gba`
+    - `Pokemon - Rubin-Edition (G) (V1.0) [b1].gba`
+  - Most common addresses:
+    - `0x00100000`
+    - `0x00000000`
+- `unsupported Arm opcode`: 19 cases.
+  - Representative ROMs:
+    - `Boktai 2 - Solar Boy Django (E) (M5) [b1][f1][t1].gba`
+    - `Drill Dozer (U) [t1].gba`
+    - `Pokemon - Versione Smeraldo (I) [b2].gba`
+- `unmapped bus address`: 15 cases.
+  - Representative ROMs:
+    - `Boktai - The Sun is in Your Hand (E) (M5) [hI][f1].gba`
+    - `Pokemon - Ruby Version (U) (V1.0) [hI].gba`
+  - Common bad addresses:
+    - `0x12001800`
+    - `0xFFFFFFFC`
+
+Interpretation:
+- The crash landscape is not random. The first two buckets alone account for 248 out of 282 hard worker failures.
+- This makes crash investigation tractable:
+  - one campaign run
+  - bucket by error string
+  - fix one bucket
+  - rerun and compare
+- The current suite is already useful for hard crashes, even before richer black-screen diagnostics exist.
+
+Most actionable next step:
+- Tackle `unsupported Gpio serial activity` first if the goal is broad retail/hack Pokemon-family coverage.
+- Tackle `ROM is read-only` writes first if the goal is supporting patch-heavy or self-modifying hacks/translations.
+- Add headless per-case crash artifacts later so the suite can retain the full worker message and runtime state without relying only on the JSON summary.
+
+Notes:
+- Existing runtime failure reporting in `session_logs/runtime_failures/` is still desktop-oriented; this headless batch run did not add new files there.
+- No code changes were made in this session; this was a measurement/investigation pass only.
