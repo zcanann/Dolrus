@@ -1,0 +1,29 @@
+Session Summary
+- Executed the next render-plan phase by adding portable SIMD to the generic destination-oriented viewport raster loop without changing smooth best-fit viewport sizing.
+
+Changes
+- In `dolrus/source/app/app-desktop/src/desktop_shell/native_gba_viewport_compositor.rs`:
+  - Imported `std::simd::Simd` for the generic smooth-scaling raster path.
+  - Added a fixed SIMD lane width for the generic viewport row writer.
+  - Reworked `write_scaled_source_row_generic(...)` so it:
+    - processes destination columns in fixed-size chunks,
+    - loads the precomputed `dst_x -> src_x` map into a SIMD vector,
+    - gathers packed source-row colors with `Simd::<u32, N>::gather_or_default(...)`,
+    - writes the gathered colors back into the destination slice,
+    - and finishes any tail columns with the existing scalar fallback.
+  - Left the existing exact-integer row writers unchanged so this pass only targets the generic smooth-scaling path.
+
+Why This Pass
+- The previous phase changed the generic nearest-neighbor raster loop into a destination-oriented form specifically so it would become a good fit for portable SIMD.
+- This pass applies that next step directly to the generic path instead of trying to change viewport sizing policy or depending on architecture-specific intrinsics.
+- The result keeps smooth viewport scaling behavior intact while regularizing the hot row copy into chunked gather-and-store work.
+
+Verification
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/` successfully.
+- Ran a 2-second controlled smoke launch of `target/debug/app-desktop.exe --desktop-shell native`.
+
+Notes
+- Workspace tests still report the existing warning set, including the current `unsafe_op_in_unsafe_fn` warnings in the exact-integer row writers; this pass did not change warning policy.
+- Deleted temporary `rust_out.*` artifacts created while probing the portable SIMD gather API.
+- Unrelated untracked `tmp_*` files were left untouched.

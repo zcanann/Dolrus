@@ -3,8 +3,10 @@ use crate::models::desktop::desktop_gba_frame_buffer::{
     GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT, GBA_VISIBLE_SCANLINE_COUNT, copy_raw_gba_scanline_row_to_packed_buffer,
 };
 use emulation_gba_machine::GbaMachineVisibleFrame;
+use std::simd::Simd;
 
 const OPAQUE_BLACK_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
+const GENERIC_VIEWPORT_RASTER_SIMD_LANE_COUNT: usize = 16;
 
 pub(crate) struct NativeGbaViewportCompositorCache {
     scaled_destination_width: usize,
@@ -177,10 +179,19 @@ fn write_scaled_source_row_generic(
 ) {
     debug_assert_eq!(destination.len(), destination_column_source_indices.len());
 
-    let mut destination_column_index = 0;
-    while destination_column_index < destination.len() {
-        destination[destination_column_index] = source_row[destination_column_source_indices[destination_column_index]];
-        destination_column_index += 1;
+    let (destination_chunks, destination_tail) = destination.as_chunks_mut::<GENERIC_VIEWPORT_RASTER_SIMD_LANE_COUNT>();
+    let (source_index_chunks, source_index_tail) = destination_column_source_indices.as_chunks::<GENERIC_VIEWPORT_RASTER_SIMD_LANE_COUNT>();
+
+    for (destination_chunk, source_index_chunk) in destination_chunks.iter_mut().zip(source_index_chunks.iter()) {
+        let source_indices = Simd::<usize, GENERIC_VIEWPORT_RASTER_SIMD_LANE_COUNT>::from_array(*source_index_chunk);
+        let gathered_colors = Simd::<u32, GENERIC_VIEWPORT_RASTER_SIMD_LANE_COUNT>::gather_or_default(source_row, source_indices);
+        gathered_colors.copy_to_slice(destination_chunk);
+    }
+
+    let mut tail_index = 0;
+    while tail_index < destination_tail.len() {
+        destination_tail[tail_index] = source_row[source_index_tail[tail_index]];
+        tail_index += 1;
     }
 }
 
