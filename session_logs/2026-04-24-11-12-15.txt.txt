@@ -1,0 +1,21 @@
+Session summary
+- Fixed the desktop boot stack overflow introduced by the linked-session refactor.
+- Root cause was `emulation-session-orchestrator` using a stack-backed `FixedCapacityVec<T, 4>` for `GbaLinkedSessionMachineVec<T>`.
+- Constructing `FixedCapacityVec<GbaMachine>` in linked-session startup reserved inline storage for four full `GbaMachine` values in one function frame, which overflowed the main thread stack before the first machine-load loop body ran.
+- Replaced `GbaLinkedSessionMachineVec<T>` with heap-backed `Vec<T>` and removed the now-unused `fixed_capacity_vec.rs`.
+
+Why this change
+- The new desktop path now constructs linked sessions on game launch, so stack use in orchestrator construction became user-visible immediately.
+- Heap-backed machine vectors better match the owner goal of eventually supporting more than four GBAs without encoding “four inline machines on the stack” into core orchestration internals.
+
+Verification
+- `cargo fmt --all`
+- `cargo test --workspace`
+- Reproduced previous failing launch path and confirmed the stack overflow no longer appears:
+  - `target/debug/app-desktop.exe --desktop-shell egui --boot "C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+  - `target/debug/app-desktop.exe --desktop-shell native --boot "C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+  Both ran for several seconds without emitting the previous `thread 'main' ... overflowed its stack` error before controlled shutdown.
+
+Follow-up
+- `GBA_LINKED_MAX_MACHINE_COUNT` is still 4 in orchestrator policy, but the storage is no longer hardwired as four inline stack slots.
+- If linked-session console counts are generalized further, the runtime and desktop grid layout should be taught to derive layout from console count rather than assuming 2x2.
