@@ -1,0 +1,39 @@
+Session Summary:
+- Replaced the native GBA viewport compositor's per-destination-pixel horizontal lookup expansion with precomputed contiguous destination spans per source pixel.
+- Kept the existing SIMD source-row color conversion intact while removing the hottest horizontal expansion indexing pattern from the viewport path.
+
+Motivation:
+- The latest native-shell profile showed the previous pass worked: scheduler noise was gone and the remaining hot path was the real viewport compositor.
+- The dominant native cost had shifted to:
+  - `NativeGbaViewportCompositorCache::render_visible_frame_nearest`
+  - `NativeGbaViewportCompositorCache::refresh_scaled_row`
+  - row conversion and horizontal expansion work
+- The user explicitly wanted SIMD where it fits naturally, but not awkward restructuring. This pass keeps the useful SIMD stage and removes the obvious scalar overhead around it.
+
+Implementation Notes:
+- Updated `native_gba_viewport_compositor.rs`.
+  - Replaced `source_column_indices: Vec<usize>` with a fixed `[usize; 241]` table of destination span boundaries for the 240 GBA source columns.
+  - `ensure_destination_maps(...)` now precomputes:
+    - per-source-column destination starts,
+    - per-destination-row source row indices.
+  - `refresh_scaled_row(...)` now:
+    - converts the source row once with the existing SIMD helper,
+    - fast-paths exact-width copies with `copy_from_slice(...)`,
+    - otherwise fills contiguous destination spans per source pixel instead of indexing one destination pixel at a time.
+  - Replaced the hottest `for` loops in the compositor path with straightforward `while` loops to reduce iterator/range overhead.
+- Added focused tests for:
+  - expansion into contiguous spans when scaling up,
+  - zero-width spans when scaling down.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p app-desktop --lib`
+- `cargo test --workspace`
+- Smoke launched `target/debug/app-desktop.exe` on the default native shell path for two seconds and confirmed it stayed up.
+
+Notes:
+- Left unrelated `tmp_*` files untouched.
+- The next profile should show whether this span-based expansion materially reduces the current native viewport cost, or whether the next best target is:
+  - further row-cache simplification,
+  - narrower UI restore work,
+  - or coarse destination-band parallel composition.

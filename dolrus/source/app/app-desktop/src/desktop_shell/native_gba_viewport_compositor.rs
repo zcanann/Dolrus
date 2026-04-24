@@ -9,7 +9,7 @@ const OPAQUE_BLACK_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0
 pub(crate) struct NativeGbaViewportCompositorCache {
     scaled_destination_width: usize,
     scaled_destination_height: usize,
-    source_column_indices: Vec<usize>,
+    source_column_destination_starts: [usize; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT + 1],
     source_row_indices: Vec<usize>,
     converted_source_row: [u32; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     scaled_row: Vec<u32>,
@@ -21,7 +21,7 @@ impl Default for NativeGbaViewportCompositorCache {
         Self {
             scaled_destination_width: 0,
             scaled_destination_height: 0,
-            source_column_indices: Vec::new(),
+            source_column_destination_starts: [0; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT + 1],
             source_row_indices: Vec::new(),
             converted_source_row: [OPAQUE_BLACK_COLOR32_PACKED; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             scaled_row: Vec::new(),
@@ -55,7 +55,8 @@ impl NativeGbaViewportCompositorCache {
         let clipped_right_offset = clipped_left_offset + clipped_destination_rect.width() as usize;
 
         self.cached_source_row_index = None;
-        for destination_row_index in clipped_destination_rect.top..clipped_destination_rect.bottom {
+        let mut destination_row_index = clipped_destination_rect.top;
+        while destination_row_index < clipped_destination_rect.bottom {
             let relative_destination_row_index = (destination_row_index - destination_rect.top) as usize;
             let source_row_index = self.source_row_indices[relative_destination_row_index];
             if self.cached_source_row_index != Some(source_row_index) {
@@ -65,6 +66,7 @@ impl NativeGbaViewportCompositorCache {
             let target_row_start = destination_row_index as usize * target.stride + clipped_destination_rect.left as usize;
             let target_row_end = target_row_start + clipped_destination_rect.width() as usize;
             target.pixels[target_row_start..target_row_end].copy_from_slice(&self.scaled_row[clipped_left_offset..clipped_right_offset]);
+            destination_row_index += 1;
         }
     }
 
@@ -79,16 +81,20 @@ impl NativeGbaViewportCompositorCache {
 
         self.scaled_destination_width = destination_width;
         self.scaled_destination_height = destination_height;
-        self.source_column_indices.resize(destination_width, 0);
         self.source_row_indices.resize(destination_height, 0);
         self.scaled_row
             .resize(destination_width, OPAQUE_BLACK_COLOR32_PACKED);
 
-        for destination_column_index in 0..destination_width {
-            self.source_column_indices[destination_column_index] = destination_column_index * GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT / destination_width;
+        let mut source_column_index = 0;
+        while source_column_index <= GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
+            self.source_column_destination_starts[source_column_index] = source_column_index * destination_width / GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
+            source_column_index += 1;
         }
-        for destination_row_index in 0..destination_height {
+
+        let mut destination_row_index = 0;
+        while destination_row_index < destination_height {
             self.source_row_indices[destination_row_index] = destination_row_index * GBA_VISIBLE_SCANLINE_COUNT / destination_height;
+            destination_row_index += 1;
         }
     }
 
@@ -105,9 +111,50 @@ impl NativeGbaViewportCompositorCache {
             self.converted_source_row.fill(OPAQUE_BLACK_COLOR32_PACKED);
         }
 
-        for destination_column_index in 0..self.scaled_destination_width {
-            self.scaled_row[destination_column_index] = self.converted_source_row[self.source_column_indices[destination_column_index]];
+        if self.scaled_destination_width == GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
+            self.scaled_row.copy_from_slice(&self.converted_source_row);
+            self.cached_source_row_index = Some(source_row_index);
+            return;
+        }
+
+        let mut source_column_index = 0;
+        while source_column_index < GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
+            let destination_start = self.source_column_destination_starts[source_column_index];
+            let destination_end = self.source_column_destination_starts[source_column_index + 1];
+            if destination_end > destination_start {
+                self.scaled_row[destination_start..destination_end].fill(self.converted_source_row[source_column_index]);
+            }
+            source_column_index += 1;
         }
         self.cached_source_row_index = Some(source_row_index);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::NativeGbaViewportCompositorCache;
+
+    #[test]
+    fn destination_maps_expand_source_pixels_into_contiguous_spans() {
+        let mut cache = NativeGbaViewportCompositorCache::default();
+
+        cache.ensure_destination_maps(480, 160);
+
+        assert_eq!(cache.source_column_destination_starts[0], 0);
+        assert_eq!(cache.source_column_destination_starts[1], 2);
+        assert_eq!(cache.source_column_destination_starts[120], 240);
+        assert_eq!(cache.source_column_destination_starts[240], 480);
+    }
+
+    #[test]
+    fn destination_maps_allow_zero_width_spans_when_scaling_down() {
+        let mut cache = NativeGbaViewportCompositorCache::default();
+
+        cache.ensure_destination_maps(120, 160);
+
+        assert_eq!(cache.source_column_destination_starts[0], 0);
+        assert_eq!(cache.source_column_destination_starts[1], 0);
+        assert_eq!(cache.source_column_destination_starts[2], 1);
+        assert_eq!(cache.source_column_destination_starts[240], 120);
     }
 }
