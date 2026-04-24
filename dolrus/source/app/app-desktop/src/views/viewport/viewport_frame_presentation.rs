@@ -4,11 +4,9 @@ use std::simd::{Simd, num::SimdUint};
 
 const GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = GbaMachineVisibleFrame::VISIBLE_HORIZONTAL_PIXEL_COUNT;
 const GBA_VISIBLE_SCANLINE_COUNT: usize = GbaMachineVisibleFrame::VISIBLE_SCANLINE_COUNT;
-const GBA_COLOR_SIMD_LANE_COUNT_WIDE: usize = 64;
-const GBA_COLOR_SIMD_LANE_COUNT_MEDIUM: usize = 32;
+#[cfg(test)]
 const GBA_COLOR_SIMD_LANE_COUNT_NARROW: usize = 16;
 const OPAQUE_BLACK_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
-#[cfg(test)]
 const GBA_COLOR_LOOKUP_TABLE_PACKED: [u32; 0x8000] = build_gba_color_lookup_table_packed();
 #[cfg(test)]
 static GBA_COLOR_LOOKUP_TABLE: [Color32; 0x8000] = build_gba_color_lookup_table();
@@ -51,6 +49,10 @@ pub fn sync_packed_client_display_buffer_from_visible_frame(
     }
 }
 
+pub(crate) fn packed_gba_color_from_raw(raw_color: u16) -> u32 {
+    GBA_COLOR_LOOKUP_TABLE_PACKED[(raw_color & 0x7FFF) as usize]
+}
+
 fn copy_raw_gba_scanline_to_color_image_row(
     scanline_pixels: &mut [Color32],
     raw_scanline_colors: &[u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT],
@@ -62,13 +64,23 @@ pub(crate) fn copy_raw_gba_scanline_row_to_packed_buffer(
     packed_scanline_pixels: &mut [u32],
     raw_scanline_colors: &[u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT],
 ) {
-    // The visible GBA width is a stable 240 pixels, so we can drive one fixed SIMD schedule
-    // that favors wider vectors on the front of the row.
-    copy_raw_gba_scanline_chunk::<GBA_COLOR_SIMD_LANE_COUNT_WIDE>(&mut packed_scanline_pixels[0..64], &raw_scanline_colors[0..64]);
-    copy_raw_gba_scanline_chunk::<GBA_COLOR_SIMD_LANE_COUNT_WIDE>(&mut packed_scanline_pixels[64..128], &raw_scanline_colors[64..128]);
-    copy_raw_gba_scanline_chunk::<GBA_COLOR_SIMD_LANE_COUNT_WIDE>(&mut packed_scanline_pixels[128..192], &raw_scanline_colors[128..192]);
-    copy_raw_gba_scanline_chunk::<GBA_COLOR_SIMD_LANE_COUNT_MEDIUM>(&mut packed_scanline_pixels[192..224], &raw_scanline_colors[192..224]);
-    copy_raw_gba_scanline_chunk::<GBA_COLOR_SIMD_LANE_COUNT_NARROW>(&mut packed_scanline_pixels[224..240], &raw_scanline_colors[224..240]);
+    let mut pixel_index = 0;
+    while pixel_index + 8 <= GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
+        packed_scanline_pixels[pixel_index] = packed_gba_color_from_raw(raw_scanline_colors[pixel_index]);
+        packed_scanline_pixels[pixel_index + 1] = packed_gba_color_from_raw(raw_scanline_colors[pixel_index + 1]);
+        packed_scanline_pixels[pixel_index + 2] = packed_gba_color_from_raw(raw_scanline_colors[pixel_index + 2]);
+        packed_scanline_pixels[pixel_index + 3] = packed_gba_color_from_raw(raw_scanline_colors[pixel_index + 3]);
+        packed_scanline_pixels[pixel_index + 4] = packed_gba_color_from_raw(raw_scanline_colors[pixel_index + 4]);
+        packed_scanline_pixels[pixel_index + 5] = packed_gba_color_from_raw(raw_scanline_colors[pixel_index + 5]);
+        packed_scanline_pixels[pixel_index + 6] = packed_gba_color_from_raw(raw_scanline_colors[pixel_index + 6]);
+        packed_scanline_pixels[pixel_index + 7] = packed_gba_color_from_raw(raw_scanline_colors[pixel_index + 7]);
+        pixel_index += 8;
+    }
+
+    while pixel_index < GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
+        packed_scanline_pixels[pixel_index] = packed_gba_color_from_raw(raw_scanline_colors[pixel_index]);
+        pixel_index += 1;
+    }
 }
 
 fn copy_raw_gba_scanline_to_color_image_row_simd<const LANE_COUNT: usize>(
@@ -90,18 +102,6 @@ fn copy_raw_gba_scanline_to_color_image_row_simd<const LANE_COUNT: usize>(
     for pixel_index in 0..packed_pixel_tail.len() {
         packed_pixel_tail[pixel_index] = pack_gba_color_to_color32(raw_color_tail[pixel_index]);
     }
-}
-
-fn copy_raw_gba_scanline_chunk<const LANE_COUNT: usize>(
-    packed_scanline_pixels: &mut [u32],
-    raw_scanline_colors: &[u16],
-) {
-    debug_assert_eq!(packed_scanline_pixels.len(), LANE_COUNT);
-    debug_assert_eq!(raw_scanline_colors.len(), LANE_COUNT);
-
-    let raw_color_vector = Simd::<u16, LANE_COUNT>::from_slice(raw_scanline_colors);
-    let packed_pixel_vector = pack_gba_colors_to_color32(raw_color_vector);
-    packed_pixel_vector.copy_to_slice(packed_scanline_pixels);
 }
 
 fn pack_gba_colors_to_color32<const LANE_COUNT: usize>(raw_colors: Simd<u16, LANE_COUNT>) -> Simd<u32, LANE_COUNT> {
@@ -145,7 +145,6 @@ fn gba_color_to_color32_packed(raw_color: u16) -> u32 {
     GBA_COLOR_LOOKUP_TABLE_PACKED[(raw_color & 0x7FFF) as usize]
 }
 
-#[cfg(test)]
 const fn build_gba_color_lookup_table_packed() -> [u32; 0x8000] {
     let mut lookup_table = [OPAQUE_BLACK_COLOR32_PACKED; 0x8000];
     let mut raw_color_index = 0;

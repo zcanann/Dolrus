@@ -106,7 +106,7 @@ struct NativeDesktopShellWindowState {
     last_window_title: String,
     ui_dirty: bool,
     cached_ui_state_serial: Option<u64>,
-    cached_viewport_content_rect: Option<NativeShellRect>,
+    cached_viewport_destination_rect: Option<NativeShellRect>,
     viewport_compositor_cache: NativeGbaViewportCompositorCache,
     pressed_keys_mask: u16,
     hit_targets: Vec<NativeDesktopShellHitTarget>,
@@ -293,7 +293,7 @@ fn run_native_desktop_shell_windows(
         last_window_title: String::new(),
         ui_dirty: true,
         cached_ui_state_serial: None,
-        cached_viewport_content_rect: None,
+        cached_viewport_destination_rect: None,
         viewport_compositor_cache: NativeGbaViewportCompositorCache::default(),
         pressed_keys_mask: 0,
         hit_targets: Vec::new(),
@@ -521,7 +521,7 @@ fn invalidate_native_desktop_shell_window(window_handle: HWND) {
             None
         } else {
             window_state
-                .cached_viewport_content_rect
+                .cached_viewport_destination_rect
                 .map(NativeShellRect::to_rect)
         }
     });
@@ -630,16 +630,16 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
         let (toolbar_rect, panel_rect) = client_rect_native.split_top(TOOLBAR_HEIGHT);
         fill_rect(ui_backbuffer_device_context, toolbar_rect, TOOLBAR_BACKGROUND_COLOR);
         render_native_toolbar(window_state, ui_backbuffer_device_context, toolbar_rect);
-        let mut viewport_content_rect = None;
+        let mut viewport_destination_rect = None;
         render_native_desktop_shell_panels(
             window_state,
             ui_backbuffer_device_context,
             panel_rect,
             shell_snapshot,
             false,
-            &mut viewport_content_rect,
+            &mut viewport_destination_rect,
         );
-        window_state.cached_viewport_content_rect = viewport_content_rect;
+        window_state.cached_viewport_destination_rect = viewport_destination_rect;
         window_state.cached_ui_state_serial = Some(ui_state_serial);
         window_state.ui_dirty = false;
     }
@@ -778,7 +778,7 @@ fn composite_native_desktop_shell_surfaces(
         }
     } else {
         window_state
-            .cached_viewport_content_rect
+            .cached_viewport_destination_rect
             .map(native_compositor_rect_from_shell_rect)
             .unwrap_or(NativeSoftwareCompositorRect {
                 left: 0,
@@ -857,7 +857,7 @@ fn render_native_desktop_shell_panels(
     client_rect: NativeShellRect,
     shell_snapshot: &NativeDesktopShellSnapshot,
     has_visible_frame: bool,
-    viewport_content_rect: &mut Option<NativeShellRect>,
+    viewport_destination_rect: &mut Option<NativeShellRect>,
 ) {
     let mut active_window_identifiers = window_state.docking_manager.get_all_child_window_ids();
     active_window_identifiers.retain(|window_identifier| {
@@ -903,7 +903,7 @@ fn render_native_desktop_shell_panels(
                 render_native_settings_panel(device_context, content_rect, shell_snapshot);
             }
             ViewportView::WINDOW_ID => {
-                render_native_viewport_panel(device_context, content_rect, has_visible_frame, shell_snapshot, viewport_content_rect);
+                render_native_viewport_panel(device_context, content_rect, has_visible_frame, shell_snapshot, viewport_destination_rect);
             }
             _ => {
                 draw_text_line(
@@ -1255,9 +1255,13 @@ fn render_native_viewport_panel(
     content_rect: NativeShellRect,
     has_visible_frame: bool,
     shell_snapshot: &NativeDesktopShellSnapshot,
-    viewport_content_rect: &mut Option<NativeShellRect>,
+    viewport_destination_rect: &mut Option<NativeShellRect>,
 ) {
-    *viewport_content_rect = Some(content_rect);
+    *viewport_destination_rect = Some(if has_visible_frame {
+        native_viewport_destination_rect(content_rect)
+    } else {
+        content_rect
+    });
 
     if has_visible_frame {
         return;
@@ -1297,7 +1301,7 @@ fn render_native_viewport_frame(
     window_state: &mut NativeDesktopShellWindowState,
     visible_frame: &GbaMachineVisibleFrame,
 ) {
-    let Some(content_rect) = window_state.cached_viewport_content_rect else {
+    let Some(viewport_destination_rect) = window_state.cached_viewport_destination_rect else {
         return;
     };
     let Some(shell_backbuffer) = window_state.shell_backbuffer.as_mut() else {
@@ -1305,7 +1309,6 @@ fn render_native_viewport_frame(
     };
 
     let mut compositor_target = native_compositor_target_for_backbuffer(shell_backbuffer);
-    let viewport_destination_rect = native_viewport_destination_rect(content_rect);
     window_state
         .viewport_compositor_cache
         .render_visible_frame_nearest(
