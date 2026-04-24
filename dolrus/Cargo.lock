@@ -280,6 +280,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "app-headless"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "emulation-gba-input",
+ "emulation-gba-machine",
+ "runtime-gba-session",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "arbitrary"
 version = "1.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

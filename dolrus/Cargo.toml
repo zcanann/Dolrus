@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "source/app/app-headless",
     "source/app/app-desktop",
     "source/runtime/runtime-gba-session",
     "source/platform/platform-browser-launch",

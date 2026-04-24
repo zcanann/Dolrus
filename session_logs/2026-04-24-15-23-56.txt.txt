@@ -1,0 +1,51 @@
+Session focus:
+- Turn the earlier CPU cache discussion into a concrete architecture note that we can revisit later without committing to risky pre-boot optimizations today.
+- Add real automation for GBA boot smoke checks so we can test many ROMs without manually launching the desktop shell and mashing `A`.
+
+What changed:
+- Added `docs/architecture/arm7tdmi-block-prefix-metadata-plan.md`.
+  - This captures the "block prefix metadata" idea as a future safe-ish CPU caching direction.
+  - The note explicitly keeps it in the "cache facts, not outcomes" bucket and ties invalidation to the existing decoded-block lifetime.
+- Added a new `app-headless` workspace crate.
+  - New command: `app-headless gba-boot-smoke`.
+  - Supports:
+    - `--rom <path>` for one or more explicit ROMs.
+    - `--rom-dir <directory>` for recursive `.gba` discovery.
+    - `--scenario idle|tap-a` with both enabled by default.
+    - `--duration-seconds`, `--poll-ms`, `--tap-press-ms`, `--tap-release-ms`.
+    - `--json-out <path>` for machine-readable batch results.
+- The headless boot smoke runner uses `RuntimeGbaLinkedSession` directly instead of the desktop UI.
+  - It drives input through `set_pressed_keys_mask_for_all(...)`.
+  - It polls published visible frames and worker error messages.
+  - It fingerprints visible frames to classify each case as:
+    - `worker-error`
+    - `no-frame-observed`
+    - `only-blank-frames-observed`
+    - `static-visible-frame`
+    - `visible-progress`
+- This gives us a practical first pass at the owner request:
+  - idle boot smoke
+  - "mash A" boot smoke
+  - batchable, scriptable output instead of manual eyeballing
+
+Why this task:
+- The repo README already describes `app-headless` as a desired execution surface, but it was not actually present in the workspace.
+- The current GBA bring-up need is not just raw perf; it is faster bootability feedback across many ROMs.
+- A lightweight headless smoke runner advances real owner-visible capability more directly than another risky emulation-core optimization pass right now.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test --workspace`
+- `cargo test -p app-headless`
+- `cargo run -p app-headless -- --help`
+- Real local smoke run:
+  - `cargo run -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --scenario tap-a --duration-seconds 8`
+  - Result:
+    - `VisibleProgress` for `idle`
+    - `VisibleProgress` for `tap-a`
+    - first visible frame at ~32 ms
+    - full 160 captured scanlines observed
+
+Notes:
+- `cargo run` still prints pre-existing workspace warnings from other crates; the new `app-headless` crate itself builds cleanly after the final warning cleanup.
+- I left the pre-existing untracked runtime failure artifacts and `tmp_*` probe files untouched.
