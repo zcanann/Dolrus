@@ -1,0 +1,14 @@
+Session summary:
+- Investigated the native viewport span-writer profile and confirmed the hot debug-side safety cost was real: on the active nightly toolchain, `core::ptr::write_unaligned` is implemented via `copy_nonoverlapping`, so the previous repeated-color span writer was pulling memcpy-style precondition checks into the hot loop.
+- Reworked `dolrus/source/app/app-desktop/src/desktop_shell/native_gba_viewport_compositor.rs` so the generic repeated-color span path uses true vector-store kernels on `x86_64` (`_mm_set1_epi32` + `_mm_storeu_si128`) for `64/32/16/8/4` pixel chunks, with small scalar tails for `2/1`.
+- Updated the exact integer-scale fast paths to stop relying on `write_unaligned` as well, so the compositor no longer routes the common repeated-pixel write paths through checked copy intrinsics.
+- Removed the now-unused repeated-pair helper code left over from the old store strategy.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+- 2-second native-shell smoke launch of `target/debug/app-desktop.exe --desktop-shell native`
+
+Notes:
+- Left unrelated untracked `tmp_*` probe/output files untouched.
+- Next step is an updated profile to confirm the checked-copy stack (`copy_nonoverlapping`, alignment checks, overlap checks) collapsed and to see what the next real native viewport bottleneck becomes.

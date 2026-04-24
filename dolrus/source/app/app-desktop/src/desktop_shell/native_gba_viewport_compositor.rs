@@ -4,6 +4,8 @@ use crate::models::desktop::desktop_gba_frame_buffer::{
 };
 use common_types::ScratchVec;
 use emulation_gba_machine::GbaMachineVisibleFrame;
+#[cfg(target_arch = "x86_64")]
+use std::arch::x86_64::{__m128i, _mm_set1_epi32, _mm_storeu_si128};
 
 const OPAQUE_BLACK_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
 const SPAN64_PIXEL_COUNT: usize = 64;
@@ -179,44 +181,44 @@ fn write_repeated_color_span(
     destination: &mut [u32],
     color: u32,
 ) {
-    let repeated_color_pair = repeat_color_pair(color);
     let destination_ptr = destination.as_mut_ptr();
     let mut destination_offset = 0usize;
     let mut remaining_pixel_count = destination.len();
 
     unsafe {
         while remaining_pixel_count >= SPAN64_PIXEL_COUNT {
-            write_repeated_color_pairs::<32>(destination_ptr.add(destination_offset), repeated_color_pair);
+            write_repeated_color_vectors::<16>(destination_ptr.add(destination_offset), color);
             destination_offset += SPAN64_PIXEL_COUNT;
             remaining_pixel_count -= SPAN64_PIXEL_COUNT;
         }
 
         if remaining_pixel_count >= SPAN32_PIXEL_COUNT {
-            write_repeated_color_pairs::<16>(destination_ptr.add(destination_offset), repeated_color_pair);
+            write_repeated_color_vectors::<8>(destination_ptr.add(destination_offset), color);
             destination_offset += SPAN32_PIXEL_COUNT;
             remaining_pixel_count -= SPAN32_PIXEL_COUNT;
         }
 
         if remaining_pixel_count >= SPAN16_PIXEL_COUNT {
-            write_repeated_color_pairs::<8>(destination_ptr.add(destination_offset), repeated_color_pair);
+            write_repeated_color_vectors::<4>(destination_ptr.add(destination_offset), color);
             destination_offset += SPAN16_PIXEL_COUNT;
             remaining_pixel_count -= SPAN16_PIXEL_COUNT;
         }
 
         if remaining_pixel_count >= SPAN8_PIXEL_COUNT {
-            write_repeated_color_pairs::<4>(destination_ptr.add(destination_offset), repeated_color_pair);
+            write_repeated_color_vectors::<2>(destination_ptr.add(destination_offset), color);
             destination_offset += SPAN8_PIXEL_COUNT;
             remaining_pixel_count -= SPAN8_PIXEL_COUNT;
         }
 
         if remaining_pixel_count >= SPAN4_PIXEL_COUNT {
-            write_repeated_color_pairs::<2>(destination_ptr.add(destination_offset), repeated_color_pair);
+            write_repeated_color_vectors::<1>(destination_ptr.add(destination_offset), color);
             destination_offset += SPAN4_PIXEL_COUNT;
             remaining_pixel_count -= SPAN4_PIXEL_COUNT;
         }
 
         if remaining_pixel_count >= SPAN2_PIXEL_COUNT {
-            write_repeated_color_pairs::<1>(destination_ptr.add(destination_offset), repeated_color_pair);
+            *destination_ptr.add(destination_offset) = color;
+            *destination_ptr.add(destination_offset + 1) = color;
             destination_offset += SPAN2_PIXEL_COUNT;
             remaining_pixel_count -= SPAN2_PIXEL_COUNT;
         }
@@ -293,19 +295,41 @@ fn write_integer_scaled_source_row(
     }
 }
 
+#[cfg(target_arch = "x86_64")]
 #[inline(always)]
-unsafe fn write_repeated_color_pairs<const PAIR_COUNT: usize>(
+unsafe fn write_repeated_color_vectors<const VECTOR_COUNT: usize>(
     destination_ptr: *mut u32,
-    repeated_color_pair: u64,
+    color: u32,
+) {
+    let repeated_color_vector = unsafe { _mm_set1_epi32(color as i32) };
+    let mut destination_ptr = destination_ptr;
+    let mut vector_index = 0;
+    while vector_index < VECTOR_COUNT {
+        unsafe {
+            _mm_storeu_si128(destination_ptr.cast::<__m128i>(), repeated_color_vector);
+            destination_ptr = destination_ptr.add(4);
+        }
+        vector_index += 1;
+    }
+}
+
+#[cfg(not(target_arch = "x86_64"))]
+#[inline(always)]
+unsafe fn write_repeated_color_vectors<const VECTOR_COUNT: usize>(
+    destination_ptr: *mut u32,
+    color: u32,
 ) {
     let mut destination_ptr = destination_ptr;
-    let mut pair_index = 0;
-    while pair_index < PAIR_COUNT {
+    let mut vector_index = 0;
+    while vector_index < VECTOR_COUNT {
         unsafe {
-            std::ptr::write_unaligned(destination_ptr.cast::<u64>(), repeated_color_pair);
-            destination_ptr = destination_ptr.add(2);
+            *destination_ptr = color;
+            *destination_ptr.add(1) = color;
+            *destination_ptr.add(2) = color;
+            *destination_ptr.add(3) = color;
+            destination_ptr = destination_ptr.add(4);
         }
-        pair_index += 1;
+        vector_index += 1;
     }
 }
 
@@ -319,7 +343,8 @@ unsafe fn write_integer_scaled_source_row_2x(
     while source_column_index < GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
         let color = unsafe { *source_row.get_unchecked(source_column_index) };
         unsafe {
-            std::ptr::write_unaligned(destination_ptr.cast::<u64>(), repeat_color_pair(color));
+            *destination_ptr = color;
+            *destination_ptr.add(1) = color;
             destination_ptr = destination_ptr.add(2);
         }
         source_column_index += 1;
@@ -336,7 +361,8 @@ unsafe fn write_integer_scaled_source_row_3x(
     while source_column_index < GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
         let color = unsafe { *source_row.get_unchecked(source_column_index) };
         unsafe {
-            std::ptr::write_unaligned(destination_ptr.cast::<u64>(), repeat_color_pair(color));
+            *destination_ptr = color;
+            *destination_ptr.add(1) = color;
             *destination_ptr.add(2) = color;
             destination_ptr = destination_ptr.add(3);
         }
@@ -352,19 +378,13 @@ unsafe fn write_integer_scaled_source_row_4x(
     let mut source_column_index = 0usize;
     let mut destination_ptr = destination.as_mut_ptr();
     while source_column_index < GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
-        let repeated_color_pair = repeat_color_pair(unsafe { *source_row.get_unchecked(source_column_index) });
+        let color = unsafe { *source_row.get_unchecked(source_column_index) };
         unsafe {
-            std::ptr::write_unaligned(destination_ptr.cast::<u64>(), repeated_color_pair);
-            std::ptr::write_unaligned(destination_ptr.add(2).cast::<u64>(), repeated_color_pair);
+            write_repeated_color_vectors::<1>(destination_ptr, color);
             destination_ptr = destination_ptr.add(4);
         }
         source_column_index += 1;
     }
-}
-
-#[inline(always)]
-const fn repeat_color_pair(color: u32) -> u64 {
-    color as u64 | ((color as u64) << 32)
 }
 
 #[inline(always)]
