@@ -1,3 +1,4 @@
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct NativeSoftwareCompositorRect {
     pub(crate) left: i32,
@@ -32,6 +33,7 @@ impl NativeSoftwareCompositorRect {
     }
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Copy)]
 pub(crate) struct NativeSoftwareCompositorSurface<'pixels> {
     pub(crate) pixels: &'pixels [u32],
@@ -40,6 +42,7 @@ pub(crate) struct NativeSoftwareCompositorSurface<'pixels> {
     pub(crate) stride: usize,
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) struct NativeSoftwareCompositorTarget<'pixels> {
     pub(crate) pixels: &'pixels mut [u32],
     pub(crate) width: usize,
@@ -47,6 +50,7 @@ pub(crate) struct NativeSoftwareCompositorTarget<'pixels> {
     pub(crate) stride: usize,
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) enum NativeSoftwareCompositeOp<'pixels> {
     FillRect {
         rect: NativeSoftwareCompositorRect,
@@ -62,6 +66,7 @@ pub(crate) enum NativeSoftwareCompositeOp<'pixels> {
     },
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn composite_operations(
     target: &mut NativeSoftwareCompositorTarget<'_>,
     operations: &[NativeSoftwareCompositeOp<'_>],
@@ -69,6 +74,7 @@ pub(crate) fn composite_operations(
     composite_operations_in_row_range(target, operations, 0, target.height as i32);
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn composite_operations_in_row_range(
     target: &mut NativeSoftwareCompositorTarget<'_>,
     operations: &[NativeSoftwareCompositeOp<'_>],
@@ -96,6 +102,7 @@ pub(crate) fn composite_operations_in_row_range(
     }
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 fn fill_rect(
     target: &mut NativeSoftwareCompositorTarget<'_>,
     rect: NativeSoftwareCompositorRect,
@@ -114,6 +121,7 @@ fn fill_rect(
     }
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 fn copy_surface(
     target: &mut NativeSoftwareCompositorTarget<'_>,
     surface: NativeSoftwareCompositorSurface<'_>,
@@ -150,6 +158,7 @@ fn copy_surface(
     }
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 fn scale_surface_nearest(
     target: &mut NativeSoftwareCompositorTarget<'_>,
     surface: NativeSoftwareCompositorSurface<'_>,

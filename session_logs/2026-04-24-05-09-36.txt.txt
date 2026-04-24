@@ -1,0 +1,29 @@
+Session Summary
+- Investigated the latest desktop/native-shell profile with a windowing and software-rendering focus instead of continuing deeper ARM execution work.
+- Confirmed the main owner-visible desktop costs are concentrated in three places:
+  - native viewport scaling in `native_gba_viewport_compositor.rs`,
+  - packed-frame conversion and band gathering in `desktop_gba_session.rs`,
+  - UI/backbuffer copy and Win32 present in `native_desktop_shell.rs`.
+- Replaced the cached UI-region copy from `ui_backbuffer` to `shell_backbuffer` with a direct memory-DC `BitBlt` instead of routing that copy through the Rust software compositor row loop.
+- Simplified `write_repeated_color_span` in the native GBA viewport compositor to `slice.fill`, removing the large handwritten match-based fill path from the hottest scaling helper.
+- Marked the standalone software compositor helpers as allowed dead code outside tests because the direct desktop-shell path no longer consumes them after the `BitBlt` change.
+
+Profile Findings
+- The profile is still dominated overall by emulation work, but the highest desktop-side rendering costs are meaningful and worth attacking:
+  - `NativeGbaViewportCompositorCache::refresh_scaled_source_row` and `write_repeated_color_span` show the nearest-neighbor scaler is spending a lot of CPU just expanding packed rows horizontally.
+  - `sync_packed_gba_frame_buffer_band_from_visible_frame` plus the gather loop in `wait_for_frame_converter_workers` show the packed-frame pipeline still pays for conversion and then another full-band copy into staging before publish.
+  - `copy_surface` and the GDI present path show we were still doing one extra Rust-side UI copy before the final window blit.
+- The current shell already avoids full-window redraws when only the viewport changes, so the next likely win is reducing per-frame viewport and converter copy traffic rather than more invalidation work.
+
+Likely Next Steps
+- Re-profile after this pass and check whether `copy_surface` disappears and whether `write_repeated_color_span` shrinks materially.
+- If viewport scaling still dominates, add a more specialized integer-scale presentation path that writes directly into the destination backbuffer and duplicates vertical rows there instead of maintaining a per-frame scaled-row cache.
+- If packed-frame conversion remains prominent, restructure the converter publish path to avoid the post-worker gather copy into `staging_packed_frame_pixels`.
+
+Verification
+- `cargo fmt --all`
+- `cargo test --workspace`
+- 2-second smoke launch of `target/debug/app-desktop.exe --desktop-shell native`
+
+Notes
+- Unrelated `tmp_*` files in the workspace were left untouched.

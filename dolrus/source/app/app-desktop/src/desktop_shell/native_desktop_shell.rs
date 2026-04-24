@@ -1,7 +1,5 @@
 use crate::desktop_shell::native_gba_viewport_compositor::NativeGbaViewportCompositorCache;
-use crate::desktop_shell::native_software_compositor::{
-    NativeSoftwareCompositeOp, NativeSoftwareCompositorRect, NativeSoftwareCompositorSurface, NativeSoftwareCompositorTarget, composite_operations,
-};
+use crate::desktop_shell::native_software_compositor::{NativeSoftwareCompositorRect, NativeSoftwareCompositorTarget};
 use crate::models::{
     desktop::{
         desktop_app_state::{DesktopAppState, DesktopLaunchOptions},
@@ -828,32 +826,23 @@ fn composite_native_desktop_shell_surfaces(
     if paint_copy_rect.is_empty() {
         return;
     }
-    let ui_surface = native_compositor_surface_for_backbuffer_region(ui_backbuffer, paint_copy_rect);
-    let composite_operations_list = [NativeSoftwareCompositeOp::CopySurface {
-        surface: ui_surface,
-        destination_rect: paint_copy_rect,
-    }];
-    let mut compositor_target = native_compositor_target_for_backbuffer(shell_backbuffer);
-    composite_operations(&mut compositor_target, &composite_operations_list);
+
+    unsafe {
+        BitBlt(
+            shell_backbuffer.device_context,
+            paint_copy_rect.left,
+            paint_copy_rect.top,
+            paint_copy_rect.width(),
+            paint_copy_rect.height(),
+            ui_backbuffer.device_context,
+            paint_copy_rect.left,
+            paint_copy_rect.top,
+            SRCCOPY,
+        );
+    }
 
     if let Some((frame_serial, packed_frame)) = packed_frame {
         render_native_viewport_frame(window_state, frame_serial, packed_frame, paint_rect);
-    }
-}
-
-#[cfg(target_os = "windows")]
-fn native_compositor_surface_for_backbuffer_region(
-    backbuffer: &NativeDesktopShellBackbuffer,
-    region: NativeSoftwareCompositorRect,
-) -> NativeSoftwareCompositorSurface<'_> {
-    let stride = backbuffer.width as usize;
-    let source_offset = region.top as usize * stride + region.left as usize;
-    let source_pixel_count = stride * backbuffer.height as usize - source_offset;
-    NativeSoftwareCompositorSurface {
-        pixels: unsafe { std::slice::from_raw_parts(backbuffer.bitmap_pixels.add(source_offset), source_pixel_count) },
-        width: region.width() as usize,
-        height: region.height() as usize,
-        stride,
     }
 }
 

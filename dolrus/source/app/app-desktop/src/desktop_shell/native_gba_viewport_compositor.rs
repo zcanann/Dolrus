@@ -160,67 +160,7 @@ fn write_repeated_color_span(
     destination: &mut [u32],
     color: u32,
 ) {
-    let destination_length = destination.len();
-    match destination_length {
-        0 => {}
-        1 => destination[0] = color,
-        2 => {
-            destination[0] = color;
-            destination[1] = color;
-        }
-        3 => {
-            destination[0] = color;
-            destination[1] = color;
-            destination[2] = color;
-        }
-        4 => {
-            destination[0] = color;
-            destination[1] = color;
-            destination[2] = color;
-            destination[3] = color;
-        }
-        5 => {
-            destination[0] = color;
-            destination[1] = color;
-            destination[2] = color;
-            destination[3] = color;
-            destination[4] = color;
-        }
-        6 => {
-            destination[0] = color;
-            destination[1] = color;
-            destination[2] = color;
-            destination[3] = color;
-            destination[4] = color;
-            destination[5] = color;
-        }
-        7 => {
-            destination[0] = color;
-            destination[1] = color;
-            destination[2] = color;
-            destination[3] = color;
-            destination[4] = color;
-            destination[5] = color;
-            destination[6] = color;
-        }
-        8 => {
-            destination[0] = color;
-            destination[1] = color;
-            destination[2] = color;
-            destination[3] = color;
-            destination[4] = color;
-            destination[5] = color;
-            destination[6] = color;
-            destination[7] = color;
-        }
-        _ => {
-            let mut destination_index = 0;
-            while destination_index < destination_length {
-                destination[destination_index] = color;
-                destination_index += 1;
-            }
-        }
-    }
+    destination.fill(color);
 }
 
 fn write_integer_scaled_source_row(
