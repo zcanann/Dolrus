@@ -1,11 +1,11 @@
-use crate::models::desktop::{
-    desktop_gba_session::{DesktopGbaSession, DesktopGbaSessionPublishedFrame},
-    desktop_repaint_signal::DesktopRepaintSignal,
-};
+use crate::models::desktop::desktop_repaint_signal::DesktopRepaintSignal;
+use runtime_gba_session::{RuntimeGbaLinkedSession, RuntimeGbaLinkedSessionPublishedFrame};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+const LIVE_LINKED_GBA_SESSION_MACHINE_COUNT: usize = 4;
 
 #[derive(Clone, Debug, Default)]
 pub struct DesktopLaunchOptions {
@@ -44,7 +44,7 @@ pub struct DesktopAppState {
     game_library_entries: Vec<GameLibraryEntry>,
     selected_entry_path: Option<PathBuf>,
     launched_entry_path: Option<PathBuf>,
-    gba_session: Option<DesktopGbaSession>,
+    gba_session: Option<RuntimeGbaLinkedSession>,
     output_entries: Vec<OutputEntry>,
     ui_state_serial: u64,
 }
@@ -136,9 +136,9 @@ impl DesktopAppState {
         self.gba_session.is_some()
     }
 
-    pub fn with_gba_frame_state<ResultValue>(
+    pub fn with_gba_frame_states<ResultValue>(
         &self,
-        callback: impl FnOnce(u64, &Arc<DesktopGbaSessionPublishedFrame>) -> ResultValue,
+        callback: impl FnOnce(u64, &[Arc<RuntimeGbaLinkedSessionPublishedFrame>]) -> ResultValue,
     ) -> Option<ResultValue> {
         self.gba_session
             .as_ref()
@@ -223,7 +223,7 @@ impl DesktopAppState {
                     if self
                         .launched_entry_path
                         .as_ref()
-                        .map(|launched_entry_path| launched_entry_path != gba_session.rom_path())
+                        .map(|launched_entry_path| launched_entry_path != gba_session.primary_rom_path())
                         .unwrap_or(true)
                     {
                         self.gba_session = None;
@@ -290,7 +290,7 @@ impl DesktopAppState {
         let rom_path = self
             .gba_session
             .as_ref()
-            .map(|gba_session| gba_session.rom_path().display().to_string())
+            .map(|gba_session| gba_session.primary_rom_path().display().to_string())
             .unwrap_or_else(|| "<unknown>".to_string());
         self.gba_session = None;
         self.log(format!("Live GBA session failed while running {}: {}", rom_path, worker_error_message));
@@ -301,7 +301,7 @@ impl DesktopAppState {
         pressed_keys_mask: u16,
     ) {
         if let Some(gba_session) = &self.gba_session {
-            gba_session.set_pressed_keys_mask(pressed_keys_mask);
+            gba_session.set_pressed_keys_mask_for_all(pressed_keys_mask);
         }
     }
 
@@ -380,14 +380,22 @@ impl DesktopAppState {
         self.launched_entry_path = Some(rom_path.clone());
         self.log(format!("Launch requested for {}", display_name));
 
-        match DesktopGbaSession::load_from_rom_path(&rom_path, self.repaint_signal.clone()) {
+        match RuntimeGbaLinkedSession::load_repeated_rom_path(&rom_path, LIVE_LINKED_GBA_SESSION_MACHINE_COUNT, {
+            let repaint_signal = self.repaint_signal.clone();
+            Arc::new(move || {
+                repaint_signal.request_repaint();
+            })
+        }) {
             Ok(gba_session) => {
                 self.gba_session = Some(gba_session);
-                self.log(format!("Started live GBA session for {}", display_name));
+                self.log(format!(
+                    "Started live {}-GBA linked session for {}",
+                    LIVE_LINKED_GBA_SESSION_MACHINE_COUNT, display_name
+                ));
             }
             Err(error) => {
                 self.gba_session = None;
-                self.log(format!("Failed to start a live GBA session for {}: {}", display_name, error.message()));
+                self.log(format!("Failed to start a live linked GBA session for {}: {}", display_name, error.message()));
             }
         }
     }

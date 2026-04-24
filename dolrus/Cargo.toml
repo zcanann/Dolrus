@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "source/app/app-desktop",
+    "source/runtime/runtime-gba-session",
     "source/platform/platform-browser-launch",
     "source/platform/platform-file-dialog",
     "source/common/common-errors",
@@ -52,6 +53,7 @@ license = "MIT OR Apache-2.0"
 rust-version = "1.85"
 
 [workspace.dependencies]
+runtime-gba-session = { path = "source/runtime/runtime-gba-session" }
 platform-browser-launch = { path = "source/platform/platform-browser-launch" }
 platform-file-dialog = { path = "source/platform/platform-file-dialog" }
 common-errors = { path = "source/common/common-errors" }

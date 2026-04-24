@@ -3,7 +3,6 @@ use crate::desktop_shell::native_software_compositor::{NativeSoftwareCompositorR
 use crate::models::{
     desktop::{
         desktop_app_state::{DesktopAppState, DesktopLaunchOptions},
-        desktop_gba_session::DesktopGbaSessionPublishedFrame,
         desktop_repaint_signal::DesktopRepaintSignal,
     },
     docking::{
@@ -17,6 +16,8 @@ use crate::views::{
 };
 use anyhow::{Result, anyhow};
 use emulation_gba_input::GbaKey;
+use runtime_gba_session::RuntimeGbaLinkedSessionPublishedFrame;
+use smallvec::SmallVec;
 use std::ffi::c_void;
 use std::path::PathBuf;
 use std::ptr::{null, null_mut};
@@ -553,7 +554,7 @@ fn invalidate_native_desktop_shell_window(window_handle: HWND) {
             .desktop_app_state
             .read()
             .ok()
-            .map(|desktop_app_state| desktop_app_state.with_gba_frame_state(|_, _| true).is_some())
+            .map(|desktop_app_state| desktop_app_state.with_gba_frame_states(|_, _| true).is_some())
             != Some(window_state.viewport_presentation_state.has_visible_frame);
         if window_state.ui_dirty || ui_state_changed || viewport_has_visible_frame_changed {
             None
@@ -605,7 +606,7 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
         return;
     }
 
-    let (published_frame, ui_state_serial, shell_snapshot) = {
+    let (published_frames, ui_state_serial, shell_snapshot) = {
         let desktop_app_state = match window_state.desktop_app_state.read() {
             Ok(desktop_app_state) => desktop_app_state,
             Err(_) => {
@@ -616,9 +617,13 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
             }
         };
 
-        let published_frame = desktop_app_state.with_gba_frame_state(|frame_serial, published_frame| (frame_serial, Arc::clone(published_frame)));
+        let published_frames = desktop_app_state.with_gba_frame_states(|frame_serial, published_frames| {
+            let mut cloned_published_frames = SmallVec::<[Arc<RuntimeGbaLinkedSessionPublishedFrame>; 4]>::new();
+            cloned_published_frames.extend(published_frames.iter().cloned());
+            (frame_serial, cloned_published_frames)
+        });
         let ui_state_serial = desktop_app_state.ui_state_serial();
-        let has_visible_frame = published_frame.is_some();
+        let has_visible_frame = published_frames.is_some();
         let viewport_has_visible_frame_changed = window_state.viewport_presentation_state.has_visible_frame != has_visible_frame;
         let should_refresh_ui_snapshot =
             window_state.ui_dirty || window_state.cached_ui_state_serial != Some(ui_state_serial) || viewport_has_visible_frame_changed;
@@ -645,7 +650,7 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
                 .launched_entry()
                 .map(|entry| entry.name.clone()),
         });
-        (published_frame, ui_state_serial, shell_snapshot)
+        (published_frames, ui_state_serial, shell_snapshot)
     };
 
     let Some(backbuffer_device_context) =
@@ -682,14 +687,14 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
             ui_backbuffer_device_context,
             panel_rect,
             shell_snapshot,
-            published_frame.is_some(),
+            published_frames.is_some(),
             &mut viewport_panel_rect,
             &mut viewport_destination_rect,
         );
         window_state.viewport_presentation_state = NativeViewportPresentationState {
             panel_rect: viewport_panel_rect,
             destination_rect: viewport_destination_rect,
-            has_visible_frame: published_frame.is_some(),
+            has_visible_frame: published_frames.is_some(),
         };
         window_state.cached_ui_state_serial = Some(ui_state_serial);
         window_state.ui_dirty = false;
@@ -697,9 +702,9 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
 
     composite_native_desktop_shell_surfaces(
         window_state,
-        published_frame
+        published_frames
             .as_ref()
-            .map(|(_, published_frame)| published_frame.as_ref()),
+            .map(|(_, published_frames)| published_frames.as_slice()),
         shell_snapshot.is_some(),
         paint_rect,
     );
@@ -835,7 +840,7 @@ fn present_native_desktop_shell_backbuffer(
 #[cfg(target_os = "windows")]
 fn composite_native_desktop_shell_surfaces(
     window_state: &mut NativeDesktopShellWindowState,
-    published_frame: Option<&DesktopGbaSessionPublishedFrame>,
+    published_frames: Option<&[Arc<RuntimeGbaLinkedSessionPublishedFrame>]>,
     copy_full_ui_surface: bool,
     paint_rect: NativeShellRect,
 ) {
@@ -845,7 +850,7 @@ fn composite_native_desktop_shell_surfaces(
     if let Some(cached_ui_copy_rect) = resolve_cached_ui_copy_rect(
         paint_rect,
         window_state.viewport_presentation_state,
-        published_frame.is_some(),
+        published_frames.is_some(),
         copy_full_ui_surface,
         NativeShellRect {
             left: 0,
@@ -869,8 +874,8 @@ fn composite_native_desktop_shell_surfaces(
         }
     }
 
-    if let Some(published_frame) = published_frame {
-        render_native_viewport_frame(window_state, published_frame, paint_rect);
+    if let Some(published_frames) = published_frames {
+        render_native_viewport_frame(window_state, published_frames, paint_rect);
     }
 }
 
@@ -1381,7 +1386,7 @@ fn native_viewport_destination_rect(content_rect: NativeShellRect) -> NativeShel
 #[cfg(target_os = "windows")]
 fn render_native_viewport_frame(
     window_state: &mut NativeDesktopShellWindowState,
-    published_frame: &DesktopGbaSessionPublishedFrame,
+    published_frames: &[Arc<RuntimeGbaLinkedSessionPublishedFrame>],
     paint_rect: NativeShellRect,
 ) {
     let Some(viewport_destination_rect) = window_state.viewport_presentation_state.destination_rect else {
@@ -1392,14 +1397,52 @@ fn render_native_viewport_frame(
     };
 
     let mut compositor_target = native_compositor_target_for_backbuffer(shell_backbuffer);
-    window_state
-        .viewport_compositor_cache
-        .render_visible_frame_nearest(
-            &mut compositor_target,
-            published_frame.visible_frame(),
-            native_compositor_rect_from_shell_rect(viewport_destination_rect),
-            native_compositor_rect_from_shell_rect(paint_rect),
-        );
+    for (published_frame_index, published_frame) in published_frames.iter().take(4).enumerate() {
+        window_state
+            .viewport_compositor_cache
+            .render_visible_frame_nearest(
+                &mut compositor_target,
+                published_frame.visible_frame(),
+                native_compositor_rect_from_shell_rect(native_gba_viewport_quadrant_rect(viewport_destination_rect, published_frame_index)),
+                native_compositor_rect_from_shell_rect(paint_rect),
+            );
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn native_gba_viewport_quadrant_rect(
+    viewport_destination_rect: NativeShellRect,
+    viewport_quadrant_index: usize,
+) -> NativeShellRect {
+    let mid_x = viewport_destination_rect.left + (viewport_destination_rect.width() / 2);
+    let mid_y = viewport_destination_rect.top + (viewport_destination_rect.height() / 2);
+
+    match viewport_quadrant_index {
+        0 => NativeShellRect {
+            left: viewport_destination_rect.left,
+            top: viewport_destination_rect.top,
+            right: mid_x,
+            bottom: mid_y,
+        },
+        1 => NativeShellRect {
+            left: mid_x,
+            top: viewport_destination_rect.top,
+            right: viewport_destination_rect.right,
+            bottom: mid_y,
+        },
+        2 => NativeShellRect {
+            left: viewport_destination_rect.left,
+            top: mid_y,
+            right: mid_x,
+            bottom: viewport_destination_rect.bottom,
+        },
+        _ => NativeShellRect {
+            left: mid_x,
+            top: mid_y,
+            right: viewport_destination_rect.right,
+            bottom: viewport_destination_rect.bottom,
+        },
+    }
 }
 
 #[cfg(target_os = "windows")]

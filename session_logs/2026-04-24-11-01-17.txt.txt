@@ -1,0 +1,23 @@
+Session summary
+- Added a new `runtime-gba-session` crate and moved the live linked-session worker/runtime boundary out of `app-desktop`.
+- Wired `app-desktop` to launch a `RuntimeGbaLinkedSession` instead of the old single-machine `DesktopGbaSession`.
+- Launching a GBA game from desktop now starts four linked GBAs and publishes one visible frame per console.
+- Updated both the native shell and egui viewport paths to composite up to four published GBA frames into a 2x2 grid.
+- Removed the obsolete `desktop_gba_session.rs` single-session desktop runtime and trimmed unused single-frame buffer helpers from `app-desktop`.
+
+Architecture notes
+- The orchestrator-backed runtime now lives under `source/runtime/runtime-gba-session`, which keeps `app-desktop` focused on desktop-facing state and presentation instead of session orchestration.
+- `RuntimeGbaLinkedSession::load_repeated_rom_path(...)` already accepts an arbitrary machine count, so the reusable runtime is not hardcoded to four even though the current desktop launch path uses four consoles for the GameCube-linked layout.
+- Desktop still owns only the current launch decision and 2x2 presentation policy; linked-session stepping/publication now happens outside the app layer.
+
+Verification
+- `cargo fmt --all`
+- `cargo test --workspace`
+- Short native-shell smoke launch:
+  `target/debug/app-desktop.exe --desktop-shell native --boot "C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+  The app launched for several seconds without stderr output before the controlled shutdown.
+
+Follow-up ideas
+- Make the desktop grid layout derive from linked-session console count instead of the current fixed 2x2 policy.
+- Stop cloning/copying published frame collections where a reusable published-frame ring can be shared more directly.
+- Decide whether the current linked-session worker should stay single-threaded for determinism or grow a coordinated multi-worker execution model later.

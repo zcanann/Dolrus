@@ -272,6 +272,7 @@ dependencies = [
  "image",
  "log",
  "platform-file-dialog",
+ "runtime-gba-session",
  "serde",
  "serde_json",
  "smallvec",
@@ -3640,6 +3641,17 @@ name = "rgb"
 version = "0.8.53"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47b34b781b31e5d73e9fbc8689c70551fd1ade9a19e3e28cfec8580a79290cc4"
+
+[[package]]
+name = "runtime-gba-session"
+version = "0.1.0"
+dependencies = [
+ "common-errors",
+ "emulation-gba-loader",
+ "emulation-gba-machine",
+ "emulation-session-orchestrator",
+ "emulation-session-types",
+]
 
 [[package]]
 name = "rustc-hash"
