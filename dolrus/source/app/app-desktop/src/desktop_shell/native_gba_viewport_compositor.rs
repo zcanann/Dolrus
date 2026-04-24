@@ -1,9 +1,6 @@
 use crate::desktop_shell::native_software_compositor::{NativeSoftwareCompositorRect, NativeSoftwareCompositorTarget};
-use crate::views::viewport::viewport_frame_presentation::copy_raw_gba_scanline_row_to_packed_buffer;
-use emulation_gba_machine::GbaMachineVisibleFrame;
+use crate::models::desktop::desktop_gba_frame_buffer::{GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT, GBA_VISIBLE_SCANLINE_COUNT};
 
-const GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = GbaMachineVisibleFrame::VISIBLE_HORIZONTAL_PIXEL_COUNT;
-const GBA_VISIBLE_SCANLINE_COUNT: usize = GbaMachineVisibleFrame::VISIBLE_SCANLINE_COUNT;
 const OPAQUE_BLACK_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
 
 pub(crate) struct NativeGbaViewportCompositorCache {
@@ -12,10 +9,9 @@ pub(crate) struct NativeGbaViewportCompositorCache {
     horizontal_integer_scale_factor: Option<usize>,
     source_column_destination_starts: [usize; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT + 1],
     source_row_indices: Vec<usize>,
-    converted_source_frame: Vec<u32>,
     scaled_source_rows: Vec<u32>,
     scaled_source_row_validity: [bool; GBA_VISIBLE_SCANLINE_COUNT],
-    cached_visible_frame_identity: Option<usize>,
+    cached_frame_serial: Option<u64>,
 }
 
 impl Default for NativeGbaViewportCompositorCache {
@@ -26,10 +22,9 @@ impl Default for NativeGbaViewportCompositorCache {
             horizontal_integer_scale_factor: None,
             source_column_destination_starts: [0; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT + 1],
             source_row_indices: Vec::new(),
-            converted_source_frame: vec![OPAQUE_BLACK_COLOR32_PACKED; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT * GBA_VISIBLE_SCANLINE_COUNT],
             scaled_source_rows: Vec::new(),
             scaled_source_row_validity: [false; GBA_VISIBLE_SCANLINE_COUNT],
-            cached_visible_frame_identity: None,
+            cached_frame_serial: None,
         }
     }
 }
@@ -38,7 +33,8 @@ impl NativeGbaViewportCompositorCache {
     pub(crate) fn render_visible_frame_nearest(
         &mut self,
         target: &mut NativeSoftwareCompositorTarget<'_>,
-        visible_frame: &GbaMachineVisibleFrame,
+        packed_frame_pixels: &[u32],
+        frame_serial: u64,
         destination_rect: NativeSoftwareCompositorRect,
         clip_rect: NativeSoftwareCompositorRect,
     ) {
@@ -57,7 +53,7 @@ impl NativeGbaViewportCompositorCache {
         let destination_width = destination_rect.width().max(1) as usize;
         let destination_height = destination_rect.height().max(1) as usize;
         self.ensure_destination_maps(destination_width, destination_height);
-        self.refresh_converted_source_frame_if_needed(visible_frame);
+        self.refresh_source_frame_if_needed(frame_serial);
 
         let clipped_left_offset = (clipped_destination_rect.left - destination_rect.left) as usize;
 
@@ -66,7 +62,7 @@ impl NativeGbaViewportCompositorCache {
             let relative_destination_row_index = (destination_row_index - destination_rect.top) as usize;
             let source_row_index = self.source_row_indices[relative_destination_row_index];
             if !self.scaled_source_row_validity[source_row_index] {
-                self.refresh_scaled_source_row(source_row_index);
+                self.refresh_scaled_source_row(source_row_index, packed_frame_pixels);
             }
 
             let target_row_start = destination_row_index as usize * target.stride + clipped_destination_rect.left as usize;
@@ -110,54 +106,38 @@ impl NativeGbaViewportCompositorCache {
         }
     }
 
-    fn refresh_converted_source_frame_if_needed(
+    fn refresh_source_frame_if_needed(
         &mut self,
-        visible_frame: &GbaMachineVisibleFrame,
+        frame_serial: u64,
     ) {
-        let visible_frame_identity = visible_frame as *const GbaMachineVisibleFrame as usize;
-        if self.cached_visible_frame_identity == Some(visible_frame_identity) {
+        if self.cached_frame_serial == Some(frame_serial) {
             return;
         }
 
-        let mut source_row_index = 0;
-        while source_row_index < GBA_VISIBLE_SCANLINE_COUNT {
-            let source_row_start = source_row_index * GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
-            let source_row_end = source_row_start + GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
-            let converted_source_row = &mut self.converted_source_frame[source_row_start..source_row_end];
-
-            if let Some(scanline_colors) = visible_frame.scanline_colors(source_row_index as u16) {
-                let raw_scanline_colors = unsafe { &*(scanline_colors as *const _ as *const [u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT]) };
-                copy_raw_gba_scanline_row_to_packed_buffer(converted_source_row, raw_scanline_colors);
-            } else {
-                converted_source_row.fill(OPAQUE_BLACK_COLOR32_PACKED);
-            }
-
-            source_row_index += 1;
-        }
-
-        self.cached_visible_frame_identity = Some(visible_frame_identity);
+        self.cached_frame_serial = Some(frame_serial);
         self.scaled_source_row_validity = [false; GBA_VISIBLE_SCANLINE_COUNT];
     }
 
     fn refresh_scaled_source_row(
         &mut self,
         source_row_index: usize,
+        packed_frame_pixels: &[u32],
     ) {
         let source_row_start = source_row_index * GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
         let source_row_end = source_row_start + GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
-        let converted_source_row = &self.converted_source_frame[source_row_start..source_row_end];
+        let packed_source_row = &packed_frame_pixels[source_row_start..source_row_end];
         let scaled_source_row_start = source_row_index * self.scaled_destination_width;
         let scaled_source_row_end = scaled_source_row_start + self.scaled_destination_width;
         let scaled_source_row = &mut self.scaled_source_rows[scaled_source_row_start..scaled_source_row_end];
 
         if self.scaled_destination_width == GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
-            scaled_source_row.copy_from_slice(converted_source_row);
+            scaled_source_row.copy_from_slice(packed_source_row);
             self.scaled_source_row_validity[source_row_index] = true;
             return;
         }
 
         if let Some(horizontal_integer_scale_factor) = self.horizontal_integer_scale_factor {
-            write_integer_scaled_source_row(scaled_source_row, converted_source_row, horizontal_integer_scale_factor);
+            write_integer_scaled_source_row(scaled_source_row, packed_source_row, horizontal_integer_scale_factor);
         } else {
             let mut source_column_index = 0;
             while source_column_index < GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
@@ -166,7 +146,7 @@ impl NativeGbaViewportCompositorCache {
                 if destination_end > destination_start {
                     write_repeated_color_span(
                         &mut scaled_source_row[destination_start..destination_end],
-                        converted_source_row[source_column_index],
+                        packed_source_row[source_column_index],
                     );
                 }
                 source_column_index += 1;
@@ -305,7 +285,7 @@ fn write_integer_scaled_source_row(
 #[cfg(test)]
 mod tests {
     use super::{GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT, NativeGbaViewportCompositorCache, write_integer_scaled_source_row, write_repeated_color_span};
-    use crate::views::viewport::viewport_frame_presentation::packed_gba_color_from_raw;
+    use crate::models::desktop::desktop_gba_frame_buffer::packed_gba_color_from_raw;
 
     #[test]
     fn destination_maps_expand_source_pixels_into_contiguous_spans() {

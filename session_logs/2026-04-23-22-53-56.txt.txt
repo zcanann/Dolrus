@@ -1,0 +1,15 @@
+Session Summary
+- Added a dedicated packed-frame conversion lane for live desktop GBA sessions so emulation, conversion, and presentation can progress independently.
+- Kept raw visible-frame publication on the emulation worker and moved packed `u32` frame publication onto a separate converter thread with reusable staging and triple-buffered packed-frame slots.
+- Switched the native viewport compositor and egui viewport upload path to consume published packed frames, while leaving raw publication in place for cheap session hand-off and launch-state tracking.
+- Extracted shared raw-to-packed GBA frame helpers into `app-desktop/src/models/desktop/desktop_gba_frame_buffer.rs` so the session worker and viewport presenters share one lower-layer conversion path.
+- Updated the native compositor cache to scale directly from packed source pixels keyed by frame serial instead of re-converting raw scanlines on the UI thread every paint.
+
+Verification
+- `cargo fmt --all`
+- `cargo test --workspace`
+- 2-second smoke launch of `target/debug/app-desktop.exe --desktop-shell native`
+
+Notes
+- The earlier packed-frame-on-emulation-worker regression remains fixed; packed publication now sits off the emulation hot path.
+- Unrelated `tmp_*` files in the workspace were left untouched.

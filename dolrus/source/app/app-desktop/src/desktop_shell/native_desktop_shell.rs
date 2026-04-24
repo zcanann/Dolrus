@@ -5,7 +5,7 @@ use crate::desktop_shell::native_software_compositor::{
 use crate::models::{
     desktop::{
         desktop_app_state::{DesktopAppState, DesktopLaunchOptions},
-        desktop_gba_session::DesktopGbaSessionPublishedFrame,
+        desktop_gba_session::DesktopGbaSessionPublishedPackedFrame,
         desktop_repaint_signal::DesktopRepaintSignal,
     },
     docking::{
@@ -19,7 +19,6 @@ use crate::views::{
 };
 use anyhow::{Result, anyhow};
 use emulation_gba_input::GbaKey;
-use emulation_gba_machine::GbaMachineVisibleFrame;
 use std::ffi::c_void;
 use std::path::PathBuf;
 use std::ptr::{null, null_mut};
@@ -588,7 +587,7 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
         return;
     }
 
-    let (published_frame, ui_state_serial, shell_snapshot) = {
+    let (published_frame, packed_frame, ui_state_serial, shell_snapshot) = {
         let desktop_app_state = match window_state.desktop_app_state.read() {
             Ok(desktop_app_state) => desktop_app_state,
             Err(_) => {
@@ -600,6 +599,7 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
         };
 
         let published_frame = desktop_app_state.with_gba_frame_state(|frame_serial, published_frame| (frame_serial, Arc::clone(published_frame)));
+        let packed_frame = desktop_app_state.with_gba_packed_frame_state(|frame_serial, published_frame| (frame_serial, Arc::clone(published_frame)));
         let ui_state_serial = desktop_app_state.ui_state_serial();
         let has_visible_frame = published_frame.is_some();
         let viewport_has_visible_frame_changed = window_state.cached_viewport_has_visible_frame != Some(has_visible_frame);
@@ -628,7 +628,7 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
                 .launched_entry()
                 .map(|entry| entry.name.clone()),
         });
-        (published_frame, ui_state_serial, shell_snapshot)
+        (published_frame, packed_frame, ui_state_serial, shell_snapshot)
     };
 
     let Some(backbuffer_device_context) =
@@ -675,9 +675,9 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
 
     composite_native_desktop_shell_surfaces(
         window_state,
-        published_frame
+        packed_frame
             .as_ref()
-            .map(|(_, published_frame)| published_frame.as_ref()),
+            .map(|(frame_serial, published_frame)| (*frame_serial, published_frame.as_ref())),
         shell_snapshot.is_some(),
         paint_rect,
     );
@@ -799,7 +799,7 @@ fn destroy_native_desktop_shell_backbuffer(shell_backbuffer: &mut Option<NativeD
 #[cfg(target_os = "windows")]
 fn composite_native_desktop_shell_surfaces(
     window_state: &mut NativeDesktopShellWindowState,
-    published_frame: Option<&DesktopGbaSessionPublishedFrame>,
+    packed_frame: Option<(u64, &DesktopGbaSessionPublishedPackedFrame)>,
     copy_full_ui_surface: bool,
     paint_rect: NativeShellRect,
 ) {
@@ -836,8 +836,8 @@ fn composite_native_desktop_shell_surfaces(
     let mut compositor_target = native_compositor_target_for_backbuffer(shell_backbuffer);
     composite_operations(&mut compositor_target, &composite_operations_list);
 
-    if let Some(published_frame) = published_frame {
-        render_native_viewport_frame(window_state, published_frame.visible_frame(), paint_rect);
+    if let Some((frame_serial, packed_frame)) = packed_frame {
+        render_native_viewport_frame(window_state, frame_serial, packed_frame, paint_rect);
     }
 }
 
@@ -1377,7 +1377,8 @@ fn resolve_native_viewport_destination_rect(
 #[cfg(target_os = "windows")]
 fn render_native_viewport_frame(
     window_state: &mut NativeDesktopShellWindowState,
-    visible_frame: &GbaMachineVisibleFrame,
+    frame_serial: u64,
+    packed_frame: &DesktopGbaSessionPublishedPackedFrame,
     paint_rect: NativeShellRect,
 ) {
     let Some(viewport_destination_rect) = window_state.cached_viewport_destination_rect else {
@@ -1392,7 +1393,8 @@ fn render_native_viewport_frame(
         .viewport_compositor_cache
         .render_visible_frame_nearest(
             &mut compositor_target,
-            visible_frame,
+            packed_frame.pixels(),
+            frame_serial,
             native_compositor_rect_from_shell_rect(viewport_destination_rect),
             native_compositor_rect_from_shell_rect(paint_rect),
         );

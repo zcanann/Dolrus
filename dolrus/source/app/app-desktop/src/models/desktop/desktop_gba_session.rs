@@ -1,3 +1,6 @@
+use crate::models::desktop::desktop_gba_frame_buffer::{
+    PACKED_GBA_FRAME_PIXEL_COUNT, new_packed_gba_frame_buffer, sync_packed_gba_frame_buffer_from_visible_frame,
+};
 use crate::models::desktop::desktop_repaint_signal::DesktopRepaintSignal;
 use common_errors::DolrusError;
 use emulation_gba_loader::{GbaProgramLoadRequest, GbaProgramLoader};
@@ -45,19 +48,51 @@ impl DesktopGbaSessionPublishedFrame {
     }
 }
 
-struct DesktopGbaSessionFrameState {
+pub struct DesktopGbaSessionPublishedPackedFrame {
+    pixels: Vec<u32>,
+}
+
+impl DesktopGbaSessionPublishedPackedFrame {
+    fn new() -> Self {
+        Self {
+            pixels: new_packed_gba_frame_buffer(),
+        }
+    }
+
+    fn sync_from_staging_pixels(
+        &mut self,
+        staging_pixels: &mut Vec<u32>,
+    ) {
+        debug_assert_eq!(staging_pixels.len(), PACKED_GBA_FRAME_PIXEL_COUNT);
+        std::mem::swap(&mut self.pixels, staging_pixels);
+    }
+
+    pub fn pixels(&self) -> &[u32] {
+        &self.pixels
+    }
+}
+
+struct DesktopGbaSessionRawFrameState {
     published_frames: [Arc<DesktopGbaSessionPublishedFrame>; FRAME_BUFFER_SLOT_COUNT],
     published_frame_slot_index: usize,
     frame_serial: u64,
     worker_error_message: Option<String>,
 }
 
+struct DesktopGbaSessionPackedFrameState {
+    published_frames: [Arc<DesktopGbaSessionPublishedPackedFrame>; FRAME_BUFFER_SLOT_COUNT],
+    published_frame_slot_index: usize,
+    frame_serial: u64,
+}
+
 pub struct DesktopGbaSession {
     rom_path: PathBuf,
-    frame_state: Arc<RwLock<DesktopGbaSessionFrameState>>,
+    raw_frame_state: Arc<RwLock<DesktopGbaSessionRawFrameState>>,
+    packed_frame_state: Arc<RwLock<DesktopGbaSessionPackedFrameState>>,
     pressed_keys_mask: Arc<AtomicU16>,
     stop_requested: Arc<AtomicBool>,
     worker_thread: Option<JoinHandle<()>>,
+    frame_converter_thread: Option<JoinHandle<()>>,
 }
 
 impl DesktopGbaSession {
@@ -72,28 +107,41 @@ impl DesktopGbaSession {
         // expensive bookkeeping out of the hot runtime path unless we explicitly need it.
         machine.set_execution_diagnostics_enabled(false);
 
-        let frame_state = Arc::new(RwLock::new(DesktopGbaSessionFrameState {
+        let raw_frame_state = Arc::new(RwLock::new(DesktopGbaSessionRawFrameState {
             published_frames: std::array::from_fn(|_| Arc::new(DesktopGbaSessionPublishedFrame::new())),
             published_frame_slot_index: 0,
             frame_serial: 0,
             worker_error_message: None,
         }));
+        let packed_frame_state = Arc::new(RwLock::new(DesktopGbaSessionPackedFrameState {
+            published_frames: std::array::from_fn(|_| Arc::new(DesktopGbaSessionPublishedPackedFrame::new())),
+            published_frame_slot_index: 0,
+            frame_serial: 0,
+        }));
         let pressed_keys_mask = Arc::new(AtomicU16::new(GBA_KEY_MASK_NONE_PRESSED));
         let stop_requested = Arc::new(AtomicBool::new(false));
         let worker_thread = Some(spawn_session_worker(
             machine,
-            repaint_signal,
-            frame_state.clone(),
+            repaint_signal.clone(),
+            raw_frame_state.clone(),
             pressed_keys_mask.clone(),
+            stop_requested.clone(),
+        ));
+        let frame_converter_thread = Some(spawn_frame_converter_worker(
+            repaint_signal.clone(),
+            raw_frame_state.clone(),
+            packed_frame_state.clone(),
             stop_requested.clone(),
         ));
 
         Ok(Self {
             rom_path: rom_path.to_path_buf(),
-            frame_state,
+            raw_frame_state,
+            packed_frame_state,
             pressed_keys_mask,
             stop_requested,
             worker_thread,
+            frame_converter_thread,
         })
     }
 
@@ -105,7 +153,22 @@ impl DesktopGbaSession {
         &self,
         callback: impl FnOnce(u64, &Arc<DesktopGbaSessionPublishedFrame>) -> ResultValue,
     ) -> Option<ResultValue> {
-        let frame_state = self.frame_state.read().ok()?;
+        let frame_state = self.raw_frame_state.read().ok()?;
+        if frame_state.frame_serial == 0 {
+            return None;
+        }
+        let published_frame = &frame_state.published_frames[frame_state.published_frame_slot_index];
+        Some(callback(frame_state.frame_serial, published_frame))
+    }
+
+    pub fn with_packed_frame_state<ResultValue>(
+        &self,
+        callback: impl FnOnce(u64, &Arc<DesktopGbaSessionPublishedPackedFrame>) -> ResultValue,
+    ) -> Option<ResultValue> {
+        let frame_state = self.packed_frame_state.read().ok()?;
+        if frame_state.frame_serial == 0 {
+            return None;
+        }
         let published_frame = &frame_state.published_frames[frame_state.published_frame_slot_index];
         Some(callback(frame_state.frame_serial, published_frame))
     }
@@ -119,7 +182,7 @@ impl DesktopGbaSession {
     }
 
     pub fn take_error_message(&self) -> Option<String> {
-        let mut frame_state = self.frame_state.write().ok()?;
+        let mut frame_state = self.raw_frame_state.write().ok()?;
         frame_state.worker_error_message.take()
     }
 }
@@ -131,13 +194,17 @@ impl Drop for DesktopGbaSession {
         if let Some(worker_thread) = self.worker_thread.take() {
             let _ = worker_thread.join();
         }
+
+        if let Some(frame_converter_thread) = self.frame_converter_thread.take() {
+            let _ = frame_converter_thread.join();
+        }
     }
 }
 
 fn spawn_session_worker(
     mut machine: GbaMachine,
     repaint_signal: DesktopRepaintSignal,
-    frame_state: Arc<RwLock<DesktopGbaSessionFrameState>>,
+    frame_state: Arc<RwLock<DesktopGbaSessionRawFrameState>>,
     pressed_keys_mask: Arc<AtomicU16>,
     stop_requested: Arc<AtomicBool>,
 ) -> JoinHandle<()> {
@@ -207,8 +274,48 @@ fn spawn_session_worker(
     })
 }
 
+fn spawn_frame_converter_worker(
+    repaint_signal: DesktopRepaintSignal,
+    raw_frame_state: Arc<RwLock<DesktopGbaSessionRawFrameState>>,
+    packed_frame_state: Arc<RwLock<DesktopGbaSessionPackedFrameState>>,
+    stop_requested: Arc<AtomicBool>,
+) -> JoinHandle<()> {
+    thread::spawn(move || {
+        let mut last_converted_frame_serial = 0u64;
+        let mut staging_packed_frame_pixels = new_packed_gba_frame_buffer();
+        let mut staged_frame_serial = 0u64;
+        let mut staged_frame_ready = false;
+
+        while !stop_requested.load(Ordering::Relaxed) {
+            if staged_frame_ready {
+                if write_packed_frame(&packed_frame_state, staged_frame_serial, &mut staging_packed_frame_pixels) {
+                    last_converted_frame_serial = staged_frame_serial;
+                    staged_frame_ready = false;
+                    repaint_signal.request_repaint();
+                } else {
+                    thread::sleep(SESSION_IDLE_SLEEP);
+                }
+                continue;
+            }
+
+            let Some((raw_frame_serial, published_frame)) = read_latest_visible_frame(&raw_frame_state) else {
+                thread::sleep(SESSION_IDLE_SLEEP);
+                continue;
+            };
+            if raw_frame_serial == last_converted_frame_serial {
+                thread::sleep(SESSION_IDLE_SLEEP);
+                continue;
+            }
+
+            sync_packed_gba_frame_buffer_from_visible_frame(&mut staging_packed_frame_pixels, published_frame.visible_frame());
+            staged_frame_serial = raw_frame_serial;
+            staged_frame_ready = true;
+        }
+    })
+}
+
 fn write_worker_error(
-    frame_state: &Arc<RwLock<DesktopGbaSessionFrameState>>,
+    frame_state: &Arc<RwLock<DesktopGbaSessionRawFrameState>>,
     repaint_signal: &DesktopRepaintSignal,
     worker_error_message: String,
 ) {
@@ -219,14 +326,16 @@ fn write_worker_error(
 }
 
 fn write_visible_frame(
-    frame_state: &Arc<RwLock<DesktopGbaSessionFrameState>>,
+    frame_state: &Arc<RwLock<DesktopGbaSessionRawFrameState>>,
     visible_frame: &GbaMachineVisibleFrame,
 ) -> bool {
     let Ok(mut frame_state) = frame_state.write() else {
         return false;
     };
 
-    let Some(writable_published_frame_slot_index) = find_writable_visible_frame_slot_index(&frame_state) else {
+    let Some(writable_published_frame_slot_index) =
+        find_writable_published_frame_slot_index(&frame_state.published_frames, frame_state.published_frame_slot_index)
+    else {
         return false;
     };
 
@@ -240,14 +349,49 @@ fn write_visible_frame(
     true
 }
 
-fn find_writable_visible_frame_slot_index(frame_state: &DesktopGbaSessionFrameState) -> Option<usize> {
-    for visible_frame_slot_index in 0..FRAME_BUFFER_SLOT_COUNT {
-        if visible_frame_slot_index == frame_state.published_frame_slot_index {
+fn read_latest_visible_frame(raw_frame_state: &Arc<RwLock<DesktopGbaSessionRawFrameState>>) -> Option<(u64, Arc<DesktopGbaSessionPublishedFrame>)> {
+    let frame_state = raw_frame_state.read().ok()?;
+    if frame_state.frame_serial == 0 {
+        return None;
+    }
+    let published_frame = Arc::clone(&frame_state.published_frames[frame_state.published_frame_slot_index]);
+    Some((frame_state.frame_serial, published_frame))
+}
+
+fn write_packed_frame(
+    packed_frame_state: &Arc<RwLock<DesktopGbaSessionPackedFrameState>>,
+    source_frame_serial: u64,
+    staging_packed_frame_pixels: &mut Vec<u32>,
+) -> bool {
+    let Ok(mut frame_state) = packed_frame_state.write() else {
+        return false;
+    };
+    let Some(writable_published_frame_slot_index) =
+        find_writable_published_frame_slot_index(&frame_state.published_frames, frame_state.published_frame_slot_index)
+    else {
+        return false;
+    };
+    let Some(staged_published_frame) = Arc::get_mut(&mut frame_state.published_frames[writable_published_frame_slot_index]) else {
+        return false;
+    };
+
+    staged_published_frame.sync_from_staging_pixels(staging_packed_frame_pixels);
+    frame_state.published_frame_slot_index = writable_published_frame_slot_index;
+    frame_state.frame_serial = source_frame_serial;
+    true
+}
+
+fn find_writable_published_frame_slot_index<Frame>(
+    published_frames: &[Arc<Frame>; FRAME_BUFFER_SLOT_COUNT],
+    published_frame_slot_index: usize,
+) -> Option<usize> {
+    for frame_slot_index in 0..FRAME_BUFFER_SLOT_COUNT {
+        if frame_slot_index == published_frame_slot_index {
             continue;
         }
 
-        if Arc::strong_count(&frame_state.published_frames[visible_frame_slot_index]) == 1 {
-            return Some(visible_frame_slot_index);
+        if Arc::strong_count(&published_frames[frame_slot_index]) == 1 {
+            return Some(frame_slot_index);
         }
     }
 
