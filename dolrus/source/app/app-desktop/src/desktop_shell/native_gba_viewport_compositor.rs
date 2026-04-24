@@ -7,7 +7,7 @@ use emulation_gba_machine::GbaMachineVisibleFrame;
 use std::simd::Simd;
 
 const OPAQUE_BLACK_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
-const SPAN4_PIXEL_COUNT: usize = 4;
+const REPEATED_COLOR_FILL_LANE_COUNT: usize = 16;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 struct NativeGbaViewportPackedColorRun {
@@ -175,15 +175,33 @@ fn write_repeated_color_span(
     destination: &mut [u32],
     color: u32,
 ) {
-    let destination = write_repeated_color_simd_chunks::<16>(destination, color);
-    let destination = write_repeated_color_simd_chunks::<8>(destination, color);
-    let destination = write_repeated_color_simd_chunks::<4>(destination, color);
-    let destination = write_repeated_color_simd_chunks::<2>(destination, color);
-    let mut destination_index = 0;
-    while destination_index < destination.len() {
-        destination[destination_index] = color;
-        destination_index += 1;
+    if destination.len() < REPEATED_COLOR_FILL_LANE_COUNT {
+        write_repeated_color_span_scalar(destination, color);
+        return;
     }
+
+    let (prefix, middle, suffix) = destination.as_simd_mut::<REPEATED_COLOR_FILL_LANE_COUNT>();
+    write_repeated_color_span_scalar(prefix, color);
+    if middle.is_empty() {
+        write_repeated_color_span_scalar(suffix, color);
+        return;
+    }
+
+    let repeated_color_vector = Simd::<u32, REPEATED_COLOR_FILL_LANE_COUNT>::splat(color);
+    middle[0] = repeated_color_vector;
+
+    let middle_pixel_count = middle.len() * REPEATED_COLOR_FILL_LANE_COUNT;
+    let middle_ptr = middle.as_mut_ptr().cast::<u32>();
+    let mut written_pixel_count = REPEATED_COLOR_FILL_LANE_COUNT;
+    while written_pixel_count < middle_pixel_count {
+        let copy_pixel_count = (middle_pixel_count - written_pixel_count).min(written_pixel_count);
+        unsafe {
+            std::ptr::copy_nonoverlapping(middle_ptr, middle_ptr.add(written_pixel_count), copy_pixel_count);
+        }
+        written_pixel_count += copy_pixel_count;
+    }
+
+    write_repeated_color_span_scalar(suffix, color);
 }
 
 fn write_scaled_source_row(
@@ -253,45 +271,14 @@ fn write_integer_scaled_source_row(
 }
 
 #[inline(always)]
-fn write_repeated_color_simd_chunks<const LANE_COUNT: usize>(
+fn write_repeated_color_span_scalar(
     destination: &mut [u32],
     color: u32,
-) -> &mut [u32]
-where
-    Simd<u32, LANE_COUNT>: AsMut<[u32; LANE_COUNT]>,
-{
-    let (prefix, middle, tail) = destination.as_simd_mut::<LANE_COUNT>();
-    let mut prefix_index = 0;
-    while prefix_index < prefix.len() {
-        prefix[prefix_index] = color;
-        prefix_index += 1;
-    }
-
-    let repeated_color_vector = Simd::<u32, LANE_COUNT>::splat(color);
-    let mut vector_index = 0;
-    while vector_index < middle.len() {
-        middle[vector_index] = repeated_color_vector;
-        vector_index += 1;
-    }
-
-    tail
-}
-
-#[inline(always)]
-unsafe fn write_repeated_color_vectors<const VECTOR_COUNT: usize>(
-    destination_ptr: *mut u32,
-    color: u32,
 ) {
-    let mut vector_index = 0;
-    while vector_index < VECTOR_COUNT {
-        let destination = unsafe { std::slice::from_raw_parts_mut(destination_ptr.add(vector_index * SPAN4_PIXEL_COUNT), SPAN4_PIXEL_COUNT) };
-        let destination = write_repeated_color_simd_chunks::<4>(destination, color);
-        let mut tail_index = 0;
-        while tail_index < destination.len() {
-            destination[tail_index] = color;
-            tail_index += 1;
-        }
-        vector_index += 1;
+    let mut destination_index = 0;
+    while destination_index < destination.len() {
+        destination[destination_index] = color;
+        destination_index += 1;
     }
 }
 
@@ -342,7 +329,10 @@ unsafe fn write_integer_scaled_source_row_4x(
     while source_column_index < GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
         let color = unsafe { *source_row.get_unchecked(source_column_index) };
         unsafe {
-            write_repeated_color_vectors::<1>(destination_ptr, color);
+            *destination_ptr = color;
+            *destination_ptr.add(1) = color;
+            *destination_ptr.add(2) = color;
+            *destination_ptr.add(3) = color;
             destination_ptr = destination_ptr.add(4);
         }
         source_column_index += 1;

@@ -1,0 +1,10 @@
+Session summary:
+- Replaced the branchy `16/8/4/2` `write_repeated_color_span(...)` ladder in `app-desktop` with a single-width PortableSIMD fill path.
+- The new span writer now does one aligned `Simd<u32, 16>::splat(...)` seed store, grows the filled region with contiguous `copy_nonoverlapping(...)` doubling copies, and finishes with scalar prefix/suffix handling.
+- Removed the old repeated `as_simd_mut(...)` tiering helpers and simplified the `4x` integer-scale writer to direct stores.
+- Left the existing `tmp_*` probe files untouched.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+- 2-second controlled smoke launch of `target/debug/app-desktop.exe --desktop-shell native`
