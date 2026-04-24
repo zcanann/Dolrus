@@ -1,0 +1,24 @@
+Replaced the machine-step runtime chunk recorder/finalizer hot path with direct runtime accumulation so we no longer log eventful chunks into scratch vectors and replay them in a second pass.
+
+Changes made:
+- Removed the runtime step chunk scratch plumbing from `source/emulation/gba/emulation-gba-machine/src/gba_machine/runtime_scratch.rs`.
+- Reworked `source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs` so `execute_arm7tdmi_instruction_budget(...)` now uses a `GbaMachineRuntimeStepAccumulator` instead of `GbaMachineRuntimeStepChunkRecorder`.
+- Updated runtime chunk recording, IRQ-deadline chunk recording, and instruction audio-MMIO replay chunk stepping to accumulate timer/audio/PPU/serial outcomes immediately as each chunk is processed.
+- Added direct elapsed-cycle accumulation/finalization helpers in:
+  - `source/emulation/gba/emulation-gba-machine/src/gba_machine_step_outcome.rs`
+  - `source/emulation/gba/emulation-gba-audio/src/gba_audio_timer_step_outcome.rs`
+  - `source/emulation/gba/emulation-gba-serial/src/gba_serial_step_outcome.rs`
+- Kept external machine-step outcome semantics the same by storing provisional elapsed event positions during stepping and finalizing them back to remaining post-event cycle counts once the total active cycle count is known.
+- Updated the affected step tests to validate the new accumulator-based accounting path.
+
+Why this matters:
+- The previous path wrote eventful runtime chunks into five parallel scratch vectors and then immediately walked those vectors again in `finalize_runtime_step_outcomes(...)`.
+- The new path removes that intermediate event log and only finalizes the actual per-event fields that survive into the final machine step outcome.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+- Controlled native-shell smoke boot via direct `target/debug/app-desktop.exe --desktop-shell-native "<rom>"` invocation; the process was allowed to run briefly under the harness and produced no stderr before timeout-forced termination.
+
+Notes:
+- Root-level `tmp_*` probe files were left untouched.

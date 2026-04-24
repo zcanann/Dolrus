@@ -12,6 +12,15 @@ pub struct GbaAudioDirectSoundStepSummary {
 }
 
 impl GbaAudioDirectSoundStepSummary {
+    pub const fn new_for_accumulation_without_first_trigger_cycle_count(other: Self) -> Self {
+        Self {
+            first_dma_refill_post_trigger_cycle_count: ZeroIsNoneU32::none(),
+            dma_refill_requested: other.dma_refill_requested,
+            last_output_sample: other.last_output_sample,
+            sample_count: other.sample_count,
+        }
+    }
+
     pub const fn first_dma_refill_post_trigger_cycle_count(self) -> Option<u32> {
         self.first_dma_refill_post_trigger_cycle_count.get()
     }
@@ -51,6 +60,31 @@ impl GbaAudioDirectSoundStepSummary {
             .checked_add(other.sample_count)
             .ok_or_else(|| DolrusError::new("GBA audio sample count accumulation overflowed"))?;
 
+        Ok(())
+    }
+
+    pub fn record_elapsed_trigger_cycle_count(
+        &mut self,
+        elapsed_active_cycle_count: u32,
+    ) {
+        if self.first_dma_refill_post_trigger_cycle_count.is_none() {
+            self.first_dma_refill_post_trigger_cycle_count
+                .set(elapsed_active_cycle_count);
+        }
+    }
+
+    pub fn finalize_elapsed_trigger_cycle_count(
+        &mut self,
+        total_active_cycle_count: u32,
+    ) -> Result<(), DolrusError> {
+        let Some(elapsed_active_cycle_count) = self.first_dma_refill_post_trigger_cycle_count() else {
+            return Ok(());
+        };
+        self.first_dma_refill_post_trigger_cycle_count.set(
+            total_active_cycle_count
+                .checked_sub(elapsed_active_cycle_count)
+                .ok_or_else(|| DolrusError::new("GBA audio elapsed trigger cycle count exceeded total active cycle count"))?,
+        );
         Ok(())
     }
 }

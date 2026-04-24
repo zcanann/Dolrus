@@ -209,6 +209,47 @@ impl GbaMachineStepOutcome {
         Ok(())
     }
 
+    pub(crate) fn record_audio_step_chunk_with_elapsed_cycles(
+        &mut self,
+        audio_step_chunk: GbaAudioTimerStepChunk,
+        produced_stereo_samples: &[GbaAudioStereoSample],
+        active_cycle_count_before_chunk: u32,
+        chunk_active_cycle_count: u32,
+    ) -> Result<(), DolrusError> {
+        for channel_id in GbaAudioDirectSoundChannelId::ALL {
+            let other_summary = audio_step_chunk.direct_sound_summary(channel_id);
+            let summary = &mut self.audio_direct_sound_summaries[channel_id.index()];
+            if let Some(remaining_active_cycle_count_after_trigger) = other_summary.first_dma_refill_post_trigger_cycle_count() {
+                summary.record_elapsed_trigger_cycle_count(elapsed_active_cycle_count_through_event(
+                    active_cycle_count_before_chunk,
+                    chunk_active_cycle_count,
+                    remaining_active_cycle_count_after_trigger,
+                    "GBA machine audio elapsed trigger cycle count overflowed",
+                )?);
+            }
+            summary.accumulate_with_trailing_cycles(
+                GbaAudioDirectSoundStepSummary::new_for_accumulation_without_first_trigger_cycle_count(other_summary),
+                0,
+            )?;
+        }
+
+        let produced_stereo_samples = audio_step_chunk.produced_stereo_samples(produced_stereo_samples);
+        if !produced_stereo_samples.is_empty() {
+            if self.audio_produced_stereo_sample_span.len == 0 {
+                self.audio_produced_stereo_sample_span.start = self.audio_produced_stereo_samples.len();
+            }
+            self.audio_produced_stereo_sample_span.len = self
+                .audio_produced_stereo_sample_span
+                .len
+                .checked_add(produced_stereo_samples.len())
+                .ok_or_else(|| DolrusError::new("GBA machine audio produced stereo sample span overflowed"))?;
+            self.audio_produced_stereo_samples
+                .extend_from_slice(produced_stereo_samples);
+        }
+
+        Ok(())
+    }
+
     pub(crate) fn accumulate_timer_summary_with_trailing_cycles(
         &mut self,
         timer_id: GbaTimerId,
@@ -234,6 +275,58 @@ impl GbaMachineStepOutcome {
                 .ok_or_else(|| DolrusError::new("GBA machine timer overflow span length overflowed"))?;
             self.timer_overflow_post_event_cycle_counts
                 .push(shifted_cycle_count);
+        }
+
+        Ok(())
+    }
+
+    pub(crate) fn record_timer_step_chunk_with_elapsed_cycles(
+        &mut self,
+        timer_step_chunk: emulation_gba_timers::GbaTimerStepChunk,
+        timer_overflow_cycle_counts: &[u32],
+        active_cycle_count_before_chunk: u32,
+        chunk_active_cycle_count: u32,
+    ) -> Result<(), DolrusError> {
+        for timer_id in GbaTimerId::ALL {
+            let timer_index = timer_id.index();
+            self.timer_overflow_counts[timer_index] = self.timer_overflow_counts[timer_index]
+                .checked_add(timer_step_chunk.overflow_count(timer_id))
+                .ok_or_else(|| DolrusError::new("GBA timer step overflow count accumulation overflowed"))?;
+
+            let overflow_post_event_cycle_counts = timer_step_chunk.overflow_post_event_cycle_counts(timer_overflow_cycle_counts, timer_id);
+            if !overflow_post_event_cycle_counts.is_empty() && self.timer_overflow_post_event_cycle_count_spans[timer_index].len == 0 {
+                self.timer_overflow_post_event_cycle_count_spans[timer_index].start = self.timer_overflow_post_event_cycle_counts.len();
+            }
+            for overflow_post_event_cycle_count in overflow_post_event_cycle_counts {
+                let elapsed_active_cycle_count = elapsed_active_cycle_count_through_event(
+                    active_cycle_count_before_chunk,
+                    chunk_active_cycle_count,
+                    *overflow_post_event_cycle_count,
+                    "GBA timer elapsed overflow cycle count overflowed",
+                )?;
+                self.timer_overflow_post_event_cycle_count_spans[timer_index].len = self.timer_overflow_post_event_cycle_count_spans[timer_index]
+                    .len
+                    .checked_add(1)
+                    .ok_or_else(|| DolrusError::new("GBA machine timer overflow span length overflowed"))?;
+                self.timer_overflow_post_event_cycle_counts
+                    .push(elapsed_active_cycle_count);
+            }
+        }
+
+        Ok(())
+    }
+
+    pub(crate) fn finalize_elapsed_event_cycle_counts(
+        &mut self,
+        total_active_cycle_count: u32,
+    ) -> Result<(), DolrusError> {
+        for direct_sound_summary in &mut self.audio_direct_sound_summaries {
+            direct_sound_summary.finalize_elapsed_trigger_cycle_count(total_active_cycle_count)?;
+        }
+        for overflow_post_event_cycle_count in self.timer_overflow_post_event_cycle_counts.as_mut_slice() {
+            *overflow_post_event_cycle_count = total_active_cycle_count
+                .checked_sub(*overflow_post_event_cycle_count)
+                .ok_or_else(|| DolrusError::new("GBA timer elapsed overflow cycle count exceeded total active cycle count"))?;
         }
 
         Ok(())
@@ -302,4 +395,18 @@ fn scratch_span_values<T>(
     span: ScratchSpan,
 ) -> &[T] {
     &values[span.start..span.start + span.len]
+}
+
+fn elapsed_active_cycle_count_through_event(
+    active_cycle_count_before_chunk: u32,
+    chunk_active_cycle_count: u32,
+    remaining_active_cycle_count_after_event: u32,
+    overflow_message: &str,
+) -> Result<u32, DolrusError> {
+    let elapsed_active_cycle_count_within_chunk = chunk_active_cycle_count
+        .checked_sub(remaining_active_cycle_count_after_event)
+        .ok_or_else(|| DolrusError::new("GBA machine event cycle count underflowed within a runtime chunk"))?;
+    active_cycle_count_before_chunk
+        .checked_add(elapsed_active_cycle_count_within_chunk)
+        .ok_or_else(|| DolrusError::new(overflow_message))
 }
