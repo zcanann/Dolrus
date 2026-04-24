@@ -1,0 +1,15 @@
+Session Summary
+- Reworked ARM7TDMI stepping to add a conservative pre-execution instruction batching fast path for plain register-only instructions.
+- Added decoded-instruction peeking for both the decode cache and active block cursor so the step loop can decide whether to flush pending runtime cycles before executing the next instruction.
+- Batched only strict data-processing / register-operation families and forced a flush at scheduler deadlines, before non-batchable instructions, and before leaving a block tail burst.
+
+Verification
+- cargo fmt --all
+- cargo test -p emulation-gba-machine runtime_chunk_recording_preserves_active_cycle_accounting_at_exact_boundaries -- --nocapture
+- cargo test -p emulation-gba-machine eventless_runtime_advance_cycle_count_stops_before_the_earliest_boundary -- --nocapture
+- cargo test --workspace
+- Direct native boot of 007 - Everything or Nothing (U) (M3).gba stayed alive until harness timeout with empty stderr.
+
+Notes
+- Start-Process argument forwarding still prints Unexpected desktop argument: - in this shell wrapper, so the smoke boot was verified through direct invocation instead.
+- Pre-existing root tmp_* probe files were left untouched.
