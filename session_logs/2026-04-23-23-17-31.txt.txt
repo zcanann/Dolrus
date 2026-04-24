@@ -1,0 +1,15 @@
+Session Summary
+- Executed the next converter-throughput slice from the desktop performance plan.
+- Tightened the packed GBA frame conversion kernel in `desktop_gba_frame_buffer.rs` instead of changing ownership again.
+- Replaced the row conversion inner loop with a fixed-width pointer-based unrolled kernel over the native `240`-pixel GBA scanline width.
+- Switched packed color lookup reads to unchecked table access inside the validated hot path to avoid redundant bounds overhead in the converter lane.
+- Kept the existing LUT-based `15-bit -> packed u32` conversion model and the converter hand-off architecture unchanged so this pass only attacks throughput in the hottest loop.
+
+Verification
+- `cargo fmt --all`
+- `cargo test --workspace`
+- 2-second smoke launch of `target/debug/app-desktop.exe --desktop-shell native`
+
+Notes
+- This pass intentionally follows the freshness work from `2026-04-23-23-06-54.txt.txt` and focuses on the converter kernel before adding any converter-lane parallelism.
+- Unrelated `tmp_*` files in the workspace were left untouched.

@@ -3,6 +3,7 @@ use emulation_gba_machine::GbaMachineVisibleFrame;
 pub(crate) const GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = GbaMachineVisibleFrame::VISIBLE_HORIZONTAL_PIXEL_COUNT;
 pub(crate) const GBA_VISIBLE_SCANLINE_COUNT: usize = GbaMachineVisibleFrame::VISIBLE_SCANLINE_COUNT;
 pub(crate) const PACKED_GBA_FRAME_PIXEL_COUNT: usize = GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT * GBA_VISIBLE_SCANLINE_COUNT;
+const GBA_SCANLINE_CONVERSION_UNROLL_COUNT: usize = 16;
 const OPAQUE_BLACK_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
 const GBA_COLOR_LOOKUP_TABLE_PACKED: [u32; 0x8000] = build_gba_color_lookup_table_packed();
 
@@ -48,30 +49,45 @@ pub(crate) fn sync_packed_gba_frame_buffer_row_range_from_visible_frame(
     }
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
+#[inline(always)]
 pub(crate) fn packed_gba_color_from_raw(raw_color: u16) -> u32 {
-    GBA_COLOR_LOOKUP_TABLE_PACKED[(raw_color & 0x7FFF) as usize]
+    unsafe { *GBA_COLOR_LOOKUP_TABLE_PACKED.get_unchecked((raw_color & 0x7FFF) as usize) }
 }
 
+#[inline(always)]
 pub(crate) fn copy_raw_gba_scanline_row_to_packed_buffer(
     packed_scanline_pixels: &mut [u32],
     raw_scanline_colors: &[u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT],
 ) {
-    let mut pixel_index = 0;
-    while pixel_index + 8 <= GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
-        packed_scanline_pixels[pixel_index] = packed_gba_color_from_raw(raw_scanline_colors[pixel_index]);
-        packed_scanline_pixels[pixel_index + 1] = packed_gba_color_from_raw(raw_scanline_colors[pixel_index + 1]);
-        packed_scanline_pixels[pixel_index + 2] = packed_gba_color_from_raw(raw_scanline_colors[pixel_index + 2]);
-        packed_scanline_pixels[pixel_index + 3] = packed_gba_color_from_raw(raw_scanline_colors[pixel_index + 3]);
-        packed_scanline_pixels[pixel_index + 4] = packed_gba_color_from_raw(raw_scanline_colors[pixel_index + 4]);
-        packed_scanline_pixels[pixel_index + 5] = packed_gba_color_from_raw(raw_scanline_colors[pixel_index + 5]);
-        packed_scanline_pixels[pixel_index + 6] = packed_gba_color_from_raw(raw_scanline_colors[pixel_index + 6]);
-        packed_scanline_pixels[pixel_index + 7] = packed_gba_color_from_raw(raw_scanline_colors[pixel_index + 7]);
-        pixel_index += 8;
-    }
+    debug_assert_eq!(packed_scanline_pixels.len(), GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT);
+    debug_assert_eq!(GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT % GBA_SCANLINE_CONVERSION_UNROLL_COUNT, 0);
 
-    while pixel_index < GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
-        packed_scanline_pixels[pixel_index] = packed_gba_color_from_raw(raw_scanline_colors[pixel_index]);
-        pixel_index += 1;
+    unsafe {
+        let packed_scanline_pixels_ptr = packed_scanline_pixels.as_mut_ptr();
+        let raw_scanline_colors_ptr = raw_scanline_colors.as_ptr();
+        let lookup_table_ptr = GBA_COLOR_LOOKUP_TABLE_PACKED.as_ptr();
+
+        let mut pixel_index = 0;
+        while pixel_index < GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
+            *packed_scanline_pixels_ptr.add(pixel_index) = *lookup_table_ptr.add((*raw_scanline_colors_ptr.add(pixel_index) & 0x7FFF) as usize);
+            *packed_scanline_pixels_ptr.add(pixel_index + 1) = *lookup_table_ptr.add((*raw_scanline_colors_ptr.add(pixel_index + 1) & 0x7FFF) as usize);
+            *packed_scanline_pixels_ptr.add(pixel_index + 2) = *lookup_table_ptr.add((*raw_scanline_colors_ptr.add(pixel_index + 2) & 0x7FFF) as usize);
+            *packed_scanline_pixels_ptr.add(pixel_index + 3) = *lookup_table_ptr.add((*raw_scanline_colors_ptr.add(pixel_index + 3) & 0x7FFF) as usize);
+            *packed_scanline_pixels_ptr.add(pixel_index + 4) = *lookup_table_ptr.add((*raw_scanline_colors_ptr.add(pixel_index + 4) & 0x7FFF) as usize);
+            *packed_scanline_pixels_ptr.add(pixel_index + 5) = *lookup_table_ptr.add((*raw_scanline_colors_ptr.add(pixel_index + 5) & 0x7FFF) as usize);
+            *packed_scanline_pixels_ptr.add(pixel_index + 6) = *lookup_table_ptr.add((*raw_scanline_colors_ptr.add(pixel_index + 6) & 0x7FFF) as usize);
+            *packed_scanline_pixels_ptr.add(pixel_index + 7) = *lookup_table_ptr.add((*raw_scanline_colors_ptr.add(pixel_index + 7) & 0x7FFF) as usize);
+            *packed_scanline_pixels_ptr.add(pixel_index + 8) = *lookup_table_ptr.add((*raw_scanline_colors_ptr.add(pixel_index + 8) & 0x7FFF) as usize);
+            *packed_scanline_pixels_ptr.add(pixel_index + 9) = *lookup_table_ptr.add((*raw_scanline_colors_ptr.add(pixel_index + 9) & 0x7FFF) as usize);
+            *packed_scanline_pixels_ptr.add(pixel_index + 10) = *lookup_table_ptr.add((*raw_scanline_colors_ptr.add(pixel_index + 10) & 0x7FFF) as usize);
+            *packed_scanline_pixels_ptr.add(pixel_index + 11) = *lookup_table_ptr.add((*raw_scanline_colors_ptr.add(pixel_index + 11) & 0x7FFF) as usize);
+            *packed_scanline_pixels_ptr.add(pixel_index + 12) = *lookup_table_ptr.add((*raw_scanline_colors_ptr.add(pixel_index + 12) & 0x7FFF) as usize);
+            *packed_scanline_pixels_ptr.add(pixel_index + 13) = *lookup_table_ptr.add((*raw_scanline_colors_ptr.add(pixel_index + 13) & 0x7FFF) as usize);
+            *packed_scanline_pixels_ptr.add(pixel_index + 14) = *lookup_table_ptr.add((*raw_scanline_colors_ptr.add(pixel_index + 14) & 0x7FFF) as usize);
+            *packed_scanline_pixels_ptr.add(pixel_index + 15) = *lookup_table_ptr.add((*raw_scanline_colors_ptr.add(pixel_index + 15) & 0x7FFF) as usize);
+            pixel_index += GBA_SCANLINE_CONVERSION_UNROLL_COUNT;
+        }
     }
 }
 
