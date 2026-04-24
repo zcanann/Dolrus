@@ -669,6 +669,8 @@ fn build_mode_0_visible_background_state_rows(
                     let frontmost_background_id = workspace
                         .has_text_background_pixel(background_layer.background_id(), pixel)
                         .then_some(background_layer.background_id());
+                    let frontmost_background_color =
+                        frontmost_background_id.and_then(|visible_background_id| workspace.text_background_color(visible_background_id, pixel));
                     let frontmost_candidate_target_1_color_effect_enabled = frontmost_background_id
                         .is_some_and(|_| background_layer.target_1_color_effect_enabled())
                         || (frontmost_background_id.is_none() && span_context.backdrop_layer.target_1_color_effect_enabled());
@@ -677,14 +679,19 @@ fn build_mode_0_visible_background_state_rows(
                     } else {
                         None
                     };
+                    let object_alpha_target_2_background_color =
+                        object_alpha_target_2_background_id.and_then(|target_2_background_id| workspace.text_background_color(target_2_background_id, pixel));
                     workspace.record_mode_0_composition_state(
                         pixel,
                         frontmost_background_id,
+                        frontmost_background_color,
                         span_context.object_target_1_color_effect_enabled,
                         frontmost_background_id.map(|_| background_layer.priority()),
                         frontmost_candidate_target_1_color_effect_enabled,
                         object_alpha_target_2_background_id,
+                        object_alpha_target_2_background_color,
                         object_alpha_target_2_background_id.is_none() && span_context.backdrop_layer.target_2_color_effect_enabled(),
+                        None,
                         None,
                         span_context.backdrop_layer.target_2_color_effect_enabled(),
                     );
@@ -697,15 +704,22 @@ fn build_mode_0_visible_background_state_rows(
                     let frontmost_background_id = visible_background_state
                         .frontmost_background
                         .map(|(_, background_layer)| background_layer.background_id());
+                    let frontmost_background_color =
+                        frontmost_background_id.and_then(|visible_background_id| workspace.text_background_color(visible_background_id, pixel));
                     let object_alpha_target_2_background_id = visible_background_state
                         .object_alpha_target_2_background
                         .map(|(_, background_layer)| background_layer.background_id());
+                    let object_alpha_target_2_background_color =
+                        object_alpha_target_2_background_id.and_then(|target_2_background_id| workspace.text_background_color(target_2_background_id, pixel));
                     let background_alpha_target_2_background_id = visible_background_state
                         .background_alpha_target_2_background
                         .map(|(_, background_layer)| background_layer.background_id());
+                    let background_alpha_target_2_background_color = background_alpha_target_2_background_id
+                        .and_then(|target_2_background_id| workspace.text_background_color(target_2_background_id, pixel));
                     workspace.record_mode_0_composition_state(
                         pixel,
                         frontmost_background_id,
+                        frontmost_background_color,
                         span_context.object_target_1_color_effect_enabled,
                         visible_background_state
                             .frontmost_background
@@ -715,8 +729,10 @@ fn build_mode_0_visible_background_state_rows(
                             .map(|(_, frontmost_background_layer)| frontmost_background_layer.target_1_color_effect_enabled())
                             .unwrap_or_else(|| span_context.backdrop_layer.target_1_color_effect_enabled()),
                         object_alpha_target_2_background_id,
+                        object_alpha_target_2_background_color,
                         object_alpha_target_2_background_id.is_none() && span_context.backdrop_layer.target_2_color_effect_enabled(),
                         background_alpha_target_2_background_id,
+                        background_alpha_target_2_background_color,
                         background_alpha_target_2_background_id.is_none() && span_context.backdrop_layer.target_2_color_effect_enabled(),
                     );
                 }
@@ -788,49 +804,33 @@ fn resolve_mode_0_scanline_color_from_common_span(
             let frontmost_object_color = workspace
                 .frontmost_object_color(pixel)
                 .ok_or_else(|| DolrusError::new("mode 0 frontmost object color unexpectedly disappeared while resolving scanline color"))?;
-            let alpha_target_2_color = match workspace.mode_0_object_alpha_target_2_background_id(pixel) {
-                Some(alpha_target_2_background_id) => Some(
+            let alpha_target_2_color = workspace
+                .mode_0_object_alpha_target_2_background_color(pixel)
+                .or_else(|| {
                     workspace
-                        .text_background_color(alpha_target_2_background_id, pixel)
-                        .ok_or_else(|| {
-                            DolrusError::new("mode 0 object alpha target-2 background color unexpectedly disappeared while resolving scanline color")
-                        })?,
-                ),
-                None => workspace
-                    .mode_0_object_alpha_uses_backdrop(pixel)
-                    .then_some(backdrop_color),
-            };
+                        .mode_0_object_alpha_uses_backdrop(pixel)
+                        .then_some(backdrop_color)
+                });
 
             match alpha_target_2_color {
                 Some(alpha_target_2_color) => alpha_target_2_color.alpha_blend(frontmost_object_color, scanline_preparation.blend_alpha_coefficients()),
                 None => frontmost_object_color,
             }
         }
-        GbaPpuMode0CompositionKind::FrontmostBackground => {
-            let frontmost_background_id = workspace
-                .mode_0_staged_frontmost_background_id(pixel)
-                .ok_or_else(|| DolrusError::new("mode 0 frontmost background unexpectedly missing while resolving scanline color"))?;
-            workspace
-                .text_background_color(frontmost_background_id, pixel)
-                .ok_or_else(|| DolrusError::new("mode 0 frontmost background color unexpectedly disappeared while resolving scanline color"))?
-        }
+        GbaPpuMode0CompositionKind::FrontmostBackground => workspace
+            .mode_0_staged_frontmost_background_color(pixel)
+            .ok_or_else(|| DolrusError::new("mode 0 frontmost background color unexpectedly missing while resolving scanline color"))?,
         GbaPpuMode0CompositionKind::FrontmostBackgroundAlpha => {
-            let frontmost_background_id = workspace
-                .mode_0_staged_frontmost_background_id(pixel)
-                .ok_or_else(|| DolrusError::new("mode 0 frontmost background unexpectedly missing while resolving scanline color"))?;
             let frontmost_background_color = workspace
-                .text_background_color(frontmost_background_id, pixel)
-                .ok_or_else(|| DolrusError::new("mode 0 frontmost background color unexpectedly disappeared while resolving scanline color"))?;
-            let alpha_target_2_color = match workspace.mode_0_background_alpha_target_2_background_id(pixel) {
-                Some(alpha_target_2_background_id) => Some(
+                .mode_0_staged_frontmost_background_color(pixel)
+                .ok_or_else(|| DolrusError::new("mode 0 frontmost background color unexpectedly missing while resolving scanline color"))?;
+            let alpha_target_2_color = workspace
+                .mode_0_background_alpha_target_2_background_color(pixel)
+                .or_else(|| {
                     workspace
-                        .text_background_color(alpha_target_2_background_id, pixel)
-                        .ok_or_else(|| DolrusError::new("mode 0 background alpha target-2 color unexpectedly disappeared while resolving scanline color"))?,
-                ),
-                None => workspace
-                    .mode_0_background_alpha_uses_backdrop(pixel)
-                    .then_some(backdrop_color),
-            };
+                        .mode_0_background_alpha_uses_backdrop(pixel)
+                        .then_some(backdrop_color)
+                });
 
             match alpha_target_2_color {
                 Some(alpha_target_2_color) => alpha_target_2_color.alpha_blend(frontmost_background_color, scanline_preparation.blend_alpha_coefficients()),

@@ -1,0 +1,17 @@
+Goal: keep advancing the original GBA PPU renderer plan by removing another per-pixel background-side dependency from Mode 0 final composition.
+
+What changed:
+- Added staged per-pixel frontmost background colors and alpha-target background colors to the reusable Mode 0 workspace.
+- Expanded `build_mode_0_visible_background_state_rows(...)` so it records those background-side colors once while it is already walking the visible background state for each pixel.
+- Reworked `resolve_mode_0_scanline_color_from_common_span(...)` so the hot color path now reads staged background-side colors directly from workspace rows instead of re-fetching them through background ids and text-row lookups.
+- Updated the renderer plan to record that Mode 0 composition state now stages background-side colors for the final color resolver.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_scanline_workspace -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Keep tightening the remaining Mode 0 final pass so the common color path becomes more of a direct workspace-row stream and less of a per-pixel rule interpreter.
+- Reprofile after another meaningful structural pass to see whether the remaining Mode 0 cost has shifted toward unavoidable final-color work or the still-richer query surface.
