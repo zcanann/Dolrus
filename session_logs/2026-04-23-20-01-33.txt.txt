@@ -1,0 +1,27 @@
+Goal: make the first reversible app-desktop shell migration seam so we can keep the current egui frontend intact, piecemeal test a new windowing flow, and support both paths during a staged migration.
+
+What changed:
+- Added `desktop_repaint_signal.rs` to introduce a host-facing `DesktopRepaintSignal` abstraction that can request UI refreshes without hard-wiring desktop session code to `egui::Context`.
+- Reworked `desktop_gba_session.rs` so the live GBA worker thread now requests presentation refreshes through `DesktopRepaintSignal` instead of owning or calling egui directly.
+- Reworked `desktop_app_state.rs` so the app state stores a generic repaint signal rather than an egui context, with a no-op default for tests and non-egui construction paths.
+- Updated `app_context.rs` so the current egui shell still works exactly as before by adapting `egui::Context` into `DesktopRepaintSignal::from_egui_context(...)`.
+- Added `docs/architecture/app-desktop-shell-migration-plan.md` to lay out a dual-path migration plan: keep the egui shell runnable, add a native host incrementally, and migrate panel flows one surface at a time instead of attempting a flag day rewrite.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+
+Why this pass:
+- The latest profiles made it clear that `winit + eframe + egui` shell cost is large enough to justify exploring a custom desktop path.
+- The owner specifically wants that exploration to stay reversible and testable, not become an all-or-nothing rewrite.
+- The first enabling seam is to stop making live desktop session machinery depend directly on egui repaint ownership, because that dependency would otherwise block any parallel native-shell bring-up.
+
+Architectural reading after this pass:
+- The egui shell is still the active frontend and remains the fallback path.
+- Desktop emulation session code now depends on a narrow host repaint contract rather than on egui itself, which is the right shape for supporting multiple desktop shell backends over time.
+- We still do not have a native shell backend yet; this pass only creates the first seam so the next work can happen incrementally.
+
+Next likely steps:
+- Add an explicit app-desktop shell backend selection layer so `egui` and `native` can coexist behind one startup path.
+- Bring up a minimal Windows-only native host that can open a test window and exercise the new repaint contract without replacing the existing app.
+- Start with the viewport presentation path as the first piecemeal migration target before touching the broader docked shell.

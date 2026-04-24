@@ -1,6 +1,9 @@
 use crate::{
     models::{
-        desktop::desktop_app_state::{DesktopAppState, DesktopLaunchOptions},
+        desktop::{
+            desktop_app_state::{DesktopAppState, DesktopLaunchOptions},
+            desktop_repaint_signal::DesktopRepaintSignal,
+        },
         docking::docking_manager::DockingManager,
     },
     ui::theme::Theme,
@@ -28,7 +31,10 @@ impl AppContext {
             context: context.clone(),
             theme,
             docking_manager,
-            desktop_app_state: Arc::new(RwLock::new(DesktopAppState::load_with_launch_options(context.clone(), launch_options))),
+            desktop_app_state: Arc::new(RwLock::new(DesktopAppState::load_with_launch_options(
+                DesktopRepaintSignal::from_egui_context(context.clone()),
+                launch_options,
+            ))),
         }
     }
 }

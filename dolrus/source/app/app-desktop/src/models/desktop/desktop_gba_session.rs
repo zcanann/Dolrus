@@ -1,5 +1,5 @@
+use crate::models::desktop::desktop_repaint_signal::DesktopRepaintSignal;
 use common_errors::DolrusError;
-use eframe::egui::Context;
 use emulation_gba_loader::{GbaProgramLoadRequest, GbaProgramLoader};
 use emulation_gba_machine::{GbaMachine, GbaMachineStepOutcome, GbaMachineVisibleFrame};
 use std::{
@@ -40,7 +40,7 @@ pub struct DesktopGbaSession {
 impl DesktopGbaSession {
     pub fn load_from_rom_path(
         rom_path: &Path,
-        context: Context,
+        repaint_signal: DesktopRepaintSignal,
     ) -> Result<Self, DolrusError> {
         let rom_bytes =
             std::fs::read(rom_path).map_err(|error| DolrusError::new(format!("Failed to read ROM bytes from {}: {}", rom_path.display(), error)))?;
@@ -59,7 +59,7 @@ impl DesktopGbaSession {
         let stop_requested = Arc::new(AtomicBool::new(false));
         let worker_thread = Some(spawn_session_worker(
             machine,
-            context,
+            repaint_signal,
             frame_state.clone(),
             pressed_keys_mask.clone(),
             stop_requested.clone(),
@@ -113,7 +113,7 @@ impl Drop for DesktopGbaSession {
 
 fn spawn_session_worker(
     mut machine: GbaMachine,
-    context: Context,
+    repaint_signal: DesktopRepaintSignal,
     frame_state: Arc<RwLock<DesktopGbaSessionFrameState>>,
     pressed_keys_mask: Arc<AtomicU16>,
     stop_requested: Arc<AtomicBool>,
@@ -129,7 +129,7 @@ fn spawn_session_worker(
             let next_pressed_keys_mask = pressed_keys_mask.load(Ordering::Relaxed);
             if next_pressed_keys_mask != last_pressed_keys_mask {
                 if let Err(error) = machine.set_pressed_keys(next_pressed_keys_mask) {
-                    write_worker_error(&frame_state, &context, format!("Live GBA session input failed: {}", error.message()));
+                    write_worker_error(&frame_state, &repaint_signal, format!("Live GBA session input failed: {}", error.message()));
                     break;
                 }
 
@@ -159,7 +159,7 @@ fn spawn_session_worker(
                 remaining_elapsed_cycles -= step_cycle_count;
 
                 if let Err(error) = machine.step_into(step_cycle_count, &mut step_outcome) {
-                    write_worker_error(&frame_state, &context, format!("Live GBA session stepping failed: {}", error.message()));
+                    write_worker_error(&frame_state, &repaint_signal, format!("Live GBA session stepping failed: {}", error.message()));
                     return;
                 }
 
@@ -171,7 +171,7 @@ fn spawn_session_worker(
                         latest_completed_frame_index = Some(completed_frame.frame_index().0);
                         if write_visible_frame(&frame_state, completed_frame.visible_frame()) {
                             published_completed_frame = true;
-                            context.request_repaint();
+                            repaint_signal.request_repaint();
                         }
                     }
                 }
@@ -186,13 +186,13 @@ fn spawn_session_worker(
 
 fn write_worker_error(
     frame_state: &Arc<RwLock<DesktopGbaSessionFrameState>>,
-    context: &Context,
+    repaint_signal: &DesktopRepaintSignal,
     worker_error_message: String,
 ) {
     if let Ok(mut frame_state) = frame_state.write() {
         frame_state.worker_error_message = Some(worker_error_message);
     }
-    context.request_repaint();
+    repaint_signal.request_repaint();
 }
 
 fn write_visible_frame(
