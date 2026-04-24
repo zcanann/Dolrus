@@ -44,6 +44,7 @@ pub struct DesktopAppState {
     launched_entry_path: Option<PathBuf>,
     gba_session: Option<DesktopGbaSession>,
     output_entries: Vec<OutputEntry>,
+    ui_state_serial: u64,
 }
 
 impl DesktopAppState {
@@ -70,6 +71,7 @@ impl DesktopAppState {
             launched_entry_path: None,
             gba_session: None,
             output_entries: Vec::new(),
+            ui_state_serial: 0,
         };
 
         desktop_app_state.log(format!(
@@ -94,6 +96,10 @@ impl DesktopAppState {
 
     pub fn game_library_path(&self) -> &str {
         &self.settings.game_library_path
+    }
+
+    pub fn ui_state_serial(&self) -> u64 {
+        self.ui_state_serial
     }
 
     pub fn game_library_entries(&self) -> &[GameLibraryEntry] {
@@ -142,6 +148,7 @@ impl DesktopAppState {
         game_library_path: String,
     ) {
         self.settings.game_library_path = game_library_path;
+        self.bump_ui_state_serial();
     }
 
     pub fn reset_game_library_path_to_default(&mut self) {
@@ -240,6 +247,7 @@ impl DesktopAppState {
         selected_entry_path: Option<PathBuf>,
     ) {
         self.selected_entry_path = selected_entry_path;
+        self.bump_ui_state_serial();
     }
 
     pub fn activate_entry(
@@ -325,6 +333,11 @@ impl DesktopAppState {
         message: String,
     ) {
         self.output_entries.push(OutputEntry { message });
+        self.bump_ui_state_serial();
+    }
+
+    fn bump_ui_state_serial(&mut self) {
+        self.ui_state_serial = self.ui_state_serial.wrapping_add(1);
     }
 
     fn auto_boot_rom_path(

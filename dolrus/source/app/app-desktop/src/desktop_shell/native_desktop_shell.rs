@@ -99,6 +99,11 @@ struct NativeDesktopShellWindowState {
     desktop_app_state: Arc<RwLock<DesktopAppState>>,
     docking_manager: DockingManager,
     shell_backbuffer: Option<NativeDesktopShellBackbuffer>,
+    ui_backbuffer: Option<NativeDesktopShellBackbuffer>,
+    last_window_title: String,
+    ui_dirty: bool,
+    cached_ui_state_serial: Option<u64>,
+    cached_viewport_content_rect: Option<NativeShellRect>,
     displayed_frame_serial: Option<u64>,
     packed_display_buffer: Vec<u32>,
     pressed_keys_mask: u16,
@@ -281,6 +286,11 @@ fn run_native_desktop_shell_windows(
         desktop_app_state,
         docking_manager: DockingManager::new(DockableWindowSettings::get_dock_layout_settings()),
         shell_backbuffer: None,
+        ui_backbuffer: None,
+        last_window_title: String::new(),
+        ui_dirty: true,
+        cached_ui_state_serial: None,
+        cached_viewport_content_rect: None,
         displayed_frame_serial: None,
         packed_display_buffer: new_packed_client_display_buffer(),
         pressed_keys_mask: 0,
@@ -388,11 +398,19 @@ unsafe extern "system" fn native_desktop_shell_window_procedure(
             0
         }
         WM_ERASEBKGND => 1,
-        WM_SIZE | NATIVE_REPAINT_MESSAGE => {
+        WM_SIZE => {
             update_native_desktop_shell_state(window_handle);
+            if let Some(window_state) = native_window_state_mut(window_handle) {
+                mark_native_shell_ui_dirty(window_state);
+            }
             unsafe {
                 InvalidateRect(window_handle, null(), 0);
             }
+            0
+        }
+        NATIVE_REPAINT_MESSAGE => {
+            update_native_desktop_shell_state(window_handle);
+            invalidate_native_desktop_shell_window(window_handle);
             0
         }
         WM_KEYDOWN | WM_SYSKEYDOWN => {
@@ -426,6 +444,7 @@ unsafe extern "system" fn native_desktop_shell_window_procedure(
             if !window_state_pointer.is_null() {
                 unsafe {
                     destroy_native_desktop_shell_backbuffer(&mut (*window_state_pointer).shell_backbuffer);
+                    destroy_native_desktop_shell_backbuffer(&mut (*window_state_pointer).ui_backbuffer);
                     SetWindowLongPtrW(window_handle, GWLP_USERDATA, 0);
                     drop(Box::from_raw(window_state_pointer));
                 }
@@ -471,9 +490,45 @@ fn update_native_desktop_shell_state(window_handle: HWND) {
             .map(|entry| entry.name.clone())
             .unwrap_or_else(|| "No Game Loaded".to_string())
     };
-    let window_title = to_wide_null(&format!("{} [native] - {}", window_state.app_title, launched_entry_name));
+    let window_title = format!("{} [native] - {}", window_state.app_title, launched_entry_name);
+    if window_state.last_window_title != window_title {
+        let wide_window_title = to_wide_null(&window_title);
+        unsafe {
+            SetWindowTextW(window_handle, wide_window_title.as_ptr());
+        }
+        window_state.last_window_title = window_title;
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn mark_native_shell_ui_dirty(window_state: &mut NativeDesktopShellWindowState) {
+    window_state.ui_dirty = true;
+    window_state.cached_ui_state_serial = None;
+}
+
+#[cfg(target_os = "windows")]
+fn invalidate_native_desktop_shell_window(window_handle: HWND) {
+    let repaint_rect = native_window_state_mut(window_handle).and_then(|window_state| {
+        let ui_state_changed = window_state
+            .desktop_app_state
+            .read()
+            .ok()
+            .map(|desktop_app_state| desktop_app_state.ui_state_serial())
+            != window_state.cached_ui_state_serial;
+        if window_state.ui_dirty || ui_state_changed {
+            None
+        } else {
+            window_state
+                .cached_viewport_content_rect
+                .map(NativeShellRect::to_rect)
+        }
+    });
+
     unsafe {
-        SetWindowTextW(window_handle, window_title.as_ptr());
+        match repaint_rect {
+            Some(repaint_rect) => InvalidateRect(window_handle, &repaint_rect, 0),
+            None => InvalidateRect(window_handle, null(), 0),
+        };
     }
 }
 
@@ -506,7 +561,7 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
         return;
     }
 
-    let (frame_serial, visible_frame, status_text, shell_snapshot) = {
+    let (frame_serial, visible_frame, ui_state_serial, shell_snapshot) = {
         let desktop_app_state = match window_state.desktop_app_state.read() {
             Ok(desktop_app_state) => desktop_app_state,
             Err(_) => {
@@ -518,12 +573,9 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
         };
 
         let visible_frame_state = desktop_app_state.with_gba_frame_state(|frame_serial, visible_frame| (frame_serial, Arc::clone(visible_frame)));
-        let status_text = if let Some(launched_entry) = desktop_app_state.launched_entry() {
-            format!("Launching {}...", launched_entry.name)
-        } else {
-            "Launch with --boot <rom-path> or use --desktop-shell egui for the full launcher.".to_string()
-        };
-        let shell_snapshot = NativeDesktopShellSnapshot {
+        let ui_state_serial = desktop_app_state.ui_state_serial();
+        let should_refresh_ui_snapshot = window_state.ui_dirty || window_state.cached_ui_state_serial != Some(ui_state_serial);
+        let shell_snapshot = should_refresh_ui_snapshot.then(|| NativeDesktopShellSnapshot {
             current_game_library_path: desktop_app_state.game_library_path().to_string(),
             output_messages: desktop_app_state
                 .output_entries()
@@ -545,15 +597,23 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
             launched_entry_name: desktop_app_state
                 .launched_entry()
                 .map(|entry| entry.name.clone()),
-        };
+        });
         match visible_frame_state {
-            Some((frame_serial, visible_frame)) => (Some(frame_serial), Some(visible_frame), status_text, shell_snapshot),
-            None => (None, None, status_text, shell_snapshot),
+            Some((frame_serial, visible_frame)) => (Some(frame_serial), Some(visible_frame), ui_state_serial, shell_snapshot),
+            None => (None, None, ui_state_serial, shell_snapshot),
         }
     };
 
     let Some(backbuffer_device_context) =
-        ensure_native_desktop_shell_backbuffer(window_state, device_context, client_rect_native.width(), client_rect_native.height())
+        ensure_native_desktop_shell_backbuffer(window_state, device_context, client_rect_native.width(), client_rect_native.height(), false)
+    else {
+        unsafe {
+            EndPaint(window_handle, &paint_struct);
+        }
+        return;
+    };
+    let Some(ui_backbuffer_device_context) =
+        ensure_native_desktop_shell_backbuffer(window_state, device_context, client_rect_native.width(), client_rect_native.height(), true)
     else {
         unsafe {
             EndPaint(window_handle, &paint_struct);
@@ -567,38 +627,47 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
             window_state.displayed_frame_serial = Some(frame_serial);
         }
     }
+    if let Some(shell_snapshot) = shell_snapshot.as_ref() {
+        unsafe {
+            let black_brush = GetStockObject(BLACK_BRUSH) as HBRUSH;
+            FillRect(ui_backbuffer_device_context, &client_rect, black_brush);
+        }
 
-    let bitmap_info = BITMAPINFO {
-        bmiHeader: BITMAPINFOHEADER {
-            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: 240,
-            biHeight: -160,
-            biPlanes: 1,
-            biBitCount: 32,
-            biCompression: BI_RGB,
-            ..unsafe { std::mem::zeroed() }
-        },
-        ..unsafe { std::mem::zeroed() }
-    };
-
-    unsafe {
-        let black_brush = GetStockObject(BLACK_BRUSH) as HBRUSH;
-        FillRect(backbuffer_device_context, &client_rect, black_brush);
+        window_state.hit_targets.clear();
+        let (toolbar_rect, panel_rect) = client_rect_native.split_top(TOOLBAR_HEIGHT);
+        fill_rect(ui_backbuffer_device_context, toolbar_rect, TOOLBAR_BACKGROUND_COLOR);
+        render_native_toolbar(window_state, ui_backbuffer_device_context, toolbar_rect);
+        let mut viewport_content_rect = None;
+        render_native_desktop_shell_panels(
+            window_state,
+            ui_backbuffer_device_context,
+            panel_rect,
+            shell_snapshot,
+            false,
+            &mut viewport_content_rect,
+        );
+        window_state.cached_viewport_content_rect = viewport_content_rect;
+        window_state.cached_ui_state_serial = Some(ui_state_serial);
+        window_state.ui_dirty = false;
     }
 
-    window_state.hit_targets.clear();
-    let (toolbar_rect, panel_rect) = client_rect_native.split_top(TOOLBAR_HEIGHT);
-    fill_rect(backbuffer_device_context, toolbar_rect, TOOLBAR_BACKGROUND_COLOR);
-    render_native_toolbar(window_state, backbuffer_device_context, toolbar_rect);
-    render_native_desktop_shell_panels(
-        window_state,
-        backbuffer_device_context,
-        panel_rect,
-        &shell_snapshot,
-        visible_frame.is_some(),
-        &bitmap_info,
-        &status_text,
-    );
+    unsafe {
+        BitBlt(
+            backbuffer_device_context,
+            0,
+            0,
+            client_rect_native.width(),
+            client_rect_native.height(),
+            ui_backbuffer_device_context,
+            0,
+            0,
+            SRCCOPY,
+        );
+    }
+
+    if visible_frame.is_some() {
+        render_native_viewport_frame(window_state, backbuffer_device_context);
+    }
 
     unsafe {
         BitBlt(
@@ -625,18 +694,24 @@ fn ensure_native_desktop_shell_backbuffer(
     target_device_context: HDC,
     width: i32,
     height: i32,
+    use_ui_backbuffer: bool,
 ) -> Option<HDC> {
+    let shell_backbuffer = if use_ui_backbuffer {
+        &mut window_state.ui_backbuffer
+    } else {
+        &mut window_state.shell_backbuffer
+    };
     if width <= 0 || height <= 0 {
         return None;
     }
 
-    if let Some(shell_backbuffer) = window_state.shell_backbuffer.as_ref() {
+    if let Some(shell_backbuffer) = shell_backbuffer.as_ref() {
         if shell_backbuffer.width == width && shell_backbuffer.height == height {
             return Some(shell_backbuffer.device_context);
         }
     }
 
-    destroy_native_desktop_shell_backbuffer(&mut window_state.shell_backbuffer);
+    destroy_native_desktop_shell_backbuffer(shell_backbuffer);
 
     let memory_device_context = unsafe { CreateCompatibleDC(target_device_context) };
     if memory_device_context.is_null() {
@@ -673,7 +748,7 @@ fn ensure_native_desktop_shell_backbuffer(
         return None;
     }
 
-    window_state.shell_backbuffer = Some(NativeDesktopShellBackbuffer {
+    *shell_backbuffer = Some(NativeDesktopShellBackbuffer {
         device_context: memory_device_context,
         bitmap_handle,
         previous_bitmap_handle,
@@ -714,8 +789,7 @@ fn render_native_desktop_shell_panels(
     client_rect: NativeShellRect,
     shell_snapshot: &NativeDesktopShellSnapshot,
     has_visible_frame: bool,
-    viewport_bitmap_info: &BITMAPINFO,
-    viewport_status_text: &str,
+    viewport_content_rect: &mut Option<NativeShellRect>,
 ) {
     let mut active_window_identifiers = window_state.docking_manager.get_all_child_window_ids();
     active_window_identifiers.retain(|window_identifier| {
@@ -761,15 +835,7 @@ fn render_native_desktop_shell_panels(
                 render_native_settings_panel(device_context, content_rect, shell_snapshot);
             }
             ViewportView::WINDOW_ID => {
-                render_native_viewport_panel(
-                    window_state,
-                    device_context,
-                    content_rect,
-                    has_visible_frame,
-                    viewport_bitmap_info,
-                    viewport_status_text,
-                    shell_snapshot,
-                );
+                render_native_viewport_panel(device_context, content_rect, has_visible_frame, shell_snapshot, viewport_content_rect);
             }
             _ => {
                 draw_text_line(
@@ -1117,38 +1183,15 @@ fn render_native_output_panel(
 
 #[cfg(target_os = "windows")]
 fn render_native_viewport_panel(
-    window_state: &NativeDesktopShellWindowState,
     device_context: windows_sys::Win32::Graphics::Gdi::HDC,
     content_rect: NativeShellRect,
     has_visible_frame: bool,
-    viewport_bitmap_info: &BITMAPINFO,
-    viewport_status_text: &str,
     shell_snapshot: &NativeDesktopShellSnapshot,
+    viewport_content_rect: &mut Option<NativeShellRect>,
 ) {
-    if has_visible_frame {
-        let scale = ((content_rect.width() as f32) / 240.0).min((content_rect.height() as f32) / 160.0);
-        let scaled_width = (240.0 * scale).max(1.0) as i32;
-        let scaled_height = (160.0 * scale).max(1.0) as i32;
-        let viewport_left = content_rect.left + ((content_rect.width() - scaled_width) / 2);
-        let viewport_top = content_rect.top + ((content_rect.height() - scaled_height) / 2);
+    *viewport_content_rect = Some(content_rect);
 
-        unsafe {
-            StretchDIBits(
-                device_context,
-                viewport_left,
-                viewport_top,
-                scaled_width,
-                scaled_height,
-                0,
-                0,
-                240,
-                160,
-                window_state.packed_display_buffer.as_ptr().cast::<c_void>(),
-                viewport_bitmap_info,
-                DIB_RGB_COLORS,
-                windows_sys::Win32::Graphics::Gdi::SRCCOPY,
-            );
-        }
+    if has_visible_frame {
         return;
     }
 
@@ -1156,7 +1199,7 @@ fn render_native_viewport_panel(
         .launched_entry_name
         .as_ref()
         .map(|launched_entry_name| format!("Launching {}...", launched_entry_name))
-        .unwrap_or_else(|| viewport_status_text.to_string());
+        .unwrap_or_else(|| "Launch with --boot <rom-path> or use --desktop-shell egui for the full launcher.".to_string());
     draw_text_line(
         device_context,
         content_rect,
@@ -1164,6 +1207,52 @@ fn render_native_viewport_panel(
         PANEL_MUTED_TEXT_COLOR,
         DT_CENTER | DT_VCENTER | DT_SINGLELINE,
     );
+}
+
+#[cfg(target_os = "windows")]
+fn render_native_viewport_frame(
+    window_state: &NativeDesktopShellWindowState,
+    device_context: windows_sys::Win32::Graphics::Gdi::HDC,
+) {
+    let Some(content_rect) = window_state.cached_viewport_content_rect else {
+        return;
+    };
+
+    let scale = ((content_rect.width() as f32) / 240.0).min((content_rect.height() as f32) / 160.0);
+    let scaled_width = (240.0 * scale).max(1.0) as i32;
+    let scaled_height = (160.0 * scale).max(1.0) as i32;
+    let viewport_left = content_rect.left + ((content_rect.width() - scaled_width) / 2);
+    let viewport_top = content_rect.top + ((content_rect.height() - scaled_height) / 2);
+    let viewport_bitmap_info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: 240,
+            biHeight: -160,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB,
+            ..unsafe { std::mem::zeroed() }
+        },
+        ..unsafe { std::mem::zeroed() }
+    };
+
+    unsafe {
+        StretchDIBits(
+            device_context,
+            viewport_left,
+            viewport_top,
+            scaled_width,
+            scaled_height,
+            0,
+            0,
+            240,
+            160,
+            window_state.packed_display_buffer.as_ptr().cast::<c_void>(),
+            &viewport_bitmap_info,
+            DIB_RGB_COLORS,
+            windows_sys::Win32::Graphics::Gdi::SRCCOPY,
+        );
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -1216,16 +1305,19 @@ fn handle_native_shell_mouse_click(
             window_state
                 .docking_manager
                 .set_root(DockSettingsConfig::get_default_layout());
+            mark_native_shell_ui_dirty(window_state);
         }
         NativeDesktopShellHitAction::ToggleWindowVisibility { window_identifier } => {
             window_state
                 .docking_manager
                 .toggle_window_visibility(&window_identifier);
+            mark_native_shell_ui_dirty(window_state);
         }
         NativeDesktopShellHitAction::SelectDockTab { window_identifier } => {
             window_state
                 .docking_manager
                 .select_tab_by_window_id(&window_identifier);
+            mark_native_shell_ui_dirty(window_state);
         }
         NativeDesktopShellHitAction::SelectLibraryEntry { entry_path } => {
             if let Ok(mut desktop_app_state) = window_state.desktop_app_state.write() {
@@ -1240,9 +1332,7 @@ fn handle_native_shell_mouse_click(
     }
 
     update_native_desktop_shell_state(window_handle);
-    unsafe {
-        InvalidateRect(window_handle, null(), 0);
-    }
+    invalidate_native_desktop_shell_window(window_handle);
 }
 
 #[cfg(target_os = "windows")]
