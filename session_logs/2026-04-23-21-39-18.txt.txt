@@ -1,0 +1,27 @@
+Session Summary:
+- Added a dedicated native-shell performance execution checklist at `docs/architecture/app-desktop-performance-execution-plan.md`.
+- Converted the recent profiler findings into a batched, multi-pronged plan so future work can follow `iter -> iter -> iter -> iter -> profile` instead of re-planning after every micro-change.
+
+Motivation:
+- Recent native-shell profiling was finally honest enough to support a real execution plan instead of isolated profiler reactions.
+- The main owned costs are no longer hidden behind scheduler noise, which makes it practical to commit to several optimization passes before profiling again.
+- The owner explicitly wanted a checklist-driven attack plan that remains compatible with the long-term multi-surface shell direction.
+
+Implementation Notes:
+- Added `docs/architecture/app-desktop-performance-execution-plan.md`.
+- The plan is organized into explicit attack areas:
+  - source frame preparation,
+  - scaling and span expansion,
+  - copy and restore bandwidth,
+  - paint and present discipline,
+  - destination-oriented multi-surface preparation,
+  - threading follow-up after the single-thread pass.
+- Captured a first planned batch so the next several iterations can stay focused before the next profiling checkpoint.
+- Included explicit checkpoint questions so future profiles validate progress instead of re-discovering the plan.
+
+Verification:
+- No Rust code changed, so `cargo test --workspace` was not run for this doc-only session.
+
+Notes:
+- Left unrelated `tmp_*` files untouched.
+- This plan should now be treated as the working checklist for the next native-shell performance passes.
