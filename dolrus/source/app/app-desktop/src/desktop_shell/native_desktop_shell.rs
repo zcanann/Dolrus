@@ -31,7 +31,7 @@ use windows_sys::Win32::{
     Graphics::Gdi::{
         BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLACK_BRUSH, BeginPaint, BitBlt, CreateCompatibleDC, CreateDIBSection, CreateSolidBrush, DIB_RGB_COLORS,
         DT_CENTER, DT_LEFT, DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject, DrawTextW, EndPaint, FillRect, GetStockObject, HBITMAP, HBRUSH, HDC, HGDIOBJ,
-        InvalidateRect, PAINTSTRUCT, SRCCOPY, SelectObject, SetBkMode, SetTextColor, StretchDIBits, TRANSPARENT, UpdateWindow,
+        InvalidateRect, PAINTSTRUCT, SRCCOPY, SelectObject, SetBkMode, SetTextColor, TRANSPARENT, UpdateWindow,
     },
     System::LibraryLoader::GetModuleHandleW,
     UI::{
@@ -119,7 +119,6 @@ struct NativeDesktopShellBackbuffer {
     bitmap_handle: HBITMAP,
     bitmap_pixels: *mut u32,
     previous_bitmap_handle: HGDIOBJ,
-    bitmap_info: BITMAPINFO,
     width: i32,
     height: i32,
 }
@@ -757,7 +756,6 @@ fn ensure_native_desktop_shell_backbuffer(
         bitmap_handle,
         bitmap_pixels: bitmap_bits.cast::<u32>(),
         previous_bitmap_handle,
-        bitmap_info,
         width,
         height,
     });
@@ -795,28 +793,7 @@ fn present_native_desktop_shell_backbuffer(
     paint_rect: NativeShellRect,
     backbuffer_device_context: HDC,
 ) {
-    let Some(shell_backbuffer) = window_state.shell_backbuffer.as_ref() else {
-        return;
-    };
-
-    let present_result = unsafe {
-        StretchDIBits(
-            device_context,
-            paint_rect.left,
-            paint_rect.top,
-            paint_rect.width(),
-            paint_rect.height(),
-            paint_rect.left,
-            paint_rect.top,
-            paint_rect.width(),
-            paint_rect.height(),
-            shell_backbuffer.bitmap_pixels.cast(),
-            &shell_backbuffer.bitmap_info,
-            DIB_RGB_COLORS,
-            SRCCOPY,
-        )
-    };
-    if present_result != 0 {
+    if window_state.shell_backbuffer.is_none() {
         return;
     }
 

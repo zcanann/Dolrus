@@ -1,0 +1,20 @@
+Session Summary
+- Removed the direct `StretchDIBits` native-shell present path after it remained the most plausible cause of corrupted incremental paints during live GBA viewport updates.
+
+Changes
+- `native_desktop_shell.rs`
+  - Reverted `present_native_desktop_shell_backbuffer(...)` to always present from the memory backbuffer DC with `BitBlt`.
+  - Removed the now-unused direct-DIB present plumbing from the native backbuffer struct/imports.
+
+Why This Fix
+- The live-game path is the one that drives repeated partial invalidation and partial present.
+- The direct `StretchDIBits` path was introduced as a performance experiment, but it is not worth keeping if clipped incremental paints can corrupt unrelated panel regions.
+- `BitBlt` from the already-populated memory DC is the more conservative and better-understood Windows paint path for this shell.
+
+Verification
+- `cargo fmt --all`
+- `cargo test --workspace`
+- 2-second smoke launch of `target/debug/app-desktop.exe --desktop-shell native`
+
+Notes
+- Unrelated untracked `tmp_*` files were left untouched.
