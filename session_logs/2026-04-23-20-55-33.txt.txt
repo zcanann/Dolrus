@@ -1,0 +1,26 @@
+Session Summary:
+- Added a row-parallel viewport conversion path for the native desktop shell by threading packed visible-frame conversion with `rayon`.
+- Kept Win32/GDI presentation single-threaded and left the shell/UI cache architecture unchanged so the profile impact stays isolated to owned CPU raster work.
+
+Motivation:
+- After the retained-UI cache pass, the next clear owned hot path was packed viewport preparation:
+  - `sync_packed_client_display_buffer_from_visible_frame`
+  - `copy_raw_gba_scanline_row_to_packed_buffer`
+  - `pack_gba_colors_to_color32`
+- This work is naturally row-major, independent per scanline, and a better fit for simple row-band parallelism than for tile partitioning inside the current desktop shell.
+
+Implementation Notes:
+- Added `rayon` to `app-desktop`.
+- Updated `sync_packed_client_display_buffer_from_visible_frame(...)` in `viewport_frame_presentation.rs` to process scanlines with `par_chunks_mut(...).enumerate().for_each(...)`.
+- Each worker still uses the existing fixed SIMD schedule for the row itself, so this pass composes row-level parallelism with the current 64/32/16 lane conversion strategy.
+- Left all Win32 windowing, invalidation, `WM_PAINT`, and GDI blit work on the native shell thread.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p app-desktop --lib`
+- `cargo test --workspace`
+- Smoke launched `target/debug/app-desktop.exe` on the default native shell path for two seconds and confirmed it stayed up.
+
+Notes:
+- Left unrelated `tmp_*` files untouched.
+- The next useful profile should tell us whether the remaining viewport-side cost is now mostly the GDI present path (`StretchDIBits`/`BitBlt`) rather than CPU-side packed conversion.

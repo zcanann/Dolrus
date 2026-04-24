@@ -1,5 +1,6 @@
 use emulation_gba_machine::GbaMachineVisibleFrame;
 use epaint::{Color32, ColorImage};
+use rayon::prelude::{IndexedParallelIterator, ParallelIterator, ParallelSliceMut};
 use std::simd::{Simd, num::SimdUint};
 
 const GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = GbaMachineVisibleFrame::VISIBLE_HORIZONTAL_PIXEL_COUNT;
@@ -33,19 +34,22 @@ pub fn sync_packed_client_display_buffer_from_visible_frame(
     display_buffer: &mut [u32],
     visible_frame: &GbaMachineVisibleFrame,
 ) {
-    for scanline in 0..GBA_VISIBLE_SCANLINE_COUNT as u16 {
-        let scanline_start = usize::from(scanline) * GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
-        let scanline_end = scanline_start + GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
-        let Some(scanline_colors) = visible_frame.scanline_colors(scanline) else {
-            display_buffer[scanline_start..scanline_end].fill(OPAQUE_BLACK_COLOR32_PACKED);
-            continue;
-        };
+    debug_assert_eq!(display_buffer.len(), GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT * GBA_VISIBLE_SCANLINE_COUNT);
 
-        // GBA scanline storage is a contiguous `[repr(transparent)]` wrapper over `u16`, so we can
-        // reinterpret a whole row and run a packed conversion over it without per-pixel method calls.
-        let raw_scanline_colors = unsafe { &*(scanline_colors as *const _ as *const [u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT]) };
-        copy_raw_gba_scanline_row_to_packed_buffer(&mut display_buffer[scanline_start..scanline_end], raw_scanline_colors);
-    }
+    display_buffer
+        .par_chunks_mut(GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT)
+        .enumerate()
+        .for_each(|(scanline_index, packed_scanline_pixels)| {
+            let Some(scanline_colors) = visible_frame.scanline_colors(scanline_index as u16) else {
+                packed_scanline_pixels.fill(OPAQUE_BLACK_COLOR32_PACKED);
+                return;
+            };
+
+            // GBA scanline storage is a contiguous `[repr(transparent)]` wrapper over `u16`, so we can
+            // reinterpret a whole row and run a packed conversion over it without per-pixel method calls.
+            let raw_scanline_colors = unsafe { &*(scanline_colors as *const _ as *const [u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT]) };
+            copy_raw_gba_scanline_row_to_packed_buffer(packed_scanline_pixels, raw_scanline_colors);
+        });
 }
 
 fn copy_raw_gba_scanline_to_color_image_row(
