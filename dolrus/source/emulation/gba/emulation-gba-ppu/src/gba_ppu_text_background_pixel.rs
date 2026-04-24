@@ -238,33 +238,6 @@ impl GbaPpuScanlinePreparation {
         Ok((tile_row.variant_row, true))
     }
 
-    pub(crate) fn load_text_background_output_row_for_tile_row(
-        self,
-        memory_map: &GbaMemoryMap,
-        background_layer: GbaPpuBackgroundLayer,
-        tile_x: u16,
-        tile_y: u16,
-        source_row_y: u16,
-    ) -> Result<(GbaPpuResolvedTextTileRow, bool), DolrusError> {
-        if background_layer.render_kind() != GbaPpuBackgroundRenderKind::Text {
-            return Ok((GbaPpuResolvedTextTileRow::new(0, [GbaPpuColor::new(0); 8]), false));
-        }
-
-        let base_row = load_text_tile_row(memory_map, background_layer.control(), tile_x, tile_y, source_row_y)?;
-        let uses_variant_color = text_background_uses_variant_color(self, background_layer);
-        if !uses_variant_color {
-            return Ok((base_row, false));
-        }
-
-        Ok((
-            GbaPpuResolvedTextTileRow::new(
-                base_row.visible_mask(),
-                resolve_text_background_variant_row_colors(self, base_row.colors_by_source_x()),
-            ),
-            true,
-        ))
-    }
-
     pub(crate) fn text_background_pixel_from_resolved_color(
         self,
         background_layer: GbaPpuBackgroundLayer,

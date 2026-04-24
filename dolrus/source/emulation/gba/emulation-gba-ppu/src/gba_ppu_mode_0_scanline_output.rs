@@ -574,8 +574,10 @@ fn build_mode_0_text_background_row_pixels_without_mosaic(
     while pixel < end_pixel {
         let tile_x = source_x / GBA_PPU_TEXT_TILE_PIXEL_DIMENSION;
         let source_local_x = usize::from(source_x % GBA_PPU_TEXT_TILE_PIXEL_DIMENSION);
-        let (resolved_row, uses_variant_color) =
-            scanline_preparation.load_text_background_output_row_for_tile_row(memory_map, background_layer, tile_x, tile_y, source_row_y)?;
+        let (resolved_row, uses_variant_color) = {
+            let background_cache = &mut workspace.text_background_caches_mut()[background_id.index()];
+            scanline_preparation.cached_text_background_output_row_for_tile_row(memory_map, background_layer, tile_x, tile_y, source_row_y, background_cache)?
+        };
         let span_len_pixels = (GBA_PPU_TEXT_TILE_PIXEL_DIMENSION - (source_local_x as u16)).min(end_pixel - pixel);
         let span_end_pixel = pixel + span_len_pixels;
         let span_len = usize::from(span_len_pixels);

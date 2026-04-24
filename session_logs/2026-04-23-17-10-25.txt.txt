@@ -1,0 +1,16 @@
+Goal: respond to the latest PPU profile by cutting more repeated work out of the hot Mode 0 text background row streamer.
+
+What changed:
+- Reworked the hot non-mosaic Mode 0 text background row path so it now uses the direct tile-row keyed text cache instead of calling the cold `load_text_background_output_row_for_tile_row(...)` helper for every touched tile row.
+- Kept the existing linear source progression and row-span write shape intact, but now allow split visibility runs to reuse the same decoded/output-colored tile row when they re-enter it.
+- Updated the renderer plan to record that the non-mosaic text row streamer now reuses the direct tile-row cache across split runs.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_scanline_workspace -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Reprofile again to see whether the remaining text row cost is still dominated by cold tile-row load/decode work or has shifted toward the actual decode/palette stages like `load_text_tile_row(...)` and `resolve_text_tile_row_colors(...)`.
+- If text rows are still dominant, keep specializing the non-mosaic row streamer around sequential tile-row load/decode rather than returning to the final compositor.
