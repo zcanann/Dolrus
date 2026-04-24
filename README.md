@@ -64,6 +64,12 @@ The app split is intentional:
 - `app-tas-studio` is the desktop workspace for TAS and lab-style workflows. It is where TAS sessions are authored, inspected, and played back interactively.
 - `app-headless` is the non-GUI execution surface. It should continue to support fully headless TAS playback by accepting TAS/session inputs and running them without a desktop UI.
 
+`app-desktop` startup note:
+
+- On Windows, `app-desktop` currently defaults to the experimental native shell so iteration happens on the real migration path.
+- The previous egui shell is still available as a fallback with `--desktop-shell egui`.
+- The native shell is intentionally narrow right now: it is for bring-up and live viewport iteration, not yet a feature-complete replacement for the docked egui workspace.
+
 The output of `app-tas-studio` should be a TAS/session file format that `app-headless` can execute directly, in addition to `app-tas-studio` supporting integrated playback itself.
 
 ### Current End-to-End GBA Headless Path

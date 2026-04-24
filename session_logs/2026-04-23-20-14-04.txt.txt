@@ -1,0 +1,32 @@
+Goal: continue the dual-shell desktop migration by adding a real shell backend selector, standing up a Windows-native host that boots by default for iteration, and keeping the existing egui shell intact as an immediate fallback.
+
+What changed:
+- Moved the app-desktop startup implementation out of `lib.rs` into `desktop_entry.rs`, and changed `lib.rs` to a module/re-export surface so the entry logic no longer lives in a filename that hides its responsibility.
+- Added a `desktop_shell/` module set with `DesktopShellBackend`, `DesktopStartupOptions`, `desktop_shell_runner.rs`, `egui_desktop_shell.rs`, and `native_desktop_shell.rs`.
+- Added explicit runtime shell selection with `--desktop-shell native`, `--desktop-shell egui`, plus the short convenience switches `--desktop-shell-native` and `--desktop-shell-egui`.
+- Made Windows default to the native desktop shell for iteration while keeping the egui shell launchable behind `--desktop-shell egui`.
+- Added a Windows-only native host that uses raw Win32 window creation, message pumping, repaint wakeups, software backbuffer presentation, and basic keyboard routing into the active GBA session.
+- Kept desktop state/session logic shared: the native shell uses the same `DesktopAppState`, `DesktopLaunchOptions`, `DesktopRepaintSignal`, and live GBA session path as the egui shell instead of forking that logic.
+- Extended `viewport_frame_presentation.rs` with packed `u32` backbuffer helpers so the native shell can reuse the same visible-frame conversion path without going through egui textures.
+- Updated the migration plan and README to document the current state: native shell default on Windows for dogfooding, egui preserved as the supported fallback, and the native shell still intentionally narrow.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p app-desktop --lib`
+- `cargo test --workspace`
+- Smoke launched `target/debug/app-desktop.exe` on the new default path, confirmed it stayed running for two seconds, then stopped it deliberately.
+
+Why this pass:
+- The owner explicitly wants the new shell path to be the one we actually iterate on rather than a side experiment that never becomes the daily path.
+- The repo still needs a reversible migration, so the right move was to add backend selection and flip the Windows default while preserving the egui shell behind a flag.
+- This gets us onto a real native host loop now without deleting the old docked shell or forcing a flag day rewrite.
+
+Architectural reading after this pass:
+- `app-desktop` now has two shell backends over shared desktop/session logic instead of one hard-wired egui frontend.
+- The native host is intentionally minimal: it proves window ownership, repaint ownership, software presentation, and GBA input routing under our control.
+- The egui shell remains the fallback and correctness oracle while the native path is still missing docking, game library browsing, and the rest of the retained shell migration.
+
+Next likely steps:
+- Broaden the host-service seam beyond repaint-only wiring so the native shell can consume more shared app behavior without ad hoc reach-through.
+- Start migrating owner-visible surfaces into the native shell in the order already planned: output/status first, then browse/open surfaces, then docking/layout.
+- Keep the egui shell runnable until the native shell regains enough real launcher utility that the fallback is rarely needed.

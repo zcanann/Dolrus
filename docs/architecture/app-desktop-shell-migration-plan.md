@@ -133,6 +133,14 @@ Phase 3 done means:
 
 - both shells can boot side by side from the same application entry.
 
+Current status:
+
+- [x] `app-desktop` supports explicit runtime shell selection.
+- [x] `--desktop-shell native`
+- [x] `--desktop-shell egui`
+- [x] Windows currently defaults to the native shell for iteration.
+- [x] `egui` remains the supported fallback path.
+
 ## Phase 4. Bring Up a Minimal Native Host
 
 Goal: prove the window/event/backbuffer path without rebuilding the whole desktop shell first.
@@ -157,6 +165,13 @@ Instead, it should prove:
 Phase 4 done means:
 
 - we have a viable non-egui desktop host that can present pixels and accept input.
+
+Current status:
+
+- [x] Windows-only native host bootstraps through raw Win32 window creation and message pumping.
+- [x] The host accepts the shared desktop launch options and live GBA session state.
+- [x] The host presents a software backbuffer with the shared viewport frame conversion path.
+- [x] The host routes basic keyboard input into the active GBA session.
 
 ## Phase 5. Stand Up a Minimal Native Viewport Shell
 
@@ -246,6 +261,12 @@ Even after flipping:
 
 - keep egui backend available behind a flag until the owner is comfortable deleting it.
 
+Owner-requested deviation:
+
+- The owner explicitly asked to make the native shell launch by default early so iteration can happen on the real path instead of a side branch.
+- We are accepting that earlier-than-planned default flip on Windows while still keeping `--desktop-shell egui` as the immediate fallback.
+- This does not mean the migration is complete; it only means the experimental path is now the primary dogfooding path.
+
 ## First Concrete Enabling Tasks
 
 These are the best next tasks from current repo state:
@@ -255,6 +276,14 @@ These are the best next tasks from current repo state:
 3. Add explicit shell backend selection in `app-desktop`.
 4. Stand up a tiny Windows-only native host that can open a window and present a software backbuffer.
 5. Plug the live GBA viewport into that host before attempting docking.
+
+Current completion snapshot:
+
+1. [x] Continue removing direct `egui::Context` ownership from desktop/session state.
+2. [ ] Define a slightly broader desktop host service surface instead of ad hoc repaint-only adaptation.
+3. [x] Add explicit shell backend selection in `app-desktop`.
+4. [x] Stand up a tiny Windows-only native host that can open a window and present a software backbuffer.
+5. [x] Plug the live GBA viewport into that host before attempting docking.
 
 ## Success Criteria
 

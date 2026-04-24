@@ -18,23 +18,33 @@ pub fn new_client_display_buffer() -> ColorImage {
     ColorImage::filled([GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT, GBA_VISIBLE_SCANLINE_COUNT], Color32::BLACK)
 }
 
+pub fn new_packed_client_display_buffer() -> Vec<u32> {
+    vec![OPAQUE_BLACK_COLOR32_PACKED; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT * GBA_VISIBLE_SCANLINE_COUNT]
+}
+
 pub fn sync_client_display_buffer_from_visible_frame(
     display_buffer: &mut ColorImage,
+    visible_frame: &GbaMachineVisibleFrame,
+) {
+    sync_packed_client_display_buffer_from_visible_frame(color32_pixels_as_packed_u32s(&mut display_buffer.pixels), visible_frame);
+}
+
+pub fn sync_packed_client_display_buffer_from_visible_frame(
+    display_buffer: &mut [u32],
     visible_frame: &GbaMachineVisibleFrame,
 ) {
     for scanline in 0..GBA_VISIBLE_SCANLINE_COUNT as u16 {
         let scanline_start = usize::from(scanline) * GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
         let scanline_end = scanline_start + GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
-        let scanline_pixels = &mut display_buffer.pixels[scanline_start..scanline_end];
         let Some(scanline_colors) = visible_frame.scanline_colors(scanline) else {
-            color32_pixels_as_packed_u32s(scanline_pixels).fill(OPAQUE_BLACK_COLOR32_PACKED);
+            display_buffer[scanline_start..scanline_end].fill(OPAQUE_BLACK_COLOR32_PACKED);
             continue;
         };
 
         // GBA scanline storage is a contiguous `[repr(transparent)]` wrapper over `u16`, so we can
         // reinterpret a whole row and run a packed conversion over it without per-pixel method calls.
         let raw_scanline_colors = unsafe { &*(scanline_colors as *const _ as *const [u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT]) };
-        copy_raw_gba_scanline_to_color_image_row(scanline_pixels, raw_scanline_colors);
+        copy_raw_gba_scanline_row_to_packed_buffer(&mut display_buffer[scanline_start..scanline_end], raw_scanline_colors);
     }
 }
 
@@ -42,8 +52,13 @@ fn copy_raw_gba_scanline_to_color_image_row(
     scanline_pixels: &mut [Color32],
     raw_scanline_colors: &[u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT],
 ) {
-    let packed_scanline_pixels = color32_pixels_as_packed_u32s(scanline_pixels);
+    copy_raw_gba_scanline_row_to_packed_buffer(color32_pixels_as_packed_u32s(scanline_pixels), raw_scanline_colors);
+}
 
+fn copy_raw_gba_scanline_row_to_packed_buffer(
+    packed_scanline_pixels: &mut [u32],
+    raw_scanline_colors: &[u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+) {
     // The visible GBA width is a stable 240 pixels, so we can drive one fixed SIMD schedule
     // that favors wider vectors on the front of the row.
     copy_raw_gba_scanline_chunk::<GBA_COLOR_SIMD_LANE_COUNT_WIDE>(&mut packed_scanline_pixels[0..64], &raw_scanline_colors[0..64]);
