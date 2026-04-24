@@ -1,0 +1,17 @@
+Goal: keep crushing the remaining Mode 0 text background hotspot by reducing repeated map-entry setup in the hot non-mosaic row streamer.
+
+What changed:
+- Added a screenblock-row map-entry copy helper in `gba_ppu_text_background_pixel.rs` so the renderer can copy one 32-entry text map row from VRAM at a time instead of reading one map-entry halfword per touched tile.
+- Added a map-entry-aware cached text tile-row fill path so the hot row streamer can reuse those raw map entries directly when populating the per-background tile-row cache.
+- Reworked `build_mode_0_text_background_row_pixels_without_mosaic(...)` in `gba_ppu_mode_0_scanline_output.rs` to keep one copied screenblock row alive while it walks a visible run, reloading only when the wrapped source cursor crosses into a new screenblock.
+- Updated the renderer plan to record that the common non-mosaic text streamer now avoids repeated screenblock math and map-entry VRAM reads on every touched tile.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_scanline_workspace -- --nocapture`
+- `cargo test --workspace`
+
+Next likely steps:
+- Reprofile again and confirm whether the remaining text-row cost has shifted more clearly into the actual tile-row decode/palette expansion path (`load_text_tile_row_from_map_entry(...)` / `resolve_text_tile_row_colors(...)`) rather than map-entry setup.
+- If text rows are still the main PPU survivor, keep specializing the non-mosaic text streamer around sequential decode and possibly denser palette/color resolution before returning to broader PPU areas.

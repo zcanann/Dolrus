@@ -569,14 +569,36 @@ fn build_mode_0_text_background_row_pixels_without_mosaic(
         .ok_or_else(|| DolrusError::new("mode 0 non-mosaic text background source coordinates unexpectedly disappeared"))?;
     let source_row_y = source_y % GBA_PPU_TEXT_TILE_PIXEL_DIMENSION;
     let tile_y = source_y / GBA_PPU_TEXT_TILE_PIXEL_DIMENSION;
+    let mut screenblock_x = u16::MAX;
+    let mut screenblock_row_map_entries = [0u16; crate::gba_ppu_text_background_pixel::GBA_PPU_TEXT_SCREENBLOCK_ROW_TILE_COUNT];
     let mut pixel = start_pixel;
 
     while pixel < end_pixel {
         let tile_x = source_x / GBA_PPU_TEXT_TILE_PIXEL_DIMENSION;
         let source_local_x = usize::from(source_x % GBA_PPU_TEXT_TILE_PIXEL_DIMENSION);
+        let next_screenblock_x = crate::gba_ppu_text_background_pixel::text_screenblock_x_for_tile_x(tile_x);
+        if next_screenblock_x != screenblock_x {
+            crate::gba_ppu_text_background_pixel::copy_text_screenblock_row_map_entries(
+                memory_map,
+                background_control,
+                next_screenblock_x,
+                tile_y,
+                &mut screenblock_row_map_entries,
+            )?;
+            screenblock_x = next_screenblock_x;
+        }
+        let raw_map_entry = screenblock_row_map_entries[crate::gba_ppu_text_background_pixel::text_screenblock_local_tile_x(tile_x)];
         let (resolved_row, uses_variant_color) = {
             let background_cache = &mut workspace.text_background_caches_mut()[background_id.index()];
-            scanline_preparation.cached_text_background_output_row_for_tile_row(memory_map, background_layer, tile_x, tile_y, source_row_y, background_cache)?
+            scanline_preparation.cached_text_background_output_row_for_tile_row_with_raw_map_entry(
+                memory_map,
+                background_layer,
+                tile_x,
+                tile_y,
+                source_row_y,
+                raw_map_entry,
+                background_cache,
+            )?
         };
         let span_len_pixels = (GBA_PPU_TEXT_TILE_PIXEL_DIMENSION - (source_local_x as u16)).min(end_pixel - pixel);
         let span_end_pixel = pixel + span_len_pixels;
