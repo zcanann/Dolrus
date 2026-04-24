@@ -1,5 +1,5 @@
 use crate::app_context::AppContext;
-use crate::views::viewport::viewport_frame_presentation::{new_client_display_buffer, sync_client_display_buffer_from_visible_frame};
+use crate::views::viewport::viewport_frame_presentation::{new_client_display_buffer, sync_client_display_buffer_from_packed_frame};
 use eframe::egui::{Align2, Color32, Key, Rect, Response, Sense, TextureOptions, Ui, Widget, pos2, vec2};
 use emulation_gba_input::GbaKey;
 use emulation_gba_machine::GbaMachineVisibleFrame;
@@ -42,13 +42,13 @@ impl ViewportView {
     }
 
     fn sync_texture_from_session_frame(&self) -> Option<TextureHandle> {
-        let (frame_serial, visible_frame) = {
+        let (frame_serial, published_frame) = {
             let desktop_app_state = self.app_context.desktop_app_state.read().ok()?;
-            desktop_app_state.with_gba_frame_state(|frame_serial, visible_frame| (frame_serial, Arc::clone(visible_frame)))?
+            desktop_app_state.with_gba_frame_state(|frame_serial, published_frame| (frame_serial, Arc::clone(published_frame)))?
         };
         let mut presentation_state = self.presentation_state.write().ok()?;
         if presentation_state.uploaded_frame_serial != Some(frame_serial) {
-            sync_client_display_buffer_from_visible_frame(Arc::make_mut(&mut presentation_state.display_buffer), &visible_frame);
+            sync_client_display_buffer_from_packed_frame(Arc::make_mut(&mut presentation_state.display_buffer), published_frame.packed_visible_frame());
             let display_buffer = Arc::clone(&presentation_state.display_buffer);
 
             if let Some(texture) = presentation_state.texture.as_mut() {

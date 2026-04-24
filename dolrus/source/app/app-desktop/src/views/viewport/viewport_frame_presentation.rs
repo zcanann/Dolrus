@@ -27,6 +27,15 @@ pub fn sync_client_display_buffer_from_visible_frame(
     sync_packed_client_display_buffer_from_visible_frame(color32_pixels_as_packed_u32s(&mut display_buffer.pixels), visible_frame);
 }
 
+pub fn sync_client_display_buffer_from_packed_frame(
+    display_buffer: &mut ColorImage,
+    packed_display_buffer: &[u32],
+) {
+    let packed_pixels = color32_pixels_as_packed_u32s(&mut display_buffer.pixels);
+    debug_assert_eq!(packed_pixels.len(), packed_display_buffer.len());
+    packed_pixels.copy_from_slice(packed_display_buffer);
+}
+
 pub fn sync_packed_client_display_buffer_from_visible_frame(
     display_buffer: &mut [u32],
     visible_frame: &GbaMachineVisibleFrame,

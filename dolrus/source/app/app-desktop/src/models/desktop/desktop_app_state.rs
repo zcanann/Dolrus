@@ -1,5 +1,7 @@
-use crate::models::desktop::{desktop_gba_session::DesktopGbaSession, desktop_repaint_signal::DesktopRepaintSignal};
-use emulation_gba_machine::GbaMachineVisibleFrame;
+use crate::models::desktop::{
+    desktop_gba_session::{DesktopGbaSession, DesktopGbaSessionPublishedFrame},
+    desktop_repaint_signal::DesktopRepaintSignal,
+};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -136,7 +138,7 @@ impl DesktopAppState {
 
     pub fn with_gba_frame_state<ResultValue>(
         &self,
-        callback: impl FnOnce(u64, &Arc<GbaMachineVisibleFrame>) -> ResultValue,
+        callback: impl FnOnce(u64, &Arc<DesktopGbaSessionPublishedFrame>) -> ResultValue,
     ) -> Option<ResultValue> {
         self.gba_session
             .as_ref()

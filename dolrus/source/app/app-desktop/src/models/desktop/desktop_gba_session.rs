@@ -1,4 +1,5 @@
 use crate::models::desktop::desktop_repaint_signal::DesktopRepaintSignal;
+use crate::views::viewport::viewport_frame_presentation::{new_packed_client_display_buffer, sync_packed_client_display_buffer_from_visible_frame};
 use common_errors::DolrusError;
 use emulation_gba_loader::{GbaProgramLoadRequest, GbaProgramLoader};
 use emulation_gba_machine::{GbaMachine, GbaMachineStepOutcome, GbaMachineVisibleFrame};
@@ -22,9 +23,32 @@ const MAX_SESSION_CATCH_UP: Duration = Duration::from_millis(33);
 const SESSION_IDLE_SLEEP: Duration = Duration::from_millis(1);
 const FRAME_BUFFER_SLOT_COUNT: usize = 3;
 
+pub struct DesktopGbaSessionPublishedFrame {
+    packed_visible_frame: Vec<u32>,
+}
+
+impl DesktopGbaSessionPublishedFrame {
+    fn new() -> Self {
+        Self {
+            packed_visible_frame: new_packed_client_display_buffer(),
+        }
+    }
+
+    fn sync_from_visible_frame(
+        &mut self,
+        visible_frame: &GbaMachineVisibleFrame,
+    ) {
+        sync_packed_client_display_buffer_from_visible_frame(&mut self.packed_visible_frame, visible_frame);
+    }
+
+    pub fn packed_visible_frame(&self) -> &[u32] {
+        &self.packed_visible_frame
+    }
+}
+
 struct DesktopGbaSessionFrameState {
-    visible_frames: [Arc<GbaMachineVisibleFrame>; FRAME_BUFFER_SLOT_COUNT],
-    published_visible_frame_slot_index: usize,
+    published_frames: [Arc<DesktopGbaSessionPublishedFrame>; FRAME_BUFFER_SLOT_COUNT],
+    published_frame_slot_index: usize,
     frame_serial: u64,
     worker_error_message: Option<String>,
 }
@@ -50,8 +74,8 @@ impl DesktopGbaSession {
         machine.set_execution_diagnostics_enabled(false);
 
         let frame_state = Arc::new(RwLock::new(DesktopGbaSessionFrameState {
-            visible_frames: std::array::from_fn(|_| Arc::new(GbaMachineVisibleFrame::new())),
-            published_visible_frame_slot_index: 0,
+            published_frames: std::array::from_fn(|_| Arc::new(DesktopGbaSessionPublishedFrame::new())),
+            published_frame_slot_index: 0,
             frame_serial: 0,
             worker_error_message: None,
         }));
@@ -80,11 +104,11 @@ impl DesktopGbaSession {
 
     pub fn with_frame_state<ResultValue>(
         &self,
-        callback: impl FnOnce(u64, &Arc<GbaMachineVisibleFrame>) -> ResultValue,
+        callback: impl FnOnce(u64, &Arc<DesktopGbaSessionPublishedFrame>) -> ResultValue,
     ) -> Option<ResultValue> {
         let frame_state = self.frame_state.read().ok()?;
-        let published_visible_frame = &frame_state.visible_frames[frame_state.published_visible_frame_slot_index];
-        Some(callback(frame_state.frame_serial, published_visible_frame))
+        let published_frame = &frame_state.published_frames[frame_state.published_frame_slot_index];
+        Some(callback(frame_state.frame_serial, published_frame))
     }
 
     pub fn set_pressed_keys_mask(
@@ -203,27 +227,27 @@ fn write_visible_frame(
         return false;
     };
 
-    let Some(writable_visible_frame_slot_index) = find_writable_visible_frame_slot_index(&frame_state) else {
+    let Some(writable_published_frame_slot_index) = find_writable_visible_frame_slot_index(&frame_state) else {
         return false;
     };
 
-    let Some(staged_visible_frame) = Arc::get_mut(&mut frame_state.visible_frames[writable_visible_frame_slot_index]) else {
+    let Some(staged_published_frame) = Arc::get_mut(&mut frame_state.published_frames[writable_published_frame_slot_index]) else {
         return false;
     };
 
-    *staged_visible_frame = visible_frame.clone();
-    frame_state.published_visible_frame_slot_index = writable_visible_frame_slot_index;
+    staged_published_frame.sync_from_visible_frame(visible_frame);
+    frame_state.published_frame_slot_index = writable_published_frame_slot_index;
     frame_state.frame_serial = frame_state.frame_serial.saturating_add(1);
     true
 }
 
 fn find_writable_visible_frame_slot_index(frame_state: &DesktopGbaSessionFrameState) -> Option<usize> {
     for visible_frame_slot_index in 0..FRAME_BUFFER_SLOT_COUNT {
-        if visible_frame_slot_index == frame_state.published_visible_frame_slot_index {
+        if visible_frame_slot_index == frame_state.published_frame_slot_index {
             continue;
         }
 
-        if Arc::strong_count(&frame_state.visible_frames[visible_frame_slot_index]) == 1 {
+        if Arc::strong_count(&frame_state.published_frames[visible_frame_slot_index]) == 1 {
             return Some(visible_frame_slot_index);
         }
     }
