@@ -1,0 +1,11 @@
+Session summary:
+- Fused the smooth-scaling viewport preprocessing path so `app-desktop` now builds packed-color runs directly from raw GBA scanlines instead of converting to a packed scratch row and then rescanning that row to rebuild runs.
+- Added a cached `source_column_destination_edges` table per viewport width so the generic packed-run scaler can index precomputed source-edge-to-destination-edge boundaries instead of redoing `div_ceil(...)` per run.
+- Kept packed-row scratch only for the direct copy and exact integer-scale paths.
+- Updated compositor tests to cover raw-scanline run building and the edge-table-driven packed-run writer.
+- Left the existing `tmp_*` probe files untouched.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+- 2-second controlled smoke launch of `target/debug/app-desktop.exe --desktop-shell native`
