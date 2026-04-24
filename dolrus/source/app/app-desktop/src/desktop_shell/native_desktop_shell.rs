@@ -1,3 +1,6 @@
+use crate::desktop_shell::native_software_compositor::{
+    NativeSoftwareCompositeOp, NativeSoftwareCompositorRect, NativeSoftwareCompositorSurface, NativeSoftwareCompositorTarget, composite_operations,
+};
 use crate::models::{
     desktop::{
         desktop_app_state::{DesktopAppState, DesktopLaunchOptions},
@@ -16,6 +19,7 @@ use crate::views::{
 };
 use anyhow::{Result, anyhow};
 use emulation_gba_input::GbaKey;
+use emulation_gba_machine::GbaMachineVisibleFrame;
 use std::ffi::c_void;
 use std::path::PathBuf;
 use std::ptr::{null, null_mut};
@@ -30,7 +34,7 @@ use windows_sys::Win32::{
     Graphics::Gdi::{
         BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLACK_BRUSH, BeginPaint, BitBlt, CreateCompatibleDC, CreateDIBSection, CreateSolidBrush, DIB_RGB_COLORS,
         DT_CENTER, DT_LEFT, DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject, DrawTextW, EndPaint, FillRect, GetStockObject, HBITMAP, HBRUSH, HDC, HGDIOBJ,
-        InvalidateRect, PAINTSTRUCT, SRCCOPY, SelectObject, SetBkMode, SetTextColor, StretchDIBits, TRANSPARENT, UpdateWindow,
+        InvalidateRect, PAINTSTRUCT, SRCCOPY, SelectObject, SetBkMode, SetTextColor, TRANSPARENT, UpdateWindow,
     },
     System::LibraryLoader::GetModuleHandleW,
     UI::{
@@ -114,6 +118,7 @@ struct NativeDesktopShellWindowState {
 struct NativeDesktopShellBackbuffer {
     device_context: HDC,
     bitmap_handle: HBITMAP,
+    bitmap_pixels: *mut u32,
     previous_bitmap_handle: HGDIOBJ,
     width: i32,
     height: i32,
@@ -651,23 +656,7 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
         window_state.ui_dirty = false;
     }
 
-    unsafe {
-        BitBlt(
-            backbuffer_device_context,
-            0,
-            0,
-            client_rect_native.width(),
-            client_rect_native.height(),
-            ui_backbuffer_device_context,
-            0,
-            0,
-            SRCCOPY,
-        );
-    }
-
-    if visible_frame.is_some() {
-        render_native_viewport_frame(window_state, backbuffer_device_context);
-    }
+    composite_native_desktop_shell_surfaces(window_state, visible_frame.is_some());
 
     unsafe {
         BitBlt(
@@ -751,6 +740,7 @@ fn ensure_native_desktop_shell_backbuffer(
     *shell_backbuffer = Some(NativeDesktopShellBackbuffer {
         device_context: memory_device_context,
         bitmap_handle,
+        bitmap_pixels: bitmap_bits.cast::<u32>(),
         previous_bitmap_handle,
         width,
         height,
@@ -779,6 +769,63 @@ fn destroy_native_desktop_shell_backbuffer(shell_backbuffer: &mut Option<NativeD
         unsafe {
             DeleteDC(shell_backbuffer.device_context);
         }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn composite_native_desktop_shell_surfaces(
+    window_state: &mut NativeDesktopShellWindowState,
+    has_visible_frame: bool,
+) {
+    let (Some(shell_backbuffer), Some(ui_backbuffer)) = (window_state.shell_backbuffer.as_mut(), window_state.ui_backbuffer.as_ref()) else {
+        return;
+    };
+    let target_rect = NativeSoftwareCompositorRect {
+        left: 0,
+        top: 0,
+        right: shell_backbuffer.width,
+        bottom: shell_backbuffer.height,
+    };
+    let ui_surface = native_compositor_surface_for_backbuffer(ui_backbuffer);
+    let composite_operations_list = [NativeSoftwareCompositeOp::CopySurface {
+        surface: ui_surface,
+        destination_rect: target_rect,
+    }];
+    let mut compositor_target = native_compositor_target_for_backbuffer(shell_backbuffer);
+    composite_operations(&mut compositor_target, &composite_operations_list);
+
+    if has_visible_frame {
+        render_native_viewport_frame(window_state);
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn native_compositor_surface_for_backbuffer(backbuffer: &NativeDesktopShellBackbuffer) -> NativeSoftwareCompositorSurface<'_> {
+    NativeSoftwareCompositorSurface {
+        pixels: unsafe { std::slice::from_raw_parts(backbuffer.bitmap_pixels, backbuffer.width as usize * backbuffer.height as usize) },
+        width: backbuffer.width as usize,
+        height: backbuffer.height as usize,
+        stride: backbuffer.width as usize,
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn native_compositor_target_for_backbuffer(backbuffer: &mut NativeDesktopShellBackbuffer) -> NativeSoftwareCompositorTarget<'_> {
+    NativeSoftwareCompositorTarget {
+        pixels: unsafe { std::slice::from_raw_parts_mut(backbuffer.bitmap_pixels, backbuffer.width as usize * backbuffer.height as usize) },
+        width: backbuffer.width as usize,
+        height: backbuffer.height as usize,
+        stride: backbuffer.width as usize,
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn native_compositor_rect_from_shell_rect(rect: NativeShellRect) -> NativeSoftwareCompositorRect {
+    NativeSoftwareCompositorRect {
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
     }
 }
 
@@ -1210,49 +1257,44 @@ fn render_native_viewport_panel(
 }
 
 #[cfg(target_os = "windows")]
-fn render_native_viewport_frame(
-    window_state: &NativeDesktopShellWindowState,
-    device_context: windows_sys::Win32::Graphics::Gdi::HDC,
-) {
-    let Some(content_rect) = window_state.cached_viewport_content_rect else {
-        return;
-    };
-
+fn native_viewport_destination_rect(content_rect: NativeShellRect) -> NativeShellRect {
     let scale = ((content_rect.width() as f32) / 240.0).min((content_rect.height() as f32) / 160.0);
     let scaled_width = (240.0 * scale).max(1.0) as i32;
     let scaled_height = (160.0 * scale).max(1.0) as i32;
     let viewport_left = content_rect.left + ((content_rect.width() - scaled_width) / 2);
     let viewport_top = content_rect.top + ((content_rect.height() - scaled_height) / 2);
-    let viewport_bitmap_info = BITMAPINFO {
-        bmiHeader: BITMAPINFOHEADER {
-            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: 240,
-            biHeight: -160,
-            biPlanes: 1,
-            biBitCount: 32,
-            biCompression: BI_RGB,
-            ..unsafe { std::mem::zeroed() }
-        },
-        ..unsafe { std::mem::zeroed() }
+    NativeShellRect {
+        left: viewport_left,
+        top: viewport_top,
+        right: viewport_left + scaled_width,
+        bottom: viewport_top + scaled_height,
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn render_native_viewport_frame(window_state: &mut NativeDesktopShellWindowState) {
+    let Some(content_rect) = window_state.cached_viewport_content_rect else {
+        return;
+    };
+    let Some(shell_backbuffer) = window_state.shell_backbuffer.as_mut() else {
+        return;
     };
 
-    unsafe {
-        StretchDIBits(
-            device_context,
-            viewport_left,
-            viewport_top,
-            scaled_width,
-            scaled_height,
-            0,
-            0,
-            240,
-            160,
-            window_state.packed_display_buffer.as_ptr().cast::<c_void>(),
-            &viewport_bitmap_info,
-            DIB_RGB_COLORS,
-            windows_sys::Win32::Graphics::Gdi::SRCCOPY,
-        );
-    }
+    let mut compositor_target = native_compositor_target_for_backbuffer(shell_backbuffer);
+    let viewport_surface = NativeSoftwareCompositorSurface {
+        pixels: &window_state.packed_display_buffer,
+        width: GbaMachineVisibleFrame::VISIBLE_HORIZONTAL_PIXEL_COUNT,
+        height: GbaMachineVisibleFrame::VISIBLE_SCANLINE_COUNT,
+        stride: GbaMachineVisibleFrame::VISIBLE_HORIZONTAL_PIXEL_COUNT,
+    };
+    let viewport_destination_rect = native_viewport_destination_rect(content_rect);
+    composite_operations(
+        &mut compositor_target,
+        &[NativeSoftwareCompositeOp::ScaleSurfaceNearest {
+            surface: viewport_surface,
+            destination_rect: native_compositor_rect_from_shell_rect(viewport_destination_rect),
+        }],
+    );
 }
 
 #[cfg(target_os = "windows")]
