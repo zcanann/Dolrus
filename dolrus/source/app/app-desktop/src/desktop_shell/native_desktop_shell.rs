@@ -105,6 +105,7 @@ struct NativeDesktopShellWindowState {
     last_window_title: String,
     ui_dirty: bool,
     cached_ui_state_serial: Option<u64>,
+    cached_viewport_panel_rect: Option<NativeShellRect>,
     cached_viewport_destination_rect: Option<NativeShellRect>,
     cached_viewport_has_visible_frame: Option<bool>,
     viewport_compositor_cache: NativeGbaViewportCompositorCache,
@@ -168,6 +169,13 @@ struct NativeShellRect {
     top: i32,
     right: i32,
     bottom: i32,
+}
+
+#[cfg(target_os = "windows")]
+#[derive(Clone, Copy)]
+struct NativeViewportRects {
+    panel_rect: NativeShellRect,
+    destination_rect: NativeShellRect,
 }
 
 #[cfg(target_os = "windows")]
@@ -294,6 +302,7 @@ fn run_native_desktop_shell_windows(
         last_window_title: String::new(),
         ui_dirty: true,
         cached_ui_state_serial: None,
+        cached_viewport_panel_rect: None,
         cached_viewport_destination_rect: None,
         cached_viewport_has_visible_frame: None,
         viewport_compositor_cache: NativeGbaViewportCompositorCache::default(),
@@ -504,7 +513,9 @@ fn update_native_desktop_shell_state(window_handle: HWND) {
                 .unwrap_or_else(|| "No Game Loaded".to_string()),
         )
     };
-    window_state.cached_viewport_destination_rect = resolve_native_viewport_destination_rect(window_state, panel_rect, has_active_gba_session);
+    let cached_viewport_rects = resolve_native_viewport_rects(window_state, panel_rect, has_active_gba_session);
+    window_state.cached_viewport_panel_rect = cached_viewport_rects.map(|viewport_rects| viewport_rects.panel_rect);
+    window_state.cached_viewport_destination_rect = cached_viewport_rects.map(|viewport_rects| viewport_rects.destination_rect);
     window_state.cached_viewport_has_visible_frame = Some(has_active_gba_session);
     let window_title = format!("{} [native] - {}", window_state.app_title, launched_entry_name);
     if window_state.last_window_title != window_title {
@@ -541,7 +552,7 @@ fn invalidate_native_desktop_shell_window(window_handle: HWND) {
             None
         } else {
             window_state
-                .cached_viewport_destination_rect
+                .cached_viewport_panel_rect
                 .map(NativeShellRect::to_rect)
         }
     });
@@ -657,15 +668,18 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
         let (toolbar_rect, panel_rect) = client_rect_native.split_top(TOOLBAR_HEIGHT);
         fill_rect(ui_backbuffer_device_context, toolbar_rect, TOOLBAR_BACKGROUND_COLOR);
         render_native_toolbar(window_state, ui_backbuffer_device_context, toolbar_rect);
+        let mut viewport_panel_rect = None;
         let mut viewport_destination_rect = None;
         render_native_desktop_shell_panels(
             window_state,
             ui_backbuffer_device_context,
             panel_rect,
             shell_snapshot,
-            false,
+            published_frame.is_some(),
+            &mut viewport_panel_rect,
             &mut viewport_destination_rect,
         );
+        window_state.cached_viewport_panel_rect = viewport_panel_rect;
         window_state.cached_viewport_destination_rect = viewport_destination_rect;
         window_state.cached_viewport_has_visible_frame = Some(published_frame.is_some());
         window_state.cached_ui_state_serial = Some(ui_state_serial);
@@ -850,7 +864,7 @@ fn composite_native_desktop_shell_surfaces(
         }
     } else {
         window_state
-            .cached_viewport_destination_rect
+            .cached_viewport_panel_rect
             .map(native_compositor_rect_from_shell_rect)
             .unwrap_or(NativeSoftwareCompositorRect {
                 left: 0,
@@ -910,6 +924,7 @@ fn render_native_desktop_shell_panels(
     client_rect: NativeShellRect,
     shell_snapshot: &NativeDesktopShellSnapshot,
     has_visible_frame: bool,
+    viewport_panel_rect: &mut Option<NativeShellRect>,
     viewport_destination_rect: &mut Option<NativeShellRect>,
 ) {
     let mut active_window_identifiers = window_state.docking_manager.get_all_child_window_ids();
@@ -956,7 +971,14 @@ fn render_native_desktop_shell_panels(
                 render_native_settings_panel(device_context, content_rect, shell_snapshot);
             }
             ViewportView::WINDOW_ID => {
-                render_native_viewport_panel(device_context, content_rect, has_visible_frame, shell_snapshot, viewport_destination_rect);
+                render_native_viewport_panel(
+                    device_context,
+                    content_rect,
+                    has_visible_frame,
+                    shell_snapshot,
+                    viewport_panel_rect,
+                    viewport_destination_rect,
+                );
             }
             _ => {
                 draw_text_line(
@@ -1308,10 +1330,12 @@ fn render_native_viewport_panel(
     content_rect: NativeShellRect,
     has_visible_frame: bool,
     shell_snapshot: &NativeDesktopShellSnapshot,
+    viewport_panel_rect: &mut Option<NativeShellRect>,
     viewport_destination_rect: &mut Option<NativeShellRect>,
 ) {
     fill_rect(device_context, content_rect, VIEWPORT_BACKGROUND_COLOR);
 
+    *viewport_panel_rect = Some(content_rect);
     *viewport_destination_rect = Some(if has_visible_frame {
         native_viewport_destination_rect(content_rect)
     } else {
@@ -1352,11 +1376,11 @@ fn native_viewport_destination_rect(content_rect: NativeShellRect) -> NativeShel
 }
 
 #[cfg(target_os = "windows")]
-fn resolve_native_viewport_destination_rect(
+fn resolve_native_viewport_rects(
     window_state: &NativeDesktopShellWindowState,
     panel_rect: NativeShellRect,
     has_visible_frame: bool,
-) -> Option<NativeShellRect> {
+) -> Option<NativeViewportRects> {
     let mut active_window_identifiers = window_state.docking_manager.get_all_child_window_ids();
     active_window_identifiers.retain(|window_identifier| {
         window_state
@@ -1390,10 +1414,13 @@ fn resolve_native_viewport_destination_rect(
             return None;
         }
 
-        return Some(if has_visible_frame {
-            native_viewport_destination_rect(content_rect)
-        } else {
-            content_rect
+        return Some(NativeViewportRects {
+            panel_rect: content_rect,
+            destination_rect: if has_visible_frame {
+                native_viewport_destination_rect(content_rect)
+            } else {
+                content_rect
+            },
         });
     }
 

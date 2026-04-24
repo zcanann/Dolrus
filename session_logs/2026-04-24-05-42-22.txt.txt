@@ -1,0 +1,26 @@
+Session Summary
+- Fixed two native viewport presentation regressions reported after the recent render-path optimization work:
+  - the viewport panel could retain dirty letterbox pixels after resize/reflow,
+  - the native shell UI rebuild path was rebuilding the viewport panel as if no visible frame existed.
+
+Changes
+- `native_desktop_shell.rs`
+  - Added `cached_viewport_panel_rect` alongside the existing cached destination rect.
+  - Updated `invalidate_native_desktop_shell_window(...)` to repaint the full viewport panel content rect during frame-only invalidations instead of only the live image rect.
+  - Updated `composite_native_desktop_shell_surfaces(...)` to copy the full cached viewport panel rect from the UI backbuffer before repainting the live frame so the black letterbox bars are always restored.
+  - Fixed the UI snapshot rebuild path to pass the real `published_frame.is_some()` state into `render_native_desktop_shell_panels(...)` instead of always passing `false`.
+  - Cached both the viewport panel rect and the viewport destination rect during layout recomputation and during UI snapshot rendering.
+  - Replaced the old destination-only helper with `resolve_native_viewport_rects(...)` so both rectangles stay consistent.
+
+Why This Fix
+- The stale letterbox bars came from only copying the viewport destination rect on steady-state frame paints, which left panel pixels outside the current image rect untouched.
+- The frame-present flag bug meant a full UI redraw could rebuild the viewport panel using the placeholder/no-frame path even while a live GBA frame existed, which could desynchronize cached viewport geometry from what the renderer should actually present.
+
+Verification
+- `cargo fmt --all`
+- `cargo test --workspace`
+- 2-second smoke launch of `target/debug/app-desktop.exe --desktop-shell native`
+
+Notes
+- I did not touch the unrelated untracked `tmp_*` files.
+- This is intended as a correctness checkpoint before resuming the next rendering-cost pass.
