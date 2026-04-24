@@ -1,9 +1,11 @@
 use crate::desktop_shell::native_software_compositor::{NativeSoftwareCompositorRect, NativeSoftwareCompositorTarget};
 use crate::views::viewport::viewport_frame_presentation::copy_raw_gba_scanline_row_to_packed_buffer;
 use emulation_gba_machine::GbaMachineVisibleFrame;
+use std::simd::Simd;
 
 const GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = GbaMachineVisibleFrame::VISIBLE_HORIZONTAL_PIXEL_COUNT;
 const GBA_VISIBLE_SCANLINE_COUNT: usize = GbaMachineVisibleFrame::VISIBLE_SCANLINE_COUNT;
+const REPEATED_COLOR_SPAN_SIMD_LANE_COUNT: usize = 4;
 const OPAQUE_BLACK_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
 
 pub(crate) struct NativeGbaViewportCompositorCache {
@@ -122,7 +124,10 @@ impl NativeGbaViewportCompositorCache {
             let destination_start = self.source_column_destination_starts[source_column_index];
             let destination_end = self.source_column_destination_starts[source_column_index + 1];
             if destination_end > destination_start {
-                self.scaled_row[destination_start..destination_end].fill(self.converted_source_row[source_column_index]);
+                write_repeated_color_span(
+                    &mut self.scaled_row[destination_start..destination_end],
+                    self.converted_source_row[source_column_index],
+                );
             }
             source_column_index += 1;
         }
@@ -130,9 +135,27 @@ impl NativeGbaViewportCompositorCache {
     }
 }
 
+fn write_repeated_color_span(
+    destination: &mut [u32],
+    color: u32,
+) {
+    let repeated_color_quad = Simd::<u32, REPEATED_COLOR_SPAN_SIMD_LANE_COUNT>::splat(color);
+    let destination_length = destination.len();
+    let mut destination_index = 0;
+    while destination_index + REPEATED_COLOR_SPAN_SIMD_LANE_COUNT <= destination_length {
+        repeated_color_quad.copy_to_slice(&mut destination[destination_index..destination_index + REPEATED_COLOR_SPAN_SIMD_LANE_COUNT]);
+        destination_index += REPEATED_COLOR_SPAN_SIMD_LANE_COUNT;
+    }
+
+    while destination_index < destination_length {
+        destination[destination_index] = color;
+        destination_index += 1;
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::NativeGbaViewportCompositorCache;
+    use super::{NativeGbaViewportCompositorCache, write_repeated_color_span};
 
     #[test]
     fn destination_maps_expand_source_pixels_into_contiguous_spans() {
@@ -156,5 +179,16 @@ mod tests {
         assert_eq!(cache.source_column_destination_starts[1], 0);
         assert_eq!(cache.source_column_destination_starts[2], 1);
         assert_eq!(cache.source_column_destination_starts[240], 120);
+    }
+
+    #[test]
+    fn repeated_color_span_fills_short_and_long_runs() {
+        let mut pixels = [0u32; 9];
+
+        write_repeated_color_span(&mut pixels[0..1], 0x11);
+        write_repeated_color_span(&mut pixels[1..5], 0x22);
+        write_repeated_color_span(&mut pixels[5..9], 0x33);
+
+        assert_eq!(pixels, [0x11, 0x22, 0x22, 0x22, 0x22, 0x33, 0x33, 0x33, 0x33]);
     }
 }
