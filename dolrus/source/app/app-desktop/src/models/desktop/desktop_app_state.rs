@@ -1,5 +1,5 @@
 use crate::models::desktop::{
-    desktop_gba_session::{DesktopGbaSession, DesktopGbaSessionPublishedFrame, DesktopGbaSessionPublishedPackedFrame},
+    desktop_gba_session::{DesktopGbaSession, DesktopGbaSessionPublishedFrame},
     desktop_repaint_signal::DesktopRepaintSignal,
 };
 use serde::{Deserialize, Serialize};
@@ -143,15 +143,6 @@ impl DesktopAppState {
         self.gba_session
             .as_ref()
             .and_then(|gba_session| gba_session.with_frame_state(callback))
-    }
-
-    pub fn with_gba_packed_frame_state<ResultValue>(
-        &self,
-        callback: impl FnOnce(u64, &Arc<DesktopGbaSessionPublishedPackedFrame>) -> ResultValue,
-    ) -> Option<ResultValue> {
-        self.gba_session
-            .as_ref()
-            .and_then(|gba_session| gba_session.with_packed_frame_state(callback))
     }
 
     pub fn set_game_library_path(

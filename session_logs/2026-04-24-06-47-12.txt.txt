@@ -1,0 +1,30 @@
+Session Summary
+- Removed the remaining packed-frame conversion lane from `app-desktop` by switching the egui viewport over to raw visible-frame publication and deleting the now-unused desktop packed-frame worker path.
+
+Changes
+- In `dolrus/source/app/app-desktop/src/views/viewport/viewport_view.rs`:
+  - Switched the egui viewport upload path from `with_gba_packed_frame_state(...)` to `with_gba_frame_state(...)`.
+  - Switched texture upload synchronization from packed-frame copying to direct visible-frame synchronization.
+- In `dolrus/source/app/app-desktop/src/views/viewport/viewport_frame_presentation.rs`:
+  - Removed the packed-frame presentation helper and its test.
+  - Kept only the visible-frame-to-display-buffer path.
+- In `dolrus/source/app/app-desktop/src/models/desktop/desktop_app_state.rs`:
+  - Removed the packed-frame access helper because no `app-desktop` caller uses it anymore.
+- In `dolrus/source/app/app-desktop/src/models/desktop/desktop_gba_session.rs`:
+  - Removed `DesktopGbaSessionPublishedPackedFrame`.
+  - Removed the packed-frame state, packed-frame converter worker thread, band worker coordination, and the related publication helpers.
+  - Kept only the raw visible-frame publication ring and session worker.
+
+Why This Pass
+- After the previous phase, the native shell no longer depended on packed-frame publication.
+- The only remaining packed-frame consumer in `app-desktop` was the egui viewport, which already had a direct visible-frame presentation helper available.
+- Switching that last consumer to raw visible-frame publication let us delete the entire desktop packed-frame conversion lane instead of continuing to optimize a path the app no longer needed.
+
+Verification
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/` successfully.
+- Ran a 2-second controlled smoke launch of `target/debug/app-desktop.exe --desktop-shell native`.
+
+Notes
+- `cargo test --workspace` still reports the existing `unsafe_op_in_unsafe_fn` warnings in `native_gba_viewport_compositor.rs`; this pass did not change warning policy.
+- Unrelated untracked `tmp_*` files were left untouched.

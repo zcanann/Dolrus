@@ -1,6 +1,3 @@
-use crate::models::desktop::desktop_gba_frame_buffer::{
-    GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT, GBA_VISIBLE_SCANLINE_COUNT, sync_packed_gba_frame_buffer_band_from_visible_frame,
-};
 use crate::models::desktop::desktop_repaint_signal::DesktopRepaintSignal;
 use common_errors::DolrusError;
 use emulation_gba_loader::{GbaProgramLoadRequest, GbaProgramLoader};
@@ -8,9 +5,8 @@ use emulation_gba_machine::{GbaMachine, GbaMachineStepOutcome, GbaMachineVisible
 use std::{
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex, RwLock,
+        Arc, RwLock,
         atomic::{AtomicBool, AtomicU16, Ordering},
-        mpsc::{self, Receiver, Sender},
     },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
@@ -25,7 +21,6 @@ const SESSION_STEP_CHUNK_CYCLE_COUNT: u32 = 4096;
 const MAX_SESSION_CATCH_UP: Duration = Duration::from_millis(33);
 const SESSION_IDLE_SLEEP: Duration = Duration::from_millis(1);
 const FRAME_BUFFER_SLOT_COUNT: usize = 3;
-const PACKED_FRAME_CONVERTER_WORKER_COUNT: usize = 4;
 
 pub struct DesktopGbaSessionPublishedFrame {
     visible_frame: GbaMachineVisibleFrame,
@@ -50,58 +45,6 @@ impl DesktopGbaSessionPublishedFrame {
     }
 }
 
-pub struct DesktopGbaSessionPublishedPackedFrame {
-    band_pixels: [Vec<u32>; PACKED_FRAME_CONVERTER_WORKER_COUNT],
-}
-
-impl DesktopGbaSessionPublishedPackedFrame {
-    pub(crate) fn new() -> Self {
-        let scanlines_per_worker = GBA_VISIBLE_SCANLINE_COUNT / PACKED_FRAME_CONVERTER_WORKER_COUNT;
-        let band_pixel_count = scanlines_per_worker * GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
-        Self {
-            band_pixels: std::array::from_fn(|_| vec![0; band_pixel_count]),
-        }
-    }
-
-    pub fn scanline_pixels(
-        &self,
-        scanline_index: usize,
-    ) -> &[u32] {
-        debug_assert!(scanline_index < GBA_VISIBLE_SCANLINE_COUNT);
-
-        let scanlines_per_worker = GBA_VISIBLE_SCANLINE_COUNT / PACKED_FRAME_CONVERTER_WORKER_COUNT;
-        let band_index = scanline_index / scanlines_per_worker;
-        let band_scanline_index = scanline_index % scanlines_per_worker;
-        let band_scanline_start = band_scanline_index * GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
-        let band_scanline_end = band_scanline_start + GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
-        &self.band_pixels[band_index][band_scanline_start..band_scanline_end]
-    }
-
-    pub fn copy_pixels_into(
-        &self,
-        destination_pixels: &mut [u32],
-    ) {
-        debug_assert_eq!(destination_pixels.len(), GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT * GBA_VISIBLE_SCANLINE_COUNT);
-
-        let scanlines_per_worker = GBA_VISIBLE_SCANLINE_COUNT / PACKED_FRAME_CONVERTER_WORKER_COUNT;
-        for (band_index, band_pixels) in self.band_pixels.iter().enumerate() {
-            let band_start_scanline_index = band_index * scanlines_per_worker;
-            let band_end_scanline_index = band_start_scanline_index + scanlines_per_worker;
-            let band_start_pixel_index = band_start_scanline_index * GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
-            let band_end_pixel_index = band_end_scanline_index * GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
-            destination_pixels[band_start_pixel_index..band_end_pixel_index].copy_from_slice(band_pixels);
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn band_pixels_mut(
-        &mut self,
-        band_index: usize,
-    ) -> &mut [u32] {
-        &mut self.band_pixels[band_index]
-    }
-}
-
 struct DesktopGbaSessionRawFrameState {
     published_frames: [Arc<DesktopGbaSessionPublishedFrame>; FRAME_BUFFER_SLOT_COUNT],
     published_frame_slot_index: usize,
@@ -109,41 +52,12 @@ struct DesktopGbaSessionRawFrameState {
     worker_error_message: Option<String>,
 }
 
-struct DesktopGbaSessionPackedFrameState {
-    published_frames: [Arc<DesktopGbaSessionPublishedPackedFrame>; FRAME_BUFFER_SLOT_COUNT],
-    published_frame_slot_index: usize,
-    frame_serial: u64,
-}
-
-struct DesktopGbaFrameConverterBandWorkerState {
-    band_pixels: Vec<u32>,
-    completed_generation: u64,
-    completed_frame_serial: u64,
-}
-
-enum DesktopGbaFrameConverterBandWorkerCommand {
-    Convert {
-        generation: u64,
-        frame_serial: u64,
-        published_frame: Arc<DesktopGbaSessionPublishedFrame>,
-    },
-    Stop,
-}
-
-enum DesktopGbaFrameConverterWaitOutcome {
-    Ready,
-    Aborted,
-    Failed,
-}
-
 pub struct DesktopGbaSession {
     rom_path: PathBuf,
     raw_frame_state: Arc<RwLock<DesktopGbaSessionRawFrameState>>,
-    packed_frame_state: Arc<RwLock<DesktopGbaSessionPackedFrameState>>,
     pressed_keys_mask: Arc<AtomicU16>,
     stop_requested: Arc<AtomicBool>,
     worker_thread: Option<JoinHandle<()>>,
-    frame_converter_thread: Option<JoinHandle<()>>,
 }
 
 impl DesktopGbaSession {
@@ -164,11 +78,6 @@ impl DesktopGbaSession {
             frame_serial: 0,
             worker_error_message: None,
         }));
-        let packed_frame_state = Arc::new(RwLock::new(DesktopGbaSessionPackedFrameState {
-            published_frames: std::array::from_fn(|_| Arc::new(DesktopGbaSessionPublishedPackedFrame::new())),
-            published_frame_slot_index: 0,
-            frame_serial: 0,
-        }));
         let pressed_keys_mask = Arc::new(AtomicU16::new(GBA_KEY_MASK_NONE_PRESSED));
         let stop_requested = Arc::new(AtomicBool::new(false));
         let worker_thread = Some(spawn_session_worker(
@@ -178,21 +87,13 @@ impl DesktopGbaSession {
             pressed_keys_mask.clone(),
             stop_requested.clone(),
         ));
-        let frame_converter_thread = Some(spawn_frame_converter_worker(
-            repaint_signal.clone(),
-            raw_frame_state.clone(),
-            packed_frame_state.clone(),
-            stop_requested.clone(),
-        ));
 
         Ok(Self {
             rom_path: rom_path.to_path_buf(),
             raw_frame_state,
-            packed_frame_state,
             pressed_keys_mask,
             stop_requested,
             worker_thread,
-            frame_converter_thread,
         })
     }
 
@@ -205,18 +106,6 @@ impl DesktopGbaSession {
         callback: impl FnOnce(u64, &Arc<DesktopGbaSessionPublishedFrame>) -> ResultValue,
     ) -> Option<ResultValue> {
         let frame_state = self.raw_frame_state.read().ok()?;
-        if frame_state.frame_serial == 0 {
-            return None;
-        }
-        let published_frame = &frame_state.published_frames[frame_state.published_frame_slot_index];
-        Some(callback(frame_state.frame_serial, published_frame))
-    }
-
-    pub fn with_packed_frame_state<ResultValue>(
-        &self,
-        callback: impl FnOnce(u64, &Arc<DesktopGbaSessionPublishedPackedFrame>) -> ResultValue,
-    ) -> Option<ResultValue> {
-        let frame_state = self.packed_frame_state.read().ok()?;
         if frame_state.frame_serial == 0 {
             return None;
         }
@@ -244,10 +133,6 @@ impl Drop for DesktopGbaSession {
 
         if let Some(worker_thread) = self.worker_thread.take() {
             let _ = worker_thread.join();
-        }
-
-        if let Some(frame_converter_thread) = self.frame_converter_thread.take() {
-            let _ = frame_converter_thread.join();
         }
     }
 }
@@ -324,260 +209,6 @@ fn spawn_session_worker(
     })
 }
 
-fn spawn_frame_converter_worker(
-    repaint_signal: DesktopRepaintSignal,
-    raw_frame_state: Arc<RwLock<DesktopGbaSessionRawFrameState>>,
-    packed_frame_state: Arc<RwLock<DesktopGbaSessionPackedFrameState>>,
-    stop_requested: Arc<AtomicBool>,
-) -> JoinHandle<()> {
-    thread::spawn(move || {
-        let mut last_converted_frame_serial = 0u64;
-        let mut pending_packed_frame_generation = 0u64;
-        let mut pending_packed_frame_serial = 0u64;
-        let mut pending_packed_frame_ready = false;
-        let Some(frame_converter_worker_set) = create_frame_converter_worker_set(&raw_frame_state, &repaint_signal, stop_requested.clone()) else {
-            return;
-        };
-        let (band_command_senders, band_completion_receiver, band_worker_states, band_worker_threads) = frame_converter_worker_set;
-        let mut next_conversion_generation = 1u64;
-
-        while !stop_requested.load(Ordering::Relaxed) {
-            if pending_packed_frame_ready {
-                if write_packed_frame(
-                    &packed_frame_state,
-                    pending_packed_frame_generation,
-                    pending_packed_frame_serial,
-                    &band_worker_states,
-                ) {
-                    last_converted_frame_serial = pending_packed_frame_serial;
-                    pending_packed_frame_ready = false;
-                    repaint_signal.request_repaint();
-                } else {
-                    thread::sleep(SESSION_IDLE_SLEEP);
-                }
-                continue;
-            }
-
-            let Some((raw_frame_serial, published_frame)) = read_latest_visible_frame(&raw_frame_state) else {
-                thread::sleep(SESSION_IDLE_SLEEP);
-                continue;
-            };
-            if raw_frame_serial == last_converted_frame_serial {
-                thread::sleep(SESSION_IDLE_SLEEP);
-                continue;
-            }
-
-            let current_conversion_generation = next_conversion_generation;
-            next_conversion_generation = next_conversion_generation.saturating_add(1);
-            if !dispatch_frame_converter_workers(&band_command_senders, current_conversion_generation, raw_frame_serial, published_frame.clone()) {
-                write_worker_error(&raw_frame_state, &repaint_signal, "Live GBA frame converter dispatch failed.".to_string());
-                break;
-            }
-            match wait_for_frame_converter_workers(
-                &raw_frame_state,
-                &stop_requested,
-                &band_completion_receiver,
-                &band_worker_states,
-                current_conversion_generation,
-                raw_frame_serial,
-            ) {
-                DesktopGbaFrameConverterWaitOutcome::Ready => {}
-                DesktopGbaFrameConverterWaitOutcome::Aborted => continue,
-                DesktopGbaFrameConverterWaitOutcome::Failed => {
-                    write_worker_error(
-                        &raw_frame_state,
-                        &repaint_signal,
-                        "Live GBA frame converter worker synchronization failed.".to_string(),
-                    );
-                    break;
-                }
-            }
-
-            pending_packed_frame_generation = current_conversion_generation;
-            pending_packed_frame_serial = raw_frame_serial;
-            pending_packed_frame_ready = true;
-        }
-
-        stop_frame_converter_workers(band_command_senders, band_worker_threads);
-    })
-}
-
-fn create_frame_converter_worker_set(
-    raw_frame_state: &Arc<RwLock<DesktopGbaSessionRawFrameState>>,
-    repaint_signal: &DesktopRepaintSignal,
-    stop_requested: Arc<AtomicBool>,
-) -> Option<(
-    Vec<Sender<DesktopGbaFrameConverterBandWorkerCommand>>,
-    Receiver<usize>,
-    Vec<Arc<Mutex<DesktopGbaFrameConverterBandWorkerState>>>,
-    Vec<JoinHandle<()>>,
-)> {
-    debug_assert_eq!(GBA_VISIBLE_SCANLINE_COUNT % PACKED_FRAME_CONVERTER_WORKER_COUNT, 0);
-
-    let (band_completion_sender, band_completion_receiver) = mpsc::channel();
-    let scanlines_per_worker = GBA_VISIBLE_SCANLINE_COUNT / PACKED_FRAME_CONVERTER_WORKER_COUNT;
-    let mut band_command_senders = Vec::with_capacity(PACKED_FRAME_CONVERTER_WORKER_COUNT);
-    let mut band_worker_states = Vec::with_capacity(PACKED_FRAME_CONVERTER_WORKER_COUNT);
-    let mut band_worker_threads = Vec::with_capacity(PACKED_FRAME_CONVERTER_WORKER_COUNT);
-    for band_worker_index in 0..PACKED_FRAME_CONVERTER_WORKER_COUNT {
-        let start_scanline_index = band_worker_index * scanlines_per_worker;
-        let end_scanline_index = start_scanline_index + scanlines_per_worker;
-        let band_pixel_count = (end_scanline_index - start_scanline_index) * GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
-        let band_state = Arc::new(Mutex::new(DesktopGbaFrameConverterBandWorkerState {
-            band_pixels: vec![0; band_pixel_count],
-            completed_generation: 0,
-            completed_frame_serial: 0,
-        }));
-        let (band_command_sender, band_command_receiver) = mpsc::channel();
-        let Some(band_worker_thread) = spawn_frame_converter_band_worker(
-            band_worker_index,
-            band_state.clone(),
-            band_completion_sender.clone(),
-            band_command_receiver,
-            start_scanline_index,
-            end_scanline_index,
-            stop_requested.clone(),
-        ) else {
-            write_worker_error(
-                raw_frame_state,
-                repaint_signal,
-                "Live GBA frame converter worker initialization failed.".to_string(),
-            );
-            stop_frame_converter_workers(band_command_senders, band_worker_threads);
-            return None;
-        };
-
-        band_command_senders.push(band_command_sender);
-        band_worker_states.push(band_state);
-        band_worker_threads.push(band_worker_thread);
-    }
-
-    Some((band_command_senders, band_completion_receiver, band_worker_states, band_worker_threads))
-}
-
-fn spawn_frame_converter_band_worker(
-    band_worker_index: usize,
-    band_state: Arc<Mutex<DesktopGbaFrameConverterBandWorkerState>>,
-    band_completion_sender: Sender<usize>,
-    band_command_receiver: Receiver<DesktopGbaFrameConverterBandWorkerCommand>,
-    start_scanline_index: usize,
-    end_scanline_index: usize,
-    stop_requested: Arc<AtomicBool>,
-) -> Option<JoinHandle<()>> {
-    thread::Builder::new()
-        .name(format!("desktop-gba-frame-converter-{band_worker_index}"))
-        .spawn(move || {
-            while !stop_requested.load(Ordering::Relaxed) {
-                let Ok(command) = band_command_receiver.recv() else {
-                    break;
-                };
-
-                match command {
-                    DesktopGbaFrameConverterBandWorkerCommand::Convert {
-                        generation,
-                        frame_serial,
-                        published_frame,
-                    } => {
-                        let Ok(mut band_state) = band_state.lock() else {
-                            break;
-                        };
-                        sync_packed_gba_frame_buffer_band_from_visible_frame(
-                            &mut band_state.band_pixels,
-                            published_frame.visible_frame(),
-                            start_scanline_index,
-                            end_scanline_index,
-                        );
-                        band_state.completed_generation = generation;
-                        band_state.completed_frame_serial = frame_serial;
-                        drop(band_state);
-
-                        if band_completion_sender.send(band_worker_index).is_err() {
-                            break;
-                        }
-                    }
-                    DesktopGbaFrameConverterBandWorkerCommand::Stop => break,
-                }
-            }
-        })
-        .ok()
-}
-
-fn dispatch_frame_converter_workers(
-    band_command_senders: &[Sender<DesktopGbaFrameConverterBandWorkerCommand>],
-    generation: u64,
-    frame_serial: u64,
-    published_frame: Arc<DesktopGbaSessionPublishedFrame>,
-) -> bool {
-    for band_command_sender in band_command_senders {
-        if band_command_sender
-            .send(DesktopGbaFrameConverterBandWorkerCommand::Convert {
-                generation,
-                frame_serial,
-                published_frame: published_frame.clone(),
-            })
-            .is_err()
-        {
-            return false;
-        }
-    }
-
-    true
-}
-
-fn wait_for_frame_converter_workers(
-    raw_frame_state: &Arc<RwLock<DesktopGbaSessionRawFrameState>>,
-    stop_requested: &Arc<AtomicBool>,
-    band_completion_receiver: &Receiver<usize>,
-    band_worker_states: &[Arc<Mutex<DesktopGbaFrameConverterBandWorkerState>>],
-    generation: u64,
-    frame_serial: u64,
-) -> DesktopGbaFrameConverterWaitOutcome {
-    let mut completed_band_count = 0usize;
-    let mut conversion_aborted = false;
-    while completed_band_count < band_worker_states.len() {
-        if stop_requested.load(Ordering::Relaxed) {
-            return DesktopGbaFrameConverterWaitOutcome::Aborted;
-        }
-
-        match band_completion_receiver.recv_timeout(SESSION_IDLE_SLEEP) {
-            Ok(_completed_band_worker_index) => completed_band_count += 1,
-            Err(mpsc::RecvTimeoutError::Timeout) => continue,
-            Err(mpsc::RecvTimeoutError::Disconnected) => return DesktopGbaFrameConverterWaitOutcome::Failed,
-        }
-
-        if latest_visible_frame_serial(raw_frame_state).is_some_and(|latest_frame_serial| latest_frame_serial > frame_serial) {
-            conversion_aborted = true;
-        }
-    }
-    if conversion_aborted {
-        return DesktopGbaFrameConverterWaitOutcome::Aborted;
-    }
-
-    for band_worker_state in band_worker_states {
-        let Ok(band_worker_state) = band_worker_state.lock() else {
-            return DesktopGbaFrameConverterWaitOutcome::Failed;
-        };
-        if band_worker_state.completed_generation != generation || band_worker_state.completed_frame_serial != frame_serial {
-            return DesktopGbaFrameConverterWaitOutcome::Failed;
-        }
-    }
-
-    DesktopGbaFrameConverterWaitOutcome::Ready
-}
-
-fn stop_frame_converter_workers(
-    band_command_senders: Vec<Sender<DesktopGbaFrameConverterBandWorkerCommand>>,
-    band_worker_threads: Vec<JoinHandle<()>>,
-) {
-    for band_command_sender in band_command_senders {
-        let _ = band_command_sender.send(DesktopGbaFrameConverterBandWorkerCommand::Stop);
-    }
-
-    for band_worker_thread in band_worker_threads {
-        let _ = band_worker_thread.join();
-    }
-}
-
 fn write_worker_error(
     frame_state: &Arc<RwLock<DesktopGbaSessionRawFrameState>>,
     repaint_signal: &DesktopRepaintSignal,
@@ -610,53 +241,6 @@ fn write_visible_frame(
     staged_published_frame.sync_from_visible_frame(visible_frame);
     frame_state.published_frame_slot_index = writable_published_frame_slot_index;
     frame_state.frame_serial = frame_state.frame_serial.saturating_add(1);
-    true
-}
-
-fn read_latest_visible_frame(raw_frame_state: &Arc<RwLock<DesktopGbaSessionRawFrameState>>) -> Option<(u64, Arc<DesktopGbaSessionPublishedFrame>)> {
-    let frame_state = raw_frame_state.read().ok()?;
-    if frame_state.frame_serial == 0 {
-        return None;
-    }
-    let published_frame = Arc::clone(&frame_state.published_frames[frame_state.published_frame_slot_index]);
-    Some((frame_state.frame_serial, published_frame))
-}
-
-fn latest_visible_frame_serial(raw_frame_state: &Arc<RwLock<DesktopGbaSessionRawFrameState>>) -> Option<u64> {
-    let frame_state = raw_frame_state.read().ok()?;
-    (frame_state.frame_serial != 0).then_some(frame_state.frame_serial)
-}
-
-fn write_packed_frame(
-    packed_frame_state: &Arc<RwLock<DesktopGbaSessionPackedFrameState>>,
-    generation: u64,
-    source_frame_serial: u64,
-    band_worker_states: &[Arc<Mutex<DesktopGbaFrameConverterBandWorkerState>>],
-) -> bool {
-    let Ok(mut frame_state) = packed_frame_state.write() else {
-        return false;
-    };
-    let Some(writable_published_frame_slot_index) =
-        find_writable_published_frame_slot_index(&frame_state.published_frames, frame_state.published_frame_slot_index)
-    else {
-        return false;
-    };
-    let Some(staged_published_frame) = Arc::get_mut(&mut frame_state.published_frames[writable_published_frame_slot_index]) else {
-        return false;
-    };
-
-    for (band_index, band_worker_state) in band_worker_states.iter().enumerate() {
-        let Ok(mut band_worker_state) = band_worker_state.lock() else {
-            return false;
-        };
-        if band_worker_state.completed_generation != generation || band_worker_state.completed_frame_serial != source_frame_serial {
-            return false;
-        }
-
-        std::mem::swap(&mut staged_published_frame.band_pixels[band_index], &mut band_worker_state.band_pixels);
-    }
-    frame_state.published_frame_slot_index = writable_published_frame_slot_index;
-    frame_state.frame_serial = source_frame_serial;
     true
 }
 
