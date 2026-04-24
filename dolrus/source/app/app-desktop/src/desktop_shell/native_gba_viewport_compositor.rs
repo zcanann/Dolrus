@@ -14,107 +14,10 @@ const SPAN4_PIXEL_COUNT: usize = 4;
 const SPAN2_PIXEL_COUNT: usize = 2;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-struct NativeGbaViewportScaledRowRun {
-    destination_start: usize,
-    destination_end: usize,
-    source_column_index: usize,
-}
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-struct NativeGbaViewportScaledSpanCommand {
-    destination_offset: usize,
-    source_column_index: usize,
-}
-
-#[derive(Default)]
-struct NativeGbaViewportCompiledRowPlan {
-    span64_commands: ScratchVec<NativeGbaViewportScaledSpanCommand>,
-    span32_commands: ScratchVec<NativeGbaViewportScaledSpanCommand>,
-    span16_commands: ScratchVec<NativeGbaViewportScaledSpanCommand>,
-    span8_commands: ScratchVec<NativeGbaViewportScaledSpanCommand>,
-    span4_commands: ScratchVec<NativeGbaViewportScaledSpanCommand>,
-    span2_commands: ScratchVec<NativeGbaViewportScaledSpanCommand>,
-    span1_commands: ScratchVec<NativeGbaViewportScaledSpanCommand>,
-}
-
-impl NativeGbaViewportCompiledRowPlan {
-    fn rebuild_from_runs(
-        &mut self,
-        source_runs: &[NativeGbaViewportScaledRowRun],
-    ) {
-        self.span64_commands.reset();
-        self.span32_commands.reset();
-        self.span16_commands.reset();
-        self.span8_commands.reset();
-        self.span4_commands.reset();
-        self.span2_commands.reset();
-        self.span1_commands.reset();
-
-        for source_run in source_runs {
-            let mut destination_offset = source_run.destination_start;
-            let mut remaining_pixel_count = source_run.destination_end - source_run.destination_start;
-            while remaining_pixel_count >= SPAN64_PIXEL_COUNT {
-                self.span64_commands.push(NativeGbaViewportScaledSpanCommand {
-                    destination_offset,
-                    source_column_index: source_run.source_column_index,
-                });
-                destination_offset += SPAN64_PIXEL_COUNT;
-                remaining_pixel_count -= SPAN64_PIXEL_COUNT;
-            }
-
-            if remaining_pixel_count >= SPAN32_PIXEL_COUNT {
-                self.span32_commands.push(NativeGbaViewportScaledSpanCommand {
-                    destination_offset,
-                    source_column_index: source_run.source_column_index,
-                });
-                destination_offset += SPAN32_PIXEL_COUNT;
-                remaining_pixel_count -= SPAN32_PIXEL_COUNT;
-            }
-
-            if remaining_pixel_count >= SPAN16_PIXEL_COUNT {
-                self.span16_commands.push(NativeGbaViewportScaledSpanCommand {
-                    destination_offset,
-                    source_column_index: source_run.source_column_index,
-                });
-                destination_offset += SPAN16_PIXEL_COUNT;
-                remaining_pixel_count -= SPAN16_PIXEL_COUNT;
-            }
-
-            if remaining_pixel_count >= SPAN8_PIXEL_COUNT {
-                self.span8_commands.push(NativeGbaViewportScaledSpanCommand {
-                    destination_offset,
-                    source_column_index: source_run.source_column_index,
-                });
-                destination_offset += SPAN8_PIXEL_COUNT;
-                remaining_pixel_count -= SPAN8_PIXEL_COUNT;
-            }
-
-            if remaining_pixel_count >= SPAN4_PIXEL_COUNT {
-                self.span4_commands.push(NativeGbaViewportScaledSpanCommand {
-                    destination_offset,
-                    source_column_index: source_run.source_column_index,
-                });
-                destination_offset += SPAN4_PIXEL_COUNT;
-                remaining_pixel_count -= SPAN4_PIXEL_COUNT;
-            }
-
-            if remaining_pixel_count >= SPAN2_PIXEL_COUNT {
-                self.span2_commands.push(NativeGbaViewportScaledSpanCommand {
-                    destination_offset,
-                    source_column_index: source_run.source_column_index,
-                });
-                destination_offset += SPAN2_PIXEL_COUNT;
-                remaining_pixel_count -= SPAN2_PIXEL_COUNT;
-            }
-
-            if remaining_pixel_count == 1 {
-                self.span1_commands.push(NativeGbaViewportScaledSpanCommand {
-                    destination_offset,
-                    source_column_index: source_run.source_column_index,
-                });
-            }
-        }
-    }
+struct NativeGbaViewportPackedColorRun {
+    source_start: usize,
+    source_end: usize,
+    packed_color: u32,
 }
 
 pub(crate) struct NativeGbaViewportCompositorCache {
@@ -122,8 +25,7 @@ pub(crate) struct NativeGbaViewportCompositorCache {
     scaled_destination_height: usize,
     horizontal_integer_scale_factor: Option<usize>,
     source_row_indices: Vec<usize>,
-    destination_column_source_runs: ScratchVec<NativeGbaViewportScaledRowRun>,
-    compiled_row_plan: NativeGbaViewportCompiledRowPlan,
+    packed_source_row_runs: ScratchVec<NativeGbaViewportPackedColorRun>,
     packed_source_row_scratch: [u32; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT],
 }
 
@@ -134,8 +36,7 @@ impl Default for NativeGbaViewportCompositorCache {
             scaled_destination_height: 0,
             horizontal_integer_scale_factor: None,
             source_row_indices: Vec::new(),
-            destination_column_source_runs: ScratchVec::new(),
-            compiled_row_plan: NativeGbaViewportCompiledRowPlan::default(),
+            packed_source_row_runs: ScratchVec::new(),
             packed_source_row_scratch: [OPAQUE_BLACK_COLOR32_PACKED; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT],
         }
     }
@@ -163,7 +64,7 @@ impl NativeGbaViewportCompositorCache {
 
         let destination_width = destination_rect.width().max(1) as usize;
         let destination_height = destination_rect.height().max(1) as usize;
-        self.ensure_destination_maps(destination_width, destination_height);
+        self.ensure_destination_geometry(destination_width, destination_height);
         let visible_frame_fully_captured = visible_frame.captured_scanline_count() == GBA_VISIBLE_SCANLINE_COUNT as u16;
 
         let clipped_left_offset = (clipped_destination_rect.left - destination_rect.left) as usize;
@@ -177,6 +78,7 @@ impl NativeGbaViewportCompositorCache {
             let source_row_index = self.source_row_indices[relative_destination_row_index];
             if last_source_row_index != Some(source_row_index) {
                 self.refresh_packed_source_row_scratch(visible_frame, source_row_index, visible_frame_fully_captured);
+                self.rebuild_packed_source_row_runs();
                 last_source_row_index = Some(source_row_index);
             }
 
@@ -188,13 +90,17 @@ impl NativeGbaViewportCompositorCache {
                     destination_row,
                     &self.packed_source_row_scratch,
                     self.horizontal_integer_scale_factor,
-                    &self.compiled_row_plan,
+                    self.packed_source_row_runs.as_slice(),
+                    destination_width,
+                    0,
                 );
             } else {
-                write_scaled_source_row_generic(
+                write_scaled_source_row(
                     destination_row,
                     &self.packed_source_row_scratch,
-                    self.destination_column_source_runs.as_slice(),
+                    self.horizontal_integer_scale_factor,
+                    self.packed_source_row_runs.as_slice(),
+                    destination_width,
                     clipped_left_offset,
                 );
             }
@@ -223,7 +129,28 @@ impl NativeGbaViewportCompositorCache {
         copy_raw_gba_scanline_row_to_packed_buffer(&mut self.packed_source_row_scratch, raw_scanline_colors);
     }
 
-    fn ensure_destination_maps(
+    fn rebuild_packed_source_row_runs(&mut self) {
+        self.packed_source_row_runs
+            .reset_with_min_capacity(GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT);
+        let mut source_start = 0usize;
+        while source_start < GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
+            let packed_color = self.packed_source_row_scratch[source_start];
+            let mut source_end = source_start + 1;
+            while source_end < GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT && self.packed_source_row_scratch[source_end] == packed_color {
+                source_end += 1;
+            }
+
+            self.packed_source_row_runs
+                .push(NativeGbaViewportPackedColorRun {
+                    source_start,
+                    source_end,
+                    packed_color,
+                });
+            source_start = source_end;
+        }
+    }
+
+    fn ensure_destination_geometry(
         &mut self,
         destination_width: usize,
         destination_height: usize,
@@ -238,26 +165,6 @@ impl NativeGbaViewportCompositorCache {
             .then_some(destination_width / GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT)
             .filter(|&scale_factor| scale_factor > 1);
         self.source_row_indices.resize(destination_height, 0);
-
-        self.destination_column_source_runs.reset();
-        let mut source_column_index = 0;
-        while source_column_index < GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
-            let destination_start = ceil_divide(source_column_index * destination_width, GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT);
-            let destination_end = ceil_divide((source_column_index + 1) * destination_width, GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT);
-            if destination_start < destination_end {
-                self.destination_column_source_runs
-                    .push(NativeGbaViewportScaledRowRun {
-                        destination_start,
-                        destination_end,
-                        source_column_index,
-                    });
-            }
-
-            source_column_index += 1;
-        }
-
-        self.compiled_row_plan
-            .rebuild_from_runs(self.destination_column_source_runs.as_slice());
 
         let mut destination_row_index = 0;
         while destination_row_index < destination_height {
@@ -324,7 +231,9 @@ fn write_scaled_source_row(
     destination: &mut [u32],
     source_row: &[u32],
     horizontal_integer_scale_factor: Option<usize>,
-    compiled_row_plan: &NativeGbaViewportCompiledRowPlan,
+    packed_source_row_runs: &[NativeGbaViewportPackedColorRun],
+    destination_width: usize,
+    clipped_destination_start: usize,
 ) {
     if destination.len() == GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
         destination.copy_from_slice(source_row);
@@ -336,50 +245,28 @@ fn write_scaled_source_row(
         return;
     }
 
-    write_scaled_source_row_compiled(destination, source_row, compiled_row_plan);
+    write_scaled_source_row_from_packed_runs(destination, packed_source_row_runs, destination_width, clipped_destination_start);
 }
 
-fn write_scaled_source_row_compiled(
+fn write_scaled_source_row_from_packed_runs(
     destination: &mut [u32],
-    source_row: &[u32],
-    compiled_row_plan: &NativeGbaViewportCompiledRowPlan,
-) {
-    let destination_ptr = destination.as_mut_ptr();
-
-    unsafe {
-        write_span64_commands(destination_ptr, source_row, compiled_row_plan.span64_commands.as_slice());
-        write_span32_commands(destination_ptr, source_row, compiled_row_plan.span32_commands.as_slice());
-        write_span16_commands(destination_ptr, source_row, compiled_row_plan.span16_commands.as_slice());
-        write_span8_commands(destination_ptr, source_row, compiled_row_plan.span8_commands.as_slice());
-        write_span4_commands(destination_ptr, source_row, compiled_row_plan.span4_commands.as_slice());
-        write_span2_commands(destination_ptr, source_row, compiled_row_plan.span2_commands.as_slice());
-        write_span1_commands(destination_ptr, source_row, compiled_row_plan.span1_commands.as_slice());
-    }
-}
-
-fn write_scaled_source_row_generic(
-    destination: &mut [u32],
-    source_row: &[u32],
-    destination_column_source_runs: &[NativeGbaViewportScaledRowRun],
+    packed_source_row_runs: &[NativeGbaViewportPackedColorRun],
+    destination_width: usize,
     clipped_destination_start: usize,
 ) {
     let clipped_destination_end = clipped_destination_start + destination.len();
-    for destination_column_source_run in destination_column_source_runs {
-        let write_start = destination_column_source_run
-            .destination_start
-            .max(clipped_destination_start);
-        let write_end = destination_column_source_run
-            .destination_end
-            .min(clipped_destination_end);
+    for packed_source_row_run in packed_source_row_runs {
+        let destination_start = ceil_divide(packed_source_row_run.source_start * destination_width, GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT);
+        let destination_end = ceil_divide(packed_source_row_run.source_end * destination_width, GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT);
+        let write_start = destination_start.max(clipped_destination_start);
+        let write_end = destination_end.min(clipped_destination_end);
         if write_start >= write_end {
             continue;
         }
 
-        let destination_start = write_start - clipped_destination_start;
-        let destination_end = write_end - clipped_destination_start;
         write_repeated_color_span(
-            &mut destination[destination_start..destination_end],
-            source_row[destination_column_source_run.source_column_index],
+            &mut destination[write_start - clipped_destination_start..write_end - clipped_destination_start],
+            packed_source_row_run.packed_color,
         );
     }
 }
@@ -402,103 +289,6 @@ fn write_integer_scaled_source_row(
                 destination_index += horizontal_integer_scale_factor;
                 source_column_index += 1;
             }
-        }
-    }
-}
-
-#[inline(always)]
-unsafe fn write_span64_commands(
-    destination_ptr: *mut u32,
-    source_row: &[u32],
-    span_commands: &[NativeGbaViewportScaledSpanCommand],
-) {
-    for span_command in span_commands {
-        let repeated_color_pair = repeat_color_pair(unsafe { *source_row.get_unchecked(span_command.source_column_index) });
-        unsafe {
-            write_repeated_color_pairs::<32>(destination_ptr.add(span_command.destination_offset), repeated_color_pair);
-        }
-    }
-}
-
-#[inline(always)]
-unsafe fn write_span32_commands(
-    destination_ptr: *mut u32,
-    source_row: &[u32],
-    span_commands: &[NativeGbaViewportScaledSpanCommand],
-) {
-    for span_command in span_commands {
-        let repeated_color_pair = repeat_color_pair(unsafe { *source_row.get_unchecked(span_command.source_column_index) });
-        unsafe {
-            write_repeated_color_pairs::<16>(destination_ptr.add(span_command.destination_offset), repeated_color_pair);
-        }
-    }
-}
-
-#[inline(always)]
-unsafe fn write_span16_commands(
-    destination_ptr: *mut u32,
-    source_row: &[u32],
-    span_commands: &[NativeGbaViewportScaledSpanCommand],
-) {
-    for span_command in span_commands {
-        let repeated_color_pair = repeat_color_pair(unsafe { *source_row.get_unchecked(span_command.source_column_index) });
-        unsafe {
-            write_repeated_color_pairs::<8>(destination_ptr.add(span_command.destination_offset), repeated_color_pair);
-        }
-    }
-}
-
-#[inline(always)]
-unsafe fn write_span8_commands(
-    destination_ptr: *mut u32,
-    source_row: &[u32],
-    span_commands: &[NativeGbaViewportScaledSpanCommand],
-) {
-    for span_command in span_commands {
-        let repeated_color_pair = repeat_color_pair(unsafe { *source_row.get_unchecked(span_command.source_column_index) });
-        unsafe {
-            write_repeated_color_pairs::<4>(destination_ptr.add(span_command.destination_offset), repeated_color_pair);
-        }
-    }
-}
-
-#[inline(always)]
-unsafe fn write_span4_commands(
-    destination_ptr: *mut u32,
-    source_row: &[u32],
-    span_commands: &[NativeGbaViewportScaledSpanCommand],
-) {
-    for span_command in span_commands {
-        let repeated_color_pair = repeat_color_pair(unsafe { *source_row.get_unchecked(span_command.source_column_index) });
-        unsafe {
-            write_repeated_color_pairs::<2>(destination_ptr.add(span_command.destination_offset), repeated_color_pair);
-        }
-    }
-}
-
-#[inline(always)]
-unsafe fn write_span2_commands(
-    destination_ptr: *mut u32,
-    source_row: &[u32],
-    span_commands: &[NativeGbaViewportScaledSpanCommand],
-) {
-    for span_command in span_commands {
-        let repeated_color_pair = repeat_color_pair(unsafe { *source_row.get_unchecked(span_command.source_column_index) });
-        unsafe {
-            write_repeated_color_pairs::<1>(destination_ptr.add(span_command.destination_offset), repeated_color_pair);
-        }
-    }
-}
-
-#[inline(always)]
-unsafe fn write_span1_commands(
-    destination_ptr: *mut u32,
-    source_row: &[u32],
-    span_commands: &[NativeGbaViewportScaledSpanCommand],
-) {
-    for span_command in span_commands {
-        unsafe {
-            *destination_ptr.add(span_command.destination_offset) = *source_row.get_unchecked(span_command.source_column_index);
         }
     }
 }
@@ -588,83 +378,55 @@ fn ceil_divide(
 #[cfg(test)]
 mod tests {
     use super::{
-        GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT, NativeGbaViewportCompositorCache, NativeGbaViewportScaledRowRun, write_integer_scaled_source_row,
-        write_repeated_color_span, write_scaled_source_row_generic,
+        GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT, NativeGbaViewportCompositorCache, NativeGbaViewportPackedColorRun, write_integer_scaled_source_row,
+        write_repeated_color_span, write_scaled_source_row_from_packed_runs,
     };
     use crate::models::desktop::desktop_gba_frame_buffer::packed_gba_color_from_raw;
 
     #[test]
-    fn destination_maps_expand_source_pixels_into_repeated_source_runs() {
+    fn packed_source_row_runs_collapse_uniform_rows() {
         let mut cache = NativeGbaViewportCompositorCache::default();
+        cache.packed_source_row_scratch.fill(0x11);
 
-        cache.ensure_destination_maps(480, 160);
+        cache.rebuild_packed_source_row_runs();
 
         assert_eq!(
-            cache.destination_column_source_runs.as_slice()[0],
-            NativeGbaViewportScaledRowRun {
-                destination_start: 0,
-                destination_end: 2,
-                source_column_index: 0,
-            }
+            cache.packed_source_row_runs.as_slice(),
+            &[NativeGbaViewportPackedColorRun {
+                source_start: 0,
+                source_end: GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT,
+                packed_color: 0x11,
+            }]
         );
-        assert_eq!(
-            cache.destination_column_source_runs.as_slice()[1],
-            NativeGbaViewportScaledRowRun {
-                destination_start: 2,
-                destination_end: 4,
-                source_column_index: 1,
-            }
-        );
-        assert_eq!(cache.compiled_row_plan.span2_commands.len(), GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT);
-        assert_eq!(cache.compiled_row_plan.span1_commands.len(), 0);
-        assert_eq!(cache.compiled_row_plan.span4_commands.len(), 0);
     }
 
     #[test]
-    fn compiled_row_plan_decomposes_large_runs_into_power_of_two_span_buckets() {
+    fn packed_source_row_runs_split_when_color_changes() {
         let mut cache = NativeGbaViewportCompositorCache::default();
+        cache.packed_source_row_scratch.fill(0x11);
+        cache.packed_source_row_scratch[48..64].fill(0x22);
 
-        cache.ensure_destination_maps(19200, 160);
+        cache.rebuild_packed_source_row_runs();
 
-        assert_eq!(cache.compiled_row_plan.span64_commands.len(), GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT);
-        assert_eq!(cache.compiled_row_plan.span16_commands.len(), GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT);
-        assert_eq!(cache.compiled_row_plan.span32_commands.len(), 0);
-        assert_eq!(cache.compiled_row_plan.span8_commands.len(), 0);
-        assert_eq!(cache.compiled_row_plan.span4_commands.len(), 0);
-        assert_eq!(cache.compiled_row_plan.span2_commands.len(), 0);
-        assert_eq!(cache.compiled_row_plan.span1_commands.len(), 0);
-    }
-
-    #[test]
-    fn destination_maps_allow_sparse_source_runs_when_scaling_down() {
-        let mut cache = NativeGbaViewportCompositorCache::default();
-
-        cache.ensure_destination_maps(120, 160);
-
-        assert_eq!(cache.destination_column_source_runs.len(), 120);
         assert_eq!(
-            cache.destination_column_source_runs.as_slice()[0],
-            NativeGbaViewportScaledRowRun {
-                destination_start: 0,
-                destination_end: 1,
-                source_column_index: 0,
-            }
-        );
-        assert_eq!(
-            cache.destination_column_source_runs.as_slice()[1],
-            NativeGbaViewportScaledRowRun {
-                destination_start: 1,
-                destination_end: 2,
-                source_column_index: 2,
-            }
-        );
-        assert_eq!(
-            *cache.destination_column_source_runs.last(),
-            NativeGbaViewportScaledRowRun {
-                destination_start: 119,
-                destination_end: 120,
-                source_column_index: 238,
-            }
+            cache.packed_source_row_runs.as_slice(),
+            &[
+                NativeGbaViewportPackedColorRun {
+                    source_start: 0,
+                    source_end: 48,
+                    packed_color: 0x11,
+                },
+                NativeGbaViewportPackedColorRun {
+                    source_start: 48,
+                    source_end: 64,
+                    packed_color: 0x22,
+                },
+                NativeGbaViewportPackedColorRun {
+                    source_start: 64,
+                    source_end: GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT,
+                    packed_color: 0x11,
+                },
+            ]
         );
     }
 
@@ -700,18 +462,42 @@ mod tests {
     }
 
     #[test]
-    fn scaled_source_row_generic_reads_only_the_requested_clipped_columns() {
-        let mut cache = NativeGbaViewportCompositorCache::default();
-        cache.ensure_destination_maps(480, 160);
-
-        let mut source_row = [0u32; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT];
-        source_row[0] = 0x11;
-        source_row[1] = 0x22;
-        source_row[2] = 0x33;
-
+    fn scaled_source_row_from_packed_runs_reads_only_the_requested_clipped_columns() {
+        let packed_source_row_runs = [
+            NativeGbaViewportPackedColorRun {
+                source_start: 0,
+                source_end: 1,
+                packed_color: 0x11,
+            },
+            NativeGbaViewportPackedColorRun {
+                source_start: 1,
+                source_end: 2,
+                packed_color: 0x22,
+            },
+            NativeGbaViewportPackedColorRun {
+                source_start: 2,
+                source_end: 3,
+                packed_color: 0x33,
+            },
+        ];
         let mut destination = [0u32; 4];
-        write_scaled_source_row_generic(&mut destination, &source_row, cache.destination_column_source_runs.as_slice(), 1);
+
+        write_scaled_source_row_from_packed_runs(&mut destination, &packed_source_row_runs, 480, 1);
 
         assert_eq!(destination, [0x11, 0x22, 0x22, 0x33]);
+    }
+
+    #[test]
+    fn scaled_source_row_from_packed_runs_turns_uniform_rows_into_single_large_write() {
+        let packed_source_row_runs = [NativeGbaViewportPackedColorRun {
+            source_start: 0,
+            source_end: GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT,
+            packed_color: 0xAA55AA55,
+        }];
+        let mut destination = [0u32; 640];
+
+        write_scaled_source_row_from_packed_runs(&mut destination, &packed_source_row_runs, 640, 0);
+
+        assert!(destination.iter().all(|&pixel| pixel == 0xAA55AA55));
     }
 }

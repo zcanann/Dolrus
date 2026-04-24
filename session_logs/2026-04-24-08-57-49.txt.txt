@@ -1,0 +1,14 @@
+Session summary:
+- Replaced the generic native viewport row scaler's width-compiled geometry bucket plan with per-row packed-color RLE in `dolrus/source/app/app-desktop/src/desktop_shell/native_gba_viewport_compositor.rs`.
+- Added retained compositor scratch for `NativeGbaViewportPackedColorRun` so generic nearest-neighbor rows can coalesce adjacent equal packed pixels before expansion without per-row allocation churn.
+- Changed generic row rasterization to expand packed-color runs directly into destination spans, letting uniform or low-entropy source rows collapse into much larger writes while keeping the existing exact-integer `2x/3x/4x` fast paths intact.
+- Updated compositor tests to cover packed-color run rebuilding, clipped generic row rendering from packed runs, and the uniform-row large-write case.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+- 2-second native-shell smoke launch of `target/debug/app-desktop.exe --desktop-shell native`
+
+Notes:
+- Left unrelated untracked `tmp_*` probe/output files untouched.
+- Next step is profiling this RLE-based generic scaler to see whether the remaining cost stays in repeated-span writes or shifts elsewhere in the native viewport path.
