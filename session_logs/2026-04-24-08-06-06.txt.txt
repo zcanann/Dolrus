@@ -1,0 +1,14 @@
+Session summary:
+- Executed the next app-desktop render-plan slice by replacing the generic smooth viewport gather path with a cached source-to-destination run plan in `native_gba_viewport_compositor.rs`.
+- Added `common-types` to `app-desktop` so the compositor can keep the run plan in a reusable `ScratchVec` and avoid per-resize small-allocation churn.
+- Kept `portable_simd`, but only on contiguous repeated-color span writes where it stays write-oriented instead of paying gather costs.
+- Left the existing exact-integer row writers in place and cleaned their Rust 2024 unsafe-op warnings while touching the file.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+- 2-second smoke launch of `target/debug/app-desktop.exe --desktop-shell native`
+
+Notes:
+- Unrelated `tmp_*` files in the repo root were left untouched.
+- The next useful checkpoint is a fresh native-shell profile to see whether the remaining render cost moved into repeated span writes, raw row conversion, or shell/present glue.

@@ -261,6 +261,7 @@ version = "0.3.0"
 dependencies = [
  "anyhow",
  "common-errors",
+ "common-types",
  "eframe",
  "emulation-gba-input",
  "emulation-gba-loader",

@@ -7,6 +7,7 @@ edition = "2024"
 [dependencies]
 anyhow = "1.0.101"
 common-errors.workspace = true
+common-types.workspace = true
 emulation-gba-input.workspace = true
 emulation-gba-loader.workspace = true
 emulation-gba-machine.workspace = true
