@@ -11,6 +11,7 @@ common-types.workspace = true
 emulation-gba-input.workspace = true
 emulation-gba-loader.workspace = true
 emulation-gba-machine.workspace = true
+emulation-gba-ppu.workspace = true
 env_logger = "0.11.8"
 eframe = "0.33.3"
 epaint = "0.33.3"

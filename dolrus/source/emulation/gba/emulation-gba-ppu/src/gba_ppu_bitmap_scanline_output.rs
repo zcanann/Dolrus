@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use common_types::ScratchVec;
 use emulation_gba_io::{GbaAffineBackgroundId, GbaAffineBackgroundParameterComponent, GbaBackgroundId, GbaBlendEffect};
 use emulation_gba_memory::GbaMemoryMap;
 
@@ -13,6 +14,8 @@ const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
 const GBA_PPU_BITMAP_SCANLINE_OUTPUT_CANDIDATE_COUNT: usize = 2;
 const GBA_PPU_EMPTY_BITMAP_SCANLINE_OUTPUT_PIXEL: GbaPpuBitmapScanlineOutputPixel = GbaPpuBitmapScanlineOutputPixel::empty();
 const GBA_PPU_FORCED_BLANK_COLOR: GbaPpuColor = GbaPpuColor::new(0x7FFF);
+const GBA_PPU_FORCED_BLANK_BITMAP_COLOR_RUN: GbaPpuBitmapColorRun =
+    GbaPpuBitmapColorRun::new(0, GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16, GBA_PPU_FORCED_BLANK_COLOR);
 const GBA_PPU_FORCED_BLANK_BITMAP_SCANLINE_OUTPUT_PIXEL: GbaPpuBitmapScanlineOutputPixel =
     GbaPpuBitmapScanlineOutputPixel::from_backdrop_color(GBA_PPU_FORCED_BLANK_COLOR);
 const GBA_PPU_BITMAP_MODE_3_WIDTH: i32 = 240;
@@ -130,6 +133,41 @@ impl GbaPpuBitmapScanlineOutputPixel {
 
     pub const fn uses_backdrop_only(self) -> bool {
         self.frontmost_bitmap_background.is_none() && self.frontmost_object.is_none()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct GbaPpuBitmapColorRun {
+    start_pixel: u16,
+    end_pixel: u16,
+    color: GbaPpuColor,
+}
+
+impl GbaPpuBitmapColorRun {
+    pub const fn new(
+        start_pixel: u16,
+        end_pixel: u16,
+        color: GbaPpuColor,
+    ) -> Self {
+        Self { start_pixel, end_pixel, color }
+    }
+
+    pub const fn start_pixel(self) -> u16 {
+        self.start_pixel
+    }
+
+    pub const fn end_pixel(self) -> u16 {
+        self.end_pixel
+    }
+
+    pub const fn color(self) -> GbaPpuColor {
+        self.color
+    }
+}
+
+impl Default for GbaPpuBitmapColorRun {
+    fn default() -> Self {
+        Self::new(0, 0, GbaPpuColor::new(0))
     }
 }
 
@@ -259,6 +297,79 @@ impl GbaPpuScanlinePreparation {
             pixels,
             colors,
         }))
+    }
+
+    pub(crate) fn write_bitmap_scanline_colors_and_runs(
+        self,
+        memory_map: &GbaMemoryMap,
+        expected_scanline: u16,
+        destination_colors: &mut [GbaPpuColor],
+        destination_runs: &mut ScratchVec<GbaPpuBitmapColorRun>,
+    ) -> Result<(), DolrusError> {
+        if !matches!(self.display_control().display_mode(), 3 | 4 | 5) {
+            return Err(DolrusError::new(format!(
+                "bitmap scanline color/run write does not support display mode {}",
+                self.display_control().display_mode()
+            )));
+        }
+        if self.scanline() != expected_scanline {
+            return Err(DolrusError::new(format!(
+                "bitmap scanline color/run write expected scanline {expected_scanline} but resolved scanline {}",
+                self.scanline()
+            )));
+        }
+
+        debug_assert_eq!(destination_colors.len(), GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT);
+        destination_runs.reset_with_min_capacity(1);
+
+        if self.display_control().forced_blank() {
+            destination_colors.fill(GBA_PPU_FORCED_BLANK_COLOR);
+            destination_runs.push(GBA_PPU_FORCED_BLANK_BITMAP_COLOR_RUN);
+            return Ok(());
+        }
+
+        let layer_plan = self.resolve_layer_plan();
+        let compositing_plan = layer_plan.resolve_compositing_plan();
+        let backdrop_plan = compositing_plan.resolve_backdrop_plan(memory_map.read_palette_entry(0)?);
+        let object_cache = self.resolve_object_cache_for_visibility(memory_map, layer_plan.visibility())?;
+        let bitmap_background_pixels = build_bitmap_background_pixel_cache(self, memory_map, layer_plan)?;
+        let mut object_row_cache = crate::GbaPpuScanlineObjectRowCache::new();
+        let mut active_run_start = 0u16;
+        let mut active_run_color = GbaPpuColor::new(0);
+
+        for pixel in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
+            let resolved_pixel = resolve_bitmap_scanline_output_pixel(
+                self,
+                memory_map,
+                layer_plan,
+                compositing_plan,
+                backdrop_plan,
+                &object_cache,
+                &mut object_row_cache,
+                &bitmap_background_pixels,
+                pixel,
+            )?;
+            let color = resolved_pixel.color();
+            destination_colors[pixel as usize] = color;
+
+            if pixel == 0 {
+                active_run_color = color;
+                continue;
+            }
+
+            if color != active_run_color {
+                destination_runs.push(GbaPpuBitmapColorRun::new(active_run_start, pixel, active_run_color));
+                active_run_start = pixel;
+                active_run_color = color;
+            }
+        }
+
+        destination_runs.push(GbaPpuBitmapColorRun::new(
+            active_run_start,
+            GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16,
+            active_run_color,
+        ));
+        Ok(())
     }
 }
 

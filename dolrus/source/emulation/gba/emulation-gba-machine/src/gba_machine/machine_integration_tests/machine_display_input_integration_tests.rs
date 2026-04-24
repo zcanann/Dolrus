@@ -269,6 +269,22 @@ fn machine_visible_frame_captures_each_completed_scanline_within_one_step() {
     assert_eq!(visible_frame.color(0, 0), Some(GbaPpuColor::new(0x001F)));
     assert_eq!(visible_frame.color(1, 0), Some(GbaPpuColor::new(0x03E0)));
     assert_eq!(visible_frame.color(2, 0), None);
+    let first_scanline_runs = visible_frame.scanline_bitmap_color_runs(0).unwrap();
+    let second_scanline_runs = visible_frame.scanline_bitmap_color_runs(1).unwrap();
+    assert_eq!(first_scanline_runs.len(), 2);
+    assert_eq!(first_scanline_runs[0].start_pixel(), 0);
+    assert_eq!(first_scanline_runs[0].end_pixel(), 1);
+    assert_eq!(first_scanline_runs[0].color(), GbaPpuColor::new(0x001F));
+    assert_eq!(first_scanline_runs[1].start_pixel(), 1);
+    assert_eq!(first_scanline_runs[1].end_pixel(), 240);
+    assert_eq!(first_scanline_runs[1].color(), GbaPpuColor::new(0));
+    assert_eq!(second_scanline_runs.len(), 2);
+    assert_eq!(second_scanline_runs[0].start_pixel(), 0);
+    assert_eq!(second_scanline_runs[0].end_pixel(), 1);
+    assert_eq!(second_scanline_runs[0].color(), GbaPpuColor::new(0x03E0));
+    assert_eq!(second_scanline_runs[1].start_pixel(), 1);
+    assert_eq!(second_scanline_runs[1].end_pixel(), 240);
+    assert_eq!(second_scanline_runs[1].color(), GbaPpuColor::new(0));
 }
 
 #[test]

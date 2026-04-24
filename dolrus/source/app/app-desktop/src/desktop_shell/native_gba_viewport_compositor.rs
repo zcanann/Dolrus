@@ -127,6 +127,16 @@ impl NativeGbaViewportCompositorCache {
         source_row_index: usize,
         visible_frame_fully_captured: bool,
     ) {
+        let bitmap_color_runs = if visible_frame_fully_captured {
+            visible_frame.captured_scanline_bitmap_color_runs(source_row_index)
+        } else {
+            visible_frame.scanline_bitmap_color_runs(source_row_index as u16)
+        };
+        if let Some(bitmap_color_runs) = bitmap_color_runs {
+            rebuild_packed_source_row_runs_from_bitmap_color_runs(&mut self.packed_source_row_runs, bitmap_color_runs);
+            return;
+        }
+
         let scanline_colors = if visible_frame_fully_captured {
             Some(visible_frame.captured_scanline_colors(source_row_index))
         } else {
@@ -208,6 +218,21 @@ fn rebuild_packed_source_row_runs_from_raw_scanline(
             packed_color: packed_gba_color_from_raw(raw_color_key),
         });
         source_start = source_end;
+    }
+}
+
+fn rebuild_packed_source_row_runs_from_bitmap_color_runs(
+    packed_source_row_runs: &mut ScratchVec<NativeGbaViewportPackedColorRun>,
+    bitmap_color_runs: &[emulation_gba_ppu::GbaPpuBitmapColorRun],
+) {
+    packed_source_row_runs.reset_with_min_capacity(bitmap_color_runs.len());
+
+    for bitmap_color_run in bitmap_color_runs {
+        packed_source_row_runs.push(NativeGbaViewportPackedColorRun {
+            source_start: bitmap_color_run.start_pixel() as usize,
+            source_end: bitmap_color_run.end_pixel() as usize,
+            packed_color: packed_gba_color_from_raw(bitmap_color_run.color().raw_value()),
+        });
     }
 }
 
@@ -388,9 +413,11 @@ fn ceil_divide(
 mod tests {
     use super::{
         GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT, NativeGbaViewportCompositorCache, NativeGbaViewportPackedColorRun,
-        rebuild_packed_source_row_runs_from_raw_scanline, write_integer_scaled_source_row, write_repeated_color_span, write_scaled_source_row_from_packed_runs,
+        rebuild_packed_source_row_runs_from_bitmap_color_runs, rebuild_packed_source_row_runs_from_raw_scanline, write_integer_scaled_source_row,
+        write_repeated_color_span, write_scaled_source_row_from_packed_runs,
     };
     use crate::models::desktop::desktop_gba_frame_buffer::packed_gba_color_from_raw;
+    use emulation_gba_ppu::{GbaPpuBitmapColorRun, GbaPpuColor};
 
     #[test]
     fn packed_source_row_runs_collapse_uniform_rows() {
@@ -417,6 +444,39 @@ mod tests {
         raw_scanline_colors[48..64].fill(0x03E0);
 
         rebuild_packed_source_row_runs_from_raw_scanline(&mut cache.packed_source_row_runs, &raw_scanline_colors);
+
+        assert_eq!(
+            cache.packed_source_row_runs.as_slice(),
+            &[
+                NativeGbaViewportPackedColorRun {
+                    source_start: 0,
+                    source_end: 48,
+                    packed_color: packed_gba_color_from_raw(0x001F),
+                },
+                NativeGbaViewportPackedColorRun {
+                    source_start: 48,
+                    source_end: 64,
+                    packed_color: packed_gba_color_from_raw(0x03E0),
+                },
+                NativeGbaViewportPackedColorRun {
+                    source_start: 64,
+                    source_end: GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT,
+                    packed_color: packed_gba_color_from_raw(0x001F),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn packed_source_row_runs_reuse_bitmap_scanline_runs_without_rebuilding_pixels() {
+        let mut cache = NativeGbaViewportCompositorCache::default();
+        let bitmap_color_runs = [
+            GbaPpuBitmapColorRun::new(0, 48, GbaPpuColor::new(0x001F)),
+            GbaPpuBitmapColorRun::new(48, 64, GbaPpuColor::new(0x03E0)),
+            GbaPpuBitmapColorRun::new(64, GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16, GbaPpuColor::new(0x001F)),
+        ];
+
+        rebuild_packed_source_row_runs_from_bitmap_color_runs(&mut cache.packed_source_row_runs, &bitmap_color_runs);
 
         assert_eq!(
             cache.packed_source_row_runs.as_slice(),

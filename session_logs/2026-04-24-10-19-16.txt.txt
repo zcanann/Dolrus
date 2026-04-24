@@ -1,0 +1,34 @@
+Continued the bitmap-mode rendering optimization pass after the viewport-side run rebuild work.
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, `session_logs/2026-04-24-09-48-51.txt.txt`, and `session_logs/2026-04-24-09-54-03.txt.txt`.
+- Recent profiles showed desktop-side run rebuilding had improved, but bitmap scanline resolution and desktop run expansion were still jointly expensive.
+- The next agreed move was to push run/RLE representation further down into the PPU/output boundary instead of materializing bitmap rows and rebuilding runs later.
+
+What changed:
+- Added `GbaPpuBitmapColorRun` in `emulation-gba-ppu`.
+- Added a direct bitmap hot-path writer in `gba_ppu_bitmap_scanline_output.rs` that resolves bitmap scanlines into:
+  - final `GbaPpuColor` row output, and
+  - coalesced bitmap color runs in one pass.
+- Exposed that writer through `GbaPpuController::write_bitmap_scanline_colors_and_runs_from_register_bank(...)`.
+- Extended `GbaMachineVisibleFrame` to retain bitmap scanline runs per captured scanline, reusing retained `ScratchVec` storage across frames.
+- Updated machine visible-frame capture so bitmap display modes (`3/4/5`) now capture both the pixel row and bitmap color runs directly from the PPU hot path.
+- Updated the native desktop viewport compositor to consume retained bitmap scanline runs directly when available, bypassing raw-row-to-run rebuilding for bitmap scanlines.
+- Added test coverage in:
+  - `gba_ppu_bitmap_scanline_output_tests.rs`
+  - `machine_display_input_integration_tests.rs`
+  - `native_gba_viewport_compositor.rs` unit tests
+
+Why:
+- This preserves span structure longer across the PPU -> machine -> desktop boundary.
+- It avoids paying for a full bitmap-row materialization and then immediately reconstructing runs for the smooth nearest-neighbor viewport path.
+- It keeps the older row rebuild logic only as the non-bitmap fallback, which is still needed for other display modes.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+- 2-second smoke launch of `target/debug/app-desktop.exe --desktop-shell native`
+
+Notes:
+- The existing `tmp_*` probe/output files were left alone.
+- This is intentionally scoped to bitmap modes first; non-bitmap scanline output still uses the existing per-pixel path.

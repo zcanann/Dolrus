@@ -63,9 +63,22 @@ impl GbaMachine {
         }
 
         let visible_frame = &mut self.frame_store.visible_frame;
-        let scanline_pixels = visible_frame.scanline_pixels_mut(current_scanline)?;
-        self.ppu_controller
-            .write_scanline_colors_from_register_bank(register_bank, &self.memory_map, current_scanline, scanline_pixels)?;
-        visible_frame.mark_scanline_captured(current_scanline)
+        let uses_bitmap_runs = matches!(display_mode, 3..=5);
+        if uses_bitmap_runs {
+            let (scanline_pixels, scanline_bitmap_runs) = visible_frame.scanline_capture_buffers_mut(current_scanline)?;
+            self.ppu_controller
+                .write_bitmap_scanline_colors_and_runs_from_register_bank(
+                    register_bank,
+                    &self.memory_map,
+                    current_scanline,
+                    scanline_pixels,
+                    scanline_bitmap_runs,
+                )?;
+        } else {
+            let scanline_pixels = visible_frame.scanline_pixels_mut(current_scanline)?;
+            self.ppu_controller
+                .write_scanline_colors_from_register_bank(register_bank, &self.memory_map, current_scanline, scanline_pixels)?;
+        }
+        visible_frame.mark_scanline_captured(current_scanline, uses_bitmap_runs)
     }
 }

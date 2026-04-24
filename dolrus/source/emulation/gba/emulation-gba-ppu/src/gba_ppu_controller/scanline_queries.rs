@@ -1,11 +1,12 @@
 use common_errors::DolrusError;
+use common_types::ScratchVec;
 use emulation_gba_io::GbaIoRegisterBank;
 use emulation_gba_memory::GbaMemoryMap;
 
 use super::GbaPpuController;
 use crate::{
-    GbaPpuAffineBackgroundPixel, GbaPpuAffineScanlineOutput, GbaPpuBitmapBackgroundPixel, GbaPpuBitmapScanlineOutput, GbaPpuMode0ScanlineOutput,
-    GbaPpuMode1ScanlineOutput, GbaPpuObjectPixel, GbaPpuScanlineOutput, GbaPpuScanlinePreparation, GbaPpuTextBackgroundPixel,
+    GbaPpuAffineBackgroundPixel, GbaPpuAffineScanlineOutput, GbaPpuBitmapBackgroundPixel, GbaPpuBitmapColorRun, GbaPpuBitmapScanlineOutput,
+    GbaPpuMode0ScanlineOutput, GbaPpuMode1ScanlineOutput, GbaPpuObjectPixel, GbaPpuScanlineOutput, GbaPpuScanlinePreparation, GbaPpuTextBackgroundPixel,
 };
 
 #[cfg(test)]
@@ -200,5 +201,17 @@ impl GbaPpuController {
         let mut scanline_workspace = self.scanline_workspace.borrow_mut();
         self.prepare_scanline(register_bank)?
             .write_scanline_colors_with_workspace(memory_map, expected_scanline, &mut scanline_workspace, destination)
+    }
+
+    pub fn write_bitmap_scanline_colors_and_runs_from_register_bank(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+        memory_map: &GbaMemoryMap,
+        expected_scanline: u16,
+        destination_colors: &mut [crate::GbaPpuColor],
+        destination_runs: &mut ScratchVec<GbaPpuBitmapColorRun>,
+    ) -> Result<(), DolrusError> {
+        self.prepare_scanline(register_bank)?
+            .write_bitmap_scanline_colors_and_runs(memory_map, expected_scanline, destination_colors, destination_runs)
     }
 }

@@ -1,10 +1,11 @@
+use common_types::ScratchVec;
 use emulation_gba_io::{
     GBA_IO_REGISTER_WININ_OFFSET, GBA_IO_REGISTER_WINOUT_OFFSET, GbaAffineBackgroundId, GbaAffineBackgroundParameterComponent,
     GbaAffineBackgroundReferenceAxis, GbaBackgroundId, GbaBlendAlphaCoefficients, GbaWindowAxis, GbaWindowId,
 };
 use emulation_gba_memory::GbaMemoryMap;
 
-use crate::{GbaPpuColor, GbaPpuController, GbaPpuObjectMode};
+use crate::{GbaPpuBitmapColorRun, GbaPpuColor, GbaPpuController, GbaPpuObjectMode};
 
 #[test]
 fn resolves_mode_4_scanline_pixels_to_bitmap_or_backdrop_based_on_palette_zero_transparency() {
@@ -66,6 +67,65 @@ fn resolves_mode_4_scanline_pixels_to_bitmap_or_backdrop_based_on_palette_zero_t
     assert_eq!(transparent_pixel.alpha_target_2_bitmap_background(), None);
     assert!(!transparent_pixel.alpha_blended_with_backdrop());
     assert!(transparent_pixel.uses_backdrop_only());
+}
+
+#[test]
+fn direct_bitmap_run_writer_matches_the_resolved_mode_4_scanline_output() {
+    let mut ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x0414)?;
+            ppu_controller.write_affine_background_parameter(
+                register_bank,
+                GbaAffineBackgroundId::Background2,
+                GbaAffineBackgroundParameterComponent::Pa,
+                0x0100,
+            )?;
+            ppu_controller.write_affine_background_reference_halfword(
+                register_bank,
+                GbaAffineBackgroundId::Background2,
+                GbaAffineBackgroundReferenceAxis::X,
+                emulation_gba_io::GbaAffineBackgroundReferenceHalfword::Low,
+                10u16 << 8,
+            )?;
+            ppu_controller.write_affine_background_reference_halfword(
+                register_bank,
+                GbaAffineBackgroundId::Background2,
+                GbaAffineBackgroundReferenceAxis::Y,
+                emulation_gba_io::GbaAffineBackgroundReferenceHalfword::Low,
+                5u16 << 8,
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    memory_map.write_palette_entry(0, 0x4210).unwrap();
+    memory_map.write_palette_entry(7, 0x1234).unwrap();
+    memory_map
+        .write_video_ram_halfword(0x0000_A000 + (5u32 * 240) + 10, 0x0007)
+        .unwrap();
+
+    let resolved_scanline_output = ppu_controller
+        .resolve_bitmap_scanline_output(&memory_map)
+        .unwrap()
+        .unwrap();
+    let mut written_colors = [GbaPpuColor::new(0); 240];
+    let mut bitmap_color_runs = ScratchVec::new();
+    memory_map
+        .with_io_register_bank(|register_bank| {
+            ppu_controller.write_bitmap_scanline_colors_and_runs_from_register_bank(register_bank, &memory_map, 0, &mut written_colors, &mut bitmap_color_runs)
+        })
+        .unwrap();
+
+    assert_eq!(written_colors.as_slice(), resolved_scanline_output.colors());
+    assert_eq!(
+        bitmap_color_runs.as_slice(),
+        &[
+            GbaPpuBitmapColorRun::new(0, 1, GbaPpuColor::new(0x1234)),
+            GbaPpuBitmapColorRun::new(1, 240, GbaPpuColor::new(0x4210)),
+        ]
+    );
 }
 
 #[test]
