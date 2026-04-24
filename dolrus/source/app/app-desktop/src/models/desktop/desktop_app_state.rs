@@ -1,4 +1,5 @@
 use crate::models::desktop::desktop_repaint_signal::DesktopRepaintSignal;
+use crate::runtime_failure_report::write_live_gba_session_failure_report;
 use runtime_gba_session::{RuntimeGbaLinkedSession, RuntimeGbaLinkedSessionPublishedFrame};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -293,7 +294,11 @@ impl DesktopAppState {
             .map(|gba_session| gba_session.primary_rom_path().display().to_string())
             .unwrap_or_else(|| "<unknown>".to_string());
         self.gba_session = None;
+        let crash_report_path = write_live_gba_session_failure_report(&rom_path, &worker_error_message);
         self.log(format!("Live GBA session failed while running {}: {}", rom_path, worker_error_message));
+        if let Some(crash_report_path) = crash_report_path {
+            self.log(format!("Wrote GBA session failure report to {}", crash_report_path.display()));
+        }
     }
 
     pub fn set_gba_pressed_keys_mask(

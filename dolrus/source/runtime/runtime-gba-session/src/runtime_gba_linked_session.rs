@@ -4,6 +4,8 @@ use common_errors::DolrusError;
 use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionStepOutcome};
 use emulation_session_types::SessionId;
 use std::{
+    backtrace::Backtrace,
+    panic::{self, AssertUnwindSafe},
     path::{Path, PathBuf},
     sync::{
         Arc, RwLock,
@@ -152,93 +154,103 @@ fn spawn_linked_session_worker(
     stop_requested: Arc<AtomicBool>,
 ) -> JoinHandle<()> {
     thread::spawn(move || {
-        let console_count = linked_session.topology_summary().console_handles().len();
-        let mut machine_stepper = match RuntimeGbaLinkedMachineStepper::new(console_count) {
-            Ok(machine_stepper) => machine_stepper,
-            Err(error) => {
+        let worker_result = panic::catch_unwind(AssertUnwindSafe(|| {
+            run_linked_session_worker(&mut linked_session, &request_repaint, &frame_state, &pressed_keys_mask, &stop_requested)
+        }));
+
+        match worker_result {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => {
+                write_worker_error(&frame_state, &request_repaint, error);
+            }
+            Err(panic_payload) => {
+                let panic_message = panic_payload
+                    .downcast_ref::<&str>()
+                    .map(|message| (*message).to_string())
+                    .or_else(|| panic_payload.downcast_ref::<String>().cloned())
+                    .unwrap_or_else(|| "unknown panic payload".to_string());
+                let backtrace = Backtrace::force_capture();
                 write_worker_error(
                     &frame_state,
                     &request_repaint,
-                    format!("Failed to create live linked GBA machine stepper: {}", error.message()),
+                    format!("Live linked GBA session panicked: {panic_message}\nBacktrace:\n{backtrace}"),
                 );
-                return;
-            }
-        };
-        let mut accumulated_cycles = f64::from(GBA_VISIBLE_FRAME_CYCLE_COUNT);
-        let mut last_step_instant = Instant::now();
-        let mut last_pressed_keys_mask = GBA_KEY_MASK_NONE_PRESSED;
-        let mut step_outcome = GbaLinkedSessionStepOutcome::default();
-
-        while !stop_requested.load(Ordering::Relaxed) {
-            let next_pressed_keys_mask = pressed_keys_mask.load(Ordering::Relaxed);
-            if next_pressed_keys_mask != last_pressed_keys_mask {
-                for console_index in 0..console_count {
-                    if let Err(error) = linked_session.set_pressed_keys(console_index, next_pressed_keys_mask) {
-                        write_worker_error(
-                            &frame_state,
-                            &request_repaint,
-                            format!("Live linked GBA session input failed for console {console_index}: {}", error.message()),
-                        );
-                        return;
-                    }
-                }
-
-                last_pressed_keys_mask = next_pressed_keys_mask;
-            }
-
-            let now = Instant::now();
-            let elapsed = now
-                .saturating_duration_since(last_step_instant)
-                .min(MAX_SESSION_CATCH_UP);
-            last_step_instant = now;
-
-            accumulated_cycles = (accumulated_cycles + (elapsed.as_secs_f64() * GBA_CPU_CYCLES_PER_SECOND)).min(GBA_FRAME_CYCLE_COUNT);
-
-            let elapsed_cycles = accumulated_cycles.floor() as u32;
-            if elapsed_cycles == 0 {
-                thread::sleep(SESSION_IDLE_SLEEP);
-                continue;
-            }
-
-            accumulated_cycles -= f64::from(elapsed_cycles);
-
-            let mut remaining_elapsed_cycles = elapsed_cycles;
-            let mut published_completed_frame = false;
-            while remaining_elapsed_cycles != 0 {
-                let step_cycle_count = remaining_elapsed_cycles.min(SESSION_STEP_CHUNK_CYCLE_COUNT);
-                remaining_elapsed_cycles -= step_cycle_count;
-
-                if let Err(error) = linked_session.step_into_with_machine_stepper(step_cycle_count, &mut step_outcome, &mut machine_stepper) {
-                    write_worker_error(
-                        &frame_state,
-                        &request_repaint,
-                        format!("Live linked GBA session stepping failed: {}", error.message()),
-                    );
-                    return;
-                }
-
-                if step_outcome.blocked_on_joybus_host_work() {
-                    write_worker_error(
-                        &frame_state,
-                        &request_repaint,
-                        format!(
-                            "Live linked GBA session blocked on {} pending JoyBus host command request(s).",
-                            step_outcome.pending_joybus_host_command_requests().len()
-                        ),
-                    );
-                    return;
-                }
-
-                if write_completed_frame_publications(&frame_state, &request_repaint, step_outcome.completed_frame_publications()) {
-                    published_completed_frame = true;
-                }
-            }
-
-            if !published_completed_frame {
-                thread::sleep(SESSION_IDLE_SLEEP);
             }
         }
     })
+}
+
+fn run_linked_session_worker(
+    linked_session: &mut GbaLinkedSession,
+    request_repaint: &Arc<dyn Fn() + Send + Sync>,
+    frame_state: &Arc<RwLock<RuntimeGbaLinkedSessionRawFrameState>>,
+    pressed_keys_mask: &Arc<AtomicU16>,
+    stop_requested: &Arc<AtomicBool>,
+) -> Result<(), String> {
+    let console_count = linked_session.topology_summary().console_handles().len();
+    let mut machine_stepper =
+        RuntimeGbaLinkedMachineStepper::new(console_count).map_err(|error| format!("Failed to create live linked GBA machine stepper: {}", error.message()))?;
+    let mut accumulated_cycles = f64::from(GBA_VISIBLE_FRAME_CYCLE_COUNT);
+    let mut last_step_instant = Instant::now();
+    let mut last_pressed_keys_mask = GBA_KEY_MASK_NONE_PRESSED;
+    let mut step_outcome = GbaLinkedSessionStepOutcome::default();
+
+    while !stop_requested.load(Ordering::Relaxed) {
+        let next_pressed_keys_mask = pressed_keys_mask.load(Ordering::Relaxed);
+        if next_pressed_keys_mask != last_pressed_keys_mask {
+            for console_index in 0..console_count {
+                linked_session
+                    .set_pressed_keys(console_index, next_pressed_keys_mask)
+                    .map_err(|error| format!("Live linked GBA session input failed for console {console_index}: {}", error.message()))?;
+            }
+
+            last_pressed_keys_mask = next_pressed_keys_mask;
+        }
+
+        let now = Instant::now();
+        let elapsed = now
+            .saturating_duration_since(last_step_instant)
+            .min(MAX_SESSION_CATCH_UP);
+        last_step_instant = now;
+
+        accumulated_cycles = (accumulated_cycles + (elapsed.as_secs_f64() * GBA_CPU_CYCLES_PER_SECOND)).min(GBA_FRAME_CYCLE_COUNT);
+
+        let elapsed_cycles = accumulated_cycles.floor() as u32;
+        if elapsed_cycles == 0 {
+            thread::sleep(SESSION_IDLE_SLEEP);
+            continue;
+        }
+
+        accumulated_cycles -= f64::from(elapsed_cycles);
+
+        let mut remaining_elapsed_cycles = elapsed_cycles;
+        let mut published_completed_frame = false;
+        while remaining_elapsed_cycles != 0 {
+            let step_cycle_count = remaining_elapsed_cycles.min(SESSION_STEP_CHUNK_CYCLE_COUNT);
+            remaining_elapsed_cycles -= step_cycle_count;
+
+            linked_session
+                .step_into_with_machine_stepper(step_cycle_count, &mut step_outcome, &mut machine_stepper)
+                .map_err(|error| format!("Live linked GBA session stepping failed: {}", error.message()))?;
+
+            if step_outcome.blocked_on_joybus_host_work() {
+                return Err(format!(
+                    "Live linked GBA session blocked on {} pending JoyBus host command request(s).",
+                    step_outcome.pending_joybus_host_command_requests().len()
+                ));
+            }
+
+            if write_completed_frame_publications(frame_state, request_repaint, step_outcome.completed_frame_publications()) {
+                published_completed_frame = true;
+            }
+        }
+
+        if !published_completed_frame {
+            thread::sleep(SESSION_IDLE_SLEEP);
+        }
+    }
+
+    Ok(())
 }
 
 fn write_worker_error(

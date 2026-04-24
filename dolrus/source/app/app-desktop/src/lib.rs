@@ -6,6 +6,7 @@ pub mod app_context;
 pub mod desktop_entry;
 pub mod desktop_shell;
 pub mod models;
+pub mod runtime_failure_report;
 pub mod ui;
 pub mod views;
 

@@ -1,0 +1,42 @@
+Session focus:
+- Add durable crash/failure reporting for app-desktop and live GBA sessions so runtime regressions like the Brother Bear crash leave a concrete artifact instead of disappearing into the UI.
+- Re-check the latest 4-GBA profile after the conservative instruction batching work.
+
+What changed:
+- Added process-level failure reporting in `app-desktop` through a new `runtime_failure_report.rs` helper.
+- Installed a global panic hook in `main()` that writes `app-desktop-panic-*.txt` reports with location, thread name, panic message, and a forced backtrace.
+- Routed all `main()`-level errors, including startup-option parse failures, through `write_process_failure_report(...)` so `app-desktop-failure-*.txt` reports are written for top-level `Result` errors.
+- Kept the earlier worker-level live-session reporting path and moved the file writing logic behind the shared helper so both process-level and session-level failures go to `session_logs/runtime_failures/`.
+- Preserved the desktop UI log entry when a live GBA session fails, and now also logs the on-disk report path when one exists.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test --workspace`
+- `cargo build -p app-desktop`
+- Validated the new persistent failure-report path with a forced startup failure:
+  - `target/debug/app-desktop.exe --desktop-shell bogus`
+  - observed `session_logs/runtime_failures/app-desktop-failure-*.txt`
+  - removed the synthetic validation report afterward so the repo would not keep bogus runtime noise
+
+Brother Bear investigation notes:
+- Tried direct native-shell repros of `2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba` from the shell.
+- In this agent environment, the launched `app-desktop.exe` exits with code `1`, but that path did not produce a live-session or process report under the repo `session_logs/runtime_failures/`.
+- Because the same binary does write reports for deterministic top-level failures, the shell-driven Brother Bear repro here is likely not faithfully matching the owner’s normal interactive desktop launch environment.
+- So we now have the reporting mechanism in place, but I did not yet capture the real Brother Bear crash artifact itself in this session.
+
+Profile read:
+- The latest profile is materially healthier than the earlier “boundary engine got worse” capture.
+- Runtime boundary overhead is way down relative to that worse snapshot:
+  - `record_runtime_step_chunk`: 16.17%
+  - `record_instruction_timer_audio_step_chunks`: 12.14%
+  - `service_runtime_boundary_chunk`: 3.32%
+- That suggests the conservative batching pass is buying real throughput.
+- New visible overhead is the batching machinery itself:
+  - `peek_arm7tdmi_decoded_instruction_for_current_execution`: 5.08%
+  - `flush_batched_instruction_runtime_cycles`: 4.32%
+  - `batchable_instruction_runtime_deadline_cycle_count`: 3.87%
+- So the next correctness work should focus on validating the batching classification/flush behavior against ROMs like Brother Bear rather than immediately chasing more scheduler/boundary tuning.
+
+Next likely step:
+- Reproduce Brother Bear from the normal interactive native shell with this new build and inspect the generated `session_logs/runtime_failures/` report.
+- If the interactive repro still leaves no report, broaden capture around the native shell window/message loop and any non-Rust termination path.
