@@ -1,6 +1,10 @@
 use crate::desktop_shell::native_software_compositor::{NativeSoftwareCompositorRect, NativeSoftwareCompositorTarget};
-use crate::models::desktop::desktop_gba_frame_buffer::{GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT, GBA_VISIBLE_SCANLINE_COUNT};
-use crate::models::desktop::desktop_gba_session::DesktopGbaSessionPublishedPackedFrame;
+use crate::models::desktop::desktop_gba_frame_buffer::{
+    GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT, GBA_VISIBLE_SCANLINE_COUNT, copy_raw_gba_scanline_row_to_packed_buffer,
+};
+use emulation_gba_machine::GbaMachineVisibleFrame;
+
+const OPAQUE_BLACK_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
 
 pub(crate) struct NativeGbaViewportCompositorCache {
     scaled_destination_width: usize,
@@ -8,6 +12,7 @@ pub(crate) struct NativeGbaViewportCompositorCache {
     horizontal_integer_scale_factor: Option<usize>,
     source_column_destination_starts: [usize; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT + 1],
     source_row_indices: Vec<usize>,
+    packed_source_row_scratch: [u32; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT],
 }
 
 impl Default for NativeGbaViewportCompositorCache {
@@ -18,6 +23,7 @@ impl Default for NativeGbaViewportCompositorCache {
             horizontal_integer_scale_factor: None,
             source_column_destination_starts: [0; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT + 1],
             source_row_indices: Vec::new(),
+            packed_source_row_scratch: [OPAQUE_BLACK_COLOR32_PACKED; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT],
         }
     }
 }
@@ -26,8 +32,7 @@ impl NativeGbaViewportCompositorCache {
     pub(crate) fn render_visible_frame_nearest(
         &mut self,
         target: &mut NativeSoftwareCompositorTarget<'_>,
-        packed_frame: &DesktopGbaSessionPublishedPackedFrame,
-        frame_serial: u64,
+        visible_frame: &GbaMachineVisibleFrame,
         destination_rect: NativeSoftwareCompositorRect,
         clip_rect: NativeSoftwareCompositorRect,
     ) {
@@ -46,24 +51,28 @@ impl NativeGbaViewportCompositorCache {
         let destination_width = destination_rect.width().max(1) as usize;
         let destination_height = destination_rect.height().max(1) as usize;
         self.ensure_destination_maps(destination_width, destination_height);
-        let _ = frame_serial;
+        let visible_frame_fully_captured = visible_frame.captured_scanline_count() == GBA_VISIBLE_SCANLINE_COUNT as u16;
 
         let clipped_left_offset = (clipped_destination_rect.left - destination_rect.left) as usize;
         let clipped_right_offset = clipped_left_offset + clipped_destination_rect.width() as usize;
         let writes_full_destination_width = clipped_left_offset == 0 && clipped_right_offset == destination_width;
+        let mut last_source_row_index = None;
 
         let mut destination_row_index = clipped_destination_rect.top;
         while destination_row_index < clipped_destination_rect.bottom {
             let relative_destination_row_index = (destination_row_index - destination_rect.top) as usize;
             let source_row_index = self.source_row_indices[relative_destination_row_index];
-            let packed_source_row = packed_frame.scanline_pixels(source_row_index);
+            if last_source_row_index != Some(source_row_index) {
+                self.refresh_packed_source_row_scratch(visible_frame, source_row_index, visible_frame_fully_captured);
+                last_source_row_index = Some(source_row_index);
+            }
             let target_row_start = destination_row_index as usize * target.stride + clipped_destination_rect.left as usize;
             let target_row_end = target_row_start + clipped_destination_rect.width() as usize;
             let destination_row = &mut target.pixels[target_row_start..target_row_end];
             if writes_full_destination_width {
                 write_scaled_source_row(
                     destination_row,
-                    packed_source_row,
+                    &self.packed_source_row_scratch,
                     destination_width,
                     self.horizontal_integer_scale_factor,
                     &self.source_column_destination_starts,
@@ -71,7 +80,7 @@ impl NativeGbaViewportCompositorCache {
             } else {
                 write_scaled_source_row_range(
                     destination_row,
-                    packed_source_row,
+                    &self.packed_source_row_scratch,
                     clipped_left_offset,
                     clipped_right_offset,
                     &self.source_column_destination_starts,
@@ -79,6 +88,29 @@ impl NativeGbaViewportCompositorCache {
             }
             destination_row_index += 1;
         }
+    }
+
+    fn refresh_packed_source_row_scratch(
+        &mut self,
+        visible_frame: &GbaMachineVisibleFrame,
+        source_row_index: usize,
+        visible_frame_fully_captured: bool,
+    ) {
+        let scanline_colors = if visible_frame_fully_captured {
+            Some(visible_frame.captured_scanline_colors(source_row_index))
+        } else {
+            visible_frame.scanline_colors(source_row_index as u16)
+        };
+        let Some(scanline_colors) = scanline_colors else {
+            self.packed_source_row_scratch.fill(OPAQUE_BLACK_COLOR32_PACKED);
+            return;
+        };
+
+        // Visible frame scanline storage is a contiguous `[repr(transparent)]` wrapper over `u16`,
+        // so the compositor can convert one raw row at a time without going through the packed frame
+        // publication path.
+        let raw_scanline_colors = unsafe { &*(scanline_colors as *const _ as *const [u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT]) };
+        copy_raw_gba_scanline_row_to_packed_buffer(&mut self.packed_source_row_scratch, raw_scanline_colors);
     }
 
     fn ensure_destination_maps(

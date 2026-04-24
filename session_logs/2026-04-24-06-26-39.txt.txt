@@ -1,0 +1,27 @@
+Session Summary
+- Executed the next render-plan stage by splitting the native shell off the generic packed-frame path so the native viewport now renders directly from published visible-frame scanlines.
+
+Changes
+- In `dolrus/source/app/app-desktop/src/desktop_shell/native_desktop_shell.rs`:
+  - Stopped fetching packed GBA frame publication for the native shell paint path.
+  - Kept the existing raw visible-frame publication query and now pass that directly into the native viewport render step.
+  - Updated the composite/render path signatures so native viewport drawing consumes `DesktopGbaSessionPublishedFrame` instead of `DesktopGbaSessionPublishedPackedFrame`.
+- In `dolrus/source/app/app-desktop/src/desktop_shell/native_gba_viewport_compositor.rs`:
+  - Switched `render_visible_frame_nearest(...)` from packed-frame input to `GbaMachineVisibleFrame`.
+  - Added a small per-row packed scratch buffer inside the compositor cache.
+  - Convert one raw visible scanline at a time into that scratch row using the existing packed color conversion helper, then raster the scaled destination rows from that scratch buffer.
+  - Reuse the converted scratch row across repeated destination rows that map to the same source scanline, keeping the Stage 1 direct-raster architecture intact while removing the native shell’s dependency on the packed publication lane.
+
+Why This Pass
+- Stage 3 of the active plan is to split native shell rendering from generic packed publication.
+- Before this pass, the native shell still depended on packed-frame publication even though it already had access to the raw visible frame.
+- This pass keeps packed publication available for egui and other generic consumers while letting the native shell render from the cheapest directly published source it already owns.
+
+Verification
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/` successfully.
+- Ran a 2-second controlled smoke launch of `target/debug/app-desktop.exe --desktop-shell native`.
+
+Notes
+- `cargo test --workspace` still reports pre-existing warnings, including the existing `unsafe_op_in_unsafe_fn` warnings in `native_gba_viewport_compositor.rs`; this pass did not change warning policy.
+- Unrelated untracked `tmp_*` files were left untouched.
