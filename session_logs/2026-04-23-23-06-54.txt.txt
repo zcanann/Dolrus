@@ -1,0 +1,15 @@
+Session Summary
+- Executed the first converter-freshness slice from the updated desktop performance plan.
+- Stopped raw visible-frame publication from requesting immediate repaints; packed-frame publication remains the repaint source for live viewport updates.
+- Added coarse row-band conversion support in `desktop_gba_frame_buffer.rs` so the converter worker can process `240x160` frames in bounded scanline ranges instead of only as whole-frame conversions.
+- Updated the dedicated packed-frame converter worker to convert in `20`-scanline bands and abort the current conversion if a newer raw frame serial appears before the frame is finished.
+- Kept the hand-off latest-only and non-blocking: emulation still publishes raw frames cheaply, conversion still publishes packed frames separately, and stale conversion work can now be dropped before a full-frame finish.
+
+Verification
+- `cargo fmt --all`
+- `cargo test --workspace`
+- 2-second smoke launch of `target/debug/app-desktop.exe --desktop-shell native`
+
+Notes
+- This pass intentionally attacks freshness and wasted conversion work before changing converter throughput or converter parallelism.
+- Unrelated `tmp_*` files in the workspace were left untouched.

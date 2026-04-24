@@ -1,5 +1,5 @@
 use crate::models::desktop::desktop_gba_frame_buffer::{
-    PACKED_GBA_FRAME_PIXEL_COUNT, new_packed_gba_frame_buffer, sync_packed_gba_frame_buffer_from_visible_frame,
+    GBA_VISIBLE_SCANLINE_COUNT, PACKED_GBA_FRAME_PIXEL_COUNT, new_packed_gba_frame_buffer, sync_packed_gba_frame_buffer_row_range_from_visible_frame,
 };
 use crate::models::desktop::desktop_repaint_signal::DesktopRepaintSignal;
 use common_errors::DolrusError;
@@ -24,6 +24,7 @@ const SESSION_STEP_CHUNK_CYCLE_COUNT: u32 = 4096;
 const MAX_SESSION_CATCH_UP: Duration = Duration::from_millis(33);
 const SESSION_IDLE_SLEEP: Duration = Duration::from_millis(1);
 const FRAME_BUFFER_SLOT_COUNT: usize = 3;
+const PACKED_FRAME_CONVERTER_SCANLINE_BAND_HEIGHT: usize = 20;
 
 pub struct DesktopGbaSessionPublishedFrame {
     visible_frame: GbaMachineVisibleFrame,
@@ -261,7 +262,6 @@ fn spawn_session_worker(
                         latest_completed_frame_index = Some(completed_frame.frame_index().0);
                         if write_visible_frame(&frame_state, completed_frame.visible_frame()) {
                             published_completed_frame = true;
-                            repaint_signal.request_repaint();
                         }
                     }
                 }
@@ -307,7 +307,28 @@ fn spawn_frame_converter_worker(
                 continue;
             }
 
-            sync_packed_gba_frame_buffer_from_visible_frame(&mut staging_packed_frame_pixels, published_frame.visible_frame());
+            let mut conversion_aborted = false;
+            let mut start_scanline_index = 0;
+            while start_scanline_index < GBA_VISIBLE_SCANLINE_COUNT {
+                let end_scanline_index = (start_scanline_index + PACKED_FRAME_CONVERTER_SCANLINE_BAND_HEIGHT).min(GBA_VISIBLE_SCANLINE_COUNT);
+                sync_packed_gba_frame_buffer_row_range_from_visible_frame(
+                    &mut staging_packed_frame_pixels,
+                    published_frame.visible_frame(),
+                    start_scanline_index,
+                    end_scanline_index,
+                );
+
+                if latest_visible_frame_serial(&raw_frame_state).is_some_and(|latest_frame_serial| latest_frame_serial > raw_frame_serial) {
+                    conversion_aborted = true;
+                    break;
+                }
+
+                start_scanline_index = end_scanline_index;
+            }
+            if conversion_aborted {
+                continue;
+            }
+
             staged_frame_serial = raw_frame_serial;
             staged_frame_ready = true;
         }
@@ -356,6 +377,11 @@ fn read_latest_visible_frame(raw_frame_state: &Arc<RwLock<DesktopGbaSessionRawFr
     }
     let published_frame = Arc::clone(&frame_state.published_frames[frame_state.published_frame_slot_index]);
     Some((frame_state.frame_serial, published_frame))
+}
+
+fn latest_visible_frame_serial(raw_frame_state: &Arc<RwLock<DesktopGbaSessionRawFrameState>>) -> Option<u64> {
+    let frame_state = raw_frame_state.read().ok()?;
+    (frame_state.frame_serial != 0).then_some(frame_state.frame_serial)
 }
 
 fn write_packed_frame(

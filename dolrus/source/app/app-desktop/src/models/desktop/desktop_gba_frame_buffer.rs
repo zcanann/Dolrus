@@ -16,12 +16,27 @@ pub(crate) fn sync_packed_gba_frame_buffer_from_visible_frame(
 ) {
     debug_assert_eq!(display_buffer.len(), PACKED_GBA_FRAME_PIXEL_COUNT);
 
-    for (scanline_index, packed_scanline_pixels) in display_buffer
-        .chunks_mut(GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT)
-        .enumerate()
-    {
+    sync_packed_gba_frame_buffer_row_range_from_visible_frame(display_buffer, visible_frame, 0, GBA_VISIBLE_SCANLINE_COUNT);
+}
+
+pub(crate) fn sync_packed_gba_frame_buffer_row_range_from_visible_frame(
+    display_buffer: &mut [u32],
+    visible_frame: &GbaMachineVisibleFrame,
+    start_scanline_index: usize,
+    end_scanline_index: usize,
+) {
+    debug_assert_eq!(display_buffer.len(), PACKED_GBA_FRAME_PIXEL_COUNT);
+    debug_assert!(start_scanline_index <= end_scanline_index);
+    debug_assert!(end_scanline_index <= GBA_VISIBLE_SCANLINE_COUNT);
+
+    let mut scanline_index = start_scanline_index;
+    while scanline_index < end_scanline_index {
+        let scanline_start = scanline_index * GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
+        let scanline_end = scanline_start + GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
+        let packed_scanline_pixels = &mut display_buffer[scanline_start..scanline_end];
         let Some(scanline_colors) = visible_frame.scanline_colors(scanline_index as u16) else {
             packed_scanline_pixels.fill(OPAQUE_BLACK_COLOR32_PACKED);
+            scanline_index += 1;
             continue;
         };
 
@@ -29,6 +44,7 @@ pub(crate) fn sync_packed_gba_frame_buffer_from_visible_frame(
         // reinterpret a whole row and run a packed conversion over it without per-pixel method calls.
         let raw_scanline_colors = unsafe { &*(scanline_colors as *const _ as *const [u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT]) };
         copy_raw_gba_scanline_row_to_packed_buffer(packed_scanline_pixels, raw_scanline_colors);
+        scanline_index += 1;
     }
 }
 
