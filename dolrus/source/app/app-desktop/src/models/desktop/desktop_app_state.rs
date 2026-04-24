@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 const LIVE_LINKED_GBA_SESSION_MACHINE_COUNT: usize = 4;
+const SUPPORTED_GAME_LIBRARY_FILE_EXTENSIONS: &[&str] = &["gba"];
 
 #[derive(Clone, Debug, Default)]
 pub struct DesktopLaunchOptions {
@@ -192,6 +193,10 @@ impl DesktopAppState {
                     .filter_map(|entry| {
                         let entry = entry.ok()?;
                         let metadata = entry.metadata().ok()?;
+                        if !metadata.is_dir() && !is_supported_game_library_file(&entry.path()) {
+                            return None;
+                        }
+
                         Some(GameLibraryEntry {
                             name: entry.file_name().to_string_lossy().to_string(),
                             path: entry.path(),
@@ -437,11 +442,23 @@ fn resolve_launch_path(launch_path: PathBuf) -> PathBuf {
     }
 }
 
+fn is_supported_game_library_file(game_path: &Path) -> bool {
+    let Some(extension) = game_path.extension().and_then(|extension| extension.to_str()) else {
+        return false;
+    };
+
+    SUPPORTED_GAME_LIBRARY_FILE_EXTENSIONS
+        .iter()
+        .any(|supported_extension| extension.eq_ignore_ascii_case(supported_extension))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{DesktopAppState, DesktopLaunchOptions, GameLibraryEntry, find_default_game_library_path, resolve_launch_path};
+    use super::{DesktopAppState, DesktopLaunchOptions, GameLibraryEntry, find_default_game_library_path, is_supported_game_library_file, resolve_launch_path};
     use crate::models::desktop::desktop_repaint_signal::DesktopRepaintSignal;
-    use std::path::PathBuf;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     #[test]
     fn default_game_library_path_is_not_empty() {
@@ -506,5 +523,48 @@ mod tests {
         desktop_app_state.open_parent_game_library_folder();
 
         assert_eq!(desktop_app_state.game_library_path(), "C:/roms");
+    }
+
+    #[test]
+    fn supported_game_library_file_accepts_gba_extension_case_insensitively() {
+        assert!(is_supported_game_library_file(Path::new("test.gba")));
+        assert!(is_supported_game_library_file(Path::new("TEST.GBA")));
+    }
+
+    #[test]
+    fn supported_game_library_file_rejects_zip_and_extensionless_files() {
+        assert!(!is_supported_game_library_file(Path::new("archive.zip")));
+        assert!(!is_supported_game_library_file(Path::new("README")));
+    }
+
+    #[test]
+    fn refresh_game_library_filters_out_non_game_files_but_keeps_directories() {
+        let test_directory = create_unique_test_directory();
+        let games_directory = test_directory.join("games");
+        fs::create_dir_all(&games_directory).unwrap();
+        fs::write(test_directory.join("Pokemon Emerald.gba"), b"test").unwrap();
+        fs::write(test_directory.join("Pokemon Emerald.zip"), b"test").unwrap();
+        fs::write(test_directory.join("notes.txt"), b"test").unwrap();
+
+        let mut desktop_app_state = DesktopAppState::load();
+        desktop_app_state.settings.game_library_path = test_directory.display().to_string();
+
+        desktop_app_state.refresh_game_library();
+
+        let entry_names = desktop_app_state
+            .game_library_entries()
+            .iter()
+            .map(|entry| entry.name.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(entry_names, vec!["games", "Pokemon Emerald.gba"]);
+
+        fs::remove_dir_all(test_directory).unwrap();
+    }
+
+    fn create_unique_test_directory() -> PathBuf {
+        let unique_suffix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let test_directory = std::env::temp_dir().join(format!("dolrus_game_library_filter_test_{unique_suffix}"));
+        fs::create_dir_all(&test_directory).unwrap();
+        test_directory
     }
 }

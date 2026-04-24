@@ -1,0 +1,26 @@
+Session focus:
+- Reduce launch-path friction in `app-desktop` by stopping the game library from surfacing obviously unsupported files like `.zip` archives as games.
+
+What changed:
+- Updated `app-desktop/src/models/desktop/desktop_app_state.rs`.
+  - Added a conservative desktop game-library allowlist:
+    - `SUPPORTED_GAME_LIBRARY_FILE_EXTENSIONS = ["gba"]`
+  - Added `is_supported_game_library_file(...)` to filter non-directory entries by extension, case-insensitively.
+  - Updated `refresh_game_library()` so it still keeps directories visible for navigation, but only shows files that the current desktop launcher can actually boot.
+- Added unit coverage for the new behavior:
+  - accepts `.gba` and `.GBA`
+  - rejects `.zip` and extensionless files
+  - keeps child directories while filtering out junk files in a mixed library folder
+
+Why this task:
+- The owner reported that the game library was picking up random files like `.zip` archives as launchable entries, which makes browse/open noisy and misleading.
+- Today `app-desktop` only launches GBA ROM paths through `RuntimeGbaLinkedSession`, so an extension allowlist is the safest and least surprising fix.
+- File-format sniffing can still be added later if the launcher grows broader media support or archive handling, but the current end-user problem is better solved by a strict allowlist now.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p app-desktop`
+- `cargo test --workspace`
+
+Notes:
+- I left the pre-existing untracked `session_logs/runtime_failures/` artifacts and `tmp_*` probe files untouched.
