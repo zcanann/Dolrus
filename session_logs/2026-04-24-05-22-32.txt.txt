@@ -1,0 +1,33 @@
+Session Summary
+- Continued the native desktop rendering cost reduction work by specializing the viewport path for exact integer scaling.
+- Added an exact-integer-scale fast path in `native_gba_viewport_compositor.rs` for cases where the destination size is an exact `2x+` multiple of the 240x160 GBA viewport.
+- The integer-scale fast path now:
+  - expands one source scanline into a reusable scratch row,
+  - writes directly into the destination backbuffer,
+  - avoids the generic per-frame scaled-row cache path for those exact-scale cases.
+- Kept the generic nearest-neighbor row-cache path for non-integer or sub-2x cases.
+- Updated the native viewport destination rectangle logic to prefer exact integer scaling when `2x` or greater fits inside the available content rect; smaller panels still use the previous best-fit fractional sizing behavior.
+
+Expected Performance Effect
+- This pass should reduce the desktop-side cost previously concentrated in:
+  - `NativeGbaViewportCompositorCache::refresh_scaled_source_row`,
+  - generic nearest-neighbor row expansion for large native viewport panels.
+- Large native shell windows should now spend less time on repeated generic scaling work and should also present cleaner pixel-perfect output.
+
+Behavior Notes
+- This intentionally changes native-shell viewport sizing behavior for larger panels:
+  - if an exact integer `2x+` fit is available, the viewport now snaps to that size instead of filling more of the panel with a fractional scale.
+  - the panel background remains black, so the unused border space stays visually clean.
+- Small panels still use fractional scaling so the viewport does not collapse to a tiny `1x` presentation.
+
+Likely Next Steps
+- Re-profile the native shell and check whether the viewport hotspot shifts away from `refresh_scaled_source_row(...)`.
+- If rendering cost is still meaningful after this, the next likely target is reducing Win32/GDI present overhead or further trimming how much of the viewport we redraw when only a sub-rect is invalidated.
+
+Verification
+- `cargo fmt --all`
+- `cargo test --workspace`
+- 2-second smoke launch of `target/debug/app-desktop.exe --desktop-shell native`
+
+Notes
+- Unrelated `tmp_*` files in the workspace were left untouched.
