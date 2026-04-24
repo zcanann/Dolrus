@@ -1,0 +1,24 @@
+Session Summary
+- Continued the native-shell render execution plan by tightening steady-state viewport repaint and cached-UI copy behavior to the live destination rect instead of the full viewport panel.
+
+Changes
+- In `dolrus/source/app/app-desktop/src/desktop_shell/native_desktop_shell.rs`:
+  - Added `NativeViewportPresentationState::steady_playback_rect()` so steady playback has one shared rect policy for repaint and cached-UI restore.
+  - Changed `invalidate_native_desktop_shell_window(...)` to invalidate the live viewport destination rect during steady playback, falling back to the panel rect only when no destination rect exists.
+  - Changed `composite_native_desktop_shell_surfaces(...)` to copy only that same steady-playback rect from the cached UI surface before rastering the live viewport frame.
+  - Added tests covering destination-rect preference and panel-rect fallback for steady playback.
+- Left full-window and full-UI-snapshot repaint behavior unchanged for layout, resize, visibility, and other UI-dirty cases so this pass narrows only the steady-state playback path.
+
+Why This Pass
+- Stage 2 of the active render plan is to make viewport work dirty-rect native.
+- After the previous compositor rewrite, steady playback was still invalidating and restoring the full viewport panel, which meant letterbox bars and other unchanged viewport background pixels were still being touched every frame.
+- This pass narrows the steady-state path to the live image rect so the compositor and `BitBlt` work scale with the actual changing viewport area.
+
+Verification
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/` successfully.
+- Ran a 2-second controlled smoke launch of `target/debug/app-desktop.exe --desktop-shell native`.
+
+Notes
+- `cargo test --workspace` still reports pre-existing warnings, including the existing `unsafe_op_in_unsafe_fn` warnings in `native_gba_viewport_compositor.rs`; this pass did not change those warnings.
+- Unrelated untracked `tmp_*` files were left untouched.

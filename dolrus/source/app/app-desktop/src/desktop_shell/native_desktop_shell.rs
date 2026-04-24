@@ -160,7 +160,7 @@ struct NativeDesktopShellLibraryEntrySnapshot {
 }
 
 #[cfg(target_os = "windows")]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct NativeShellRect {
     left: i32,
     top: i32,
@@ -267,6 +267,17 @@ impl NativeShellRect {
             top: y.round() as i32,
             right: (x + width).round() as i32,
             bottom: (y + height).round() as i32,
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+impl NativeViewportPresentationState {
+    const fn steady_playback_rect(self) -> Option<NativeShellRect> {
+        if let Some(destination_rect) = self.destination_rect {
+            Some(destination_rect)
+        } else {
+            self.panel_rect
         }
     }
 }
@@ -542,7 +553,7 @@ fn invalidate_native_desktop_shell_window(window_handle: HWND) {
         } else {
             window_state
                 .viewport_presentation_state
-                .panel_rect
+                .steady_playback_rect()
                 .map(NativeShellRect::to_rect)
         }
     });
@@ -835,7 +846,7 @@ fn composite_native_desktop_shell_surfaces(
     } else {
         window_state
             .viewport_presentation_state
-            .panel_rect
+            .steady_playback_rect()
             .map(native_compositor_rect_from_shell_rect)
             .unwrap_or(NativeSoftwareCompositorRect {
                 left: 0,
@@ -1617,6 +1628,46 @@ mod tests {
         assert!(!viewport_presentation_state.has_visible_frame);
         assert!(viewport_presentation_state.panel_rect.is_none());
         assert!(viewport_presentation_state.destination_rect.is_none());
+    }
+
+    #[test]
+    fn viewport_presentation_state_prefers_destination_rect_for_steady_playback() {
+        let panel_rect = NativeShellRect {
+            left: 10,
+            top: 20,
+            right: 210,
+            bottom: 180,
+        };
+        let destination_rect = NativeShellRect {
+            left: 40,
+            top: 30,
+            right: 180,
+            bottom: 170,
+        };
+        let viewport_presentation_state = NativeViewportPresentationState {
+            panel_rect: Some(panel_rect),
+            destination_rect: Some(destination_rect),
+            has_visible_frame: true,
+        };
+
+        assert_eq!(viewport_presentation_state.steady_playback_rect(), Some(destination_rect));
+    }
+
+    #[test]
+    fn viewport_presentation_state_falls_back_to_panel_rect_without_destination_rect() {
+        let panel_rect = NativeShellRect {
+            left: 10,
+            top: 20,
+            right: 210,
+            bottom: 180,
+        };
+        let viewport_presentation_state = NativeViewportPresentationState {
+            panel_rect: Some(panel_rect),
+            destination_rect: None,
+            has_visible_frame: false,
+        };
+
+        assert_eq!(viewport_presentation_state.steady_playback_rect(), Some(panel_rect));
     }
 
     #[test]
