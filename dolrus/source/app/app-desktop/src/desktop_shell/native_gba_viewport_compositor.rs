@@ -4,16 +4,10 @@ use crate::models::desktop::desktop_gba_frame_buffer::{
 };
 use common_types::ScratchVec;
 use emulation_gba_machine::GbaMachineVisibleFrame;
-#[cfg(target_arch = "x86_64")]
-use std::arch::x86_64::{__m128i, _mm_set1_epi32, _mm_storeu_si128};
+use std::simd::Simd;
 
 const OPAQUE_BLACK_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
-const SPAN64_PIXEL_COUNT: usize = 64;
-const SPAN32_PIXEL_COUNT: usize = 32;
-const SPAN16_PIXEL_COUNT: usize = 16;
-const SPAN8_PIXEL_COUNT: usize = 8;
 const SPAN4_PIXEL_COUNT: usize = 4;
-const SPAN2_PIXEL_COUNT: usize = 2;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 struct NativeGbaViewportPackedColorRun {
@@ -181,51 +175,14 @@ fn write_repeated_color_span(
     destination: &mut [u32],
     color: u32,
 ) {
-    let destination_ptr = destination.as_mut_ptr();
-    let mut destination_offset = 0usize;
-    let mut remaining_pixel_count = destination.len();
-
-    unsafe {
-        while remaining_pixel_count >= SPAN64_PIXEL_COUNT {
-            write_repeated_color_vectors::<16>(destination_ptr.add(destination_offset), color);
-            destination_offset += SPAN64_PIXEL_COUNT;
-            remaining_pixel_count -= SPAN64_PIXEL_COUNT;
-        }
-
-        if remaining_pixel_count >= SPAN32_PIXEL_COUNT {
-            write_repeated_color_vectors::<8>(destination_ptr.add(destination_offset), color);
-            destination_offset += SPAN32_PIXEL_COUNT;
-            remaining_pixel_count -= SPAN32_PIXEL_COUNT;
-        }
-
-        if remaining_pixel_count >= SPAN16_PIXEL_COUNT {
-            write_repeated_color_vectors::<4>(destination_ptr.add(destination_offset), color);
-            destination_offset += SPAN16_PIXEL_COUNT;
-            remaining_pixel_count -= SPAN16_PIXEL_COUNT;
-        }
-
-        if remaining_pixel_count >= SPAN8_PIXEL_COUNT {
-            write_repeated_color_vectors::<2>(destination_ptr.add(destination_offset), color);
-            destination_offset += SPAN8_PIXEL_COUNT;
-            remaining_pixel_count -= SPAN8_PIXEL_COUNT;
-        }
-
-        if remaining_pixel_count >= SPAN4_PIXEL_COUNT {
-            write_repeated_color_vectors::<1>(destination_ptr.add(destination_offset), color);
-            destination_offset += SPAN4_PIXEL_COUNT;
-            remaining_pixel_count -= SPAN4_PIXEL_COUNT;
-        }
-
-        if remaining_pixel_count >= SPAN2_PIXEL_COUNT {
-            *destination_ptr.add(destination_offset) = color;
-            *destination_ptr.add(destination_offset + 1) = color;
-            destination_offset += SPAN2_PIXEL_COUNT;
-            remaining_pixel_count -= SPAN2_PIXEL_COUNT;
-        }
-
-        if remaining_pixel_count == 1 {
-            *destination_ptr.add(destination_offset) = color;
-        }
+    let destination = write_repeated_color_simd_chunks::<16>(destination, color);
+    let destination = write_repeated_color_simd_chunks::<8>(destination, color);
+    let destination = write_repeated_color_simd_chunks::<4>(destination, color);
+    let destination = write_repeated_color_simd_chunks::<2>(destination, color);
+    let mut destination_index = 0;
+    while destination_index < destination.len() {
+        destination[destination_index] = color;
+        destination_index += 1;
     }
 }
 
@@ -295,39 +252,44 @@ fn write_integer_scaled_source_row(
     }
 }
 
-#[cfg(target_arch = "x86_64")]
 #[inline(always)]
-unsafe fn write_repeated_color_vectors<const VECTOR_COUNT: usize>(
-    destination_ptr: *mut u32,
+fn write_repeated_color_simd_chunks<const LANE_COUNT: usize>(
+    destination: &mut [u32],
     color: u32,
-) {
-    let repeated_color_vector = unsafe { _mm_set1_epi32(color as i32) };
-    let mut destination_ptr = destination_ptr;
+) -> &mut [u32]
+where
+    Simd<u32, LANE_COUNT>: AsMut<[u32; LANE_COUNT]>,
+{
+    let (prefix, middle, tail) = destination.as_simd_mut::<LANE_COUNT>();
+    let mut prefix_index = 0;
+    while prefix_index < prefix.len() {
+        prefix[prefix_index] = color;
+        prefix_index += 1;
+    }
+
+    let repeated_color_vector = Simd::<u32, LANE_COUNT>::splat(color);
     let mut vector_index = 0;
-    while vector_index < VECTOR_COUNT {
-        unsafe {
-            _mm_storeu_si128(destination_ptr.cast::<__m128i>(), repeated_color_vector);
-            destination_ptr = destination_ptr.add(4);
-        }
+    while vector_index < middle.len() {
+        middle[vector_index] = repeated_color_vector;
         vector_index += 1;
     }
+
+    tail
 }
 
-#[cfg(not(target_arch = "x86_64"))]
 #[inline(always)]
 unsafe fn write_repeated_color_vectors<const VECTOR_COUNT: usize>(
     destination_ptr: *mut u32,
     color: u32,
 ) {
-    let mut destination_ptr = destination_ptr;
     let mut vector_index = 0;
     while vector_index < VECTOR_COUNT {
-        unsafe {
-            *destination_ptr = color;
-            *destination_ptr.add(1) = color;
-            *destination_ptr.add(2) = color;
-            *destination_ptr.add(3) = color;
-            destination_ptr = destination_ptr.add(4);
+        let destination = unsafe { std::slice::from_raw_parts_mut(destination_ptr.add(vector_index * SPAN4_PIXEL_COUNT), SPAN4_PIXEL_COUNT) };
+        let destination = write_repeated_color_simd_chunks::<4>(destination, color);
+        let mut tail_index = 0;
+        while tail_index < destination.len() {
+            destination[tail_index] = color;
+            tail_index += 1;
         }
         vector_index += 1;
     }

@@ -1,0 +1,13 @@
+Session summary:
+- Replaced the architecture-specific `x86_64` vector-store viewport span writer with a `PortableSIMD` implementation in `dolrus/source/app/app-desktop/src/desktop_shell/native_gba_viewport_compositor.rs`.
+- The generic repeated-color span path now uses `slice::as_simd_mut` plus `std::simd::Simd::splat(...)` to write aligned SIMD chunks first, then scalar tails, keeping the write kernel portable while still targeting full-vector assignment.
+- Removed the temporary direct `_mm_*` store path and cleaned up stale span constants from the older store decomposition.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+- 2-second native-shell smoke launch of `target/debug/app-desktop.exe --desktop-shell native`
+
+Notes:
+- Left unrelated untracked `tmp_*` probe/output files untouched.
+- Next step is an updated profile on this PortableSIMD kernel to see whether the checked-copy stack stays gone and whether the remaining cost is now in SIMD chunk assignment, row conversion, or higher-level viewport traversal.
