@@ -1,0 +1,43 @@
+Session Summary
+- Reverted the native viewport sizing behavior back to the previous fractional best-fit presentation so the recent integer-snap UX regression is gone.
+- Kept working on the three remaining desktop-side rendering costs from the latest profile:
+  - viewport pixel expansion,
+  - packed-frame conversion,
+  - final GDI present.
+
+Changes
+- `native_desktop_shell.rs`
+  - Restored `native_viewport_destination_rect(...)` to the previous best-fit aspect-preserving behavior.
+  - Replaced the final window present with a `StretchDIBits` attempt from the backbuffer DIB section, with a fallback to the previous `BitBlt` path if the direct present fails.
+  - Stored `BITMAPINFO` on the persistent native backbuffer so the direct DIB present path does not need to rebuild it for every paint.
+- `native_gba_viewport_compositor.rs`
+  - Removed the previous exact-integer-scale viewport fast path that caused the owner-visible sizing regression.
+  - Kept the general nearest-neighbor compositor behavior unchanged.
+  - Tightened `write_integer_scaled_source_row(...)`:
+    - `2x`, `3x`, and `4x` now use lower-level repeated-pair writes instead of plain scalar stores.
+    - larger scale factors now use slice `fill` per repeated span instead of an inner scalar repeat loop.
+- `desktop_gba_frame_buffer.rs`
+  - Added a fully-captured-frame fast path in `sync_packed_gba_frame_buffer_band_from_visible_frame(...)`.
+  - When the published visible frame already contains all 160 scanlines, conversion now skips the per-row `Option`/capture fallback path and converts scanlines directly.
+- `gba_machine_visible_frame.rs`
+  - Added `captured_scanline_colors(...)` so the app-desktop converter can access already-captured scanlines directly without re-checking capture state for every row in the full-frame fast path.
+
+Why This Pass
+- The previous profile showed the desktop-side remaining costs concentrated in:
+  - `write_integer_scaled_source_row`,
+  - `sync_packed_gba_frame_buffer_band_from_visible_frame`,
+  - `gdi32.dll`.
+- This pass attacks those three directly while restoring the old viewport UX before any further performance work.
+
+What To Check In The Next Profile
+- Whether `write_integer_scaled_source_row(...)` shrinks meaningfully now that its common `2x/3x/4x` paths use lower-level repeated writes.
+- Whether `sync_packed_gba_frame_buffer_band_from_visible_frame(...)` drops now that fully-captured frames skip the optional scanline lookup path.
+- Whether `gdi32` time moves after the direct `StretchDIBits` presentation attempt, or whether the fallback `BitBlt` is still what dominates.
+
+Verification
+- `cargo fmt --all`
+- `cargo test --workspace`
+- 2-second smoke launch of `target/debug/app-desktop.exe --desktop-shell native`
+
+Notes
+- Unrelated `tmp_*` files in the workspace were left untouched.

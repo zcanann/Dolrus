@@ -72,6 +72,16 @@ impl GbaMachineVisibleFrame {
         Some(&self.pixels[scanline_index])
     }
 
+    #[inline(always)]
+    pub fn captured_scanline_colors(
+        &self,
+        scanline_index: usize,
+    ) -> &[GbaPpuColor; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT] {
+        debug_assert!(scanline_index < GBA_VISIBLE_SCANLINE_COUNT);
+        debug_assert!(self.captured_scanlines[scanline_index]);
+        &self.pixels[scanline_index]
+    }
+
     pub(crate) fn clear(&mut self) {
         // Scanline visibility gates all reads, so the next frame only needs the capture markers reset.
         self.captured_scanlines = [false; GBA_VISIBLE_SCANLINE_COUNT];

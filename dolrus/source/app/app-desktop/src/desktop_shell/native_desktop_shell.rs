@@ -31,7 +31,7 @@ use windows_sys::Win32::{
     Graphics::Gdi::{
         BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLACK_BRUSH, BeginPaint, BitBlt, CreateCompatibleDC, CreateDIBSection, CreateSolidBrush, DIB_RGB_COLORS,
         DT_CENTER, DT_LEFT, DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject, DrawTextW, EndPaint, FillRect, GetStockObject, HBITMAP, HBRUSH, HDC, HGDIOBJ,
-        InvalidateRect, PAINTSTRUCT, SRCCOPY, SelectObject, SetBkMode, SetTextColor, TRANSPARENT, UpdateWindow,
+        InvalidateRect, PAINTSTRUCT, SRCCOPY, SelectObject, SetBkMode, SetTextColor, StretchDIBits, TRANSPARENT, UpdateWindow,
     },
     System::LibraryLoader::GetModuleHandleW,
     UI::{
@@ -118,6 +118,7 @@ struct NativeDesktopShellBackbuffer {
     bitmap_handle: HBITMAP,
     bitmap_pixels: *mut u32,
     previous_bitmap_handle: HGDIOBJ,
+    bitmap_info: BITMAPINFO,
     width: i32,
     height: i32,
 }
@@ -680,19 +681,7 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
         paint_rect,
     );
 
-    unsafe {
-        BitBlt(
-            device_context,
-            paint_rect.left,
-            paint_rect.top,
-            paint_rect.width(),
-            paint_rect.height(),
-            backbuffer_device_context,
-            paint_rect.left,
-            paint_rect.top,
-            SRCCOPY,
-        );
-    }
+    present_native_desktop_shell_backbuffer(window_state, device_context, paint_rect, backbuffer_device_context);
 
     unsafe {
         EndPaint(window_handle, &paint_struct);
@@ -764,6 +753,7 @@ fn ensure_native_desktop_shell_backbuffer(
         bitmap_handle,
         bitmap_pixels: bitmap_bits.cast::<u32>(),
         previous_bitmap_handle,
+        bitmap_info,
         width,
         height,
     });
@@ -791,6 +781,53 @@ fn destroy_native_desktop_shell_backbuffer(shell_backbuffer: &mut Option<NativeD
         unsafe {
             DeleteDC(shell_backbuffer.device_context);
         }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn present_native_desktop_shell_backbuffer(
+    window_state: &NativeDesktopShellWindowState,
+    device_context: HDC,
+    paint_rect: NativeShellRect,
+    backbuffer_device_context: HDC,
+) {
+    let Some(shell_backbuffer) = window_state.shell_backbuffer.as_ref() else {
+        return;
+    };
+
+    let present_result = unsafe {
+        StretchDIBits(
+            device_context,
+            paint_rect.left,
+            paint_rect.top,
+            paint_rect.width(),
+            paint_rect.height(),
+            paint_rect.left,
+            paint_rect.top,
+            paint_rect.width(),
+            paint_rect.height(),
+            shell_backbuffer.bitmap_pixels.cast(),
+            &shell_backbuffer.bitmap_info,
+            DIB_RGB_COLORS,
+            SRCCOPY,
+        )
+    };
+    if present_result != 0 {
+        return;
+    }
+
+    unsafe {
+        BitBlt(
+            device_context,
+            paint_rect.left,
+            paint_rect.top,
+            paint_rect.width(),
+            paint_rect.height(),
+            backbuffer_device_context,
+            paint_rect.left,
+            paint_rect.top,
+            SRCCOPY,
+        );
     }
 }
 
@@ -1301,15 +1338,9 @@ fn render_native_viewport_panel(
 
 #[cfg(target_os = "windows")]
 fn native_viewport_destination_rect(content_rect: NativeShellRect) -> NativeShellRect {
-    let horizontal_integer_scale_factor = (content_rect.width() / 240).max(0);
-    let vertical_integer_scale_factor = (content_rect.height() / 160).max(0);
-    let exact_integer_scale_factor = horizontal_integer_scale_factor.min(vertical_integer_scale_factor);
-    let (scaled_width, scaled_height) = if exact_integer_scale_factor >= 2 {
-        (240 * exact_integer_scale_factor, 160 * exact_integer_scale_factor)
-    } else {
-        let scale = ((content_rect.width() as f32) / 240.0).min((content_rect.height() as f32) / 160.0);
-        ((240.0 * scale).max(1.0) as i32, (160.0 * scale).max(1.0) as i32)
-    };
+    let scale = ((content_rect.width() as f32) / 240.0).min((content_rect.height() as f32) / 160.0);
+    let scaled_width = (240.0 * scale).max(1.0) as i32;
+    let scaled_height = (160.0 * scale).max(1.0) as i32;
     let viewport_left = content_rect.left + ((content_rect.width() - scaled_width) / 2);
     let viewport_top = content_rect.top + ((content_rect.height() - scaled_height) / 2);
     NativeShellRect {
@@ -1665,22 +1696,5 @@ mod tests {
         assert_eq!(viewport_rect.height(), 160);
         assert_eq!(viewport_rect.left, 10);
         assert_eq!(viewport_rect.top, 140);
-    }
-
-    #[test]
-    fn native_viewport_destination_rect_prefers_exact_integer_scale_when_two_x_or_greater_fits() {
-        let content_rect = NativeShellRect {
-            left: 0,
-            top: 0,
-            right: 1000,
-            bottom: 700,
-        };
-
-        let viewport_rect = native_viewport_destination_rect(content_rect);
-
-        assert_eq!(viewport_rect.width(), 960);
-        assert_eq!(viewport_rect.height(), 640);
-        assert_eq!(viewport_rect.left, 20);
-        assert_eq!(viewport_rect.top, 30);
     }
 }

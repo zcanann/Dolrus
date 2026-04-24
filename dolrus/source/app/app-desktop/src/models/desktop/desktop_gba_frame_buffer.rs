@@ -54,6 +54,11 @@ pub(crate) fn sync_packed_gba_frame_buffer_band_from_visible_frame(
         (end_scanline_index - start_scanline_index) * GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT
     );
 
+    if visible_frame.captured_scanline_count() == GBA_VISIBLE_SCANLINE_COUNT as u16 {
+        sync_captured_packed_gba_frame_buffer_band_from_visible_frame(packed_scanline_band_pixels, visible_frame, start_scanline_index, end_scanline_index);
+        return;
+    }
+
     let mut scanline_index = start_scanline_index;
     while scanline_index < end_scanline_index {
         let band_scanline_index = scanline_index - start_scanline_index;
@@ -65,6 +70,28 @@ pub(crate) fn sync_packed_gba_frame_buffer_band_from_visible_frame(
             scanline_index += 1;
             continue;
         };
+
+        // GBA scanline storage is a contiguous `[repr(transparent)]` wrapper over `u16`, so we can
+        // reinterpret a whole row and run a packed conversion over it without per-pixel method calls.
+        let raw_scanline_colors = unsafe { &*(scanline_colors as *const _ as *const [u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT]) };
+        copy_raw_gba_scanline_row_to_packed_buffer(packed_scanline_pixels, raw_scanline_colors);
+        scanline_index += 1;
+    }
+}
+
+fn sync_captured_packed_gba_frame_buffer_band_from_visible_frame(
+    packed_scanline_band_pixels: &mut [u32],
+    visible_frame: &GbaMachineVisibleFrame,
+    start_scanline_index: usize,
+    end_scanline_index: usize,
+) {
+    let mut scanline_index = start_scanline_index;
+    while scanline_index < end_scanline_index {
+        let band_scanline_index = scanline_index - start_scanline_index;
+        let band_scanline_start = band_scanline_index * GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
+        let band_scanline_end = band_scanline_start + GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
+        let packed_scanline_pixels = &mut packed_scanline_band_pixels[band_scanline_start..band_scanline_end];
+        let scanline_colors = visible_frame.captured_scanline_colors(scanline_index);
 
         // GBA scanline storage is a contiguous `[repr(transparent)]` wrapper over `u16`, so we can
         // reinterpret a whole row and run a packed conversion over it without per-pixel method calls.
