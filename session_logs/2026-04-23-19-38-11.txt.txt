@@ -1,0 +1,30 @@
+Goal: apply wider portable-SIMD schedules anywhere the current GBA row work is dense, fixed-width, and branch-light instead of uniformly forcing 16-lane loops.
+
+What changed:
+- Reworked `viewport_frame_presentation.rs` so the hot visible-frame upload path now converts one GBA scanline through an explicit `64 + 64 + 64 + 32 + 16` SIMD schedule across the fixed 240-pixel width, rather than iterating fifteen 16-lane chunks.
+- Kept the existing scalar and narrow SIMD reference coverage in the viewport tests so the widened fixed schedule still has a local correctness oracle.
+- Reworked `gba_ppu_color.rs` so contiguous RGB555 brighten/darken slice transforms now cascade through `64`, then `32`, then `16` lane SIMD chunk passes before falling back to a scalar tail, replacing the older fixed 16-lane-only slice path.
+- Removed the older dead narrow-only chunk helpers in `gba_ppu_color.rs` once the wider slice-transform path was in place.
+- Updated `docs/architecture/gba-ppu-renderer-plan.md` to record that the dense fixed-width row-copy and RGB555 slice-transform surfaces now use the explicit widened SIMD schedule where that shape matches the work.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu --lib`
+- `cargo test -p app-desktop --lib`
+- `cargo test --workspace`
+
+Why this pass:
+- The latest profiles had already pushed text-row palette/decode helpers out of the main hotspot cluster.
+- The remaining SIMD-shaped opportunities were the dense contiguous row surfaces, not the branchy tile-row/compositor paths.
+- The viewport scanline upload path is always exactly 240 pixels wide, so it is a natural fit for one hand-scheduled widened SIMD pass.
+- The contiguous RGB555 slice-transform path in the PPU already operates on dense raw color buffers, so it can use the same “widest practical lanes first” approach without changing renderer semantics.
+
+Architectural reading after this pass:
+- This widened schedule fits dense contiguous row work well.
+- It does not obviously fit the 8-pixel text/object tile-row decode surfaces, where the native row width is already the architectural grain.
+- It also does not obviously fit the remaining branch-heavy Mode 0 compositor/query surfaces, where control flow and metadata dependencies still dominate over pure lane throughput.
+
+Next likely steps:
+- Reprofile again and confirm whether the widened viewport upload or RGB555 slice-transform paths move meaningfully in the total frame cost.
+- If PPU cost is still worth chasing, keep focusing on aggregated row-builder work rather than revisiting the palette/decode helpers that have already mostly fallen out of the top cluster.
+- If total throughput is now clearly dominated by CPU/runtime/timer/DMA work, shift the next optimization round there instead of forcing more SIMD into branch-heavy PPU code paths.

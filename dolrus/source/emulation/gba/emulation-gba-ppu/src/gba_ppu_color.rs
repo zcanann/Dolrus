@@ -1,7 +1,9 @@
 use emulation_gba_io::{GbaBlendAlphaCoefficients, GbaBrightnessCoefficient};
 use std::simd::Simd;
 
-const GBA_PPU_COLOR_TRANSFORM_SIMD_LANE_COUNT: usize = 16;
+const GBA_PPU_COLOR_TRANSFORM_SIMD_LANE_COUNT_WIDE: usize = 64;
+const GBA_PPU_COLOR_TRANSFORM_SIMD_LANE_COUNT_MEDIUM: usize = 32;
+const GBA_PPU_COLOR_TRANSFORM_SIMD_LANE_COUNT_NARROW: usize = 16;
 const GBA_PPU_ROW_COLOR_SIMD_LANE_COUNT: usize = 8;
 const GBA_PPU_RGB555_COMPONENT_MASK: u16 = 0x001F;
 const GBA_PPU_RGB555_GREEN_SHIFT: u16 = 5;
@@ -178,35 +180,16 @@ fn transform_rgb555_color_slice_in_place(
     coefficient: u16,
     transform: GbaPpuColorTransform,
 ) {
-    let (raw_color_chunks, raw_color_tail) = raw_colors.as_chunks_mut::<GBA_PPU_COLOR_TRANSFORM_SIMD_LANE_COUNT>();
+    let raw_colors = transform_rgb555_color_chunks_in_place::<GBA_PPU_COLOR_TRANSFORM_SIMD_LANE_COUNT_WIDE>(raw_colors, coefficient, transform);
+    let raw_colors = transform_rgb555_color_chunks_in_place::<GBA_PPU_COLOR_TRANSFORM_SIMD_LANE_COUNT_MEDIUM>(raw_colors, coefficient, transform);
+    let raw_colors = transform_rgb555_color_chunks_in_place::<GBA_PPU_COLOR_TRANSFORM_SIMD_LANE_COUNT_NARROW>(raw_colors, coefficient, transform);
 
-    for raw_color_chunk in raw_color_chunks {
-        *raw_color_chunk = match transform {
-            GbaPpuColorTransform::Brighten => brighten_rgb555_color_chunk(*raw_color_chunk, coefficient),
-            GbaPpuColorTransform::Darken => darken_rgb555_color_chunk(*raw_color_chunk, coefficient),
-        };
-    }
-
-    for raw_color in raw_color_tail {
+    for raw_color in raw_colors {
         *raw_color = match transform {
             GbaPpuColorTransform::Brighten => brighten_rgb555_color(*raw_color, coefficient),
             GbaPpuColorTransform::Darken => darken_rgb555_color(*raw_color, coefficient),
         };
     }
-}
-
-fn brighten_rgb555_color_chunk(
-    raw_colors: [u16; GBA_PPU_COLOR_TRANSFORM_SIMD_LANE_COUNT],
-    coefficient: u16,
-) -> [u16; GBA_PPU_COLOR_TRANSFORM_SIMD_LANE_COUNT] {
-    brighten_rgb555_color_chunk_simd(Simd::<u16, GBA_PPU_COLOR_TRANSFORM_SIMD_LANE_COUNT>::from_array(raw_colors), coefficient).to_array()
-}
-
-fn darken_rgb555_color_chunk(
-    raw_colors: [u16; GBA_PPU_COLOR_TRANSFORM_SIMD_LANE_COUNT],
-    coefficient: u16,
-) -> [u16; GBA_PPU_COLOR_TRANSFORM_SIMD_LANE_COUNT] {
-    darken_rgb555_color_chunk_simd(Simd::<u16, GBA_PPU_COLOR_TRANSFORM_SIMD_LANE_COUNT>::from_array(raw_colors), coefficient).to_array()
 }
 
 fn brighten_rgb555_color_row_simd(
@@ -245,42 +228,6 @@ fn darken_rgb555_color_row_simd(
     red | (green << Simd::splat(GBA_PPU_RGB555_GREEN_SHIFT)) | (blue << Simd::splat(GBA_PPU_RGB555_BLUE_SHIFT))
 }
 
-fn brighten_rgb555_color_chunk_simd(
-    raw_colors: Simd<u16, GBA_PPU_COLOR_TRANSFORM_SIMD_LANE_COUNT>,
-    coefficient: u16,
-) -> Simd<u16, GBA_PPU_COLOR_TRANSFORM_SIMD_LANE_COUNT> {
-    let coefficient = Simd::splat(coefficient);
-    let red = brighten_rgb555_component_chunk_simd(raw_colors & Simd::splat(GBA_PPU_RGB555_COMPONENT_MASK), coefficient);
-    let green = brighten_rgb555_component_chunk_simd(
-        (raw_colors >> Simd::splat(GBA_PPU_RGB555_GREEN_SHIFT)) & Simd::splat(GBA_PPU_RGB555_COMPONENT_MASK),
-        coefficient,
-    );
-    let blue = brighten_rgb555_component_chunk_simd(
-        (raw_colors >> Simd::splat(GBA_PPU_RGB555_BLUE_SHIFT)) & Simd::splat(GBA_PPU_RGB555_COMPONENT_MASK),
-        coefficient,
-    );
-
-    red | (green << Simd::splat(GBA_PPU_RGB555_GREEN_SHIFT)) | (blue << Simd::splat(GBA_PPU_RGB555_BLUE_SHIFT))
-}
-
-fn darken_rgb555_color_chunk_simd(
-    raw_colors: Simd<u16, GBA_PPU_COLOR_TRANSFORM_SIMD_LANE_COUNT>,
-    coefficient: u16,
-) -> Simd<u16, GBA_PPU_COLOR_TRANSFORM_SIMD_LANE_COUNT> {
-    let coefficient = Simd::splat(coefficient);
-    let red = darken_rgb555_component_chunk_simd(raw_colors & Simd::splat(GBA_PPU_RGB555_COMPONENT_MASK), coefficient);
-    let green = darken_rgb555_component_chunk_simd(
-        (raw_colors >> Simd::splat(GBA_PPU_RGB555_GREEN_SHIFT)) & Simd::splat(GBA_PPU_RGB555_COMPONENT_MASK),
-        coefficient,
-    );
-    let blue = darken_rgb555_component_chunk_simd(
-        (raw_colors >> Simd::splat(GBA_PPU_RGB555_BLUE_SHIFT)) & Simd::splat(GBA_PPU_RGB555_COMPONENT_MASK),
-        coefficient,
-    );
-
-    red | (green << Simd::splat(GBA_PPU_RGB555_GREEN_SHIFT)) | (blue << Simd::splat(GBA_PPU_RGB555_BLUE_SHIFT))
-}
-
 fn brighten_rgb555_component(
     component: u16,
     coefficient: u16,
@@ -309,18 +256,45 @@ fn darken_rgb555_component_row_simd(
     component - ((component * coefficient) >> 4)
 }
 
-fn brighten_rgb555_component_chunk_simd(
-    component: Simd<u16, GBA_PPU_COLOR_TRANSFORM_SIMD_LANE_COUNT>,
-    coefficient: Simd<u16, GBA_PPU_COLOR_TRANSFORM_SIMD_LANE_COUNT>,
-) -> Simd<u16, GBA_PPU_COLOR_TRANSFORM_SIMD_LANE_COUNT> {
-    component + (((Simd::splat(GBA_PPU_RGB555_COMPONENT_MASK) - component) * coefficient) >> 4)
+fn transform_rgb555_color_chunks_in_place<const LANE_COUNT: usize>(
+    raw_colors: &mut [u16],
+    coefficient: u16,
+    transform: GbaPpuColorTransform,
+) -> &mut [u16] {
+    let (raw_color_chunks, raw_color_tail) = raw_colors.as_chunks_mut::<LANE_COUNT>();
+
+    for raw_color_chunk in raw_color_chunks {
+        *raw_color_chunk = transform_rgb555_color_chunk_simd::<LANE_COUNT>(*raw_color_chunk, coefficient, transform);
+    }
+
+    raw_color_tail
 }
 
-fn darken_rgb555_component_chunk_simd(
-    component: Simd<u16, GBA_PPU_COLOR_TRANSFORM_SIMD_LANE_COUNT>,
-    coefficient: Simd<u16, GBA_PPU_COLOR_TRANSFORM_SIMD_LANE_COUNT>,
-) -> Simd<u16, GBA_PPU_COLOR_TRANSFORM_SIMD_LANE_COUNT> {
-    component - ((component * coefficient) >> 4)
+fn transform_rgb555_color_chunk_simd<const LANE_COUNT: usize>(
+    raw_colors: [u16; LANE_COUNT],
+    coefficient: u16,
+    transform: GbaPpuColorTransform,
+) -> [u16; LANE_COUNT] {
+    let raw_colors = Simd::<u16, LANE_COUNT>::from_array(raw_colors);
+    let coefficient = Simd::splat(coefficient);
+    let red = raw_colors & Simd::splat(GBA_PPU_RGB555_COMPONENT_MASK);
+    let green = (raw_colors >> Simd::splat(GBA_PPU_RGB555_GREEN_SHIFT)) & Simd::splat(GBA_PPU_RGB555_COMPONENT_MASK);
+    let blue = (raw_colors >> Simd::splat(GBA_PPU_RGB555_BLUE_SHIFT)) & Simd::splat(GBA_PPU_RGB555_COMPONENT_MASK);
+
+    let (transformed_red, transformed_green, transformed_blue) = match transform {
+        GbaPpuColorTransform::Brighten => (
+            red + (((Simd::splat(GBA_PPU_RGB555_COMPONENT_MASK) - red) * coefficient) >> 4),
+            green + (((Simd::splat(GBA_PPU_RGB555_COMPONENT_MASK) - green) * coefficient) >> 4),
+            blue + (((Simd::splat(GBA_PPU_RGB555_COMPONENT_MASK) - blue) * coefficient) >> 4),
+        ),
+        GbaPpuColorTransform::Darken => (
+            red - ((red * coefficient) >> 4),
+            green - ((green * coefficient) >> 4),
+            blue - ((blue * coefficient) >> 4),
+        ),
+    };
+
+    (transformed_red | (transformed_green << Simd::splat(GBA_PPU_RGB555_GREEN_SHIFT)) | (transformed_blue << Simd::splat(GBA_PPU_RGB555_BLUE_SHIFT))).to_array()
 }
 
 fn pack_rgb555_components(
