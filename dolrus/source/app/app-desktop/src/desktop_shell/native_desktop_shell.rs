@@ -55,6 +55,7 @@ const PANEL_SELECTION_COLOR: u32 = rgb_color(0x23, 0x44, 0x66);
 const PANEL_TEXT_COLOR: u32 = rgb_color(0xD0, 0xD7, 0xDE);
 const PANEL_MUTED_TEXT_COLOR: u32 = rgb_color(0x8B, 0x94, 0x9E);
 const PANEL_ACCENT_TEXT_COLOR: u32 = rgb_color(0x8A, 0xD9, 0xFF);
+const VIEWPORT_BACKGROUND_COLOR: u32 = rgb_color(0x00, 0x00, 0x00);
 const TOOLBAR_BACKGROUND_COLOR: u32 = rgb_color(0x11, 0x15, 0x1C);
 const TOOLBAR_BUTTON_COLOR: u32 = rgb_color(0x2B, 0x31, 0x3B);
 const TOOLBAR_BUTTON_ACTIVE_COLOR: u32 = rgb_color(0x35, 0x6E, 0xA9);
@@ -1251,6 +1252,8 @@ fn render_native_viewport_panel(
     shell_snapshot: &NativeDesktopShellSnapshot,
     viewport_destination_rect: &mut Option<NativeShellRect>,
 ) {
+    fill_rect(device_context, content_rect, VIEWPORT_BACKGROUND_COLOR);
+
     *viewport_destination_rect = Some(if has_visible_frame {
         native_viewport_destination_rect(content_rect)
     } else {
@@ -1546,4 +1549,43 @@ const fn rgb_color(
 
 fn to_wide_null(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod tests {
+    use super::{NativeShellRect, native_viewport_destination_rect};
+
+    #[test]
+    fn native_viewport_destination_rect_preserves_gba_aspect_ratio_inside_wide_panel() {
+        let content_rect = NativeShellRect {
+            left: 0,
+            top: 0,
+            right: 400,
+            bottom: 400,
+        };
+
+        let viewport_rect = native_viewport_destination_rect(content_rect);
+
+        assert_eq!(viewport_rect.width(), 400);
+        assert_eq!(viewport_rect.height(), 266);
+        assert_eq!(viewport_rect.left, 0);
+        assert_eq!(viewport_rect.top, 67);
+    }
+
+    #[test]
+    fn native_viewport_destination_rect_preserves_gba_aspect_ratio_inside_tall_panel() {
+        let content_rect = NativeShellRect {
+            left: 10,
+            top: 20,
+            right: 250,
+            bottom: 420,
+        };
+
+        let viewport_rect = native_viewport_destination_rect(content_rect);
+
+        assert_eq!(viewport_rect.width(), 240);
+        assert_eq!(viewport_rect.height(), 160);
+        assert_eq!(viewport_rect.left, 10);
+        assert_eq!(viewport_rect.top, 140);
+    }
 }
