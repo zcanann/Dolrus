@@ -125,6 +125,31 @@ impl GbaMachineVisibleFrame {
         }
     }
 
+    pub fn copy_from_frame(
+        &mut self,
+        source: &Self,
+    ) {
+        self.pixels = source.pixels;
+        self.captured_scanlines = source.captured_scanlines;
+        self.captured_scanlines_use_bitmap_runs = source.captured_scanlines_use_bitmap_runs;
+        self.captured_scanline_count = source.captured_scanline_count;
+
+        debug_assert_eq!(self.bitmap_scanline_runs.len(), source.bitmap_scanline_runs.len());
+        for (destination_runs, source_runs) in self
+            .bitmap_scanline_runs
+            .iter_mut()
+            .zip(source.bitmap_scanline_runs.iter())
+        {
+            if source_runs.is_empty() {
+                destination_runs.reset();
+                continue;
+            }
+
+            destination_runs.reset_with_min_capacity(source_runs.len());
+            destination_runs.extend_from_slice(source_runs.as_slice());
+        }
+    }
+
     pub(crate) fn scanline_pixels_mut(
         &mut self,
         scanline: u16,
@@ -172,5 +197,36 @@ impl GbaMachineVisibleFrame {
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::GbaMachineVisibleFrame;
+    use emulation_gba_ppu::{GbaPpuBitmapColorRun, GbaPpuColor};
+
+    #[test]
+    fn copy_from_frame_preserves_bitmap_runs_and_pixels() {
+        let mut source = GbaMachineVisibleFrame::new();
+        let (source_scanline_pixels, source_scanline_runs) = source.scanline_capture_buffers_mut(0).unwrap();
+        source_scanline_pixels[0] = GbaPpuColor::new(0x001F);
+        source_scanline_pixels[1] = GbaPpuColor::new(0x03E0);
+        source_scanline_runs.push(GbaPpuBitmapColorRun::new(0, 1, GbaPpuColor::new(0x001F)));
+        source_scanline_runs.push(GbaPpuBitmapColorRun::new(1, 240, GbaPpuColor::new(0x03E0)));
+        source.mark_scanline_captured(0, true).unwrap();
+
+        let mut destination = GbaMachineVisibleFrame::new();
+        destination.copy_from_frame(&source);
+
+        assert_eq!(destination.captured_scanline_count(), 1);
+        assert_eq!(destination.color(0, 0), Some(GbaPpuColor::new(0x001F)));
+        assert_eq!(destination.color(0, 1), Some(GbaPpuColor::new(0x03E0)));
+        assert_eq!(
+            destination.scanline_bitmap_color_runs(0).unwrap(),
+            &[
+                GbaPpuBitmapColorRun::new(0, 1, GbaPpuColor::new(0x001F)),
+                GbaPpuBitmapColorRun::new(1, 240, GbaPpuColor::new(0x03E0)),
+            ]
+        );
     }
 }

@@ -1,0 +1,28 @@
+Follow-up on the bitmap run push after profiling showed avoidable frame-publication cloning overhead.
+
+Context:
+- Latest profile on `6aec1acb` showed the bitmap run path was a good win overall, but new publication-side churn had appeared:
+  - `gba_machine_visible_frame::clone`
+  - `to_vec` / `clone` around `ScratchVec<GbaPpuBitmapColorRun>`
+- The desktop session publish path was cloning the full `GbaMachineVisibleFrame` into reusable published-frame slots every time a frame was staged.
+
+What changed:
+- Added `GbaMachineVisibleFrame::copy_from_frame(...)` in `emulation-gba-machine`.
+- That copy path:
+  - copies pixel/capture metadata directly,
+  - reuses retained `bitmap_scanline_runs` slot storage,
+  - resets and extends each `ScratchVec` from the source run slices instead of cloning the entire visible-frame `Vec<ScratchVec<_>>`.
+- Updated `DesktopGbaSessionPublishedFrame::sync_from_visible_frame(...)` to use `copy_from_frame(...)` instead of `visible_frame.clone()`.
+- Added a unit test in `gba_machine_visible_frame.rs` covering pixel and bitmap-run preservation through the reuse-copy path.
+
+Why:
+- There is no reason to allocate or clone visible-frame run vectors in the desktop hot publish path when the published frame slots are already long-lived and reusable.
+- This removes the obvious allocation-heavy clone path the profile surfaced after pushing bitmap runs into the PPU boundary.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+- 2-second smoke launch of `target/debug/app-desktop.exe --desktop-shell native`
+
+Notes:
+- Existing `tmp_*` probe/output files were left untouched.

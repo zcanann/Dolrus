@@ -37,7 +37,7 @@ impl DesktopGbaSessionPublishedFrame {
         &mut self,
         visible_frame: &GbaMachineVisibleFrame,
     ) {
-        self.visible_frame = visible_frame.clone();
+        self.visible_frame.copy_from_frame(visible_frame);
     }
 
     pub fn visible_frame(&self) -> &GbaMachineVisibleFrame {
