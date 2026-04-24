@@ -1,5 +1,4 @@
 use crate::models::desktop::desktop_repaint_signal::DesktopRepaintSignal;
-use crate::views::viewport::viewport_frame_presentation::{new_packed_client_display_buffer, sync_packed_client_display_buffer_from_visible_frame};
 use common_errors::DolrusError;
 use emulation_gba_loader::{GbaProgramLoadRequest, GbaProgramLoader};
 use emulation_gba_machine::{GbaMachine, GbaMachineStepOutcome, GbaMachineVisibleFrame};
@@ -24,13 +23,13 @@ const SESSION_IDLE_SLEEP: Duration = Duration::from_millis(1);
 const FRAME_BUFFER_SLOT_COUNT: usize = 3;
 
 pub struct DesktopGbaSessionPublishedFrame {
-    packed_visible_frame: Vec<u32>,
+    visible_frame: GbaMachineVisibleFrame,
 }
 
 impl DesktopGbaSessionPublishedFrame {
     fn new() -> Self {
         Self {
-            packed_visible_frame: new_packed_client_display_buffer(),
+            visible_frame: GbaMachineVisibleFrame::new(),
         }
     }
 
@@ -38,11 +37,11 @@ impl DesktopGbaSessionPublishedFrame {
         &mut self,
         visible_frame: &GbaMachineVisibleFrame,
     ) {
-        sync_packed_client_display_buffer_from_visible_frame(&mut self.packed_visible_frame, visible_frame);
+        self.visible_frame = visible_frame.clone();
     }
 
-    pub fn packed_visible_frame(&self) -> &[u32] {
-        &self.packed_visible_frame
+    pub fn visible_frame(&self) -> &GbaMachineVisibleFrame {
+        &self.visible_frame
     }
 }
 

@@ -19,6 +19,7 @@ use crate::views::{
 };
 use anyhow::{Result, anyhow};
 use emulation_gba_input::GbaKey;
+use emulation_gba_machine::GbaMachineVisibleFrame;
 use std::ffi::c_void;
 use std::path::PathBuf;
 use std::ptr::{null, null_mut};
@@ -676,7 +677,7 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
         window_state,
         published_frame
             .as_ref()
-            .map(|(frame_serial, published_frame)| (*frame_serial, published_frame.as_ref())),
+            .map(|(_, published_frame)| published_frame.as_ref()),
         shell_snapshot.is_some(),
         paint_rect,
     );
@@ -798,7 +799,7 @@ fn destroy_native_desktop_shell_backbuffer(shell_backbuffer: &mut Option<NativeD
 #[cfg(target_os = "windows")]
 fn composite_native_desktop_shell_surfaces(
     window_state: &mut NativeDesktopShellWindowState,
-    published_frame: Option<(u64, &DesktopGbaSessionPublishedFrame)>,
+    published_frame: Option<&DesktopGbaSessionPublishedFrame>,
     copy_full_ui_surface: bool,
     paint_rect: NativeShellRect,
 ) {
@@ -835,8 +836,8 @@ fn composite_native_desktop_shell_surfaces(
     let mut compositor_target = native_compositor_target_for_backbuffer(shell_backbuffer);
     composite_operations(&mut compositor_target, &composite_operations_list);
 
-    if let Some((frame_serial, published_frame)) = published_frame {
-        render_native_viewport_frame(window_state, frame_serial, published_frame.packed_visible_frame(), paint_rect);
+    if let Some(published_frame) = published_frame {
+        render_native_viewport_frame(window_state, published_frame.visible_frame(), paint_rect);
     }
 }
 
@@ -1376,8 +1377,7 @@ fn resolve_native_viewport_destination_rect(
 #[cfg(target_os = "windows")]
 fn render_native_viewport_frame(
     window_state: &mut NativeDesktopShellWindowState,
-    frame_serial: u64,
-    packed_visible_frame: &[u32],
+    visible_frame: &GbaMachineVisibleFrame,
     paint_rect: NativeShellRect,
 ) {
     let Some(viewport_destination_rect) = window_state.cached_viewport_destination_rect else {
@@ -1392,8 +1392,7 @@ fn render_native_viewport_frame(
         .viewport_compositor_cache
         .render_visible_frame_nearest(
             &mut compositor_target,
-            frame_serial,
-            packed_visible_frame,
+            visible_frame,
             native_compositor_rect_from_shell_rect(viewport_destination_rect),
             native_compositor_rect_from_shell_rect(paint_rect),
         );
