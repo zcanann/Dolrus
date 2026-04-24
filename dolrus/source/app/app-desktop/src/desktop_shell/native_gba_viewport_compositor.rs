@@ -40,13 +40,16 @@ impl NativeGbaViewportCompositorCache {
         target: &mut NativeSoftwareCompositorTarget<'_>,
         visible_frame: &GbaMachineVisibleFrame,
         destination_rect: NativeSoftwareCompositorRect,
+        clip_rect: NativeSoftwareCompositorRect,
     ) {
-        let clipped_destination_rect = destination_rect.intersect(NativeSoftwareCompositorRect {
-            left: 0,
-            top: 0,
-            right: target.width as i32,
-            bottom: target.height as i32,
-        });
+        let clipped_destination_rect = destination_rect
+            .intersect(clip_rect)
+            .intersect(NativeSoftwareCompositorRect {
+                left: 0,
+                top: 0,
+                right: target.width as i32,
+                bottom: target.height as i32,
+            });
         if clipped_destination_rect.is_empty() {
             return;
         }

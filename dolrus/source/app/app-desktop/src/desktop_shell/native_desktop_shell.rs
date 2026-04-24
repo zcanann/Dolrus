@@ -556,6 +556,9 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
         right: client_rect.right,
         bottom: client_rect.bottom,
     };
+    let paint_rect = native_shell_rect_from_rect(paint_struct.rcPaint)
+        .and_then(|paint_rect| paint_rect.intersect(client_rect_native))
+        .unwrap_or(client_rect_native);
     if client_rect_native.width() <= 0 || client_rect_native.height() <= 0 {
         unsafe {
             EndPaint(window_handle, &paint_struct);
@@ -644,18 +647,18 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
         window_state.ui_dirty = false;
     }
 
-    composite_native_desktop_shell_surfaces(window_state, visible_frame.as_deref(), shell_snapshot.is_some());
+    composite_native_desktop_shell_surfaces(window_state, visible_frame.as_deref(), shell_snapshot.is_some(), paint_rect);
 
     unsafe {
         BitBlt(
             device_context,
-            0,
-            0,
-            client_rect_native.width(),
-            client_rect_native.height(),
+            paint_rect.left,
+            paint_rect.top,
+            paint_rect.width(),
+            paint_rect.height(),
             backbuffer_device_context,
-            0,
-            0,
+            paint_rect.left,
+            paint_rect.top,
             SRCCOPY,
         );
     }
@@ -765,11 +768,12 @@ fn composite_native_desktop_shell_surfaces(
     window_state: &mut NativeDesktopShellWindowState,
     visible_frame: Option<&GbaMachineVisibleFrame>,
     copy_full_ui_surface: bool,
+    paint_rect: NativeShellRect,
 ) {
     let (Some(shell_backbuffer), Some(ui_backbuffer)) = (window_state.shell_backbuffer.as_mut(), window_state.ui_backbuffer.as_ref()) else {
         return;
     };
-    let copy_rect = if copy_full_ui_surface {
+    let full_or_viewport_copy_rect = if copy_full_ui_surface {
         NativeSoftwareCompositorRect {
             left: 0,
             top: 0,
@@ -787,30 +791,20 @@ fn composite_native_desktop_shell_surfaces(
                 bottom: shell_backbuffer.height,
             })
     };
-    let ui_surface = if copy_full_ui_surface {
-        native_compositor_surface_for_backbuffer(ui_backbuffer)
-    } else {
-        native_compositor_surface_for_backbuffer_region(ui_backbuffer, copy_rect)
-    };
+    let paint_copy_rect = full_or_viewport_copy_rect.intersect(native_compositor_rect_from_shell_rect(paint_rect));
+    if paint_copy_rect.is_empty() {
+        return;
+    }
+    let ui_surface = native_compositor_surface_for_backbuffer_region(ui_backbuffer, paint_copy_rect);
     let composite_operations_list = [NativeSoftwareCompositeOp::CopySurface {
         surface: ui_surface,
-        destination_rect: copy_rect,
+        destination_rect: paint_copy_rect,
     }];
     let mut compositor_target = native_compositor_target_for_backbuffer(shell_backbuffer);
     composite_operations(&mut compositor_target, &composite_operations_list);
 
     if let Some(visible_frame) = visible_frame {
-        render_native_viewport_frame(window_state, visible_frame);
-    }
-}
-
-#[cfg(target_os = "windows")]
-fn native_compositor_surface_for_backbuffer(backbuffer: &NativeDesktopShellBackbuffer) -> NativeSoftwareCompositorSurface<'_> {
-    NativeSoftwareCompositorSurface {
-        pixels: unsafe { std::slice::from_raw_parts(backbuffer.bitmap_pixels, backbuffer.width as usize * backbuffer.height as usize) },
-        width: backbuffer.width as usize,
-        height: backbuffer.height as usize,
-        stride: backbuffer.width as usize,
+        render_native_viewport_frame(window_state, visible_frame, paint_rect);
     }
 }
 
@@ -1300,6 +1294,7 @@ fn native_viewport_destination_rect(content_rect: NativeShellRect) -> NativeShel
 fn render_native_viewport_frame(
     window_state: &mut NativeDesktopShellWindowState,
     visible_frame: &GbaMachineVisibleFrame,
+    paint_rect: NativeShellRect,
 ) {
     let Some(viewport_destination_rect) = window_state.cached_viewport_destination_rect else {
         return;
@@ -1315,7 +1310,35 @@ fn render_native_viewport_frame(
             &mut compositor_target,
             visible_frame,
             native_compositor_rect_from_shell_rect(viewport_destination_rect),
+            native_compositor_rect_from_shell_rect(paint_rect),
         );
+}
+
+#[cfg(target_os = "windows")]
+impl NativeShellRect {
+    fn intersect(
+        self,
+        other: Self,
+    ) -> Option<Self> {
+        let intersection = Self {
+            left: self.left.max(other.left),
+            top: self.top.max(other.top),
+            right: self.right.min(other.right),
+            bottom: self.bottom.min(other.bottom),
+        };
+        (intersection.width() > 0 && intersection.height() > 0).then_some(intersection)
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn native_shell_rect_from_rect(rect: RECT) -> Option<NativeShellRect> {
+    let native_rect = NativeShellRect {
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+    };
+    (native_rect.width() > 0 && native_rect.height() > 0).then_some(native_rect)
 }
 
 #[cfg(target_os = "windows")]
