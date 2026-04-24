@@ -1,0 +1,27 @@
+Session Summary
+- Updated the `app-desktop` render execution plan to kill the gather-based portable SIMD approach in the generic smooth-scaling path and refocus the remaining work around write-friendly row plans.
+
+Changes
+- In `docs/architecture/app-desktop-performance-execution-plan.md`:
+  - Added a profile note recording that the old span-fill hotspot is gone but the first generic `portable_simd` attempt moved the bottleneck into `Simd::gather_or_default(...)`.
+  - Added the recent completed work items that matter for current planning:
+    - destination-oriented generic row writer is in place,
+    - gather-based SIMD in the generic smooth path has now been proven to be the wrong target.
+  - Rewrote the goal ordering so the next work is:
+    - remove gather-heavy smooth-scaling reads,
+    - replace them with cheaper contiguous-write-oriented work,
+    - use SIMD only in genuinely regular loops.
+  - Replaced the old first three stages with a new sequence:
+    - remove gather-based SIMD from the generic smooth scaler,
+    - rewrite the generic scaler around write-friendly runs,
+    - keep SIMD only in regular raster subpaths like exact-integer writers or other contiguous work.
+
+Why This Pass
+- The latest profile shows that the generic viewport raster path is still the dominant desktop-side cost, but the hotspot is now the gather-based portable SIMD machinery itself rather than the old span-fill loop.
+- The plan needed to stop treating the generic SIMD gather path as the direction forward and instead treat it as a result to back out.
+
+Verification
+- No Rust code changed in this pass, so `cargo test --workspace` was not run.
+
+Notes
+- Unrelated untracked `tmp_*` files were left untouched.

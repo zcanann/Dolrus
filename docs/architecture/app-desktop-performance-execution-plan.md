@@ -19,6 +19,13 @@ The current profile says the remaining desktop-side cost is concentrated in the 
 - `write_repeated_color_span`
 - `core::slice::fill`
 
+More recent execution and profiling refined that further:
+
+- the old span-fill bottleneck is gone,
+- but the first generic `portable_simd` attempt moved the hotspot into `Simd::gather_or_default(...)`,
+- which means the problem is no longer repeated fills,
+- it is now irregular indexed source reads in the smooth-scaling path.
+
 The profile also says several earlier targets are no longer the main problem:
 
 - the old scaled-row cache path is gone,
@@ -49,68 +56,67 @@ These are done enough that they should not become the main focus again unless we
 4. Removed the old desktop packed-frame conversion pipeline.
 5. Trimmed cached-UI restore under fully live viewport paints.
 6. Restored repaint signaling after raw visible-frame publication.
+7. Replaced the old generic span-fill scaler with a destination-oriented row writer.
+8. Proved that gather-based `portable_simd` in the generic smooth-scaling path is not the right target for this workload.
 
 ## Goal
 
 Drive down the native-shell render path in this order:
 
 1. nearest-neighbor viewport raster math,
-2. make the hot raster path regular enough for portable SIMD,
-3. repeated-fill and clipping overhead inside the raster loop,
+2. replace gather-heavy smooth-scaling reads with cheaper contiguous-write-oriented work,
+3. use SIMD only where the pixel work is actually regular,
 4. leftover per-row source conversion cost,
 5. remaining shell composite overhead,
 6. remaining present overhead.
 
-## Stage 1. Replace The Span-Fill Raster Loop
+## Stage 1. Remove Gather-Based SIMD From The Generic Smooth Scaler
 
-Goal: delete the current hot path where each source pixel expands into a destination span and gets written with repeated fills.
+Goal: undo the gather-heavy SIMD path that turned into the new hotspot.
 
 Execute:
 
-- Remove the current source-span expansion path from steady nearest rendering.
-- Precompute a destination-column-to-source-column map whenever the destination size changes.
-- Render each clipped destination row by reading source pixels through that map directly.
-- Move clipping math out of the inner loop so the row writer works on a prepared destination slice.
-- Keep the final write path destination-oriented.
-- Preserve the current smooth best-fit destination rect behavior; this stage changes raster implementation, not viewport sizing policy.
+- Remove the generic smooth-scaling `Simd::gather_or_default(...)` row path.
+- Keep the destination-oriented raster architecture and smooth best-fit viewport sizing.
+- Keep the generic path scalar until the row plan is reshaped into something SIMD-friendly.
+- Do not reintroduce the old source-span-fill architecture while removing the gather path.
 
 Done when:
 
-- `write_scaled_source_row_range` is no longer the main steady-playback raster path,
-- and the steady nearest path no longer depends on repeated per-span `fill` calls.
+- the generic smooth-scaling path no longer spends most of its time in gather-heavy portable SIMD.
 
-## Stage 2. Add Portable SIMD To The Destination-Oriented Raster Path
+## Stage 2. Rewrite The Generic Smooth Scaler Around Write-Friendly Runs
 
-Goal: use `portable_simd` only after the raster loop has the right shape.
+Goal: reshape smooth nearest-neighbor scaling so the hot work becomes contiguous writes instead of irregular indexed reads.
 
 Execute:
 
 - Keep one nearest-render architecture and keep smooth best-fit viewport sizing.
-- Use `std::simd` in the generic destination-row writer where the row loop has become regular enough to vectorize cleanly.
-- Prefer SIMD over destination pixels, not over the old source-span expansion model.
-- Keep scalar fallback behavior inside the same code path when SIMD is not a good fit for a specific subcase.
-- Treat portable SIMD as an implementation detail of the raster loop, not as a new UX mode.
+- Build row plans that expose runs of contiguous destination pixels sharing the same source pixel or source neighborhood.
+- Prefer work that turns the generic path into:
+  - cheap row-plan traversal,
+  - contiguous destination writes,
+  - and fewer per-pixel source lookups.
+- Make the generic path write-oriented even when the scale is not an exact integer.
 
 Done when:
 
-- the main smooth-scaling raster path can exploit `portable_simd` without changing viewport behavior,
-- and SIMD support is attached to the regular destination-oriented loop rather than bolted onto the old span-fill path.
+- the generic smooth-scaling path is no longer dominated by per-pixel indexed source fetch.
 
-## Stage 3. Specialize Common Integer-Scale Row Writers Inside The Same Architecture
+## Stage 3. Use SIMD Only In The Regular Parts Of The Raster Path
 
-Goal: make the exact-integer cases cheap without ever snapping the viewport size to them.
+Goal: keep `portable_simd` targeted at loops with contiguous loads/stores or simple transforms.
 
 Execute:
 
-- Keep the same destination-oriented nearest-render path used for smooth scaling.
-- Add direct row writers for common exact-integer cases like `2x`, `3x`, and `4x` when the chosen best-fit destination size already lands there naturally.
-- Do not change layout policy to force those cases.
-- Avoid branching per pixel once the row writer has been selected.
+- Keep SIMD out of irregular gather-heavy generic smooth-scaling reads unless a later row-plan rewrite makes it genuinely cheap.
+- Keep SIMD available for exact-integer row writers when the chosen best-fit size naturally lands on `2x`, `3x`, or `4x`.
+- Prefer SIMD on contiguous write-side work and other regular transforms.
+- Do not change layout policy to force integer scales.
 
 Done when:
 
-- common exact-integer sizes use straight-line writers,
-- while smooth non-integer sizes still use the same destination-oriented raster contract.
+- SIMD usage is concentrated in the regular hot loops instead of becoming a bottleneck itself.
 
 ## Stage 4. Precompute More Of The Destination Row Plan
 
