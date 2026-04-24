@@ -1,0 +1,9 @@
+Session summary:
+- Tightened `rebuild_packed_source_row_runs_from_raw_scanline(...)` so it now compares masked 15-bit raw color keys while extending a run and only resolves the packed `u32` color once per completed run.
+- This removes repeated packed-color lookup-table accesses from the run-extension inner loop while keeping the same packed-run output semantics.
+- Left the existing `tmp_*` probe files untouched.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+- 2-second controlled smoke launch of `target/debug/app-desktop.exe --desktop-shell native`

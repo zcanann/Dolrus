@@ -193,18 +193,19 @@ fn rebuild_packed_source_row_runs_from_raw_scanline(
 ) {
     packed_source_row_runs.reset_with_min_capacity(GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT);
 
+    let raw_scanline_colors_ptr = raw_scanline_colors.as_ptr();
     let mut source_start = 0usize;
     while source_start < GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
-        let packed_color = packed_gba_color_from_raw(raw_scanline_colors[source_start]);
+        let raw_color_key = unsafe { *raw_scanline_colors_ptr.add(source_start) & 0x7FFF };
         let mut source_end = source_start + 1;
-        while source_end < GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT && packed_gba_color_from_raw(raw_scanline_colors[source_end]) == packed_color {
+        while source_end < GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT && unsafe { *raw_scanline_colors_ptr.add(source_end) & 0x7FFF } == raw_color_key {
             source_end += 1;
         }
 
         packed_source_row_runs.push(NativeGbaViewportPackedColorRun {
             source_start,
             source_end,
-            packed_color,
+            packed_color: packed_gba_color_from_raw(raw_color_key),
         });
         source_start = source_end;
     }
