@@ -1,0 +1,14 @@
+Session summary:
+- Replaced the generic full-width native viewport row path with a retained compiled row plan that buckets nearest-neighbor spans into specialized `64/32/16/8/4/2/1` command arrays.
+- Kept the compiled plan cached inside `NativeGbaViewportCompositorCache` and rebuilt it only when the destination width changes, preserving scratch capacity across calls.
+- Removed the generic full-width portable-SIMD span filler and switched the hot write kernels to fixed-size raw repeated-pair stores per bucket.
+- Kept the clipped fallback path correct by continuing to use the run list plus the new power-of-two span decomposition helper.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+- 2-second smoke launch of `target/debug/app-desktop.exe --desktop-shell native`
+
+Notes:
+- Unrelated `tmp_*` files in the repo root were left untouched.
+- The next step should be a fresh profile on this exact build to see whether the hotspot moved out of per-span helper overhead and whether large-span buckets actually buy anything at real viewport sizes.
