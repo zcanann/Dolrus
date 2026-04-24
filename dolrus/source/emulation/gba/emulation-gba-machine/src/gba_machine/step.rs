@@ -884,7 +884,11 @@ fn record_runtime_step_chunk(
     mut active_cycle_count: u32,
 ) -> Result<(), DolrusError> {
     while active_cycle_count != 0 {
-        let Some(eventless_advance_cycle_count) = resolve_eventless_runtime_advance_cycle_count(machine, active_cycle_count)? else {
+        if exact_eventless_runtime_boundary_is_due(machine)? {
+            machine.invalidate_eventful_runtime_step_deadlines();
+        }
+
+        let Some(next_boundary) = next_eventless_runtime_boundary(machine)? else {
             let next_chunk = step_runtime_chunk(machine, active_cycle_count)?;
             if next_chunk.is_eventless() {
                 return runtime_step_accumulator.record_eventless_cycles(next_chunk.active_cycle_count);
@@ -898,7 +902,22 @@ fn record_runtime_step_chunk(
                 machine.runtime_scratch.runtime_timer_overflow_cycle_counts(),
             );
         };
+        if next_boundary.cycle_count <= 1 {
+            let next_chunk = step_runtime_chunk(machine, active_cycle_count)?;
+            if next_chunk.is_eventless() {
+                return runtime_step_accumulator.record_eventless_cycles(next_chunk.active_cycle_count);
+            }
 
+            return runtime_step_accumulator.record_runtime_chunk(
+                arm7tdmi_step_summary,
+                step_outcome,
+                next_chunk,
+                machine.runtime_scratch.runtime_audio_stereo_samples(),
+                machine.runtime_scratch.runtime_timer_overflow_cycle_counts(),
+            );
+        }
+
+        let eventless_advance_cycle_count = active_cycle_count.min(next_boundary.cycle_count - 1);
         advance_eventless_runtime_cycles(machine, eventless_advance_cycle_count)?;
         runtime_step_accumulator.record_eventless_cycles(eventless_advance_cycle_count)?;
         active_cycle_count -= eventless_advance_cycle_count;
@@ -907,23 +926,19 @@ fn record_runtime_step_chunk(
             break;
         }
 
-        if let Some(next_boundary) = next_eventless_runtime_boundary(machine)? {
-            if next_boundary.cycle_count == 1 {
-                let next_chunk = service_runtime_boundary_chunk(machine, next_boundary.reasons, active_cycle_count - 1)?;
-                if next_chunk.is_eventless() {
-                    runtime_step_accumulator.record_eventless_cycles(next_chunk.active_cycle_count)?;
-                } else {
-                    runtime_step_accumulator.record_runtime_chunk(
-                        arm7tdmi_step_summary,
-                        step_outcome,
-                        next_chunk,
-                        machine.runtime_scratch.runtime_audio_stereo_samples(),
-                        machine.runtime_scratch.runtime_timer_overflow_cycle_counts(),
-                    )?;
-                }
-                active_cycle_count -= 1;
-            }
+        let next_chunk = service_runtime_boundary_chunk(machine, next_boundary.reasons, active_cycle_count - 1)?;
+        if next_chunk.is_eventless() {
+            runtime_step_accumulator.record_eventless_cycles(next_chunk.active_cycle_count)?;
+        } else {
+            runtime_step_accumulator.record_runtime_chunk(
+                arm7tdmi_step_summary,
+                step_outcome,
+                next_chunk,
+                machine.runtime_scratch.runtime_audio_stereo_samples(),
+                machine.runtime_scratch.runtime_timer_overflow_cycle_counts(),
+            )?;
         }
+        active_cycle_count -= 1;
     }
 
     Ok(())
@@ -1155,6 +1170,13 @@ fn service_runtime_boundary_chunk(
     ))
 }
 
+fn exact_eventless_runtime_boundary_is_due(machine: &mut GbaMachine) -> Result<bool, DolrusError> {
+    Ok(machine.ppu_controller.cycles_until_next_phase_edge() == 0
+        || machine.audio_controller.cycles_until_next_eventless_boundary() == 0
+        || machine.timer_controller.cycles_until_next_eventless_boundary() == Some(0)
+        || serial_cycles_until_next_runtime_boundary(machine)? == Some(0))
+}
+
 fn resolve_eventless_runtime_advance_cycle_count(
     machine: &mut GbaMachine,
     active_cycle_count: u32,
@@ -1165,11 +1187,7 @@ fn resolve_eventless_runtime_advance_cycle_count(
     // Guard exact-now hardware edges even if a cached positive deadline was left behind by a
     // yet-to-be-audited mutation path. This keeps the eventless fast path conservative while
     // Phase 2 finishes tightening invalidation coverage.
-    if machine.ppu_controller.cycles_until_next_phase_edge() == 0
-        || machine.audio_controller.cycles_until_next_eventless_boundary() == 0
-        || machine.timer_controller.cycles_until_next_eventless_boundary() == Some(0)
-        || serial_cycles_until_next_runtime_boundary(machine)? == Some(0)
-    {
+    if exact_eventless_runtime_boundary_is_due(machine)? {
         machine.invalidate_eventful_runtime_step_deadlines();
         return Ok(None);
     }

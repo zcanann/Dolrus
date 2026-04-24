@@ -1,0 +1,31 @@
+Advanced GBA bootability and multi-device runtime throughput by flattening the hottest runtime boundary loop inside machine stepping.
+
+Changes made:
+- Reworked `source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs` so `record_runtime_step_chunk(...)` now drives each chunk from a single fetched eventful boundary instead of:
+  - calling `resolve_eventless_runtime_advance_cycle_count(...)`,
+  - then re-fetching the same boundary again before service.
+- Added `exact_eventless_runtime_boundary_is_due(...)` to centralize the exact-now guard that protects the eventless fast path from stale cached positive deadlines.
+- Kept the old semantics for the two important cases:
+  - if there is no boundary or the next boundary is `<= 1` cycle away, we still fall back to `step_runtime_chunk(...)` for the whole remainder of the chunk.
+  - if we can safely coast up to `boundary - 1`, we eventlessly advance once, then service the already-fetched one-cycle boundary without re-querying.
+- Reused the same exact-now guard inside `resolve_eventless_runtime_advance_cycle_count(...)` so the tests and helper fast path stay aligned with the main chunk runner.
+
+Why this matters:
+- The latest 4-GBA profile showed the real cost had shifted from scratch replay to the boundary engine itself.
+- The old loop was paying extra control-flow overhead around every small chunk by resolving an eventless advance window and then immediately asking for the same next boundary again.
+- This change reduces duplicate boundary bookkeeping while preserving deterministic stepping behavior.
+
+Verification:
+- `cargo fmt --all`
+- Focused tests:
+  - `cargo test -p emulation-gba-machine runtime_chunk_recording_preserves_active_cycle_accounting_at_exact_boundaries -- --nocapture`
+  - `cargo test -p emulation-gba-machine eventless_runtime_advance_cycle_count_stops_before_the_earliest_boundary -- --nocapture`
+  - `cargo test -p emulation-gba-machine waitcnt_dma_writes_keep_instruction_audio_mmio_replay_timing_available -- --nocapture`
+- `cargo test --workspace`
+- Direct native-shell smoke launch:
+  - `target/debug/app-desktop.exe --desktop-shell-native --boot "c:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba"`
+  - the harness timed the process out after a short run and emitted no stderr.
+
+Notes:
+- Root-level `tmp_*` probe files were left untouched.
+- If the next profile still shows the boundary engine dominating, the next larger move is probably batching plain instruction execution up to the next real runtime deadline instead of forcing the runtime boundary loop to run once per instruction-sized slice.
