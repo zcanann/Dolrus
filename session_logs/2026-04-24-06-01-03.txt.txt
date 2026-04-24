@@ -1,0 +1,21 @@
+Session Summary
+- Rewrote `docs/architecture/app-desktop-performance-execution-plan.md` from scratch into a clean render attack plan centered on the current native-shell profile.
+
+Changes
+- Replaced the previous mixed historical checklist with a stage-based execution doc focused on:
+  - locking the paint contract,
+  - replacing the viewport scaled-row cache architecture,
+  - making viewport work dirty-rect native,
+  - separating native-shell source consumption from generic packed-frame publication,
+  - reducing converter/composite/present cost in the correct order,
+  - and only replacing GDI later if it still matters after the software path itself is cheaper.
+
+Why This Pass
+- The previous version of the doc still carried too much old converter-first framing.
+- The current profile says the next real render-side attack should start with the viewport scaler architecture, not with GDI or generic converter cleanup.
+
+Verification
+- No Rust code changed in this pass, so I did not run `cargo test --workspace`.
+
+Notes
+- Unrelated untracked `tmp_*` files were left untouched.
