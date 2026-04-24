@@ -1,0 +1,32 @@
+Session Summary
+- Continued attacking native desktop rendering cost after the previous copy-path cleanup pass.
+- Removed the packed-frame converter gather copy by changing the published packed-frame representation from one contiguous `Vec<u32>` to fixed worker-band `Vec<u32>` storage.
+- Kept the existing ownership model intact:
+  - emulation still publishes raw visible frames,
+  - long-lived converter workers still own disjoint conversion bands,
+  - presentation still consumes published packed frames only.
+- Changed packed-frame publication to swap completed worker band buffers directly into the next writable published frame slot instead of copying all converted bands into a temporary staging frame first.
+- Updated both viewport consumers to read the new banded packed-frame shape:
+  - native shell scaling now pulls source rows through `scanline_pixels(...)`,
+  - the egui viewport upload path now copies from the banded frame via `copy_pixels_into(...)`.
+- Left the native shell `BitBlt` UI copy-path improvement from the prior pass in place.
+
+Expected Performance Effect
+- This pass should remove the extra full packed-frame copy previously visible in the profile under:
+  - `sync_packed_gba_frame_buffer_band_from_visible_frame`,
+  - `wait_for_frame_converter_workers`,
+  - `copy_from_slice` activity associated with staging packed frame assembly.
+- The next most likely owner-visible rendering hotspot is still native viewport scaling, especially `refresh_scaled_source_row(...)` in `native_gba_viewport_compositor.rs`.
+
+Likely Next Steps
+- Re-profile the native shell and confirm the packed-frame gather copy disappears or shrinks substantially.
+- If viewport scaling remains dominant, specialize the integer-scale/native-shell path further so exact 2x/3x/4x presentation does less generic row expansion work.
+- If GDI present still shows up materially after the current `BitBlt` cleanup, inspect whether we can trim invalidation/present rectangles even more aggressively around the viewport.
+
+Verification
+- `cargo fmt --all`
+- `cargo test --workspace`
+- 2-second smoke launch of `target/debug/app-desktop.exe --desktop-shell native`
+
+Notes
+- Unrelated `tmp_*` files in the workspace were left untouched.

@@ -7,6 +7,7 @@ const GBA_SCANLINE_CONVERSION_UNROLL_COUNT: usize = 16;
 const OPAQUE_BLACK_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
 const GBA_COLOR_LOOKUP_TABLE_PACKED: [u32; 0x8000] = build_gba_color_lookup_table_packed();
 
+#[cfg(test)]
 pub(crate) fn new_packed_gba_frame_buffer() -> Vec<u32> {
     vec![OPAQUE_BLACK_COLOR32_PACKED; PACKED_GBA_FRAME_PIXEL_COUNT]
 }

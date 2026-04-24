@@ -1,5 +1,5 @@
 use crate::app_context::AppContext;
-use crate::views::viewport::viewport_frame_presentation::{new_client_display_buffer, sync_client_display_buffer_from_packed_buffer};
+use crate::views::viewport::viewport_frame_presentation::{new_client_display_buffer, sync_client_display_buffer_from_packed_frame};
 use eframe::egui::{Align2, Color32, Key, Rect, Response, Sense, TextureOptions, Ui, Widget, pos2, vec2};
 use emulation_gba_input::GbaKey;
 use emulation_gba_machine::GbaMachineVisibleFrame;
@@ -51,7 +51,7 @@ impl ViewportView {
             return presentation_state.texture.clone();
         };
         if presentation_state.uploaded_frame_serial != Some(frame_serial) {
-            sync_client_display_buffer_from_packed_buffer(Arc::make_mut(&mut presentation_state.display_buffer), packed_frame.pixels());
+            sync_client_display_buffer_from_packed_frame(Arc::make_mut(&mut presentation_state.display_buffer), &packed_frame);
             let display_buffer = Arc::clone(&presentation_state.display_buffer);
 
             if let Some(texture) = presentation_state.texture.as_mut() {

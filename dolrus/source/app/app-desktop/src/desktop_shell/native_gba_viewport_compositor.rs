@@ -1,5 +1,6 @@
 use crate::desktop_shell::native_software_compositor::{NativeSoftwareCompositorRect, NativeSoftwareCompositorTarget};
 use crate::models::desktop::desktop_gba_frame_buffer::{GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT, GBA_VISIBLE_SCANLINE_COUNT};
+use crate::models::desktop::desktop_gba_session::DesktopGbaSessionPublishedPackedFrame;
 
 const OPAQUE_BLACK_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
 
@@ -33,7 +34,7 @@ impl NativeGbaViewportCompositorCache {
     pub(crate) fn render_visible_frame_nearest(
         &mut self,
         target: &mut NativeSoftwareCompositorTarget<'_>,
-        packed_frame_pixels: &[u32],
+        packed_frame: &DesktopGbaSessionPublishedPackedFrame,
         frame_serial: u64,
         destination_rect: NativeSoftwareCompositorRect,
         clip_rect: NativeSoftwareCompositorRect,
@@ -62,7 +63,7 @@ impl NativeGbaViewportCompositorCache {
             let relative_destination_row_index = (destination_row_index - destination_rect.top) as usize;
             let source_row_index = self.source_row_indices[relative_destination_row_index];
             if !self.scaled_source_row_validity[source_row_index] {
-                self.refresh_scaled_source_row(source_row_index, packed_frame_pixels);
+                self.refresh_scaled_source_row(source_row_index, packed_frame);
             }
 
             let target_row_start = destination_row_index as usize * target.stride + clipped_destination_rect.left as usize;
@@ -121,11 +122,9 @@ impl NativeGbaViewportCompositorCache {
     fn refresh_scaled_source_row(
         &mut self,
         source_row_index: usize,
-        packed_frame_pixels: &[u32],
+        packed_frame: &DesktopGbaSessionPublishedPackedFrame,
     ) {
-        let source_row_start = source_row_index * GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
-        let source_row_end = source_row_start + GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
-        let packed_source_row = &packed_frame_pixels[source_row_start..source_row_end];
+        let packed_source_row = packed_frame.scanline_pixels(source_row_index);
         let scaled_source_row_start = source_row_index * self.scaled_destination_width;
         let scaled_source_row_end = scaled_source_row_start + self.scaled_destination_width;
         let scaled_source_row = &mut self.scaled_source_rows[scaled_source_row_start..scaled_source_row_end];

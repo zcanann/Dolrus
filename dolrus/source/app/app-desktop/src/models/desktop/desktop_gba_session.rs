@@ -1,6 +1,5 @@
 use crate::models::desktop::desktop_gba_frame_buffer::{
-    GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT, GBA_VISIBLE_SCANLINE_COUNT, PACKED_GBA_FRAME_PIXEL_COUNT, new_packed_gba_frame_buffer,
-    sync_packed_gba_frame_buffer_band_from_visible_frame,
+    GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT, GBA_VISIBLE_SCANLINE_COUNT, sync_packed_gba_frame_buffer_band_from_visible_frame,
 };
 use crate::models::desktop::desktop_repaint_signal::DesktopRepaintSignal;
 use common_errors::DolrusError;
@@ -52,26 +51,54 @@ impl DesktopGbaSessionPublishedFrame {
 }
 
 pub struct DesktopGbaSessionPublishedPackedFrame {
-    pixels: Vec<u32>,
+    band_pixels: [Vec<u32>; PACKED_FRAME_CONVERTER_WORKER_COUNT],
 }
 
 impl DesktopGbaSessionPublishedPackedFrame {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
+        let scanlines_per_worker = GBA_VISIBLE_SCANLINE_COUNT / PACKED_FRAME_CONVERTER_WORKER_COUNT;
+        let band_pixel_count = scanlines_per_worker * GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
         Self {
-            pixels: new_packed_gba_frame_buffer(),
+            band_pixels: std::array::from_fn(|_| vec![0; band_pixel_count]),
         }
     }
 
-    fn sync_from_staging_pixels(
-        &mut self,
-        staging_pixels: &mut Vec<u32>,
-    ) {
-        debug_assert_eq!(staging_pixels.len(), PACKED_GBA_FRAME_PIXEL_COUNT);
-        std::mem::swap(&mut self.pixels, staging_pixels);
+    pub fn scanline_pixels(
+        &self,
+        scanline_index: usize,
+    ) -> &[u32] {
+        debug_assert!(scanline_index < GBA_VISIBLE_SCANLINE_COUNT);
+
+        let scanlines_per_worker = GBA_VISIBLE_SCANLINE_COUNT / PACKED_FRAME_CONVERTER_WORKER_COUNT;
+        let band_index = scanline_index / scanlines_per_worker;
+        let band_scanline_index = scanline_index % scanlines_per_worker;
+        let band_scanline_start = band_scanline_index * GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
+        let band_scanline_end = band_scanline_start + GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
+        &self.band_pixels[band_index][band_scanline_start..band_scanline_end]
     }
 
-    pub fn pixels(&self) -> &[u32] {
-        &self.pixels
+    pub fn copy_pixels_into(
+        &self,
+        destination_pixels: &mut [u32],
+    ) {
+        debug_assert_eq!(destination_pixels.len(), GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT * GBA_VISIBLE_SCANLINE_COUNT);
+
+        let scanlines_per_worker = GBA_VISIBLE_SCANLINE_COUNT / PACKED_FRAME_CONVERTER_WORKER_COUNT;
+        for (band_index, band_pixels) in self.band_pixels.iter().enumerate() {
+            let band_start_scanline_index = band_index * scanlines_per_worker;
+            let band_end_scanline_index = band_start_scanline_index + scanlines_per_worker;
+            let band_start_pixel_index = band_start_scanline_index * GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
+            let band_end_pixel_index = band_end_scanline_index * GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
+            destination_pixels[band_start_pixel_index..band_end_pixel_index].copy_from_slice(band_pixels);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn band_pixels_mut(
+        &mut self,
+        band_index: usize,
+    ) -> &mut [u32] {
+        &mut self.band_pixels[band_index]
     }
 }
 
@@ -305,9 +332,9 @@ fn spawn_frame_converter_worker(
 ) -> JoinHandle<()> {
     thread::spawn(move || {
         let mut last_converted_frame_serial = 0u64;
-        let mut staging_packed_frame_pixels = new_packed_gba_frame_buffer();
-        let mut staged_frame_serial = 0u64;
-        let mut staged_frame_ready = false;
+        let mut pending_packed_frame_generation = 0u64;
+        let mut pending_packed_frame_serial = 0u64;
+        let mut pending_packed_frame_ready = false;
         let Some(frame_converter_worker_set) = create_frame_converter_worker_set(&raw_frame_state, &repaint_signal, stop_requested.clone()) else {
             return;
         };
@@ -315,10 +342,15 @@ fn spawn_frame_converter_worker(
         let mut next_conversion_generation = 1u64;
 
         while !stop_requested.load(Ordering::Relaxed) {
-            if staged_frame_ready {
-                if write_packed_frame(&packed_frame_state, staged_frame_serial, &mut staging_packed_frame_pixels) {
-                    last_converted_frame_serial = staged_frame_serial;
-                    staged_frame_ready = false;
+            if pending_packed_frame_ready {
+                if write_packed_frame(
+                    &packed_frame_state,
+                    pending_packed_frame_generation,
+                    pending_packed_frame_serial,
+                    &band_worker_states,
+                ) {
+                    last_converted_frame_serial = pending_packed_frame_serial;
+                    pending_packed_frame_ready = false;
                     repaint_signal.request_repaint();
                 } else {
                     thread::sleep(SESSION_IDLE_SLEEP);
@@ -348,7 +380,6 @@ fn spawn_frame_converter_worker(
                 &band_worker_states,
                 current_conversion_generation,
                 raw_frame_serial,
-                &mut staging_packed_frame_pixels,
             ) {
                 DesktopGbaFrameConverterWaitOutcome::Ready => {}
                 DesktopGbaFrameConverterWaitOutcome::Aborted => continue,
@@ -362,8 +393,9 @@ fn spawn_frame_converter_worker(
                 }
             }
 
-            staged_frame_serial = raw_frame_serial;
-            staged_frame_ready = true;
+            pending_packed_frame_generation = current_conversion_generation;
+            pending_packed_frame_serial = raw_frame_serial;
+            pending_packed_frame_ready = true;
         }
 
         stop_frame_converter_workers(band_command_senders, band_worker_threads);
@@ -499,7 +531,6 @@ fn wait_for_frame_converter_workers(
     band_worker_states: &[Arc<Mutex<DesktopGbaFrameConverterBandWorkerState>>],
     generation: u64,
     frame_serial: u64,
-    staging_packed_frame_pixels: &mut [u32],
 ) -> DesktopGbaFrameConverterWaitOutcome {
     let mut completed_band_count = 0usize;
     let mut conversion_aborted = false;
@@ -522,20 +553,13 @@ fn wait_for_frame_converter_workers(
         return DesktopGbaFrameConverterWaitOutcome::Aborted;
     }
 
-    let scanlines_per_worker = GBA_VISIBLE_SCANLINE_COUNT / PACKED_FRAME_CONVERTER_WORKER_COUNT;
-    for (band_worker_index, band_worker_state) in band_worker_states.iter().enumerate() {
+    for band_worker_state in band_worker_states {
         let Ok(band_worker_state) = band_worker_state.lock() else {
             return DesktopGbaFrameConverterWaitOutcome::Failed;
         };
         if band_worker_state.completed_generation != generation || band_worker_state.completed_frame_serial != frame_serial {
             return DesktopGbaFrameConverterWaitOutcome::Failed;
         }
-
-        let band_start_scanline_index = band_worker_index * scanlines_per_worker;
-        let band_end_scanline_index = band_start_scanline_index + scanlines_per_worker;
-        let band_start_pixel_index = band_start_scanline_index * GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
-        let band_end_pixel_index = band_end_scanline_index * GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
-        staging_packed_frame_pixels[band_start_pixel_index..band_end_pixel_index].copy_from_slice(&band_worker_state.band_pixels);
     }
 
     DesktopGbaFrameConverterWaitOutcome::Ready
@@ -605,8 +629,9 @@ fn latest_visible_frame_serial(raw_frame_state: &Arc<RwLock<DesktopGbaSessionRaw
 
 fn write_packed_frame(
     packed_frame_state: &Arc<RwLock<DesktopGbaSessionPackedFrameState>>,
+    generation: u64,
     source_frame_serial: u64,
-    staging_packed_frame_pixels: &mut Vec<u32>,
+    band_worker_states: &[Arc<Mutex<DesktopGbaFrameConverterBandWorkerState>>],
 ) -> bool {
     let Ok(mut frame_state) = packed_frame_state.write() else {
         return false;
@@ -620,7 +645,16 @@ fn write_packed_frame(
         return false;
     };
 
-    staged_published_frame.sync_from_staging_pixels(staging_packed_frame_pixels);
+    for (band_index, band_worker_state) in band_worker_states.iter().enumerate() {
+        let Ok(mut band_worker_state) = band_worker_state.lock() else {
+            return false;
+        };
+        if band_worker_state.completed_generation != generation || band_worker_state.completed_frame_serial != source_frame_serial {
+            return false;
+        }
+
+        std::mem::swap(&mut staged_published_frame.band_pixels[band_index], &mut band_worker_state.band_pixels);
+    }
     frame_state.published_frame_slot_index = writable_published_frame_slot_index;
     frame_state.frame_serial = source_frame_serial;
     true

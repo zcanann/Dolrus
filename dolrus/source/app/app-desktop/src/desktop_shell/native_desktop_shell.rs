@@ -1382,7 +1382,7 @@ fn render_native_viewport_frame(
         .viewport_compositor_cache
         .render_visible_frame_nearest(
             &mut compositor_target,
-            packed_frame.pixels(),
+            packed_frame,
             frame_serial,
             native_compositor_rect_from_shell_rect(viewport_destination_rect),
             native_compositor_rect_from_shell_rect(paint_rect),
