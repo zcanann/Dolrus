@@ -1,165 +1,181 @@
-# App Desktop Render Attack Plan
+# App Desktop Render Execution Plan
 
-Purpose: define the concrete sequence of rendering work we should execute now in `app-desktop`.
+Purpose: define the next execution sequence for `app-desktop` based on the current native-shell profile, not on the older render-path assumptions.
 
-This plan is intentionally narrow:
+This plan stays intentionally narrow:
 
 - software-rendered content stays on the CPU,
 - we are not touching ARM internals as part of this plan,
-- we are not stopping to re-profile between stages,
-- and we are not pulling future-presenter work like DXGI into the active execution path yet.
+- we are not switching presenter backends,
+- and we are not stopping to re-profile between the active stages below.
+
+## Current Profile Read
+
+The current profile says the remaining desktop-side cost is concentrated in the viewport nearest-neighbor raster loop:
+
+- `render_visible_frame_nearest`
+- `write_scaled_source_row`
+- `write_scaled_source_row_range`
+- `write_repeated_color_span`
+- `core::slice::fill`
+
+The profile also says several earlier targets are no longer the main problem:
+
+- the old scaled-row cache path is gone,
+- packed-frame conversion is no longer a major desktop hot path,
+- shell composite is mostly an inclusive wrapper around viewport raster,
+- and GDI present is now a much smaller floor than the viewport raster itself.
+
+That means the active plan should now optimize the raster loop directly instead of continuing to treat conversion or GDI as the primary target.
 
 ## Rules
 
 - Correctness first.
-- One source of truth for layout and dirty rects.
-- No expand-then-copy intermediate render stages if we can write directly to the final backbuffer.
-- No new work-stealing or tiny-job scheduling.
-- Complete the active stages before re-profiling.
+- Keep one authoritative paint contract.
+- Keep the current best-fit viewport UX.
+- No reintroduction of intermediate expanded-row caches.
+- No new worker scheduling or fine-grained job systems.
+- No backend/presenter replacement in the active sequence.
+- Complete the active stages before re-profiling again.
+
+## Already Completed
+
+These are done enough that they should not become the main focus again unless we hit a correctness issue:
+
+1. Locked the paint contract well enough for steady playback to work correctly.
+2. Removed the old scaled-row cache architecture.
+3. Made the native shell consume raw visible frames directly.
+4. Removed the old desktop packed-frame conversion pipeline.
+5. Trimmed cached-UI restore under fully live viewport paints.
+6. Restored repaint signaling after raw visible-frame publication.
 
 ## Goal
 
-Drive down the native shell render path in this order:
+Drive down the native-shell render path in this order:
 
-1. viewport scaling work,
-2. packed-frame conversion work,
-3. shell composite work,
-4. final present work.
+1. nearest-neighbor viewport raster math,
+2. repeated-fill and clipping overhead inside the raster loop,
+3. leftover per-row source conversion cost,
+4. remaining shell composite overhead,
+5. remaining present overhead.
 
-## Stage 0. Lock The Paint Contract
+## Stage 1. Replace The Span-Fill Raster Loop
 
-Goal: make the paint path boring and correct before we optimize it further.
-
-Execute:
-
-- Keep one authoritative source of viewport panel and image rects.
-- Keep one dirty-region policy for steady playback, resize, and panel changes.
-- Make partial paints self-contained:
-  - restore needed background,
-  - composite viewport,
-  - present.
-- Ensure viewport paints cannot corrupt neighboring panels.
-- Ensure letterbox bars are restored correctly whenever viewport size changes.
-
-Done when:
-
-- live playback, resize, docking changes, and tab changes are visually stable.
-
-## Stage 1. Delete The Scaled-Row Cache Path
-
-Goal: remove the current viewport architecture that widens source rows into a cache and then copies those rows into the backbuffer.
+Goal: delete the current hot path where each source pixel expands into a destination span and gets written with repeated fills.
 
 Execute:
 
-- Remove persistent widened-row storage from the native viewport compositor.
-- Keep only destination-size lookup data that is computed when the viewport size changes.
-- Render destination rows directly into the shell backbuffer from the source frame.
-- Keep clipping in destination space.
-- Keep integer-scale support only inside this same direct-raster path.
+- Remove the current source-span expansion path from steady nearest rendering.
+- Precompute a destination-column-to-source-column map whenever the destination size changes.
+- Render each clipped destination row by reading source pixels through that map directly.
+- Move clipping math out of the inner loop so the row writer works on a prepared destination slice.
+- Keep the final write path destination-oriented.
 
 Done when:
 
-- the viewport path no longer expands rows into an intermediate cache before writing to the final target.
+- `write_scaled_source_row_range` is no longer the main steady-playback raster path,
+- and the steady nearest path no longer depends on repeated per-span `fill` calls.
 
-## Stage 2. Make The Viewport Dirty-Rect Native
+## Stage 2. Specialize Common Integer-Scale Row Writers Inside The New Raster Path
 
-Goal: make steady playback touch only the destination pixels that actually need work.
+Goal: keep integer scaling cheap without bringing back the old UX regression or a second rendering architecture.
 
 Execute:
 
-- In steady playback, invalidate only the live viewport image rect.
-- On layout changes, invalidate the union of old and new destination rects.
-- Restore viewport background only where the panel background actually changed.
-- Raster only destination rows inside the dirty clip.
-- Avoid repainting letterbox bars unless the destination rect changed.
+- Keep one nearest-render architecture.
+- Preserve the current best-fit viewport layout behavior.
+- Add direct row writers for the common `1x`, `2x`, `3x`, and `4x` destination cases inside that same architecture.
+- Keep the generic destination-map path for all other scales.
+- Avoid branching per pixel once the row writer has been selected.
 
 Done when:
 
-- steady playback work scales with the dirty viewport area, not the full panel area.
+- common integer viewport sizes use straight-line row writers,
+- while non-integer sizes still use the same destination-oriented raster contract.
 
-## Stage 3. Split Native Shell Rendering From Generic Packed Publication
+## Stage 3. Precompute More Of The Destination Row Plan
 
-Goal: stop assuming the native shell must consume the same frame representation as every other client.
+Goal: stop doing avoidable row and clip bookkeeping during every paint.
 
 Execute:
 
-- Keep the existing packed-frame publication path for egui and generic consumers.
-- Add a native-shell rendering path that can consume the cheapest CPU-friendly source format.
-- Prefer direct native-shell consumption of visible-frame scanlines if that removes redundant conversion.
-- Keep the session/publication contract simple:
-  - emulation publishes source state,
-  - generic consumers can still use packed frames,
-  - native shell uses the cheapest path available to draw the viewport.
+- Precompute destination-row-to-source-row mapping when the destination size changes.
+- Precompute the clipped source-column start and end ranges needed by the chosen raster path.
+- Keep row-plan ownership inside the compositor cache.
+- Make the per-paint row loop mostly:
+  - choose prepared row plan,
+  - ensure current source row is available,
+  - write destination pixels.
 
 Done when:
 
-- the native shell no longer depends on packed conversion if it does not need it.
+- per-paint row traversal is mostly table lookup plus writes,
+- not repeated min/max/span setup work.
 
-## Stage 4. Tighten Conversion To The Minimum Required Path
+## Stage 4. Tighten Raw Visible-Frame Row Conversion
 
-Goal: if packed conversion still exists, keep it as small and cheap as possible.
+Goal: reduce the leftover cost of turning raw visible-frame scanlines into packed colors without rebuilding any deleted publication pipeline.
 
 Execute:
 
-- Keep conversion latest-only.
-- Do not finish stale conversion work just because it started.
-- Keep converter ownership coarse and long-lived.
-- Tighten the row conversion hot loop only after the native-shell source split is in place.
-- Do not add any new fine-grained scheduling.
+- Keep raw visible frames as the native-shell source of truth.
+- Convert a source row at most once for each source row touched in the paint.
+- Reuse converted packed rows across repeated destination rows that map to the same source row.
+- Keep conversion scratch bounded and local to the compositor cache.
+- Only optimize this after Stages 1 through 3 reduce the larger raster overhead.
 
 Done when:
 
-- packed conversion is either cheap enough to ignore or no longer on the native-shell hot path.
+- row conversion remains a small secondary cost instead of growing back into a new pipeline.
 
-## Stage 5. Thin The Shell Composite Path
+## Stage 5. Trim Remaining Shell Composite Glue
 
-Goal: make shell composite a narrow cleanup step instead of a meaningful cost center.
+Goal: make shell composite only restore the minimum UI/background required around the viewport.
 
 Execute:
 
-- Restore only dirty shell regions from cached UI content.
-- Keep viewport background restore separate from live image raster.
-- Avoid copying more UI surface area than the current dirty region requires.
-- Keep shell composition destination-oriented.
+- Keep skipping cached-UI restore when the live viewport fully overwrites the dirty clip.
+- Restore letterbox/background only where the dirty clip actually touches non-live viewport pixels.
+- Keep full-refresh behavior conservative for resize, docking, tab, and layout changes.
+- Keep shell composite subordinate to the viewport paint contract, not a second layout system.
 
 Done when:
 
-- shell composite is just the glue between cached UI and live viewport content.
+- shell composite remains a narrow correctness layer around live viewport raster.
 
 ## Stage 6. Tighten Present Without Changing Backend
 
-Goal: reduce present-side waste while keeping the current conservative presenter.
+Goal: keep the stable `BitBlt` presenter, but make sure it stays a thin transport step.
 
 Execute:
 
-- Keep the stable `BitBlt` present path.
-- Present only the dirty paint rect.
-- Avoid any whole-client present behavior during steady playback.
-- Keep presenter behavior simple and correct under clipped paints.
+- Keep the current `BitBlt` present path.
+- Present only the resolved dirty paint rect.
+- Avoid broadening present rectangles during steady playback.
+- Do not introduce a new presenter backend in this sequence.
 
 Done when:
 
-- final present is a thin transport step on top of an already-cheap software path.
+- present remains smaller than viewport raster and does not broaden the paint work.
 
 ## Active Execution Order
 
 Execute these stages in order with no re-profiling in between:
 
-1. Stage 0.
-2. Stage 1.
-3. Stage 2.
-4. Stage 3.
-5. Stage 4.
-6. Stage 5.
-7. Stage 6.
+1. Stage 1.
+2. Stage 2.
+3. Stage 3.
+4. Stage 4.
+5. Stage 5.
+6. Stage 6.
 
-## Future Work, Not Active Plan
+## Not In The Active Plan
 
-These are explicitly out of the current execution sequence:
+These are intentionally out of scope for the current execution sequence:
 
-- DXGI or D3D11 presenter replacement.
-- Any GPU-backed present path.
-- Any render-path work that depends on rethinking the whole shell architecture again.
-- ARM-internal optimization as part of this render plan.
+- DXGI, D3D11, or any other non-GDI presenter replacement.
+- Any GPU-backed render or present path.
+- Any attempt to reintroduce desktop packed-frame publication as an optimization.
+- ARM or broader emulation-core optimization under this render plan.
 
-If we finish the active stages and present is still a meaningful floor, that is the point where a non-GDI presenter can become a new plan.
+If we finish the active stages and the presenter is still the meaningful floor, that is the point where a non-GDI presenter can become a separate plan.

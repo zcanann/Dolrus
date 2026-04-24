@@ -1,0 +1,29 @@
+Session Summary
+- Rewrote the `app-desktop` render execution plan from scratch so the active stages now follow the current profile instead of the older render-path assumptions.
+
+Changes
+- In `docs/architecture/app-desktop-performance-execution-plan.md`:
+  - Reframed the plan around the current hot path: `render_visible_frame_nearest`, `write_scaled_source_row`, `write_scaled_source_row_range`, and repeated-fill work inside the native viewport compositor.
+  - Added a short profile read section that records which older targets are no longer the main issue:
+    - scaled-row cache work is gone,
+    - packed-frame conversion is no longer the desktop hot path,
+    - shell composite is mostly inclusive wrapper cost,
+    - GDI present is now a smaller floor than viewport raster.
+  - Added an `Already Completed` section so we do not keep drifting back to old phases that have already paid off.
+  - Replaced the old stage ordering with a new sequence focused on:
+    - replacing the span-fill raster loop,
+    - specializing common integer-scale row writers inside the same architecture,
+    - precomputing more of the destination row plan,
+    - tightening leftover raw visible-frame row conversion only after the larger raster work,
+    - then trimming remaining composite and present work.
+  - Kept DXGI/D3D11 and other presenter replacement ideas explicitly out of the active sequence.
+
+Why This Pass
+- The latest profile shows the desktop render path is now dominated by the nearest-neighbor viewport raster loop itself, not by the older packed conversion or GDI present concerns.
+- The execution plan needed to stop optimizing solved problems and instead sequence the next work around the actual hotspot.
+
+Verification
+- No Rust code changed in this pass, so `cargo test --workspace` was not run.
+
+Notes
+- Unrelated untracked `tmp_*` files were left untouched.
