@@ -105,9 +105,7 @@ struct NativeDesktopShellWindowState {
     last_window_title: String,
     ui_dirty: bool,
     cached_ui_state_serial: Option<u64>,
-    cached_viewport_panel_rect: Option<NativeShellRect>,
-    cached_viewport_destination_rect: Option<NativeShellRect>,
-    cached_viewport_has_visible_frame: Option<bool>,
+    viewport_presentation_state: NativeViewportPresentationState,
     viewport_compositor_cache: NativeGbaViewportCompositorCache,
     pressed_keys_mask: u16,
     hit_targets: Vec<NativeDesktopShellHitTarget>,
@@ -168,6 +166,14 @@ struct NativeShellRect {
     top: i32,
     right: i32,
     bottom: i32,
+}
+
+#[cfg(target_os = "windows")]
+#[derive(Clone, Copy, Default)]
+struct NativeViewportPresentationState {
+    panel_rect: Option<NativeShellRect>,
+    destination_rect: Option<NativeShellRect>,
+    has_visible_frame: bool,
 }
 
 #[cfg(target_os = "windows")]
@@ -294,9 +300,7 @@ fn run_native_desktop_shell_windows(
         last_window_title: String::new(),
         ui_dirty: true,
         cached_ui_state_serial: None,
-        cached_viewport_panel_rect: None,
-        cached_viewport_destination_rect: None,
-        cached_viewport_has_visible_frame: None,
+        viewport_presentation_state: NativeViewportPresentationState::default(),
         viewport_compositor_cache: NativeGbaViewportCompositorCache::default(),
         pressed_keys_mask: 0,
         hit_targets: Vec::new(),
@@ -491,21 +495,17 @@ fn update_native_desktop_shell_state(window_handle: HWND) {
         desktop_app_state.advance_gba_session();
     }
 
-    let (has_active_gba_session, launched_entry_name) = {
+    let launched_entry_name = {
         let desktop_app_state = match window_state.desktop_app_state.read() {
             Ok(desktop_app_state) => desktop_app_state,
             Err(_) => return,
         };
 
-        (
-            desktop_app_state.has_active_gba_session(),
-            desktop_app_state
-                .launched_entry()
-                .map(|entry| entry.name.clone())
-                .unwrap_or_else(|| "No Game Loaded".to_string()),
-        )
+        desktop_app_state
+            .launched_entry()
+            .map(|entry| entry.name.clone())
+            .unwrap_or_else(|| "No Game Loaded".to_string())
     };
-    window_state.cached_viewport_has_visible_frame = Some(has_active_gba_session);
     let window_title = format!("{} [native] - {}", window_state.app_title, launched_entry_name);
     if window_state.last_window_title != window_title {
         let wide_window_title = to_wide_null(&window_title);
@@ -536,12 +536,13 @@ fn invalidate_native_desktop_shell_window(window_handle: HWND) {
             .read()
             .ok()
             .map(|desktop_app_state| desktop_app_state.with_gba_frame_state(|_, _| true).is_some())
-            != window_state.cached_viewport_has_visible_frame;
+            != Some(window_state.viewport_presentation_state.has_visible_frame);
         if window_state.ui_dirty || ui_state_changed || viewport_has_visible_frame_changed {
             None
         } else {
             window_state
-                .cached_viewport_panel_rect
+                .viewport_presentation_state
+                .panel_rect
                 .map(NativeShellRect::to_rect)
         }
     });
@@ -601,7 +602,7 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
         let packed_frame = desktop_app_state.with_gba_packed_frame_state(|frame_serial, published_frame| (frame_serial, Arc::clone(published_frame)));
         let ui_state_serial = desktop_app_state.ui_state_serial();
         let has_visible_frame = published_frame.is_some();
-        let viewport_has_visible_frame_changed = window_state.cached_viewport_has_visible_frame != Some(has_visible_frame);
+        let viewport_has_visible_frame_changed = window_state.viewport_presentation_state.has_visible_frame != has_visible_frame;
         let should_refresh_ui_snapshot =
             window_state.ui_dirty || window_state.cached_ui_state_serial != Some(ui_state_serial) || viewport_has_visible_frame_changed;
         let shell_snapshot = should_refresh_ui_snapshot.then(|| NativeDesktopShellSnapshot {
@@ -668,9 +669,11 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
             &mut viewport_panel_rect,
             &mut viewport_destination_rect,
         );
-        window_state.cached_viewport_panel_rect = viewport_panel_rect;
-        window_state.cached_viewport_destination_rect = viewport_destination_rect;
-        window_state.cached_viewport_has_visible_frame = Some(published_frame.is_some());
+        window_state.viewport_presentation_state = NativeViewportPresentationState {
+            panel_rect: viewport_panel_rect,
+            destination_rect: viewport_destination_rect,
+            has_visible_frame: published_frame.is_some(),
+        };
         window_state.cached_ui_state_serial = Some(ui_state_serial);
         window_state.ui_dirty = false;
     }
@@ -831,7 +834,8 @@ fn composite_native_desktop_shell_surfaces(
         }
     } else {
         window_state
-            .cached_viewport_panel_rect
+            .viewport_presentation_state
+            .panel_rect
             .map(native_compositor_rect_from_shell_rect)
             .unwrap_or(NativeSoftwareCompositorRect {
                 left: 0,
@@ -1349,7 +1353,7 @@ fn render_native_viewport_frame(
     packed_frame: &DesktopGbaSessionPublishedPackedFrame,
     paint_rect: NativeShellRect,
 ) {
-    let Some(viewport_destination_rect) = window_state.cached_viewport_destination_rect else {
+    let Some(viewport_destination_rect) = window_state.viewport_presentation_state.destination_rect else {
         return;
     };
     let Some(shell_backbuffer) = window_state.shell_backbuffer.as_mut() else {
@@ -1604,7 +1608,16 @@ fn to_wide_null(text: &str) -> Vec<u16> {
 
 #[cfg(all(test, target_os = "windows"))]
 mod tests {
-    use super::{NativeShellRect, native_viewport_destination_rect};
+    use super::{NativeShellRect, NativeViewportPresentationState, native_viewport_destination_rect};
+
+    #[test]
+    fn viewport_presentation_state_defaults_to_no_visible_frame_and_no_cached_rects() {
+        let viewport_presentation_state = NativeViewportPresentationState::default();
+
+        assert!(!viewport_presentation_state.has_visible_frame);
+        assert!(viewport_presentation_state.panel_rect.is_none());
+        assert!(viewport_presentation_state.destination_rect.is_none());
+    }
 
     #[test]
     fn native_viewport_destination_rect_preserves_gba_aspect_ratio_inside_wide_panel() {

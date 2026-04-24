@@ -1,0 +1,27 @@
+Session Summary
+- Started executing the desktop render attack plan by completing the first two concrete stages: locking the native viewport paint contract and removing the scaled-row cache compositor path.
+
+Changes
+- In `dolrus/source/app/app-desktop/src/desktop_shell/native_desktop_shell.rs`:
+  - Replaced the scattered cached viewport panel/destination/visibility fields with a single `NativeViewportPresentationState`.
+  - Moved viewport presentation state updates entirely into the paint path so the shell only relies on the last painted viewport state, not a mix of runtime and paint-time state.
+  - Updated invalidation, UI snapshot refresh, viewport composition, and viewport frame rendering to use that single authoritative presentation state.
+  - Added a test covering the default viewport presentation state.
+- In `dolrus/source/app/app-desktop/src/desktop_shell/native_gba_viewport_compositor.rs`:
+  - Removed the cached `scaled_source_rows` architecture and its frame-serial/row-validity bookkeeping.
+  - Reworked nearest-neighbor viewport rendering to rasterize destination rows directly from `packed_frame.scanline_pixels(...)` using the precomputed destination maps.
+  - Kept the existing exact integer fast path for full-width rows, while clipping partial paints directly into the destination row slice.
+  - Added a test covering clipped range rasterization.
+
+Why This Pass
+- The execution plan explicitly starts with paint-contract cleanup and deletion of the scaled-row cache architecture.
+- The current profile still showed the viewport scaler dominating render-side CPU, with the old design paying once to expand rows and again to copy them into the backbuffer.
+- This pass removes that two-step structure so later stages can focus on dirty-rect rendering and native-shell-specific source paths without carrying the old cache behavior forward.
+
+Verification
+- Ran `cargo test --workspace` from `dolrus/` successfully.
+- Ran a 2-second controlled smoke launch of `target/debug/app-desktop.exe --desktop-shell native`.
+
+Notes
+- `cargo test --workspace` still reports pre-existing warnings, including `unsafe_op_in_unsafe_fn` warnings in `native_gba_viewport_compositor.rs`; this pass did not change warning policy.
+- Unrelated untracked `tmp_*` files were left untouched.
