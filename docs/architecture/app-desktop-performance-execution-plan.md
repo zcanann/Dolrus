@@ -12,20 +12,30 @@ This plan is intentionally biased toward:
 
 Recent profiles say:
 
-- one live GBA already gives us a real two-thread app, not an idle app,
-- the emulator thread and the UI/compositor thread are both doing meaningful work,
-- the biggest owned native-shell costs are still in viewport presentation and pixel movement,
-- scheduler noise is mostly gone, which means the remaining profile is honest enough to plan around,
-- `gdi32` still matters, but it is no longer the first thing to attack.
+- one live GBA now gives us a real three-lane app:
+  - emulation worker,
+  - packed-frame converter worker,
+  - UI/native shell thread,
+- the UI thread is no longer the main problem,
+- the dedicated converter lane now owns the dominant rendering cost,
+- scheduler noise is still mostly gone, which means the remaining profile is honest enough to plan around,
+- `gdi32` and the native shell presenter are now secondary costs rather than first-order blockers.
 
 The recurring hot spots across recent passes have been:
 
-- `NativeGbaViewportCompositorCache::refresh_scaled_row`,
-- `NativeGbaViewportCompositorCache::render_visible_frame_nearest`,
-- repeated-span writes during horizontal expansion,
-- packed GBA row conversion and color packing,
-- `copy_surface` and other row-copy bandwidth,
-- whole-shell paint cadence through the native window.
+- `desktop_gba_frame_buffer::sync_packed_gba_frame_buffer_from_visible_frame`,
+- `desktop_gba_frame_buffer::copy_raw_gba_scanline_row_to_packed_buffer`,
+- `desktop_gba_frame_buffer::packed_gba_color_from_raw`,
+- the cost of converting whole visible frames even when a newer raw frame is already available,
+- residual native-shell `copy_surface` / present work after conversion is moved out of the UI thread.
+
+The current goal is no longer "make the UI thread cheap."
+
+The current goal is:
+
+- drive packed-frame conversion into the dust,
+- keep the hand-off between emulation, conversion, and presentation non-blocking,
+- make ARM or other emulation work the real bottleneck before we revisit presentation again.
 
 ## Non-Negotiable Rules
 
@@ -33,6 +43,8 @@ The recurring hot spots across recent passes have been:
 - Do not reintroduce fine-grained global-pool scheduling for tiny row jobs.
 - Prefer changes that still make sense for many emulator surfaces in one shell.
 - Prefer removing redundant work over parallelizing redundant work.
+- Prefer latest-only freshness over guaranteed delivery of every intermediate frame.
+- Emulation must never wait on conversion, and presentation must never wait on the newest raw frame.
 - Do not stop to profile after every micro-change unless correctness regresses badly enough that we lose confidence in the direction.
 
 ## Batch Discipline
@@ -58,80 +70,86 @@ This plan is succeeding if:
 - the native shell keeps launch-and-view practical,
 - one live GBA becomes cheaper without special-casing the shell into a dead-end,
 - the next steps remain valid for multiple simultaneous emulator surfaces,
+- the converter lane stops dominating total CPU,
 - later compositor threading can operate over coarse destination bands instead of tiny source-row tasks,
 - profiling sessions become checkpoint validation rather than the only source of direction.
 
 ## Attack Areas
 
-## A. Source Frame Preparation
+## A. Converter Ownership And Freshness
 
-Goal: reduce the cost of turning emulator-visible output into a shell-friendly source surface before any scaling or composition happens.
+Goal: make the converter lane responsible for exactly one thing, and make it aggressively latest-only.
 
-- [ ] Evaluate a packed `0x8000` GBA color LUT for `15-bit -> 32-bit` conversion so we can compare table lookup against the current SIMD shift-and-pack path.
-- [ ] If the LUT wins or ties in practice, switch the row conversion hot path to the LUT-backed version and keep the old path only if needed behind tests or benchmarks.
-- [ ] Ensure the converted `240x160` source cache is refreshed only when the visible frame actually changes.
-- [ ] Make the converted source cache explicit in the native viewport compositor so scaling does not need to recompute color conversion work more than once per frame.
-- [ ] Re-check whether row conversion still belongs in `viewport_frame_presentation.rs` or should be fully owned by the native viewport compositor path.
+- [x] Move packed-frame publication off the emulation thread into a dedicated converter worker.
+- [ ] Stop requesting native-shell repaints on raw-frame publication unless a launch/placeholder state transition actually requires it.
+- [ ] Audit the converter lane for any avoidable wakeups, clones, or stale-frame retries.
+- [ ] Make the converter lane explicitly latest-only:
+  - if a newer raw frame arrives before the current packed frame is published, prefer the newer one,
+  - do not queue old frames behind new work.
+- [ ] Consider bounded mid-conversion abort points at scanline or row-band boundaries so obviously stale conversions can be abandoned before the full `240x160` pass completes.
+- [ ] Document the exact hand-off contract:
+  - emulation publishes raw frames,
+  - converter publishes packed frames,
+  - presentation consumes the latest packed frame and may reuse the previous one.
 
 Exit condition for Area A:
 
-- the native shell has one clear, intentionally owned source-frame preparation path,
-- repeated color conversion inside downstream scaling is eliminated.
+- the converter lane never blocks emulation,
+- the UI never needs raw-frame conversion,
+- stale-frame work is minimized instead of faithfully completed.
 
-## B. Scaling And Span Expansion
+## B. Converter Throughput
 
-Goal: make nearest-neighbor viewport scaling cheap in the single-threaded case before we add more concurrency.
+Goal: make whole-frame `15-bit -> packed u32` conversion cheap enough that it stops dominating total process CPU.
 
-- [ ] Split scaling behavior into explicit cases:
-  - exact-width copy,
-  - integer upscale,
-  - non-integer upscale,
-  - downscale.
-- [ ] Add specialized paths for common integer scales so we are not paying general span logic for the easiest cases.
-- [ ] Replace the current repeated-color span writer with a short-span-first strategy:
-  - tiny scalar-unrolled spans for the common short cases,
-  - a simple longer-span path only when the span is large enough to justify it.
-- [ ] Avoid per-span SIMD setup when the span is too short to amortize `Simd::splat` cost.
-- [ ] Precompute and retain all destination column and row maps needed for scaling, keyed by destination viewport size, so hot rows do only linear reads and writes.
-- [ ] Keep hot loops simple:
-  - linear slice access,
-  - `while` loops where they genuinely reduce overhead,
-  - no repeated range indexing in the hottest inner loops.
+- [ ] Keep the shared packed GBA color LUT path, but benchmark whether the current scalar lookup loop is memory-bound, branch-bound, or call-overhead-bound.
+- [ ] Replace the current row conversion inner loop with the simplest measured winner:
+  - wider manual unrolling,
+  - explicit pointer/slice walking,
+  - or a better cache-friendly layout if the current one is losing.
+- [ ] Evaluate whether a split row representation or per-scanline source pointers can reduce repeated `scanline_colors(...)` access overhead.
+- [ ] Audit the `vcruntime140.dll` heavy contribution in the converter profile and identify whether it is coming from bounds checks, memcpy-like codegen, or something else in the generated lookup loop.
+- [ ] If the converter still dominates after hot-loop cleanup, parallelize conversion inside the converter lane with coarse fixed scanline bands.
+- [ ] If banded converter work is added, use a dedicated small worker set and long-lived work ownership, not the old global `rayon` / work-stealing pattern.
 
 Exit condition for Area B:
 
-- nearest scaling is dominated by unavoidable memory traffic rather than per-pixel bookkeeping or tiny-span setup overhead.
+- converter CPU cost drops materially below emulation CPU,
+- or converter work becomes clearly memory-bandwidth-limited rather than structurally wasteful.
 
-## C. Copy And Restore Bandwidth
+## C. Converter Parallelism, But Only In The Converter Lane
 
-Goal: stop moving more pixels than the frame actually needs.
+Goal: spend more cores on conversion without regressing hand-off quality or reintroducing scheduler trash.
 
-- [ ] Audit every full-row and full-surface copy in the native shell path and classify each one as required, avoidable, or replaceable.
-- [ ] Keep restoring only the viewport-affected region from cached UI surfaces, never the entire shell surface when the rest of the chrome is unchanged.
-- [ ] Narrow `copy_surface` usage so it only touches dirty rectangles intersecting live content.
-- [ ] Prefer row-slice copies over generic per-pixel copies wherever compositing semantics allow it.
-- [ ] Add explicit bookkeeping for which destination rows or rectangles became dirty during viewport presentation.
+- [ ] Design converter parallelism around coarse row bands, for example:
+  - `4 x 40` source scanlines,
+  - `8 x 20` source scanlines,
+  chosen by real measurements instead of guesswork.
+- [ ] Ensure each conversion worker writes to a disjoint region of a shared staging packed buffer.
+- [ ] Keep the publish step single-owner so staging-to-published swap remains cheap and predictable.
+- [ ] Reuse long-lived converter workers between frames instead of spawning per-frame jobs.
+- [ ] Do not route converter work through UI ownership or native shell paint callbacks.
+- [ ] If converter parallelism does not materially beat the single-worker converter, remove it rather than carrying complexity.
 
 Exit condition for Area C:
 
-- shell composition copies are obviously scoped to dirty viewport work instead of "copy whatever is convenient."
+- converter throughput scales cleanly with coarse work splitting,
+- without bringing back the old scheduler-overhead disaster.
 
-## D. Paint And Present Discipline
+## D. UI Thread And Present Residuals
 
-Goal: reduce the cost of waking and repainting the native shell itself.
+Goal: mop up the now-secondary UI/native shell costs so they stay out of the way once converter work shrinks.
 
-- [ ] Document the current native shell paint cadence and the reasons a `WM_PAINT` happens on each live frame.
-- [ ] Ensure invalidation is scoped to the true dirty region rather than the whole client area whenever possible.
+- [ ] Keep restoring only the viewport-affected region from cached UI surfaces, never the entire shell surface when the rest of the chrome is unchanged.
+- [ ] Narrow `copy_surface` usage so it only touches dirty rectangles intersecting live content.
+- [ ] Ensure invalidation is scoped to packed-frame-driven dirty regions rather than raw-frame publication churn.
 - [ ] Verify whether final present can use narrower blit rectangles instead of always paying whole-client presentation costs.
-- [ ] Keep `gdi32` as a presenter shim for now, but isolate its responsibilities so it can be replaced later without disturbing the compositor.
-- [ ] Record the threshold for when `gdi32` becomes worth replacing:
-  - not "because it is old,"
-  - but when present cost remains a major limiter after owned CPU work is cleaned up.
+- [ ] Keep `gdi32` as a presenter shim for now, but record the point where it becomes worth replacing again after converter work is reduced.
 
 Exit condition for Area D:
 
-- shell wakeups and final presentation are clearly separated from compositor work,
-- present cost is measurable as a thin final stage rather than mixed into everything else.
+- UI/present stays a thin final stage,
+- and does not grow back into the dominant bottleneck after converter work is reduced.
 
 ## E. Destination-Oriented Multi-Surface Preparation
 
@@ -139,7 +157,7 @@ Goal: make sure current performance work still fits the long-term "many emulator
 
 - [ ] Keep emulator outputs modeled as source surfaces with destination rects instead of hard-wiring the pipeline around a single GBA viewport.
 - [ ] Keep compositor work partitionable by destination row bands so later threading can scale with output size and surface count.
-- [ ] Avoid adding optimizations that only work when exactly one `240x160` source is present.
+- [ ] Avoid adding optimizations that only work when exactly one `240x160` source is present unless they sit behind a seam that generalizes cleanly.
 - [ ] Add notes to new helpers and caches when they are intentionally generic enough to serve multiple surfaces later.
 - [ ] When specializing for GBA now, do it behind seams that still compose cleanly into a future multi-surface compositor.
 
@@ -147,12 +165,13 @@ Exit condition for Area E:
 
 - current optimizations improve today's one-surface path without locking us out of future multi-surface composition.
 
-## F. Threading Follow-Up, But Only After The Single-Thread Pass
+## F. Destination-Space Compositor Threading, Later
 
-Goal: reserve parallelism for the point where it will actually pay off.
+Goal: reserve UI/compositor parallelism for the point where it actually pays off again.
 
 - [ ] Do not thread source-row preparation again with a generic work-stealing pool.
-- [ ] Add compositor threading only after Areas A through D are substantially complete or clearly blocked.
+- [ ] Do not reintroduce UI-thread work stealing just because more cores are available.
+- [ ] Add destination-space compositor threading only after Areas A through D are substantially complete or clearly blocked.
 - [ ] When threading arrives, split work by coarse destination row bands, not tiny source rows.
 - [ ] Use a dedicated small pool or similarly predictable coarse strategy instead of a large general-purpose global scheduler.
 - [ ] Scale the number of worker jobs with actual destination work:
@@ -169,11 +188,14 @@ Exit condition for Area F:
 
 This is the intended first "iterate several times, then profile" batch:
 
-- [ ] Build the source-frame preparation audit and decide whether the packed GBA source cache becomes the canonical input to scaling.
-- [ ] Implement the GBA color LUT experiment and choose one conversion path.
-- [ ] Replace the current repeated-span writer with a short-span-first scalar path plus a simple long-span fallback.
-- [ ] Special-case exact-width copy and common integer scale factors in the viewport scaler.
-- [ ] Audit and trim `copy_surface` / viewport-region restore work so only dirty destination rectangles are copied.
+- [ ] Stop repaint requests on raw-frame publish unless a placeholder-state transition actually needs one.
+- [ ] Audit converter wakeups and latest-frame retry behavior so stale conversions are not being over-finished.
+- [ ] Tighten the converter hot loop:
+  - inspect `vcruntime140.dll` heavy time,
+  - simplify the row copy loop,
+  - remove any remaining avoidable bounds/index overhead.
+- [ ] Decide whether converter stale-frame abort points should exist only between full frames or also between coarse scanline bands.
+- [ ] Prepare the converter lane for coarse row-band parallelism behind a seam that does not change emulation or UI ownership.
 
 Profile after the first batch only if:
 
@@ -184,18 +206,19 @@ Profile after the first batch only if:
 
 When we do profile, the questions should be explicit:
 
-1. Is `refresh_scaled_row` still the main owned native-shell cost?
-2. Did color conversion move materially after the chosen source-frame path change?
-3. Did repeated-span work stop dominating horizontal expansion?
-4. Did `copy_surface` and other row-copy costs shrink after dirty-rect tightening?
-5. Is `gdi32` now a first-class ceiling, or still a secondary cost?
-6. Is the next best move still single-thread cleanup, or is coarse destination-band parallelism finally justified?
+1. Is the converter lane still the dominant owned cost?
+2. Is the converter wasting time on stale frames, or mostly converting only fresh frames?
+3. Did converter throughput improve enough that emulation is now the true ceiling?
+4. Is UI/present still staying secondary after the converter work moved off-thread?
+5. Is the next best move converter parallelism, or have we already pushed rendering low enough that ARM is now the main problem?
+6. If converter parallelism lands, did it scale useful work, or did scheduler overhead start creeping back in?
 
 ## Notes For Future Sessions
 
-- One-surface CPU utilization should not be treated as the only performance KPI. With one GBA running, the app already has one emulator thread and one shell/present thread doing real work.
-- "Not all cores busy" is not enough reason by itself to add threads.
+- One-surface CPU utilization should not be treated as the only performance KPI. With one GBA running, the app now already has an emulator thread, a converter thread, and a shell/present thread doing real work.
+- "Not all cores busy" is not enough reason by itself to add UI threading.
 - The correct long-term renderer shape is still:
   - emulator surfaces as sources,
   - shell composition in destination space,
   - optional coarse destination-band parallelism later.
+- The current rendering bottleneck is converter throughput, not the native shell thread.

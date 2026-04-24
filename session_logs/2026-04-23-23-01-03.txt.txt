@@ -1,0 +1,16 @@
+Session Summary
+- Updated `docs/architecture/app-desktop-performance-execution-plan.md` to reflect the current three-lane rendering architecture and the latest profile shape.
+- Reframed the next execution phases around:
+  - converter ownership and latest-only freshness,
+  - converter throughput,
+  - converter-lane-only parallelism,
+  - residual UI/present cleanup,
+  - future destination-space compositor threading only after converter work is reduced.
+- Replaced the older UI-thread-centric checklist and checkpoint questions with new phases aimed at making ARM/emulation the next real bottleneck instead of rendering.
+
+Verification
+- No Rust code changed in this pass, so `cargo test --workspace` was not rerun.
+
+Notes
+- The updated plan now matches the latest profile where the dedicated converter worker dominates and the UI/native shell thread is secondary.
+- Unrelated `tmp_*` files in the workspace were left untouched.
