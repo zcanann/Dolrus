@@ -1,0 +1,27 @@
+Session Summary
+- Executed the next native-shell render-plan phase by thinning the steady-playback composite path so the shell stops restoring cached UI under live viewport pixels that the frame raster fully overwrites.
+
+Changes
+- In `dolrus/source/app/app-desktop/src/desktop_shell/native_desktop_shell.rs`:
+  - Added `NativeShellRect::contains_rect(...)` to support destination-oriented composite decisions.
+  - Replaced the old unconditional steady-playback cached-UI `BitBlt` copy with `resolve_cached_ui_copy_rect(...)`.
+  - During steady playback, if the current paint rect is fully inside the live viewport destination rect and a published frame is available, skip the cached-UI restore entirely.
+  - Kept full-UI refresh behavior unchanged so resize, layout changes, and non-viewport repaints still restore the requested UI content before any live viewport raster.
+  - Added native-shell tests covering:
+    - skipping cached-UI restore for fully live viewport paints,
+    - still restoring cached UI when no live frame exists,
+    - still copying the full requested paint rect during full-UI refresh.
+
+Why This Pass
+- After the earlier paint-contract and direct-raster work, steady playback was still doing a cached-UI copy over the live viewport image rect before immediately drawing the new frame on top of the same pixels.
+- That copy is pure waste when the dirty paint clip is entirely inside the current live image rect.
+- Skipping that restore keeps Stage 5 aligned with the plan: shell composite becomes narrower glue work instead of meaningful per-frame cost.
+
+Verification
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/` successfully.
+- Ran a 2-second controlled smoke launch of `target/debug/app-desktop.exe --desktop-shell native`.
+
+Notes
+- Workspace tests still report the existing warning set, including the current `unsafe_op_in_unsafe_fn` warnings in `native_gba_viewport_compositor.rs`; this pass did not change warning policy.
+- Unrelated untracked `tmp_*` files were left untouched.

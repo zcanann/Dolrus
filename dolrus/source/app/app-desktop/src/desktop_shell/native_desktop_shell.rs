@@ -194,6 +194,13 @@ impl NativeShellRect {
         x >= self.left && x < self.right && y >= self.top && y < self.bottom
     }
 
+    const fn contains_rect(
+        self,
+        other: Self,
+    ) -> bool {
+        other.left >= self.left && other.top >= self.top && other.right <= self.right && other.bottom <= self.bottom
+    }
+
     const fn translate(
         self,
         x_offset: i32,
@@ -835,47 +842,62 @@ fn composite_native_desktop_shell_surfaces(
     let (Some(shell_backbuffer), Some(ui_backbuffer)) = (window_state.shell_backbuffer.as_mut(), window_state.ui_backbuffer.as_ref()) else {
         return;
     };
-    let full_or_viewport_copy_rect = if copy_full_ui_surface {
-        NativeSoftwareCompositorRect {
+    if let Some(cached_ui_copy_rect) = resolve_cached_ui_copy_rect(
+        paint_rect,
+        window_state.viewport_presentation_state,
+        published_frame.is_some(),
+        copy_full_ui_surface,
+        NativeShellRect {
             left: 0,
             top: 0,
             right: shell_backbuffer.width,
             bottom: shell_backbuffer.height,
+        },
+    ) {
+        unsafe {
+            BitBlt(
+                shell_backbuffer.device_context,
+                cached_ui_copy_rect.left,
+                cached_ui_copy_rect.top,
+                cached_ui_copy_rect.width(),
+                cached_ui_copy_rect.height(),
+                ui_backbuffer.device_context,
+                cached_ui_copy_rect.left,
+                cached_ui_copy_rect.top,
+                SRCCOPY,
+            );
         }
-    } else {
-        window_state
-            .viewport_presentation_state
-            .steady_playback_rect()
-            .map(native_compositor_rect_from_shell_rect)
-            .unwrap_or(NativeSoftwareCompositorRect {
-                left: 0,
-                top: 0,
-                right: shell_backbuffer.width,
-                bottom: shell_backbuffer.height,
-            })
-    };
-    let paint_copy_rect = full_or_viewport_copy_rect.intersect(native_compositor_rect_from_shell_rect(paint_rect));
-    if paint_copy_rect.is_empty() {
-        return;
-    }
-
-    unsafe {
-        BitBlt(
-            shell_backbuffer.device_context,
-            paint_copy_rect.left,
-            paint_copy_rect.top,
-            paint_copy_rect.width(),
-            paint_copy_rect.height(),
-            ui_backbuffer.device_context,
-            paint_copy_rect.left,
-            paint_copy_rect.top,
-            SRCCOPY,
-        );
     }
 
     if let Some(published_frame) = published_frame {
         render_native_viewport_frame(window_state, published_frame, paint_rect);
     }
+}
+
+#[cfg(target_os = "windows")]
+fn resolve_cached_ui_copy_rect(
+    paint_rect: NativeShellRect,
+    viewport_presentation_state: NativeViewportPresentationState,
+    has_published_frame: bool,
+    copy_full_ui_surface: bool,
+    shell_bounds: NativeShellRect,
+) -> Option<NativeShellRect> {
+    if copy_full_ui_surface {
+        return paint_rect.intersect(shell_bounds);
+    }
+
+    if has_published_frame
+        && viewport_presentation_state
+            .destination_rect
+            .is_some_and(|destination_rect| destination_rect.contains_rect(paint_rect))
+    {
+        return None;
+    }
+
+    viewport_presentation_state
+        .steady_playback_rect()
+        .unwrap_or(shell_bounds)
+        .intersect(paint_rect)
 }
 
 #[cfg(target_os = "windows")]
@@ -1616,7 +1638,7 @@ fn to_wide_null(text: &str) -> Vec<u16> {
 
 #[cfg(all(test, target_os = "windows"))]
 mod tests {
-    use super::{NativeShellRect, NativeViewportPresentationState, native_viewport_destination_rect};
+    use super::{NativeShellRect, NativeViewportPresentationState, native_viewport_destination_rect, resolve_cached_ui_copy_rect};
 
     #[test]
     fn viewport_presentation_state_defaults_to_no_visible_frame_and_no_cached_rects() {
@@ -1665,6 +1687,102 @@ mod tests {
         };
 
         assert_eq!(viewport_presentation_state.steady_playback_rect(), Some(panel_rect));
+    }
+
+    #[test]
+    fn steady_playback_skips_cached_ui_copy_when_paint_is_fully_inside_live_viewport() {
+        let paint_rect = NativeShellRect {
+            left: 40,
+            top: 30,
+            right: 180,
+            bottom: 170,
+        };
+        let viewport_presentation_state = NativeViewportPresentationState {
+            panel_rect: Some(NativeShellRect {
+                left: 10,
+                top: 20,
+                right: 210,
+                bottom: 180,
+            }),
+            destination_rect: Some(paint_rect),
+            has_visible_frame: true,
+        };
+
+        let cached_ui_copy_rect = resolve_cached_ui_copy_rect(
+            paint_rect,
+            viewport_presentation_state,
+            true,
+            false,
+            NativeShellRect {
+                left: 0,
+                top: 0,
+                right: 300,
+                bottom: 200,
+            },
+        );
+
+        assert_eq!(cached_ui_copy_rect, None);
+    }
+
+    #[test]
+    fn steady_playback_restores_cached_ui_when_no_live_viewport_frame_is_available() {
+        let panel_rect = NativeShellRect {
+            left: 10,
+            top: 20,
+            right: 210,
+            bottom: 180,
+        };
+        let paint_rect = NativeShellRect {
+            left: 50,
+            top: 60,
+            right: 140,
+            bottom: 120,
+        };
+        let viewport_presentation_state = NativeViewportPresentationState {
+            panel_rect: Some(panel_rect),
+            destination_rect: None,
+            has_visible_frame: false,
+        };
+
+        let cached_ui_copy_rect = resolve_cached_ui_copy_rect(
+            paint_rect,
+            viewport_presentation_state,
+            false,
+            false,
+            NativeShellRect {
+                left: 0,
+                top: 0,
+                right: 300,
+                bottom: 200,
+            },
+        );
+
+        assert_eq!(cached_ui_copy_rect, Some(paint_rect));
+    }
+
+    #[test]
+    fn full_ui_refresh_still_copies_the_whole_requested_paint_rect() {
+        let paint_rect = NativeShellRect {
+            left: 25,
+            top: 35,
+            right: 225,
+            bottom: 185,
+        };
+
+        let cached_ui_copy_rect = resolve_cached_ui_copy_rect(
+            paint_rect,
+            NativeViewportPresentationState::default(),
+            true,
+            true,
+            NativeShellRect {
+                left: 0,
+                top: 0,
+                right: 300,
+                bottom: 200,
+            },
+        );
+
+        assert_eq!(cached_ui_copy_rect, Some(paint_rect));
     }
 
     #[test]
