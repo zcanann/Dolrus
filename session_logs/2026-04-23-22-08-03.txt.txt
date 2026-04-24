@@ -1,0 +1,16 @@
+Session summary:
+- Fixed a stale native viewport presentation-state bug that could keep using the full panel rect after a live GBA frame appeared.
+- The native shell now treats "no visible frame" and "visible frame present" as distinct cached viewport presentation states.
+- Invalidations now fall back to a full repaint when that visible-frame state changes, and UI snapshot refresh now also runs across that transition so the cached aspect-fit viewport rect updates correctly.
+
+Files changed:
+- dolrus/source/app/app-desktop/src/desktop_shell/native_desktop_shell.rs
+
+Verification:
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- Smoke-launched `target/debug/app-desktop.exe` for 2 seconds (`started=True`).
+
+Notes:
+- This fixes the case where the app started with no live frame, cached the viewport panel as a full-content placeholder, then continued stretching the live game into that stale full-panel rect after boot.
+- Left unrelated `tmp_*` files untouched.

@@ -108,6 +108,7 @@ struct NativeDesktopShellWindowState {
     ui_dirty: bool,
     cached_ui_state_serial: Option<u64>,
     cached_viewport_destination_rect: Option<NativeShellRect>,
+    cached_viewport_has_visible_frame: Option<bool>,
     viewport_compositor_cache: NativeGbaViewportCompositorCache,
     pressed_keys_mask: u16,
     hit_targets: Vec<NativeDesktopShellHitTarget>,
@@ -295,6 +296,7 @@ fn run_native_desktop_shell_windows(
         ui_dirty: true,
         cached_ui_state_serial: None,
         cached_viewport_destination_rect: None,
+        cached_viewport_has_visible_frame: None,
         viewport_compositor_cache: NativeGbaViewportCompositorCache::default(),
         pressed_keys_mask: 0,
         hit_targets: Vec::new(),
@@ -518,7 +520,13 @@ fn invalidate_native_desktop_shell_window(window_handle: HWND) {
             .ok()
             .map(|desktop_app_state| desktop_app_state.ui_state_serial())
             != window_state.cached_ui_state_serial;
-        if window_state.ui_dirty || ui_state_changed {
+        let viewport_has_visible_frame_changed = window_state
+            .desktop_app_state
+            .read()
+            .ok()
+            .map(|desktop_app_state| desktop_app_state.with_gba_frame_state(|_, _| true).is_some())
+            != window_state.cached_viewport_has_visible_frame;
+        if window_state.ui_dirty || ui_state_changed || viewport_has_visible_frame_changed {
             None
         } else {
             window_state
@@ -580,7 +588,10 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
 
         let visible_frame = desktop_app_state.with_gba_frame_state(|_, visible_frame| Arc::clone(visible_frame));
         let ui_state_serial = desktop_app_state.ui_state_serial();
-        let should_refresh_ui_snapshot = window_state.ui_dirty || window_state.cached_ui_state_serial != Some(ui_state_serial);
+        let has_visible_frame = visible_frame.is_some();
+        let viewport_has_visible_frame_changed = window_state.cached_viewport_has_visible_frame != Some(has_visible_frame);
+        let should_refresh_ui_snapshot =
+            window_state.ui_dirty || window_state.cached_ui_state_serial != Some(ui_state_serial) || viewport_has_visible_frame_changed;
         let shell_snapshot = should_refresh_ui_snapshot.then(|| NativeDesktopShellSnapshot {
             current_game_library_path: desktop_app_state.game_library_path().to_string(),
             output_messages: desktop_app_state
@@ -644,6 +655,7 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
             &mut viewport_destination_rect,
         );
         window_state.cached_viewport_destination_rect = viewport_destination_rect;
+        window_state.cached_viewport_has_visible_frame = Some(visible_frame.is_some());
         window_state.cached_ui_state_serial = Some(ui_state_serial);
         window_state.ui_dirty = false;
     }
