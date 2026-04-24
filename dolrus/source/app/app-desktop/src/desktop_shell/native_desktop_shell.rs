@@ -1,8 +1,23 @@
-use crate::models::desktop::{desktop_app_state::DesktopAppState, desktop_app_state::DesktopLaunchOptions, desktop_repaint_signal::DesktopRepaintSignal};
-use crate::views::viewport::viewport_frame_presentation::{new_packed_client_display_buffer, sync_packed_client_display_buffer_from_visible_frame};
+use crate::models::{
+    desktop::{
+        desktop_app_state::{DesktopAppState, DesktopLaunchOptions},
+        desktop_repaint_signal::DesktopRepaintSignal,
+    },
+    docking::{
+        docking_manager::DockingManager,
+        settings::dockable_window_settings::{DockSettingsConfig, DockableWindowSettings},
+    },
+};
+use crate::views::{
+    game_library::game_library_view::GameLibraryView,
+    output::output_view::OutputView,
+    settings::settings_view::SettingsView,
+    viewport::{viewport_frame_presentation::*, viewport_view::ViewportView},
+};
 use anyhow::{Result, anyhow};
 use emulation_gba_input::GbaKey;
 use std::ffi::c_void;
+use std::path::PathBuf;
 use std::ptr::{null, null_mut};
 use std::sync::{
     Arc, RwLock,
@@ -13,20 +28,38 @@ use std::sync::{
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
     Graphics::Gdi::{
-        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLACK_BRUSH, BeginPaint, DIB_RGB_COLORS, DT_CENTER, DT_SINGLELINE, DT_VCENTER, DrawTextW, EndPaint, FillRect,
-        GetStockObject, HBRUSH, InvalidateRect, PAINTSTRUCT, SetBkMode, SetTextColor, StretchDIBits, TRANSPARENT, UpdateWindow,
+        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLACK_BRUSH, BeginPaint, CreateSolidBrush, DIB_RGB_COLORS, DT_CENTER, DT_LEFT, DT_SINGLELINE, DT_VCENTER,
+        DeleteObject, DrawTextW, EndPaint, FillRect, GetStockObject, HBRUSH, InvalidateRect, PAINTSTRUCT, SetBkMode, SetTextColor, StretchDIBits, TRANSPARENT,
+        UpdateWindow,
     },
     System::LibraryLoader::GetModuleHandleW,
     UI::{
         Input::KeyboardAndMouse::{VK_BACK, VK_DOWN, VK_LEFT, VK_RETURN, VK_RIGHT, VK_UP},
         WindowsAndMessaging::{
-            CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DispatchMessageW, GWLP_USERDATA, GetClientRect, GetMessageW,
-            GetWindowLongPtrW, IDC_ARROW, LoadCursorW, MSG, PostMessageW, PostQuitMessage, RegisterClassW, SW_SHOW, SetWindowLongPtrW, SetWindowTextW,
-            ShowWindow, TranslateMessage, WM_APP, WM_DESTROY, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_NCCREATE, WM_NCDESTROY, WM_PAINT, WM_SIZE, WM_SYSKEYDOWN,
-            WM_SYSKEYUP, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+            CREATESTRUCTW, CS_DBLCLKS, CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DispatchMessageW, GWLP_USERDATA, GetClientRect,
+            GetMessageW, GetWindowLongPtrW, IDC_ARROW, LoadCursorW, MSG, PostMessageW, PostQuitMessage, RegisterClassW, SW_SHOW, SetWindowLongPtrW,
+            SetWindowTextW, ShowWindow, TranslateMessage, WM_APP, WM_DESTROY, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
+            WM_NCCREATE, WM_NCDESTROY, WM_PAINT, WM_SIZE, WM_SYSKEYDOWN, WM_SYSKEYUP, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
         },
     },
 };
+
+const PANEL_BACKGROUND_COLOR: u32 = rgb_color(0x18, 0x1B, 0x22);
+const PANEL_HEADER_COLOR: u32 = rgb_color(0x23, 0x28, 0x33);
+const PANEL_TAB_ACTIVE_COLOR: u32 = rgb_color(0x2F, 0x81, 0xF7);
+const PANEL_TAB_INACTIVE_COLOR: u32 = rgb_color(0x30, 0x35, 0x40);
+const PANEL_SELECTION_COLOR: u32 = rgb_color(0x23, 0x44, 0x66);
+const PANEL_TEXT_COLOR: u32 = rgb_color(0xD0, 0xD7, 0xDE);
+const PANEL_MUTED_TEXT_COLOR: u32 = rgb_color(0x8B, 0x94, 0x9E);
+const PANEL_ACCENT_TEXT_COLOR: u32 = rgb_color(0x8A, 0xD9, 0xFF);
+const TOOLBAR_BACKGROUND_COLOR: u32 = rgb_color(0x11, 0x15, 0x1C);
+const TOOLBAR_BUTTON_COLOR: u32 = rgb_color(0x2B, 0x31, 0x3B);
+const TOOLBAR_BUTTON_ACTIVE_COLOR: u32 = rgb_color(0x35, 0x6E, 0xA9);
+const PANEL_HEADER_HEIGHT: i32 = 30;
+const TOOLBAR_HEIGHT: i32 = 38;
+const PANEL_PADDING: i32 = 8;
+const GAME_LIBRARY_ROW_HEIGHT: i32 = 22;
+const OUTPUT_ROW_HEIGHT: i32 = 18;
 
 const NATIVE_REPAINT_MESSAGE: u32 = {
     #[cfg(target_os = "windows")]
@@ -64,9 +97,153 @@ struct NativeDesktopShellWindowState {
     app_title: String,
     window_handle: Arc<AtomicIsize>,
     desktop_app_state: Arc<RwLock<DesktopAppState>>,
+    docking_manager: DockingManager,
     displayed_frame_serial: Option<u64>,
     packed_display_buffer: Vec<u32>,
     pressed_keys_mask: u16,
+    hit_targets: Vec<NativeDesktopShellHitTarget>,
+}
+
+#[cfg(target_os = "windows")]
+#[derive(Clone)]
+struct NativeDesktopShellHitTarget {
+    rect: NativeShellRect,
+    action: NativeDesktopShellHitAction,
+}
+
+#[cfg(target_os = "windows")]
+#[derive(Clone)]
+enum NativeDesktopShellHitAction {
+    RefreshGameLibrary,
+    OpenParentGameLibraryFolder,
+    ResetGameLibraryPath,
+    ResetDockLayout,
+    ToggleWindowVisibility { window_identifier: String },
+    SelectDockTab { window_identifier: String },
+    SelectLibraryEntry { entry_path: PathBuf },
+    ActivateLibraryEntry { entry_path: PathBuf },
+}
+
+#[cfg(target_os = "windows")]
+#[derive(Clone)]
+struct NativeDesktopShellSnapshot {
+    current_game_library_path: String,
+    output_messages: Vec<String>,
+    game_library_entries: Vec<NativeDesktopShellLibraryEntrySnapshot>,
+    selected_entry_path: Option<PathBuf>,
+    launched_entry_name: Option<String>,
+}
+
+#[cfg(target_os = "windows")]
+#[derive(Clone)]
+struct NativeDesktopShellLibraryEntrySnapshot {
+    name: String,
+    path: PathBuf,
+    is_directory: bool,
+}
+
+#[cfg(target_os = "windows")]
+#[derive(Clone, Copy)]
+struct NativeShellRect {
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+}
+
+#[cfg(target_os = "windows")]
+impl NativeShellRect {
+    const fn width(self) -> i32 {
+        self.right - self.left
+    }
+
+    const fn height(self) -> i32 {
+        self.bottom - self.top
+    }
+
+    const fn contains(
+        self,
+        x: i32,
+        y: i32,
+    ) -> bool {
+        x >= self.left && x < self.right && y >= self.top && y < self.bottom
+    }
+
+    const fn translate(
+        self,
+        x_offset: i32,
+        y_offset: i32,
+    ) -> Self {
+        Self {
+            left: self.left + x_offset,
+            top: self.top + y_offset,
+            right: self.right + x_offset,
+            bottom: self.bottom + y_offset,
+        }
+    }
+
+    const fn shrink(
+        self,
+        amount: i32,
+    ) -> Self {
+        Self {
+            left: self.left + amount,
+            top: self.top + amount,
+            right: self.right - amount,
+            bottom: self.bottom - amount,
+        }
+    }
+
+    const fn inset(
+        self,
+        horizontal_amount: i32,
+        vertical_amount: i32,
+    ) -> Self {
+        Self {
+            left: self.left + horizontal_amount,
+            top: self.top + vertical_amount,
+            right: self.right - horizontal_amount,
+            bottom: self.bottom - vertical_amount,
+        }
+    }
+
+    fn split_top(
+        self,
+        height: i32,
+    ) -> (Self, Self) {
+        let split_top = Self {
+            left: self.left,
+            top: self.top,
+            right: self.right,
+            bottom: self.top + height.min(self.height()),
+        };
+        let split_bottom = Self {
+            left: self.left,
+            top: split_top.bottom,
+            right: self.right,
+            bottom: self.bottom,
+        };
+        (split_top, split_bottom)
+    }
+
+    const fn to_rect(self) -> RECT {
+        RECT {
+            left: self.left,
+            top: self.top,
+            right: self.right,
+            bottom: self.bottom,
+        }
+    }
+
+    fn from_layout(window_rect: (f32, f32, f32, f32)) -> Self {
+        let (x, y, width, height) = window_rect;
+        Self {
+            left: x.round() as i32,
+            top: y.round() as i32,
+            right: (x + width).round() as i32,
+            bottom: (y + height).round() as i32,
+        }
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -92,9 +269,11 @@ fn run_native_desktop_shell_windows(
         app_title: app_title.to_string(),
         window_handle,
         desktop_app_state,
+        docking_manager: DockingManager::new(DockableWindowSettings::get_dock_layout_settings()),
         displayed_frame_serial: None,
         packed_display_buffer: new_packed_client_display_buffer(),
         pressed_keys_mask: 0,
+        hit_targets: Vec::new(),
     });
 
     let class_name = to_wide_null("DolrusNativeDesktopShellWindow");
@@ -105,7 +284,7 @@ fn run_native_desktop_shell_windows(
     }
 
     let window_class = WNDCLASSW {
-        style: CS_HREDRAW | CS_VREDRAW,
+        style: CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS,
         lpfnWndProc: Some(native_desktop_shell_window_procedure),
         hInstance: hinstance,
         lpszClassName: class_name.as_ptr(),
@@ -212,6 +391,14 @@ unsafe extern "system" fn native_desktop_shell_window_procedure(
             update_native_shell_key_state(window_handle, wparam as u32, false);
             0
         }
+        WM_LBUTTONDOWN => {
+            handle_native_shell_mouse_click(window_handle, lparam, false);
+            0
+        }
+        WM_LBUTTONDBLCLK => {
+            handle_native_shell_mouse_click(window_handle, lparam, true);
+            0
+        }
         WM_KILLFOCUS => {
             clear_native_shell_pressed_keys(window_handle);
             0
@@ -242,6 +429,19 @@ fn update_native_desktop_shell_state(window_handle: HWND) {
     let Some(window_state) = native_window_state_mut(window_handle) else {
         return;
     };
+
+    let mut client_rect: RECT = unsafe { std::mem::zeroed() };
+    unsafe {
+        GetClientRect(window_handle, &mut client_rect);
+    }
+    window_state
+        .docking_manager
+        .get_main_window_layout_mut()
+        .set_available_size(
+            (client_rect.right - client_rect.left).max(0) as f32,
+            (client_rect.bottom - client_rect.top - TOOLBAR_HEIGHT).max(0) as f32,
+        );
+    window_state.docking_manager.prepare_for_presentation();
 
     if let Ok(mut desktop_app_state) = window_state.desktop_app_state.write() {
         desktop_app_state.advance_gba_session();
@@ -280,10 +480,14 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
     unsafe {
         GetClientRect(window_handle, &mut client_rect);
     }
-    let client_width = (client_rect.right - client_rect.left).max(1);
-    let client_height = (client_rect.bottom - client_rect.top).max(1);
+    let client_rect_native = NativeShellRect {
+        left: client_rect.left,
+        top: client_rect.top,
+        right: client_rect.right,
+        bottom: client_rect.bottom,
+    };
 
-    let (frame_serial, visible_frame, status_text) = {
+    let (frame_serial, visible_frame, status_text, shell_snapshot) = {
         let desktop_app_state = match window_state.desktop_app_state.read() {
             Ok(desktop_app_state) => desktop_app_state,
             Err(_) => {
@@ -300,9 +504,32 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
         } else {
             "Launch with --boot <rom-path> or use --desktop-shell egui for the full launcher.".to_string()
         };
+        let shell_snapshot = NativeDesktopShellSnapshot {
+            current_game_library_path: desktop_app_state.game_library_path().to_string(),
+            output_messages: desktop_app_state
+                .output_entries()
+                .iter()
+                .map(|entry| entry.message.clone())
+                .collect(),
+            game_library_entries: desktop_app_state
+                .game_library_entries()
+                .iter()
+                .map(|entry| NativeDesktopShellLibraryEntrySnapshot {
+                    name: entry.name.clone(),
+                    path: entry.path.clone(),
+                    is_directory: entry.is_directory,
+                })
+                .collect(),
+            selected_entry_path: desktop_app_state
+                .selected_entry()
+                .map(|entry| entry.path.clone()),
+            launched_entry_name: desktop_app_state
+                .launched_entry()
+                .map(|entry| entry.name.clone()),
+        };
         match visible_frame_state {
-            Some((frame_serial, visible_frame)) => (Some(frame_serial), Some(visible_frame), status_text),
-            None => (None, None, status_text),
+            Some((frame_serial, visible_frame)) => (Some(frame_serial), Some(visible_frame), status_text, shell_snapshot),
+            None => (None, None, status_text, shell_snapshot),
         }
     };
 
@@ -313,19 +540,11 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
         }
     }
 
-    let viewport_width = 240i32;
-    let viewport_height = 160i32;
-    let scale = ((client_width as f32) / viewport_width as f32).min((client_height as f32) / viewport_height as f32);
-    let scaled_width = ((viewport_width as f32) * scale).max(1.0) as i32;
-    let scaled_height = ((viewport_height as f32) * scale).max(1.0) as i32;
-    let viewport_left = (client_width - scaled_width) / 2;
-    let viewport_top = (client_height - scaled_height) / 2;
-
     let bitmap_info = BITMAPINFO {
         bmiHeader: BITMAPINFOHEADER {
             biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: viewport_width,
-            biHeight: -viewport_height,
+            biWidth: 240,
+            biHeight: -160,
             biPlanes: 1,
             biBitCount: 32,
             biCompression: BI_RGB,
@@ -339,7 +558,450 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
         FillRect(device_context, &client_rect, black_brush);
     }
 
-    if visible_frame.is_some() {
+    window_state.hit_targets.clear();
+    let (toolbar_rect, panel_rect) = client_rect_native.split_top(TOOLBAR_HEIGHT);
+    fill_rect(device_context, toolbar_rect, TOOLBAR_BACKGROUND_COLOR);
+    render_native_toolbar(window_state, device_context, toolbar_rect);
+    render_native_desktop_shell_panels(
+        window_state,
+        device_context,
+        panel_rect,
+        &shell_snapshot,
+        visible_frame.is_some(),
+        &bitmap_info,
+        &status_text,
+    );
+
+    unsafe {
+        EndPaint(window_handle, &paint_struct);
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn render_native_desktop_shell_panels(
+    window_state: &mut NativeDesktopShellWindowState,
+    device_context: windows_sys::Win32::Graphics::Gdi::HDC,
+    client_rect: NativeShellRect,
+    shell_snapshot: &NativeDesktopShellSnapshot,
+    has_visible_frame: bool,
+    viewport_bitmap_info: &BITMAPINFO,
+    viewport_status_text: &str,
+) {
+    let mut active_window_identifiers = window_state.docking_manager.get_all_child_window_ids();
+    active_window_identifiers.retain(|window_identifier| {
+        window_state
+            .docking_manager
+            .get_node_by_id(window_identifier)
+            .is_some_and(|dock_node| dock_node.is_visible())
+            && window_state.docking_manager.get_active_tab(window_identifier) == *window_identifier
+    });
+
+    for window_identifier in active_window_identifiers {
+        let Some(window_rect) = window_state
+            .docking_manager
+            .find_window_rect(&window_identifier)
+        else {
+            continue;
+        };
+        let panel_rect = NativeShellRect::from_layout(window_rect)
+            .translate(client_rect.left, client_rect.top)
+            .shrink(3);
+        if panel_rect.width() <= 0 || panel_rect.height() <= 0 {
+            continue;
+        }
+
+        fill_rect(device_context, panel_rect, PANEL_BACKGROUND_COLOR);
+        let (header_rect, content_rect) = panel_rect.split_top(PANEL_HEADER_HEIGHT);
+        fill_rect(device_context, header_rect, PANEL_HEADER_COLOR);
+        render_native_panel_tabs(window_state, device_context, header_rect, &window_identifier);
+
+        let content_rect = content_rect.shrink(PANEL_PADDING);
+        if content_rect.width() <= 0 || content_rect.height() <= 0 {
+            continue;
+        }
+
+        match window_identifier.as_str() {
+            GameLibraryView::WINDOW_ID => {
+                render_native_game_library_panel(window_state, device_context, content_rect, shell_snapshot);
+            }
+            OutputView::WINDOW_ID => {
+                render_native_output_panel(device_context, content_rect, shell_snapshot);
+            }
+            SettingsView::WINDOW_ID => {
+                render_native_settings_panel(device_context, content_rect, shell_snapshot);
+            }
+            ViewportView::WINDOW_ID => {
+                render_native_viewport_panel(
+                    window_state,
+                    device_context,
+                    content_rect,
+                    has_visible_frame,
+                    viewport_bitmap_info,
+                    viewport_status_text,
+                    shell_snapshot,
+                );
+            }
+            _ => {
+                draw_text_line(
+                    device_context,
+                    content_rect,
+                    &window_identifier,
+                    PANEL_MUTED_TEXT_COLOR,
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                );
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn render_native_toolbar(
+    window_state: &mut NativeDesktopShellWindowState,
+    device_context: windows_sys::Win32::Graphics::Gdi::HDC,
+    toolbar_rect: NativeShellRect,
+) {
+    let mut button_left = toolbar_rect.left + 8;
+    for (label, hit_action, is_active) in [
+        ("Refresh Library", NativeDesktopShellHitAction::RefreshGameLibrary, false),
+        ("Up Folder", NativeDesktopShellHitAction::OpenParentGameLibraryFolder, false),
+        ("Reset Path", NativeDesktopShellHitAction::ResetGameLibraryPath, false),
+        ("Reset Layout", NativeDesktopShellHitAction::ResetDockLayout, false),
+        (
+            "Game Library",
+            NativeDesktopShellHitAction::ToggleWindowVisibility {
+                window_identifier: GameLibraryView::WINDOW_ID.to_string(),
+            },
+            window_is_visible(window_state, GameLibraryView::WINDOW_ID),
+        ),
+        (
+            "Output",
+            NativeDesktopShellHitAction::ToggleWindowVisibility {
+                window_identifier: OutputView::WINDOW_ID.to_string(),
+            },
+            window_is_visible(window_state, OutputView::WINDOW_ID),
+        ),
+        (
+            "Viewport",
+            NativeDesktopShellHitAction::ToggleWindowVisibility {
+                window_identifier: ViewportView::WINDOW_ID.to_string(),
+            },
+            window_is_visible(window_state, ViewportView::WINDOW_ID),
+        ),
+        (
+            "Settings",
+            NativeDesktopShellHitAction::ToggleWindowVisibility {
+                window_identifier: SettingsView::WINDOW_ID.to_string(),
+            },
+            window_is_visible(window_state, SettingsView::WINDOW_ID),
+        ),
+    ] {
+        let button_width = 12 + ((label.len() as i32) * 8);
+        let button_rect = NativeShellRect {
+            left: button_left,
+            top: toolbar_rect.top + 6,
+            right: (button_left + button_width).min(toolbar_rect.right - 8),
+            bottom: toolbar_rect.bottom - 6,
+        };
+        if button_rect.width() <= 0 {
+            break;
+        }
+
+        fill_rect(
+            device_context,
+            button_rect,
+            if is_active { TOOLBAR_BUTTON_ACTIVE_COLOR } else { TOOLBAR_BUTTON_COLOR },
+        );
+        draw_text_line(
+            device_context,
+            button_rect.inset(8, 0),
+            label,
+            PANEL_TEXT_COLOR,
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+        );
+        window_state.hit_targets.push(NativeDesktopShellHitTarget {
+            rect: button_rect,
+            action: hit_action,
+        });
+        button_left = button_rect.right + 8;
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn render_native_panel_tabs(
+    window_state: &mut NativeDesktopShellWindowState,
+    device_context: windows_sys::Win32::Graphics::Gdi::HDC,
+    header_rect: NativeShellRect,
+    active_window_identifier: &str,
+) {
+    let sibling_tabs = window_state
+        .docking_manager
+        .get_sibling_tab_ids(active_window_identifier, true);
+    if sibling_tabs.is_empty() {
+        draw_text_line(
+            device_context,
+            header_rect.inset(10, 0),
+            native_window_display_name(active_window_identifier),
+            PANEL_TEXT_COLOR,
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+        );
+        return;
+    }
+
+    let mut next_tab_left = header_rect.left + 8;
+    for sibling_tab_identifier in sibling_tabs {
+        let tab_rect = NativeShellRect {
+            left: next_tab_left,
+            top: header_rect.top + 4,
+            right: (next_tab_left + 110).min(header_rect.right - 8),
+            bottom: header_rect.bottom - 4,
+        };
+        if tab_rect.width() <= 0 {
+            break;
+        }
+
+        let is_active_tab = sibling_tab_identifier == active_window_identifier;
+        fill_rect(
+            device_context,
+            tab_rect,
+            if is_active_tab { PANEL_TAB_ACTIVE_COLOR } else { PANEL_TAB_INACTIVE_COLOR },
+        );
+        draw_text_line(
+            device_context,
+            tab_rect.inset(8, 0),
+            native_window_display_name(&sibling_tab_identifier),
+            PANEL_TEXT_COLOR,
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+        );
+        if !is_active_tab {
+            window_state.hit_targets.push(NativeDesktopShellHitTarget {
+                rect: tab_rect,
+                action: NativeDesktopShellHitAction::SelectDockTab {
+                    window_identifier: sibling_tab_identifier.clone(),
+                },
+            });
+        }
+
+        next_tab_left = tab_rect.right + 6;
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn render_native_settings_panel(
+    device_context: windows_sys::Win32::Graphics::Gdi::HDC,
+    content_rect: NativeShellRect,
+    shell_snapshot: &NativeDesktopShellSnapshot,
+) {
+    let line_height = 22;
+    let title_rect = NativeShellRect {
+        left: content_rect.left,
+        top: content_rect.top,
+        right: content_rect.right,
+        bottom: (content_rect.top + line_height).min(content_rect.bottom),
+    };
+    draw_text_line(
+        device_context,
+        title_rect,
+        "Native shell settings",
+        PANEL_TEXT_COLOR,
+        DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+    );
+
+    let path_label_rect = NativeShellRect {
+        left: content_rect.left,
+        top: title_rect.bottom + 8,
+        right: content_rect.right,
+        bottom: (title_rect.bottom + 8 + line_height).min(content_rect.bottom),
+    };
+    draw_text_line(
+        device_context,
+        path_label_rect,
+        "Game library path:",
+        PANEL_MUTED_TEXT_COLOR,
+        DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+    );
+
+    let path_value_rect = NativeShellRect {
+        left: content_rect.left,
+        top: path_label_rect.bottom + 2,
+        right: content_rect.right,
+        bottom: (path_label_rect.bottom + 2 + line_height).min(content_rect.bottom),
+    };
+    draw_text_line(
+        device_context,
+        path_value_rect,
+        &shell_snapshot.current_game_library_path,
+        PANEL_ACCENT_TEXT_COLOR,
+        DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+    );
+
+    let help_rect = NativeShellRect {
+        left: content_rect.left,
+        top: path_value_rect.bottom + 12,
+        right: content_rect.right,
+        bottom: (path_value_rect.bottom + 12 + line_height).min(content_rect.bottom),
+    };
+    draw_text_line(
+        device_context,
+        help_rect,
+        "Use the toolbar to refresh, move up, reset the path, or reset the dock layout.",
+        PANEL_MUTED_TEXT_COLOR,
+        DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+    );
+}
+
+#[cfg(target_os = "windows")]
+fn render_native_game_library_panel(
+    window_state: &mut NativeDesktopShellWindowState,
+    device_context: windows_sys::Win32::Graphics::Gdi::HDC,
+    content_rect: NativeShellRect,
+    shell_snapshot: &NativeDesktopShellSnapshot,
+) {
+    let path_rect = NativeShellRect {
+        left: content_rect.left,
+        top: content_rect.top,
+        right: content_rect.right,
+        bottom: (content_rect.top + GAME_LIBRARY_ROW_HEIGHT).min(content_rect.bottom),
+    };
+    draw_text_line(
+        device_context,
+        path_rect,
+        &shell_snapshot.current_game_library_path,
+        PANEL_MUTED_TEXT_COLOR,
+        DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+    );
+    let content_rect = NativeShellRect {
+        left: content_rect.left,
+        top: (path_rect.bottom + 6).min(content_rect.bottom),
+        right: content_rect.right,
+        bottom: content_rect.bottom,
+    };
+    if content_rect.height() <= 0 {
+        return;
+    }
+
+    if shell_snapshot.game_library_entries.is_empty() {
+        draw_text_line(
+            device_context,
+            content_rect,
+            "No files found in the configured game library path.",
+            PANEL_MUTED_TEXT_COLOR,
+            DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+        );
+        return;
+    }
+
+    let visible_row_capacity = (content_rect.height() / GAME_LIBRARY_ROW_HEIGHT).max(1) as usize;
+    for (entry_index, game_library_entry) in shell_snapshot
+        .game_library_entries
+        .iter()
+        .take(visible_row_capacity)
+        .enumerate()
+    {
+        let row_top = content_rect.top + (entry_index as i32 * GAME_LIBRARY_ROW_HEIGHT);
+        let row_rect = NativeShellRect {
+            left: content_rect.left,
+            top: row_top,
+            right: content_rect.right,
+            bottom: (row_top + GAME_LIBRARY_ROW_HEIGHT).min(content_rect.bottom),
+        };
+
+        let is_selected = shell_snapshot
+            .selected_entry_path
+            .as_ref()
+            .is_some_and(|selected_entry_path| selected_entry_path == &game_library_entry.path);
+        if is_selected {
+            fill_rect(device_context, row_rect, PANEL_SELECTION_COLOR);
+        }
+
+        let label = if game_library_entry.is_directory {
+            format!("[Dir] {}", game_library_entry.name)
+        } else {
+            game_library_entry.name.clone()
+        };
+        draw_text_line(
+            device_context,
+            row_rect.inset(6, 0),
+            &label,
+            if is_selected { PANEL_ACCENT_TEXT_COLOR } else { PANEL_TEXT_COLOR },
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+        );
+        window_state.hit_targets.push(NativeDesktopShellHitTarget {
+            rect: row_rect,
+            action: NativeDesktopShellHitAction::SelectLibraryEntry {
+                entry_path: game_library_entry.path.clone(),
+            },
+        });
+        window_state.hit_targets.push(NativeDesktopShellHitTarget {
+            rect: row_rect,
+            action: NativeDesktopShellHitAction::ActivateLibraryEntry {
+                entry_path: game_library_entry.path.clone(),
+            },
+        });
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn render_native_output_panel(
+    device_context: windows_sys::Win32::Graphics::Gdi::HDC,
+    content_rect: NativeShellRect,
+    shell_snapshot: &NativeDesktopShellSnapshot,
+) {
+    if shell_snapshot.output_messages.is_empty() {
+        draw_text_line(
+            device_context,
+            content_rect,
+            "No output yet.",
+            PANEL_MUTED_TEXT_COLOR,
+            DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+        );
+        return;
+    }
+
+    let visible_row_capacity = (content_rect.height() / OUTPUT_ROW_HEIGHT).max(1) as usize;
+    let first_visible_message_index = shell_snapshot
+        .output_messages
+        .len()
+        .saturating_sub(visible_row_capacity);
+    for (visible_row_index, output_message) in shell_snapshot
+        .output_messages
+        .iter()
+        .skip(first_visible_message_index)
+        .enumerate()
+    {
+        let row_top = content_rect.top + (visible_row_index as i32 * OUTPUT_ROW_HEIGHT);
+        let row_rect = NativeShellRect {
+            left: content_rect.left,
+            top: row_top,
+            right: content_rect.right,
+            bottom: (row_top + OUTPUT_ROW_HEIGHT).min(content_rect.bottom),
+        };
+        draw_text_line(
+            device_context,
+            row_rect.inset(4, 0),
+            output_message,
+            PANEL_TEXT_COLOR,
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+        );
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn render_native_viewport_panel(
+    window_state: &NativeDesktopShellWindowState,
+    device_context: windows_sys::Win32::Graphics::Gdi::HDC,
+    content_rect: NativeShellRect,
+    has_visible_frame: bool,
+    viewport_bitmap_info: &BITMAPINFO,
+    viewport_status_text: &str,
+    shell_snapshot: &NativeDesktopShellSnapshot,
+) {
+    if has_visible_frame {
+        let scale = ((content_rect.width() as f32) / 240.0).min((content_rect.height() as f32) / 160.0);
+        let scaled_width = (240.0 * scale).max(1.0) as i32;
+        let scaled_height = (160.0 * scale).max(1.0) as i32;
+        let viewport_left = content_rect.left + ((content_rect.width() - scaled_width) / 2);
+        let viewport_top = content_rect.top + ((content_rect.height() - scaled_height) / 2);
+
         unsafe {
             StretchDIBits(
                 device_context,
@@ -349,26 +1011,153 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
                 scaled_height,
                 0,
                 0,
-                viewport_width,
-                viewport_height,
+                240,
+                160,
                 window_state.packed_display_buffer.as_ptr().cast::<c_void>(),
-                &bitmap_info,
+                viewport_bitmap_info,
                 DIB_RGB_COLORS,
                 windows_sys::Win32::Graphics::Gdi::SRCCOPY,
             );
         }
-    } else {
-        let mut text_rect = client_rect;
-        let status_text = to_wide_null(&status_text);
-        unsafe {
-            SetBkMode(device_context, TRANSPARENT as i32);
-            SetTextColor(device_context, 0x00D0D0D0);
-            DrawTextW(device_context, status_text.as_ptr(), -1, &mut text_rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        return;
+    }
+
+    let placeholder_text = shell_snapshot
+        .launched_entry_name
+        .as_ref()
+        .map(|launched_entry_name| format!("Launching {}...", launched_entry_name))
+        .unwrap_or_else(|| viewport_status_text.to_string());
+    draw_text_line(
+        device_context,
+        content_rect,
+        &placeholder_text,
+        PANEL_MUTED_TEXT_COLOR,
+        DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+    );
+}
+
+#[cfg(target_os = "windows")]
+fn handle_native_shell_mouse_click(
+    window_handle: HWND,
+    lparam: LPARAM,
+    is_double_click: bool,
+) {
+    let Some(window_state) = native_window_state_mut(window_handle) else {
+        return;
+    };
+
+    let mouse_x = ((lparam as u32) & 0xFFFF) as i16 as i32;
+    let mouse_y = (((lparam as u32) >> 16) & 0xFFFF) as i16 as i32;
+    let hit_target_action = window_state
+        .hit_targets
+        .iter()
+        .find(|hit_target| {
+            hit_target.rect.contains(mouse_x, mouse_y)
+                && matches!(
+                    (&hit_target.action, is_double_click),
+                    (NativeDesktopShellHitAction::ActivateLibraryEntry { .. }, true)
+                        | (NativeDesktopShellHitAction::SelectLibraryEntry { .. }, false)
+                        | (NativeDesktopShellHitAction::SelectDockTab { .. }, false)
+                )
+        })
+        .map(|hit_target| hit_target.action.clone());
+    let Some(hit_target_action) = hit_target_action else {
+        return;
+    };
+
+    match hit_target_action {
+        NativeDesktopShellHitAction::RefreshGameLibrary => {
+            if let Ok(mut desktop_app_state) = window_state.desktop_app_state.write() {
+                desktop_app_state.refresh_game_library();
+            }
+        }
+        NativeDesktopShellHitAction::OpenParentGameLibraryFolder => {
+            if let Ok(mut desktop_app_state) = window_state.desktop_app_state.write() {
+                desktop_app_state.open_parent_game_library_folder();
+            }
+        }
+        NativeDesktopShellHitAction::ResetGameLibraryPath => {
+            if let Ok(mut desktop_app_state) = window_state.desktop_app_state.write() {
+                desktop_app_state.reset_game_library_path_to_default();
+                desktop_app_state.save_settings_and_refresh();
+            }
+        }
+        NativeDesktopShellHitAction::ResetDockLayout => {
+            window_state
+                .docking_manager
+                .set_root(DockSettingsConfig::get_default_layout());
+        }
+        NativeDesktopShellHitAction::ToggleWindowVisibility { window_identifier } => {
+            window_state
+                .docking_manager
+                .toggle_window_visibility(&window_identifier);
+        }
+        NativeDesktopShellHitAction::SelectDockTab { window_identifier } => {
+            window_state
+                .docking_manager
+                .select_tab_by_window_id(&window_identifier);
+        }
+        NativeDesktopShellHitAction::SelectLibraryEntry { entry_path } => {
+            if let Ok(mut desktop_app_state) = window_state.desktop_app_state.write() {
+                desktop_app_state.select_entry(Some(entry_path));
+            }
+        }
+        NativeDesktopShellHitAction::ActivateLibraryEntry { entry_path } => {
+            if let Ok(mut desktop_app_state) = window_state.desktop_app_state.write() {
+                desktop_app_state.activate_entry(entry_path);
+            }
         }
     }
 
+    update_native_desktop_shell_state(window_handle);
     unsafe {
-        EndPaint(window_handle, &paint_struct);
+        InvalidateRect(window_handle, null(), 0);
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn window_is_visible(
+    window_state: &NativeDesktopShellWindowState,
+    window_identifier: &str,
+) -> bool {
+    window_state
+        .docking_manager
+        .get_node_by_id(window_identifier)
+        .is_some_and(|dock_node| dock_node.is_visible())
+}
+
+#[cfg(target_os = "windows")]
+fn fill_rect(
+    device_context: windows_sys::Win32::Graphics::Gdi::HDC,
+    rect: NativeShellRect,
+    color: u32,
+) {
+    let brush = unsafe { CreateSolidBrush(color) };
+    if brush.is_null() {
+        return;
+    }
+
+    let win32_rect = rect.to_rect();
+    unsafe {
+        FillRect(device_context, &win32_rect, brush);
+        DeleteObject(brush as _);
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn draw_text_line(
+    device_context: windows_sys::Win32::Graphics::Gdi::HDC,
+    rect: NativeShellRect,
+    text: &str,
+    color: u32,
+    format: u32,
+) {
+    let mut text_rect = rect.to_rect();
+    let wide_text = to_wide_null(text);
+    unsafe {
+        SetBkMode(device_context, TRANSPARENT as i32);
+        SetTextColor(device_context, color);
+        DrawTextW(device_context, wide_text.as_ptr(), -1, &mut text_rect, format);
     }
 }
 
@@ -428,6 +1217,25 @@ fn gba_key_mask_for_virtual_key(virtual_key: u32) -> Option<u16> {
 fn native_window_state_mut(window_handle: HWND) -> Option<&'static mut NativeDesktopShellWindowState> {
     let window_state_pointer = unsafe { GetWindowLongPtrW(window_handle, GWLP_USERDATA) } as *mut NativeDesktopShellWindowState;
     unsafe { window_state_pointer.as_mut() }
+}
+
+#[cfg(target_os = "windows")]
+fn native_window_display_name(window_identifier: &str) -> &'static str {
+    match window_identifier {
+        GameLibraryView::WINDOW_ID => "Game Library",
+        SettingsView::WINDOW_ID => "Settings",
+        OutputView::WINDOW_ID => "Output",
+        ViewportView::WINDOW_ID => "Viewport",
+        _ => "Window",
+    }
+}
+
+const fn rgb_color(
+    red: u8,
+    green: u8,
+    blue: u8,
+) -> u32 {
+    red as u32 | ((green as u32) << 8) | ((blue as u32) << 16)
 }
 
 fn to_wide_null(text: &str) -> Vec<u16> {

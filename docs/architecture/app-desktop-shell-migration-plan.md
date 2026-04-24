@@ -172,6 +172,9 @@ Current status:
 - [x] The host accepts the shared desktop launch options and live GBA session state.
 - [x] The host presents a software backbuffer with the shared viewport frame conversion path.
 - [x] The host routes basic keyboard input into the active GBA session.
+- [x] The host now renders the shared dock layout as native panels with tab switching.
+- [x] The host now exposes owner-meaningful shell controls through a native toolbar and panel actions.
+- [x] The host now supports native game-library selection, directory traversal, launch, output viewing, and a settings summary without falling back to egui.
 
 ## Phase 5. Stand Up a Minimal Native Viewport Shell
 
@@ -244,6 +247,15 @@ Rules during overlap:
 Phase 7 done means:
 
 - native shell coverage grows while egui remains the fallback.
+
+Current overlap snapshot:
+
+1. [x] Viewport.
+2. [x] Output/log panel.
+3. [x] Game library.
+4. [ ] Title bar / toolbar parity is partial: native toolbar actions exist, but not the full reference styling or menu model.
+5. [x] Dock tabs and panel layout at a practical bring-up level.
+6. [ ] Remaining utility panels.
 
 ## Phase 8. Flip the Default Only After We Can Back Out Safely
 

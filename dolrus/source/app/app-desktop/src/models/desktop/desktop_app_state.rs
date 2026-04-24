@@ -92,6 +92,10 @@ impl DesktopAppState {
         &self.settings_file_path
     }
 
+    pub fn game_library_path(&self) -> &str {
+        &self.settings.game_library_path
+    }
+
     pub fn game_library_entries(&self) -> &[GameLibraryEntry] {
         &self.game_library_entries
     }
@@ -143,6 +147,22 @@ impl DesktopAppState {
     pub fn reset_game_library_path_to_default(&mut self) {
         self.settings.game_library_path = find_default_game_library_path().display().to_string();
         self.log(format!("Reset game library path to {}", self.settings.game_library_path));
+    }
+
+    pub fn open_parent_game_library_folder(&mut self) {
+        let current_game_library_path = PathBuf::from(self.settings.game_library_path.trim());
+        let Some(parent_directory) = current_game_library_path.parent() else {
+            self.log(format!(
+                "Game library path {} does not have a parent directory.",
+                current_game_library_path.display()
+            ));
+            return;
+        };
+
+        self.settings.game_library_path = parent_directory.display().to_string();
+        self.save_settings();
+        self.refresh_game_library();
+        self.log(format!("Opened parent library folder {}", parent_directory.display()));
     }
 
     pub fn refresh_game_library(&mut self) {
@@ -448,5 +468,15 @@ mod tests {
         );
 
         desktop_app_state.output_entries.clear();
+    }
+
+    #[test]
+    fn open_parent_game_library_folder_updates_settings_path() {
+        let mut desktop_app_state = DesktopAppState::load();
+        desktop_app_state.settings.game_library_path = "C:/roms/gba".to_string();
+
+        desktop_app_state.open_parent_game_library_folder();
+
+        assert_eq!(desktop_app_state.game_library_path(), "C:/roms");
     }
 }

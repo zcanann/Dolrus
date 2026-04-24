@@ -1,0 +1,33 @@
+Goal: keep pushing the native `app-desktop` shell toward practical daily use by adding real workspace controls and native browse/open affordances instead of leaving it as a viewport-only host.
+
+What changed:
+- Added a small native-toolbar layer to `native_desktop_shell.rs` so the Windows-native shell now exposes owner-meaningful controls without going through egui.
+- Wired toolbar actions for refreshing the game library, moving up one folder, resetting the library path, resetting the dock layout, and toggling visibility for the core docked windows.
+- Reworked the native shell layout pass so the dock workspace renders beneath the new toolbar while still using the shared `DockingManager` state.
+- Extended the native shell snapshot model so settings and game-library panels can show the current library path directly from shared desktop state.
+- Replaced the old native settings placeholder with a real summary surface that shows the current library path and documents the native toolbar flow.
+- Improved the native game-library panel so it shows the current directory path while retaining selection and double-click activation behavior.
+- Added `DesktopAppState::game_library_path()` and `DesktopAppState::open_parent_game_library_folder()` so the native shell can traverse directories upward without ad hoc path logic.
+- Added a desktop-state test covering the new parent-folder action.
+- Updated `README.md` and `docs/architecture/app-desktop-shell-migration-plan.md` to reflect that the native shell now owns a real docked workspace slice instead of only a narrow viewport host.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p app-desktop --lib`
+- `cargo test --workspace`
+- Smoke launched `target/debug/app-desktop.exe` on the default native path, confirmed it stayed running for two seconds, then stopped it deliberately.
+
+Why this pass:
+- The current migration had already proven window ownership, repaint ownership, software presentation, and dock-panel rendering, so the next highest-leverage gap was practical shell control.
+- The owner specifically wants to iterate on the native shell as the real path, which means browse/open usability cannot depend on falling back to egui for simple workspace actions.
+- This pass keeps the dual-backend migration reversible while making the native path feel closer to an actual launcher workspace.
+
+Architectural reading after this pass:
+- The native shell is still not a full egui replacement, but it now owns the core launcher loop more honestly: dock layout, toolbar controls, game-library traversal, output visibility, settings summary, and viewport presentation.
+- Shared desktop state continues to be the authority for library/session behavior; the native shell remains a presentation adapter instead of forking business logic.
+- The next parity work should focus on deeper shell interaction quality rather than more placeholder surfaces.
+
+Next likely steps:
+- Add better native window-management affordances, especially fuller toolbar/menu parity and more polished inactive/hidden-window handling.
+- Start carrying more of the reference shell feel into the native renderer, especially panel chrome, status presentation, and selection/focus behavior.
+- Keep `--desktop-shell egui` alive as the fallback while the native path absorbs more utility panels and interaction depth.

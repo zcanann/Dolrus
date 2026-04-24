@@ -68,7 +68,8 @@ The app split is intentional:
 
 - On Windows, `app-desktop` currently defaults to the experimental native shell so iteration happens on the real migration path.
 - The previous egui shell is still available as a fallback with `--desktop-shell egui`.
-- The native shell is intentionally narrow right now: it is for bring-up and live viewport iteration, not yet a feature-complete replacement for the docked egui workspace.
+- The native shell now owns a real docked workspace slice: toolbar controls, dock tabs, game library browsing/opening, output, settings summary, and live viewport presentation.
+- It is still not a feature-complete replacement for the egui workspace, but it is now meant to be iterated as a practical daily-launch path rather than a throwaway viewport host.
 
 The output of `app-tas-studio` should be a TAS/session file format that `app-headless` can execute directly, in addition to `app-tas-studio` supporting integrated playback itself.
 
