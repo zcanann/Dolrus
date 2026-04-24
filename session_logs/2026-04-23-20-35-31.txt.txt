@@ -1,0 +1,28 @@
+Goal: fix the native desktop shell's extreme post-boot flicker by moving it onto a proper whole-window backbuffer before chasing more parity features like scroll and selection depth.
+
+What changed:
+- Added a native-shell whole-window backbuffer in `native_desktop_shell.rs` using a Win32 memory device context plus a 32-bit DIB section.
+- Changed the `WM_PAINT` path so the native shell now renders the complete toolbar, dock panels, and live viewport into the offscreen backbuffer first and only then blits the finished image to the real window in one `BitBlt`.
+- Added `WM_ERASEBKGND` handling that returns handled so Windows does not clear the client area between repaints and reintroduce the flicker we were trying to remove.
+- Added resize-aware backbuffer recreation and explicit cleanup on window teardown so the native shell can keep using the same rendering helpers while owning presentation more cleanly.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p app-desktop --lib`
+- `cargo test --workspace`
+- Smoke launched `target/debug/app-desktop.exe` on the default native path, confirmed it stayed running for two seconds, then stopped it deliberately.
+
+Why this pass:
+- The owner reported extreme flicker once a game boots, which is higher priority than adding more shell affordances because it makes all native-path iteration noisy and hard to judge.
+- Now that `eframe` and `egui` are no longer on the hot rendering path, the first smart rendering move is a proper whole-window backbuffer, not immediately splitting UI cadence from viewport cadence.
+- Decoupling UI and viewport render loops is still an option later, but it should be profile-driven after this simpler present-path fix lands.
+
+Architectural reading after this pass:
+- The native shell still uses one coupled repaint cadence for now, but it now presents through a real whole-window backbuffer instead of drawing directly to the live window device context.
+- That keeps the host loop simple while removing the most obvious present-path flicker source.
+- If native-shell shell cost still matters after this fix, the next rendering architecture question is whether the viewport should advance at emulation cadence while the rest of the shell repaints opportunistically.
+
+Next likely steps:
+- Check the new native path visually and confirm the flicker is materially reduced or eliminated.
+- Add missing owner-visible interaction depth next, especially scroll behavior and better selection/focus handling.
+- Reprofile after the visual present path stabilizes before deciding whether UI and viewport repaint cadence should be split.

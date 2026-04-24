@@ -28,9 +28,9 @@ use std::sync::{
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
     Graphics::Gdi::{
-        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLACK_BRUSH, BeginPaint, CreateSolidBrush, DIB_RGB_COLORS, DT_CENTER, DT_LEFT, DT_SINGLELINE, DT_VCENTER,
-        DeleteObject, DrawTextW, EndPaint, FillRect, GetStockObject, HBRUSH, InvalidateRect, PAINTSTRUCT, SetBkMode, SetTextColor, StretchDIBits, TRANSPARENT,
-        UpdateWindow,
+        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLACK_BRUSH, BeginPaint, BitBlt, CreateCompatibleDC, CreateDIBSection, CreateSolidBrush, DIB_RGB_COLORS,
+        DT_CENTER, DT_LEFT, DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject, DrawTextW, EndPaint, FillRect, GetStockObject, HBITMAP, HBRUSH, HDC, HGDIOBJ,
+        InvalidateRect, PAINTSTRUCT, SRCCOPY, SelectObject, SetBkMode, SetTextColor, StretchDIBits, TRANSPARENT, UpdateWindow,
     },
     System::LibraryLoader::GetModuleHandleW,
     UI::{
@@ -38,8 +38,8 @@ use windows_sys::Win32::{
         WindowsAndMessaging::{
             CREATESTRUCTW, CS_DBLCLKS, CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DispatchMessageW, GWLP_USERDATA, GetClientRect,
             GetMessageW, GetWindowLongPtrW, IDC_ARROW, LoadCursorW, MSG, PostMessageW, PostQuitMessage, RegisterClassW, SW_SHOW, SetWindowLongPtrW,
-            SetWindowTextW, ShowWindow, TranslateMessage, WM_APP, WM_DESTROY, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
-            WM_NCCREATE, WM_NCDESTROY, WM_PAINT, WM_SIZE, WM_SYSKEYDOWN, WM_SYSKEYUP, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+            SetWindowTextW, ShowWindow, TranslateMessage, WM_APP, WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_LBUTTONDBLCLK,
+            WM_LBUTTONDOWN, WM_NCCREATE, WM_NCDESTROY, WM_PAINT, WM_SIZE, WM_SYSKEYDOWN, WM_SYSKEYUP, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
         },
     },
 };
@@ -98,10 +98,20 @@ struct NativeDesktopShellWindowState {
     window_handle: Arc<AtomicIsize>,
     desktop_app_state: Arc<RwLock<DesktopAppState>>,
     docking_manager: DockingManager,
+    shell_backbuffer: Option<NativeDesktopShellBackbuffer>,
     displayed_frame_serial: Option<u64>,
     packed_display_buffer: Vec<u32>,
     pressed_keys_mask: u16,
     hit_targets: Vec<NativeDesktopShellHitTarget>,
+}
+
+#[cfg(target_os = "windows")]
+struct NativeDesktopShellBackbuffer {
+    device_context: HDC,
+    bitmap_handle: HBITMAP,
+    previous_bitmap_handle: HGDIOBJ,
+    width: i32,
+    height: i32,
 }
 
 #[cfg(target_os = "windows")]
@@ -270,6 +280,7 @@ fn run_native_desktop_shell_windows(
         window_handle,
         desktop_app_state,
         docking_manager: DockingManager::new(DockableWindowSettings::get_dock_layout_settings()),
+        shell_backbuffer: None,
         displayed_frame_serial: None,
         packed_display_buffer: new_packed_client_display_buffer(),
         pressed_keys_mask: 0,
@@ -376,6 +387,7 @@ unsafe extern "system" fn native_desktop_shell_window_procedure(
             paint_native_desktop_shell_window(window_handle);
             0
         }
+        WM_ERASEBKGND => 1,
         WM_SIZE | NATIVE_REPAINT_MESSAGE => {
             update_native_desktop_shell_state(window_handle);
             unsafe {
@@ -413,6 +425,7 @@ unsafe extern "system" fn native_desktop_shell_window_procedure(
             let window_state_pointer = unsafe { GetWindowLongPtrW(window_handle, GWLP_USERDATA) } as *mut NativeDesktopShellWindowState;
             if !window_state_pointer.is_null() {
                 unsafe {
+                    destroy_native_desktop_shell_backbuffer(&mut (*window_state_pointer).shell_backbuffer);
                     SetWindowLongPtrW(window_handle, GWLP_USERDATA, 0);
                     drop(Box::from_raw(window_state_pointer));
                 }
@@ -486,6 +499,12 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
         right: client_rect.right,
         bottom: client_rect.bottom,
     };
+    if client_rect_native.width() <= 0 || client_rect_native.height() <= 0 {
+        unsafe {
+            EndPaint(window_handle, &paint_struct);
+        }
+        return;
+    }
 
     let (frame_serial, visible_frame, status_text, shell_snapshot) = {
         let desktop_app_state = match window_state.desktop_app_state.read() {
@@ -533,6 +552,15 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
         }
     };
 
+    let Some(backbuffer_device_context) =
+        ensure_native_desktop_shell_backbuffer(window_state, device_context, client_rect_native.width(), client_rect_native.height())
+    else {
+        unsafe {
+            EndPaint(window_handle, &paint_struct);
+        }
+        return;
+    };
+
     if let (Some(frame_serial), Some(visible_frame)) = (frame_serial, visible_frame.as_ref()) {
         if window_state.displayed_frame_serial != Some(frame_serial) {
             sync_packed_client_display_buffer_from_visible_frame(&mut window_state.packed_display_buffer, visible_frame);
@@ -555,16 +583,16 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
 
     unsafe {
         let black_brush = GetStockObject(BLACK_BRUSH) as HBRUSH;
-        FillRect(device_context, &client_rect, black_brush);
+        FillRect(backbuffer_device_context, &client_rect, black_brush);
     }
 
     window_state.hit_targets.clear();
     let (toolbar_rect, panel_rect) = client_rect_native.split_top(TOOLBAR_HEIGHT);
-    fill_rect(device_context, toolbar_rect, TOOLBAR_BACKGROUND_COLOR);
-    render_native_toolbar(window_state, device_context, toolbar_rect);
+    fill_rect(backbuffer_device_context, toolbar_rect, TOOLBAR_BACKGROUND_COLOR);
+    render_native_toolbar(window_state, backbuffer_device_context, toolbar_rect);
     render_native_desktop_shell_panels(
         window_state,
-        device_context,
+        backbuffer_device_context,
         panel_rect,
         &shell_snapshot,
         visible_frame.is_some(),
@@ -573,7 +601,109 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
     );
 
     unsafe {
+        BitBlt(
+            device_context,
+            0,
+            0,
+            client_rect_native.width(),
+            client_rect_native.height(),
+            backbuffer_device_context,
+            0,
+            0,
+            SRCCOPY,
+        );
+    }
+
+    unsafe {
         EndPaint(window_handle, &paint_struct);
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn ensure_native_desktop_shell_backbuffer(
+    window_state: &mut NativeDesktopShellWindowState,
+    target_device_context: HDC,
+    width: i32,
+    height: i32,
+) -> Option<HDC> {
+    if width <= 0 || height <= 0 {
+        return None;
+    }
+
+    if let Some(shell_backbuffer) = window_state.shell_backbuffer.as_ref() {
+        if shell_backbuffer.width == width && shell_backbuffer.height == height {
+            return Some(shell_backbuffer.device_context);
+        }
+    }
+
+    destroy_native_desktop_shell_backbuffer(&mut window_state.shell_backbuffer);
+
+    let memory_device_context = unsafe { CreateCompatibleDC(target_device_context) };
+    if memory_device_context.is_null() {
+        return None;
+    }
+
+    let bitmap_info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: width,
+            biHeight: -height,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB,
+            ..unsafe { std::mem::zeroed() }
+        },
+        ..unsafe { std::mem::zeroed() }
+    };
+    let mut bitmap_bits: *mut c_void = null_mut();
+    let bitmap_handle = unsafe { CreateDIBSection(target_device_context, &bitmap_info, DIB_RGB_COLORS, &mut bitmap_bits, null_mut(), 0) };
+    if bitmap_handle.is_null() {
+        unsafe {
+            DeleteDC(memory_device_context);
+        }
+        return None;
+    }
+
+    let previous_bitmap_handle = unsafe { SelectObject(memory_device_context, bitmap_handle as HGDIOBJ) };
+    if previous_bitmap_handle.is_null() {
+        unsafe {
+            DeleteObject(bitmap_handle as _);
+            DeleteDC(memory_device_context);
+        }
+        return None;
+    }
+
+    window_state.shell_backbuffer = Some(NativeDesktopShellBackbuffer {
+        device_context: memory_device_context,
+        bitmap_handle,
+        previous_bitmap_handle,
+        width,
+        height,
+    });
+
+    Some(memory_device_context)
+}
+
+#[cfg(target_os = "windows")]
+fn destroy_native_desktop_shell_backbuffer(shell_backbuffer: &mut Option<NativeDesktopShellBackbuffer>) {
+    let Some(shell_backbuffer) = shell_backbuffer.take() else {
+        return;
+    };
+
+    if !shell_backbuffer.previous_bitmap_handle.is_null() {
+        unsafe {
+            SelectObject(shell_backbuffer.device_context, shell_backbuffer.previous_bitmap_handle);
+        }
+    }
+    if !shell_backbuffer.bitmap_handle.is_null() {
+        unsafe {
+            DeleteObject(shell_backbuffer.bitmap_handle as _);
+        }
+    }
+    if !shell_backbuffer.device_context.is_null() {
+        unsafe {
+            DeleteDC(shell_backbuffer.device_context);
+        }
     }
 }
 
