@@ -53,6 +53,7 @@ license = "MIT OR Apache-2.0"
 rust-version = "1.85"
 
 [workspace.dependencies]
+rayon = "1.11.0"
 runtime-gba-session = { path = "source/runtime/runtime-gba-session" }
 platform-browser-launch = { path = "source/platform/platform-browser-launch" }
 platform-file-dialog = { path = "source/platform/platform-file-dialog" }

@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use rayon::prelude::*;
 
 use crate::{GbaLinkedSessionMachineVec, GbaLinkedSessionStepOutcome, GbaMultiplayerLinkStepOutcome, GbaNormalLinkStepOutcome};
 
@@ -100,9 +101,10 @@ fn step_machines_into_outcomes(
     }
     machine_step_outcomes.truncate(machines.len());
 
-    for (machine, machine_step_outcome) in machines.iter_mut().zip(machine_step_outcomes.iter_mut()) {
-        machine.step_into(elapsed_cycles, machine_step_outcome)?;
-    }
+    machines
+        .par_iter_mut()
+        .zip(machine_step_outcomes.par_iter_mut())
+        .try_for_each(|(machine, machine_step_outcome)| machine.step_into(elapsed_cycles, machine_step_outcome))?;
 
     Ok(())
 }

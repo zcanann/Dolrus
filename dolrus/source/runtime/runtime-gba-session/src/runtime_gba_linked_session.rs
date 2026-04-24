@@ -2,6 +2,7 @@ use crate::RuntimeGbaLinkedSessionPublishedFrame;
 use common_errors::DolrusError;
 use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionStepOutcome};
 use emulation_session_types::SessionId;
+use rayon::ThreadPoolBuilder;
 use std::{
     path::{Path, PathBuf},
     sync::{
@@ -152,6 +153,21 @@ fn spawn_linked_session_worker(
 ) -> JoinHandle<()> {
     thread::spawn(move || {
         let console_count = linked_session.topology_summary().console_handles().len();
+        let step_thread_pool = match ThreadPoolBuilder::new()
+            .num_threads(console_count.max(1))
+            .thread_name(|thread_index| format!("gba-linked-step-{thread_index}"))
+            .build()
+        {
+            Ok(step_thread_pool) => step_thread_pool,
+            Err(error) => {
+                write_worker_error(
+                    &frame_state,
+                    &request_repaint,
+                    format!("Failed to create live linked GBA step thread pool: {error}"),
+                );
+                return;
+            }
+        };
         let mut accumulated_cycles = f64::from(GBA_VISIBLE_FRAME_CYCLE_COUNT);
         let mut last_step_instant = Instant::now();
         let mut last_pressed_keys_mask = GBA_KEY_MASK_NONE_PRESSED;
@@ -196,7 +212,7 @@ fn spawn_linked_session_worker(
                 let step_cycle_count = remaining_elapsed_cycles.min(SESSION_STEP_CHUNK_CYCLE_COUNT);
                 remaining_elapsed_cycles -= step_cycle_count;
 
-                if let Err(error) = linked_session.step_into(step_cycle_count, &mut step_outcome) {
+                if let Err(error) = step_thread_pool.install(|| linked_session.step_into(step_cycle_count, &mut step_outcome)) {
                     write_worker_error(
                         &frame_state,
                         &request_repaint,

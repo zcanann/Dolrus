@@ -11,3 +11,4 @@ emulation-gba-loader.workspace = true
 emulation-gba-machine.workspace = true
 emulation-session-orchestrator.workspace = true
 emulation-session-types.workspace = true
+rayon.workspace = true

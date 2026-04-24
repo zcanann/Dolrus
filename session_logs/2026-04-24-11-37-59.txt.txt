@@ -1,0 +1,17 @@
+Worked on linked-session threading so multi-GBA desktop boot no longer serializes all machine stepping on one worker thread.
+
+Changes made:
+- Added `rayon` as a workspace dependency and wired it into `emulation-session-orchestrator` and `runtime-gba-session`.
+- Replaced the serial `for` loop in `source/emulation/emulation-session/emulation-session-orchestrator/src/gba_linked_session/step.rs` with a parallel `par_iter_mut().zip(...).try_for_each(...)` over machines and per-machine step outcomes.
+- Added a per-session Rayon thread pool in `source/runtime/runtime-gba-session/src/runtime_gba_linked_session.rs`, sized to the linked console count, and installed each `linked_session.step_into(...)` call into that pool so a live linked session gets its own fixed step workers instead of borrowing the global pool.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+- Controlled native-shell smoke boot of `game_library/gba/007 - Everything or Nothing (U) (M3).gba` for ~3 seconds using `target/debug/app-desktop.exe --desktop-shell-native --boot "<rom>"`, then forced shutdown.
+- Smoke boot produced no stdout/stderr error output.
+
+Notes:
+- This keeps orchestration deterministic at the coordinator level: pre-step serial state collection, post-step link coordination, and publication still happen in one place. The parallelism only covers the per-machine `machine.step_into(...)` work inside each epoch.
+- This is not yet a fully independent long-lived per-console worker/barrier runtime. It is the lowest-risk step that gives real multicore machine stepping while preserving the current coordinator model.
+- Root-level `tmp_*` probe files were left untouched.
