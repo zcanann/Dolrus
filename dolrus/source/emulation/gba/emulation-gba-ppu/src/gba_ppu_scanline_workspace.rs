@@ -1,4 +1,5 @@
 use emulation_gba_io::{GBA_BACKGROUND_COUNT, GbaBackgroundId};
+use emulation_gba_memory::GbaMemoryMap;
 
 use crate::{
     GbaPpuColor, GbaPpuMode0ScanlineOutputPixel, GbaPpuObjectMode, GbaPpuObjectPixel, GbaPpuResolvedObjectTileRow, GbaPpuResolvedTextTileRow,
@@ -6,6 +7,7 @@ use crate::{
 };
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
+const GBA_PPU_BACKGROUND_PALETTE_ENTRY_COUNT: usize = 256;
 const GBA_PPU_CLEAR_WORKSPACE_COLOR: GbaPpuColor = GbaPpuColor::new(0);
 const GBA_PPU_EMPTY_MODE_0_COMPOSITION_KIND: GbaPpuMode0CompositionKind = GbaPpuMode0CompositionKind::BackdropOnly;
 
@@ -37,6 +39,7 @@ pub(crate) struct GbaPpuScanlineWorkspace {
     mode_0_background_alpha_target_2_background_colors: [GbaPpuColor; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     mode_0_background_alpha_uses_backdrop: [bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     mode_0_composition_kinds: [GbaPpuMode0CompositionKind; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    background_palette_colors: [GbaPpuColor; GBA_PPU_BACKGROUND_PALETTE_ENTRY_COUNT],
     object_row: GbaPpuObjectRowBuffer,
     text_background_rows: [GbaPpuTextBackgroundRowBuffer; GBA_BACKGROUND_COUNT],
     text_background_caches: [GbaPpuTextBackgroundPixelCache; GBA_BACKGROUND_COUNT],
@@ -68,6 +71,7 @@ impl GbaPpuScanlineWorkspace {
             mode_0_background_alpha_target_2_background_colors: [GBA_PPU_CLEAR_WORKSPACE_COLOR; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             mode_0_background_alpha_uses_backdrop: [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             mode_0_composition_kinds: [GBA_PPU_EMPTY_MODE_0_COMPOSITION_KIND; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            background_palette_colors: [GBA_PPU_CLEAR_WORKSPACE_COLOR; GBA_PPU_BACKGROUND_PALETTE_ENTRY_COUNT],
             object_row: GbaPpuObjectRowBuffer::new(),
             text_background_rows: [GbaPpuTextBackgroundRowBuffer::new(); GBA_BACKGROUND_COUNT],
             text_background_caches: [GbaPpuTextBackgroundPixelCache::new(); GBA_BACKGROUND_COUNT],
@@ -92,9 +96,33 @@ impl GbaPpuScanlineWorkspace {
         self.mode_0_background_alpha_target_2_background_colors = [GBA_PPU_CLEAR_WORKSPACE_COLOR; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.mode_0_background_alpha_uses_backdrop = [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.mode_0_composition_kinds = [GBA_PPU_EMPTY_MODE_0_COMPOSITION_KIND; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+        self.background_palette_colors = [GBA_PPU_CLEAR_WORKSPACE_COLOR; GBA_PPU_BACKGROUND_PALETTE_ENTRY_COUNT];
         self.object_row = GbaPpuObjectRowBuffer::new();
         self.text_background_rows = [GbaPpuTextBackgroundRowBuffer::new(); GBA_BACKGROUND_COUNT];
         self.text_background_caches = [GbaPpuTextBackgroundPixelCache::new(); GBA_BACKGROUND_COUNT];
+    }
+
+    pub(crate) fn load_background_palette_colors(
+        &mut self,
+        memory_map: &GbaMemoryMap,
+    ) -> Result<(), common_errors::DolrusError> {
+        let mut palette_entry_values = [0u16; GBA_PPU_BACKGROUND_PALETTE_ENTRY_COUNT];
+        memory_map.copy_palette_entries(0, &mut palette_entry_values)?;
+
+        let mut palette_entry_index = 0;
+        while palette_entry_index < GBA_PPU_BACKGROUND_PALETTE_ENTRY_COUNT {
+            self.background_palette_colors[palette_entry_index] = GbaPpuColor::new(palette_entry_values[palette_entry_index]);
+            palette_entry_index += 1;
+        }
+
+        Ok(())
+    }
+
+    pub(crate) fn text_background_cache_and_palette_colors(
+        &mut self,
+        background_id: GbaBackgroundId,
+    ) -> (&mut GbaPpuTextBackgroundPixelCache, &[GbaPpuColor; GBA_PPU_BACKGROUND_PALETTE_ENTRY_COUNT]) {
+        (&mut self.text_background_caches[background_id.index()], &self.background_palette_colors)
     }
 
     pub(crate) fn text_background_caches_mut(&mut self) -> &mut [GbaPpuTextBackgroundPixelCache; GBA_BACKGROUND_COUNT] {

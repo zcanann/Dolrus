@@ -310,6 +310,7 @@ impl GbaPpuScanlinePreparation {
 
         let common_render_state = self.prepare_mode_0_common_render_state(memory_map)?;
         workspace.clear();
+        workspace.load_background_palette_colors(memory_map)?;
         build_mode_0_text_background_rows(common_render_state.scanline_preparation(), common_render_state.spans(), memory_map, workspace)?;
         build_mode_0_visible_background_state_rows(common_render_state.spans(), workspace)?;
         common_render_state
@@ -387,6 +388,7 @@ impl GbaPpuScanlinePreparation {
 
         let common_render_state = self.prepare_mode_0_common_render_state(memory_map)?;
         workspace.clear();
+        workspace.load_background_palette_colors(memory_map)?;
         build_mode_0_text_background_rows(common_render_state.scanline_preparation, common_render_state.spans(), memory_map, workspace)?;
         build_mode_0_visible_background_state_rows(common_render_state.spans(), workspace)?;
         common_render_state
@@ -589,7 +591,7 @@ fn build_mode_0_text_background_row_pixels_without_mosaic(
         }
         let raw_map_entry = screenblock_row_map_entries[crate::gba_ppu_text_background_pixel::text_screenblock_local_tile_x(tile_x)];
         let (resolved_row, uses_variant_color) = {
-            let background_cache = &mut workspace.text_background_caches_mut()[background_id.index()];
+            let (background_cache, background_palette_colors) = workspace.text_background_cache_and_palette_colors(background_id);
             scanline_preparation.cached_text_background_output_row_for_tile_row_with_raw_map_entry(
                 memory_map,
                 background_layer,
@@ -597,6 +599,7 @@ fn build_mode_0_text_background_row_pixels_without_mosaic(
                 tile_y,
                 source_row_y,
                 raw_map_entry,
+                background_palette_colors,
                 background_cache,
             )?
         };

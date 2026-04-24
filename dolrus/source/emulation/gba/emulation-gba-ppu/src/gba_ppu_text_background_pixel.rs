@@ -232,6 +232,7 @@ impl GbaPpuScanlinePreparation {
         tile_y: u16,
         source_row_y: u16,
         raw_map_entry: u16,
+        background_palette_colors: &[GbaPpuColor; 256],
         cache: &mut GbaPpuTextBackgroundPixelCache,
     ) -> Result<(GbaPpuResolvedTextTileRow, bool), DolrusError> {
         if background_layer.render_kind() != GbaPpuBackgroundRenderKind::Text {
@@ -239,7 +240,16 @@ impl GbaPpuScanlinePreparation {
         }
 
         let uses_variant_color = text_background_uses_variant_color(self, background_layer);
-        ensure_cached_text_tile_row_for_tile_row_with_map_entry(memory_map, background_layer.control(), tile_x, tile_y, source_row_y, raw_map_entry, cache)?;
+        ensure_cached_text_tile_row_for_tile_row_with_map_entry(
+            memory_map,
+            background_layer.control(),
+            tile_x,
+            tile_y,
+            source_row_y,
+            raw_map_entry,
+            background_palette_colors,
+            cache,
+        )?;
         self.resolve_cached_text_background_output_row(uses_variant_color, cache)
     }
 
@@ -556,6 +566,7 @@ fn ensure_cached_text_tile_row_for_tile_row_with_map_entry(
     tile_y: u16,
     source_row_y: u16,
     raw_map_entry: u16,
+    background_palette_colors: &[GbaPpuColor; 256],
     cache: &mut GbaPpuTextBackgroundPixelCache,
 ) -> Result<(), DolrusError> {
     if matches!(
@@ -568,13 +579,14 @@ fn ensure_cached_text_tile_row_for_tile_row_with_map_entry(
         return Ok(());
     }
 
-    cache.tile_row = Some(load_text_tile_row_cache_with_map_entry(
+    cache.tile_row = Some(load_text_tile_row_cache_with_map_entry_and_palette(
         memory_map,
         background_control,
         tile_x,
         tile_y,
         source_row_y,
         GbaPpuTextBackgroundMapEntry::new(raw_map_entry),
+        background_palette_colors,
     )?);
     Ok(())
 }
@@ -591,6 +603,26 @@ fn load_text_tile_row_from_map_entry(
     }
     let row_halfwords = read_text_tile_row_halfwords(memory_map, background_control, map_entry, local_y)?;
     resolve_text_tile_row_colors(memory_map, background_control, map_entry, row_halfwords)
+}
+
+fn load_text_tile_row_from_map_entry_with_palette(
+    memory_map: &GbaMemoryMap,
+    background_control: GbaBackgroundControl,
+    map_entry: GbaPpuTextBackgroundMapEntry,
+    source_row_y: u16,
+    background_palette_colors: &[GbaPpuColor; 256],
+) -> Result<GbaPpuResolvedTextTileRow, DolrusError> {
+    let mut local_y = source_row_y;
+    if map_entry.vertical_flip {
+        local_y = (GBA_PPU_TEXT_TILE_PIXEL_DIMENSION - 1) - local_y;
+    }
+    let row_halfwords = read_text_tile_row_halfwords(memory_map, background_control, map_entry, local_y)?;
+    Ok(resolve_text_tile_row_colors_from_palette(
+        background_control,
+        map_entry,
+        row_halfwords,
+        background_palette_colors,
+    ))
 }
 
 fn load_text_tile_row_cache(
@@ -617,6 +649,25 @@ fn load_text_tile_row_cache_with_map_entry(
         tile_y,
         source_row_y,
         base_row: load_text_tile_row_from_map_entry(memory_map, background_control, map_entry, source_row_y)?,
+        variant_row: GbaPpuResolvedTextTileRow::new(0, [GbaPpuColor::new(0); 8]),
+        variant_row_valid: false,
+    })
+}
+
+fn load_text_tile_row_cache_with_map_entry_and_palette(
+    memory_map: &GbaMemoryMap,
+    background_control: GbaBackgroundControl,
+    tile_x: u16,
+    tile_y: u16,
+    source_row_y: u16,
+    map_entry: GbaPpuTextBackgroundMapEntry,
+    background_palette_colors: &[GbaPpuColor; 256],
+) -> Result<GbaPpuTextBackgroundTileRowCache, DolrusError> {
+    Ok(GbaPpuTextBackgroundTileRowCache {
+        tile_x,
+        tile_y,
+        source_row_y,
+        base_row: load_text_tile_row_from_map_entry_with_palette(memory_map, background_control, map_entry, source_row_y, background_palette_colors)?,
         variant_row: GbaPpuResolvedTextTileRow::new(0, [GbaPpuColor::new(0); 8]),
         variant_row_valid: false,
     })
@@ -682,6 +733,34 @@ fn resolve_text_tile_row_colors(
     }
 
     Ok(GbaPpuResolvedTextTileRow::new(palette_indices.visible_mask(), colors_by_source_x))
+}
+
+fn resolve_text_tile_row_colors_from_palette(
+    background_control: GbaBackgroundControl,
+    map_entry: GbaPpuTextBackgroundMapEntry,
+    row_halfwords: [u16; 4],
+    background_palette_colors: &[GbaPpuColor; 256],
+) -> GbaPpuResolvedTextTileRow {
+    let uses_256_color_tiles = background_control.uses_256_color_tiles();
+    let row_bytes = text_tile_row_bytes_from_halfwords(row_halfwords, uses_256_color_tiles);
+    let palette_indices = decode_text_tile_row_palette_indices(row_bytes, uses_256_color_tiles, map_entry.horizontal_flip);
+    let mut colors_by_source_x = [GbaPpuColor::new(0); GBA_PPU_TEXT_TILE_ROW_LANE_COUNT];
+    let mut remaining_visible_mask = palette_indices.visible_mask();
+    let palette_bank_base = usize::from(map_entry.palette_bank) * 16;
+
+    while remaining_visible_mask != 0 {
+        let source_local_x = remaining_visible_mask.trailing_zeros() as usize;
+        let palette_entry_index = usize::from(palette_indices.palette_entry_index(source_local_x));
+        let palette_color_index = if uses_256_color_tiles {
+            palette_entry_index
+        } else {
+            palette_bank_base + palette_entry_index
+        };
+        colors_by_source_x[source_local_x] = background_palette_colors[palette_color_index];
+        remaining_visible_mask &= remaining_visible_mask - 1;
+    }
+
+    GbaPpuResolvedTextTileRow::new(palette_indices.visible_mask(), colors_by_source_x)
 }
 
 fn text_tile_row_bytes_from_halfwords(

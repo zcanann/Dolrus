@@ -1,0 +1,22 @@
+Goal: keep crushing the remaining Mode 0 text-row hotspot by removing repeated palette resolution work from the hot raw-map-entry decode path.
+
+What changed:
+- Added a scanline-local 256-entry background palette snapshot to `GbaPpuScanlineWorkspace` and load it once per Mode 0 workspace render/query path.
+- Reworked the hot non-mosaic Mode 0 text background row streamer to borrow the per-background tile-row cache together with that palette snapshot, avoiding a full palette-array copy while walking visible runs.
+- Threaded the raw-map-entry text tile-row cache fill path through palette-backed helpers in `gba_ppu_text_background_pixel.rs`, so cached text row decode now resolves colors by direct lookup from the scanline palette snapshot instead of re-reading palette RAM during each row fill.
+- Updated the renderer plan to record that the remaining hot non-mosaic text-row decode path now snapshots background palette state once per scanline before cached row fills.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_scanline_workspace -- --nocapture`
+- `cargo test --workspace`
+
+Profile reading after this pass:
+- The prior profile had already pushed most Mode 0 compositor/object cost out of the top cluster.
+- The remaining PPU hotspot was concentrated in `build_mode_0_text_background_rows(...)`, the raw-map-entry tile-row cache fill stack, and `resolve_text_tile_row_colors(...)`.
+- This pass specifically targets that last remaining palette-resolution slice without changing the broader row-driven renderer shape.
+
+Next likely steps:
+- Reprofile again and confirm whether the remaining text-row cost is now concentrated in tile-row byte decode / cache fill rather than palette resolution.
+- If text rows are still the main PPU survivor, keep compressing the raw-map-entry cache-fill stack and look for denser decode shapes before moving attention back to broader PPU or CPU/runtime work.
