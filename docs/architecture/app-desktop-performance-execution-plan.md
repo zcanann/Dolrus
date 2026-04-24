@@ -33,6 +33,7 @@ That means the active plan should now optimize the raster loop directly instead 
 - Correctness first.
 - Keep one authoritative paint contract.
 - Keep the current best-fit viewport UX.
+- Do not trade smooth viewport sizing for raster shortcuts.
 - No reintroduction of intermediate expanded-row caches.
 - No new worker scheduling or fine-grained job systems.
 - No backend/presenter replacement in the active sequence.
@@ -54,10 +55,11 @@ These are done enough that they should not become the main focus again unless we
 Drive down the native-shell render path in this order:
 
 1. nearest-neighbor viewport raster math,
-2. repeated-fill and clipping overhead inside the raster loop,
-3. leftover per-row source conversion cost,
-4. remaining shell composite overhead,
-5. remaining present overhead.
+2. make the hot raster path regular enough for portable SIMD,
+3. repeated-fill and clipping overhead inside the raster loop,
+4. leftover per-row source conversion cost,
+5. remaining shell composite overhead,
+6. remaining present overhead.
 
 ## Stage 1. Replace The Span-Fill Raster Loop
 
@@ -70,30 +72,47 @@ Execute:
 - Render each clipped destination row by reading source pixels through that map directly.
 - Move clipping math out of the inner loop so the row writer works on a prepared destination slice.
 - Keep the final write path destination-oriented.
+- Preserve the current smooth best-fit destination rect behavior; this stage changes raster implementation, not viewport sizing policy.
 
 Done when:
 
 - `write_scaled_source_row_range` is no longer the main steady-playback raster path,
 - and the steady nearest path no longer depends on repeated per-span `fill` calls.
 
-## Stage 2. Specialize Common Integer-Scale Row Writers Inside The New Raster Path
+## Stage 2. Add Portable SIMD To The Destination-Oriented Raster Path
 
-Goal: keep integer scaling cheap without bringing back the old UX regression or a second rendering architecture.
+Goal: use `portable_simd` only after the raster loop has the right shape.
 
 Execute:
 
-- Keep one nearest-render architecture.
-- Preserve the current best-fit viewport layout behavior.
-- Add direct row writers for the common `1x`, `2x`, `3x`, and `4x` destination cases inside that same architecture.
-- Keep the generic destination-map path for all other scales.
+- Keep one nearest-render architecture and keep smooth best-fit viewport sizing.
+- Use `std::simd` in the generic destination-row writer where the row loop has become regular enough to vectorize cleanly.
+- Prefer SIMD over destination pixels, not over the old source-span expansion model.
+- Keep scalar fallback behavior inside the same code path when SIMD is not a good fit for a specific subcase.
+- Treat portable SIMD as an implementation detail of the raster loop, not as a new UX mode.
+
+Done when:
+
+- the main smooth-scaling raster path can exploit `portable_simd` without changing viewport behavior,
+- and SIMD support is attached to the regular destination-oriented loop rather than bolted onto the old span-fill path.
+
+## Stage 3. Specialize Common Integer-Scale Row Writers Inside The Same Architecture
+
+Goal: make the exact-integer cases cheap without ever snapping the viewport size to them.
+
+Execute:
+
+- Keep the same destination-oriented nearest-render path used for smooth scaling.
+- Add direct row writers for common exact-integer cases like `2x`, `3x`, and `4x` when the chosen best-fit destination size already lands there naturally.
+- Do not change layout policy to force those cases.
 - Avoid branching per pixel once the row writer has been selected.
 
 Done when:
 
-- common integer viewport sizes use straight-line row writers,
-- while non-integer sizes still use the same destination-oriented raster contract.
+- common exact-integer sizes use straight-line writers,
+- while smooth non-integer sizes still use the same destination-oriented raster contract.
 
-## Stage 3. Precompute More Of The Destination Row Plan
+## Stage 4. Precompute More Of The Destination Row Plan
 
 Goal: stop doing avoidable row and clip bookkeeping during every paint.
 
@@ -112,7 +131,7 @@ Done when:
 - per-paint row traversal is mostly table lookup plus writes,
 - not repeated min/max/span setup work.
 
-## Stage 4. Tighten Raw Visible-Frame Row Conversion
+## Stage 5. Tighten Raw Visible-Frame Row Conversion
 
 Goal: reduce the leftover cost of turning raw visible-frame scanlines into packed colors without rebuilding any deleted publication pipeline.
 
@@ -128,7 +147,7 @@ Done when:
 
 - row conversion remains a small secondary cost instead of growing back into a new pipeline.
 
-## Stage 5. Trim Remaining Shell Composite Glue
+## Stage 6. Trim Remaining Shell Composite Glue
 
 Goal: make shell composite only restore the minimum UI/background required around the viewport.
 
@@ -143,7 +162,7 @@ Done when:
 
 - shell composite remains a narrow correctness layer around live viewport raster.
 
-## Stage 6. Tighten Present Without Changing Backend
+## Stage 7. Tighten Present Without Changing Backend
 
 Goal: keep the stable `BitBlt` presenter, but make sure it stays a thin transport step.
 
@@ -168,6 +187,7 @@ Execute these stages in order with no re-profiling in between:
 4. Stage 4.
 5. Stage 5.
 6. Stage 6.
+7. Stage 7.
 
 ## Not In The Active Plan
 

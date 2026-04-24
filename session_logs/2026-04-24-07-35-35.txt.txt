@@ -1,0 +1,27 @@
+Session Summary
+- Patched the `app-desktop` render execution plan to make portable SIMD part of the active raster rewrite sequence while explicitly preserving smooth best-fit viewport sizing.
+
+Changes
+- In `docs/architecture/app-desktop-performance-execution-plan.md`:
+  - Added an explicit rule that we do not trade smooth viewport sizing for raster shortcuts.
+  - Updated the goal ordering to call out regularizing the hot raster path for portable SIMD as a first-class target.
+  - Clarified Stage 1 so the raster rewrite preserves the existing smooth best-fit destination rect behavior.
+  - Replaced the old Stage 2 wording with a new SIMD-focused stage:
+    - use `std::simd` only after the raster loop has the right destination-oriented shape,
+    - apply it to the generic smooth-scaling path,
+    - and treat SIMD as an implementation detail rather than a new UX mode.
+  - Moved exact-integer row writers into their own later stage and clarified that they are internal fast paths only when the chosen best-fit size already lands on an exact integer scale.
+  - Renumbered the later stages accordingly.
+
+Why This Pass
+- The previous plan revision still left too much room to conflate integer-scale raster specialization with viewport snapping behavior.
+- The active plan now makes the intended direction explicit:
+  - keep smooth scaling,
+  - redesign the raster loop around destination-space writing,
+  - then apply portable SIMD inside that architecture.
+
+Verification
+- No Rust code changed in this pass, so `cargo test --workspace` was not run.
+
+Notes
+- Unrelated untracked `tmp_*` files were left untouched.
