@@ -644,8 +644,15 @@ fn build_mode_0_text_background_row_pixels_with_source_queries(
         let source_tile_y = source_y / 8;
         let source_row_y = source_y % 8;
         let (resolved_row, uses_variant_color) = {
-            let background_cache = &mut workspace.text_background_caches_mut()[background_id.index()];
-            scanline_preparation.cached_text_background_output_row(memory_map, background_layer, source_x, source_y, background_cache)?
+            let (background_cache, background_palette_colors) = workspace.text_background_cache_and_palette_colors(background_id);
+            scanline_preparation.cached_text_background_output_row_with_palette(
+                memory_map,
+                background_layer,
+                source_x,
+                source_y,
+                background_palette_colors,
+                background_cache,
+            )?
         };
         let mut span_end_pixel = pixel + 1;
 

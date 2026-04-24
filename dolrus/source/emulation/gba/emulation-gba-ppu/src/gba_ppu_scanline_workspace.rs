@@ -125,10 +125,6 @@ impl GbaPpuScanlineWorkspace {
         (&mut self.text_background_caches[background_id.index()], &self.background_palette_colors)
     }
 
-    pub(crate) fn text_background_caches_mut(&mut self) -> &mut [GbaPpuTextBackgroundPixelCache; GBA_BACKGROUND_COUNT] {
-        &mut self.text_background_caches
-    }
-
     pub(crate) fn record_text_background_pixel(
         &mut self,
         background_id: GbaBackgroundId,

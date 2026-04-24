@@ -1,0 +1,24 @@
+Goal: keep pushing the remaining text-row/palette work down by collapsing the duplicated palette-resolution stack and routing the remaining cached Mode 0 text-row fallback through the same palette-backed decode path.
+
+What changed:
+- Reworked `gba_ppu_text_background_pixel.rs` so the generic cached text-row helper stack now accepts an optional scanline-local background palette snapshot instead of splitting into separate palette-backed and palette-RAM-backed cache-fill chains.
+- Collapsed the duplicate raw-map-entry palette helpers into the shared `load_text_tile_row_cache_with_map_entry(...) -> load_text_tile_row_from_map_entry(...) -> resolve_text_tile_row_colors(...)` flow, with the palette-backed fast path selected by `Option<&[GbaPpuColor; 256]>`.
+- Updated the Mode 0 mosaic/source-query fallback in `gba_ppu_mode_0_scanline_output.rs` to borrow the per-background cache together with the workspace palette snapshot and call the new palette-backed cached row helper.
+- Removed the now-dead workspace text-background cache accessor that the older call sites used directly.
+- Updated the renderer plan to record that the remaining cached Mode 0 text-row fallback path now shares the same palette-backed decode stack as the hot raw-map-entry path.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-ppu gba_ppu_mode_0_scanline_output_tests -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_scanline_workspace -- --nocapture`
+- `cargo test -p emulation-gba-ppu gba_ppu_text_background_pixel_tests -- --nocapture`
+- `cargo test --workspace`
+
+Why this pass:
+- The previous profile had already narrowed remaining PPU cost into the text-row cache/decode stack.
+- The prior palette snapshot pass optimized the hot non-mosaic raw-map-entry path, but the generic cached row helpers and Mode 0 source-query fallback still retained a parallel palette-RAM-backed decode chain.
+- This pass removes that split so more of the remaining text-row surface benefits from the same palette snapshot and the code shape is simpler for future decode-side cuts.
+
+Next likely steps:
+- Reprofile again and confirm whether the remaining text-row cost is now mostly tile-row byte decode / cache fill overhead rather than palette resolution.
+- If text rows still dominate, keep compressing the shared decode/cache-fill stack and look for denser byte/nibble decode shapes before moving effort back to broader CPU/runtime work.
