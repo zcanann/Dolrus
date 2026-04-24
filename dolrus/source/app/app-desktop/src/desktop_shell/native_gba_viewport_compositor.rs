@@ -10,8 +10,8 @@ pub(crate) struct NativeGbaViewportCompositorCache {
     scaled_destination_width: usize,
     scaled_destination_height: usize,
     horizontal_integer_scale_factor: Option<usize>,
-    source_column_destination_starts: [usize; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT + 1],
     source_row_indices: Vec<usize>,
+    destination_column_source_indices: Vec<usize>,
     packed_source_row_scratch: [u32; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT],
 }
 
@@ -21,8 +21,8 @@ impl Default for NativeGbaViewportCompositorCache {
             scaled_destination_width: 0,
             scaled_destination_height: 0,
             horizontal_integer_scale_factor: None,
-            source_column_destination_starts: [0; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT + 1],
             source_row_indices: Vec::new(),
+            destination_column_source_indices: Vec::new(),
             packed_source_row_scratch: [OPAQUE_BLACK_COLOR32_PACKED; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT],
         }
     }
@@ -73,17 +73,14 @@ impl NativeGbaViewportCompositorCache {
                 write_scaled_source_row(
                     destination_row,
                     &self.packed_source_row_scratch,
-                    destination_width,
                     self.horizontal_integer_scale_factor,
-                    &self.source_column_destination_starts,
+                    &self.destination_column_source_indices,
                 );
             } else {
-                write_scaled_source_row_range(
+                write_scaled_source_row_generic(
                     destination_row,
                     &self.packed_source_row_scratch,
-                    clipped_left_offset,
-                    clipped_right_offset,
-                    &self.source_column_destination_starts,
+                    &self.destination_column_source_indices[clipped_left_offset..clipped_right_offset],
                 );
             }
             destination_row_index += 1;
@@ -128,11 +125,14 @@ impl NativeGbaViewportCompositorCache {
             .then_some(destination_width / GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT)
             .filter(|&scale_factor| scale_factor > 1);
         self.source_row_indices.resize(destination_height, 0);
+        self.destination_column_source_indices
+            .resize(destination_width, 0);
 
-        let mut source_column_index = 0;
-        while source_column_index <= GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
-            self.source_column_destination_starts[source_column_index] = source_column_index * destination_width / GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT;
-            source_column_index += 1;
+        let mut destination_column_index = 0;
+        while destination_column_index < destination_width {
+            self.destination_column_source_indices[destination_column_index] =
+                destination_column_index * GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT / destination_width;
+            destination_column_index += 1;
         }
 
         let mut destination_row_index = 0;
@@ -143,6 +143,7 @@ impl NativeGbaViewportCompositorCache {
     }
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 fn write_repeated_color_span(
     destination: &mut [u32],
     color: u32,
@@ -153,11 +154,10 @@ fn write_repeated_color_span(
 fn write_scaled_source_row(
     destination: &mut [u32],
     source_row: &[u32],
-    destination_width: usize,
     horizontal_integer_scale_factor: Option<usize>,
-    source_column_destination_starts: &[usize; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT + 1],
+    destination_column_source_indices: &[usize],
 ) {
-    if destination_width == GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
+    if destination.len() == GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
         destination.copy_from_slice(source_row);
         return;
     }
@@ -167,27 +167,20 @@ fn write_scaled_source_row(
         return;
     }
 
-    write_scaled_source_row_range(destination, source_row, 0, destination_width, source_column_destination_starts);
+    write_scaled_source_row_generic(destination, source_row, destination_column_source_indices);
 }
 
-fn write_scaled_source_row_range(
+fn write_scaled_source_row_generic(
     destination: &mut [u32],
     source_row: &[u32],
-    clipped_left_offset: usize,
-    clipped_right_offset: usize,
-    source_column_destination_starts: &[usize; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT + 1],
+    destination_column_source_indices: &[usize],
 ) {
-    let mut source_column_index = 0;
-    while source_column_index < GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
-        let destination_start = source_column_destination_starts[source_column_index].max(clipped_left_offset);
-        let destination_end = source_column_destination_starts[source_column_index + 1].min(clipped_right_offset);
-        if destination_end > destination_start {
-            write_repeated_color_span(
-                &mut destination[destination_start - clipped_left_offset..destination_end - clipped_left_offset],
-                source_row[source_column_index],
-            );
-        }
-        source_column_index += 1;
+    debug_assert_eq!(destination.len(), destination_column_source_indices.len());
+
+    let mut destination_column_index = 0;
+    while destination_column_index < destination.len() {
+        destination[destination_column_index] = source_row[destination_column_source_indices[destination_column_index]];
+        destination_column_index += 1;
     }
 }
 
@@ -269,32 +262,33 @@ const fn repeat_color_pair(color: u32) -> u64 {
 mod tests {
     use super::{
         GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT, NativeGbaViewportCompositorCache, write_integer_scaled_source_row, write_repeated_color_span,
-        write_scaled_source_row_range,
+        write_scaled_source_row_generic,
     };
     use crate::models::desktop::desktop_gba_frame_buffer::packed_gba_color_from_raw;
 
     #[test]
-    fn destination_maps_expand_source_pixels_into_contiguous_spans() {
+    fn destination_maps_expand_source_pixels_into_repeated_source_indices() {
         let mut cache = NativeGbaViewportCompositorCache::default();
 
         cache.ensure_destination_maps(480, 160);
 
-        assert_eq!(cache.source_column_destination_starts[0], 0);
-        assert_eq!(cache.source_column_destination_starts[1], 2);
-        assert_eq!(cache.source_column_destination_starts[120], 240);
-        assert_eq!(cache.source_column_destination_starts[240], 480);
+        assert_eq!(cache.destination_column_source_indices[0], 0);
+        assert_eq!(cache.destination_column_source_indices[1], 0);
+        assert_eq!(cache.destination_column_source_indices[2], 1);
+        assert_eq!(cache.destination_column_source_indices[240], 120);
+        assert_eq!(cache.destination_column_source_indices[479], 239);
     }
 
     #[test]
-    fn destination_maps_allow_zero_width_spans_when_scaling_down() {
+    fn destination_maps_allow_repeated_destination_columns_when_scaling_down() {
         let mut cache = NativeGbaViewportCompositorCache::default();
 
         cache.ensure_destination_maps(120, 160);
 
-        assert_eq!(cache.source_column_destination_starts[0], 0);
-        assert_eq!(cache.source_column_destination_starts[1], 0);
-        assert_eq!(cache.source_column_destination_starts[2], 1);
-        assert_eq!(cache.source_column_destination_starts[240], 120);
+        assert_eq!(cache.destination_column_source_indices[0], 0);
+        assert_eq!(cache.destination_column_source_indices[1], 2);
+        assert_eq!(cache.destination_column_source_indices[60], 120);
+        assert_eq!(cache.destination_column_source_indices[119], 238);
     }
 
     #[test]
@@ -327,7 +321,7 @@ mod tests {
     }
 
     #[test]
-    fn scaled_source_row_range_fills_only_the_requested_clipped_span() {
+    fn scaled_source_row_generic_reads_only_the_requested_clipped_columns() {
         let mut cache = NativeGbaViewportCompositorCache::default();
         cache.ensure_destination_maps(480, 160);
 
@@ -337,7 +331,7 @@ mod tests {
         source_row[2] = 0x33;
 
         let mut destination = [0u32; 4];
-        write_scaled_source_row_range(&mut destination, &source_row, 1, 5, &cache.source_column_destination_starts);
+        write_scaled_source_row_generic(&mut destination, &source_row, &cache.destination_column_source_indices[1..5]);
 
         assert_eq!(destination, [0x11, 0x22, 0x22, 0x33]);
     }

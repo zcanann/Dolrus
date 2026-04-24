@@ -1,0 +1,28 @@
+Session Summary
+- Executed the first active code phase from the revised render plan by replacing the generic nearest-neighbor span-fill raster loop with a destination-oriented row writer in the native GBA viewport compositor.
+
+Changes
+- In `dolrus/source/app/app-desktop/src/desktop_shell/native_gba_viewport_compositor.rs`:
+  - Removed the generic path’s dependency on `source_column_destination_starts`.
+  - Added a precomputed `destination_column_source_indices` cache that stores `dst_x -> src_x` mapping for the current destination width.
+  - Kept the existing destination-row-to-source-row cache.
+  - Reworked the generic nearest-render row path so it writes destination pixels directly by indexing the packed source row through the precomputed destination-column map.
+  - Kept the existing exact-integer row writers as internal fast paths without changing viewport sizing behavior.
+  - Updated compositor tests to validate the new destination-column mapping behavior and clipped generic row writes.
+  - Marked the old repeated-span helper as test-only live code so the new slice does not introduce a fresh dead-code warning.
+
+Why This Pass
+- The latest profile showed the dominant desktop-side hotspot had collapsed into the generic smooth-scaling raster loop, especially `write_scaled_source_row_range(...)`, per-span clipping math, and repeated `fill` calls.
+- This pass changes the loop shape directly:
+  - from source-oriented span expansion,
+  - to destination-oriented direct writes.
+- That removes the repeated min/max/span setup from the generic path and gives the compositor the loop shape needed for the later portable SIMD stage.
+
+Verification
+- Ran `cargo fmt --all` from `dolrus/`.
+- Ran `cargo test --workspace` from `dolrus/` successfully.
+- Ran a 2-second controlled smoke launch of `target/debug/app-desktop.exe --desktop-shell native`.
+
+Notes
+- Workspace tests still report the existing warning set, including the current `unsafe_op_in_unsafe_fn` warnings in the exact-integer row writers; this pass did not change warning policy.
+- Unrelated untracked `tmp_*` files were left untouched.
