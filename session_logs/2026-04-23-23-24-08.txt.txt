@@ -1,0 +1,20 @@
+Session Summary
+- Executed the next converter-lane phase from the desktop performance plan by adding coarse fixed-band parallelism inside the dedicated packed-frame converter.
+- Kept ownership unchanged:
+  - emulation still publishes raw visible frames,
+  - the converter lane still owns packed-frame production,
+  - presentation still consumes packed frames only.
+- Split conversion into a dedicated long-lived `4 x 40` scanline worker set that lives under the converter thread instead of routing work through the UI thread or a generic global scheduler.
+- Added a band-local packed-frame conversion helper so converter workers can write disjoint row ranges into their own persistent buffers without sharing mutable frame storage.
+- Kept publish single-owner in the converter coordinator, which now gathers the completed worker bands into the staging packed frame and swaps that into the published packed frame only after all bands for the current generation finish.
+- Preserved latest-only behavior by dropping completed band work when a newer raw frame serial appears before the current packed frame is published.
+- Hardened converter failure handling so disconnected or failed band workers report a converter error instead of silently spinning.
+
+Verification
+- `cargo fmt --all`
+- `cargo test --workspace`
+- 2-second smoke launch of `target/debug/app-desktop.exe --desktop-shell native`
+
+Notes
+- This pass intentionally uses coarse, long-lived band workers and avoids reintroducing the earlier global-pool scheduling overhead.
+- Unrelated `tmp_*` files in the workspace were left untouched.
