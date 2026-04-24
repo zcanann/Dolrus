@@ -172,13 +172,6 @@ struct NativeShellRect {
 }
 
 #[cfg(target_os = "windows")]
-#[derive(Clone, Copy)]
-struct NativeViewportRects {
-    panel_rect: NativeShellRect,
-    destination_rect: NativeShellRect,
-}
-
-#[cfg(target_os = "windows")]
 impl NativeShellRect {
     const fn width(self) -> i32 {
         self.right - self.left
@@ -485,7 +478,7 @@ fn update_native_desktop_shell_state(window_handle: HWND) {
         right: client_rect.right,
         bottom: client_rect.bottom,
     };
-    let (_, panel_rect) = client_rect_native.split_top(TOOLBAR_HEIGHT);
+    let (_, _panel_rect) = client_rect_native.split_top(TOOLBAR_HEIGHT);
     window_state
         .docking_manager
         .get_main_window_layout_mut()
@@ -513,9 +506,6 @@ fn update_native_desktop_shell_state(window_handle: HWND) {
                 .unwrap_or_else(|| "No Game Loaded".to_string()),
         )
     };
-    let cached_viewport_rects = resolve_native_viewport_rects(window_state, panel_rect, has_active_gba_session);
-    window_state.cached_viewport_panel_rect = cached_viewport_rects.map(|viewport_rects| viewport_rects.panel_rect);
-    window_state.cached_viewport_destination_rect = cached_viewport_rects.map(|viewport_rects| viewport_rects.destination_rect);
     window_state.cached_viewport_has_visible_frame = Some(has_active_gba_session);
     let window_title = format!("{} [native] - {}", window_state.app_title, launched_entry_name);
     if window_state.last_window_title != window_title {
@@ -1373,58 +1363,6 @@ fn native_viewport_destination_rect(content_rect: NativeShellRect) -> NativeShel
         right: viewport_left + scaled_width,
         bottom: viewport_top + scaled_height,
     }
-}
-
-#[cfg(target_os = "windows")]
-fn resolve_native_viewport_rects(
-    window_state: &NativeDesktopShellWindowState,
-    panel_rect: NativeShellRect,
-    has_visible_frame: bool,
-) -> Option<NativeViewportRects> {
-    let mut active_window_identifiers = window_state.docking_manager.get_all_child_window_ids();
-    active_window_identifiers.retain(|window_identifier| {
-        window_state
-            .docking_manager
-            .get_node_by_id(window_identifier)
-            .is_some_and(|dock_node| dock_node.is_visible())
-            && window_state.docking_manager.get_active_tab(window_identifier) == *window_identifier
-    });
-
-    for window_identifier in active_window_identifiers {
-        if window_identifier != ViewportView::WINDOW_ID {
-            continue;
-        }
-
-        let Some(window_rect) = window_state
-            .docking_manager
-            .find_window_rect(&window_identifier)
-        else {
-            continue;
-        };
-        let panel_rect = NativeShellRect::from_layout(window_rect)
-            .translate(panel_rect.left, panel_rect.top)
-            .shrink(3);
-        if panel_rect.width() <= 0 || panel_rect.height() <= 0 {
-            return None;
-        }
-
-        let (_, content_rect) = panel_rect.split_top(PANEL_HEADER_HEIGHT);
-        let content_rect = content_rect.shrink(PANEL_PADDING);
-        if content_rect.width() <= 0 || content_rect.height() <= 0 {
-            return None;
-        }
-
-        return Some(NativeViewportRects {
-            panel_rect: content_rect,
-            destination_rect: if has_visible_frame {
-                native_viewport_destination_rect(content_rect)
-            } else {
-                content_rect
-            },
-        });
-    }
-
-    None
 }
 
 #[cfg(target_os = "windows")]

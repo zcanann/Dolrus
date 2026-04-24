@@ -1,0 +1,26 @@
+Session Summary
+- Fixed the native shell regression introduced by the previous viewport panel repaint patch.
+- The bad behavior was caused by introducing a second viewport-rect source in `update_native_desktop_shell_state(...)` and then using that helper-derived panel rect for steady-state partial copies.
+
+Changes
+- `native_desktop_shell.rs`
+  - Removed the helper-derived `NativeViewportRects` path entirely.
+  - Stopped recomputing cached viewport panel/destination rects during `update_native_desktop_shell_state(...)`.
+  - Kept viewport partial invalidation/copy based on the rects captured from the real UI render pass in `paint_native_desktop_shell_window(...)`.
+  - Left the previous fix in place that:
+    - copies the full viewport panel content rect instead of just the live image rect,
+    - passes the real visible-frame state into `render_native_desktop_shell_panels(...)`.
+
+Why This Fix
+- The previous patch accidentally created two sources of truth for viewport geometry:
+  - the actual panel/content rect produced by the UI render path,
+  - a helper-computed rect from the per-frame update path.
+- Using the helper-derived panel rect during steady-state copies could drift from the real UI layout and corrupt neighboring panel regions when a game was running.
+
+Verification
+- `cargo fmt --all`
+- `cargo test --workspace`
+- 2-second smoke launch of `target/debug/app-desktop.exe --desktop-shell native`
+
+Notes
+- Unrelated untracked `tmp_*` files were left untouched.
