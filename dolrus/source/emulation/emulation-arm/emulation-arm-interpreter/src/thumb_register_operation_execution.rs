@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
 
-use crate::arm_control_transfer_program_counter::prepare_program_counter_for_control_transfer;
+use crate::arm_control_transfer_program_counter::{align_control_transfer_target_for_execution_mode, prepare_program_counter_for_control_transfer};
 use crate::arm_data_processing_flag_updates::{
     apply_arm_addition_flags, apply_arm_addition_flags_with_carry, apply_arm_logical_flags, apply_arm_negative_and_zero_flags, apply_arm_subtraction_flags,
     apply_arm_subtraction_flags_with_borrow,
@@ -11,8 +11,6 @@ use crate::thumb_register_operation_execution_outcome::ThumbRegisterOperationExe
 use crate::thumb_register_operation_opcode::{
     ThumbHighRegisterOperation, ThumbRegisterAluOperation, ThumbRegisterOperationOpcode, decode_thumb_register_operation_opcode,
 };
-
-const ARM_CONTROL_TRANSFER_TARGET_MASK: u32 = 0xFFFF_FFFE;
 
 pub fn try_execute_thumb_register_operation_opcode(
     register_file: &mut ArmRegisterFile,
@@ -210,7 +208,7 @@ fn commit_thumb_high_register_result(
 ) -> Result<ThumbRegisterOperationExecutionOutcome, DolrusError> {
     if destination_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX {
         let target_execution_mode = register_file.program_status_register().execution_mode();
-        let target_instruction_address = result_value & ARM_CONTROL_TRANSFER_TARGET_MASK;
+        let target_instruction_address = align_control_transfer_target_for_execution_mode(result_value, target_execution_mode);
         prepare_program_counter_for_control_transfer(register_file, target_instruction_address, target_execution_mode)?;
 
         return Ok(ThumbRegisterOperationExecutionOutcome::ProgramCounterWrite {
@@ -235,7 +233,7 @@ fn execute_thumb_branch_exchange(
     } else {
         ArmExecutionMode::Thumb
     };
-    let target_instruction_address = branch_register_value & ARM_CONTROL_TRANSFER_TARGET_MASK;
+    let target_instruction_address = align_control_transfer_target_for_execution_mode(branch_register_value, target_execution_mode);
 
     let mut program_status_register = register_file.program_status_register();
     program_status_register.set_execution_mode(target_execution_mode);
@@ -483,6 +481,29 @@ mod tests {
                 .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
                 .unwrap(),
             0x0800_0108
+        );
+    }
+
+    #[test]
+    fn executes_branch_exchange_to_arm_state_on_a_word_aligned_target() {
+        let mut register_file = thumb_register_file();
+        register_file.write_register(8, 0x0300_01C2).unwrap();
+
+        let execution_outcome = try_execute_thumb_register_operation_opcode(&mut register_file, 0x4740).unwrap();
+
+        assert_eq!(
+            execution_outcome,
+            Some(ThumbRegisterOperationExecutionOutcome::BranchTaken {
+                target_instruction_address: 0x0300_01C0,
+                target_execution_mode: ArmExecutionMode::Arm,
+            })
+        );
+        assert_eq!(register_file.program_status_register().execution_mode(), ArmExecutionMode::Arm);
+        assert_eq!(
+            register_file
+                .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+                .unwrap(),
+            0x0300_01C8
         );
     }
 

@@ -4,7 +4,7 @@ use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_I
 use crate::arm_branch_execution_outcome::ArmBranchExecutionOutcome;
 use crate::arm_branch_opcode::{ArmBranchOpcode, decode_arm_branch_opcode};
 use crate::arm_condition_gate::should_execute_arm_opcode;
-use crate::arm_control_transfer_program_counter::prepare_program_counter_for_control_transfer;
+use crate::arm_control_transfer_program_counter::{align_control_transfer_target_for_execution_mode, prepare_program_counter_for_control_transfer};
 
 pub fn try_execute_arm_branch_opcode(
     register_file: &mut ArmRegisterFile,
@@ -53,7 +53,7 @@ pub fn try_execute_arm_branch_opcode(
             } else {
                 ArmExecutionMode::Thumb
             };
-            let target_instruction_address = branch_register_value & 0xFFFF_FFFE;
+            let target_instruction_address = align_control_transfer_target_for_execution_mode(branch_register_value, target_execution_mode);
 
             let mut program_status_register = register_file.program_status_register();
             program_status_register.set_execution_mode(target_execution_mode);
@@ -178,6 +178,29 @@ mod tests {
                 .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
                 .unwrap(),
             0x0800_0104
+        );
+    }
+
+    #[test]
+    fn executes_branch_exchange_to_arm_state_on_a_word_aligned_target() {
+        let mut register_file = ArmRegisterFile::default();
+        register_file.write_register(1, 0x0300_01C2).unwrap();
+
+        let execution_outcome = try_execute_arm_branch_opcode(&mut register_file, 0xE12F_FF11).unwrap();
+
+        assert_eq!(
+            execution_outcome,
+            Some(ArmBranchExecutionOutcome::BranchTaken {
+                target_instruction_address: 0x0300_01C0,
+                target_execution_mode: ArmExecutionMode::Arm,
+            })
+        );
+        assert_eq!(register_file.program_status_register().execution_mode(), ArmExecutionMode::Arm);
+        assert_eq!(
+            register_file
+                .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+                .unwrap(),
+            0x0300_01C8
         );
     }
 

@@ -1,0 +1,21 @@
+Session focus:
+- Continued the GBA random-sampling eval loop after the seed 20260428 sample was clean of worker errors.
+- Ran a fresh 100-ROM sample from game_library/gba with seed 20260429, scenario advance, 1 second per ROM, stopping on worker errors while allowing visual failures.
+
+Finding:
+- Golden Sun - The Lost Age (USA, Europe) failed immediately with an unsupported ARM opcode at 0x030001C6.
+- The diagnostic showed a Thumb BX PC interworking thunk copied into IWRAM. The branch switched to ARM state at a halfword-aligned address, so the ARM fetch stream was offset by two bytes.
+
+Fix:
+- Added a shared control-transfer target alignment helper for ARM vs Thumb state.
+- Updated ARM and Thumb branch-exchange paths to align targets to the selected target execution mode.
+- Added regressions for ARM-state branch exchange to a halfword-aligned target.
+
+Verification:
+- Targeted branch-exchange regressions passed.
+- Golden Sun - The Lost Age reached 180 diagnostic frames without a step error after rebuilding app-headless.
+- Re-ran the seed 20260429 100-ROM random sample after the fix; it completed with no worker errors.
+- Ran cargo test --workspace from dolrus/; the workspace test suite passed.
+
+Notes:
+- Golden Sun still ended on a blank frame in the one-second smoke classification, so this fixed the hard ARM crash but not necessarily visible boot quality for that title.

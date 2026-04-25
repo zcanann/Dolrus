@@ -1,6 +1,16 @@
 use common_errors::DolrusError;
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
 
+pub fn align_control_transfer_target_for_execution_mode(
+    address: u32,
+    execution_mode: ArmExecutionMode,
+) -> u32 {
+    match execution_mode {
+        ArmExecutionMode::Arm => address & 0xFFFF_FFFC,
+        ArmExecutionMode::Thumb => address & 0xFFFF_FFFE,
+    }
+}
+
 pub fn prepare_program_counter_for_control_transfer(
     register_file: &mut ArmRegisterFile,
     target_instruction_address: u32,
@@ -16,7 +26,19 @@ pub fn prepare_program_counter_for_control_transfer(
 mod tests {
     use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
 
-    use super::prepare_program_counter_for_control_transfer;
+    use super::{align_control_transfer_target_for_execution_mode, prepare_program_counter_for_control_transfer};
+
+    #[test]
+    fn aligns_control_transfer_targets_to_the_target_execution_mode() {
+        assert_eq!(
+            align_control_transfer_target_for_execution_mode(0x0300_01C2, ArmExecutionMode::Arm),
+            0x0300_01C0
+        );
+        assert_eq!(
+            align_control_transfer_target_for_execution_mode(0x0300_01C3, ArmExecutionMode::Thumb),
+            0x0300_01C2
+        );
+    }
 
     #[test]
     fn prepares_arm_program_counter_with_the_architectural_pipeline_bias() {
