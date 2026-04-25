@@ -161,7 +161,7 @@ fn halted_machine_enters_the_irq_vector_when_a_pending_interrupt_is_serviceable(
             .arm7tdmi_register_file()
             .read_register(ARM_LINK_REGISTER_INDEX)
             .unwrap(),
-        0x0000_000C
+        0x0000_0008
     );
     assert_eq!(
         machine

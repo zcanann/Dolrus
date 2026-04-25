@@ -1177,11 +1177,11 @@ fn no_bios_irq_return_resumes_four_sequential_mainline_arm_instructions_without_
     assert_eq!(
         resumed_mainline_snapshots,
         vec![
+            (MAINLINE_INSTRUCTION_ADDRESS + 12, 0x0000_0000, 0x0000_0000, 0x0000_0000, 0x0000_0000),
             (MAINLINE_INSTRUCTION_ADDRESS + 16, 0x0000_0000, 0x0000_0000, 0x0000_0000, 0x0000_0000),
             (MAINLINE_INSTRUCTION_ADDRESS + 20, 0x0000_0007, 0x0000_0000, 0x0000_0000, 0x0000_0000),
             (MAINLINE_INSTRUCTION_ADDRESS + 24, 0x0000_0007, 0x0000_0008, 0x0000_0000, 0x0000_0000),
             (MAINLINE_INSTRUCTION_ADDRESS + 28, 0x0000_0007, 0x0000_0008, 0x0000_0009, 0x0000_0000),
-            (MAINLINE_INSTRUCTION_ADDRESS + 32, 0x0000_0007, 0x0000_0008, 0x0000_0009, 0x0000_000A),
         ],
         "execution history: {execution_history:?}"
     );

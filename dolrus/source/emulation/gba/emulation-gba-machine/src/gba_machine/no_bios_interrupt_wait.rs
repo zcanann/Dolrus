@@ -52,6 +52,28 @@ impl GbaMachine {
         Ok(true)
     }
 
+    pub(super) fn complete_pending_no_bios_intr_wait_from_requested_interrupt(
+        &mut self,
+        interrupt_mask: u16,
+    ) -> Result<bool, DolrusError> {
+        let Some(pending_interrupt_mask) = self.pending_no_bios_intr_wait_interrupt_mask else {
+            return Ok(false);
+        };
+        let acknowledged_interrupt_mask = pending_interrupt_mask & interrupt_mask;
+        if acknowledged_interrupt_mask == 0 {
+            return Ok(false);
+        }
+
+        self.record_no_bios_irq_acknowledge_flags(acknowledged_interrupt_mask)?;
+        if !self.consume_no_bios_intr_wait_acknowledge_flags(false, pending_interrupt_mask)? {
+            return Ok(false);
+        }
+
+        self.pending_no_bios_intr_wait_interrupt_mask = None;
+        self.arm7tdmi_low_power_state = None;
+        Ok(true)
+    }
+
     pub(super) fn no_bios_irq_acknowledge_flags(&mut self) -> Result<u16, DolrusError> {
         Ok(self
             .memory_map

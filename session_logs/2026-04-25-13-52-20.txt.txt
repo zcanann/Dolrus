@@ -1,0 +1,34 @@
+Dolrus GBA random smoke sampling loop.
+
+Request:
+- Use the newly expanded nested GBA library as an eval loop: randomly sample lots of games, find boot/near-boot crashes, fix ARM, repeat.
+
+Changes:
+- Extended app-headless gba-boot-smoke with deterministic ROM sampling:
+  - --sample-count <count>
+  - --sample-seed <integer>
+- Added early-stop controls:
+  - --stop-after-failures <count> for any non-success status.
+  - --stop-after-worker-errors <count> for actual runtime/worker errors.
+- Added --allow-visual-failures so worker-error hunts can keep visual failures in the JSON report without causing the command to fail.
+- Recursive --rom-dir discovery already handled nested folders; confirmed game_library/gba currently has 2438 .gba files.
+- Kept the tap-a-start/advance input scenario as the default practical sampling input.
+
+Sampling runs:
+- Seed 20260425, sample 50, duration 5s, stop after first failure:
+  - First failure was Monster House ending on solid white.
+  - Follow-up execution diagnostic for Monster House completed 360/360 frames with no step_error, so this is not an ARM crash.
+- Seed 20260426, sample 20, duration 2s, stop after first worker error, allow visual failures:
+  - No worker errors found.
+- Seed 20260427, sample 50, duration 1s, stop after first worker error, allow visual failures:
+  - No worker errors found.
+
+Useful command for ARM-crash hunting:
+cargo run -p app-headless -- gba-boot-smoke --rom-dir "..\game_library\gba" --scenario advance --duration-seconds 1 --sample-count 50 --sample-seed 20260427 --stop-after-worker-errors 1 --allow-visual-failures --json-out "..\captures\gba-random-smoke-seed-20260427-sample50-worker-errors.json"
+
+Validation:
+- cargo test -p app-headless
+- cargo test --workspace
+
+Notes:
+- The first 70 worker-error-focused sampled ROMs did not produce an ARM/runtime crash. They did produce many visual/blank/solid-white statuses, which should stay in reports but should not block CPU crash hunting.

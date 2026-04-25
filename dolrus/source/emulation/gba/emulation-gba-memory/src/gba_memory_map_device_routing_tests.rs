@@ -472,6 +472,19 @@ fn routes_the_game_pak_save_window_through_sram_backed_cartridges() {
 }
 
 #[test]
+fn mirrors_the_game_pak_save_window_across_the_full_save_bus_region() {
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+    let rom_bytes = build_test_cartridge_rom_with_save_signature(0x0002_0000, b"SRAM_V");
+
+    memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    memory_map.write_u8(0x0E00_BEF4, 0xC3).unwrap();
+
+    assert_eq!(memory_map.read_u8(0x0E00_BEF4).unwrap(), 0xC3);
+    assert_eq!(memory_map.read_u8(0x0EEF_BEF4).unwrap(), 0xC3);
+    assert_eq!(memory_map.read_u8(0x0FFF_BEF4).unwrap(), 0xC3);
+}
+
+#[test]
 fn game_pak_save_accesses_follow_byte_wide_load_and_store_rules() {
     let mut memory_map = GbaMemoryMap::new().unwrap();
     let rom_bytes = build_test_cartridge_rom_with_save_signature(0x0002_0000, b"SRAM_V");

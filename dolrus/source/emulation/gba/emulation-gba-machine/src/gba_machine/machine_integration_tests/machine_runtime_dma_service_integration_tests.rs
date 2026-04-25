@@ -7,9 +7,9 @@ use emulation_gba_input::GbaKey;
 use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::{
     GBA_IO_HIDDEN_EXWAITCNT_HI_OFFSET, GBA_IO_HIDDEN_EXWAITCNT_LO_OFFSET, GBA_IO_REGISTER_BG3X_HI_OFFSET, GBA_IO_REGISTER_BG3X_LO_OFFSET,
-    GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET,
-    GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET,
-    GBA_IO_REGISTER_WAITCNT_OFFSET, GbaAffineBackgroundId, GbaAffineBackgroundReferenceAxis,
+    GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET,
+    GBA_IO_REGISTER_JOY_TRANS_LO_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_POSTFLG_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET,
+    GBA_IO_REGISTER_TM0CNT_LO_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET, GbaAffineBackgroundId, GbaAffineBackgroundReferenceAxis,
 };
 use emulation_gba_serial::{GbaSerialJoybusCommand, GbaSerialMode};
 use emulation_gba_timers::GbaTimerId;
@@ -65,6 +65,32 @@ fn services_immediate_dma_transfers_through_the_machine_memory_map() {
     assert!(second_outcome.completed_channel_transfer());
     assert_eq!(read_halfword(&machine, 0x0300_0000), 0x1122);
     assert_eq!(read_halfword(&machine, 0x0300_0002), 0x3344);
+    assert_no_pending_dma(&machine);
+}
+
+#[test]
+fn services_dma_transfers_from_io_sources_through_the_machine_memory_map() {
+    let mut machine = GbaMachine::new().unwrap();
+    let source_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_DISPCNT_OFFSET);
+    let destination_address = 0x0300_0100;
+
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            machine
+                .ppu_controller
+                .write_display_control(register_bank, 0x0403)
+        })
+        .unwrap();
+    configure_dma_registers(&mut machine, GbaDmaChannelId::Dma3, source_address, destination_address, 1, 0x8000);
+
+    let dma_transfer_outcome = machine.service_next_dma_transfer().unwrap().unwrap();
+
+    assert_eq!(dma_transfer_outcome.channel_id(), GbaDmaChannelId::Dma3);
+    assert_eq!(dma_transfer_outcome.source_address(), source_address);
+    assert_eq!(dma_transfer_outcome.destination_address(), destination_address);
+    assert_eq!(dma_transfer_outcome.transferred_value(), 0x0403);
+    assert_eq!(read_halfword(&machine, destination_address), 0x0403);
     assert_no_pending_dma(&machine);
 }
 

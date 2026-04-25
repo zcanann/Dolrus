@@ -72,12 +72,7 @@ impl GbaLinkedSession {
             if unsupported_activity == GbaSerialUnsupportedActivity::JoyBus {
                 continue;
             }
-            if single_machine_session
-                && matches!(
-                    unsupported_activity,
-                    GbaSerialUnsupportedActivity::Uart | GbaSerialUnsupportedActivity::Gpio
-                )
-            {
+            if single_machine_session && matches!(unsupported_activity, GbaSerialUnsupportedActivity::Uart | GbaSerialUnsupportedActivity::Gpio) {
                 continue;
             }
 

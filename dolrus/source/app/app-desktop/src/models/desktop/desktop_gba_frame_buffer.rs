@@ -4,7 +4,9 @@ pub(crate) const GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = GbaMachineVisibleFr
 pub(crate) const GBA_VISIBLE_SCANLINE_COUNT: usize = GbaMachineVisibleFrame::VISIBLE_SCANLINE_COUNT;
 const GBA_SCANLINE_CONVERSION_UNROLL_COUNT: usize = 16;
 const OPAQUE_BLACK_COLOR32_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
-const GBA_COLOR_LOOKUP_TABLE_PACKED: [u32; 0x8000] = build_gba_color_lookup_table_packed();
+const OPAQUE_BLACK_NATIVE_BGRA_PACKED: u32 = u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]);
+const GBA_COLOR32_LOOKUP_TABLE_PACKED: [u32; 0x8000] = build_gba_color32_lookup_table_packed();
+const GBA_NATIVE_BGRA_LOOKUP_TABLE_PACKED: [u32; 0x8000] = build_gba_native_bgra_lookup_table_packed();
 
 #[cfg(test)]
 pub(crate) fn new_packed_gba_frame_buffer() -> Vec<u32> {
@@ -14,7 +16,13 @@ pub(crate) fn new_packed_gba_frame_buffer() -> Vec<u32> {
 #[cfg_attr(not(test), allow(dead_code))]
 #[inline(always)]
 pub(crate) fn packed_gba_color_from_raw(raw_color: u16) -> u32 {
-    unsafe { *GBA_COLOR_LOOKUP_TABLE_PACKED.get_unchecked((raw_color & 0x7FFF) as usize) }
+    unsafe { *GBA_COLOR32_LOOKUP_TABLE_PACKED.get_unchecked((raw_color & 0x7FFF) as usize) }
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+#[inline(always)]
+pub(crate) fn native_bgra_packed_gba_color_from_raw(raw_color: u16) -> u32 {
+    unsafe { *GBA_NATIVE_BGRA_LOOKUP_TABLE_PACKED.get_unchecked((raw_color & 0x7FFF) as usize) }
 }
 
 #[inline(always)]
@@ -22,13 +30,30 @@ pub(crate) fn copy_raw_gba_scanline_row_to_packed_buffer(
     packed_scanline_pixels: &mut [u32],
     raw_scanline_colors: &[u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT],
 ) {
+    copy_raw_gba_scanline_row_to_packed_buffer_from_lookup(packed_scanline_pixels, raw_scanline_colors, &GBA_COLOR32_LOOKUP_TABLE_PACKED);
+}
+
+#[inline(always)]
+pub(crate) fn copy_raw_gba_scanline_row_to_native_bgra_packed_buffer(
+    packed_scanline_pixels: &mut [u32],
+    raw_scanline_colors: &[u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+) {
+    copy_raw_gba_scanline_row_to_packed_buffer_from_lookup(packed_scanline_pixels, raw_scanline_colors, &GBA_NATIVE_BGRA_LOOKUP_TABLE_PACKED);
+}
+
+#[inline(always)]
+fn copy_raw_gba_scanline_row_to_packed_buffer_from_lookup(
+    packed_scanline_pixels: &mut [u32],
+    raw_scanline_colors: &[u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    lookup_table: &[u32; 0x8000],
+) {
     debug_assert_eq!(packed_scanline_pixels.len(), GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT);
     debug_assert_eq!(GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT % GBA_SCANLINE_CONVERSION_UNROLL_COUNT, 0);
 
     unsafe {
         let packed_scanline_pixels_ptr = packed_scanline_pixels.as_mut_ptr();
         let raw_scanline_colors_ptr = raw_scanline_colors.as_ptr();
-        let lookup_table_ptr = GBA_COLOR_LOOKUP_TABLE_PACKED.as_ptr();
+        let lookup_table_ptr = lookup_table.as_ptr();
 
         let mut pixel_index = 0;
         while pixel_index < GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
@@ -57,7 +82,7 @@ const fn expand_gba_color_component(component: u8) -> u8 {
     (component << 3) | (component >> 2)
 }
 
-const fn build_gba_color_lookup_table_packed() -> [u32; 0x8000] {
+const fn build_gba_color32_lookup_table_packed() -> [u32; 0x8000] {
     let mut lookup_table = [OPAQUE_BLACK_COLOR32_PACKED; 0x8000];
     let mut raw_color_index = 0;
     while raw_color_index < lookup_table.len() {
@@ -74,9 +99,29 @@ const fn build_gba_color_lookup_table_packed() -> [u32; 0x8000] {
     lookup_table
 }
 
+const fn build_gba_native_bgra_lookup_table_packed() -> [u32; 0x8000] {
+    let mut lookup_table = [OPAQUE_BLACK_NATIVE_BGRA_PACKED; 0x8000];
+    let mut raw_color_index = 0;
+    while raw_color_index < lookup_table.len() {
+        let raw_color = raw_color_index as u16;
+        lookup_table[raw_color_index] = u32::from_le_bytes([
+            expand_gba_color_component(((raw_color >> 10) & 0x001F) as u8),
+            expand_gba_color_component(((raw_color >> 5) & 0x001F) as u8),
+            expand_gba_color_component((raw_color & 0x001F) as u8),
+            0xFF,
+        ]);
+        raw_color_index += 1;
+    }
+
+    lookup_table
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{copy_raw_gba_scanline_row_to_packed_buffer, new_packed_gba_frame_buffer, packed_gba_color_from_raw};
+    use super::{
+        copy_raw_gba_scanline_row_to_native_bgra_packed_buffer, copy_raw_gba_scanline_row_to_packed_buffer, native_bgra_packed_gba_color_from_raw,
+        new_packed_gba_frame_buffer, packed_gba_color_from_raw,
+    };
 
     #[test]
     fn packed_frame_buffer_is_sized_for_a_gba_visible_frame() {
@@ -92,6 +137,14 @@ mod tests {
     }
 
     #[test]
+    fn native_bgra_packed_lookup_matches_win32_dib_channel_order() {
+        assert_eq!(native_bgra_packed_gba_color_from_raw(0x0000), u32::from_le_bytes([0x00, 0x00, 0x00, 0xFF]));
+        assert_eq!(native_bgra_packed_gba_color_from_raw(0x001F), u32::from_le_bytes([0x00, 0x00, 0xFF, 0xFF]));
+        assert_eq!(native_bgra_packed_gba_color_from_raw(0x03E0), u32::from_le_bytes([0x00, 0xFF, 0x00, 0xFF]));
+        assert_eq!(native_bgra_packed_gba_color_from_raw(0x7C00), u32::from_le_bytes([0xFF, 0x00, 0x00, 0xFF]));
+    }
+
+    #[test]
     fn raw_scanline_copy_converts_whole_rows() {
         let mut packed_scanline_pixels = [0u32; 240];
         let mut raw_scanline_colors = [0u16; 240];
@@ -104,5 +157,20 @@ mod tests {
         assert_eq!(packed_scanline_pixels[0], packed_gba_color_from_raw(0x001F));
         assert_eq!(packed_scanline_pixels[1], packed_gba_color_from_raw(0x03E0));
         assert_eq!(packed_scanline_pixels[239], packed_gba_color_from_raw(0x7C00));
+    }
+
+    #[test]
+    fn raw_scanline_copy_can_target_native_bgra_rows() {
+        let mut packed_scanline_pixels = [0u32; 240];
+        let mut raw_scanline_colors = [0u16; 240];
+        raw_scanline_colors[0] = 0x001F;
+        raw_scanline_colors[1] = 0x03E0;
+        raw_scanline_colors[239] = 0x7C00;
+
+        copy_raw_gba_scanline_row_to_native_bgra_packed_buffer(&mut packed_scanline_pixels, &raw_scanline_colors);
+
+        assert_eq!(packed_scanline_pixels[0], native_bgra_packed_gba_color_from_raw(0x001F));
+        assert_eq!(packed_scanline_pixels[1], native_bgra_packed_gba_color_from_raw(0x03E0));
+        assert_eq!(packed_scanline_pixels[239], native_bgra_packed_gba_color_from_raw(0x7C00));
     }
 }

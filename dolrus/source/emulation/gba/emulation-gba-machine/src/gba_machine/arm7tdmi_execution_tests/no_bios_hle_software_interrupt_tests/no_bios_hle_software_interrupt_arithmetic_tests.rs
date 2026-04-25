@@ -45,6 +45,41 @@ fn arm_skip_bios_div_updates_r0_r1_and_r3_and_keeps_arm_fallthrough_execution() 
 }
 
 #[test]
+fn arm_skip_bios_div_decodes_conditional_gba_swi_immediate_from_high_byte() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0000;
+    write_word(&mut machine, instruction_address, ARM_CONDITIONAL_GBA_DIV_OPCODE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 42)?;
+            register_file.write_register(1, 5)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(instruction_step.instruction_address(), instruction_address);
+    assert_eq!(instruction_step.opcode_bits(), ARM_CONDITIONAL_GBA_DIV_OPCODE);
+    assert_eq!(
+        instruction_step.execution_outcome(),
+        GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(GbaMachineHleSoftwareInterrupt::Div { numerator: 42, denominator: 5 })
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap(),
+        ArmPrivilegeMode::System
+    );
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 8);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 2);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), 8);
+}
+
+#[test]
 fn thumb_skip_bios_div_arm_swaps_operands_and_keeps_thumb_fallthrough_execution() {
     let mut machine = GbaMachine::new().unwrap();
     let instruction_address = 0x0200_0000;

@@ -1,0 +1,24 @@
+Dolrus GBA 007 crash investigation.
+
+Request:
+- Investigate and potentially fix the 007 game-start crash after title boot.
+
+Findings:
+- The 007 repro reached a BIOS software interrupt encoded with the GBA ARM immediate in bits 16..23, including a conditional form such as 0x1F060000.
+- The HLE SWI decoder only recognized the legacy low-byte ARM immediate convention used by existing tests, so this real ROM SWI fell through to the no-BIOS exception path and later produced bad IRQ-return state.
+- A direct no-BIOS IRQ-return sequence was also hardened while tracing the failure path.
+
+Changes:
+- Decode ARM HLE SWIs from the GBA high-byte immediate while preserving the existing low-byte compatibility path.
+- Added firmware and no-BIOS machine tests for the high-byte/conditional Div SWI form.
+- Kept a wider recent CPSR/SPSR diagnostic history window because the short window hid the important status transition during this crash.
+- Updated the history retention test to follow the diagnostic history constant.
+
+Validation:
+- 007 TapA diagnostic completed 180/180 frames with no step_error.
+- 007 TapA diagnostic completed 1200/1200 frames with no step_error; the shell command hit the outer timeout after the report was already written.
+- cargo test -p emulation-gba-machine --lib
+- cargo test --workspace
+
+Notes:
+- The remaining visible game issues are now more likely PPU/palette/bitmap path bugs than this boot/game-start ARM crash path.

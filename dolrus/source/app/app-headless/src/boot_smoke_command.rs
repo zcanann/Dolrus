@@ -18,12 +18,15 @@ const DEFAULT_DURATION_SECONDS: u64 = 20;
 const DEFAULT_POLL_MILLISECONDS: u64 = 16;
 const DEFAULT_TAP_PRESS_MILLISECONDS: u64 = 120;
 const DEFAULT_TAP_RELEASE_MILLISECONDS: u64 = 240;
+const DEFAULT_SAMPLE_SEED: u64 = 0xD017_05BA_2026_0425;
+const GBA_RAW_WHITE_COLOR: u16 = 0x7FFF;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum BootSmokeScenario {
     Idle,
     TapA,
+    TapAStart,
 }
 
 impl BootSmokeScenario {
@@ -31,6 +34,7 @@ impl BootSmokeScenario {
         match value {
             "idle" => Ok(Self::Idle),
             "tap-a" => Ok(Self::TapA),
+            "advance" | "tap-a-start" => Ok(Self::TapAStart),
             _ => bail!("Unsupported boot smoke scenario: {value}"),
         }
     }
@@ -57,18 +61,40 @@ impl BootSmokeScenario {
                     0
                 }
             }
+            Self::TapAStart => {
+                let period_millis = options
+                    .tap_press_milliseconds
+                    .saturating_add(options.tap_release_milliseconds);
+                if period_millis == 0 {
+                    return 0;
+                }
+
+                let elapsed_millis = elapsed.as_millis() as u64;
+                let elapsed_period_millis = elapsed_millis % period_millis;
+                if elapsed_period_millis >= options.tap_press_milliseconds {
+                    return 0;
+                }
+
+                let tap_index = elapsed_millis / period_millis;
+                if tap_index % 2 == 0 { GbaKey::A.bit_mask() } else { GbaKey::Start.bit_mask() }
+            }
         }
     }
 }
 
 #[derive(Clone, Debug)]
 pub struct BootSmokeOptions {
+    allow_visual_failures: bool,
     duration: Duration,
     json_output_path: Option<PathBuf>,
     poll_interval: Duration,
     rom_directory: Option<PathBuf>,
     rom_paths: Vec<PathBuf>,
+    sample_count: Option<usize>,
+    sample_seed: u64,
     scenarios: Vec<BootSmokeScenario>,
+    stop_after_failures: Option<usize>,
+    stop_after_worker_errors: Option<usize>,
     tap_press_milliseconds: u64,
     tap_release_milliseconds: u64,
 }
@@ -79,6 +105,8 @@ pub enum BootSmokeStatus {
     WorkerError,
     NoFrameObserved,
     OnlyBlankFramesObserved,
+    EndedOnBlankFrame,
+    EndedOnSolidWhiteFrame,
     StaticVisibleFrame,
     VisibleProgress,
 }
@@ -95,6 +123,9 @@ pub struct BootSmokeCaseReport {
     final_status: BootSmokeStatus,
     first_frame_milliseconds: Option<u64>,
     first_non_blank_frame_milliseconds: Option<u64>,
+    final_captured_scanline_count: Option<u16>,
+    final_non_black_pixel_count: Option<u32>,
+    final_solid_raw_color: Option<u16>,
     frame_serial_updates_observed: u64,
     max_captured_scanline_count: u16,
     max_non_black_pixel_count: u32,
@@ -124,13 +155,44 @@ pub fn run_boot_smoke_command(arguments: impl IntoIterator<Item = String>) -> Re
 
     rom_paths.sort();
     rom_paths.dedup();
+    let discovered_rom_count = rom_paths.len();
+    apply_boot_smoke_rom_sampling(&mut rom_paths, options.sample_count, options.sample_seed);
+    if rom_paths.len() != discovered_rom_count {
+        println!(
+            "Selected {} of {discovered_rom_count} ROMs using sample seed 0x{:016X}.",
+            rom_paths.len(),
+            options.sample_seed
+        );
+    }
 
     let mut case_reports = Vec::new();
-    for rom_path in &rom_paths {
+    let mut failure_count = 0usize;
+    let mut worker_error_count = 0usize;
+    'rom_loop: for rom_path in &rom_paths {
         for &scenario in &options.scenarios {
             let case_report = run_boot_smoke_case(rom_path, scenario, &options)?;
             print_case_report(&case_report);
+            if !case_report.final_status.is_success() {
+                failure_count = failure_count.saturating_add(1);
+            }
+            if case_report.worker_error_message.is_some() {
+                worker_error_count = worker_error_count.saturating_add(1);
+            }
             case_reports.push(case_report);
+
+            if let Some(stop_after_worker_errors) = options.stop_after_worker_errors {
+                if worker_error_count >= stop_after_worker_errors {
+                    println!("Stopping after {worker_error_count} worker error(s).");
+                    break 'rom_loop;
+                }
+            }
+
+            if let Some(stop_after_failures) = options.stop_after_failures {
+                if failure_count >= stop_after_failures {
+                    println!("Stopping after {failure_count} boot smoke failure(s).");
+                    break 'rom_loop;
+                }
+            }
         }
     }
 
@@ -147,26 +209,43 @@ pub fn run_boot_smoke_command(arguments: impl IntoIterator<Item = String>) -> Re
         return Ok(());
     }
 
+    if options.allow_visual_failures
+        && batch_report
+            .case_reports
+            .iter()
+            .all(|case_report| case_report.worker_error_message.is_none())
+    {
+        return Ok(());
+    }
+
     bail!("One or more boot smoke cases did not reach a visible bootable state.");
 }
 
 pub fn usage_text() -> &'static str {
-    "Usage: app-headless gba-boot-smoke [--rom <path>]... [--rom-dir <directory>] [--scenario idle|tap-a]... [--duration-seconds <seconds>] [--poll-ms <milliseconds>] [--tap-press-ms <milliseconds>] [--tap-release-ms <milliseconds>] [--json-out <path>]"
+    "Usage: app-headless gba-boot-smoke [--rom <path>]... [--rom-dir <directory>] [--scenario idle|tap-a|tap-a-start|advance]... [--duration-seconds <seconds>] [--poll-ms <milliseconds>] [--sample-count <count>] [--sample-seed <integer>] [--stop-after-failures <count>] [--stop-after-worker-errors <count>] [--allow-visual-failures] [--tap-press-ms <milliseconds>] [--tap-release-ms <milliseconds>] [--json-out <path>]"
 }
 
 fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Result<BootSmokeOptions> {
+    let mut allow_visual_failures = false;
     let mut duration = Duration::from_secs(DEFAULT_DURATION_SECONDS);
     let mut json_output_path = None;
     let mut poll_interval = Duration::from_millis(DEFAULT_POLL_MILLISECONDS);
     let mut rom_directory = None;
     let mut rom_paths = Vec::new();
+    let mut sample_count = None;
+    let mut sample_seed = DEFAULT_SAMPLE_SEED;
     let mut scenarios = Vec::new();
+    let mut stop_after_failures = None;
+    let mut stop_after_worker_errors = None;
     let mut tap_press_milliseconds = DEFAULT_TAP_PRESS_MILLISECONDS;
     let mut tap_release_milliseconds = DEFAULT_TAP_RELEASE_MILLISECONDS;
 
     let mut arguments = arguments.into_iter();
     while let Some(argument) = arguments.next() {
         match argument.as_str() {
+            "--allow-visual-failures" => {
+                allow_visual_failures = true;
+            }
             "--rom" => {
                 let rom_path = arguments.next().context("Missing ROM path after --rom.")?;
                 rom_paths.push(PathBuf::from(rom_path));
@@ -192,6 +271,36 @@ fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Resu
             "--poll-ms" => {
                 let milliseconds = arguments.next().context("Missing value after --poll-ms.")?;
                 poll_interval = Duration::from_millis(parse_u64_argument(&milliseconds, "--poll-ms")?);
+            }
+            "--sample-count" => {
+                let count = arguments
+                    .next()
+                    .context("Missing value after --sample-count.")?;
+                sample_count = Some(parse_usize_argument(&count, "--sample-count")?);
+            }
+            "--sample-seed" => {
+                let seed = arguments.next().context("Missing value after --sample-seed.")?;
+                sample_seed = parse_u64_argument(&seed, "--sample-seed")?;
+            }
+            "--stop-after-failures" => {
+                let count = arguments
+                    .next()
+                    .context("Missing value after --stop-after-failures.")?;
+                let parsed_count = parse_usize_argument(&count, "--stop-after-failures")?;
+                if parsed_count == 0 {
+                    bail!("--stop-after-failures must be greater than zero.");
+                }
+                stop_after_failures = Some(parsed_count);
+            }
+            "--stop-after-worker-errors" => {
+                let count = arguments
+                    .next()
+                    .context("Missing value after --stop-after-worker-errors.")?;
+                let parsed_count = parse_usize_argument(&count, "--stop-after-worker-errors")?;
+                if parsed_count == 0 {
+                    bail!("--stop-after-worker-errors must be greater than zero.");
+                }
+                stop_after_worker_errors = Some(parsed_count);
             }
             "--tap-press-ms" => {
                 let milliseconds = arguments
@@ -219,16 +328,21 @@ fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Resu
 
     if scenarios.is_empty() {
         scenarios.push(BootSmokeScenario::Idle);
-        scenarios.push(BootSmokeScenario::TapA);
+        scenarios.push(BootSmokeScenario::TapAStart);
     }
 
     Ok(BootSmokeOptions {
+        allow_visual_failures,
         duration,
         json_output_path,
         poll_interval,
         rom_directory,
         rom_paths,
+        sample_count,
+        sample_seed,
         scenarios,
+        stop_after_failures,
+        stop_after_worker_errors,
         tap_press_milliseconds,
         tap_release_milliseconds,
     })
@@ -248,6 +362,7 @@ fn run_boot_smoke_case(
     let mut last_observed_frame_serial = None;
     let mut max_captured_scanline_count = 0u16;
     let mut max_non_black_pixel_count = 0u32;
+    let mut final_observed_frame_fingerprint = None;
     let mut unique_frame_fingerprints = HashSet::<BootSmokeFrameFingerprint>::new();
     let mut unique_non_blank_frame_fingerprints = HashSet::<BootSmokeFrameFingerprint>::new();
     let mut worker_error_message = None;
@@ -280,6 +395,7 @@ fn run_boot_smoke_case(
 
             max_captured_scanline_count = max_captured_scanline_count.max(fingerprint.captured_scanline_count);
             max_non_black_pixel_count = max_non_black_pixel_count.max(fingerprint.non_black_pixel_count);
+            final_observed_frame_fingerprint = Some(fingerprint);
             unique_frame_fingerprints.insert(fingerprint);
             if fingerprint.non_black_pixel_count != 0 {
                 unique_non_blank_frame_fingerprints.insert(fingerprint);
@@ -297,23 +413,21 @@ fn run_boot_smoke_case(
         worker_error_message = session.take_error_message();
     }
 
-    let final_status = if worker_error_message.is_some() {
-        BootSmokeStatus::WorkerError
-    } else if unique_frame_fingerprints.is_empty() {
-        BootSmokeStatus::NoFrameObserved
-    } else if unique_non_blank_frame_fingerprints.is_empty() {
-        BootSmokeStatus::OnlyBlankFramesObserved
-    } else if unique_non_blank_frame_fingerprints.len() == 1 {
-        BootSmokeStatus::StaticVisibleFrame
-    } else {
-        BootSmokeStatus::VisibleProgress
-    };
+    let final_status = classify_boot_smoke_status(
+        worker_error_message.is_some(),
+        final_observed_frame_fingerprint,
+        unique_frame_fingerprints.len(),
+        unique_non_blank_frame_fingerprints.len(),
+    );
 
     Ok(BootSmokeCaseReport {
         duration_milliseconds: options.duration.as_millis() as u64,
         final_status,
         first_frame_milliseconds,
         first_non_blank_frame_milliseconds,
+        final_captured_scanline_count: final_observed_frame_fingerprint.map(|fingerprint| fingerprint.captured_scanline_count),
+        final_non_black_pixel_count: final_observed_frame_fingerprint.map(|fingerprint| fingerprint.non_black_pixel_count),
+        final_solid_raw_color: final_observed_frame_fingerprint.and_then(|fingerprint| fingerprint.solid_raw_color),
         frame_serial_updates_observed,
         max_captured_scanline_count,
         max_non_black_pixel_count,
@@ -323,6 +437,34 @@ fn run_boot_smoke_case(
         unique_non_blank_frame_fingerprint_count: unique_non_blank_frame_fingerprints.len(),
         worker_error_message,
     })
+}
+
+fn classify_boot_smoke_status(
+    worker_error_observed: bool,
+    final_observed_frame_fingerprint: Option<BootSmokeFrameFingerprint>,
+    unique_frame_fingerprint_count: usize,
+    unique_non_blank_frame_fingerprint_count: usize,
+) -> BootSmokeStatus {
+    if worker_error_observed {
+        return BootSmokeStatus::WorkerError;
+    }
+    let Some(final_observed_frame_fingerprint) = final_observed_frame_fingerprint else {
+        return BootSmokeStatus::NoFrameObserved;
+    };
+    if unique_non_blank_frame_fingerprint_count == 0 {
+        return BootSmokeStatus::OnlyBlankFramesObserved;
+    }
+    if final_observed_frame_fingerprint.non_black_pixel_count == 0 {
+        return BootSmokeStatus::EndedOnBlankFrame;
+    }
+    if final_observed_frame_fingerprint.solid_raw_color == Some(GBA_RAW_WHITE_COLOR) {
+        return BootSmokeStatus::EndedOnSolidWhiteFrame;
+    }
+    if unique_frame_fingerprint_count == 0 || unique_non_blank_frame_fingerprint_count == 1 {
+        return BootSmokeStatus::StaticVisibleFrame;
+    }
+
+    BootSmokeStatus::VisibleProgress
 }
 
 fn discover_gba_roms(rom_directory: &Path) -> Result<Vec<PathBuf>> {
@@ -351,6 +493,44 @@ fn discover_gba_roms(rom_directory: &Path) -> Result<Vec<PathBuf>> {
     Ok(discovered_rom_paths)
 }
 
+fn apply_boot_smoke_rom_sampling(
+    rom_paths: &mut Vec<PathBuf>,
+    sample_count: Option<usize>,
+    sample_seed: u64,
+) {
+    let Some(sample_count) = sample_count else {
+        return;
+    };
+    if sample_count >= rom_paths.len() {
+        return;
+    }
+
+    shuffle_rom_paths(rom_paths, sample_seed);
+    rom_paths.truncate(sample_count);
+}
+
+fn shuffle_rom_paths(
+    rom_paths: &mut [PathBuf],
+    sample_seed: u64,
+) {
+    let mut random_state = sample_seed;
+    let mut remaining_path_count = rom_paths.len();
+    while remaining_path_count > 1 {
+        let random_value = next_sample_random_value(&mut random_state);
+        let swap_with_index = (random_value as usize) % remaining_path_count;
+        rom_paths.swap(remaining_path_count - 1, swap_with_index);
+        remaining_path_count -= 1;
+    }
+}
+
+fn next_sample_random_value(random_state: &mut u64) -> u64 {
+    *random_state = random_state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut mixed_value = *random_state;
+    mixed_value = (mixed_value ^ (mixed_value >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    mixed_value = (mixed_value ^ (mixed_value >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    mixed_value ^ (mixed_value >> 31)
+}
+
 fn write_json_report(
     output_path: &Path,
     batch_report: &BootSmokeBatchReport,
@@ -374,7 +554,7 @@ fn write_json_report(
 
 fn print_case_report(case_report: &BootSmokeCaseReport) {
     println!(
-        "[{:?}] {} [{}] frames={} unique={} nonblank_unique={} first_frame_ms={} first_nonblank_ms={} max_scanlines={} max_nonblack_pixels={}",
+        "[{:?}] {} [{}] frames={} unique={} nonblank_unique={} first_frame_ms={} first_nonblank_ms={} final_scanlines={} final_nonblack_pixels={} final_solid_color={} max_scanlines={} max_nonblack_pixels={}",
         case_report.final_status,
         case_report.rom_path,
         scenario_label(case_report.scenario),
@@ -389,6 +569,15 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             .first_non_blank_frame_milliseconds
             .map(|milliseconds| milliseconds.to_string())
             .unwrap_or_else(|| "-".to_string()),
+        case_report
+            .final_captured_scanline_count
+            .map(|scanline_count| scanline_count.to_string())
+            .unwrap_or_else(|| "-".to_string()),
+        case_report
+            .final_non_black_pixel_count
+            .map(|pixel_count| pixel_count.to_string())
+            .unwrap_or_else(|| "-".to_string()),
+        format_optional_raw_color(case_report.final_solid_raw_color),
         case_report.max_captured_scanline_count,
         case_report.max_non_black_pixel_count,
     );
@@ -407,22 +596,45 @@ fn parse_u64_argument(
         .with_context(|| format!("Failed to parse {argument_name} value '{raw_value}' as an unsigned integer."))
 }
 
+fn parse_usize_argument(
+    raw_value: &str,
+    argument_name: &str,
+) -> Result<usize> {
+    raw_value
+        .parse::<usize>()
+        .with_context(|| format!("Failed to parse {argument_name} value '{raw_value}' as an unsigned integer."))
+}
+
 fn scenario_label(scenario: BootSmokeScenario) -> &'static str {
     match scenario {
         BootSmokeScenario::Idle => "idle",
         BootSmokeScenario::TapA => "tap-a",
+        BootSmokeScenario::TapAStart => "tap-a-start",
     }
+}
+
+fn format_optional_raw_color(raw_color: Option<u16>) -> String {
+    raw_color
+        .map(|raw_color| format!("0x{raw_color:04X}"))
+        .unwrap_or_else(|| "-".to_string())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{BootSmokeScenario, parse_boot_smoke_options};
+    use crate::boot_smoke_frame_analysis::BootSmokeFrameFingerprint;
+
+    use super::{
+        BootSmokeOptions, BootSmokeScenario, BootSmokeStatus, DEFAULT_TAP_PRESS_MILLISECONDS, DEFAULT_TAP_RELEASE_MILLISECONDS, GBA_RAW_WHITE_COLOR,
+        apply_boot_smoke_rom_sampling, classify_boot_smoke_status, parse_boot_smoke_options,
+    };
+    use emulation_gba_input::GbaKey;
+    use std::{path::PathBuf, time::Duration};
 
     #[test]
-    fn parse_boot_smoke_options_defaults_to_idle_and_tap_a() {
+    fn parse_boot_smoke_options_defaults_to_idle_and_tap_a_start() {
         let options = parse_boot_smoke_options(["--rom".to_string(), "test.gba".to_string()]).unwrap();
 
-        assert_eq!(options.scenarios, vec![BootSmokeScenario::Idle, BootSmokeScenario::TapA]);
+        assert_eq!(options.scenarios, vec![BootSmokeScenario::Idle, BootSmokeScenario::TapAStart]);
         assert_eq!(options.rom_paths.len(), 1);
     }
 
@@ -437,5 +649,138 @@ mod tests {
         .unwrap();
 
         assert_eq!(options.scenarios, vec![BootSmokeScenario::Idle]);
+    }
+
+    #[test]
+    fn parse_boot_smoke_options_accepts_sampling_controls() {
+        let options = parse_boot_smoke_options([
+            "--rom".to_string(),
+            "test.gba".to_string(),
+            "--sample-count".to_string(),
+            "25".to_string(),
+            "--sample-seed".to_string(),
+            "1234".to_string(),
+            "--stop-after-failures".to_string(),
+            "2".to_string(),
+            "--stop-after-worker-errors".to_string(),
+            "1".to_string(),
+            "--allow-visual-failures".to_string(),
+        ])
+        .expect("boot smoke sampling options should parse");
+
+        assert!(options.allow_visual_failures);
+        assert_eq!(options.sample_count, Some(25));
+        assert_eq!(options.sample_seed, 1234);
+        assert_eq!(options.stop_after_failures, Some(2));
+        assert_eq!(options.stop_after_worker_errors, Some(1));
+    }
+
+    #[test]
+    fn boot_smoke_rom_sampling_is_seeded_and_bounded() {
+        let mut first_rom_paths = sample_test_rom_paths();
+        let mut second_rom_paths = sample_test_rom_paths();
+
+        apply_boot_smoke_rom_sampling(&mut first_rom_paths, Some(3), 44);
+        apply_boot_smoke_rom_sampling(&mut second_rom_paths, Some(3), 44);
+
+        assert_eq!(first_rom_paths.len(), 3);
+        assert_eq!(first_rom_paths, second_rom_paths);
+        assert_ne!(first_rom_paths, sample_test_rom_paths()[..3]);
+    }
+
+    #[test]
+    fn tap_a_start_scenario_alternates_a_and_start_taps() {
+        let options = test_options();
+        let period_milliseconds = DEFAULT_TAP_PRESS_MILLISECONDS + DEFAULT_TAP_RELEASE_MILLISECONDS;
+
+        assert_eq!(
+            BootSmokeScenario::TapAStart.pressed_keys_mask(Duration::from_millis(0), &options),
+            GbaKey::A.bit_mask()
+        );
+        assert_eq!(
+            BootSmokeScenario::TapAStart.pressed_keys_mask(Duration::from_millis(DEFAULT_TAP_PRESS_MILLISECONDS), &options),
+            0
+        );
+        assert_eq!(
+            BootSmokeScenario::TapAStart.pressed_keys_mask(Duration::from_millis(period_milliseconds), &options),
+            GbaKey::Start.bit_mask()
+        );
+        assert_eq!(
+            BootSmokeScenario::TapAStart.pressed_keys_mask(Duration::from_millis(period_milliseconds * 2), &options),
+            GbaKey::A.bit_mask()
+        );
+    }
+
+    #[test]
+    fn classify_boot_smoke_status_flags_runs_that_end_on_blank_after_visible_frames() {
+        let final_blank_frame = BootSmokeFrameFingerprint {
+            captured_scanline_count: 160,
+            hash: 0x1234,
+            non_black_pixel_count: 0,
+            solid_raw_color: Some(0),
+        };
+
+        assert_eq!(
+            classify_boot_smoke_status(false, Some(final_blank_frame), 2, 1),
+            BootSmokeStatus::EndedOnBlankFrame
+        );
+    }
+
+    #[test]
+    fn classify_boot_smoke_status_keeps_static_non_blank_frames_bootable() {
+        let final_visible_frame = BootSmokeFrameFingerprint {
+            captured_scanline_count: 160,
+            hash: 0x5678,
+            non_black_pixel_count: 12,
+            solid_raw_color: None,
+        };
+
+        assert_eq!(
+            classify_boot_smoke_status(false, Some(final_visible_frame), 1, 1),
+            BootSmokeStatus::StaticVisibleFrame
+        );
+    }
+
+    #[test]
+    fn classify_boot_smoke_status_flags_runs_that_end_on_solid_white() {
+        let final_white_frame = BootSmokeFrameFingerprint {
+            captured_scanline_count: 160,
+            hash: 0x9ABC,
+            non_black_pixel_count: 240 * 160,
+            solid_raw_color: Some(GBA_RAW_WHITE_COLOR),
+        };
+
+        assert_eq!(
+            classify_boot_smoke_status(false, Some(final_white_frame), 1, 1),
+            BootSmokeStatus::EndedOnSolidWhiteFrame
+        );
+    }
+
+    fn test_options() -> BootSmokeOptions {
+        BootSmokeOptions {
+            allow_visual_failures: false,
+            duration: Duration::from_secs(1),
+            json_output_path: None,
+            poll_interval: Duration::from_millis(16),
+            rom_directory: None,
+            rom_paths: vec![PathBuf::from("test.gba")],
+            sample_count: None,
+            sample_seed: 0,
+            scenarios: vec![BootSmokeScenario::TapAStart],
+            stop_after_failures: None,
+            stop_after_worker_errors: None,
+            tap_press_milliseconds: DEFAULT_TAP_PRESS_MILLISECONDS,
+            tap_release_milliseconds: DEFAULT_TAP_RELEASE_MILLISECONDS,
+        }
+    }
+
+    fn sample_test_rom_paths() -> Vec<PathBuf> {
+        vec![
+            PathBuf::from("alpha.gba"),
+            PathBuf::from("bravo.gba"),
+            PathBuf::from("charlie.gba"),
+            PathBuf::from("delta.gba"),
+            PathBuf::from("echo.gba"),
+        ]
     }
 }

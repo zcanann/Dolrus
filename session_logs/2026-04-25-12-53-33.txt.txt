@@ -1,0 +1,16 @@
+Dolrus GBA headless advance input scenario.
+
+Request:
+- Make diagnostics tap A / Start periodically so games that require Start to progress reach more in-game paths during smoke/diagnostic runs.
+
+Changes:
+- Added a TapAStart scenario to app-headless GBA execution diagnostics.
+- The scenario is available as --scenario tap-a-start, with --scenario advance as an alias.
+- Added the same scenario to GBA boot smoke.
+- Boot smoke now defaults to idle plus tap-a-start instead of idle plus tap-a, preserving suite count while progressing more title screens.
+- Added unit tests for A/Start alternation and updated CLI usage text.
+
+Validation:
+- cargo test -p app-headless
+- cargo test --workspace
+- cargo run -p app-headless -- gba-exec-diagnostic --rom "..\game_library\gba\007 - Everything or Nothing (U) (M3).gba" --scenario advance --frames 180 --out "..\captures\gba-007-advance-exec-diagnostic-180f.txt"

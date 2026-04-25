@@ -188,7 +188,7 @@ fn executes_arm_halfword_stores_through_mirrored_iwram_window() {
 }
 
 #[test]
-fn reports_unmapped_rotated_store_after_loading_a_word_from_a_misaligned_iwram_slot_without_corrupting_irq_sp() {
+fn stores_rotated_misaligned_iwram_load_results_through_the_normalized_gba_bus_without_corrupting_irq_sp() {
     let mut machine = GbaMachine::new().unwrap();
     let load_instruction_address = 0x0200_0420;
     let store_instruction_address = load_instruction_address + 4;
@@ -240,12 +240,11 @@ fn reports_unmapped_rotated_store_after_loading_a_word_from_a_misaligned_iwram_s
         store_instruction_address + 8
     );
 
-    let store_error = machine.execute_next_arm7tdmi_instruction().unwrap_err();
-    assert!(
-        store_error
-            .message()
-            .contains("address 0x7DEE0300 is not mapped to a bus device")
-    );
+    let store_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(store_instruction_step.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(store_instruction_step.instruction_address(), store_instruction_address);
+    assert_eq!(store_instruction_step.opcode_bits(), 0xE582_0000);
 
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {

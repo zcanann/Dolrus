@@ -1,9 +1,8 @@
 use common_errors::DolrusError;
 use emulation_arm_core::{ArmPrivilegeMode, ArmProgramStatusRegister, ArmRegisterFile};
 use emulation_arm_interpreter::{
-    should_execute_arm_opcode,
-    try_execute_arm_branch_opcode, try_execute_arm_data_processing_immediate_opcode, try_execute_arm_data_processing_register_opcode,
-    try_execute_arm_multiply_opcode, try_execute_arm_program_status_transfer_opcode,
+    should_execute_arm_opcode, try_execute_arm_branch_opcode, try_execute_arm_data_processing_immediate_opcode,
+    try_execute_arm_data_processing_register_opcode, try_execute_arm_multiply_opcode, try_execute_arm_program_status_transfer_opcode,
 };
 
 use crate::{

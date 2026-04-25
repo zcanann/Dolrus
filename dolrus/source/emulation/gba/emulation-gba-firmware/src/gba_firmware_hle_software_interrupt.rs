@@ -51,7 +51,15 @@ impl GbaFirmwareHleSoftwareInterrupt {
             return None;
         }
 
-        Self::decode_immediate(opcode & 0x00FF_FFFF)
+        let immediate = opcode & 0x00FF_FFFF;
+        let gba_arm_immediate = (immediate >> 16) & 0xFF;
+        let legacy_low_immediate = immediate & 0xFF;
+
+        if gba_arm_immediate != 0 {
+            return Self::decode_immediate(gba_arm_immediate);
+        }
+
+        Self::decode_immediate(legacy_low_immediate)
     }
 
     pub const fn decode_thumb_opcode(opcode: u16) -> Option<Self> {
@@ -204,6 +212,14 @@ mod tests {
     fn decodes_arithmetic_and_checksum_helpers_from_arm_and_thumb_software_interrupts() {
         assert_eq!(
             GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF00_0006),
+            Some(GbaFirmwareHleSoftwareInterrupt::Div)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0xEF06_0000),
+            Some(GbaFirmwareHleSoftwareInterrupt::Div)
+        );
+        assert_eq!(
+            GbaFirmwareHleSoftwareInterrupt::decode_arm_opcode(0x1F06_0000),
             Some(GbaFirmwareHleSoftwareInterrupt::Div)
         );
         assert_eq!(

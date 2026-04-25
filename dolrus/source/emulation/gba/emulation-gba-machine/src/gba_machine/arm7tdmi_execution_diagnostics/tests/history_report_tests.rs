@@ -163,7 +163,8 @@ fn recent_hle_software_interrupt_snapshot_includes_argument_summaries() {
 fn recent_program_status_register_history_keeps_only_the_most_recent_entries() {
     let mut recent_program_status_register_history = GbaMachineArm7tdmiRecentProgramStatusRegisterHistory::new();
 
-    for instruction_index in 0..10u32 {
+    let retained_entry_count = ARM7TDMI_RECENT_PROGRAM_STATUS_REGISTER_HISTORY_LIMIT as u32;
+    for instruction_index in 0..retained_entry_count + 2 {
         recent_program_status_register_history.record_program_status_register_change(
             emulation_arm_core::ArmExecutionMode::Arm,
             0x0200_0000 + instruction_index * 4,
@@ -180,7 +181,7 @@ fn recent_program_status_register_history_keeps_only_the_most_recent_entries() {
     assert!(!formatted_history.contains("0x02000000"));
     assert!(!formatted_history.contains("0x02000004"));
     assert!(formatted_history.contains("0x02000008"));
-    assert!(formatted_history.contains("cpsr 0x0000001F -> 0x40000028"));
+    assert!(formatted_history.contains(&format!("cpsr 0x0000001F -> 0x{:08X}", 0x4000_001F + retained_entry_count + 1)));
 }
 
 #[test]

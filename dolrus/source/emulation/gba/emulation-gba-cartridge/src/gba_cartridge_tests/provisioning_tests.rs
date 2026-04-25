@@ -217,13 +217,20 @@ fn can_force_rtc_backed_gpio_off_even_when_the_rom_signature_detects_one() {
     assert!(cartridge.detected_rtc_gpio());
     assert!(!cartridge.provisioned_rtc_gpio());
 
-    let expected_value = cartridge.read_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS).unwrap();
+    let expected_value = cartridge
+        .read_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS)
+        .unwrap();
 
     cartridge
         .write_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, 0x01)
         .unwrap();
 
-    assert_eq!(cartridge.read_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS).unwrap(), expected_value);
+    assert_eq!(
+        cartridge
+            .read_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS)
+            .unwrap(),
+        expected_value
+    );
 }
 
 #[test]

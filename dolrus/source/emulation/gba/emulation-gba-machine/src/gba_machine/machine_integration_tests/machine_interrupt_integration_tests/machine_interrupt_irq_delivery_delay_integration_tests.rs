@@ -82,7 +82,7 @@ fn preexisting_pending_irqs_wait_for_the_machine_delivery_delay_before_entering_
             .arm7tdmi_register_file()
             .read_register(ARM_LINK_REGISTER_INDEX)
             .unwrap(),
-        program_instruction_address + 12
+        program_instruction_address + 8
     );
     assert_eq!(
         machine

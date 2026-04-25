@@ -7,7 +7,7 @@ use emulation_arm_core::{
     ARM_GENERAL_REGISTER_COUNT, ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister,
     ArmRegisterFile,
 };
-use emulation_arm_interpreter::ArmExceptionKind;
+use emulation_arm_interpreter::{ArmExceptionKind, prepare_program_counter_for_control_transfer};
 use emulation_gba_firmware::{GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD, GBA_FIRMWARE_HLE_IRQ_RETURN_PREFETCH_WORD};
 
 use super::GbaMachine;
@@ -38,6 +38,11 @@ const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_POP_LINK_REGISTER_OPCODE: u32 = 0xE8BD_4
 const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_RETURN_OPCODE: u32 = 0xE12F_FF1E;
 const GBA_SYNTHETIC_NO_BIOS_NOP_CALL_OPCODE: u32 = 0xE12F_FF1E;
 const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_CALLBACK_LITERAL_OFFSET: u32 = 24;
+const ARM_BRANCH_EXCHANGE_LINK_REGISTER_OPCODE: u32 = 0xE12F_FF1E;
+const ARM_PROGRAM_STATUS_TRANSFER_WRITE_REGISTER_CLASS_MASK: u32 = 0x0FB0_FFF0;
+const ARM_PROGRAM_STATUS_TRANSFER_WRITE_REGISTER_CLASS_BITS: u32 = 0x0120_F000;
+const ARM_PROGRAM_STATUS_TRANSFER_SAVED_STATUS_REGISTER_BIT: u32 = 1 << 22;
+const ARM_PROGRAM_STATUS_TRANSFER_CONTROL_FIELD_BIT: u32 = 1 << 16;
 const THUMB_BLOCK_DATA_TRANSFER_CLASS_MASK: u16 = 0xF000;
 const THUMB_BLOCK_DATA_TRANSFER_CLASS_BITS: u16 = 0xC000;
 const THUMB_PUSH_POP_CLASS_MASK: u16 = 0xF600;
@@ -173,6 +178,14 @@ impl GbaMachine {
         let current_instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, current_execution_mode)?;
         let synthetic_no_bios_irq_handler_opcode_bits =
             synthetic_no_bios_irq_handler_opcode_bits(self, bios_loaded, current_execution_mode, current_instruction_address)?;
+        let previous_arm_opcode_bits = if !bios_loaded && current_execution_mode == ArmExecutionMode::Arm && current_instruction_address >= 4 {
+            Some(
+                self.memory_map
+                    .load(current_instruction_address.wrapping_sub(4), Arm7tdmiMemoryAccessWidth::Word)?,
+            )
+        } else {
+            None
+        };
         if fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential || self.arm7tdmi_sequential_fetch_queue.is_empty() {
             self.arm7tdmi_sequential_fetch_queue
                 .prime_prefetched_future_window(&mut self.memory_map, current_execution_mode, current_instruction_address);
@@ -245,6 +258,13 @@ impl GbaMachine {
                         .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Arm)
                         .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?
                     };
+                    synthesize_no_bios_direct_irq_return_if_needed(
+                        register_file,
+                        bios_loaded,
+                        previous_program_status_register,
+                        previous_arm_opcode_bits,
+                        opcode_bits,
+                    )?;
                     if wait_cycle_count != 0 {
                         memory.record_prefetchable_wait_cycles(wait_cycle_count)?;
                     }
@@ -633,6 +653,41 @@ fn unsupported_opcode_error(
         "gba machine ARM7TDMI does not yet support {:?} opcode 0x{:0opcode_width_hex_digits$X} at instruction address 0x{instruction_address:08X}",
         execution_mode, opcode_bits
     ))
+}
+
+fn synthesize_no_bios_direct_irq_return_if_needed(
+    register_file: &mut ArmRegisterFile,
+    bios_loaded: bool,
+    previous_program_status_register: ArmProgramStatusRegister,
+    previous_arm_opcode_bits: Option<u32>,
+    opcode_bits: u32,
+) -> Result<(), DolrusError> {
+    if bios_loaded || opcode_bits != ARM_BRANCH_EXCHANGE_LINK_REGISTER_OPCODE {
+        return Ok(());
+    }
+    if !matches!(previous_arm_opcode_bits, Some(previous_opcode) if arm_opcode_writes_saved_program_status_register_control_bits(previous_opcode)) {
+        return Ok(());
+    }
+    if previous_program_status_register.try_privilege_mode()? != ArmPrivilegeMode::Irq {
+        return Ok(());
+    }
+
+    let branch_target_execution_mode = register_file.program_status_register().execution_mode();
+    let target_instruction_address = instruction_address_for_execution(register_file, branch_target_execution_mode)?;
+    if is_bios_address(target_instruction_address) {
+        return Ok(());
+    }
+
+    let saved_program_status_register = register_file.saved_program_status_register()?;
+    register_file.apply_cpsr(saved_program_status_register)?;
+    prepare_program_counter_for_control_transfer(register_file, target_instruction_address, saved_program_status_register.execution_mode())?;
+    Ok(())
+}
+
+fn arm_opcode_writes_saved_program_status_register_control_bits(opcode_bits: u32) -> bool {
+    opcode_bits & ARM_PROGRAM_STATUS_TRANSFER_WRITE_REGISTER_CLASS_MASK == ARM_PROGRAM_STATUS_TRANSFER_WRITE_REGISTER_CLASS_BITS
+        && opcode_bits & ARM_PROGRAM_STATUS_TRANSFER_SAVED_STATUS_REGISTER_BIT != 0
+        && opcode_bits & ARM_PROGRAM_STATUS_TRANSFER_CONTROL_FIELD_BIT != 0
 }
 
 const fn arm_opcode_is_block_data_transfer(opcode_bits: u32) -> bool {

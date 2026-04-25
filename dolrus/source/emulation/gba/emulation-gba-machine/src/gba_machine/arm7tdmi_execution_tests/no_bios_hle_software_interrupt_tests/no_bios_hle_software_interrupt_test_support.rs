@@ -26,6 +26,7 @@ pub(super) const ARM_BIT_UNPACK_OPCODE: u32 = 0xEF00_0010;
 pub(super) const ARM_CUSTOM_HALT_OPCODE: u32 = 0xEF00_0027;
 pub(super) const ARM_CPU_SET_OPCODE: u32 = 0xEF00_000B;
 pub(super) const ARM_DIV_OPCODE: u32 = 0xEF00_0006;
+pub(super) const ARM_CONDITIONAL_GBA_DIV_OPCODE: u32 = 0x1F06_0000;
 pub(super) const ARM_DIFF_8BIT_UNFILTER_WRAM_OPCODE: u32 = 0xEF00_0016;
 pub(super) const ARM_DIFF_16BIT_UNFILTER_OPCODE: u32 = 0xEF00_0018;
 pub(super) const ARM_HUFF_UNCOMP_OPCODE: u32 = 0xEF00_0013;

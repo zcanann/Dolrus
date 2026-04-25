@@ -1,0 +1,22 @@
+Session focus:
+- Continued the GBA random-sampling eval loop against the expanded nested ROM library.
+- Used a 100-ROM random sample from game_library/gba with seed 20260428, scenario advance, 1 second per ROM, stopping on worker errors while allowing visual failures.
+
+Findings and fixes:
+- Kurukuru Kururin (Europe) failed on DMA3 reading from IO address 0x04000000. Added a machine DMA source memory wrapper so DMA source reads from IO go through the machine IO register bank instead of the detached memory view.
+- Peter Pan - The Motion Picture Event (USA) failed on an unmapped 0x0E-prefixed save-region address. Mirrored the game-pak save window across the full 0x0E000000..0x0FFFFFFF save bus region.
+- All-Star Baseball 2004 Featuring Derek Jeter (USA) failed when timing recorded an access ending at 0xFFFFFFFF and overflowed while computing the next sequential address. Made recorded timing accesses wrap at the top of the 32-bit bus.
+
+Regression coverage:
+- Added a machine DMA regression for transfers from IO sources through the machine memory map.
+- Added a memory-map regression for save-window mirroring across the full save bus region.
+- Added a timing regression for next-sequential address wrapping at the top of the bus.
+
+Verification:
+- Targeted regressions passed.
+- Post-fix diagnostics reached 180 frames without worker errors for Kurukuru Kururin, Peter Pan, and All-Star Baseball 2004.
+- Re-ran the same seed 20260428 100-ROM random sample after the fixes; it completed with no worker errors.
+- Ran cargo test --workspace from dolrus/; the workspace test suite passed.
+
+Notes:
+- The random sample still contains visual-only classifications such as blank or solid frames. Those are worth triaging, but this pass exhausted the immediate worker-error failures in the sampled set.

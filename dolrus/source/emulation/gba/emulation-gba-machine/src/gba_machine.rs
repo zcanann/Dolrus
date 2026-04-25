@@ -15,6 +15,7 @@ mod display_state;
 mod dma_audio_binding;
 mod dma_destination_store;
 mod dma_service;
+mod dma_source_memory;
 mod execution_diagnostic_configuration;
 mod execution_diagnostic_report;
 mod frame_store;

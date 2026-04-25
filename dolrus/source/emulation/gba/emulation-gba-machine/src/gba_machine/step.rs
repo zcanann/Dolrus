@@ -3,6 +3,7 @@ use common_types::ZeroIsNoneU32;
 use emulation_arm_core::ArmPrivilegeMode;
 use emulation_gba_audio::{GbaAudioStereoSample, GbaAudioTimerStepChunk};
 use emulation_gba_dma::GbaDmaTransferTiming;
+use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_ppu::GbaPpuStepOutcome;
 use emulation_gba_serial::GbaSerialStepOutcome;
 use emulation_gba_timers::{GbaTimerId, GbaTimerStepChunk};
@@ -1650,6 +1651,12 @@ fn step_ppu_and_capture_visible_frame(
         }
         if ppu_step_outcome.vblank_entry_count() != 0 {
             machine.latch_completed_visible_frame()?;
+            let vblank_interrupt_is_masked = machine
+                .memory_map
+                .with_io_register_bank(|register_bank| Ok(register_bank.interrupt_enable() & GbaInterruptKind::VBlank.bit_mask() == 0))?;
+            if vblank_interrupt_is_masked {
+                machine.complete_pending_no_bios_intr_wait_from_requested_interrupt(GbaInterruptKind::VBlank.bit_mask())?;
+            }
         }
         if ppu_step_outcome.frame_start_count() != 0 {
             machine.clear_visible_frame();

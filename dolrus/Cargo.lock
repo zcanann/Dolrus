@@ -285,6 +285,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "emulation-gba-input",
+ "emulation-gba-loader",
  "emulation-gba-machine",
  "runtime-gba-session",
  "serde",

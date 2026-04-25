@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
+use emulation_gba_cartridge::{GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GBA_CARTRIDGE_SAVE_WINDOW_BYTE_COUNT};
 
 use super::{
     GBA_BIOS_END_ADDRESS, GBA_EWRAM_START_ADDRESS, GBA_GAME_PAK_ROM0_START_ADDRESS, GBA_GAME_PAK_ROM1_START_ADDRESS, GBA_GAME_PAK_ROM2_EX_START_ADDRESS,
@@ -34,7 +34,7 @@ pub(super) const fn is_oam_address(address: u32) -> bool {
 }
 
 pub(super) const fn is_game_pak_save_address(address: u32) -> bool {
-    (address >> 16) == (GBA_GAME_PAK_SAVE_START_ADDRESS >> 16)
+    (normalize_bus_address(address) >> 24) == (GBA_GAME_PAK_SAVE_START_ADDRESS >> 24)
 }
 
 pub(super) const fn is_io_address(address: u32) -> bool {
@@ -51,7 +51,9 @@ pub(super) const fn translate_game_pak_cartridge_local_address(address: u32) -> 
         0x0A | 0x0B => Some(address - GBA_GAME_PAK_ROM1_START_ADDRESS),
         0x0C => Some(address - GBA_GAME_PAK_ROM2_START_ADDRESS),
         0x0D => Some(address - GBA_GAME_PAK_ROM2_EX_START_ADDRESS),
-        _ if is_game_pak_save_address(address) => Some(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + (address - GBA_GAME_PAK_SAVE_START_ADDRESS)),
+        _ if is_game_pak_save_address(address) => {
+            Some(GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32 + ((address - GBA_GAME_PAK_SAVE_START_ADDRESS) % GBA_CARTRIDGE_SAVE_WINDOW_BYTE_COUNT as u32))
+        }
         _ => None,
     }
 }

@@ -4,6 +4,7 @@ use emulation_gba_dma::GbaDmaTransferStepOutcome;
 use super::{
     GbaMachine,
     dma_destination_store::{apply_staged_dma_mmio_writes, store_dma_destination},
+    dma_source_memory::GbaMachineDmaSourceMemory,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -102,7 +103,11 @@ impl GbaMachine {
 
         self.memory_map
             .with_io_register_bank_and_non_io_memory_mut(|register_bank, memory| {
-                let prepared_transfer = match dma_controller.prepare_next_active_transfer(register_bank, memory)? {
+                let prepared_transfer = {
+                    let mut source_memory = GbaMachineDmaSourceMemory::new(register_bank, memory);
+                    dma_controller.prepare_next_active_transfer(register_bank, &mut source_memory)?
+                };
+                let prepared_transfer = match prepared_transfer {
                     Some(prepared_transfer) => prepared_transfer,
                     None => return Ok(None),
                 };

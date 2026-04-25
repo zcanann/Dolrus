@@ -139,8 +139,7 @@ impl RuntimeGbaLinkedSession {
 }
 
 fn execution_diagnostics_requested() -> bool {
-    env::var_os(GBA_EXECUTION_DIAGNOSTICS_ENV_VAR)
-        .is_some_and(|value| value != "0")
+    env::var_os(GBA_EXECUTION_DIAGNOSTICS_ENV_VAR).is_some_and(|value| value != "0")
 }
 
 impl Drop for RuntimeGbaLinkedSession {
