@@ -158,6 +158,7 @@ struct NativeDesktopShellLibraryEntrySnapshot {
     name: String,
     path: PathBuf,
     is_directory: bool,
+    is_parent_navigation: bool,
 }
 
 #[cfg(target_os = "windows")]
@@ -641,6 +642,7 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
                     name: entry.name.clone(),
                     path: entry.path.clone(),
                     is_directory: entry.is_directory,
+                    is_parent_navigation: entry.is_parent_navigation,
                 })
                 .collect(),
             selected_entry_path: desktop_app_state
@@ -1260,7 +1262,9 @@ fn render_native_game_library_panel(
             fill_rect(device_context, row_rect, PANEL_SELECTION_COLOR);
         }
 
-        let label = if game_library_entry.is_directory {
+        let label = if game_library_entry.is_parent_navigation {
+            game_library_entry.name.clone()
+        } else if game_library_entry.is_directory {
             format!("[Dir] {}", game_library_entry.name)
         } else {
             game_library_entry.name.clone()

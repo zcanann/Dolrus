@@ -1,0 +1,16 @@
+Session focus:
+- Added parent-folder navigation directly to the GUI game library entry list.
+
+Changes:
+- The desktop app state now inserts a synthetic ".." directory entry at the top of readable library folders that have a parent.
+- Activating that entry uses the existing directory activation path, so double-clicking it moves the library browser up one folder and saves/refreshed settings like other folder navigation.
+- Added parent-navigation metadata so the native Windows shell can render the synthetic entry as plain ".." instead of "[Dir] ..".
+
+Verification:
+- Added a regression that activates the parent-navigation entry and asserts the library path moves to the parent directory.
+- Updated the library refresh filtering test to expect the parent navigation row.
+- Ran cargo test -p app-desktop.
+- Ran cargo test --workspace from dolrus/; the workspace test suite passed.
+
+Notes:
+- Existing untracked capture and scratch artifacts were left untouched.

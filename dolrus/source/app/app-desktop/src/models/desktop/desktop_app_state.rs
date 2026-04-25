@@ -19,6 +19,7 @@ pub struct GameLibraryEntry {
     pub name: String,
     pub path: PathBuf,
     pub is_directory: bool,
+    pub is_parent_navigation: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -201,6 +202,7 @@ impl DesktopAppState {
                             name: entry.file_name().to_string_lossy().to_string(),
                             path: entry.path(),
                             is_directory: metadata.is_dir(),
+                            is_parent_navigation: false,
                         })
                     })
                     .collect::<Vec<_>>();
@@ -211,6 +213,18 @@ impl DesktopAppState {
                         .cmp(&left.is_directory)
                         .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
                 });
+
+                if let Some(parent_directory) = game_library_path.parent() {
+                    entries.insert(
+                        0,
+                        GameLibraryEntry {
+                            name: "..".to_string(),
+                            path: parent_directory.to_path_buf(),
+                            is_directory: true,
+                            is_parent_navigation: true,
+                        },
+                    );
+                }
 
                 let selected_entry_path = self.selected_entry_path.clone();
                 let launched_entry_path = self.launched_entry_path.clone();
@@ -473,6 +487,7 @@ mod tests {
             name: "test.gba".to_string(),
             path: rom_path.clone(),
             is_directory: false,
+            is_parent_navigation: false,
         }];
 
         desktop_app_state.activate_entry(rom_path);
@@ -526,6 +541,29 @@ mod tests {
     }
 
     #[test]
+    fn activating_parent_navigation_entry_opens_the_parent_library_folder() {
+        let test_directory = create_unique_test_directory();
+        let nested_directory = test_directory.join("gba");
+        fs::create_dir_all(&nested_directory).unwrap();
+
+        let mut desktop_app_state = DesktopAppState::load();
+        desktop_app_state.settings.game_library_path = nested_directory.display().to_string();
+        desktop_app_state.refresh_game_library();
+        let parent_entry_path = desktop_app_state
+            .game_library_entries()
+            .first()
+            .filter(|entry| entry.is_parent_navigation)
+            .map(|entry| entry.path.clone())
+            .unwrap();
+
+        desktop_app_state.activate_entry(parent_entry_path);
+
+        assert_eq!(PathBuf::from(desktop_app_state.game_library_path()), test_directory);
+
+        fs::remove_dir_all(test_directory).unwrap();
+    }
+
+    #[test]
     fn supported_game_library_file_accepts_gba_extension_case_insensitively() {
         assert!(is_supported_game_library_file(Path::new("test.gba")));
         assert!(is_supported_game_library_file(Path::new("TEST.GBA")));
@@ -556,7 +594,13 @@ mod tests {
             .iter()
             .map(|entry| entry.name.as_str())
             .collect::<Vec<_>>();
-        assert_eq!(entry_names, vec!["games", "Pokemon Emerald.gba"]);
+        assert_eq!(entry_names, vec!["..", "games", "Pokemon Emerald.gba"]);
+        assert!(
+            desktop_app_state
+                .game_library_entries()
+                .first()
+                .is_some_and(|entry| entry.is_parent_navigation)
+        );
 
         fs::remove_dir_all(test_directory).unwrap();
     }
