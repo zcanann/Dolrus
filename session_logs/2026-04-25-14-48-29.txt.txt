@@ -1,0 +1,22 @@
+Session focus:
+- Continued GBA random-sampling ARM fuzz/smoke testing after the seed 20260429 branch-exchange fix.
+
+Runs:
+- Ran seed 20260430, sample count 100, scenario advance, one second per ROM, stop-after-worker-errors 1, allow visual failures.
+- Ran seed 20260431 with the same settings.
+- Ran seed 20260432 with the same settings.
+
+Results:
+- Seed 20260430 completed with no worker errors. Status counts: 28 visible-progress, 22 ended-on-blank-frame, 50 ended-on-solid-white-frame.
+- Seed 20260431 completed with no worker errors. Status counts: 34 visible-progress, 23 ended-on-blank-frame, 43 ended-on-solid-white-frame.
+- Seed 20260432 completed with no worker errors. Status counts: 36 visible-progress, 25 ended-on-blank-frame, 39 ended-on-solid-white-frame.
+
+Artifacts:
+- captures/gba-random-smoke-seed-20260430-sample100-worker-errors.json
+- captures/gba-random-smoke-seed-20260431-sample100-worker-errors.json
+- captures/gba-random-smoke-seed-20260432-sample100-worker-errors.json
+
+Notes:
+- No new ARM/actionable worker failures were found in this 300-ROM pass.
+- Visual-only blank/solid-frame classifications remain common and should be triaged separately from hard CPU/worker crashes.
+- The next sequential seed for this loop is 20260433.
