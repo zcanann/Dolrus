@@ -975,6 +975,44 @@ fn no_bios_irq_dispatch_reaches_the_real_handler_pointer_while_the_external_bios
 }
 
 #[test]
+fn no_bios_hle_irq_trampoline_does_not_dispatch_when_reached_outside_irq_mode() {
+    const HLE_IRQ_VECTOR_ADDRESS: u32 = 0x0000_0018;
+    const HLE_IRQ_HANDLER_ADDRESS: u32 = 0x0300_0200;
+    const ARM_OPCODE_MRS_R0_SPSR: u32 = 0xE14F_0000;
+
+    let mut machine = GbaMachine::new().unwrap();
+    write_word(&mut machine, GBA_HLE_IRQ_HANDLER_POINTER_ADDRESS, HLE_IRQ_HANDLER_ADDRESS);
+    write_word(&mut machine, HLE_IRQ_HANDLER_ADDRESS, ARM_OPCODE_MRS_R0_SPSR);
+    initialize_arm7tdmi_instruction_execution(&mut machine, HLE_IRQ_VECTOR_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.set_privilege_mode(ArmPrivilegeMode::System)?;
+            register_file.write_register(0, 0x1234_5678)
+        })
+        .unwrap();
+
+    let step_outcome = machine.step(1).unwrap();
+
+    assert_eq!(step_outcome.executed_arm7tdmi_instruction_count(), 1);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0x1234_5678);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        HLE_IRQ_VECTOR_ADDRESS + 12
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap(),
+        ArmPrivilegeMode::System
+    );
+}
+
+#[test]
 fn no_bios_irq_return_refreshes_the_external_bios_window_to_the_official_post_irq_pattern() {
     const MAINLINE_INSTRUCTION_ADDRESS: u32 = 0x0200_0100;
     const HLE_IRQ_HANDLER_ADDRESS: u32 = 0x0300_0200;

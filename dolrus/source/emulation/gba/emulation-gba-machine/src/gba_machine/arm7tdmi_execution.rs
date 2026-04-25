@@ -25,6 +25,7 @@ const ARM_BLOCK_DATA_TRANSFER_CLASS_BITS: u32 = 0x0800_0000;
 const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
 const GBA_HLE_BIOS_NOP_CALL_ENTRY_ADDRESS: u32 = 0x0000_0000;
 const GBA_HLE_IRQ_DISPATCH_INSTRUCTION_ADDRESS: u32 = 0x0000_0190;
+const GBA_HLE_IRQ_HANDLER_ENTRY_ADDRESS: u32 = 0x0000_0184;
 const GBA_HLE_IRQ_RETURN_INSTRUCTION_ADDRESS: u32 = 0x0000_0198;
 const GBA_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS: u32 = 0x0300_004C;
 const GBA_NO_BIOS_IRQ_HANDLER_POINTER_ADDRESS: u32 = 0x03FF_FFFC;
@@ -38,6 +39,7 @@ const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_POP_LINK_REGISTER_OPCODE: u32 = 0xE8BD_4
 const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_RETURN_OPCODE: u32 = 0xE12F_FF1E;
 const GBA_SYNTHETIC_NO_BIOS_NOP_CALL_OPCODE: u32 = 0xE12F_FF1E;
 const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_CALLBACK_LITERAL_OFFSET: u32 = 24;
+const ARM_NO_OPERATION_OPCODE: u32 = 0xE1A0_0000;
 const ARM_BRANCH_EXCHANGE_LINK_REGISTER_OPCODE: u32 = 0xE12F_FF1E;
 const ARM_PROGRAM_STATUS_TRANSFER_WRITE_REGISTER_CLASS_MASK: u32 = 0x0FB0_FFF0;
 const ARM_PROGRAM_STATUS_TRANSFER_WRITE_REGISTER_CLASS_BITS: u32 = 0x0120_F000;
@@ -728,6 +730,16 @@ fn synthetic_no_bios_irq_handler_opcode_bits(
         return Ok(None);
     }
 
+    if hle_bios_irq_trampoline_contains(instruction_address)
+        && machine
+            .arm7tdmi_register_file
+            .program_status_register()
+            .try_privilege_mode()?
+            != ArmPrivilegeMode::Irq
+    {
+        return Ok(Some(ARM_NO_OPERATION_OPCODE));
+    }
+
     if instruction_address == GBA_HLE_BIOS_NOP_CALL_ENTRY_ADDRESS {
         return Ok(Some(GBA_SYNTHETIC_NO_BIOS_NOP_CALL_OPCODE));
     }
@@ -757,6 +769,11 @@ fn synthetic_no_bios_irq_handler_opcode_bits(
     }
 
     Ok(synthetic_no_bios_irq_callback_thunk_opcode_bits(instruction_address, callback_pointer))
+}
+
+const fn hle_bios_irq_trampoline_contains(instruction_address: u32) -> bool {
+    instruction_address == 0x0000_0018
+        || (instruction_address >= GBA_HLE_IRQ_HANDLER_ENTRY_ADDRESS && instruction_address <= GBA_HLE_IRQ_RETURN_INSTRUCTION_ADDRESS)
 }
 
 fn no_bios_irq_handler_window_contains(instruction_address: u32) -> bool {

@@ -1,0 +1,39 @@
+GBA random smoke batch and Animal Snap IRQ trampoline follow-up.
+
+Context:
+- Continued the random-sampled GBA boot/advance eval loop against the expanded nested library.
+- Previous seeds 20260430, 20260431, and 20260432 each sampled 100 ROMs with no worker errors.
+- This pass used seed 20260433 and found a new actionable worker error in Animal Snap - Rescue Them 2 by 2 (USA).gba.
+
+Batch:
+- Command: app-headless gba-boot-smoke --rom-dir ../game_library/gba --scenario advance --duration-seconds 1 --sample-count 100 --sample-seed 20260433 --stop-after-worker-errors 10 --allow-visual-failures.
+- Completed all 100 selected ROMs.
+- Status counts: visible-progress 33, ended-on-blank-frame 26, ended-on-solid-white-frame 40, worker-error 1.
+- Only worker error in the batch was Animal Snap.
+
+Bug found:
+- Initial Animal Snap diagnostic failed at 0x0300185C on opcode 0xE14F0000, MRS r0, SPSR.
+- CPSR was System mode (0x1F), so there was no SPSR to read.
+- Recent control flow showed execution had reached the no-BIOS HLE BIOS IRQ vector/trampoline path from non-IRQ context: 0x18 -> 0x184 -> 0x190 -> game IRQ handler.
+- That meant the synthetic no-BIOS HLE IRQ trampoline was globally visible as executable BIOS code, so accidental or BIOS-return-like execution through 0x18 could incorrectly dispatch the game's IRQ handler without exception-entry state.
+
+Change:
+- Gated synthetic no-BIOS HLE IRQ trampoline opcodes so they only dispatch while the ARM7TDMI is actually in IRQ mode.
+- If execution reaches 0x18 or 0x184..0x198 outside IRQ mode, the machine now synthesizes ARM NOP instead of exposing the IRQ trampoline.
+- Added an integration regression that stages PC at the HLE IRQ vector in System mode with a handler beginning with MRS r0, SPSR and verifies that the handler is not dispatched.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine no_bios_irq -- --nocapture: passed, 32 tests.
+- cargo test --workspace: passed.
+
+Result:
+- Rebuilt app-headless and reran Animal Snap diagnostic.
+- The original SPSR privilege crash is gone.
+- Animal Snap now advances to the next underlying failure: unsupported Arm opcode 0x10083FFF at instruction address 0x04010050.
+- Recent trace shows a path from ROM to Arm execution in IO/open-bus-ish space: 0x08001784 BX r0 -> Arm 0x04000200, IRQ while executing there, then return toward 0x0400110C and eventual failure at 0x04010050.
+
+Next action:
+- Animal Snap remains the active eval target.
+- Investigate why no-BIOS/HLE SWI or IRQ return state can wander into IO execution after the trampoline gate. Likely areas are VBlankIntrWait/SWI return behavior, IRQ return state, or instruction fetch/open-bus behavior when PC is in IO space.
+- The gate is still useful: it turns the loud invalid-SPSR crash into the next, more specific control-flow bug instead of treating the IRQ trampoline as a valid ambient BIOS entry point.
