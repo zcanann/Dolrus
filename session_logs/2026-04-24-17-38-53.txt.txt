@@ -1,0 +1,59 @@
+Read `README.md`, `docs/architecture/dependency-rules.md`, and recent session logs before continuing.
+
+This session focused on another crash-finding round using the headless GBA boot smoke runner.
+
+Commands run:
+- `cargo run -p app-headless -- gba-boot-smoke --rom-dir ..\game_library\gba --scenario idle --duration-seconds 4 --json-out ..\session_logs\boot_smoke_idle_2026-04-24-round2.json`
+- targeted result inspection against `session_logs/boot_smoke_idle_2026-04-24-round2.json`
+- targeted repros for representative failing ROMs
+- `cargo run -p app-headless -- gba-boot-smoke --rom-dir ..\game_library\gba --scenario idle --duration-seconds 4 --json-out ..\session_logs\boot_smoke_idle_2026-04-24-round3.json`
+- `cargo test --workspace`
+
+Round2 baseline:
+- `worker-error`: 232
+- `visible-progress`: 206
+- `static-visible-frame`: 44
+
+Largest remaining round2 crash buckets:
+- `Live linked GBA session stepping failed: gba cartridge ROM is read-only at local address 0x00100000` (119 cases)
+- `Live linked GBA session stepping failed: gba cartridge ROM is read-only at local address 0x01FE2FFE` (77 cases)
+
+Representative failing ROMs before the fix:
+- `..\game_library\gba\Pokemon - Emerald Beta001fix (Sapphire Hack).gba`
+- `..\game_library\gba\Pokemon - Rubin-Edition (G) (V1.0) [b1].gba`
+- `..\game_library\gba\Pokemon - Blazing Beta 1 (Fire Red Hack).gba`
+
+Change made:
+- ordinary runtime writes into game pak ROM are now ignored after special cartridge hardware windows are checked, instead of raising a hard error
+- kept existing special handling for e-Reader, GPIO, and tilt-sensor backed writes
+
+Files changed:
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge.rs`
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests/rom_and_save_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-cartridge/src/gba_cartridge_tests/provisioning_tests.rs`
+- `dolrus/source/emulation/gba/emulation-gba-memory/src/gba_memory_map_device_routing_tests.rs`
+
+Targeted verification after the fix:
+- `Pokemon - Rubin-Edition (G) (V1.0) [b1].gba` now reports `VisibleProgress`
+- `Pokemon - Blazing Beta 1 (Fire Red Hack).gba` now reports `VisibleProgress`
+
+Round3 results after the fix:
+- `worker-error`: 32
+- `visible-progress`: 379
+- `static-visible-frame`: 71
+
+This was a large compatibility win:
+- `worker-error` dropped from 232 to 32
+- `visible-progress` rose from 206 to 379
+
+Top remaining round3 crash buckets:
+- `Live linked GBA session stepping failed: gba machine ARM7TDMI does not yet support Arm opcode 0x03040000 at instruction address 0x080000C8` (7 cases)
+- `Live linked GBA session stepping failed: address 0x12001800 is not mapped to a bus device` (7 cases)
+- several smaller unsupported-opcode and unmapped-address tails
+
+Likely next task:
+- investigate the unsupported ARM opcode cluster first, then the `0x12001800` unmapped-bus cluster
+
+Notes:
+- left generated smoke JSON artifacts and existing runtime failure artifacts untracked
+- no changes made to the pre-existing `tmp_*` probe files

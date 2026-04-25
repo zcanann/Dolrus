@@ -418,14 +418,16 @@ fn routes_game_pak_rom_reads_through_the_loaded_cartridge() {
 }
 
 #[test]
-fn rejects_runtime_writes_to_the_game_pak_rom_window() {
+fn ignores_runtime_writes_to_the_game_pak_rom_window() {
     let mut memory_map = GbaMemoryMap::new().unwrap();
     let rom_bytes = build_test_cartridge_rom(0x0002_0000);
     memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
 
-    let write_error = memory_map.write_u8(0x0800_0000, 0x99).unwrap_err();
+    let expected_value = memory_map.read_u8(0x0800_0000).unwrap();
 
-    assert_eq!(write_error.message(), "gba cartridge ROM is read-only at local address 0x00000000");
+    memory_map.write_u8(0x0800_0000, 0x99).unwrap();
+
+    assert_eq!(memory_map.read_u8(0x0800_0000).unwrap(), expected_value);
 }
 
 #[test]

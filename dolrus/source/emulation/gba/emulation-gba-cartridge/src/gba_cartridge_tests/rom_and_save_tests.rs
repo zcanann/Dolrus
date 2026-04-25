@@ -194,14 +194,16 @@ fn routes_aligned_gpio_window_reads_through_gpio_registers() {
 }
 
 #[test]
-fn rejects_runtime_writes_to_the_rom_window() {
+fn ignores_runtime_writes_to_the_rom_window() {
     let mut cartridge = GbaCartridge::new();
     let rom_bytes = build_test_rom(0x0020_0000);
     cartridge.load_rom_bytes(&rom_bytes).unwrap();
 
-    let write_error = cartridge.write_u8(0x0000_0100, 0xAA).unwrap_err();
+    let expected_value = cartridge.read_u8(0x0000_0100).unwrap();
 
-    assert_eq!(write_error.message(), "gba cartridge ROM is read-only at local address 0x00000100");
+    cartridge.write_u8(0x0000_0100, 0xAA).unwrap();
+
+    assert_eq!(cartridge.read_u8(0x0000_0100).unwrap(), expected_value);
 }
 
 #[test]

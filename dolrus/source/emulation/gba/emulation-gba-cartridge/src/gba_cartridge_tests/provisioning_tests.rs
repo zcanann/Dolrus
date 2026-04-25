@@ -217,11 +217,13 @@ fn can_force_rtc_backed_gpio_off_even_when_the_rom_signature_detects_one() {
     assert!(cartridge.detected_rtc_gpio());
     assert!(!cartridge.provisioned_rtc_gpio());
 
-    let write_error = cartridge
-        .write_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, 0x01)
-        .unwrap_err();
+    let expected_value = cartridge.read_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS).unwrap();
 
-    assert_eq!(write_error.message(), "gba cartridge ROM is read-only at local address 0x000000C8");
+    cartridge
+        .write_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS, 0x01)
+        .unwrap();
+
+    assert_eq!(cartridge.read_u8(GBA_CARTRIDGE_GPIO_CONTROL_LOCAL_ADDRESS).unwrap(), expected_value);
 }
 
 #[test]

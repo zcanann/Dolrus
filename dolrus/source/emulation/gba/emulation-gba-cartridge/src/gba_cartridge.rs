@@ -1034,7 +1034,7 @@ impl GbaCartridge {
                 return Ok(GbaCartridgeGamePakInterruptRequest::none());
             }
 
-            return Err(DolrusError::new(format!("gba cartridge ROM is read-only at local address 0x{address:08X}")));
+            return Ok(GbaCartridgeGamePakInterruptRequest::none());
         }
 
         let Some(save_local_address) = address.checked_sub(GBA_CARTRIDGE_SAVE_WINDOW_LOCAL_START_ADDRESS) else {
