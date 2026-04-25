@@ -7,6 +7,12 @@ use super::{
     GBA_PALETTE_RAM_START_ADDRESS, GBA_VRAM_LOCAL_WINDOW_MASK, GBA_VRAM_START_ADDRESS,
 };
 
+const GBA_BUS_ADDRESS_MASK: u32 = 0x0FFF_FFFF;
+
+pub(super) const fn normalize_bus_address(address: u32) -> u32 {
+    address & GBA_BUS_ADDRESS_MASK
+}
+
 pub(super) const fn is_unmapped_low_memory_address(address: u32) -> bool {
     address > GBA_BIOS_END_ADDRESS && address < GBA_EWRAM_START_ADDRESS
 }

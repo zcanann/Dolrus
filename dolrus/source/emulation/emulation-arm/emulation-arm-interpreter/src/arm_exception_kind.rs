@@ -22,7 +22,10 @@ impl ArmExceptionKind {
         execution_mode: ArmExecutionMode,
     ) -> u32 {
         match self {
-            Self::InterruptRequest => program_counter,
+            Self::InterruptRequest => match execution_mode {
+                ArmExecutionMode::Arm => program_counter.wrapping_sub(ArmExecutionMode::Arm.instruction_width_bytes()),
+                ArmExecutionMode::Thumb => program_counter,
+            },
             Self::SoftwareInterrupt | Self::UndefinedInstruction => {
                 let instruction_width_bytes = execution_mode.instruction_width_bytes();
                 program_counter.wrapping_sub(instruction_width_bytes)
@@ -52,7 +55,7 @@ mod tests {
         );
         assert_eq!(
             ArmExceptionKind::InterruptRequest.return_link_register_value(0x0800_010C, ArmExecutionMode::Arm),
-            0x0800_010C
+            0x0800_0108
         );
     }
 

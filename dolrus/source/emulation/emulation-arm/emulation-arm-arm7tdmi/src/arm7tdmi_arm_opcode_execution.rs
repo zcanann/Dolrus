@@ -1,6 +1,7 @@
 use common_errors::DolrusError;
 use emulation_arm_core::{ArmPrivilegeMode, ArmProgramStatusRegister, ArmRegisterFile};
 use emulation_arm_interpreter::{
+    should_execute_arm_opcode,
     try_execute_arm_branch_opcode, try_execute_arm_data_processing_immediate_opcode, try_execute_arm_data_processing_register_opcode,
     try_execute_arm_multiply_opcode, try_execute_arm_program_status_transfer_opcode,
 };
@@ -30,6 +31,10 @@ pub fn try_execute_arm7tdmi_arm_opcode(
     memory: &mut impl Arm7tdmiMemory,
     opcode: u32,
 ) -> Result<Option<Arm7tdmiArmOpcodeExecutionOutcome>, DolrusError> {
+    if !should_execute_arm_opcode(opcode, register_file.program_status_register()) {
+        return Ok(Some(Arm7tdmiArmOpcodeExecutionOutcome::ConditionFailed));
+    }
+
     let Some(opcode_family) = classify_arm7tdmi_arm_opcode_family(opcode)? else {
         return Ok(None);
     };
@@ -325,5 +330,19 @@ mod tests {
         assert_eq!(cached_execution_outcome, generic_execution_outcome);
         assert_eq!(cached_register_file, generic_register_file);
         assert_eq!(cached_memory, generic_memory);
+    }
+
+    #[test]
+    fn condition_failed_arm_words_short_circuit_before_family_classification() {
+        let mut register_file = ArmRegisterFile::default();
+        let mut current_program_status_register = ArmProgramStatusRegister::from_bits(0x0000_001F);
+        current_program_status_register.set_zero(false);
+        register_file
+            .apply_cpsr(current_program_status_register)
+            .unwrap();
+
+        let execution_outcome = try_execute_arm7tdmi_arm_opcode(&mut register_file, &mut RecordingMemory::default(), 0x0304_0000).unwrap();
+
+        assert_eq!(execution_outcome, Some(Arm7tdmiArmOpcodeExecutionOutcome::ConditionFailed));
     }
 }

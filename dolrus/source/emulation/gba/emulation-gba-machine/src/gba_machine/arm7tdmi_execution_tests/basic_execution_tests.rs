@@ -69,6 +69,33 @@ fn executes_next_thumb_instruction_and_advances_the_biased_program_counter() {
 }
 
 #[test]
+fn no_bios_branches_to_address_zero_use_the_hle_nop_call_thunk_instead_of_falling_into_the_irq_vector() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0000;
+    write_word(&mut machine, instruction_address, 0xE1A0_E00F);
+    write_word(&mut machine, instruction_address + 4, 0xE12F_FF10);
+    write_word(&mut machine, instruction_address + 8, 0xE3A0_1011);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8)
+        })
+        .unwrap();
+
+    let link_setup_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let branch_to_zero_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let synthetic_nop_call_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let resumed_mainline_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(link_setup_step.instruction_address(), instruction_address);
+    assert_eq!(branch_to_zero_step.instruction_address(), instruction_address + 4);
+    assert_eq!(synthetic_nop_call_step.instruction_address(), 0x0000_0000);
+    assert_eq!(synthetic_nop_call_step.opcode_bits(), 0xE12F_FF1E);
+    assert_eq!(resumed_mainline_step.instruction_address(), instruction_address + 8);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0x11);
+}
+
+#[test]
 fn executes_arm_loads_through_the_machine_memory_map() {
     let mut machine = GbaMachine::new().unwrap();
     let instruction_address = 0x0200_0200;

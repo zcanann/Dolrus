@@ -5,6 +5,7 @@ use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionStepOutco
 use emulation_session_types::SessionId;
 use std::{
     backtrace::Backtrace,
+    env,
     panic::{self, AssertUnwindSafe},
     path::{Path, PathBuf},
     sync::{
@@ -26,6 +27,7 @@ const SESSION_IDLE_SLEEP: Duration = Duration::from_millis(1);
 const FRAME_BUFFER_SLOT_COUNT: usize = 3;
 
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
+const GBA_EXECUTION_DIAGNOSTICS_ENV_VAR: &str = "DOLRUS_GBA_EXEC_DIAGNOSTICS";
 
 struct RuntimeGbaLinkedConsoleFrameSlots {
     published_frames: [Arc<RuntimeGbaLinkedSessionPublishedFrame>; FRAME_BUFFER_SLOT_COUNT],
@@ -60,7 +62,7 @@ impl RuntimeGbaLinkedSession {
             .map(|_| Some(emulation_gba_loader::GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&rom_bytes)))
             .collect::<Vec<_>>();
         let mut linked_session = GbaLinkedSession::from_machine_count_and_optional_program_load_requests(session_id, machine_count, &machine_load_requests)?;
-        linked_session.set_execution_diagnostics_enabled_for_all_machines(false)?;
+        linked_session.set_execution_diagnostics_enabled_for_all_machines(execution_diagnostics_requested())?;
 
         let console_count = linked_session.topology_summary().console_handles().len();
         let mut console_frame_slots = Vec::with_capacity(console_count);
@@ -134,6 +136,11 @@ impl RuntimeGbaLinkedSession {
         let mut frame_state = self.raw_frame_state.write().ok()?;
         frame_state.worker_error_message.take()
     }
+}
+
+fn execution_diagnostics_requested() -> bool {
+    env::var_os(GBA_EXECUTION_DIAGNOSTICS_ENV_VAR)
+        .is_some_and(|value| value != "0")
 }
 
 impl Drop for RuntimeGbaLinkedSession {

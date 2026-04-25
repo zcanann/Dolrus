@@ -13,7 +13,8 @@ use emulation_gba_io::{GbaDisplayControl, GbaIoRegisterBank};
 
 use self::addressing::{
     io_local_address, is_bios_address, is_game_pak_rom2_ex_address, is_game_pak_save_address, is_io_address, is_oam_address, is_palette_ram_address,
-    is_unmapped_low_memory_address, is_vram_address, object_attribute_address, offset_address, translate_game_pak_cartridge_local_address, video_ram_address,
+    is_unmapped_low_memory_address, is_vram_address, normalize_bus_address, object_attribute_address, offset_address,
+    translate_game_pak_cartridge_local_address, video_ram_address,
 };
 use self::joybus_status::touches_joybus_transmit_register_window;
 use crate::gba_detached_memory::GbaDetachedMemory;
@@ -394,6 +395,7 @@ impl GbaMemoryMap {
         &self,
         address: u32,
     ) -> Result<Option<u32>, DolrusError> {
+        let address = normalize_bus_address(address);
         if !matches!(address >> 24, 0x08..=0x0C) || !self.cartridge_rom_loaded()? {
             return Ok(None);
         }
@@ -405,6 +407,7 @@ impl GbaMemoryMap {
         &self,
         instruction_address: u32,
     ) -> Result<bool, DolrusError> {
+        let instruction_address = normalize_bus_address(instruction_address);
         if is_bios_address(instruction_address) {
             return Ok(false);
         }
@@ -565,6 +568,7 @@ impl GbaMemoryMap {
         instruction_address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<u32, DolrusError> {
+        let instruction_address = normalize_bus_address(instruction_address);
         if is_game_pak_save_address(instruction_address) {
             return self.load_game_pak_save_value(instruction_address, access_width);
         }
@@ -602,6 +606,7 @@ impl GbaMemoryMap {
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<u32, DolrusError> {
+        let address = normalize_bus_address(address);
         match access_width {
             Arm7tdmiMemoryAccessWidth::Word => self.read_mapped_word_aligned_fast(address),
             Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(self.read_mapped_halfword_aligned_fast(address)?)),
@@ -614,6 +619,7 @@ impl GbaMemoryMap {
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<u32, DolrusError> {
+        let address = normalize_bus_address(address);
         let Some(cartridge_local_address) = self.common_visible_rom_local_address(address)? else {
             return Err(DolrusError::new(format!(
                 "gba common visible ROM address 0x{address:08X} does not map into the Game Pak ROM window"
@@ -673,6 +679,7 @@ impl GbaMemoryMap {
         &mut self,
         address: u32,
     ) -> Result<u32, DolrusError> {
+        let address = normalize_bus_address(address);
         if is_game_pak_save_address(address) || (address & 1) != 0 {
             return self.load_halfword_value(address);
         }
@@ -684,6 +691,7 @@ impl GbaMemoryMap {
         &self,
         address: u32,
     ) -> Result<u8, DolrusError> {
+        let address = normalize_bus_address(address);
         if is_vram_address(address) && self.vram_reads_as_zero(address)? {
             return Ok(0);
         }
@@ -698,6 +706,7 @@ impl GbaMemoryMap {
         &self,
         address: u32,
     ) -> Result<u16, DolrusError> {
+        let address = normalize_bus_address(address);
         let aligned_address = address & !1;
         let lower_byte = self.read_u8(aligned_address)?;
         let upper_byte = self.read_u8(offset_address(aligned_address, 1)?)?;
@@ -709,6 +718,7 @@ impl GbaMemoryMap {
         &self,
         address: u32,
     ) -> Result<u32, DolrusError> {
+        let address = normalize_bus_address(address);
         let aligned_address = address & !3;
         let lower_halfword = self.read_halfword(aligned_address)?;
         let upper_halfword = self.read_halfword(offset_address(aligned_address, 2)?)?;
@@ -726,6 +736,7 @@ impl GbaMemoryMap {
         address: u32,
         value: u8,
     ) -> Result<(), DolrusError> {
+        let address = normalize_bus_address(address);
         self.write_u8_with_game_pak_interrupt_reporting(address, value)
             .map(|_| ())
     }
@@ -736,6 +747,7 @@ impl GbaMemoryMap {
         access_width: Arm7tdmiMemoryAccessWidth,
         value: u32,
     ) -> Result<(), DolrusError> {
+        let address = normalize_bus_address(address);
         match access_width {
             Arm7tdmiMemoryAccessWidth::Byte => {
                 let stored_byte = value as u8;
@@ -867,6 +879,7 @@ impl GbaMemoryMap {
         access_width: Arm7tdmiMemoryAccessWidth,
         value: u32,
     ) -> Result<GbaCartridgeGamePakInterruptRequest, DolrusError> {
+        let address = normalize_bus_address(address);
         if is_game_pak_save_address(address) {
             return self.store_game_pak_save_value_with_game_pak_interrupt_reporting(address, access_width, value);
         }
@@ -906,6 +919,7 @@ impl GbaMemoryMap {
         address: u32,
         value: u8,
     ) -> Result<GbaCartridgeGamePakInterruptRequest, DolrusError> {
+        let address = normalize_bus_address(address);
         if is_bios_address(address) {
             return Ok(GbaCartridgeGamePakInterruptRequest::none());
         }
@@ -941,6 +955,7 @@ impl GbaMemoryMap {
         address: u32,
         value: u8,
     ) -> Result<GbaCartridgeGamePakInterruptRequest, DolrusError> {
+        let address = normalize_bus_address(address);
         if is_bios_address(address) {
             return Ok(GbaCartridgeGamePakInterruptRequest::none());
         }
@@ -1122,6 +1137,7 @@ impl GbaMemoryMap {
         &mut self,
         address: u32,
     ) -> Result<u8, DolrusError> {
+        let address = normalize_bus_address(address);
         Ok(self.load_aligned_bytes(address, 1)?[0])
     }
 
@@ -1130,6 +1146,7 @@ impl GbaMemoryMap {
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<u32, DolrusError> {
+        let address = normalize_bus_address(address);
         let loaded_byte = u32::from(self.load_byte(address)?);
 
         Ok(match access_width {
@@ -1149,6 +1166,7 @@ impl GbaMemoryMap {
         &mut self,
         aligned_address: u32,
     ) -> Result<u16, DolrusError> {
+        let aligned_address = normalize_bus_address(aligned_address);
         if let Some(eeprom_value) = self.load_game_pak_rom2_eeprom_halfword(aligned_address)? {
             return Ok(eeprom_value);
         }
@@ -1163,6 +1181,7 @@ impl GbaMemoryMap {
         &mut self,
         aligned_address: u32,
     ) -> Result<u32, DolrusError> {
+        let aligned_address = normalize_bus_address(aligned_address);
         if is_io_address(aligned_address) {
             return Ok(u32::from_le_bytes(self.load_aligned_bytes(aligned_address, 4)?));
         }
@@ -1484,6 +1503,7 @@ impl GbaMemoryMap {
         &self,
         address: u32,
     ) -> Result<u8, DolrusError> {
+        let address = normalize_bus_address(address);
         if is_bios_address(address) {
             return self.firmware()?.read_u8(address);
         }
@@ -1529,6 +1549,7 @@ impl GbaMemoryMap {
         &self,
         aligned_address: u32,
     ) -> Result<u16, DolrusError> {
+        let aligned_address = normalize_bus_address(aligned_address);
         match aligned_address >> 24 {
             0x00 => {
                 if is_bios_address(aligned_address) {
@@ -1590,6 +1611,7 @@ impl GbaMemoryMap {
         &self,
         aligned_address: u32,
     ) -> Result<u32, DolrusError> {
+        let aligned_address = normalize_bus_address(aligned_address);
         if is_unmapped_low_memory_address(aligned_address) {
             return Ok(0);
         }
@@ -1652,6 +1674,7 @@ impl GbaMemoryMap {
         address: u32,
         value: u8,
     ) -> Result<GbaCartridgeGamePakInterruptRequest, DolrusError> {
+        let address = normalize_bus_address(address);
         if is_bios_address(address) || is_unmapped_low_memory_address(address) {
             return Ok(GbaCartridgeGamePakInterruptRequest::none());
         }

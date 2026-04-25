@@ -82,6 +82,25 @@ fn mirrors_iwram_across_the_full_bus_window() {
 }
 
 #[test]
+fn aliases_addresses_with_high_bus_nibbles_back_into_the_gba_memory_map() {
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map.write_u8(0x1200_0001, 0x5A).unwrap();
+    memory_map
+        .store(0x1300_0002, Arm7tdmiMemoryAccessWidth::Halfword, 0x1234)
+        .unwrap();
+
+    assert_eq!(memory_map.read_u8(0x0200_0001).unwrap(), 0x5A);
+    assert_eq!(memory_map.read_u8(0x1200_0001).unwrap(), 0x5A);
+    assert_eq!(
+        memory_map
+            .load(0x0300_0002, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        0x1234
+    );
+}
+
+#[test]
 fn applies_arm7tdmi_unaligned_word_load_rotation_rules() {
     let mut memory_map = GbaMemoryMap::new().unwrap();
     memory_map.write_u8(0x0200_0000, 0x44).unwrap();
@@ -803,6 +822,26 @@ fn detached_dma_memory_view_ignores_bios_and_unmapped_low_memory_stores() {
             .load(0x0000_4000, Arm7tdmiMemoryAccessWidth::Word)
             .unwrap(),
         0x0000_0000
+    );
+}
+
+#[test]
+fn detached_dma_memory_view_aliases_high_bus_nibbles_like_the_cpu_memory_map() {
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_and_non_io_memory_mut(|_register_bank, memory| {
+            memory.store(0x1200_0000, Arm7tdmiMemoryAccessWidth::Word, 0x1122_3344)?;
+            assert_eq!(memory.load(0x1200_0000, Arm7tdmiMemoryAccessWidth::Word)?, 0x1122_3344);
+            Ok(())
+        })
+        .unwrap();
+
+    assert_eq!(
+        memory_map
+            .load(0x0200_0000, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x1122_3344
     );
 }
 

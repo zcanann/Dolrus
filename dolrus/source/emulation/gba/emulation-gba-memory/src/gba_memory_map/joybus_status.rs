@@ -5,7 +5,7 @@ use emulation_gba_io::{
     GBA_IO_REGISTER_JOYSTAT_OFFSET, GbaIoRegisterBank,
 };
 
-use super::addressing::{io_local_address, offset_address};
+use super::addressing::{io_local_address, normalize_bus_address, offset_address};
 use super::{GBA_IO_END_ADDRESS, GBA_IO_START_ADDRESS, GBA_JOYBUS_RECEIVE_STATUS_MASK, GBA_JOYBUS_TRANSFER_PENDING_STATUS_MASK, GbaMemoryMap};
 
 pub(super) fn touches_joybus_transmit_register_window(
@@ -26,6 +26,7 @@ impl GbaMemoryMap {
         aligned_address: u32,
         byte_count: u32,
     ) -> Result<[u8; 4], DolrusError> {
+        let aligned_address = normalize_bus_address(aligned_address);
         if touches_joybus_receive_register_window(aligned_address, byte_count) {
             return self.load_io_bytes_and_clear_joybus_receive_status(aligned_address, byte_count);
         }
@@ -47,6 +48,7 @@ impl GbaMemoryMap {
         aligned_address: u32,
         byte_count: u32,
     ) -> Result<[u8; 4], DolrusError> {
+        let aligned_address = normalize_bus_address(aligned_address);
         let local_address = io_local_address(aligned_address)?;
 
         self.with_io_register_bank_mut(|register_bank| {
@@ -79,6 +81,7 @@ fn touches_register_window(
     register_window_start: u32,
     register_window_end: u32,
 ) -> bool {
+    let aligned_address = normalize_bus_address(aligned_address);
     let Some(local_address) = aligned_address.checked_sub(GBA_IO_START_ADDRESS) else {
         return false;
     };

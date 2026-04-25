@@ -23,6 +23,7 @@ use crate::gba_machine_arm7tdmi_instruction_step::{GbaMachineArm7tdmiInstruction
 const ARM_BLOCK_DATA_TRANSFER_CLASS_MASK: u32 = 0x0E00_0000;
 const ARM_BLOCK_DATA_TRANSFER_CLASS_BITS: u32 = 0x0800_0000;
 const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
+const GBA_HLE_BIOS_NOP_CALL_ENTRY_ADDRESS: u32 = 0x0000_0000;
 const GBA_HLE_IRQ_DISPATCH_INSTRUCTION_ADDRESS: u32 = 0x0000_0190;
 const GBA_HLE_IRQ_RETURN_INSTRUCTION_ADDRESS: u32 = 0x0000_0198;
 const GBA_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS: u32 = 0x0300_004C;
@@ -35,6 +36,7 @@ const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_LOAD_CALLBACK_POINTER_OPCODE: u32 = 0xE5
 const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_BRANCH_TO_CALLBACK_OPCODE: u32 = 0xE12F_FF10;
 const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_POP_LINK_REGISTER_OPCODE: u32 = 0xE8BD_4000;
 const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_RETURN_OPCODE: u32 = 0xE12F_FF1E;
+const GBA_SYNTHETIC_NO_BIOS_NOP_CALL_OPCODE: u32 = 0xE12F_FF1E;
 const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_CALLBACK_LITERAL_OFFSET: u32 = 24;
 const THUMB_BLOCK_DATA_TRANSFER_CLASS_MASK: u16 = 0xF000;
 const THUMB_BLOCK_DATA_TRANSFER_CLASS_BITS: u16 = 0xC000;
@@ -667,7 +669,15 @@ fn synthetic_no_bios_irq_handler_opcode_bits(
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
 ) -> Result<Option<u32>, DolrusError> {
-    if bios_loaded || execution_mode != ArmExecutionMode::Arm || !no_bios_irq_handler_window_contains(instruction_address) {
+    if bios_loaded || execution_mode != ArmExecutionMode::Arm {
+        return Ok(None);
+    }
+
+    if instruction_address == GBA_HLE_BIOS_NOP_CALL_ENTRY_ADDRESS {
+        return Ok(Some(GBA_SYNTHETIC_NO_BIOS_NOP_CALL_OPCODE));
+    }
+
+    if !no_bios_irq_handler_window_contains(instruction_address) {
         return Ok(None);
     }
 

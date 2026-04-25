@@ -17,6 +17,7 @@ const GBA_GAME_PAK_SAVE_START_ADDRESS: u32 = 0x0E00_0000;
 const GBA_GAME_PAK_SAVE_END_ADDRESS: u32 = 0x0E00_FFFF;
 const GBA_VRAM_START_ADDRESS: u32 = 0x0600_0000;
 const GBA_VRAM_END_ADDRESS: u32 = 0x06FF_FFFF;
+const GBA_BUS_ADDRESS_MASK: u32 = 0x0FFF_FFFF;
 
 pub(crate) struct GbaDmaMemoryView<'memory> {
     cartridge_handle: BusDeviceHandle,
@@ -41,6 +42,7 @@ impl<'memory> GbaDmaMemoryView<'memory> {
         &self,
         address: u32,
     ) -> Result<u8, DolrusError> {
+        let address = normalize_bus_address(address);
         if is_io_address(address) {
             return Err(detached_io_access_error(address));
         }
@@ -59,6 +61,7 @@ impl<'memory> GbaDmaMemoryView<'memory> {
         address: u32,
         value: u8,
     ) -> Result<(), DolrusError> {
+        let address = normalize_bus_address(address);
         if is_io_address(address) {
             return Err(detached_io_access_error(address));
         }
@@ -73,6 +76,7 @@ impl<'memory> GbaDmaMemoryView<'memory> {
         &mut self,
         aligned_address: u32,
     ) -> Result<u16, DolrusError> {
+        let aligned_address = normalize_bus_address(aligned_address);
         if let Some(eeprom_value) = self.load_game_pak_rom2_eeprom_halfword(aligned_address)? {
             return Ok(eeprom_value);
         }
@@ -87,6 +91,7 @@ impl<'memory> GbaDmaMemoryView<'memory> {
         &self,
         aligned_address: u32,
     ) -> Result<u32, DolrusError> {
+        let aligned_address = normalize_bus_address(aligned_address);
         let byte_0 = self.read_u8(aligned_address)?;
         let byte_1 = self.read_u8(offset_address(aligned_address, 1)?)?;
         let byte_2 = self.read_u8(offset_address(aligned_address, 2)?)?;
@@ -100,6 +105,7 @@ impl<'memory> GbaDmaMemoryView<'memory> {
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<u32, DolrusError> {
+        let address = normalize_bus_address(address);
         let loaded_byte = u32::from(self.read_u8(address)?);
 
         Ok(match access_width {
@@ -121,6 +127,7 @@ impl<'memory> GbaDmaMemoryView<'memory> {
         value: u16,
         remaining_transfer_unit_count: u32,
     ) -> Result<(), DolrusError> {
+        let aligned_address = normalize_bus_address(aligned_address);
         if self.store_game_pak_rom2_eeprom_halfword(aligned_address, value, remaining_transfer_unit_count)? {
             return Ok(());
         }
@@ -139,6 +146,7 @@ impl<'memory> GbaDmaMemoryView<'memory> {
         aligned_address: u32,
         value: u32,
     ) -> Result<(), DolrusError> {
+        let aligned_address = normalize_bus_address(aligned_address);
         if is_vram_address(aligned_address) && !gba_vram_access_policy::vram_aligned_store_is_writable(aligned_address, self.display_control)? {
             return Ok(());
         }
@@ -156,6 +164,7 @@ impl<'memory> GbaDmaMemoryView<'memory> {
         access_width: Arm7tdmiMemoryAccessWidth,
         value: u32,
     ) -> Result<(), DolrusError> {
+        let address = normalize_bus_address(address);
         let stored_byte = match access_width {
             Arm7tdmiMemoryAccessWidth::Byte => value as u8,
             Arm7tdmiMemoryAccessWidth::Halfword => ((value >> (8 * (address & 0x1))) & 0xFF) as u8,
@@ -176,6 +185,7 @@ impl<'memory> GbaDmaMemoryView<'memory> {
         &mut self,
         aligned_address: u32,
     ) -> Result<Option<u16>, DolrusError> {
+        let aligned_address = normalize_bus_address(aligned_address);
         if !is_game_pak_rom2_ex_address(aligned_address) {
             return Ok(None);
         }
@@ -190,6 +200,7 @@ impl<'memory> GbaDmaMemoryView<'memory> {
         value: u16,
         remaining_transfer_unit_count: u32,
     ) -> Result<bool, DolrusError> {
+        let aligned_address = normalize_bus_address(aligned_address);
         if !is_game_pak_rom2_ex_address(aligned_address) {
             return Ok(false);
         }
@@ -311,4 +322,8 @@ fn offset_address(
     base_address
         .checked_add(offset)
         .ok_or_else(|| DolrusError::new(format!("GBA memory address 0x{base_address:08X} overflowed by 0x{offset:08X}")))
+}
+
+const fn normalize_bus_address(address: u32) -> u32 {
+    address & GBA_BUS_ADDRESS_MASK
 }

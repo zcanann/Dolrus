@@ -9,6 +9,7 @@ use crate::{
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Arm7tdmiArmOpcodeExecutionOutcome {
+    ConditionFailed,
     Branch(ArmBranchExecutionOutcome),
     ProgramStatusTransfer(ArmProgramStatusTransferExecutionOutcome),
     SingleDataSwap(Arm7tdmiArmSingleDataSwapExecutionOutcome),
@@ -24,6 +25,7 @@ pub enum Arm7tdmiArmOpcodeExecutionOutcome {
 impl Arm7tdmiArmOpcodeExecutionOutcome {
     pub const fn writes_program_counter(&self) -> bool {
         match self {
+            Self::ConditionFailed => false,
             Self::Branch(branch_execution_outcome) => {
                 matches!(branch_execution_outcome, ArmBranchExecutionOutcome::BranchTaken { .. })
             }
@@ -61,7 +63,8 @@ mod tests {
     };
 
     #[test]
-    fn reports_branch_condition_failures_as_non_program_counter_writes() {
+    fn reports_condition_failures_as_non_program_counter_writes() {
+        assert!(!Arm7tdmiArmOpcodeExecutionOutcome::ConditionFailed.writes_program_counter());
         assert!(!Arm7tdmiArmOpcodeExecutionOutcome::Branch(ArmBranchExecutionOutcome::ConditionFailed).writes_program_counter());
     }
 
