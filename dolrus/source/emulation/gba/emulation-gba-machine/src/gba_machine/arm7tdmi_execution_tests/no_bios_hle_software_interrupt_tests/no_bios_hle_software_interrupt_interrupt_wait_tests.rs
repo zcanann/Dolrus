@@ -189,7 +189,22 @@ fn thumb_vblank_intr_wait_discards_old_acknowledged_vblank_flags_and_enters_halt
             .arm7tdmi_register_file()
             .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
             .unwrap(),
-        instruction_address + 6
+        GBA_HLE_BIOS_NOP_CALL_LOCAL_ADDRESS + 8
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap(),
+        ArmPrivilegeMode::Supervisor
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .execution_mode(),
+        ArmExecutionMode::Arm
     );
     assert_eq!(instruction_step.cycle_count(), 62);
 }
@@ -227,5 +242,27 @@ fn thumb_intr_wait_without_acknowledged_flags_enters_halt_with_only_the_read_and
     );
     assert_eq!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Halt));
     assert_eq!(machine.pending_no_bios_intr_wait_interrupt_mask, Some(GbaInterruptKind::VBlank.bit_mask()));
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        GBA_HLE_BIOS_NOP_CALL_LOCAL_ADDRESS + 8
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap(),
+        ArmPrivilegeMode::Supervisor
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .execution_mode(),
+        ArmExecutionMode::Arm
+    );
     assert_eq!(instruction_step.cycle_count(), 61);
 }

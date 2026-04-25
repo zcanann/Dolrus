@@ -278,6 +278,11 @@ pub(super) fn service_pending_arm7tdmi_interrupt_request_if_delay_elapsed(machin
 }
 
 pub(super) fn service_pending_arm7tdmi_interrupt_request(machine: &mut GbaMachine) -> Result<bool, DolrusError> {
+    let bios_loaded = machine.memory_map.bios_loaded()?;
+    if !bios_loaded && machine.no_bios_irq_handler_active {
+        return Ok(false);
+    }
+
     machine.arm7tdmi_irq_entry_delay_remaining_cycles = None;
     refresh_cached_interrupt_control_state(machine)?;
     let enabled_pending_interrupt_mask = cached_enabled_pending_interrupts(machine);
@@ -292,8 +297,9 @@ pub(super) fn service_pending_arm7tdmi_interrupt_request(machine: &mut GbaMachin
     };
 
     if interrupt_was_serviced {
-        if !machine.memory_map.bios_loaded()? {
+        if !bios_loaded {
             machine.record_no_bios_irq_acknowledge_flags(enabled_pending_interrupt_mask)?;
+            machine.no_bios_irq_handler_active = true;
         }
         machine.arm7tdmi_game_pak_prefetch_state = None;
         machine.arm7tdmi_next_instruction_fetch_is_sequential = false;

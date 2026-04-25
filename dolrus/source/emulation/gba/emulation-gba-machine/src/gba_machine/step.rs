@@ -24,6 +24,9 @@ use super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerStat
 use crate::GbaMachineStepOutcome;
 use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionStep;
 
+const GBA_HLE_IRQ_RETURN_INSTRUCTION_ADDRESS: u32 = 0x0000_0198;
+const GBA_HLE_IRQ_RETURN_OPCODE: u32 = 0xE25E_F004;
+
 impl GbaMachine {
     #[deprecated(note = "Prefer step_into(...) to reuse caller-owned outcome storage and avoid owned step allocation.")]
     #[doc(hidden)]
@@ -632,18 +635,6 @@ fn execute_arm7tdmi_instruction_budget(
             machine.arm7tdmi_low_power_state = None;
         }
 
-        if machine.pending_no_bios_intr_wait_interrupt_mask.is_some()
-            && machine.arm7tdmi_low_power_state.is_none()
-            && machine
-                .arm7tdmi_register_file()
-                .program_status_register()
-                .try_privilege_mode()?
-                != ArmPrivilegeMode::Irq
-            && !machine.complete_pending_no_bios_intr_wait_after_irq_handler_return()?
-        {
-            continue;
-        }
-
         if machine.arm7tdmi_low_power_state.is_some() {
             if low_power_wake_cycles_until_next_runtime_boundary(machine)?.is_none() {
                 advance_machine_elapsed_cycles(machine, available_cycles)?;
@@ -799,6 +790,20 @@ fn execute_arm7tdmi_instruction_budget(
                 )?;
             }
 
+            if instruction_completes_no_bios_irq_handler_return(&instruction_step) {
+                machine.no_bios_irq_handler_active = false;
+                if !machine.complete_pending_no_bios_intr_wait_after_irq_handler_return()? {
+                    flush_batched_instruction_runtime_cycles(
+                        machine,
+                        machine_step_outcome,
+                        &mut arm7tdmi_step_summary,
+                        &mut runtime_step_accumulator,
+                        &mut batched_instruction_runtime_cycle_count,
+                    )?;
+                    break;
+                }
+            }
+
             if instruction_step.cycle_count() > available_cycles {
                 machine.arm7tdmi_cycle_overrun = instruction_step.cycle_count() - available_cycles;
                 available_cycles = 0;
@@ -823,6 +828,7 @@ fn execute_arm7tdmi_instruction_budget(
                 )?;
                 break;
             }
+
             if available_cycles == 0 {
                 flush_batched_instruction_runtime_cycles(
                     machine,
@@ -850,6 +856,12 @@ fn execute_arm7tdmi_instruction_budget(
 
     runtime_step_accumulator.finalize(&mut arm7tdmi_step_summary, machine_step_outcome)?;
     Ok(arm7tdmi_step_summary)
+}
+
+fn instruction_completes_no_bios_irq_handler_return(instruction_step: &GbaMachineArm7tdmiInstructionStep) -> bool {
+    instruction_step.execution_mode() == emulation_arm_core::ArmExecutionMode::Arm
+        && instruction_step.instruction_address() == GBA_HLE_IRQ_RETURN_INSTRUCTION_ADDRESS
+        && instruction_step.opcode_bits() == GBA_HLE_IRQ_RETURN_OPCODE
 }
 
 fn record_machine_active_cycles(
@@ -1009,18 +1021,6 @@ fn try_execute_next_active_block_tail_instruction(machine: &mut GbaMachine) -> R
         == ArmPrivilegeMode::Irq
     {
         machine.arm7tdmi_low_power_state = None;
-    }
-
-    if machine.pending_no_bios_intr_wait_interrupt_mask.is_some()
-        && machine.arm7tdmi_low_power_state.is_none()
-        && machine
-            .arm7tdmi_register_file()
-            .program_status_register()
-            .try_privilege_mode()?
-            != ArmPrivilegeMode::Irq
-        && !machine.complete_pending_no_bios_intr_wait_after_irq_handler_return()?
-    {
-        return Ok(None);
     }
 
     if machine.arm7tdmi_low_power_state.is_some() {

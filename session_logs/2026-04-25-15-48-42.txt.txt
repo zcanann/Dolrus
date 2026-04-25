@@ -1,0 +1,19 @@
+Session focus:
+- Continued the GBA random smoke ARM-fuzz loop after the Animal Snap no-BIOS IRQ/IntrWait failure.
+
+Changes:
+- Staged no-BIOS HLE IntrWait/VBlankIntrWait returns through a synthetic Supervisor-mode BIOS return point instead of returning directly to the caller while the machine is halted.
+- Completed pending no-BIOS IntrWait only when the synthetic BIOS IRQ return instruction at 0x00000198 executes. This avoids treating a game IRQ handler's temporary System-mode callback as if the IRQ handler had returned.
+- Added a no-BIOS IRQ dispatch guard so the synthetic BIOS IRQ handler serializes interrupt dispatch until its 0x00000198 return stub completes. Gadget Racers was re-entering its IRQ callback path in System mode and eventually returning through fake BIOS space as Thumb code at 0x00000186.
+- Added integration coverage for System-mode callbacks inside no-BIOS IRQ handlers, including the non-reentry guard.
+
+Validation:
+- Animal Snap 180-frame tap-a-start diagnostic completed with visible output and no step_error.
+- Gadget Racers 120-frame tap-a-start diagnostic completed with visible output and no step_error.
+- Random sample seed 20260433, 100 GBA ROMs, tap-a-start scenario: completed without worker errors after the no-BIOS IRQ guard. Visual blank/solid classifications remain present and are separate eval targets.
+- cargo test -p emulation-gba-machine no_bios_hle_software_interrupt -- --nocapture
+- cargo test -p emulation-gba-machine no_bios_irq -- --nocapture
+- cargo test --workspace
+
+Notes:
+- The next actionable random-smoke loop can continue from seed 20260434 or a larger sample. Current loud worker-error class from seed 20260433 is cleared.

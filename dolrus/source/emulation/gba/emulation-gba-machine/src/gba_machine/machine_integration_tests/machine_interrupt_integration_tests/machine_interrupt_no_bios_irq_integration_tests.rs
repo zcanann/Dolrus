@@ -772,6 +772,198 @@ fn no_bios_vblank_intr_wait_reenters_halt_after_an_unrequested_irq_handler_retur
 }
 
 #[test]
+fn no_bios_intr_wait_does_not_treat_handler_system_mode_callback_as_irq_return() {
+    const MAINLINE_INSTRUCTION_ADDRESS: u32 = 0x0200_0100;
+    const HLE_IRQ_HANDLER_ADDRESS: u32 = 0x0300_0200;
+    const GBA_IRQ_STACK_POINTER: u32 = 0x0300_7FA0;
+    const GBA_SYSTEM_STACK_POINTER: u32 = 0x0300_7F00;
+    const ARM_OPCODE_VBLANK_INTR_WAIT: u32 = 0xEF00_0005;
+    const ARM_OPCODE_MRS_R3_CPSR: u32 = 0xE10F_3000;
+    const ARM_OPCODE_BIC_R3_MODE_AND_IRQ_BITS: u32 = 0xE3C3_30DF;
+    const ARM_OPCODE_ORR_R3_SYSTEM_MODE: u32 = 0xE383_301F;
+    const ARM_OPCODE_MSR_CPSR_CONTROL_R3: u32 = 0xE129_F003;
+    const ARM_OPCODE_MOV_R4_IMMEDIATE_0X44: u32 = 0xE3A0_4044;
+
+    let mut machine = GbaMachine::new().unwrap();
+    write_word(&mut machine, MAINLINE_INSTRUCTION_ADDRESS, ARM_OPCODE_VBLANK_INTR_WAIT);
+    write_word(&mut machine, GBA_HLE_IRQ_HANDLER_POINTER_ADDRESS, HLE_IRQ_HANDLER_ADDRESS);
+    write_word(&mut machine, HLE_IRQ_HANDLER_ADDRESS, ARM_OPCODE_MRS_R3_CPSR);
+    write_word(&mut machine, HLE_IRQ_HANDLER_ADDRESS + 4, ARM_OPCODE_BIC_R3_MODE_AND_IRQ_BITS);
+    write_word(&mut machine, HLE_IRQ_HANDLER_ADDRESS + 8, ARM_OPCODE_ORR_R3_SYSTEM_MODE);
+    write_word(&mut machine, HLE_IRQ_HANDLER_ADDRESS + 12, ARM_OPCODE_MSR_CPSR_CONTROL_R3);
+    write_word(&mut machine, HLE_IRQ_HANDLER_ADDRESS + 16, ARM_OPCODE_MOV_R4_IMMEDIATE_0X44);
+    initialize_arm7tdmi_instruction_execution(&mut machine, MAINLINE_INSTRUCTION_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(4, 0)?;
+            register_file.write_register(13, GBA_SYSTEM_STACK_POINTER)?;
+            register_file.set_privilege_mode(ArmPrivilegeMode::Irq)?;
+            register_file.write_register(13, GBA_IRQ_STACK_POINTER)?;
+            register_file.set_privilege_mode(ArmPrivilegeMode::System)
+        })
+        .unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(
+                u32::from(GBA_IO_REGISTER_IE_OFFSET),
+                GbaInterruptKind::Timer0.bit_mask() | GbaInterruptKind::VBlank.bit_mask(),
+            )?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            Ok(())
+        })
+        .unwrap();
+
+    let mut reached_vblank_intr_wait = false;
+    for _step_index in 0..128 {
+        machine.step(1).unwrap();
+        if machine.arm7tdmi_low_power_state == Some(GbaMachineArm7tdmiLowPowerState::Halt)
+            && machine.pending_no_bios_intr_wait_interrupt_mask == Some(GbaInterruptKind::VBlank.bit_mask())
+        {
+            reached_vblank_intr_wait = true;
+            break;
+        }
+    }
+    assert!(reached_vblank_intr_wait);
+
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.request_interrupts(GbaInterruptKind::Timer0.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(0);
+
+    let mut reached_system_callback_body = false;
+    let mut execution_history = Vec::new();
+    for _step_index in 0..128 {
+        let step_outcome = machine.step(1).unwrap();
+        let privilege_mode = machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap();
+        let register_4_value = machine.arm7tdmi_register_file().read_register(4).unwrap();
+        execution_history.push((
+            step_outcome.executed_arm7tdmi_instruction_count(),
+            privilege_mode,
+            machine.arm7tdmi_low_power_state,
+            machine.pending_no_bios_intr_wait_interrupt_mask,
+            register_4_value,
+        ));
+
+        if privilege_mode == ArmPrivilegeMode::System && register_4_value == 0x44 {
+            reached_system_callback_body = true;
+            break;
+        }
+    }
+
+    assert!(reached_system_callback_body, "execution history: {execution_history:?}");
+    assert_eq!(machine.arm7tdmi_low_power_state, None);
+    assert_eq!(machine.pending_no_bios_intr_wait_interrupt_mask, Some(GbaInterruptKind::VBlank.bit_mask()));
+    assert_eq!(
+        read_halfword(&machine, GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS),
+        GbaInterruptKind::Timer0.bit_mask()
+    );
+}
+
+#[test]
+fn no_bios_irq_dispatch_does_not_reenter_while_handler_runs_in_system_mode() {
+    const MAINLINE_INSTRUCTION_ADDRESS: u32 = 0x0200_0100;
+    const HLE_IRQ_HANDLER_ADDRESS: u32 = 0x0300_0200;
+    const GBA_IRQ_STACK_POINTER: u32 = 0x0300_7FA0;
+    const GBA_SYSTEM_STACK_POINTER: u32 = 0x0300_7F00;
+    const ARM_OPCODE_NO_OPERATION: u32 = 0xE1A0_0000;
+    const ARM_OPCODE_MRS_R3_CPSR: u32 = 0xE10F_3000;
+    const ARM_OPCODE_BIC_R3_MODE_AND_IRQ_BITS: u32 = 0xE3C3_30DF;
+    const ARM_OPCODE_ORR_R3_SYSTEM_MODE: u32 = 0xE383_301F;
+    const ARM_OPCODE_MSR_CPSR_CONTROL_R3: u32 = 0xE129_F003;
+    const ARM_OPCODE_MOV_R4_IMMEDIATE_0X44: u32 = 0xE3A0_4044;
+    const ARM_OPCODE_MOV_R5_IMMEDIATE_0X55: u32 = 0xE3A0_5055;
+
+    let mut machine = GbaMachine::new().unwrap();
+    write_word(&mut machine, MAINLINE_INSTRUCTION_ADDRESS, ARM_OPCODE_NO_OPERATION);
+    write_word(&mut machine, GBA_HLE_IRQ_HANDLER_POINTER_ADDRESS, HLE_IRQ_HANDLER_ADDRESS);
+    write_word(&mut machine, HLE_IRQ_HANDLER_ADDRESS, ARM_OPCODE_MRS_R3_CPSR);
+    write_word(&mut machine, HLE_IRQ_HANDLER_ADDRESS + 4, ARM_OPCODE_BIC_R3_MODE_AND_IRQ_BITS);
+    write_word(&mut machine, HLE_IRQ_HANDLER_ADDRESS + 8, ARM_OPCODE_ORR_R3_SYSTEM_MODE);
+    write_word(&mut machine, HLE_IRQ_HANDLER_ADDRESS + 12, ARM_OPCODE_MSR_CPSR_CONTROL_R3);
+    write_word(&mut machine, HLE_IRQ_HANDLER_ADDRESS + 16, ARM_OPCODE_MOV_R4_IMMEDIATE_0X44);
+    write_word(&mut machine, HLE_IRQ_HANDLER_ADDRESS + 20, ARM_OPCODE_MOV_R5_IMMEDIATE_0X55);
+    initialize_arm7tdmi_instruction_execution(&mut machine, MAINLINE_INSTRUCTION_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(4, 0)?;
+            register_file.write_register(5, 0)?;
+            register_file.write_register(13, GBA_SYSTEM_STACK_POINTER)?;
+            register_file.set_privilege_mode(ArmPrivilegeMode::Irq)?;
+            register_file.write_register(13, GBA_IRQ_STACK_POINTER)?;
+            register_file.set_privilege_mode(ArmPrivilegeMode::System)
+        })
+        .unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(
+                u32::from(GBA_IO_REGISTER_IE_OFFSET),
+                GbaInterruptKind::Timer0.bit_mask() | GbaInterruptKind::VBlank.bit_mask(),
+            )?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            register_bank.request_interrupts(GbaInterruptKind::Timer0.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(0);
+
+    let mut reached_system_handler_body = false;
+    let mut execution_history = Vec::new();
+    for _step_index in 0..128 {
+        let step_outcome = machine.step(1).unwrap();
+        let privilege_mode = machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap();
+        let register_4_value = machine.arm7tdmi_register_file().read_register(4).unwrap();
+        execution_history.push((step_outcome.executed_arm7tdmi_instruction_count(), privilege_mode, register_4_value));
+
+        if privilege_mode == ArmPrivilegeMode::System && register_4_value == 0x44 {
+            reached_system_handler_body = true;
+            break;
+        }
+    }
+
+    assert!(reached_system_handler_body, "execution history: {execution_history:?}");
+
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.request_interrupts(GbaInterruptKind::VBlank.bit_mask());
+            Ok(())
+        })
+        .unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(0);
+
+    let next_handler_step_outcome = machine.step(1).unwrap();
+
+    assert_eq!(next_handler_step_outcome.executed_arm7tdmi_instruction_count(), 1);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 0x55);
+    assert_eq!(
+        read_halfword(&machine, GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS),
+        GbaInterruptKind::Timer0.bit_mask()
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap(),
+        ArmPrivilegeMode::System
+    );
+}
+
+#[test]
 fn no_bios_irq_dispatch_refreshes_the_external_bios_window_to_the_official_irq_handler_pattern() {
     const MAINLINE_INSTRUCTION_ADDRESS: u32 = 0x0200_0100;
     const HLE_IRQ_HANDLER_ADDRESS: u32 = 0x0300_0200;

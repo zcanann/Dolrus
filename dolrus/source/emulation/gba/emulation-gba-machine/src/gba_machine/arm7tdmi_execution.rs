@@ -24,6 +24,7 @@ const ARM_BLOCK_DATA_TRANSFER_CLASS_MASK: u32 = 0x0E00_0000;
 const ARM_BLOCK_DATA_TRANSFER_CLASS_BITS: u32 = 0x0800_0000;
 const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
 const GBA_HLE_BIOS_NOP_CALL_ENTRY_ADDRESS: u32 = 0x0000_0000;
+const GBA_HLE_BIOS_SOFTWARE_INTERRUPT_RETURN_ADDRESS: u32 = 0x0000_01A0;
 const GBA_HLE_IRQ_DISPATCH_INSTRUCTION_ADDRESS: u32 = 0x0000_0190;
 const GBA_HLE_IRQ_HANDLER_ENTRY_ADDRESS: u32 = 0x0000_0184;
 const GBA_HLE_IRQ_RETURN_INSTRUCTION_ADDRESS: u32 = 0x0000_0198;
@@ -263,6 +264,7 @@ impl GbaMachine {
                     synthesize_no_bios_direct_irq_return_if_needed(
                         register_file,
                         bios_loaded,
+                        instruction_address,
                         previous_program_status_register,
                         previous_arm_opcode_bits,
                         opcode_bits,
@@ -421,6 +423,12 @@ impl GbaMachine {
                     .clear_active_hle_software_interrupt();
             }
             hle_result?;
+            if hle_software_interrupt_enters_no_bios_interrupt_wait(pending_hle_software_interrupt, self.pending_no_bios_intr_wait_interrupt_mask) {
+                stage_no_bios_hle_interrupt_wait_return(&mut self.arm7tdmi_register_file)?;
+                self.clear_active_arm7tdmi_block_cursor();
+                self.arm7tdmi_sequential_fetch_queue.clear();
+                self.arm7tdmi_next_instruction_fetch_is_sequential = false;
+            }
             let additional_hle_cycle_count = self.estimate_hle_software_interrupt_extra_cycle_count(
                 instruction_step.execution_mode(),
                 instruction_step.instruction_address(),
@@ -519,6 +527,27 @@ fn synthesize_hle_software_interrupt_exception_state(
         ArmExceptionKind::SoftwareInterrupt.return_link_register_value(caller_program_counter, caller_program_status_register.execution_mode()),
     )?;
     register_file.apply_cpsr(current_program_status_register)
+}
+
+fn hle_software_interrupt_enters_no_bios_interrupt_wait(
+    software_interrupt: crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt,
+    pending_no_bios_intr_wait_interrupt_mask: Option<u16>,
+) -> bool {
+    pending_no_bios_intr_wait_interrupt_mask.is_some()
+        && matches!(
+            software_interrupt,
+            crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt::IntrWait { .. }
+                | crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt::VBlankIntrWait
+        )
+}
+
+fn stage_no_bios_hle_interrupt_wait_return(register_file: &mut ArmRegisterFile) -> Result<(), DolrusError> {
+    register_file.set_privilege_mode(ArmPrivilegeMode::Supervisor)?;
+    let mut supervisor_program_status_register = register_file.program_status_register();
+    supervisor_program_status_register.set_execution_mode(ArmExecutionMode::Arm);
+    supervisor_program_status_register.set_irq_disabled(false);
+    register_file.apply_cpsr(supervisor_program_status_register)?;
+    prepare_program_counter_for_control_transfer(register_file, GBA_HLE_BIOS_SOFTWARE_INTERRUPT_RETURN_ADDRESS, ArmExecutionMode::Arm).map(|_| ())
 }
 
 fn advance_program_counter_for_sequential_execution(
@@ -660,12 +689,18 @@ fn unsupported_opcode_error(
 fn synthesize_no_bios_direct_irq_return_if_needed(
     register_file: &mut ArmRegisterFile,
     bios_loaded: bool,
+    instruction_address: u32,
     previous_program_status_register: ArmProgramStatusRegister,
     previous_arm_opcode_bits: Option<u32>,
     opcode_bits: u32,
 ) -> Result<(), DolrusError> {
     if bios_loaded || opcode_bits != ARM_BRANCH_EXCHANGE_LINK_REGISTER_OPCODE {
         return Ok(());
+    }
+    if previous_program_status_register.try_privilege_mode()? == ArmPrivilegeMode::Supervisor
+        && instruction_address == GBA_HLE_BIOS_SOFTWARE_INTERRUPT_RETURN_ADDRESS
+    {
+        return synthesize_no_bios_direct_supervisor_return(register_file);
     }
     if !matches!(previous_arm_opcode_bits, Some(previous_opcode) if arm_opcode_writes_saved_program_status_register_control_bits(previous_opcode)) {
         return Ok(());
@@ -674,6 +709,19 @@ fn synthesize_no_bios_direct_irq_return_if_needed(
         return Ok(());
     }
 
+    let branch_target_execution_mode = register_file.program_status_register().execution_mode();
+    let target_instruction_address = instruction_address_for_execution(register_file, branch_target_execution_mode)?;
+    if is_bios_address(target_instruction_address) {
+        return Ok(());
+    }
+
+    let saved_program_status_register = register_file.saved_program_status_register()?;
+    register_file.apply_cpsr(saved_program_status_register)?;
+    prepare_program_counter_for_control_transfer(register_file, target_instruction_address, saved_program_status_register.execution_mode())?;
+    Ok(())
+}
+
+fn synthesize_no_bios_direct_supervisor_return(register_file: &mut ArmRegisterFile) -> Result<(), DolrusError> {
     let branch_target_execution_mode = register_file.program_status_register().execution_mode();
     let target_instruction_address = instruction_address_for_execution(register_file, branch_target_execution_mode)?;
     if is_bios_address(target_instruction_address) {
