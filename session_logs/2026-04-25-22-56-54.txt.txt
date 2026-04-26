@@ -1,0 +1,32 @@
+Session summary
+===============
+
+Context
+-------
+- Continued GBA smoke-farm work after the library grew to thousands of nested ROMs.
+- Treated Explorer.exe stalls as external Windows noise rather than emulator or test slowness.
+- Previous commit handled one Wii U Virtual Console Thumb no-op and left the farm ready for broader sampling.
+
+Changes
+-------
+- Added `--sample-offset <count>` to `app-headless gba-boot-smoke`.
+- Seeded sampling now shuffles deterministically once, then selects a stable offset window.
+- This lets long farm runs be chunked and resumed without retesting the same seeded ROMs.
+- Added unit coverage for parsing the offset, selecting offset windows, offset-without-count, and offsets past the end.
+
+Validation
+----------
+- `cargo fmt -p app-headless --check`
+- `cargo test -p app-headless boot_smoke -- --nocapture`
+- `cargo test --workspace`
+- Ran seeded smoke slice:
+  - `--sample-count 64 --sample-offset 64 --sample-seed 2026042601`
+  - Scenario: `tap-a-start`
+  - Duration: 8 seconds
+  - Result: no `WorkerError` or hard ARM crash in that slice.
+
+Next
+----
+- Continue the seeded suite in offset windows, starting at offset 128 for the same seed.
+- Stop on the first hard worker error, persistent startup failure for a known-good ROM, or actionable quiet bucket with diagnostics.
+- Keep visual-only buckets separate from CPU/runtime failures unless they correlate with a boot stall.

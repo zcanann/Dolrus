@@ -91,6 +91,7 @@ pub struct BootSmokeOptions {
     rom_directory: Option<PathBuf>,
     rom_paths: Vec<PathBuf>,
     sample_count: Option<usize>,
+    sample_offset: usize,
     sample_seed: u64,
     scenarios: Vec<BootSmokeScenario>,
     stop_after_failures: Option<usize>,
@@ -249,12 +250,13 @@ pub fn run_boot_smoke_command(arguments: impl IntoIterator<Item = String>) -> Re
     rom_paths.sort();
     rom_paths.dedup();
     let discovered_rom_count = rom_paths.len();
-    apply_boot_smoke_rom_sampling(&mut rom_paths, options.sample_count, options.sample_seed);
+    apply_boot_smoke_rom_sampling(&mut rom_paths, options.sample_count, options.sample_offset, options.sample_seed);
     if rom_paths.len() != discovered_rom_count {
         println!(
-            "Selected {} of {discovered_rom_count} ROMs using sample seed 0x{:016X}.",
+            "Selected {} of {discovered_rom_count} ROMs using sample seed 0x{:016X} and offset {}.",
             rom_paths.len(),
-            options.sample_seed
+            options.sample_seed,
+            options.sample_offset
         );
     }
 
@@ -315,7 +317,7 @@ pub fn run_boot_smoke_command(arguments: impl IntoIterator<Item = String>) -> Re
 }
 
 pub fn usage_text() -> &'static str {
-    "Usage: app-headless gba-boot-smoke [--rom <path>]... [--rom-dir <directory>] [--scenario idle|tap-a|tap-a-start|advance]... [--duration-seconds <seconds>] [--poll-ms <milliseconds>] [--sample-count <count>] [--sample-seed <integer>] [--stop-after-failures <count>] [--stop-after-worker-errors <count>] [--allow-visual-failures] [--tap-press-ms <milliseconds>] [--tap-release-ms <milliseconds>] [--json-out <path>]"
+    "Usage: app-headless gba-boot-smoke [--rom <path>]... [--rom-dir <directory>] [--scenario idle|tap-a|tap-a-start|advance]... [--duration-seconds <seconds>] [--poll-ms <milliseconds>] [--sample-count <count>] [--sample-offset <count>] [--sample-seed <integer>] [--stop-after-failures <count>] [--stop-after-worker-errors <count>] [--allow-visual-failures] [--tap-press-ms <milliseconds>] [--tap-release-ms <milliseconds>] [--json-out <path>]"
 }
 
 fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Result<BootSmokeOptions> {
@@ -326,6 +328,7 @@ fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Resu
     let mut rom_directory = None;
     let mut rom_paths = Vec::new();
     let mut sample_count = None;
+    let mut sample_offset = 0usize;
     let mut sample_seed = DEFAULT_SAMPLE_SEED;
     let mut scenarios = Vec::new();
     let mut stop_after_failures = None;
@@ -370,6 +373,12 @@ fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Resu
                     .next()
                     .context("Missing value after --sample-count.")?;
                 sample_count = Some(parse_usize_argument(&count, "--sample-count")?);
+            }
+            "--sample-offset" => {
+                let offset = arguments
+                    .next()
+                    .context("Missing value after --sample-offset.")?;
+                sample_offset = parse_usize_argument(&offset, "--sample-offset")?;
             }
             "--sample-seed" => {
                 let seed = arguments.next().context("Missing value after --sample-seed.")?;
@@ -432,6 +441,7 @@ fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Resu
         rom_directory,
         rom_paths,
         sample_count,
+        sample_offset,
         sample_seed,
         scenarios,
         stop_after_failures,
@@ -698,17 +708,25 @@ fn discover_gba_roms(rom_directory: &Path) -> Result<Vec<PathBuf>> {
 fn apply_boot_smoke_rom_sampling(
     rom_paths: &mut Vec<PathBuf>,
     sample_count: Option<usize>,
+    sample_offset: usize,
     sample_seed: u64,
 ) {
-    let Some(sample_count) = sample_count else {
-        return;
-    };
-    if sample_count >= rom_paths.len() {
+    if sample_count.is_none() && sample_offset == 0 {
         return;
     }
 
     shuffle_rom_paths(rom_paths, sample_seed);
-    rom_paths.truncate(sample_count);
+    if sample_offset >= rom_paths.len() {
+        rom_paths.clear();
+        return;
+    }
+
+    let sample_end = sample_count
+        .and_then(|count| sample_offset.checked_add(count))
+        .unwrap_or(rom_paths.len())
+        .min(rom_paths.len());
+    rom_paths.drain(sample_end..);
+    rom_paths.drain(..sample_offset);
 }
 
 fn shuffle_rom_paths(
@@ -911,6 +929,8 @@ mod tests {
             "test.gba".to_string(),
             "--sample-count".to_string(),
             "25".to_string(),
+            "--sample-offset".to_string(),
+            "50".to_string(),
             "--sample-seed".to_string(),
             "1234".to_string(),
             "--stop-after-failures".to_string(),
@@ -923,6 +943,7 @@ mod tests {
 
         assert!(options.allow_visual_failures);
         assert_eq!(options.sample_count, Some(25));
+        assert_eq!(options.sample_offset, 50);
         assert_eq!(options.sample_seed, 1234);
         assert_eq!(options.stop_after_failures, Some(2));
         assert_eq!(options.stop_after_worker_errors, Some(1));
@@ -933,12 +954,43 @@ mod tests {
         let mut first_rom_paths = sample_test_rom_paths();
         let mut second_rom_paths = sample_test_rom_paths();
 
-        apply_boot_smoke_rom_sampling(&mut first_rom_paths, Some(3), 44);
-        apply_boot_smoke_rom_sampling(&mut second_rom_paths, Some(3), 44);
+        apply_boot_smoke_rom_sampling(&mut first_rom_paths, Some(3), 0, 44);
+        apply_boot_smoke_rom_sampling(&mut second_rom_paths, Some(3), 0, 44);
 
         assert_eq!(first_rom_paths.len(), 3);
         assert_eq!(first_rom_paths, second_rom_paths);
         assert_ne!(first_rom_paths, sample_test_rom_paths()[..3]);
+    }
+
+    #[test]
+    fn boot_smoke_rom_sampling_can_select_a_seeded_offset_window() {
+        let mut full_sample = sample_test_rom_paths();
+        let mut offset_sample = sample_test_rom_paths();
+
+        apply_boot_smoke_rom_sampling(&mut full_sample, Some(5), 0, 44);
+        apply_boot_smoke_rom_sampling(&mut offset_sample, Some(3), 2, 44);
+
+        assert_eq!(offset_sample, full_sample[2..5]);
+    }
+
+    #[test]
+    fn boot_smoke_rom_sampling_allows_offset_without_count() {
+        let mut full_sample = sample_test_rom_paths();
+        let mut offset_sample = sample_test_rom_paths();
+
+        apply_boot_smoke_rom_sampling(&mut full_sample, Some(5), 0, 44);
+        apply_boot_smoke_rom_sampling(&mut offset_sample, None, 2, 44);
+
+        assert_eq!(offset_sample, full_sample[2..]);
+    }
+
+    #[test]
+    fn boot_smoke_rom_sampling_clears_when_offset_passes_the_end() {
+        let mut rom_paths = sample_test_rom_paths();
+
+        apply_boot_smoke_rom_sampling(&mut rom_paths, Some(3), 999, 44);
+
+        assert!(rom_paths.is_empty());
     }
 
     #[test]
@@ -1073,6 +1125,7 @@ mod tests {
             rom_directory: None,
             rom_paths: vec![PathBuf::from("test.gba")],
             sample_count: None,
+            sample_offset: 0,
             sample_seed: 0,
             scenarios: vec![BootSmokeScenario::TapAStart],
             stop_after_failures: None,
