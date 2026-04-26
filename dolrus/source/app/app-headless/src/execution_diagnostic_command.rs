@@ -21,6 +21,7 @@ enum ExecutionDiagnosticScenario {
     Idle,
     TapA,
     TapAStart,
+    TapAStartCombo,
 }
 
 impl ExecutionDiagnosticScenario {
@@ -29,6 +30,7 @@ impl ExecutionDiagnosticScenario {
             "idle" => Ok(Self::Idle),
             "tap-a" => Ok(Self::TapA),
             "advance" | "tap-a-start" => Ok(Self::TapAStart),
+            "a-start" | "z-start" | "tap-a-start-combo" => Ok(Self::TapAStartCombo),
             _ => bail!("Unsupported gba-exec-diagnostic scenario: {value}"),
         }
     }
@@ -66,6 +68,19 @@ impl ExecutionDiagnosticScenario {
 
                 let tap_index = elapsed_milliseconds / period_milliseconds;
                 if tap_index % 2 == 0 { GbaKey::A.bit_mask() } else { GbaKey::Start.bit_mask() }
+            }
+            Self::TapAStartCombo => {
+                let elapsed_milliseconds = elapsed_cycles.saturating_mul(1000) / GBA_CPU_CYCLES_PER_SECOND;
+                let period_milliseconds = DEFAULT_TAP_PRESS_MILLISECONDS.saturating_add(DEFAULT_TAP_RELEASE_MILLISECONDS);
+                if period_milliseconds == 0 {
+                    return 0;
+                }
+
+                if elapsed_milliseconds % period_milliseconds < DEFAULT_TAP_PRESS_MILLISECONDS {
+                    GbaKey::A.bit_mask() | GbaKey::Start.bit_mask()
+                } else {
+                    0
+                }
             }
         }
     }
@@ -396,11 +411,12 @@ fn scenario_label(scenario: ExecutionDiagnosticScenario) -> &'static str {
         ExecutionDiagnosticScenario::Idle => "idle",
         ExecutionDiagnosticScenario::TapA => "tap-a",
         ExecutionDiagnosticScenario::TapAStart => "tap-a-start",
+        ExecutionDiagnosticScenario::TapAStartCombo => "tap-a-start-combo",
     }
 }
 
 fn execution_diagnostic_usage_text() -> &'static str {
-    "Usage: app-headless gba-exec-diagnostic --rom <path> [--scenario idle|tap-a|tap-a-start|advance] [--frames <count>] [--step-cycles <count>] [--out <path>]"
+    "Usage: app-headless gba-exec-diagnostic --rom <path> [--scenario idle|tap-a|tap-a-start|tap-a-start-combo|advance|z-start] [--frames <count>] [--step-cycles <count>] [--out <path>]"
 }
 
 #[cfg(test)]
@@ -424,6 +440,22 @@ mod tests {
         assert_eq!(
             ExecutionDiagnosticScenario::TapAStart.pressed_keys_mask(milliseconds_to_cycles(period_milliseconds * 2)),
             GbaKey::A.bit_mask()
+        );
+    }
+
+    #[test]
+    fn a_start_combo_scenario_taps_a_and_start_together() {
+        let combo_mask = GbaKey::A.bit_mask() | GbaKey::Start.bit_mask();
+        let period_milliseconds = DEFAULT_TAP_PRESS_MILLISECONDS + DEFAULT_TAP_RELEASE_MILLISECONDS;
+
+        assert_eq!(ExecutionDiagnosticScenario::TapAStartCombo.pressed_keys_mask(0), combo_mask);
+        assert_eq!(
+            ExecutionDiagnosticScenario::TapAStartCombo.pressed_keys_mask(milliseconds_to_cycles(DEFAULT_TAP_PRESS_MILLISECONDS)),
+            0
+        );
+        assert_eq!(
+            ExecutionDiagnosticScenario::TapAStartCombo.pressed_keys_mask(milliseconds_to_cycles(period_milliseconds)),
+            combo_mask
         );
     }
 

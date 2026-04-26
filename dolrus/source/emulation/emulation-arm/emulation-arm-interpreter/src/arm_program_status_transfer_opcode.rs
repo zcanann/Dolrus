@@ -1,9 +1,9 @@
 const ARM_PROGRAM_STATUS_TRANSFER_READ_CLASS_MASK: u32 = 0x0FBF_0FFF;
 const ARM_PROGRAM_STATUS_TRANSFER_READ_CLASS_BITS: u32 = 0x010F_0000;
-const ARM_PROGRAM_STATUS_TRANSFER_WRITE_REGISTER_CLASS_MASK: u32 = 0x0FB0_FFF0;
-const ARM_PROGRAM_STATUS_TRANSFER_WRITE_REGISTER_CLASS_BITS: u32 = 0x0120_F000;
-const ARM_PROGRAM_STATUS_TRANSFER_WRITE_IMMEDIATE_CLASS_MASK: u32 = 0x0FB0_F000;
-const ARM_PROGRAM_STATUS_TRANSFER_WRITE_IMMEDIATE_CLASS_BITS: u32 = 0x0320_F000;
+const ARM_PROGRAM_STATUS_TRANSFER_WRITE_REGISTER_CLASS_MASK: u32 = 0x0FB0_0FF0;
+const ARM_PROGRAM_STATUS_TRANSFER_WRITE_REGISTER_CLASS_BITS: u32 = 0x0120_0000;
+const ARM_PROGRAM_STATUS_TRANSFER_WRITE_IMMEDIATE_CLASS_MASK: u32 = 0x0FB0_0000;
+const ARM_PROGRAM_STATUS_TRANSFER_WRITE_IMMEDIATE_CLASS_BITS: u32 = 0x0320_0000;
 const ARM_PROGRAM_STATUS_TRANSFER_SAVED_STATUS_REGISTER_BIT: u32 = 1 << 22;
 const ARM_PROGRAM_STATUS_TRANSFER_FIELD_MASK_MASK: u32 = 0x000F_0000;
 const ARM_PROGRAM_STATUS_TRANSFER_DESTINATION_REGISTER_MASK: u32 = 0x0000_F000;
@@ -163,6 +163,18 @@ mod tests {
                 },
                 rotate_right_bits: 8,
                 immediate_value: 0x80,
+            })
+        );
+        assert_eq!(
+            decode_arm_program_status_transfer_opcode(0x732E_0001),
+            Some(ArmProgramStatusTransferOpcode::MoveImmediateToProgramStatusRegister {
+                destination_status_register: ArmProgramStatusTransferStatusRegister::Current,
+                field_mask: ArmProgramStatusTransferFieldMask {
+                    includes_control_bits: false,
+                    includes_flag_bits: true,
+                },
+                rotate_right_bits: 0,
+                immediate_value: 0x01,
             })
         );
         assert_eq!(

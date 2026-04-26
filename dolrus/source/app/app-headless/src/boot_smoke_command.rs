@@ -27,6 +27,7 @@ pub enum BootSmokeScenario {
     Idle,
     TapA,
     TapAStart,
+    TapAStartCombo,
 }
 
 impl BootSmokeScenario {
@@ -35,6 +36,7 @@ impl BootSmokeScenario {
             "idle" => Ok(Self::Idle),
             "tap-a" => Ok(Self::TapA),
             "advance" | "tap-a-start" => Ok(Self::TapAStart),
+            "a-start" | "z-start" | "tap-a-start-combo" => Ok(Self::TapAStartCombo),
             _ => bail!("Unsupported boot smoke scenario: {value}"),
         }
     }
@@ -77,6 +79,21 @@ impl BootSmokeScenario {
 
                 let tap_index = elapsed_millis / period_millis;
                 if tap_index % 2 == 0 { GbaKey::A.bit_mask() } else { GbaKey::Start.bit_mask() }
+            }
+            Self::TapAStartCombo => {
+                let period_millis = options
+                    .tap_press_milliseconds
+                    .saturating_add(options.tap_release_milliseconds);
+                if period_millis == 0 {
+                    return 0;
+                }
+
+                let elapsed_period_millis = (elapsed.as_millis() as u64) % period_millis;
+                if elapsed_period_millis < options.tap_press_milliseconds {
+                    GbaKey::A.bit_mask() | GbaKey::Start.bit_mask()
+                } else {
+                    0
+                }
             }
         }
     }
@@ -317,7 +334,7 @@ pub fn run_boot_smoke_command(arguments: impl IntoIterator<Item = String>) -> Re
 }
 
 pub fn usage_text() -> &'static str {
-    "Usage: app-headless gba-boot-smoke [--rom <path>]... [--rom-dir <directory>] [--scenario idle|tap-a|tap-a-start|advance]... [--duration-seconds <seconds>] [--poll-ms <milliseconds>] [--sample-count <count>] [--sample-offset <count>] [--sample-seed <integer>] [--stop-after-failures <count>] [--stop-after-worker-errors <count>] [--allow-visual-failures] [--tap-press-ms <milliseconds>] [--tap-release-ms <milliseconds>] [--json-out <path>]"
+    "Usage: app-headless gba-boot-smoke [--rom <path>]... [--rom-dir <directory>] [--scenario idle|tap-a|tap-a-start|tap-a-start-combo|advance|z-start]... [--duration-seconds <seconds>] [--poll-ms <milliseconds>] [--sample-count <count>] [--sample-offset <count>] [--sample-seed <integer>] [--stop-after-failures <count>] [--stop-after-worker-errors <count>] [--allow-visual-failures] [--tap-press-ms <milliseconds>] [--tap-release-ms <milliseconds>] [--json-out <path>]"
 }
 
 fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Result<BootSmokeOptions> {
@@ -863,6 +880,7 @@ fn scenario_label(scenario: BootSmokeScenario) -> &'static str {
         BootSmokeScenario::Idle => "idle",
         BootSmokeScenario::TapA => "tap-a",
         BootSmokeScenario::TapAStart => "tap-a-start",
+        BootSmokeScenario::TapAStartCombo => "tap-a-start-combo",
     }
 }
 
@@ -1013,6 +1031,28 @@ mod tests {
         assert_eq!(
             BootSmokeScenario::TapAStart.pressed_keys_mask(Duration::from_millis(period_milliseconds * 2), &options),
             GbaKey::A.bit_mask()
+        );
+    }
+
+    #[test]
+    fn tap_a_start_combo_scenario_taps_a_and_start_together() {
+        let options = test_options();
+        let combo_mask = GbaKey::A.bit_mask() | GbaKey::Start.bit_mask();
+
+        assert_eq!(
+            BootSmokeScenario::TapAStartCombo.pressed_keys_mask(Duration::from_millis(0), &options),
+            combo_mask
+        );
+        assert_eq!(
+            BootSmokeScenario::TapAStartCombo.pressed_keys_mask(Duration::from_millis(DEFAULT_TAP_PRESS_MILLISECONDS), &options),
+            0
+        );
+        assert_eq!(
+            BootSmokeScenario::TapAStartCombo.pressed_keys_mask(
+                Duration::from_millis(DEFAULT_TAP_PRESS_MILLISECONDS + DEFAULT_TAP_RELEASE_MILLISECONDS),
+                &options
+            ),
+            combo_mask
         );
     }
 

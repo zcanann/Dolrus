@@ -1,0 +1,36 @@
+Session summary
+===============
+
+Context
+-------
+- The owner reported that `2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba` hard-crashes after selecting a game manually by spamming A from the title/menu.
+- Existing smoke input did not literally test desktop `Z + Start`; desktop `Z` maps to GBA A, but the headless `tap-a-start` scenario alternated A and Start instead of pressing the A+Start chord.
+
+Changes
+-------
+- Added `tap-a-start-combo` to `gba-boot-smoke` and `gba-exec-diagnostic`.
+- Added `z-start` and `a-start` aliases for the same GBA A+Start chord scenario.
+- Matched mGBA's ARM PSR-transfer decode for MSR writes by ignoring the same unused operand field bits.
+- This fixes the Brother Bear failure opcode:
+  - `0x732E0001` at `0x02003C58`
+  - mGBA treats this as an MSR immediate form, while Dolrus previously rejected it as an unsupported ARM opcode.
+
+Validation
+----------
+- `cargo fmt -p app-headless -p emulation-arm-interpreter --check`
+- `cargo test -p emulation-arm-interpreter arm_program_status_transfer -- --nocapture`
+- `cargo test -p app-headless tap_a_start_combo -- --nocapture`
+- Targeted Brother Bear smoke before the ARM fix reproduced the runtime failure log:
+  - `gba machine ARM7TDMI does not yet support Arm opcode 0x732E0001 at instruction address 0x02003C58`
+- Targeted Brother Bear smoke after the ARM fix:
+  - `--scenario z-start --duration-seconds 35 --tap-press-ms 80 --tap-release-ms 80`
+  - Result: `VisibleProgress`, no fresh runtime failure log.
+- `cargo test --workspace`
+
+Next
+----
+- Continue farming with explicit scenario coverage when probing menu-entry crashes:
+  - `tap-a-start` for alternating A/Start.
+  - `z-start` for literal A+Start chord.
+  - `tap-a` for pure A spam.
+- Consider tightening boot-smoke reporting around runtime failure logs, because the earlier targeted run produced a runtime failure file even though the case summary still reported visible progress.
