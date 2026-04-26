@@ -9,7 +9,6 @@ const ARM_HALFWORD_SIGNED_DATA_TRANSFER_BASE_REGISTER_MASK: u32 = 0x000F_0000;
 const ARM_HALFWORD_SIGNED_DATA_TRANSFER_DESTINATION_REGISTER_MASK: u32 = 0x0000_F000;
 const ARM_HALFWORD_SIGNED_DATA_TRANSFER_IMMEDIATE_HIGH_MASK: u32 = 0x0000_0F00;
 const ARM_HALFWORD_SIGNED_DATA_TRANSFER_OPCODE_MASK: u32 = 0x0000_0060;
-const ARM_HALFWORD_SIGNED_DATA_TRANSFER_REGISTER_OFFSET_RESERVED_MASK: u32 = 0x0000_0F00;
 const ARM_HALFWORD_SIGNED_DATA_TRANSFER_REGISTER_OFFSET_MASK: u32 = 0x0000_000F;
 
 const ARM_HALFWORD_TRANSFER_OPCODE_BITS: u8 = 0b01;
@@ -85,10 +84,6 @@ pub fn decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(opcode: u32) -> 
         let immediate_low = opcode & ARM_HALFWORD_SIGNED_DATA_TRANSFER_REGISTER_OFFSET_MASK;
         Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(immediate_high | immediate_low)
     } else {
-        if opcode & ARM_HALFWORD_SIGNED_DATA_TRANSFER_REGISTER_OFFSET_RESERVED_MASK != 0 {
-            return None;
-        }
-
         Arm7tdmiArmHalfwordSignedDataTransferOffset::Register((opcode & ARM_HALFWORD_SIGNED_DATA_TRANSFER_REGISTER_OFFSET_MASK) as usize)
     };
 
@@ -181,14 +176,24 @@ mod tests {
                 offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(5),
             })
         );
+        assert_eq!(
+            decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(0xE19F_07FF),
+            Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedHalfword {
+                base_register_index: 15,
+                destination_register_index: 0,
+                add_offset: true,
+                pre_index: true,
+                writeback: false,
+                offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(15),
+            })
+        );
     }
 
     #[test]
-    fn rejects_non_matching_invalid_writeback_signed_store_and_reserved_register_offset_opcodes() {
+    fn rejects_non_matching_and_invalid_writeback_signed_store_opcodes() {
         assert_eq!(decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(0xE3A0_0001), None);
         assert_eq!(decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(0xE0F2_13B4), None);
         assert_eq!(decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(0xE185_60D7), None);
-        assert_eq!(decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(0xE195_61D7), None);
         assert_eq!(decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(0xE102_1094), None);
     }
 }

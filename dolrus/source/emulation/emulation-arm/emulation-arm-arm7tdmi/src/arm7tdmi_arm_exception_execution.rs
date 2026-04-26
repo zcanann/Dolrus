@@ -135,7 +135,7 @@ mod tests {
     }
 
     #[test]
-    fn enters_undefined_mode_for_arm7tdmi_coprocessor_opcode_traps() {
+    fn enters_undefined_mode_for_arm7tdmi_undefined_instruction_traps() {
         let mut register_file = ArmRegisterFile::default();
         let mut current_program_status_register = register_file.program_status_register();
         current_program_status_register.set_zero(true);
@@ -167,6 +167,32 @@ mod tests {
         assert!(register_file.program_status_register().irq_disabled());
         assert_eq!(register_file.saved_program_status_register().unwrap(), previous_program_status_register);
         assert_eq!(register_file.read_register(ARM_LINK_REGISTER_INDEX).unwrap(), 0x0800_0204);
+        assert_eq!(
+            register_file
+                .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+                .unwrap(),
+            0x0000_000C
+        );
+
+        let mut register_file = ArmRegisterFile::default();
+        register_file
+            .write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0300_005C)
+            .unwrap();
+
+        let execution_outcome = try_execute_arm7tdmi_arm_exception_opcode(&mut register_file, 0xE08C_62FF).unwrap();
+
+        assert_eq!(
+            execution_outcome,
+            Some(Arm7tdmiArmExceptionExecutionOutcome::UndefinedInstruction { opcode: 0xE08C_62FF })
+        );
+        assert_eq!(
+            register_file
+                .program_status_register()
+                .try_privilege_mode()
+                .unwrap(),
+            ArmPrivilegeMode::Undefined
+        );
+        assert_eq!(register_file.read_register(ARM_LINK_REGISTER_INDEX).unwrap(), 0x0300_0058);
         assert_eq!(
             register_file
                 .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)

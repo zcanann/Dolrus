@@ -1,0 +1,35 @@
+GBA smoke sweep continued from offset 1472 through 1728 with seed 2026042601 using the z-start/tap-a-start-combo scenario.
+
+Read the active README priorities, dependency rules, and recent logs before continuing. Probed prior quiet survivors at offsets 1472, 1536, and 1600; the non-progress cases either became visible progress with more runtime or moved into already-cataloged visible-progress quiet buckets.
+
+Offset 1664 initially stopped on Tennis no Ouji-sama 2004 - Glorious Gold (Japan) with unsupported ARM opcode 0xE19F07FF at 0x030003D8. Diagnostics showed self-modifying IWRAM code. Fixed ARM mode 3 register-offset halfword/signed-transfer decoding so bits 11..8 are ignored for register-offset transfers, matching ARM7TDMI/mGBA behavior, and added decode/execution coverage for the exact opcode.
+
+After that, Tennis advanced to unsupported 0xE1A00800. This was legal MOV r0, r0, lsl #16, but stale cached decoded metadata from the old IWRAM word was still being reused after self-modification. Fixed GBA ARM/Thumb dispatch to use cached decoded handler metadata only when the cached raw opcode still matches the currently fetched opcode.
+
+Tennis then advanced to 0xE08C62FF, an invalid ARM7TDMI extension-space word. Added undefined-instruction decoding for invalid ARM7TDMI extension-space opcodes while excluding legal multiply, long multiply, swap, and halfword/signed-transfer encodings. Added tests for the Tennis word and generic dispatch into Undefined mode. The Tennis smoke now completes without worker error and lands in an ended-quiet-after-visible-progress solid-white bucket instead of crashing the worker.
+
+Reran offset 1664 after the ARM fixes:
+- 48 visible-progress
+- 9 ended-on-solid-white-frame
+- 7 ended-on-blank-frame
+- quiet buckets: 15 ended-quiet-after-visible-progress, 1 quiet-unknown
+- no worker errors
+
+Ran offset 1728:
+- 48 visible-progress
+- 9 ended-on-blank-frame
+- 6 ended-on-solid-white-frame
+- 1 static-visible-frame
+- quiet buckets: 11 ended-quiet-after-visible-progress, 2 display-rendered-black-backdrop, 1 pending-interrupt-masked, 1 display-forced-blank
+- no worker errors
+
+Verification:
+- cargo test -p emulation-arm-arm7tdmi invalid_arm7tdmi_extension_space -- --nocapture
+- cargo test -p emulation-arm-arm7tdmi undefined_instruction_traps -- --nocapture
+- cargo test -p emulation-arm-arm7tdmi register_offset_mode_three_transfers -- --nocapture
+- cargo run -p app-headless -- gba-boot-smoke --rom Tennis no Ouji-sama 2004 - Glorious Gold ... --stop-after-worker-errors 1 --allow-visual-failures
+- cargo run -p app-headless -- gba-boot-smoke --rom-dir C:\Projects\Dolrus\game_library\gba --sample-count 64 --sample-offset 1664 --sample-seed 2026042601 ...
+- cargo run -p app-headless -- gba-boot-smoke --rom-dir C:\Projects\Dolrus\game_library\gba --sample-count 64 --sample-offset 1728 --sample-seed 2026042601 ...
+- cargo test --workspace
+
+Next suggested sweep starts at offset 1792 with the same seed. The visual failure pattern is still dominated by games that had visible frames before ending blank/white; the current data does not yet point to one clear low-risk visual fix.

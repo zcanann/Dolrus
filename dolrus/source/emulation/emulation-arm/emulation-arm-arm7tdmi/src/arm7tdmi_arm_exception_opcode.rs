@@ -6,9 +6,24 @@ pub(crate) enum Arm7tdmiArmExceptionOpcode {
 
 const ARM_COPROCESSOR_CLASS_MASK: u32 = 0x0C00_0000;
 const ARM_COPROCESSOR_CLASS_BITS: u32 = 0x0C00_0000;
+const ARM_EXTENSION_CLASS_MASK: u32 = 0x0E00_0090;
+const ARM_EXTENSION_CLASS_BITS: u32 = 0x0000_0090;
+const ARM_SHORT_MULTIPLY_CLASS_MASK: u32 = 0x0FC0_00F0;
+const ARM_SHORT_MULTIPLY_CLASS_BITS: u32 = 0x0000_0090;
+const ARM_LONG_MULTIPLY_CLASS_MASK: u32 = 0x0F80_00F0;
+const ARM_LONG_MULTIPLY_CLASS_BITS: u32 = 0x0080_0090;
+const ARM_SINGLE_DATA_SWAP_CLASS_MASK: u32 = 0x0FB0_0FF0;
+const ARM_SINGLE_DATA_SWAP_CLASS_BITS: u32 = 0x0100_0090;
+const ARM_HALFWORD_SIGNED_DATA_TRANSFER_PRE_INDEX_BIT: u32 = 1 << 24;
+const ARM_HALFWORD_SIGNED_DATA_TRANSFER_WRITEBACK_BIT: u32 = 1 << 21;
+const ARM_HALFWORD_SIGNED_DATA_TRANSFER_LOAD_BIT: u32 = 1 << 20;
+const ARM_HALFWORD_SIGNED_DATA_TRANSFER_OPCODE_MASK: u32 = 0x0000_0060;
 const ARM_SOFTWARE_INTERRUPT_CLASS_MASK: u32 = 0x0F00_0000;
 const ARM_SOFTWARE_INTERRUPT_CLASS_BITS: u32 = 0x0F00_0000;
 const ARM_SOFTWARE_INTERRUPT_IMMEDIATE_MASK: u32 = 0x00FF_FFFF;
+const ARM_HALFWORD_TRANSFER_OPCODE_BITS: u8 = 0b01;
+const ARM_SIGNED_BYTE_TRANSFER_OPCODE_BITS: u8 = 0b10;
+const ARM_SIGNED_HALFWORD_TRANSFER_OPCODE_BITS: u8 = 0b11;
 
 pub(crate) fn decode_arm7tdmi_arm_exception_opcode(opcode: u32) -> Option<Arm7tdmiArmExceptionOpcode> {
     if opcode & ARM_SOFTWARE_INTERRUPT_CLASS_MASK == ARM_SOFTWARE_INTERRUPT_CLASS_BITS {
@@ -21,7 +36,49 @@ pub(crate) fn decode_arm7tdmi_arm_exception_opcode(opcode: u32) -> Option<Arm7td
         return Some(Arm7tdmiArmExceptionOpcode::UndefinedInstruction { opcode });
     }
 
+    if is_undefined_arm7tdmi_extension_opcode(opcode) {
+        return Some(Arm7tdmiArmExceptionOpcode::UndefinedInstruction { opcode });
+    }
+
     None
+}
+
+fn is_undefined_arm7tdmi_extension_opcode(opcode: u32) -> bool {
+    if opcode & ARM_EXTENSION_CLASS_MASK != ARM_EXTENSION_CLASS_BITS {
+        return false;
+    }
+
+    !is_short_multiply_opcode(opcode)
+        && !is_long_multiply_opcode(opcode)
+        && !is_single_data_swap_opcode(opcode)
+        && !is_halfword_signed_data_transfer_opcode(opcode)
+}
+
+fn is_short_multiply_opcode(opcode: u32) -> bool {
+    opcode & ARM_SHORT_MULTIPLY_CLASS_MASK == ARM_SHORT_MULTIPLY_CLASS_BITS
+}
+
+fn is_long_multiply_opcode(opcode: u32) -> bool {
+    opcode & ARM_LONG_MULTIPLY_CLASS_MASK == ARM_LONG_MULTIPLY_CLASS_BITS
+}
+
+fn is_single_data_swap_opcode(opcode: u32) -> bool {
+    opcode & ARM_SINGLE_DATA_SWAP_CLASS_MASK == ARM_SINGLE_DATA_SWAP_CLASS_BITS
+}
+
+fn is_halfword_signed_data_transfer_opcode(opcode: u32) -> bool {
+    let pre_index = opcode & ARM_HALFWORD_SIGNED_DATA_TRANSFER_PRE_INDEX_BIT != 0;
+    let writeback = opcode & ARM_HALFWORD_SIGNED_DATA_TRANSFER_WRITEBACK_BIT != 0;
+    if !pre_index && writeback {
+        return false;
+    }
+
+    let load = opcode & ARM_HALFWORD_SIGNED_DATA_TRANSFER_LOAD_BIT != 0;
+    let transfer_opcode_bits = ((opcode & ARM_HALFWORD_SIGNED_DATA_TRANSFER_OPCODE_MASK) >> 5) as u8;
+    matches!(
+        (load, transfer_opcode_bits),
+        (_, ARM_HALFWORD_TRANSFER_OPCODE_BITS) | (true, ARM_SIGNED_BYTE_TRANSFER_OPCODE_BITS) | (true, ARM_SIGNED_HALFWORD_TRANSFER_OPCODE_BITS)
+    )
 }
 
 #[cfg(test)]
@@ -45,8 +102,24 @@ mod tests {
     }
 
     #[test]
+    fn decodes_invalid_arm7tdmi_extension_space_opcodes_as_undefined() {
+        assert_eq!(
+            decode_arm7tdmi_arm_exception_opcode(0xE08C_62FF),
+            Some(Arm7tdmiArmExceptionOpcode::UndefinedInstruction { opcode: 0xE08C_62FF })
+        );
+        assert_eq!(
+            decode_arm7tdmi_arm_exception_opcode(0xE185_60D7),
+            Some(Arm7tdmiArmExceptionOpcode::UndefinedInstruction { opcode: 0xE185_60D7 })
+        );
+    }
+
+    #[test]
     fn ignores_non_exception_arm_opcodes() {
         assert_eq!(decode_arm7tdmi_arm_exception_opcode(0xE3A0_0001), None);
         assert_eq!(decode_arm7tdmi_arm_exception_opcode(0xEA00_0001), None);
+        assert_eq!(decode_arm7tdmi_arm_exception_opcode(0xE000_0092), None);
+        assert_eq!(decode_arm7tdmi_arm_exception_opcode(0xE080_0092), None);
+        assert_eq!(decode_arm7tdmi_arm_exception_opcode(0xE102_1093), None);
+        assert_eq!(decode_arm7tdmi_arm_exception_opcode(0xE19F_07FF), None);
     }
 }

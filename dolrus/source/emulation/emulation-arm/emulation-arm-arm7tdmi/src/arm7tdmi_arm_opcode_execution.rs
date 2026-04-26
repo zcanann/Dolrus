@@ -299,6 +299,23 @@ mod tests {
     }
 
     #[test]
+    fn dispatches_invalid_arm7tdmi_extension_space_words_as_undefined_instruction_traps() {
+        let mut register_file = ArmRegisterFile::default();
+        register_file
+            .write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0300_005C)
+            .unwrap();
+
+        let execution_outcome = try_execute_arm7tdmi_arm_opcode(&mut register_file, &mut RecordingMemory::default(), 0xE08C_62FF).unwrap();
+
+        assert_eq!(
+            execution_outcome,
+            Some(Arm7tdmiArmOpcodeExecutionOutcome::Exception(
+                Arm7tdmiArmExceptionExecutionOutcome::UndefinedInstruction { opcode: 0xE08C_62FF },
+            ))
+        );
+    }
+
+    #[test]
     fn classifies_arm_branch_families_for_cached_dispatch() {
         assert_eq!(classify_arm7tdmi_arm_opcode_family(0xEA00_0001).unwrap(), Some(Arm7tdmiArmOpcodeFamily::Branch));
     }

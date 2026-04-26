@@ -321,18 +321,15 @@ mod tests {
     }
 
     #[test]
-    fn ignores_non_matching_invalid_or_reserved_mode_three_opcodes() {
+    fn ignores_non_matching_and_invalid_mode_three_opcodes() {
         let mut register_file = ArmRegisterFile::default();
         let mut memory = RecordingMemory::default();
 
         let non_matching_outcome = try_execute_arm7tdmi_arm_halfword_signed_data_transfer_opcode(&mut register_file, &mut memory, 0xE3A0_0001).unwrap();
         let invalid_postindexed_outcome = try_execute_arm7tdmi_arm_halfword_signed_data_transfer_opcode(&mut register_file, &mut memory, 0xE0F2_13B4).unwrap();
-        let invalid_reserved_offset_outcome =
-            try_execute_arm7tdmi_arm_halfword_signed_data_transfer_opcode(&mut register_file, &mut memory, 0xE195_61D7).unwrap();
 
         assert_eq!(non_matching_outcome, None);
         assert_eq!(invalid_postindexed_outcome, None);
-        assert_eq!(invalid_reserved_offset_outcome, None);
         assert_eq!(memory.access_count, 0);
     }
 
@@ -410,6 +407,33 @@ mod tests {
             Some(RecordedMemoryAccess::Load {
                 address: 0x0200_0003,
                 access_width: Arm7tdmiMemoryAccessWidth::Byte,
+            })
+        );
+    }
+
+    #[test]
+    fn executes_register_offset_mode_three_transfers_with_ignored_bits_eleven_through_eight() {
+        let mut register_file = ArmRegisterFile::default();
+        register_file.write_register(15, 0x0300_03E0).unwrap();
+        let mut memory = RecordingMemory {
+            next_load_value: 0x0000_8001,
+            ..RecordingMemory::default()
+        };
+
+        let execution_outcome = try_execute_arm7tdmi_arm_halfword_signed_data_transfer_opcode(&mut register_file, &mut memory, 0xE19F_07FF).unwrap();
+
+        assert_eq!(
+            execution_outcome,
+            Some(Arm7tdmiArmLoadStoreExecutionOutcome::LoadRegister {
+                register_index: 0,
+                value: 0xFFFF_8001,
+            })
+        );
+        assert_eq!(
+            memory.last_access,
+            Some(RecordedMemoryAccess::Load {
+                address: 0x0600_07C0,
+                access_width: Arm7tdmiMemoryAccessWidth::Halfword,
             })
         );
     }

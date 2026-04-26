@@ -232,16 +232,17 @@ impl GbaMachine {
                             cached_decoded_instruction.map(|instruction| instruction.raw_opcode_bits),
                         ),
                     )?;
+                    let matched_cached_decoded_instruction = cached_decoded_instruction_for_opcode(cached_decoded_instruction, opcode_bits);
                     let mut wait_cycle_count = arm_instruction_register_shift_wait_cycle_count(register_file, opcode_bits).unwrap_or(0);
                     wait_cycle_count =
                         accumulate_internal_wait_cycles(wait_cycle_count, arm_instruction_multiply_wait_cycle_count(register_file, opcode_bits)?)?;
-                    if cached_decoded_instruction
+                    if matched_cached_decoded_instruction
                         .map(|instruction| instruction.flags.is_block_data_transfer())
                         .unwrap_or_else(|| arm_opcode_is_block_data_transfer(opcode_bits))
                     {
                         memory.buffer_block_transfer_prefetch_overlap();
                     }
-                    let pending_hle_software_interrupt = if cached_decoded_instruction
+                    let pending_hle_software_interrupt = if matched_cached_decoded_instruction
                         .map(|instruction| instruction.flags.hle_software_interrupt_candidate())
                         .unwrap_or(true)
                     {
@@ -256,7 +257,7 @@ impl GbaMachine {
                             register_file,
                             memory,
                             opcode_bits,
-                            cached_decoded_instruction.map(|instruction| instruction.handler_kind),
+                            matched_cached_decoded_instruction.map(|instruction| instruction.handler_kind),
                         )?
                         .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Arm)
                         .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?
@@ -284,18 +285,19 @@ impl GbaMachine {
                             cached_decoded_instruction.map(|instruction| instruction.raw_opcode_bits),
                         ),
                     )?;
+                    let matched_cached_decoded_instruction = cached_decoded_instruction_for_opcode(cached_decoded_instruction, opcode_bits);
                     let mut wait_cycle_count = thumb_instruction_register_shift_wait_cycle_count(opcode_bits as u16).unwrap_or(0);
                     wait_cycle_count = accumulate_internal_wait_cycles(
                         wait_cycle_count,
                         thumb_instruction_multiply_wait_cycle_count(register_file, opcode_bits as u16)?,
                     )?;
-                    if cached_decoded_instruction
+                    if matched_cached_decoded_instruction
                         .map(|instruction| instruction.flags.is_block_data_transfer())
                         .unwrap_or_else(|| thumb_opcode_is_block_data_transfer(opcode_bits as u16))
                     {
                         memory.buffer_block_transfer_prefetch_overlap();
                     }
-                    let pending_hle_software_interrupt = if cached_decoded_instruction
+                    let pending_hle_software_interrupt = if matched_cached_decoded_instruction
                         .map(|instruction| instruction.flags.hle_software_interrupt_candidate())
                         .unwrap_or(true)
                     {
@@ -312,7 +314,7 @@ impl GbaMachine {
                             register_file,
                             memory,
                             opcode_bits as u16,
-                            cached_decoded_instruction.map(|instruction| instruction.handler_kind),
+                            matched_cached_decoded_instruction.map(|instruction| instruction.handler_kind),
                         )?
                         .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb)
                         .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?
@@ -632,6 +634,16 @@ fn execute_thumb_opcode_with_optional_cached_handler_kind(
     };
 
     try_execute_arm7tdmi_thumb_opcode_in_family(register_file, memory, opcode_bits, opcode_family)
+}
+
+const fn cached_decoded_instruction_for_opcode(
+    cached_decoded_instruction: Option<CachedDecodedInstruction>,
+    opcode_bits: u32,
+) -> Option<CachedDecodedInstruction> {
+    match cached_decoded_instruction {
+        Some(instruction) if instruction.raw_opcode_bits == opcode_bits => Some(instruction),
+        _ => None,
+    }
 }
 
 const fn is_wii_u_virtual_console_thumb_no_op(opcode_bits: u16) -> bool {
