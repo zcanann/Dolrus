@@ -1,0 +1,30 @@
+Session focus:
+- Continue suite-driven GBA bootability work from the quiet visual bucket investigation.
+- Prefer hard worker errors from random sampling over ambiguous black/white visual end states.
+
+What changed:
+- Fixed skip-BIOS HuffUnComp so declared output byte counts no longer need to be word-aligned.
+- Removed the stricter upfront rejection for Huff output sizes like 3049 bytes.
+- Changed the Huff output countdown to saturate after each 32-bit output word, matching mGBA/hardware-style behavior where the final store can cover padding beyond the declared byte count.
+- Added a regression test for a 3-byte declared Huff output that still writes one full 32-bit word and advances the destination by 4.
+
+Why:
+- An 80-ROM random sample hit a hard worker error in `Mazes of Fate (USA) (En,Fr,De,Es,It).gba`:
+  `gba machine Huff output byte count 3049 is not word-aligned`.
+- mGBA's `_unHuffman` implementation does not reject unaligned declared output sizes; it emits 32-bit blocks and subtracts 4 from the remaining count until done.
+
+Validation:
+- `cargo test -p emulation-gba-machine arm_skip_bios_huff_uncomp_allows_unaligned_declared_output_byte_count -- --nocapture`
+- Exact ROM smoke after the fix:
+  `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Genre\Role Playing Games\Sort By - Japanese Style RPG\Mazes of Fate (USA) (En,Fr,De,Es,It).gba" --scenario tap-a-start --duration-seconds 8 --allow-visual-failures --json-out "..\captures\mazes-of-fate-huff-fix.json"`
+  Result: no worker error; the title now runs to the visual `display-rendered-black-backdrop` bucket.
+- Re-ran the same 80-ROM sample:
+  `cargo run -p app-headless -- gba-boot-smoke --rom-dir "..\game_library\gba" --sample-count 80 --sample-seed 20260426 --scenario tap-a-start --duration-seconds 8 --allow-visual-failures --stop-after-worker-errors 1 --json-out "..\captures\quiet-sample-20260426-after-huff.json"`
+  Result: completed without worker errors.
+- `cargo test --workspace`
+
+Remaining work:
+- Visual quiet buckets remain noisy and need separate treatment:
+  - Many cases are deliberate or transient forced blank / solid color windows.
+  - Several active-render black-backdrop cases have DISPCNT layers disabled or only backdrop visible.
+  - `Sonic The Hedgehog - Genesis (USA).gba` reproduced a `low-power-pending-interrupt-unserviced` HBlank case at PC `0x000001A0`; that is the next promising CPU/IRQ investigation.

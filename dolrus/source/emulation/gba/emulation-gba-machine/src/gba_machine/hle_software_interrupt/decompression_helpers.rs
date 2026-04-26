@@ -37,7 +37,6 @@ impl GbaMachine {
         let mut destination_address = destination_address;
         let header = read_little_endian_word(&self.memory_map, source_address)?;
         let mut remaining_byte_count = header >> 8;
-        validate_huffman_output_byte_count(remaining_byte_count)?;
         let data_bit_width = normalized_huffman_data_bit_width(header & 0xF)?;
         let encoded_tree_size = u32::from(
             self.memory_map
@@ -96,9 +95,7 @@ impl GbaMachine {
                     destination_address = checked_transfer_address(destination_address, 4, "Huff destination")?;
                     packed_output_word = 0;
                     used_output_bit_count = 0;
-                    remaining_byte_count = remaining_byte_count
-                        .checked_sub(4)
-                        .ok_or_else(|| DolrusError::new("gba machine Huff remaining byte count underflowed"))?;
+                    remaining_byte_count = remaining_byte_count.saturating_sub(4);
                 }
 
                 bitstream <<= 1;
@@ -352,16 +349,6 @@ fn normalized_huffman_data_bit_width(data_bit_width: u32) -> Result<u32, DolrusE
     }
 
     Ok(data_bit_width)
-}
-
-fn validate_huffman_output_byte_count(output_byte_count: u32) -> Result<(), DolrusError> {
-    if output_byte_count & 0x3 == 0 {
-        return Ok(());
-    }
-
-    Err(DolrusError::new(format!(
-        "gba machine Huff output byte count {output_byte_count} is not word-aligned"
-    )))
 }
 
 fn checked_huffman_child_pair_base_address(
