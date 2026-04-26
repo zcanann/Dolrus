@@ -1,0 +1,5 @@
+Live GBA session failure
+ROM: C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba
+
+Error:
+Live linked GBA session stepping failed: gba io local address 0x00010000 is out of range

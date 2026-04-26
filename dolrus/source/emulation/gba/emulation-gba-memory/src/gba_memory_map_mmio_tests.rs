@@ -50,6 +50,52 @@ fn routes_hidden_mmio_addresses_through_the_gba_io_register_bank_without_bus_fai
 }
 
 #[test]
+fn ignores_cpu_writes_beyond_the_addressable_mmio_window() {
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .store(0x0401_0000, Arm7tdmiMemoryAccessWidth::Byte, 0x12)
+        .unwrap();
+    memory_map
+        .store(0x0401_0000, Arm7tdmiMemoryAccessWidth::Halfword, 0x3456)
+        .unwrap();
+    memory_map
+        .store(0x0401_0000, Arm7tdmiMemoryAccessWidth::Word, 0x789A_BCDE)
+        .unwrap();
+
+    assert_eq!(
+        memory_map
+            .load(0x0400_0000 + u32::from(GBA_IO_REGISTER_DISPCNT_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        0x0080
+    );
+}
+
+#[test]
+fn returns_zero_for_cpu_reads_beyond_the_addressable_mmio_window() {
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    assert_eq!(
+        memory_map
+            .load(0x0401_0000, Arm7tdmiMemoryAccessWidth::Byte)
+            .unwrap(),
+        0x00
+    );
+    assert_eq!(
+        memory_map
+            .load(0x0401_0000, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        0x0000
+    );
+    assert_eq!(
+        memory_map
+            .load(0x0401_0000, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x0000_0000
+    );
+}
+
+#[test]
 fn routes_hidden_exwaitcnt_halfword_stores_through_the_io_register_bank() {
     let mut memory_map = GbaMemoryMap::new().unwrap();
 

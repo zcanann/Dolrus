@@ -9,7 +9,7 @@ use emulation_gba_cartridge::{
     GbaCartridgeGamePakInterruptRequest, GbaCartridgeHeader, GbaCartridgeSaveType,
 };
 use emulation_gba_firmware::{GbaFirmware, GbaFirmwareImageKind};
-use emulation_gba_io::{GbaDisplayControl, GbaIoRegisterBank};
+use emulation_gba_io::{GBA_IO_ADDRESSABLE_WINDOW_BYTE_COUNT, GbaDisplayControl, GbaIoRegisterBank};
 
 use self::addressing::{
     io_local_address, is_bios_address, is_game_pak_rom2_ex_address, is_game_pak_save_address, is_io_address, is_oam_address, is_palette_ram_address,
@@ -1459,7 +1459,10 @@ impl GbaMemoryMap {
         aligned_address: u32,
         value: u16,
     ) -> Result<(), DolrusError> {
-        let local_address = io_local_address(aligned_address)?;
+        let Some(local_address) = io_local_address_in_addressable_window(aligned_address, 2)? else {
+            return Ok(());
+        };
+
         self.with_io_register_bank_mut(|register_bank| register_bank.write_halfword(local_address, value))
     }
 
@@ -1511,8 +1514,11 @@ impl GbaMemoryMap {
             return self.cartridge()?.read_u8(cartridge_local_address);
         }
         if is_io_address(address) {
+            let Some(local_address) = io_local_address_in_addressable_window(address, 1)? else {
+                return Ok(0);
+            };
             let register_bank = self.io_register_bank()?;
-            return Ok(register_bank.read_local_byte_fast(io_local_address(address)? as u16));
+            return Ok(register_bank.read_local_byte_fast(local_address as u16));
         }
         if is_ewram_address(address) {
             return self
@@ -1568,8 +1574,11 @@ impl GbaMemoryMap {
                 .iwram()?
                 .read_local_halfword_aligned(mirrored_local_address_with_mask(aligned_address, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_LOCAL_MASK)),
             0x04 => {
+                let Some(local_address) = io_local_address_in_addressable_window(aligned_address, 2)? else {
+                    return Ok(0);
+                };
                 let register_bank = self.io_register_bank()?;
-                Ok(register_bank.read_local_halfword_fast(io_local_address(aligned_address)? as u16))
+                Ok(register_bank.read_local_halfword_fast(local_address as u16))
             }
             0x05 => self
                 .palette_ram()?
@@ -1684,7 +1693,10 @@ impl GbaMemoryMap {
                 .write_u8_and_report_game_pak_interrupt(cartridge_local_address, value);
         }
         if is_io_address(address) {
-            self.with_io_register_bank_mut(|register_bank| register_bank.write_u8(io_local_address(address)?, value))?;
+            let Some(local_address) = io_local_address_in_addressable_window(address, 1)? else {
+                return Ok(GbaCartridgeGamePakInterruptRequest::none());
+            };
+            self.with_io_register_bank_mut(|register_bank| register_bank.write_u8(local_address, value))?;
             return Ok(GbaCartridgeGamePakInterruptRequest::none());
         }
         if is_ewram_address(address) {
@@ -1734,6 +1746,22 @@ const fn mirrored_local_address_with_mask(
     local_mask: u32,
 ) -> u32 {
     address.wrapping_sub(start_address) & local_mask
+}
+
+fn io_local_address_in_addressable_window(
+    address: u32,
+    byte_count: u32,
+) -> Result<Option<u32>, DolrusError> {
+    let local_address = io_local_address(address)?;
+    let Some(last_local_address) = local_address.checked_add(byte_count.saturating_sub(1)) else {
+        return Ok(None);
+    };
+
+    if last_local_address >= GBA_IO_ADDRESSABLE_WINDOW_BYTE_COUNT as u32 {
+        return Ok(None);
+    }
+
+    Ok(Some(local_address))
 }
 
 const fn is_ewram_address(address: u32) -> bool {

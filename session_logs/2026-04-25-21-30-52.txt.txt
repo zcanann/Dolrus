@@ -1,0 +1,30 @@
+Session focus:
+- Investigate the owner-reported `007 - Everything or Nothing (U) (M3).gba` crash after pressing A at the title screen and waiting.
+- Use the new runtime failure log as the concrete repro signal.
+
+Failure signal:
+- `session_logs/runtime_failures/gba-session-failure-1777177055324.txt` reported:
+  `Live linked GBA session stepping failed: gba io local address 0x00010000 is out of range`
+- The failing ROM path was:
+  `C:\Projects\Dolrus\game_library\gba\007 - Everything or Nothing (U) (M3).gba`
+
+What changed:
+- Updated the GBA memory map so CPU accesses to IO-page addresses beyond the IO bank's addressable window do not hard-fail the emulator.
+- Reads beyond the addressable MMIO window now return zero through the memory-map path.
+- Writes beyond the addressable MMIO window are ignored before they reach the bounded IO register bank.
+- Kept the IO register bank's own bounds strict, so direct register-bank misuse still remains visible in lower-level tests.
+- Added MMIO regressions for byte, halfword, and word CPU accesses at `0x0401_0000`.
+
+Why:
+- mGBA ignores or harmlessly services unused/out-of-range IO-page accesses instead of terminating execution.
+- The desktop crash was caused by letting a real game's `0x0401_0000` access propagate into the IO bank as a fatal local-address validation error.
+
+Validation:
+- `cargo fmt -p emulation-gba-memory --check`
+- `cargo test -p emulation-gba-memory mmio -- --nocapture`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\007 - Everything or Nothing (U) (M3).gba" --scenario tap-a --duration-seconds 30 --allow-visual-failures --json-out "..\captures\007-mmio-fix.json"`
+  Result: no worker error. The run ended on solid white with active CPU/PPU diagnostics, so the hard crash is gone and any remaining 007 behavior is now a separate visual/gameplay progression issue.
+- `cargo test --workspace`
+
+Notes:
+- A workspace-wide `cargo fmt --check` still reports unrelated formatting drift in recent diagnostic/runtime files that were not touched in this session. The changed `emulation-gba-memory` package is formatted.
