@@ -1,0 +1,25 @@
+GBA smoke sweep continuation.
+
+Goal:
+- Continue the z-start GBA smoke sweep across the expanded ROM library.
+- Stop on actionable worker/ARM errors, otherwise keep advancing the offset window.
+
+Commands run:
+- cargo run -p app-headless -- gba-boot-smoke --rom-dir "C:\Projects\Dolrus\game_library\gba" --sample-count 64 --sample-offset 896 --sample-seed 2026042601 --scenario z-start --duration-seconds 8 --tap-press-ms 80 --tap-release-ms 80 --stop-after-worker-errors 1 --allow-visual-failures --json-out ..\captures\gba-farm-z-start-2026042601-offset896-count64.json
+- cargo run -p app-headless -- gba-boot-smoke --rom-dir "C:\Projects\Dolrus\game_library\gba" --sample-count 64 --sample-offset 960 --sample-seed 2026042601 --scenario z-start --duration-seconds 8 --tap-press-ms 80 --tap-release-ms 80 --stop-after-worker-errors 1 --allow-visual-failures --json-out ..\captures\gba-farm-z-start-2026042601-offset960-count64.json
+- cargo run -p app-headless -- gba-boot-smoke --rom-dir "C:\Projects\Dolrus\game_library\gba" --sample-count 64 --sample-offset 1024 --sample-seed 2026042601 --scenario z-start --duration-seconds 8 --tap-press-ms 80 --tap-release-ms 80 --stop-after-worker-errors 1 --allow-visual-failures --json-out ..\captures\gba-farm-z-start-2026042601-offset1024-count64.json
+- cargo run -p app-headless -- gba-boot-smoke --rom-dir "C:\Projects\Dolrus\game_library\gba" --sample-count 64 --sample-offset 1088 --sample-seed 2026042601 --scenario z-start --duration-seconds 8 --tap-press-ms 80 --tap-release-ms 80 --stop-after-worker-errors 1 --allow-visual-failures --json-out ..\captures\gba-farm-z-start-2026042601-offset1088-count64.json
+
+Results:
+- Offset 896: 64 cases, 45 visible-progress, 12 ended-on-solid-white-frame, 7 ended-on-blank-frame, 0 worker errors.
+- Offset 960: 64 cases, 46 visible-progress, 8 ended-on-solid-white-frame, 10 ended-on-blank-frame, 0 worker errors.
+- Offset 1024: 64 cases, 42 visible-progress, 6 ended-on-solid-white-frame, 16 ended-on-blank-frame, 0 worker errors.
+- Offset 1088: 64 cases, 46 visible-progress, 4 ended-on-solid-white-frame, 14 ended-on-blank-frame, 0 worker errors.
+
+Notes:
+- No ARM/worker crash reproduced in these four windows.
+- Visual quiet cases remain present, including forced-blank, rendered-black-backdrop, low-power-waiting-for-interrupt, pending-interrupt-masked, and quiet-unknown buckets. None presented an immediate crash-level action during this pass.
+- No Rust code changed in this session, so cargo test --workspace was not rerun.
+
+Next continuation point:
+- Continue with sample offset 1152 using seed 2026042601 and the same z-start smoke parameters.
