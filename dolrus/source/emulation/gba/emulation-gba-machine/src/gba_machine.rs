@@ -47,7 +47,7 @@ mod arm7tdmi_memory_tests;
 mod machine_integration_tests;
 
 use common_errors::DolrusError;
-use emulation_arm_core::{ArmExecutionMode, ArmRegisterFile};
+use emulation_arm_core::{ArmExecutionMode, ArmProgramStatusRegister, ArmRegisterFile};
 use emulation_gba_audio::GbaAudioController;
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
 use emulation_gba_firmware::GbaFirmwareImageKind;
@@ -85,6 +85,7 @@ pub struct GbaMachine {
     arm7tdmi_decode_cache: GbaMachineArm7tdmiDecodeCache,
     arm7tdmi_low_power_state: Option<GbaMachineArm7tdmiLowPowerState>,
     pending_no_bios_intr_wait_interrupt_mask: Option<u16>,
+    pending_no_bios_intr_wait_return_state: Option<GbaMachineNoBiosIntrWaitReturnState>,
     arm7tdmi_sequential_fetch_queue: GbaMachineArm7tdmiSequentialFetchQueue,
     active_game_pak_irq_entry_delay_cycles: Option<u32>,
     pending_game_pak_irq_entry_delay_cycles: Option<u32>,
@@ -140,6 +141,32 @@ pub(super) struct GbaMachineSoundDriverGetJumpListTimingCacheEntry {
     key: GbaMachineSoundDriverGetJumpListTimingCacheKey,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineNoBiosIntrWaitReturnState {
+    saved_program_status_register: ArmProgramStatusRegister,
+    link_register_value: u32,
+}
+
+impl GbaMachineNoBiosIntrWaitReturnState {
+    pub(super) const fn new(
+        saved_program_status_register: ArmProgramStatusRegister,
+        link_register_value: u32,
+    ) -> Self {
+        Self {
+            saved_program_status_register,
+            link_register_value,
+        }
+    }
+
+    pub(super) const fn saved_program_status_register(self) -> ArmProgramStatusRegister {
+        self.saved_program_status_register
+    }
+
+    pub(super) const fn link_register_value(self) -> u32 {
+        self.link_register_value
+    }
+}
+
 impl GbaMachine {
     pub fn new() -> Result<Self, DolrusError> {
         let memory_map = GbaMemoryMap::new()?;
@@ -160,6 +187,7 @@ impl GbaMachine {
             arm7tdmi_decode_cache: GbaMachineArm7tdmiDecodeCache::new(),
             arm7tdmi_low_power_state: None,
             pending_no_bios_intr_wait_interrupt_mask: None,
+            pending_no_bios_intr_wait_return_state: None,
             arm7tdmi_sequential_fetch_queue: GbaMachineArm7tdmiSequentialFetchQueue::new(),
             active_game_pak_irq_entry_delay_cycles: None,
             pending_game_pak_irq_entry_delay_cycles: None,

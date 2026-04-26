@@ -1,0 +1,38 @@
+Session focus:
+- Continued the GBA smoke sweep with the imported ROM library until an ARM execution crash was found, then fixed the Brother Bear no-BIOS interrupt return failure and repeated the sweep.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- Recent session logs in session_logs/
+
+What changed:
+- Fixed no-BIOS IntrWait return staging so it snapshots the Supervisor-mode CPSR/LR return state before transferring to the synthetic BIOS SWI return surface at 0x000001A0.
+- The snapshot is now used after the IRQ handler returns, which prevents HLE BIOS SWI calls inside IRQ callbacks from clobbering the original IntrWait return state.
+- Cleared the staged return snapshot during boot/reset and SoftReset paths.
+- Added an integration regression that enters no-BIOS IntrWait from Thumb code, runs an ARM IRQ handler, invokes an HLE BIOS SWI inside that handler, and verifies return to the original Thumb caller.
+
+Brother Bear diagnostic:
+- Failing capture before this fix reported: gba machine ARM7TDMI does not yet support Arm opcode 0x710F7F00 at instruction address 0x0200BFF4.
+- Root cause: the no-BIOS IntrWait path resumed through corrupted return state after an IRQ callback invoked another HLE BIOS SWI.
+- Successful validation command:
+  cargo run -p app-headless -- gba-exec-diagnostic --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario z-start --frames 1200 --step-cycles 4096
+- Successful capture: captures/brother-bear-z-start-exec-diagnostic-after-svc-return-snapshot.txt
+- GBA BIOS layout reference used for IRQ/SWI return surface alignment: https://github.com/PikalaxALT/gba_bios/blob/master/asm/bios.s
+
+Smoke sweep:
+- Offset 192, count 64, seed 2026042601, z-start: completed without worker/ARM errors; report captures/gba-farm-z-start-2026042601-offset192-count64.json.
+- Offset 256, count 64, seed 2026042601, z-start: completed without worker/ARM errors; report captures/gba-farm-z-start-2026042601-offset256-count64.json.
+- Offset 320, count 64, seed 2026042601, z-start: completed without worker/ARM errors; report captures/gba-farm-z-start-2026042601-offset320-count64.json.
+- Offset 384, count 64, seed 2026042601, z-start: stopped on non-ARM worker error in Hot Wheels - Velocity X (USA).gba: Live linked GBA session blocked on 1 pending JoyBus host command request(s). Report captures/gba-farm-z-start-2026042601-offset384-count64.json.
+- Offset 448, count 64, seed 2026042601, z-start: completed without worker/ARM errors; report captures/gba-farm-z-start-2026042601-offset448-count64.json.
+- Offset 512, count 64, seed 2026042601, z-start: completed without worker/ARM errors; report captures/gba-farm-z-start-2026042601-offset512-count64.json.
+
+Verification:
+- cargo test -p emulation-gba-machine no_bios_intr_wait_return_survives_hle_software_interrupts_inside_the_irq_handler --lib
+- cargo test -p emulation-gba-machine no_bios_hle_software_interrupt_interrupt_wait_tests --lib
+- cargo test -p emulation-gba-machine machine_interrupt_no_bios_irq_integration_tests --lib
+- cargo test --workspace
+
+Notes:
+- The smoke harness now catches the Brother Bear crash class with the execution diagnostic. The remaining offset-384 blocker is a JoyBus linked-session issue, not an ARM opcode failure.

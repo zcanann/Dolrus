@@ -34,6 +34,7 @@ impl GbaMachine {
         self.arm7tdmi_irq_entry_delay_remaining_cycles = None;
         self.arm7tdmi_low_power_state = None;
         self.pending_no_bios_intr_wait_interrupt_mask = None;
+        self.pending_no_bios_intr_wait_return_state = None;
         self.arm7tdmi_sequential_fetch_queue.clear();
         self.active_game_pak_irq_entry_delay_cycles = None;
         self.pending_game_pak_irq_entry_delay_cycles = None;

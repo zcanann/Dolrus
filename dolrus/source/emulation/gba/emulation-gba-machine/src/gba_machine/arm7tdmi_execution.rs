@@ -426,7 +426,7 @@ impl GbaMachine {
             }
             hle_result?;
             if hle_software_interrupt_enters_no_bios_interrupt_wait(pending_hle_software_interrupt, self.pending_no_bios_intr_wait_interrupt_mask) {
-                stage_no_bios_hle_interrupt_wait_return(&mut self.arm7tdmi_register_file)?;
+                self.stage_no_bios_hle_interrupt_wait_return()?;
                 self.clear_active_arm7tdmi_block_cursor();
                 self.arm7tdmi_sequential_fetch_queue.clear();
                 self.arm7tdmi_next_instruction_fetch_is_sequential = false;
@@ -541,15 +541,6 @@ fn hle_software_interrupt_enters_no_bios_interrupt_wait(
             crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt::IntrWait { .. }
                 | crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt::VBlankIntrWait
         )
-}
-
-fn stage_no_bios_hle_interrupt_wait_return(register_file: &mut ArmRegisterFile) -> Result<(), DolrusError> {
-    register_file.set_privilege_mode(ArmPrivilegeMode::Supervisor)?;
-    let mut supervisor_program_status_register = register_file.program_status_register();
-    supervisor_program_status_register.set_execution_mode(ArmExecutionMode::Arm);
-    supervisor_program_status_register.set_irq_disabled(false);
-    register_file.apply_cpsr(supervisor_program_status_register)?;
-    prepare_program_counter_for_control_transfer(register_file, GBA_HLE_BIOS_SOFTWARE_INTERRUPT_RETURN_ADDRESS, ArmExecutionMode::Arm).map(|_| ())
 }
 
 fn advance_program_counter_for_sequential_execution(
