@@ -42,6 +42,13 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     enabled_background_mask: Option<u8>,
     objects_enabled: Option<bool>,
     any_window_enabled: Option<bool>,
+    eeprom_command_label: Option<String>,
+    eeprom_busy: Option<bool>,
+    eeprom_settle_remaining_cycles: Option<u32>,
+    eeprom_read_bits_remaining: Option<i8>,
+    eeprom_read_bit_address: Option<u32>,
+    eeprom_write_bit_address: Option<u32>,
+    eeprom_storage_byte_count: Option<usize>,
     snapshot_error_message: Option<String>,
 }
 
@@ -198,6 +205,34 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
         self.any_window_enabled
     }
 
+    pub fn eeprom_command_label(&self) -> Option<&str> {
+        self.eeprom_command_label.as_deref()
+    }
+
+    pub const fn eeprom_busy(&self) -> Option<bool> {
+        self.eeprom_busy
+    }
+
+    pub const fn eeprom_settle_remaining_cycles(&self) -> Option<u32> {
+        self.eeprom_settle_remaining_cycles
+    }
+
+    pub const fn eeprom_read_bits_remaining(&self) -> Option<i8> {
+        self.eeprom_read_bits_remaining
+    }
+
+    pub const fn eeprom_read_bit_address(&self) -> Option<u32> {
+        self.eeprom_read_bit_address
+    }
+
+    pub const fn eeprom_write_bit_address(&self) -> Option<u32> {
+        self.eeprom_write_bit_address
+    }
+
+    pub const fn eeprom_storage_byte_count(&self) -> Option<usize> {
+        self.eeprom_storage_byte_count
+    }
+
     pub fn snapshot_error_message(&self) -> Option<&str> {
         self.snapshot_error_message.as_deref()
     }
@@ -289,6 +324,25 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
                 self.snapshot.snapshot_error_message = Some(format!("Failed to capture GBA display state: {}", error.message()));
             }
         }
+
+        match machine.cartridge_hardware_state() {
+            Ok(cartridge_hardware_state) => {
+                if let Some(cartridge_hardware_state) = cartridge_hardware_state {
+                    if let Some(eeprom_state) = cartridge_hardware_state.eeprom_state() {
+                        self.snapshot.eeprom_command_label = Some(format!("{:?}", eeprom_state.command()));
+                        self.snapshot.eeprom_busy = Some(eeprom_state.busy());
+                        self.snapshot.eeprom_settle_remaining_cycles = Some(eeprom_state.settle_remaining_cycles());
+                        self.snapshot.eeprom_read_bits_remaining = Some(eeprom_state.read_bits_remaining());
+                        self.snapshot.eeprom_read_bit_address = Some(eeprom_state.read_bit_address());
+                        self.snapshot.eeprom_write_bit_address = Some(eeprom_state.write_bit_address());
+                        self.snapshot.eeprom_storage_byte_count = Some(eeprom_state.storage_byte_count());
+                    }
+                }
+            }
+            Err(error) => {
+                self.snapshot.snapshot_error_message = Some(format!("Failed to capture GBA cartridge hardware state: {}", error.message()));
+            }
+        }
     }
 
     pub(crate) fn snapshot(&self) -> RuntimeGbaLinkedSessionDiagnosticsSnapshot {
@@ -304,13 +358,15 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
         self.snapshot.execution_mode_label = Some(format!("{:?}", runtime_state.execution_mode()));
         self.snapshot.privilege_mode_label = Some(format!("{:?}", runtime_state.privilege_mode()));
         self.snapshot.irq_disabled = Some(runtime_state.irq_disabled());
-        self.snapshot.low_power_state_label = runtime_state.low_power_state().map(low_power_state_label).map(str::to_string);
+        self.snapshot.low_power_state_label = runtime_state
+            .low_power_state()
+            .map(low_power_state_label)
+            .map(str::to_string);
         self.snapshot.pending_no_bios_intr_wait_interrupt_mask = runtime_state.pending_no_bios_intr_wait_interrupt_mask();
         self.snapshot.master_interrupt_enable_raw_value = Some(runtime_state.master_interrupt_enable_raw_value());
         self.snapshot.interrupt_enable_raw_value = Some(runtime_state.interrupt_enable_raw_value());
         self.snapshot.interrupt_request_raw_value = Some(runtime_state.interrupt_request_raw_value());
-        self.snapshot.enabled_pending_interrupt_raw_value =
-            Some(runtime_state.interrupt_enable_raw_value() & runtime_state.interrupt_request_raw_value());
+        self.snapshot.enabled_pending_interrupt_raw_value = Some(runtime_state.interrupt_enable_raw_value() & runtime_state.interrupt_request_raw_value());
         self.snapshot.post_boot_flag = Some(runtime_state.post_boot_flag());
 
         if let Some(current_instruction_address) = runtime_state.current_instruction_address() {
@@ -350,11 +406,7 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
         self.snapshot.forced_blank = Some(display_state.forced_blank());
         self.snapshot.enabled_background_mask = Some(enabled_background_mask(display_state));
         self.snapshot.objects_enabled = Some(display_state.objects_enabled());
-        self.snapshot.any_window_enabled = Some(
-            display_state.window_0_enabled()
-                || display_state.window_1_enabled()
-                || display_state.object_window_enabled(),
-        );
+        self.snapshot.any_window_enabled = Some(display_state.window_0_enabled() || display_state.window_1_enabled() || display_state.object_window_enabled());
     }
 }
 

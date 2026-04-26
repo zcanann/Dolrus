@@ -1,0 +1,24 @@
+GBA smoke sweep and quiet bucket diagnostics.
+
+Read state from the previous sweep and continued the z-start sample windows at seed 2026042601:
+- offset 1152 count 64: no worker errors. Two non-progress quiet cases (Over the Hedge - Hammy Goes Nuts!, Totally Spies!) both reached visible progress in 20s probes.
+- offset 1216 count 64: no worker errors. Non-progress quiet cases cleared in longer probes except Street Fighter Alpha 3 (Europe) and Hikaru no Go 2 (Japan), which needed deeper diagnostics.
+- offset 1280 count 64: no worker errors. Mega Man & Bass and Mermaid Melody outliers both reached visible progress in 30s probes. One oversized GBA Video ROM failed startup because the current cartridge slice rejects ROMs larger than 32 MiB.
+- offset 1344 count 64: no worker errors. Iridion 3D, Shrek the Third, Gachasute! Dino Device - Blue, and Golden Sun - The Lost Age were probed at 30s; three reached visible progress and Golden Sun moved to the existing ended-quiet-after-visible-progress bucket. Another oversized GBA Video ROM hit the same >32 MiB startup limit.
+
+Implemented a diagnostic improvement for the common solid white / blank bucket:
+- Runtime GBA linked-session diagnostics now capture live EEPROM command, busy flag, settle cycles, read/write bit addresses, and storage size when cartridge EEPROM is provisioned.
+- Headless boot smoke JSON and console diagnostics now include those EEPROM fields.
+- Quiet failure classification now reports eeprom-busy-poll and eeprom-command-active before display-only buckets when EEPROM state explains the quiet frame.
+- Added classifier tests for the new EEPROM buckets.
+
+Street Fighter Alpha 3 (Europe) was the useful confirmation case. At 20s it was no longer a vague forced-blank display failure; it was actively blanking 8 KiB EEPROM with eeprom-busy-poll. A 90s probe reached visible progress, so this was a short debug-window timing/classification issue rather than an emulator correctness fix.
+
+Verification:
+- cargo test -p app-headless classify_quiet_failure_bucket_detects
+- cargo test --workspace
+- cargo test -p app-headless classify_quiet_failure_bucket_detects after reverting unrelated cargo fmt churn
+
+Next continuation point:
+- Continue z-start sweep at offset 1408, seed 2026042601.
+- Consider a separate capability task for GBA Video ROMs larger than 32 MiB; these now show as startup errors, not ARM or runtime crashes.

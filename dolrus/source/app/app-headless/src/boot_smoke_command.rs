@@ -198,6 +198,13 @@ pub struct BootSmokeRuntimeDiagnostics {
     enabled_background_mask: Option<u8>,
     objects_enabled: Option<bool>,
     any_window_enabled: Option<bool>,
+    eeprom_command: Option<String>,
+    eeprom_busy: Option<bool>,
+    eeprom_settle_remaining_cycles: Option<u32>,
+    eeprom_read_bits_remaining: Option<i8>,
+    eeprom_read_bit_address: Option<u32>,
+    eeprom_write_bit_address: Option<u32>,
+    eeprom_storage_byte_count: Option<usize>,
     snapshot_error_message: Option<String>,
 }
 
@@ -242,6 +249,13 @@ impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagno
             enabled_background_mask: snapshot.enabled_background_mask(),
             objects_enabled: snapshot.objects_enabled(),
             any_window_enabled: snapshot.any_window_enabled(),
+            eeprom_command: snapshot.eeprom_command_label().map(str::to_string),
+            eeprom_busy: snapshot.eeprom_busy(),
+            eeprom_settle_remaining_cycles: snapshot.eeprom_settle_remaining_cycles(),
+            eeprom_read_bits_remaining: snapshot.eeprom_read_bits_remaining(),
+            eeprom_read_bit_address: snapshot.eeprom_read_bit_address(),
+            eeprom_write_bit_address: snapshot.eeprom_write_bit_address(),
+            eeprom_storage_byte_count: snapshot.eeprom_storage_byte_count(),
             snapshot_error_message: snapshot.snapshot_error_message().map(str::to_string),
         }
     }
@@ -656,6 +670,18 @@ fn classify_boot_smoke_quiet_failure_bucket(
         return Some("quiet-no-runtime-diagnostics".to_string());
     };
 
+    if runtime_diagnostics.eeprom_busy == Some(true) {
+        return Some("eeprom-busy-poll".to_string());
+    }
+
+    if runtime_diagnostics
+        .eeprom_command
+        .as_deref()
+        .is_some_and(|command| command != "None")
+    {
+        return Some("eeprom-command-active".to_string());
+    }
+
     if runtime_diagnostics.forced_blank == Some(true) {
         return Some("display-forced-blank".to_string());
     }
@@ -831,7 +857,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
     if let Some(runtime_diagnostics) = &case_report.runtime_diagnostics {
         if case_report.quiet_failure_bucket.is_some() {
             println!(
-                "  diag: pc={} mode={} low_power={} ime={} ie={} if={} enabled_pending={} cpsr_irq_disabled={} forced_blank={} dispcnt={} bg_mask={} obj={} vblank={} hblank={} dma={} instr={} unique_pc={} max_pc_streak={}",
+                "  diag: pc={} mode={} low_power={} ime={} ie={} if={} enabled_pending={} cpsr_irq_disabled={} forced_blank={} dispcnt={} bg_mask={} obj={} eeprom={} busy={} settle={} read_bits={} read_addr={} write_addr={} save_bytes={} vblank={} hblank={} dma={} instr={} unique_pc={} max_pc_streak={}",
                 format_optional_u32_hex(runtime_diagnostics.current_instruction_address),
                 runtime_diagnostics.execution_mode.as_deref().unwrap_or("-"),
                 runtime_diagnostics.low_power_state.as_deref().unwrap_or("-"),
@@ -847,6 +873,22 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
                     .map(|mask| format!("0x{mask:X}"))
                     .unwrap_or_else(|| "-".to_string()),
                 format_optional_bool(runtime_diagnostics.objects_enabled),
+                runtime_diagnostics.eeprom_command.as_deref().unwrap_or("-"),
+                format_optional_bool(runtime_diagnostics.eeprom_busy),
+                runtime_diagnostics
+                    .eeprom_settle_remaining_cycles
+                    .map(|cycles| cycles.to_string())
+                    .unwrap_or_else(|| "-".to_string()),
+                runtime_diagnostics
+                    .eeprom_read_bits_remaining
+                    .map(|bits| bits.to_string())
+                    .unwrap_or_else(|| "-".to_string()),
+                format_optional_u32_hex(runtime_diagnostics.eeprom_read_bit_address),
+                format_optional_u32_hex(runtime_diagnostics.eeprom_write_bit_address),
+                runtime_diagnostics
+                    .eeprom_storage_byte_count
+                    .map(|byte_count| byte_count.to_string())
+                    .unwrap_or_else(|| "-".to_string()),
                 runtime_diagnostics.vblank_entry_count,
                 runtime_diagnostics.hblank_start_count,
                 runtime_diagnostics.serviced_dma_transfer_count,
@@ -1120,6 +1162,36 @@ mod tests {
         assert_eq!(
             classify_boot_smoke_quiet_failure_bucket(BootSmokeStatus::OnlyBlankFramesObserved, None, 0, 0, Some(&runtime_diagnostics)),
             Some("low-power-waiting-for-interrupt".to_string())
+        );
+    }
+
+    #[test]
+    fn classify_quiet_failure_bucket_detects_eeprom_busy_poll_before_display_surface() {
+        let runtime_diagnostics = BootSmokeRuntimeDiagnostics {
+            forced_blank: Some(true),
+            eeprom_command: Some("None".to_string()),
+            eeprom_busy: Some(true),
+            ..BootSmokeRuntimeDiagnostics::default()
+        };
+
+        assert_eq!(
+            classify_boot_smoke_quiet_failure_bucket(BootSmokeStatus::EndedOnSolidWhiteFrame, None, 240 * 160, 0, Some(&runtime_diagnostics)),
+            Some("eeprom-busy-poll".to_string())
+        );
+    }
+
+    #[test]
+    fn classify_quiet_failure_bucket_detects_active_eeprom_commands_before_display_surface() {
+        let runtime_diagnostics = BootSmokeRuntimeDiagnostics {
+            forced_blank: Some(true),
+            eeprom_command: Some("Read".to_string()),
+            eeprom_busy: Some(false),
+            ..BootSmokeRuntimeDiagnostics::default()
+        };
+
+        assert_eq!(
+            classify_boot_smoke_quiet_failure_bucket(BootSmokeStatus::EndedOnSolidWhiteFrame, None, 240 * 160, 0, Some(&runtime_diagnostics)),
+            Some("eeprom-command-active".to_string())
         );
     }
 
