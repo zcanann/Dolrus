@@ -47,6 +47,10 @@ impl GbaMachineTimerStepOutcomeView<'_> {
             .any(|overflow_count| *overflow_count != 0)
     }
 
+    pub fn total_overflow_count(&self) -> u32 {
+        self.overflow_counts.iter().sum()
+    }
+
     pub fn overflow_count(
         &self,
         timer_id: GbaTimerId,

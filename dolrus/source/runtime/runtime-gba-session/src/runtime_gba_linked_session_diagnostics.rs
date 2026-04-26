@@ -1,0 +1,373 @@
+use std::collections::HashSet;
+
+use emulation_gba_machine::{GbaMachine, GbaMachineDisplayState, GbaMachineLowPowerState, GbaMachineRuntimeState, GbaMachineStepOutcome};
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
+    step_chunk_count: u64,
+    executed_arm7tdmi_instruction_count: u64,
+    zero_instruction_step_chunk_count: u64,
+    completed_frame_handoff_count: u64,
+    hblank_start_count: u64,
+    vblank_entry_count: u64,
+    vblank_exit_count: u64,
+    serviced_dma_transfer_count: u64,
+    hblank_dma_activation_count: u64,
+    vblank_dma_activation_count: u64,
+    special_dma_activation_count: u64,
+    timer_overflow_count: u64,
+    sampled_instruction_address_count: u64,
+    unique_sampled_instruction_address_count: usize,
+    repeated_instruction_address_streak: u64,
+    max_repeated_instruction_address_streak: u64,
+    execution_enabled: Option<bool>,
+    current_instruction_address: Option<u32>,
+    execution_mode_label: Option<String>,
+    privilege_mode_label: Option<String>,
+    irq_disabled: Option<bool>,
+    low_power_state_label: Option<String>,
+    pending_no_bios_intr_wait_interrupt_mask: Option<u16>,
+    master_interrupt_enable_raw_value: Option<u16>,
+    interrupt_enable_raw_value: Option<u16>,
+    interrupt_request_raw_value: Option<u16>,
+    enabled_pending_interrupt_raw_value: Option<u16>,
+    post_boot_flag: Option<u8>,
+    display_control_raw_value: Option<u16>,
+    display_status_raw_value: Option<u16>,
+    vertical_count: Option<u16>,
+    backdrop_color_raw_value: Option<u16>,
+    display_mode: Option<u8>,
+    frame_select: Option<bool>,
+    forced_blank: Option<bool>,
+    enabled_background_mask: Option<u8>,
+    objects_enabled: Option<bool>,
+    any_window_enabled: Option<bool>,
+    snapshot_error_message: Option<String>,
+}
+
+impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
+    pub const fn step_chunk_count(&self) -> u64 {
+        self.step_chunk_count
+    }
+
+    pub const fn executed_arm7tdmi_instruction_count(&self) -> u64 {
+        self.executed_arm7tdmi_instruction_count
+    }
+
+    pub const fn zero_instruction_step_chunk_count(&self) -> u64 {
+        self.zero_instruction_step_chunk_count
+    }
+
+    pub const fn completed_frame_handoff_count(&self) -> u64 {
+        self.completed_frame_handoff_count
+    }
+
+    pub const fn hblank_start_count(&self) -> u64 {
+        self.hblank_start_count
+    }
+
+    pub const fn vblank_entry_count(&self) -> u64 {
+        self.vblank_entry_count
+    }
+
+    pub const fn vblank_exit_count(&self) -> u64 {
+        self.vblank_exit_count
+    }
+
+    pub const fn serviced_dma_transfer_count(&self) -> u64 {
+        self.serviced_dma_transfer_count
+    }
+
+    pub const fn hblank_dma_activation_count(&self) -> u64 {
+        self.hblank_dma_activation_count
+    }
+
+    pub const fn vblank_dma_activation_count(&self) -> u64 {
+        self.vblank_dma_activation_count
+    }
+
+    pub const fn special_dma_activation_count(&self) -> u64 {
+        self.special_dma_activation_count
+    }
+
+    pub const fn timer_overflow_count(&self) -> u64 {
+        self.timer_overflow_count
+    }
+
+    pub const fn sampled_instruction_address_count(&self) -> u64 {
+        self.sampled_instruction_address_count
+    }
+
+    pub const fn unique_sampled_instruction_address_count(&self) -> usize {
+        self.unique_sampled_instruction_address_count
+    }
+
+    pub const fn repeated_instruction_address_streak(&self) -> u64 {
+        self.repeated_instruction_address_streak
+    }
+
+    pub const fn max_repeated_instruction_address_streak(&self) -> u64 {
+        self.max_repeated_instruction_address_streak
+    }
+
+    pub const fn execution_enabled(&self) -> Option<bool> {
+        self.execution_enabled
+    }
+
+    pub const fn current_instruction_address(&self) -> Option<u32> {
+        self.current_instruction_address
+    }
+
+    pub fn execution_mode_label(&self) -> Option<&str> {
+        self.execution_mode_label.as_deref()
+    }
+
+    pub fn privilege_mode_label(&self) -> Option<&str> {
+        self.privilege_mode_label.as_deref()
+    }
+
+    pub const fn irq_disabled(&self) -> Option<bool> {
+        self.irq_disabled
+    }
+
+    pub fn low_power_state_label(&self) -> Option<&str> {
+        self.low_power_state_label.as_deref()
+    }
+
+    pub const fn pending_no_bios_intr_wait_interrupt_mask(&self) -> Option<u16> {
+        self.pending_no_bios_intr_wait_interrupt_mask
+    }
+
+    pub const fn master_interrupt_enable_raw_value(&self) -> Option<u16> {
+        self.master_interrupt_enable_raw_value
+    }
+
+    pub const fn interrupt_enable_raw_value(&self) -> Option<u16> {
+        self.interrupt_enable_raw_value
+    }
+
+    pub const fn interrupt_request_raw_value(&self) -> Option<u16> {
+        self.interrupt_request_raw_value
+    }
+
+    pub const fn enabled_pending_interrupt_raw_value(&self) -> Option<u16> {
+        self.enabled_pending_interrupt_raw_value
+    }
+
+    pub const fn post_boot_flag(&self) -> Option<u8> {
+        self.post_boot_flag
+    }
+
+    pub const fn display_control_raw_value(&self) -> Option<u16> {
+        self.display_control_raw_value
+    }
+
+    pub const fn display_status_raw_value(&self) -> Option<u16> {
+        self.display_status_raw_value
+    }
+
+    pub const fn vertical_count(&self) -> Option<u16> {
+        self.vertical_count
+    }
+
+    pub const fn backdrop_color_raw_value(&self) -> Option<u16> {
+        self.backdrop_color_raw_value
+    }
+
+    pub const fn display_mode(&self) -> Option<u8> {
+        self.display_mode
+    }
+
+    pub const fn frame_select(&self) -> Option<bool> {
+        self.frame_select
+    }
+
+    pub const fn forced_blank(&self) -> Option<bool> {
+        self.forced_blank
+    }
+
+    pub const fn enabled_background_mask(&self) -> Option<u8> {
+        self.enabled_background_mask
+    }
+
+    pub const fn objects_enabled(&self) -> Option<bool> {
+        self.objects_enabled
+    }
+
+    pub const fn any_window_enabled(&self) -> Option<bool> {
+        self.any_window_enabled
+    }
+
+    pub fn snapshot_error_message(&self) -> Option<&str> {
+        self.snapshot_error_message.as_deref()
+    }
+}
+
+pub(crate) struct RuntimeGbaLinkedSessionDiagnosticsAccumulator {
+    snapshot: RuntimeGbaLinkedSessionDiagnosticsSnapshot,
+    sampled_instruction_addresses: HashSet<u32>,
+    previous_instruction_address: Option<u32>,
+}
+
+impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
+    pub(crate) fn new() -> Self {
+        Self {
+            snapshot: RuntimeGbaLinkedSessionDiagnosticsSnapshot::default(),
+            sampled_instruction_addresses: HashSet::new(),
+            previous_instruction_address: None,
+        }
+    }
+
+    pub(crate) fn record_step(
+        &mut self,
+        machine: &GbaMachine,
+        step_outcome: &GbaMachineStepOutcome,
+    ) {
+        self.snapshot.step_chunk_count = self.snapshot.step_chunk_count.saturating_add(1);
+        self.snapshot.executed_arm7tdmi_instruction_count = self
+            .snapshot
+            .executed_arm7tdmi_instruction_count
+            .saturating_add(u64::from(step_outcome.executed_arm7tdmi_instruction_count()));
+        if step_outcome.executed_arm7tdmi_instruction_count() == 0 {
+            self.snapshot.zero_instruction_step_chunk_count = self
+                .snapshot
+                .zero_instruction_step_chunk_count
+                .saturating_add(1);
+        }
+
+        self.snapshot.completed_frame_handoff_count = self
+            .snapshot
+            .completed_frame_handoff_count
+            .saturating_add(u64::from(step_outcome.completed_frame_handoff_count()));
+        self.snapshot.serviced_dma_transfer_count = self
+            .snapshot
+            .serviced_dma_transfer_count
+            .saturating_add(u64::from(step_outcome.serviced_dma_transfer_count()));
+        self.snapshot.hblank_dma_activation_count = self
+            .snapshot
+            .hblank_dma_activation_count
+            .saturating_add(u64::from(step_outcome.hblank_dma_activation_count()));
+        self.snapshot.vblank_dma_activation_count = self
+            .snapshot
+            .vblank_dma_activation_count
+            .saturating_add(u64::from(step_outcome.vblank_dma_activation_count()));
+        self.snapshot.special_dma_activation_count = self
+            .snapshot
+            .special_dma_activation_count
+            .saturating_add(u64::from(step_outcome.special_dma_activation_count()));
+
+        let ppu_step_outcome = step_outcome.ppu_step_outcome();
+        self.snapshot.hblank_start_count = self
+            .snapshot
+            .hblank_start_count
+            .saturating_add(u64::from(ppu_step_outcome.hblank_start_count()));
+        self.snapshot.vblank_entry_count = self
+            .snapshot
+            .vblank_entry_count
+            .saturating_add(u64::from(ppu_step_outcome.vblank_entry_count()));
+        self.snapshot.vblank_exit_count = self
+            .snapshot
+            .vblank_exit_count
+            .saturating_add(u64::from(ppu_step_outcome.vblank_exit_count()));
+
+        let timer_step_outcome = step_outcome.timer_step_outcome();
+        self.snapshot.timer_overflow_count = self
+            .snapshot
+            .timer_overflow_count
+            .saturating_add(u64::from(timer_step_outcome.total_overflow_count()));
+
+        match machine.runtime_state() {
+            Ok(runtime_state) => self.record_runtime_state(runtime_state),
+            Err(error) => {
+                self.snapshot.snapshot_error_message = Some(format!("Failed to capture GBA runtime state: {}", error.message()));
+            }
+        }
+
+        match machine.display_state() {
+            Ok(display_state) => self.record_display_state(display_state),
+            Err(error) => {
+                self.snapshot.snapshot_error_message = Some(format!("Failed to capture GBA display state: {}", error.message()));
+            }
+        }
+    }
+
+    pub(crate) fn snapshot(&self) -> RuntimeGbaLinkedSessionDiagnosticsSnapshot {
+        self.snapshot.clone()
+    }
+
+    fn record_runtime_state(
+        &mut self,
+        runtime_state: GbaMachineRuntimeState,
+    ) {
+        self.snapshot.execution_enabled = Some(runtime_state.execution_enabled());
+        self.snapshot.current_instruction_address = runtime_state.current_instruction_address();
+        self.snapshot.execution_mode_label = Some(format!("{:?}", runtime_state.execution_mode()));
+        self.snapshot.privilege_mode_label = Some(format!("{:?}", runtime_state.privilege_mode()));
+        self.snapshot.irq_disabled = Some(runtime_state.irq_disabled());
+        self.snapshot.low_power_state_label = runtime_state.low_power_state().map(low_power_state_label).map(str::to_string);
+        self.snapshot.pending_no_bios_intr_wait_interrupt_mask = runtime_state.pending_no_bios_intr_wait_interrupt_mask();
+        self.snapshot.master_interrupt_enable_raw_value = Some(runtime_state.master_interrupt_enable_raw_value());
+        self.snapshot.interrupt_enable_raw_value = Some(runtime_state.interrupt_enable_raw_value());
+        self.snapshot.interrupt_request_raw_value = Some(runtime_state.interrupt_request_raw_value());
+        self.snapshot.enabled_pending_interrupt_raw_value =
+            Some(runtime_state.interrupt_enable_raw_value() & runtime_state.interrupt_request_raw_value());
+        self.snapshot.post_boot_flag = Some(runtime_state.post_boot_flag());
+
+        if let Some(current_instruction_address) = runtime_state.current_instruction_address() {
+            self.sampled_instruction_addresses
+                .insert(current_instruction_address);
+            self.snapshot.sampled_instruction_address_count = self
+                .snapshot
+                .sampled_instruction_address_count
+                .saturating_add(1);
+            self.snapshot.unique_sampled_instruction_address_count = self.sampled_instruction_addresses.len();
+            if self.previous_instruction_address == Some(current_instruction_address) {
+                self.snapshot.repeated_instruction_address_streak = self
+                    .snapshot
+                    .repeated_instruction_address_streak
+                    .saturating_add(1);
+            } else {
+                self.snapshot.repeated_instruction_address_streak = 1;
+                self.previous_instruction_address = Some(current_instruction_address);
+            }
+            self.snapshot.max_repeated_instruction_address_streak = self
+                .snapshot
+                .max_repeated_instruction_address_streak
+                .max(self.snapshot.repeated_instruction_address_streak);
+        }
+    }
+
+    fn record_display_state(
+        &mut self,
+        display_state: GbaMachineDisplayState,
+    ) {
+        self.snapshot.display_control_raw_value = Some(display_state.display_control_raw_value());
+        self.snapshot.display_status_raw_value = Some(display_state.display_status_raw_value());
+        self.snapshot.vertical_count = Some(display_state.vertical_count());
+        self.snapshot.backdrop_color_raw_value = Some(display_state.backdrop_color_raw_value());
+        self.snapshot.display_mode = Some(display_state.display_mode());
+        self.snapshot.frame_select = Some(display_state.frame_select());
+        self.snapshot.forced_blank = Some(display_state.forced_blank());
+        self.snapshot.enabled_background_mask = Some(enabled_background_mask(display_state));
+        self.snapshot.objects_enabled = Some(display_state.objects_enabled());
+        self.snapshot.any_window_enabled = Some(
+            display_state.window_0_enabled()
+                || display_state.window_1_enabled()
+                || display_state.object_window_enabled(),
+        );
+    }
+}
+
+fn low_power_state_label(low_power_state: GbaMachineLowPowerState) -> &'static str {
+    match low_power_state {
+        GbaMachineLowPowerState::Halt => "halt",
+        GbaMachineLowPowerState::Stop => "stop",
+    }
+}
+
+const fn enabled_background_mask(display_state: GbaMachineDisplayState) -> u8 {
+    (display_state.background_0_enabled() as u8)
+        | ((display_state.background_1_enabled() as u8) << 1)
+        | ((display_state.background_2_enabled() as u8) << 2)
+        | ((display_state.background_3_enabled() as u8) << 3)
+}

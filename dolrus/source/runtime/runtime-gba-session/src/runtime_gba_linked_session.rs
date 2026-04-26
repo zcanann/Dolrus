@@ -1,4 +1,7 @@
 use crate::RuntimeGbaLinkedSessionPublishedFrame;
+use crate::runtime_gba_linked_session_diagnostics::{
+    RuntimeGbaLinkedSessionDiagnosticsAccumulator, RuntimeGbaLinkedSessionDiagnosticsSnapshot,
+};
 use crate::runtime_gba_linked_machine_stepper::RuntimeGbaLinkedMachineStepper;
 use common_errors::DolrusError;
 use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionStepOutcome};
@@ -36,6 +39,7 @@ struct RuntimeGbaLinkedConsoleFrameSlots {
 
 struct RuntimeGbaLinkedSessionRawFrameState {
     console_frame_slots: Vec<RuntimeGbaLinkedConsoleFrameSlots>,
+    diagnostics_snapshot: RuntimeGbaLinkedSessionDiagnosticsSnapshot,
     published_frames: Vec<Arc<RuntimeGbaLinkedSessionPublishedFrame>>,
     frame_serial: u64,
     worker_error_message: Option<String>,
@@ -78,6 +82,7 @@ impl RuntimeGbaLinkedSession {
 
         let raw_frame_state = Arc::new(RwLock::new(RuntimeGbaLinkedSessionRawFrameState {
             console_frame_slots,
+            diagnostics_snapshot: RuntimeGbaLinkedSessionDiagnosticsSnapshot::default(),
             published_frames,
             frame_serial: 0,
             worker_error_message: None,
@@ -135,6 +140,13 @@ impl RuntimeGbaLinkedSession {
     pub fn take_error_message(&self) -> Option<String> {
         let mut frame_state = self.raw_frame_state.write().ok()?;
         frame_state.worker_error_message.take()
+    }
+
+    pub fn diagnostics_snapshot(&self) -> Option<RuntimeGbaLinkedSessionDiagnosticsSnapshot> {
+        self.raw_frame_state
+            .read()
+            .ok()
+            .map(|frame_state| frame_state.diagnostics_snapshot.clone())
     }
 }
 
@@ -197,6 +209,7 @@ fn run_linked_session_worker(
     let mut machine_stepper =
         RuntimeGbaLinkedMachineStepper::new(console_count).map_err(|error| format!("Failed to create live linked GBA machine stepper: {}", error.message()))?;
     let mut accumulated_cycles = f64::from(GBA_VISIBLE_FRAME_CYCLE_COUNT);
+    let mut diagnostics_accumulator = RuntimeGbaLinkedSessionDiagnosticsAccumulator::new();
     let mut last_step_instant = Instant::now();
     let mut last_pressed_keys_mask = GBA_KEY_MASK_NONE_PRESSED;
     let mut step_outcome = GbaLinkedSessionStepOutcome::default();
@@ -238,6 +251,12 @@ fn run_linked_session_worker(
             linked_session
                 .step_into_with_machine_stepper(step_cycle_count, &mut step_outcome, &mut machine_stepper)
                 .map_err(|error| format!("Live linked GBA session stepping failed: {}", error.message()))?;
+            if let Some(machine_step_outcome) = step_outcome.machine_step_outcome(0) {
+                let machine = linked_session
+                    .machine(0)
+                    .map_err(|error| format!("Live linked GBA session diagnostic machine lookup failed: {}", error.message()))?;
+                diagnostics_accumulator.record_step(machine, machine_step_outcome);
+            }
 
             if step_outcome.blocked_on_joybus_host_work() {
                 return Err(format!(
@@ -251,12 +270,23 @@ fn run_linked_session_worker(
             }
         }
 
+        write_diagnostics_snapshot(frame_state, diagnostics_accumulator.snapshot());
+
         if !published_completed_frame {
             thread::sleep(SESSION_IDLE_SLEEP);
         }
     }
 
     Ok(())
+}
+
+fn write_diagnostics_snapshot(
+    frame_state: &Arc<RwLock<RuntimeGbaLinkedSessionRawFrameState>>,
+    diagnostics_snapshot: RuntimeGbaLinkedSessionDiagnosticsSnapshot,
+) {
+    if let Ok(mut frame_state) = frame_state.write() {
+        frame_state.diagnostics_snapshot = diagnostics_snapshot;
+    }
 }
 
 fn write_worker_error(

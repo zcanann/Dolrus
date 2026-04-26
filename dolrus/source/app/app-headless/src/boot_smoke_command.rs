@@ -1,7 +1,7 @@
 use crate::boot_smoke_frame_analysis::{BootSmokeFrameFingerprint, fingerprint_visible_frame};
 use anyhow::{Context, Result, bail};
 use emulation_gba_input::GbaKey;
-use runtime_gba_session::RuntimeGbaLinkedSession;
+use runtime_gba_session::{RuntimeGbaLinkedSession, RuntimeGbaLinkedSessionDiagnosticsSnapshot};
 use serde::Serialize;
 use std::{
     collections::HashSet,
@@ -121,6 +121,7 @@ impl BootSmokeStatus {
 pub struct BootSmokeCaseReport {
     duration_milliseconds: u64,
     final_status: BootSmokeStatus,
+    quiet_failure_bucket: Option<String>,
     first_frame_milliseconds: Option<u64>,
     first_non_blank_frame_milliseconds: Option<u64>,
     final_captured_scanline_count: Option<u16>,
@@ -133,7 +134,97 @@ pub struct BootSmokeCaseReport {
     scenario: BootSmokeScenario,
     unique_frame_fingerprint_count: usize,
     unique_non_blank_frame_fingerprint_count: usize,
+    runtime_diagnostics: Option<BootSmokeRuntimeDiagnostics>,
     worker_error_message: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct BootSmokeRuntimeDiagnostics {
+    step_chunk_count: u64,
+    executed_arm7tdmi_instruction_count: u64,
+    zero_instruction_step_chunk_count: u64,
+    completed_frame_handoff_count: u64,
+    hblank_start_count: u64,
+    vblank_entry_count: u64,
+    vblank_exit_count: u64,
+    serviced_dma_transfer_count: u64,
+    hblank_dma_activation_count: u64,
+    vblank_dma_activation_count: u64,
+    special_dma_activation_count: u64,
+    timer_overflow_count: u64,
+    sampled_instruction_address_count: u64,
+    unique_sampled_instruction_address_count: usize,
+    repeated_instruction_address_streak: u64,
+    max_repeated_instruction_address_streak: u64,
+    execution_enabled: Option<bool>,
+    current_instruction_address: Option<u32>,
+    execution_mode: Option<String>,
+    privilege_mode: Option<String>,
+    irq_disabled: Option<bool>,
+    low_power_state: Option<String>,
+    pending_no_bios_intr_wait_interrupt_mask: Option<u16>,
+    master_interrupt_enable: Option<u16>,
+    interrupt_enable: Option<u16>,
+    interrupt_request: Option<u16>,
+    enabled_pending_interrupt: Option<u16>,
+    post_boot_flag: Option<u8>,
+    display_control: Option<u16>,
+    display_status: Option<u16>,
+    vertical_count: Option<u16>,
+    backdrop_color: Option<u16>,
+    display_mode: Option<u8>,
+    frame_select: Option<bool>,
+    forced_blank: Option<bool>,
+    enabled_background_mask: Option<u8>,
+    objects_enabled: Option<bool>,
+    any_window_enabled: Option<bool>,
+    snapshot_error_message: Option<String>,
+}
+
+impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagnostics {
+    fn from(snapshot: RuntimeGbaLinkedSessionDiagnosticsSnapshot) -> Self {
+        Self {
+            step_chunk_count: snapshot.step_chunk_count(),
+            executed_arm7tdmi_instruction_count: snapshot.executed_arm7tdmi_instruction_count(),
+            zero_instruction_step_chunk_count: snapshot.zero_instruction_step_chunk_count(),
+            completed_frame_handoff_count: snapshot.completed_frame_handoff_count(),
+            hblank_start_count: snapshot.hblank_start_count(),
+            vblank_entry_count: snapshot.vblank_entry_count(),
+            vblank_exit_count: snapshot.vblank_exit_count(),
+            serviced_dma_transfer_count: snapshot.serviced_dma_transfer_count(),
+            hblank_dma_activation_count: snapshot.hblank_dma_activation_count(),
+            vblank_dma_activation_count: snapshot.vblank_dma_activation_count(),
+            special_dma_activation_count: snapshot.special_dma_activation_count(),
+            timer_overflow_count: snapshot.timer_overflow_count(),
+            sampled_instruction_address_count: snapshot.sampled_instruction_address_count(),
+            unique_sampled_instruction_address_count: snapshot.unique_sampled_instruction_address_count(),
+            repeated_instruction_address_streak: snapshot.repeated_instruction_address_streak(),
+            max_repeated_instruction_address_streak: snapshot.max_repeated_instruction_address_streak(),
+            execution_enabled: snapshot.execution_enabled(),
+            current_instruction_address: snapshot.current_instruction_address(),
+            execution_mode: snapshot.execution_mode_label().map(str::to_string),
+            privilege_mode: snapshot.privilege_mode_label().map(str::to_string),
+            irq_disabled: snapshot.irq_disabled(),
+            low_power_state: snapshot.low_power_state_label().map(str::to_string),
+            pending_no_bios_intr_wait_interrupt_mask: snapshot.pending_no_bios_intr_wait_interrupt_mask(),
+            master_interrupt_enable: snapshot.master_interrupt_enable_raw_value(),
+            interrupt_enable: snapshot.interrupt_enable_raw_value(),
+            interrupt_request: snapshot.interrupt_request_raw_value(),
+            enabled_pending_interrupt: snapshot.enabled_pending_interrupt_raw_value(),
+            post_boot_flag: snapshot.post_boot_flag(),
+            display_control: snapshot.display_control_raw_value(),
+            display_status: snapshot.display_status_raw_value(),
+            vertical_count: snapshot.vertical_count(),
+            backdrop_color: snapshot.backdrop_color_raw_value(),
+            display_mode: snapshot.display_mode(),
+            frame_select: snapshot.frame_select(),
+            forced_blank: snapshot.forced_blank(),
+            enabled_background_mask: snapshot.enabled_background_mask(),
+            objects_enabled: snapshot.objects_enabled(),
+            any_window_enabled: snapshot.any_window_enabled(),
+            snapshot_error_message: snapshot.snapshot_error_message().map(str::to_string),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -419,10 +510,20 @@ fn run_boot_smoke_case(
         unique_frame_fingerprints.len(),
         unique_non_blank_frame_fingerprints.len(),
     );
+    let runtime_diagnostics = session
+        .diagnostics_snapshot()
+        .map(BootSmokeRuntimeDiagnostics::from);
+    let quiet_failure_bucket = classify_boot_smoke_quiet_failure_bucket(
+        final_status,
+        final_observed_frame_fingerprint,
+        max_non_black_pixel_count,
+        runtime_diagnostics.as_ref(),
+    );
 
     Ok(BootSmokeCaseReport {
         duration_milliseconds: options.duration.as_millis() as u64,
         final_status,
+        quiet_failure_bucket,
         first_frame_milliseconds,
         first_non_blank_frame_milliseconds,
         final_captured_scanline_count: final_observed_frame_fingerprint.map(|fingerprint| fingerprint.captured_scanline_count),
@@ -435,6 +536,7 @@ fn run_boot_smoke_case(
         scenario,
         unique_frame_fingerprint_count: unique_frame_fingerprints.len(),
         unique_non_blank_frame_fingerprint_count: unique_non_blank_frame_fingerprints.len(),
+        runtime_diagnostics,
         worker_error_message,
     })
 }
@@ -465,6 +567,75 @@ fn classify_boot_smoke_status(
     }
 
     BootSmokeStatus::VisibleProgress
+}
+
+fn classify_boot_smoke_quiet_failure_bucket(
+    final_status: BootSmokeStatus,
+    final_observed_frame_fingerprint: Option<BootSmokeFrameFingerprint>,
+    max_non_black_pixel_count: u32,
+    runtime_diagnostics: Option<&BootSmokeRuntimeDiagnostics>,
+) -> Option<String> {
+    if final_status.is_success() || final_status == BootSmokeStatus::WorkerError {
+        return None;
+    }
+
+    let Some(runtime_diagnostics) = runtime_diagnostics else {
+        return Some("quiet-no-runtime-diagnostics".to_string());
+    };
+
+    if runtime_diagnostics.forced_blank == Some(true) {
+        return Some("display-forced-blank".to_string());
+    }
+
+    if runtime_diagnostics.low_power_state.is_some() {
+        let enabled_pending_interrupt = runtime_diagnostics.enabled_pending_interrupt.unwrap_or(0);
+        if enabled_pending_interrupt == 0 {
+            return Some("low-power-waiting-for-interrupt".to_string());
+        }
+        if runtime_diagnostics.master_interrupt_enable == Some(0) || runtime_diagnostics.irq_disabled == Some(true) {
+            return Some("low-power-pending-interrupt-masked".to_string());
+        }
+        return Some("low-power-pending-interrupt-unserviced".to_string());
+    }
+
+    if runtime_diagnostics.executed_arm7tdmi_instruction_count == 0 {
+        return Some("cpu-no-instruction-progress".to_string());
+    }
+
+    if runtime_diagnostics.enabled_pending_interrupt.unwrap_or(0) != 0
+        && (runtime_diagnostics.master_interrupt_enable == Some(0) || runtime_diagnostics.irq_disabled == Some(true))
+    {
+        return Some("pending-interrupt-masked".to_string());
+    }
+
+    if runtime_diagnostics.unique_sampled_instruction_address_count <= 4
+        && runtime_diagnostics.max_repeated_instruction_address_streak >= 64
+    {
+        return Some("cpu-tight-pc-loop".to_string());
+    }
+
+    if max_non_black_pixel_count == 0
+        && runtime_diagnostics.enabled_background_mask == Some(0)
+        && runtime_diagnostics.objects_enabled == Some(false)
+    {
+        return Some("display-no-visible-layers-enabled".to_string());
+    }
+
+    if final_observed_frame_fingerprint.is_none() && runtime_diagnostics.completed_frame_handoff_count == 0 {
+        return Some("ppu-no-frame-handoff".to_string());
+    }
+
+    if runtime_diagnostics.vblank_entry_count == 0 {
+        return Some("ppu-no-vblank-observed".to_string());
+    }
+
+    if final_observed_frame_fingerprint.is_some_and(|fingerprint| fingerprint.non_black_pixel_count == 0)
+        && runtime_diagnostics.backdrop_color == Some(0)
+    {
+        return Some("display-rendered-black-backdrop".to_string());
+    }
+
+    Some("quiet-unknown".to_string())
 }
 
 fn discover_gba_roms(rom_directory: &Path) -> Result<Vec<PathBuf>> {
@@ -554,7 +725,7 @@ fn write_json_report(
 
 fn print_case_report(case_report: &BootSmokeCaseReport) {
     println!(
-        "[{:?}] {} [{}] frames={} unique={} nonblank_unique={} first_frame_ms={} first_nonblank_ms={} final_scanlines={} final_nonblack_pixels={} final_solid_color={} max_scanlines={} max_nonblack_pixels={}",
+        "[{:?}] {} [{}] frames={} unique={} nonblank_unique={} first_frame_ms={} first_nonblank_ms={} final_scanlines={} final_nonblack_pixels={} final_solid_color={} max_scanlines={} max_nonblack_pixels={} quiet_bucket={}",
         case_report.final_status,
         case_report.rom_path,
         scenario_label(case_report.scenario),
@@ -580,7 +751,40 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
         format_optional_raw_color(case_report.final_solid_raw_color),
         case_report.max_captured_scanline_count,
         case_report.max_non_black_pixel_count,
+        case_report
+            .quiet_failure_bucket
+            .as_deref()
+            .unwrap_or("-"),
     );
+
+    if let Some(runtime_diagnostics) = &case_report.runtime_diagnostics {
+        if case_report.quiet_failure_bucket.is_some() {
+            println!(
+                "  diag: pc={} mode={} low_power={} ime={} ie={} if={} enabled_pending={} cpsr_irq_disabled={} forced_blank={} dispcnt={} bg_mask={} obj={} vblank={} hblank={} dma={} instr={} unique_pc={} max_pc_streak={}",
+                format_optional_u32_hex(runtime_diagnostics.current_instruction_address),
+                runtime_diagnostics.execution_mode.as_deref().unwrap_or("-"),
+                runtime_diagnostics.low_power_state.as_deref().unwrap_or("-"),
+                format_optional_u16_hex(runtime_diagnostics.master_interrupt_enable),
+                format_optional_u16_hex(runtime_diagnostics.interrupt_enable),
+                format_optional_u16_hex(runtime_diagnostics.interrupt_request),
+                format_optional_u16_hex(runtime_diagnostics.enabled_pending_interrupt),
+                format_optional_bool(runtime_diagnostics.irq_disabled),
+                format_optional_bool(runtime_diagnostics.forced_blank),
+                format_optional_u16_hex(runtime_diagnostics.display_control),
+                runtime_diagnostics
+                    .enabled_background_mask
+                    .map(|mask| format!("0x{mask:X}"))
+                    .unwrap_or_else(|| "-".to_string()),
+                format_optional_bool(runtime_diagnostics.objects_enabled),
+                runtime_diagnostics.vblank_entry_count,
+                runtime_diagnostics.hblank_start_count,
+                runtime_diagnostics.serviced_dma_transfer_count,
+                runtime_diagnostics.executed_arm7tdmi_instruction_count,
+                runtime_diagnostics.unique_sampled_instruction_address_count,
+                runtime_diagnostics.max_repeated_instruction_address_streak,
+            );
+        }
+    }
 
     if let Some(worker_error_message) = &case_report.worker_error_message {
         println!("  worker error: {worker_error_message}");
@@ -619,13 +823,32 @@ fn format_optional_raw_color(raw_color: Option<u16>) -> String {
         .unwrap_or_else(|| "-".to_string())
 }
 
+fn format_optional_u16_hex(raw_value: Option<u16>) -> String {
+    raw_value
+        .map(|raw_value| format!("0x{raw_value:04X}"))
+        .unwrap_or_else(|| "-".to_string())
+}
+
+fn format_optional_u32_hex(raw_value: Option<u32>) -> String {
+    raw_value
+        .map(|raw_value| format!("0x{raw_value:08X}"))
+        .unwrap_or_else(|| "-".to_string())
+}
+
+fn format_optional_bool(raw_value: Option<bool>) -> String {
+    raw_value
+        .map(|raw_value| raw_value.to_string())
+        .unwrap_or_else(|| "-".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use crate::boot_smoke_frame_analysis::BootSmokeFrameFingerprint;
 
     use super::{
-        BootSmokeOptions, BootSmokeScenario, BootSmokeStatus, DEFAULT_TAP_PRESS_MILLISECONDS, DEFAULT_TAP_RELEASE_MILLISECONDS, GBA_RAW_WHITE_COLOR,
-        apply_boot_smoke_rom_sampling, classify_boot_smoke_status, parse_boot_smoke_options,
+        BootSmokeOptions, BootSmokeRuntimeDiagnostics, BootSmokeScenario, BootSmokeStatus, DEFAULT_TAP_PRESS_MILLISECONDS,
+        DEFAULT_TAP_RELEASE_MILLISECONDS, GBA_RAW_WHITE_COLOR, apply_boot_smoke_rom_sampling, classify_boot_smoke_quiet_failure_bucket,
+        classify_boot_smoke_status, parse_boot_smoke_options,
     };
     use emulation_gba_input::GbaKey;
     use std::{path::PathBuf, time::Duration};
@@ -753,6 +976,71 @@ mod tests {
         assert_eq!(
             classify_boot_smoke_status(false, Some(final_white_frame), 1, 1),
             BootSmokeStatus::EndedOnSolidWhiteFrame
+        );
+    }
+
+    #[test]
+    fn classify_quiet_failure_bucket_detects_low_power_waits_without_pending_interrupts() {
+        let runtime_diagnostics = BootSmokeRuntimeDiagnostics {
+            low_power_state: Some("halt".to_string()),
+            enabled_pending_interrupt: Some(0),
+            ..BootSmokeRuntimeDiagnostics::default()
+        };
+
+        assert_eq!(
+            classify_boot_smoke_quiet_failure_bucket(
+                BootSmokeStatus::OnlyBlankFramesObserved,
+                None,
+                0,
+                Some(&runtime_diagnostics)
+            ),
+            Some("low-power-waiting-for-interrupt".to_string())
+        );
+    }
+
+    #[test]
+    fn classify_quiet_failure_bucket_detects_tight_pc_loops() {
+        let runtime_diagnostics = BootSmokeRuntimeDiagnostics {
+            executed_arm7tdmi_instruction_count: 20_000,
+            unique_sampled_instruction_address_count: 2,
+            max_repeated_instruction_address_streak: 90,
+            ..BootSmokeRuntimeDiagnostics::default()
+        };
+
+        assert_eq!(
+            classify_boot_smoke_quiet_failure_bucket(
+                BootSmokeStatus::EndedOnBlankFrame,
+                Some(BootSmokeFrameFingerprint {
+                    captured_scanline_count: 160,
+                    hash: 0,
+                    non_black_pixel_count: 0,
+                    solid_raw_color: Some(0),
+                }),
+                4,
+                Some(&runtime_diagnostics)
+            ),
+            Some("cpu-tight-pc-loop".to_string())
+        );
+    }
+
+    #[test]
+    fn classify_quiet_failure_bucket_detects_masked_pending_interrupts() {
+        let runtime_diagnostics = BootSmokeRuntimeDiagnostics {
+            executed_arm7tdmi_instruction_count: 20_000,
+            master_interrupt_enable: Some(1),
+            irq_disabled: Some(true),
+            enabled_pending_interrupt: Some(0x0001),
+            ..BootSmokeRuntimeDiagnostics::default()
+        };
+
+        assert_eq!(
+            classify_boot_smoke_quiet_failure_bucket(
+                BootSmokeStatus::EndedOnBlankFrame,
+                None,
+                0,
+                Some(&runtime_diagnostics)
+            ),
+            Some("pending-interrupt-masked".to_string())
         );
     }
 

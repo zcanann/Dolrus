@@ -1,0 +1,44 @@
+Session log: 2026-04-25 19:26:38
+
+Goal
+- Make boot-to-black and boot-to-white GBA smoke failures easier to classify by emitting runtime diagnostics and quiet-failure buckets from the existing smoke suite.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- Recent existing session logs
+
+Work completed
+- Added RuntimeGbaLinkedSessionDiagnosticsSnapshot in runtime-gba-session.
+  - Tracks step chunk count, total executed ARM7TDMI instructions, zero-instruction chunks, frame handoffs, PPU hblank/vblank counts, DMA counts, timer overflow count, sampled PC diversity, repeated PC streaks, runtime state, interrupt state, and display state.
+  - The live linked session worker accumulates diagnostics while stepping and publishes a snapshot alongside frame state.
+- Extended app-headless gba-boot-smoke reports.
+  - Each case can now include runtime_diagnostics in JSON.
+  - Quiet visual failures get a quiet_failure_bucket label.
+  - Console output prints a compact diagnostic line for quiet failures.
+- Initial bucket labels:
+  - display-forced-blank
+  - low-power-waiting-for-interrupt
+  - low-power-pending-interrupt-masked
+  - low-power-pending-interrupt-unserviced
+  - cpu-no-instruction-progress
+  - pending-interrupt-masked
+  - cpu-tight-pc-loop
+  - display-no-visible-layers-enabled
+  - ppu-no-frame-handoff
+  - ppu-no-vblank-observed
+  - display-rendered-black-backdrop
+  - quiet-unknown
+- Added total_overflow_count() to GbaMachineTimerStepOutcomeView for cheap aggregate timer diagnostics.
+
+Validation
+- cargo test -p runtime-gba-session -p app-headless --lib
+- Sampled smoke run:
+  - cargo run -p app-headless -- gba-boot-smoke --rom-dir "..\game_library\gba" --scenario advance --duration-seconds 1 --sample-count 40 --sample-seed 2026042501 --allow-visual-failures --json-out "..\captures\gba-smoke-quiet-diagnostics-sample40.json"
+  - Observed useful buckets including display-forced-blank, low-power-waiting-for-interrupt, display-no-visible-layers-enabled, display-rendered-black-backdrop, and quiet-unknown.
+  - Removed generated capture JSON after inspection.
+- cargo test --workspace
+
+Notes
+- This does not fix a quiet boot failure directly. It makes the next full/sampled suite run produce actionable clusters instead of undifferentiated black/white frames.
+- The quiet-unknown bucket is expected and useful: those are now the best candidates for deeper PPU/display or differential debugging.
