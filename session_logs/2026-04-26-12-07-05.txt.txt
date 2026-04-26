@@ -1,0 +1,21 @@
+Session focus:
+- Continued the GBA z-start smoke sweep after the no-BIOS IntrWait return fix, looking for the next ARM execution crash.
+
+Smoke sweep:
+- Offset 576, count 64, seed 2026042601, z-start: completed without worker/ARM errors; report captures/gba-farm-z-start-2026042601-offset576-count64.json.
+- Offset 640, count 64, seed 2026042601, z-start: completed without worker/ARM errors; report captures/gba-farm-z-start-2026042601-offset640-count64.json.
+- Offset 704, count 64, seed 2026042601, z-start: completed without worker/ARM errors; report captures/gba-farm-z-start-2026042601-offset704-count64.json.
+- Offset 768, count 64, seed 2026042601, z-start: completed without worker/ARM errors; report captures/gba-farm-z-start-2026042601-offset768-count64.json.
+
+Follow-up on older ARM-state report:
+- Scanned existing farm captures and found the older offset-0 worker error in Shining Soul II - Louis XX Edition (Hack).gba: "arm privilege mode bits 0x1C are invalid".
+- Re-ran that ROM on current master with:
+  cargo run -p app-headless -- gba-exec-diagnostic --rom "C:\Projects\Dolrus\game_library\gba\4 Hacks\Shining Soul II - Louis XX Edition (Hack).gba" --scenario z-start --frames 900 --step-cycles 4096
+- The diagnostic completed successfully on current master; capture: captures/shining-soul-ii-louis-z-start-exec-diagnostic-current.txt.
+- This older ARM-state failure appears covered by the prior no-BIOS IntrWait return-state fix.
+
+Remaining known blocker:
+- Offset 384 still has the non-ARM JoyBus worker stop in Hot Wheels - Velocity X (USA).gba.
+
+Next concrete continuation:
+- Continue the same z-start farm at offset 832.
