@@ -49,6 +49,7 @@ impl GbaMachine {
 
         if !self.consume_no_bios_intr_wait_acknowledge_flags(false, interrupt_mask)? {
             self.arm7tdmi_low_power_state = Some(GbaMachineArm7tdmiLowPowerState::Halt);
+            synchronize_arm7tdmi_irq_entry_delay(self)?;
             return Ok(false);
         }
 

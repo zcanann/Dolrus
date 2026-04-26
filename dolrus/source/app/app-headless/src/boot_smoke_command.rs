@@ -556,6 +556,7 @@ fn run_boot_smoke_case(
         final_status,
         final_observed_frame_fingerprint,
         max_non_black_pixel_count,
+        unique_non_blank_frame_fingerprints.len(),
         runtime_diagnostics.as_ref(),
     );
 
@@ -640,10 +641,15 @@ fn classify_boot_smoke_quiet_failure_bucket(
     final_status: BootSmokeStatus,
     final_observed_frame_fingerprint: Option<BootSmokeFrameFingerprint>,
     max_non_black_pixel_count: u32,
+    unique_non_blank_frame_fingerprint_count: usize,
     runtime_diagnostics: Option<&BootSmokeRuntimeDiagnostics>,
 ) -> Option<String> {
     if final_status.is_success() || matches!(final_status, BootSmokeStatus::StartupError | BootSmokeStatus::WorkerError) {
         return None;
+    }
+
+    if matches!(final_status, BootSmokeStatus::EndedOnBlankFrame | BootSmokeStatus::EndedOnSolidWhiteFrame) && unique_non_blank_frame_fingerprint_count > 1 {
+        return Some("ended-quiet-after-visible-progress".to_string());
     }
 
     let Some(runtime_diagnostics) = runtime_diagnostics else {
@@ -1112,8 +1118,33 @@ mod tests {
         };
 
         assert_eq!(
-            classify_boot_smoke_quiet_failure_bucket(BootSmokeStatus::OnlyBlankFramesObserved, None, 0, Some(&runtime_diagnostics)),
+            classify_boot_smoke_quiet_failure_bucket(BootSmokeStatus::OnlyBlankFramesObserved, None, 0, 0, Some(&runtime_diagnostics)),
             Some("low-power-waiting-for-interrupt".to_string())
+        );
+    }
+
+    #[test]
+    fn classify_quiet_failure_bucket_detects_final_quiet_frame_after_visible_progress() {
+        let runtime_diagnostics = BootSmokeRuntimeDiagnostics {
+            forced_blank: Some(true),
+            enabled_pending_interrupt: Some(0x0001),
+            ..BootSmokeRuntimeDiagnostics::default()
+        };
+
+        assert_eq!(
+            classify_boot_smoke_quiet_failure_bucket(
+                BootSmokeStatus::EndedOnSolidWhiteFrame,
+                Some(BootSmokeFrameFingerprint {
+                    captured_scanline_count: 160,
+                    hash: 0,
+                    non_black_pixel_count: 240 * 160,
+                    solid_raw_color: Some(GBA_RAW_WHITE_COLOR),
+                }),
+                240 * 160,
+                3,
+                Some(&runtime_diagnostics)
+            ),
+            Some("ended-quiet-after-visible-progress".to_string())
         );
     }
 
@@ -1136,6 +1167,7 @@ mod tests {
                     solid_raw_color: Some(0),
                 }),
                 4,
+                0,
                 Some(&runtime_diagnostics)
             ),
             Some("cpu-tight-pc-loop".to_string())
@@ -1153,7 +1185,7 @@ mod tests {
         };
 
         assert_eq!(
-            classify_boot_smoke_quiet_failure_bucket(BootSmokeStatus::EndedOnBlankFrame, None, 0, Some(&runtime_diagnostics)),
+            classify_boot_smoke_quiet_failure_bucket(BootSmokeStatus::EndedOnBlankFrame, None, 0, 0, Some(&runtime_diagnostics)),
             Some("pending-interrupt-masked".to_string())
         );
     }

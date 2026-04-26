@@ -1,0 +1,54 @@
+GBA quiet visual bucket catalog and one no-BIOS IntrWait fix.
+
+Goal:
+- Catalog commonalities in blank and solid-white GBA smoke outcomes instead of treating them as one undifferentiated failure pile.
+- Fix any clear actionable issue found while probing the buckets.
+
+Catalog:
+- Reviewed clean z-start smoke windows for offset 384 after JoyBus service and offsets 576 through 1088.
+- 640 cases total.
+- Original quiet buckets: display-rendered-black-backdrop 61, display-forced-blank 56, quiet-unknown 29, low-power-waiting-for-interrupt 24, pending-interrupt-masked 7.
+- Found that most quiet endings had already shown multiple distinct nonblank frames before the final frame went black or white.
+- Added an `ended-quiet-after-visible-progress` quiet bucket to separate these timing/final-frame cases from true stuck display/IRQ states.
+- Projected post-change buckets for those reports: ended-quiet-after-visible-progress 147, display-rendered-black-backdrop 16, display-forced-blank 7, quiet-unknown 4, pending-interrupt-masked 3.
+
+Targeted probes:
+- 20-second z-start probes converted representative short-run quiet cases to visible-progress:
+  - Castlevania - Aria of Sorrow (USA)
+  - Famicom Mini 03 - Ice Climber (Japan)
+  - Rockman Zero 3 (Japan)
+  - 2 Games in 1 - SpongeBob SquarePants - Battle for Bikini Bottom + Jimmy Neutron Boy Genius (Europe)
+  - Super Mario Advance 3 - Yoshi's Island (USA)
+  - Banjo-Pilot (USA)
+  - Cubix - Robots for Everyone - Clash 'N Bash (USA)
+  - Darius R (Japan)
+- Elf - The Movie (Europe) remained blank and was the actionable survivor.
+
+Fix:
+- Diagnosed Elf's first failure as a no-BIOS IntrWait wakeup issue.
+- When a pending no-BIOS IntrWait woke for the wrong IRQ and returned from the game IRQ handler without seeing the requested IRQ, the machine re-entered HALT without re-synchronizing IRQ delivery.
+- If the requested IRQ was already pending by then, it could stay parked in synthetic IntrWait despite IF/IE/IME being serviceable.
+- Fixed `complete_pending_no_bios_intr_wait_after_irq_handler_return` to synchronize IRQ entry delay when it re-enters HALT.
+- Added a regression test for VBlankIntrWait where Timer0 wakes first and VBlank becomes pending before the wrong IRQ handler returns.
+
+Results:
+- Elf no longer ends as pending-interrupt-masked; it runs past the IntrWait issue and now lands in display-rendered-black-backdrop.
+- Elf remains a real display/boot follow-up, not solved visually yet.
+
+Validation:
+- cargo test -p app-headless --lib classify_quiet_failure_bucket -- --nocapture
+- cargo test -p emulation-gba-machine no_bios_vblank_intr_wait_rearms_irq_delivery_when_requested_irq_is_pending_after_wrong_irq_return -- --nocapture
+- cargo test --workspace
+
+Artifacts:
+- captures/gba-quiet-catalog-20260426.md
+- captures/gba-quiet-catalog-targeted-short-20260426.json
+- captures/gba-quiet-catalog-targeted-20260426.json
+- captures/gba-quiet-catalog-actionable-probes-20260426.json
+- captures/elf-the-movie-z-start-diagnostic-20260426.txt
+- captures/elf-the-movie-z-start-after-no-bios-rearm-fix-20260426.json
+
+Next:
+- Continue the sweep at offset 1152.
+- Treat `ended-quiet-after-visible-progress` as lower-priority timing/scenario noise unless a game also produces a worker error.
+- Investigate Elf's remaining display-rendered-black-backdrop state as the next focused quiet visual issue.
