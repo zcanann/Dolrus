@@ -268,7 +268,7 @@ fn tracked_general_register_write_stack_pointer_bank_swap(
 
 fn arm_stack_pointer_bank_slot(privilege_mode: ArmPrivilegeMode) -> u8 {
     match privilege_mode {
-        ArmPrivilegeMode::User | ArmPrivilegeMode::System => 0,
+        ArmPrivilegeMode::User | ArmPrivilegeMode::System | ArmPrivilegeMode::Unrecognized(_) => 0,
         ArmPrivilegeMode::Fiq => 1,
         ArmPrivilegeMode::Irq => 2,
         ArmPrivilegeMode::Supervisor => 3,

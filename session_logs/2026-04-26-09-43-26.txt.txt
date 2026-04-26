@@ -1,0 +1,37 @@
+Session summary
+===============
+
+Context
+-------
+- The owner reported that `2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba` still crashes only after pressing into gameplay, so short visible-progress smoke tests were not enough.
+- The larger capability advanced here is GBA bootability/regression farming: late ARM/runtime failures must fail automated smoke runs, even after earlier visible frames were produced.
+
+Changes
+-------
+- Tightened `gba-boot-smoke` so it stops and joins the live worker at the end of each case, then checks the worker error one last time before classifying the result.
+- Tightened `gba-exec-diagnostic` so it still writes the full diagnostic report, but exits nonzero when stepping reports an emulator error.
+- Added unit coverage that a diagnostic report carrying a step error fails the diagnostic command.
+- Preserved existing pending ARM/CPSR handling changes in the workspace: unrecognized CPSR mode bits now survive as `ArmPrivilegeMode::Unrecognized(_)` instead of aborting mode decode, with tests around shared-bank behavior.
+
+Validation
+----------
+- `cargo fmt -p app-headless --check`
+- `cargo test -p app-headless -- --nocapture`
+- `cargo test --workspace`
+- Brother Bear frame-driven repro:
+  - `cargo run -p app-headless -- gba-exec-diagnostic --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario z-start --frames 1200 --out ..\captures\brother-bear-z-start-exec-diagnostic-failing.txt`
+  - Expected failure confirmed: `gba machine ARM7TDMI does not yet support Arm opcode 0x710F7F00 at instruction address 0x0200BFF4`
+  - Report reached 501 completed frames before the step error.
+- Brother Bear live smoke repro:
+  - `cargo run -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario z-start --duration-seconds 150 --tap-press-ms 80 --tap-release-ms 80 --stop-after-worker-errors 1 --json-out ..\captures\brother-bear-z-start-boot-smoke-long.json`
+  - Expected failure confirmed as `WorkerError` with the same `0x710F7F00` opcode.
+- Seeded farm slice:
+  - `--rom-dir C:\Projects\Dolrus\game_library\gba --sample-count 64 --sample-offset 128 --sample-seed 2026042601 --scenario z-start --duration-seconds 8 --tap-press-ms 80 --tap-release-ms 80 --stop-after-worker-errors 1`
+  - No worker/ARM error was observed in that 64-ROM slice.
+  - The command exited nonzero only because visual failures were not allowed; use `--allow-visual-failures` when farming specifically for hard worker errors.
+
+Next
+----
+- Investigate the Brother Bear `0x710F7F00` path. The diagnostic shows IRQ mode at `0x0200BFF4`, `r15=0x0200BFFC`, `r14=0xFBC00BE0`, and recent flow through the no-BIOS IRQ return path.
+- Continue seeded farm at offset 192 with `--allow-visual-failures` if the goal is to stop only on worker/ARM errors.
+- Consider adding a frame-driven batch/farm mode so long post-title failures do not depend on wall-clock duration.

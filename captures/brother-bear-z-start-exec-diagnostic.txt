@@ -1,0 +1,1044 @@
+GBA execution diagnostic
+rom: C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba
+boot_path: SkipBios
+scenario: tap-a-start-combo
+target_frames: 1200
+completed_frames: 501
+step_cycles: 4096
+total_steps: 34380
+total_cycles: 140820480
+executed_arm7tdmi_instructions: 18101380
+unique_frame_fingerprints: 52
+step_error: gba machine ARM7TDMI does not yet support Arm opcode 0x710F7F00 at instruction address 0x0200BFF4
+registers: r0=0x00000000 r1=0x00000000 r2=0x00000000 r3=0x03000008 r4=0x00000000 r5=0x03007EE4 r6=0x03000030 r7=0x087FEB88 r8=0x03000008 r9=0x00000000 r10=0x00000000 r11=0x00000000 r12=0x00000000 r13=0x03007FA0 r14=0xFBC00BE0 r15=0x0200BFFC cpsr=0x00000092 spsr=0x40000013
+current fetch window (Arm, current=0x0200BFF4):
+   0x0200BFEC: 0x0200AB28
+   0x0200BFF0: 0x0200BFB8
+=> 0x0200BFF4: 0x710F7F00
+   0x0200BFF8: 0x0F7F000F
+   0x0200BFFC: 0x7F000F71 (pc-register=0x0200BFFC)
+link-register word window (current=0xFBC00BE0):
+   0xFBC00BD0: 0x05E905E8
+   0xFBC00BD4: 0x05EB05EA
+   0xFBC00BD8: 0x05ED05EC
+   0xFBC00BDC: 0x05EF05EE
+=> 0xFBC00BE0: 0x05F105F0
+   0xFBC00BE4: 0x05F305F2
+   0xFBC00BE8: 0x05F505F4
+   0xFBC00BEC: 0x05F705F6
+   0xFBC00BF0: 0x05F905F8
+stack word window (current=0x03007FA0):
+   0x03007F90: 0x00000000
+   0x03007F94: 0x03000008
+   0x03007F98: 0x00000000
+   0x03007F9C: 0x000001A4
+=> 0x03007FA0: 0x00000000
+   0x03007FA4: 0x00000000
+   0x03007FA8: 0x00000000
+   0x03007FAC: 0x00000000
+   0x03007FB0: 0x00000000
+recent program status register changes:
+  Thumb 0x0882A39C: 0x3901 cpsr 0x000000B2 -> 0x200000B2
+  Thumb 0x0882A39A: 0x3001 cpsr 0x200000B2 -> 0x000000B2
+  Thumb 0x0882A39C: 0x3901 cpsr 0x000000B2 -> 0x200000B2
+  Thumb 0x0882A39A: 0x3001 cpsr 0x200000B2 -> 0x000000B2
+  Thumb 0x0882A39C: 0x3901 cpsr 0x000000B2 -> 0x200000B2
+  Thumb 0x0882A39A: 0x3001 cpsr 0x200000B2 -> 0x000000B2
+  Thumb 0x0882A39C: 0x3901 cpsr 0x000000B2 -> 0x200000B2
+  Thumb 0x0882A39A: 0x3001 cpsr 0x200000B2 -> 0x000000B2
+  Thumb 0x0882A39C: 0x3901 cpsr 0x000000B2 -> 0x200000B2
+  Thumb 0x0882A39A: 0x3001 cpsr 0x200000B2 -> 0x000000B2
+  Thumb 0x0882A39C: 0x3901 cpsr 0x000000B2 -> 0x200000B2
+  Thumb 0x0882A39A: 0x3001 cpsr 0x200000B2 -> 0x000000B2
+  Thumb 0x0882A39C: 0x3901 cpsr 0x000000B2 -> 0x600000B2
+  Thumb 0x08829D68: 0x0080 cpsr 0x600000B2 -> 0x400000B2
+  Thumb 0x08829D6A: 0x1C13 cpsr 0x400000B2 -> 0x000000B2
+  Thumb 0x08829D84: 0x0080 cpsr 0x000000B2 -> 0x400000B2
+  Thumb 0x08829D86: 0x181B cpsr 0x400000B2 -> 0x000000B2
+  Thumb 0x08829D94: 0x2A01 cpsr 0x000000B2 -> 0x800000B2
+  Thumb 0x08829DB6: 0x305D cpsr 0x800000B2 -> 0x000000B2
+  Thumb 0x088001E8: 0x4700 cpsr 0x000000B2 -> 0x00000092
+  Arm 0x00000198: 0xE25EF004 cpsr 0x00000092 -> 0x40000013 spsr 0x40000013 -> 0x000000B2
+  Arm 0x0300073C: 0xE2110001 cpsr 0x40000092 -> 0x00000092
+  Arm 0x030007DC: 0xE12FFF13 cpsr 0x00000092 -> 0x000000B2
+  Thumb 0x08828274: 0x2400 cpsr 0x000000B2 -> 0x400000B2
+  Thumb 0x0882827A: 0x4284 cpsr 0x400000B2 -> 0x800000B2
+  Thumb 0x0882827E: 0x1C0D cpsr 0x800000B2 -> 0x000000B2
+  Thumb 0x0881E07A: 0x2800 cpsr 0x000000B2 -> 0x200000B2
+  Thumb 0x08829AFE: 0x4281 cpsr 0x200000B2 -> 0x600000B2
+  Thumb 0x08829B04: 0x2800 cpsr 0x600000B2 -> 0x200000B2
+  Thumb 0x08829B0A: 0x2801 cpsr 0x200000B2 -> 0x600000B2
+  Thumb 0x08829B0E: 0x2002 cpsr 0x600000B2 -> 0x200000B2
+  Thumb 0x08829B1A: 0x2500 cpsr 0x200000B2 -> 0x600000B2
+  Thumb 0x08829B1E: 0x317C cpsr 0x600000B2 -> 0x000000B2
+  Thumb 0x08829B26: 0x1A20 cpsr 0x000000B2 -> 0x200000B2
+  Thumb 0x08829B2A: 0x041B cpsr 0x200000B2 -> 0x000000B2
+  Thumb 0x08829B32: 0x2800 cpsr 0x000000B2 -> 0x200000B2
+  Thumb 0x08829B3A: 0x3104 cpsr 0x200000B2 -> 0x000000B2
+  Thumb 0x08829B3E: 0x1A20 cpsr 0x000000B2 -> 0x200000B2
+  Thumb 0x08829B4A: 0x3038 cpsr 0x200000B2 -> 0x000000B2
+  Thumb 0x08829B4E: 0x2800 cpsr 0x000000B2 -> 0x600000B2
+  Thumb 0x08829B6A: 0x1C07 cpsr 0x600000B2 -> 0x000000B2
+  Thumb 0x08829B6C: 0x2C01 cpsr 0x000000B2 -> 0x600000B2
+  Thumb 0x08829B72: 0x2801 cpsr 0x600000B2 -> 0x200000B2
+  Thumb 0x08829B7A: 0x1C03 cpsr 0x200000B2 -> 0x000000B2
+  Thumb 0x08829B90: 0x2800 cpsr 0x000000B2 -> 0x200000B2
+  Thumb 0x08829B98: 0x1C1B cpsr 0x200000B2 -> 0x000000B2
+  Thumb 0x08829BA8: 0x4060 cpsr 0x000000B2 -> 0x400000B2
+  Thumb 0x08829BB2: 0x1840 cpsr 0x400000B2 -> 0x000000B2
+  Thumb 0x08829BBE: 0x2900 cpsr 0x000000B2 -> 0x200000B2
+  Thumb 0x08829BC2: 0x320C cpsr 0x200000B2 -> 0x000000B2
+  Thumb 0x08829BC6: 0x4060 cpsr 0x000000B2 -> 0x400000B2
+  Thumb 0x08829BCE: 0x1840 cpsr 0x400000B2 -> 0x000000B2
+  Thumb 0x08829BDA: 0x2100 cpsr 0x000000B2 -> 0x400000B2
+  Thumb 0x0882828A: 0x3401 cpsr 0x400000B2 -> 0x000000B2
+  Thumb 0x0882828E: 0x4284 cpsr 0x000000B2 -> 0x800000B2
+  Thumb 0x0881FE18: 0x3001 cpsr 0x800000B2 -> 0x000000B2
+  Thumb 0x0882828E: 0x4284 cpsr 0x000000B2 -> 0x800000B2
+  Thumb 0x088083A8: 0x3001 cpsr 0x800000B2 -> 0x000000B2
+  Thumb 0x0882828E: 0x4284 cpsr 0x000000B2 -> 0x600000B2
+  Thumb 0x08828296: 0x3001 cpsr 0x600000B2 -> 0x000000B2
+  Thumb 0x088001E8: 0x4700 cpsr 0x000000B2 -> 0x00000092
+  Arm 0x00000198: 0xE25EF004 cpsr 0x00000092 -> 0x40000013 spsr 0x40000013 -> 0x000000B2
+  Arm 0x000001A0: 0xE12FFF1E cpsr 0x40000013 -> 0x000000B2 spsr 0x000000B2 -> 0x40000013
+  Thumb 0x0882CA72: 0x4770 cpsr 0x000000B2 -> 0x00000092
+recent data loads:
+  Thumb 0x088083A6: load32 0x020001E8 -> 0x00000004
+  Thumb 0x0882828C: load32 0x02009D58 -> 0x00000003
+  Thumb 0x08828292: load32 0x088282A4 -> 0x02009D28
+  Thumb 0x08828294: load32 0x02009D28 -> 0x00000004
+  Thumb 0x0882829A: load32 0x03007F74 -> 0x00000000
+  Thumb 0x0882829A: load32 0x03007F78 -> 0x03007EE4
+  Thumb 0x0882829A: load32 0x03007F7C -> 0x03000030
+  Thumb 0x0882829C: load32 0x03007F80 -> 0x088001E7
+  Thumb 0x088001E6: load32 0x03007F84 -> 0x00000194
+  Arm 0x00000194: load32 0x03007F88 -> 0x00000000
+  Arm 0x00000194: load32 0x03007F8C -> 0x00000001
+  Arm 0x00000194: load32 0x03007F90 -> 0x00000000
+  Arm 0x00000194: load32 0x03007F94 -> 0x03000008
+  Arm 0x00000194: load32 0x03007F98 -> 0x00000000
+  Arm 0x00000194: load32 0x03007F9C -> 0x000001A4
+  Arm 0x02000000: load8 0x000001A4 -> 0x00000000
+recent data stores:
+  Thumb 0x08829B42: store16 0x04000104(io+0x0104) <- 0x0000F9C4
+  Thumb 0x08829B42: store16 0x04000106(io+0x0106) <- 0x000000C0
+  Thumb 0x08829B7C: store16 0x040000C6(io+0x00C6) <- 0x00008640
+  Thumb 0x08829B8C: store16 0x040000C6(io+0x00C6) <- 0x00000640
+  Thumb 0x08829B96: store16 0x040000D2(io+0x00D2) <- 0x00008640
+  Thumb 0x08829BA0: store16 0x040000D2(io+0x00D2) <- 0x00000640
+  Thumb 0x08829BB4: store16 0x040000BC(io+0x00BC) <- 0x000011EC
+  Thumb 0x08829BB4: store16 0x040000BE(io+0x00BE) <- 0x00000300
+  Thumb 0x08829BBA: store16 0x040000C6(io+0x00C6) <- 0x0000B660
+  Thumb 0x08829BD0: store16 0x040000C8(io+0x00C8) <- 0x000013AC
+  Thumb 0x08829BD0: store16 0x040000CA(io+0x00CA) <- 0x00000300
+  Thumb 0x08829BD4: store16 0x040000D2(io+0x00D2) <- 0x0000B660
+  Thumb 0x08829BDC: store8 0x03000F41 <- 0x00000000
+  Thumb 0x0881FE1A: store32 0x02007014 <- 0x00000005
+  Thumb 0x088083AA: store32 0x020001E8 <- 0x00000005
+  Thumb 0x08828298: store32 0x02009D28 <- 0x00000005
+recent general register writes:
+  Thumb 0x08828292: 0x4904 r1 0x020001E8 -> 0x02009D28
+  Thumb 0x08828294: 0x6808 r0 0x00000003 -> 0x00000004
+  Thumb 0x08828296: 0x3001 r0 0x00000004 -> 0x00000005
+  Thumb 0x0882829A: 0xBC70 r4 0x00000003 -> 0x00000000
+  Thumb 0x0882829A: 0xBC70 r5 0x02009D28 -> 0x03007EE4
+  Thumb 0x0882829A: 0xBC70 r6 0x02009D44 -> 0x03000030
+  Thumb 0x0882829A: 0xBC70 r13 0x03007F74 -> 0x03007F80
+  Thumb 0x0882829C: 0xBC01 r0 0x00000005 -> 0x088001E7
+  Thumb 0x0882829C: 0xBC01 r13 0x03007F80 -> 0x03007F84
+  Thumb 0x088001E6: 0xBC01 r0 0x088001E7 -> 0x00000194
+  Thumb 0x088001E6: 0xBC01 r13 0x03007F84 -> 0x03007F88
+  Arm 0x00000194: 0xE8BD500F r0 0x00000194 -> 0x00000000
+  Arm 0x00000194: 0xE8BD500F r1 0x02009D28 -> 0x00000001
+  Arm 0x00000194: 0xE8BD500F r2 0x040000C8 -> 0x00000000
+  Arm 0x00000194: 0xE8BD500F r3 0x03000EE4 -> 0x03000008
+  Arm 0x00000194: 0xE8BD500F r12 0x00012005 -> 0x00000000
+  Arm 0x00000194: 0xE8BD500F r13 0x03007F88 -> 0x03007FA0
+  Arm 0x00000194: 0xE8BD500F r14 0x0882828B -> 0x000001A4
+  Arm 0x00000198: 0xE25EF004 r13 0x03007FA0 -> 0x03007FE0
+  Arm 0x00000198: 0xE25EF004 r14 0x000001A4 -> 0x0882CA72
+  Arm 0x000001A0: 0xE12FFF1E r13 0x03007FE0 -> 0x03007FA0
+  Arm 0x000001A0: 0xE12FFF1E r14 0x0882CA72 -> 0x000001A4
+  Thumb 0x0882CA70 HLE CpuFastSet: 0xDF0C r1 0x00000001 -> 0x00000000
+  Arm 0x02000000: 0x967EB0E7 r14 0x000001A4 -> 0xFBC00BE0
+current stack-base register value sources:
+  r11=0x00000000
+    Arm 0x03001624: 0xE8BD1FF0 r11 0x000000FF -> 0x00000000
+              source load: Arm 0x03001624: load32 0x03007F38 -> 0x00000000
+              provenance: ldmia r13!, {r4-r12}; pre r13=0x03007F1C, effective 0x03007F38, loaded r11=0x00000000, writeback r13=0x03007F40
+                      base register source: Arm 0x0300150C: 0xE92D1FF0 r13 0x03007F40 -> 0x03007F1C
+                          provenance: stmdb r13!, {r4-r12}; pre r13=0x03007F40, writeback r13=0x03007F1C
+                                  base register source: Thumb 0x0882AA60: 0xBC02 r13 0x03007F3C -> 0x03007F40
+                                        provenance: ldmia r13!, {r1}; pre r13=0x03007F3C, writeback r13=0x03007F40
+                                                base register source: Thumb 0x0882AA5E: 0xBCF0 r13 0x03007F2C -> 0x03007F3C
+                                                        provenance: ldmia r13!, {r4-r7}; pre r13=0x03007F2C, writeback r13=0x03007F3C
+                                                                base register source: Thumb 0x0882AA5C: 0xB008 r13 0x03007F0C -> 0x03007F2C
+                                                                          provenance: add r13, #0x20; pre r13=0x03007F0C, result r13=0x03007F2C
+                                                                                  source register source: Thumb 0x0882BBAA: 0xBC02 r13 0x03007F08 -> 0x03007F0C
+              source write: Arm 0x0300150C: store32 0x03007F38 <- 0x00000000
+                provenance: stmdb r13!, {r4-r12}; pre r13=0x03007F40, effective 0x03007F38, stored r11=0x00000000, writeback r13=0x03007F1C
+                        base register source: Thumb 0x0882AA60: 0xBC02 r13 0x03007F3C -> 0x03007F40
+                            provenance: ldmia r13!, {r1}; pre r13=0x03007F3C, writeback r13=0x03007F40
+                                    base register source: Thumb 0x0882AA5E: 0xBCF0 r13 0x03007F2C -> 0x03007F3C
+                                          provenance: ldmia r13!, {r4-r7}; pre r13=0x03007F2C, writeback r13=0x03007F3C
+                                                  base register source: Thumb 0x0882AA5C: 0xB008 r13 0x03007F0C -> 0x03007F2C
+                                                          provenance: add r13, #0x20; pre r13=0x03007F0C, result r13=0x03007F2C
+                                                                  source register source: Thumb 0x0882BBAA: 0xBC02 r13 0x03007F08 -> 0x03007F0C
+                                                                            provenance: ldmia r13!, {r1}; pre r13=0x03007F08, writeback r13=0x03007F0C
+                                                                                    base register source: Thumb 0x0882BBA8: 0xBC30 r13 0x03007F00 -> 0x03007F08
+                        source register source: Arm 0x03001698: 0xE8BD0FF0 r11 0x01B0016E -> 0x00000000
+                            source load: Arm 0x03001698: load32 0x03007EB0 -> 0x00000000
+                            provenance: ldmia r13!, {r4-r11}; pre r13=0x03007E94, effective 0x03007EB0, loaded r11=0x00000000, writeback r13=0x03007EB4
+                                    base register source: Arm 0x0300162C: 0xE92D0FF0 r13 0x03007EB4 -> 0x03007E94
+                                          provenance: stmdb r13!, {r4-r11}; pre r13=0x03007EB4, writeback r13=0x03007E94
+                                                  base register source: Arm 0x0882C934: 0xE8BD0018 r13 0x03007EAC -> 0x03007EB4
+                                                          provenance: ldmia r13!, {r3-r4}; pre r13=0x03007EAC, writeback r13=0x03007EB4
+                                                                  base register source: Arm 0x0882C928: 0xE92D0018 r13 0x03007EB4 -> 0x03007EAC
+                                                                            provenance: stmdb r13!, {r3-r4}; pre r13=0x03007EB4, writeback r13=0x03007EAC
+                                                                                    base register source: Thumb 0x0882C19E: 0xB08B r13 0x03007EE0 -> 0x03007EB4
+                            source write: Arm 0x0300162C: store32 0x03007EB0 <- 0x00000000
+                              provenance: stmdb r13!, {r4-r11}; pre r13=0x03007EB4, effective 0x03007EB0, stored r11=0x00000000, writeback r13=0x03007E94
+                                      base register source: Arm 0x0882C934: 0xE8BD0018 r13 0x03007EAC -> 0x03007EB4
+                                            provenance: ldmia r13!, {r3-r4}; pre r13=0x03007EAC, writeback r13=0x03007EB4
+                                                    base register source: Arm 0x0882C928: 0xE92D0018 r13 0x03007EB4 -> 0x03007EAC
+                                                            provenance: stmdb r13!, {r3-r4}; pre r13=0x03007EB4, writeback r13=0x03007EAC
+                                                                    base register source: Thumb 0x0882C19E: 0xB08B r13 0x03007EE0 -> 0x03007EB4
+                                                                              provenance: sub r13, #0x2C; pre r13=0x03007EE0, result r13=0x03007EB4
+                                                                                      source register source: Thumb 0x0882C19C: 0xB4E0 r13 0x03007EEC -> 0x03007EE0
+                                      source register source: Arm 0x03001698: 0xE8BD0FF0 r11 0x01600120 -> 0x00000000
+                                            source load: Arm 0x03001698: load32 0x03007EB0 -> 0x00000000
+                                            provenance: ldmia r13!, {r4-r11}; pre r13=0x03007E94, effective 0x03007EB0, loaded r11=0x00000000, writeback r13=0x03007EB4
+                                                    base register source: Arm 0x0300162C: 0xE92D0FF0 r13 0x03007EB4 -> 0x03007E94
+                                                            provenance: stmdb r13!, {r4-r11}; pre r13=0x03007EB4, writeback r13=0x03007E94
+                                                                    base register source: Arm 0x0882C934: 0xE8BD0018 r13 0x03007EAC -> 0x03007EB4
+                                                                              provenance: ldmia r13!, {r3-r4}; pre r13=0x03007EAC, writeback r13=0x03007EB4
+                                                                                      base register source: Arm 0x0882C928: 0xE92D0018 r13 0x03007EB4 -> 0x03007EAC
+                                            source write: Arm 0x0300162C: store32 0x03007EB0 <- 0x00000000
+                                              provenance: stmdb r13!, {r4-r11}; pre r13=0x03007EB4, effective 0x03007EB0, stored r11=0x00000000, writeback r13=0x03007E94
+                                                      base register source: Arm 0x0882C934: 0xE8BD0018 r13 0x03007EAC -> 0x03007EB4
+                                                              provenance: ldmia r13!, {r3-r4}; pre r13=0x03007EAC, writeback r13=0x03007EB4
+                                                                      base register source: Arm 0x0882C928: 0xE92D0018 r13 0x03007EB4 -> 0x03007EAC
+                                                                                provenance: stmdb r13!, {r3-r4}; pre r13=0x03007EB4, writeback r13=0x03007EAC
+                                                                                        base register source: Thumb 0x0882C19E: 0xB08B r13 0x03007EE0 -> 0x03007EB4
+                                                      source register source: Arm 0x0300171C: 0xE8BD4FF0 r11 0x020001F4 -> 0x00000000
+                                                              source load: Arm 0x0300171C: load32 0x03007EAC -> 0x00000000
+                                                              provenance: ldmia r13!, {r4-r11, r14}; pre r13=0x03007E90, effective 0x03007EAC, loaded r11=0x00000000, writeback r13=0x03007EB4
+                                                                      base register source: Arm 0x030016A0: 0xE92D4FF0 r13 0x03007EB4 -> 0x03007E90
+                                                                                provenance: stmdb r13!, {r4-r11, r14}; pre r13=0x03007EB4, writeback r13=0x03007E90
+                                                                                        base register source: Arm 0x0882C934: 0xE8BD0018 r13 0x03007EAC -> 0x03007EB4
+                                                              source write: Arm 0x030016A0: store32 0x03007EAC <- 0x00000000
+                                                                provenance: stmdb r13!, {r4-r11, r14}; pre r13=0x03007EB4, effective 0x03007EAC, stored r11=0x00000000, writeback r13=0x03007E90
+                                                                        base register source: Arm 0x0882C934: 0xE8BD0018 r13 0x03007EAC -> 0x03007EB4
+                                                                                  provenance: ldmia r13!, {r3-r4}; pre r13=0x03007EAC, writeback r13=0x03007EB4
+                                                                                          base register source: Arm 0x0882C928: 0xE92D0018 r13 0x03007EB4 -> 0x03007EAC
+                                                                        source register source: Arm 0x0300171C: 0xE8BD4FF0 r11 0x0218023C -> 0x00000000
+                                                                                  source load: Arm 0x0300171C: load32 0x03007EAC -> 0x00000000
+                                                                                  provenance: ldmia r13!, {r4-r11, r14}; pre r13=0x03007E90, effective 0x03007EAC, loaded r11=0x00000000, writeback r13=0x03007EB4
+                                                                                          base register source: Arm 0x030016A0: 0xE92D4FF0 r13 0x03007EB4 -> 0x03007E90
+                                                                                  source write: Arm 0x030016A0: store32 0x03007EAC <- 0x00000000
+                                                                retained source-region writes for 0x03007EAC..0x03007EAF:
+                                                                  before load:
+                                                                    Arm 0x030016A0: store32 0x03007EAC <- 0x00000000
+                                                                    Arm 0x0882C928: store32 0x03007EAC <- 0x0882C928
+                                                                    Arm 0x030016A0: store32 0x03007EAC <- 0x00000000
+                                                                    Arm 0x0882C928: store32 0x03007EAC <- 0x0882C928
+                                                                  after load:
+                                                                    Arm 0x0882C928: store32 0x03007EAC <- 0x0882C928
+                                                                    Arm 0x0300162C: store32 0x03007EAC <- 0x00000000
+                                                                    Arm 0x0882C928: store32 0x03007EAC <- 0x0882C928
+                                                                    Arm 0x0300162C: store32 0x03007EAC <- 0x00000000
+                                              retained source-region writes for 0x03007EB0..0x03007EB3:
+                                                before load:
+                                                  Arm 0x0300162C: store32 0x03007EB0 <- 0x00000000
+                                                  Arm 0x0882C928: store32 0x03007EB0 <- 0x030018C4
+                                                  Arm 0x030016A0: store32 0x03007EB0 <- 0x0882C3FD
+                                                  Arm 0x0882C928: store32 0x03007EB0 <- 0x03001834
+                                                after load:
+                                                  Arm 0x0882C928: store32 0x03007EB0 <- 0x0300190C
+                                                  Arm 0x0300162C: store32 0x03007EB0 <- 0x00000000
+                              retained source-region writes for 0x03007EB0..0x03007EB3:
+                                before load:
+                                  Arm 0x0300162C: store32 0x03007EB0 <- 0x00000000
+                                  Arm 0x0882C928: store32 0x03007EB0 <- 0x0300190C
+                                  Arm 0x0300162C: store32 0x03007EB0 <- 0x00000000
+                                  Arm 0x0882C928: store32 0x03007EB0 <- 0x030018C4
+                                after load: none
+                retained source-region writes for 0x03007F38..0x03007F3B:
+                  before load:
+                    Arm 0x0300150C: store32 0x03007F38 <- 0x00000000
+                    Thumb 0x0882A874: store32 0x03007F38 <- 0x0200AB20
+                    Thumb 0x0882A348: store32 0x03007F38 <- 0x030011EC
+                  after load:
+                    Thumb 0x0882A348: store32 0x03007F38 <- 0x030013AC
+                    Thumb 0x0882A874: store32 0x03007F38 <- 0x0200AB20
+                    Thumb 0x0882A348: store32 0x03007F38 <- 0x030013AC
+  r12=0x00000000
+    Arm 0x00000194: 0xE8BD500F r12 0x00012005 -> 0x00000000
+  r13=0x03007FA0
+    Arm 0x000001A0: 0xE12FFF1E r13 0x03007FE0 -> 0x03007FA0
+              provenance: banked stack-pointer swap after CPSR privilege mode change Supervisor(0x13) -> Irq(0x12); r13 switched 0x03007FE0 -> 0x03007FA0
+retained misaligned stack-base register writes:
+  current registers: none
+  retained alignment transitions:
+    Arm 0x03001624: 0xE8BD1FF0 r11 0x000000FF -> 0x00000000
+      provenance: loaded r11 from memory via Arm 0x03001624: load32 0x03007F38 -> 0x00000000
+              load provenance: ldmia r13!, {r4-r12}; pre r13=0x03007F1C, effective 0x03007F38, loaded r11=0x00000000, writeback r13=0x03007F40
+                      base register source: Arm 0x0300150C: 0xE92D1FF0 r13 0x03007F40 -> 0x03007F1C
+                          provenance: stmdb r13!, {r4-r12}; pre r13=0x03007F40, writeback r13=0x03007F1C
+                                  base register source: Thumb 0x0882AA60: 0xBC02 r13 0x03007F3C -> 0x03007F40
+                                        provenance: ldmia r13!, {r1}; pre r13=0x03007F3C, writeback r13=0x03007F40
+                                                base register source: Thumb 0x0882AA5E: 0xBCF0 r13 0x03007F2C -> 0x03007F3C
+                                                        provenance: ldmia r13!, {r4-r7}; pre r13=0x03007F2C, writeback r13=0x03007F3C
+                                                                base register source: Thumb 0x0882AA5C: 0xB008 r13 0x03007F0C -> 0x03007F2C
+                                                                          provenance: add r13, #0x20; pre r13=0x03007F0C, result r13=0x03007F2C
+                                                                                  source register source: Thumb 0x0882BBAA: 0xBC02 r13 0x03007F08 -> 0x03007F0C
+              source write: Arm 0x0300150C: store32 0x03007F38 <- 0x00000000
+                          provenance: stmdb r13!, {r4-r12}; pre r13=0x03007F40, effective 0x03007F38, stored r11=0x00000000, writeback r13=0x03007F1C
+                                  base register source: Thumb 0x0882AA60: 0xBC02 r13 0x03007F3C -> 0x03007F40
+                                      provenance: ldmia r13!, {r1}; pre r13=0x03007F3C, writeback r13=0x03007F40
+                                              base register source: Thumb 0x0882AA5E: 0xBCF0 r13 0x03007F2C -> 0x03007F3C
+                                                    provenance: ldmia r13!, {r4-r7}; pre r13=0x03007F2C, writeback r13=0x03007F3C
+                                                            base register source: Thumb 0x0882AA5C: 0xB008 r13 0x03007F0C -> 0x03007F2C
+                                                                    provenance: add r13, #0x20; pre r13=0x03007F0C, result r13=0x03007F2C
+                                                                            source register source: Thumb 0x0882BBAA: 0xBC02 r13 0x03007F08 -> 0x03007F0C
+                                                                                      provenance: ldmia r13!, {r1}; pre r13=0x03007F08, writeback r13=0x03007F0C
+                                                                                              base register source: Thumb 0x0882BBA8: 0xBC30 r13 0x03007F00 -> 0x03007F08
+                                  source register source: Arm 0x03001698: 0xE8BD0FF0 r11 0x01B0016E -> 0x00000000
+                                      source load: Arm 0x03001698: load32 0x03007EB0 -> 0x00000000
+                                      provenance: ldmia r13!, {r4-r11}; pre r13=0x03007E94, effective 0x03007EB0, loaded r11=0x00000000, writeback r13=0x03007EB4
+                                              base register source: Arm 0x0300162C: 0xE92D0FF0 r13 0x03007EB4 -> 0x03007E94
+                                                    provenance: stmdb r13!, {r4-r11}; pre r13=0x03007EB4, writeback r13=0x03007E94
+                                                            base register source: Arm 0x0882C934: 0xE8BD0018 r13 0x03007EAC -> 0x03007EB4
+                                                                    provenance: ldmia r13!, {r3-r4}; pre r13=0x03007EAC, writeback r13=0x03007EB4
+                                                                            base register source: Arm 0x0882C928: 0xE92D0018 r13 0x03007EB4 -> 0x03007EAC
+                                                                                      provenance: stmdb r13!, {r3-r4}; pre r13=0x03007EB4, writeback r13=0x03007EAC
+                                                                                              base register source: Thumb 0x0882C19E: 0xB08B r13 0x03007EE0 -> 0x03007EB4
+                                      source write: Arm 0x0300162C: store32 0x03007EB0 <- 0x00000000
+                                        provenance: stmdb r13!, {r4-r11}; pre r13=0x03007EB4, effective 0x03007EB0, stored r11=0x00000000, writeback r13=0x03007E94
+                                                base register source: Arm 0x0882C934: 0xE8BD0018 r13 0x03007EAC -> 0x03007EB4
+                                                      provenance: ldmia r13!, {r3-r4}; pre r13=0x03007EAC, writeback r13=0x03007EB4
+                                                              base register source: Arm 0x0882C928: 0xE92D0018 r13 0x03007EB4 -> 0x03007EAC
+                                                                      provenance: stmdb r13!, {r3-r4}; pre r13=0x03007EB4, writeback r13=0x03007EAC
+                                                                              base register source: Thumb 0x0882C19E: 0xB08B r13 0x03007EE0 -> 0x03007EB4
+                                                                                        provenance: sub r13, #0x2C; pre r13=0x03007EE0, result r13=0x03007EB4
+                                                                                                source register source: Thumb 0x0882C19C: 0xB4E0 r13 0x03007EEC -> 0x03007EE0
+                                                source register source: Arm 0x03001698: 0xE8BD0FF0 r11 0x01600120 -> 0x00000000
+                                                      source load: Arm 0x03001698: load32 0x03007EB0 -> 0x00000000
+                                                      provenance: ldmia r13!, {r4-r11}; pre r13=0x03007E94, effective 0x03007EB0, loaded r11=0x00000000, writeback r13=0x03007EB4
+                                                              base register source: Arm 0x0300162C: 0xE92D0FF0 r13 0x03007EB4 -> 0x03007E94
+                                                                      provenance: stmdb r13!, {r4-r11}; pre r13=0x03007EB4, writeback r13=0x03007E94
+                                                                              base register source: Arm 0x0882C934: 0xE8BD0018 r13 0x03007EAC -> 0x03007EB4
+                                                                                        provenance: ldmia r13!, {r3-r4}; pre r13=0x03007EAC, writeback r13=0x03007EB4
+                                                                                                base register source: Arm 0x0882C928: 0xE92D0018 r13 0x03007EB4 -> 0x03007EAC
+                                                      source write: Arm 0x0300162C: store32 0x03007EB0 <- 0x00000000
+                                                        provenance: stmdb r13!, {r4-r11}; pre r13=0x03007EB4, effective 0x03007EB0, stored r11=0x00000000, writeback r13=0x03007E94
+                                                                base register source: Arm 0x0882C934: 0xE8BD0018 r13 0x03007EAC -> 0x03007EB4
+                                                                        provenance: ldmia r13!, {r3-r4}; pre r13=0x03007EAC, writeback r13=0x03007EB4
+                                                                                base register source: Arm 0x0882C928: 0xE92D0018 r13 0x03007EB4 -> 0x03007EAC
+                                                                                          provenance: stmdb r13!, {r3-r4}; pre r13=0x03007EB4, writeback r13=0x03007EAC
+                                                                                                  base register source: Thumb 0x0882C19E: 0xB08B r13 0x03007EE0 -> 0x03007EB4
+                                                                source register source: Arm 0x0300171C: 0xE8BD4FF0 r11 0x020001F4 -> 0x00000000
+                                                                        source load: Arm 0x0300171C: load32 0x03007EAC -> 0x00000000
+                                                                        provenance: ldmia r13!, {r4-r11, r14}; pre r13=0x03007E90, effective 0x03007EAC, loaded r11=0x00000000, writeback r13=0x03007EB4
+                                                                                base register source: Arm 0x030016A0: 0xE92D4FF0 r13 0x03007EB4 -> 0x03007E90
+                                                                                          provenance: stmdb r13!, {r4-r11, r14}; pre r13=0x03007EB4, writeback r13=0x03007E90
+                                                                                                  base register source: Arm 0x0882C934: 0xE8BD0018 r13 0x03007EAC -> 0x03007EB4
+                                                                        source write: Arm 0x030016A0: store32 0x03007EAC <- 0x00000000
+                                                                          provenance: stmdb r13!, {r4-r11, r14}; pre r13=0x03007EB4, effective 0x03007EAC, stored r11=0x00000000, writeback r13=0x03007E90
+                                                                                  base register source: Arm 0x0882C934: 0xE8BD0018 r13 0x03007EAC -> 0x03007EB4
+                                                                                            provenance: ldmia r13!, {r3-r4}; pre r13=0x03007EAC, writeback r13=0x03007EB4
+                                                                                                    base register source: Arm 0x0882C928: 0xE92D0018 r13 0x03007EB4 -> 0x03007EAC
+                                                                                  source register source: Arm 0x0300171C: 0xE8BD4FF0 r11 0x0218023C -> 0x00000000
+                                                                                            source load: Arm 0x0300171C: load32 0x03007EAC -> 0x00000000
+                                                                                            provenance: ldmia r13!, {r4-r11, r14}; pre r13=0x03007E90, effective 0x03007EAC, loaded r11=0x00000000, writeback r13=0x03007EB4
+                                                                                                    base register source: Arm 0x030016A0: 0xE92D4FF0 r13 0x03007EB4 -> 0x03007E90
+                                                                                            source write: Arm 0x030016A0: store32 0x03007EAC <- 0x00000000
+                                                                          retained source-region writes for 0x03007EAC..0x03007EAF:
+                                                                            before load:
+                                                                              Arm 0x030016A0: store32 0x03007EAC <- 0x00000000
+                                                                              Arm 0x0882C928: store32 0x03007EAC <- 0x0882C928
+                                                                              Arm 0x030016A0: store32 0x03007EAC <- 0x00000000
+                                                                              Arm 0x0882C928: store32 0x03007EAC <- 0x0882C928
+                                                                            after load:
+                                                                              Arm 0x0882C928: store32 0x03007EAC <- 0x0882C928
+                                                                              Arm 0x0300162C: store32 0x03007EAC <- 0x00000000
+                                                                              Arm 0x0882C928: store32 0x03007EAC <- 0x0882C928
+                                                                              Arm 0x0300162C: store32 0x03007EAC <- 0x00000000
+                                                        retained source-region writes for 0x03007EB0..0x03007EB3:
+                                                          before load:
+                                                            Arm 0x0300162C: store32 0x03007EB0 <- 0x00000000
+                                                            Arm 0x0882C928: store32 0x03007EB0 <- 0x030018C4
+                                                            Arm 0x030016A0: store32 0x03007EB0 <- 0x0882C3FD
+                                                            Arm 0x0882C928: store32 0x03007EB0 <- 0x03001834
+                                                          after load:
+                                                            Arm 0x0882C928: store32 0x03007EB0 <- 0x0300190C
+                                                            Arm 0x0300162C: store32 0x03007EB0 <- 0x00000000
+                                        retained source-region writes for 0x03007EB0..0x03007EB3:
+                                          before load:
+                                            Arm 0x0300162C: store32 0x03007EB0 <- 0x00000000
+                                            Arm 0x0882C928: store32 0x03007EB0 <- 0x0300190C
+                                            Arm 0x0300162C: store32 0x03007EB0 <- 0x00000000
+                                            Arm 0x0882C928: store32 0x03007EB0 <- 0x030018C4
+                                          after load: none
+                          retained source-region writes for 0x03007F38..0x03007F3B:
+                            before load:
+                              Arm 0x0300150C: store32 0x03007F38 <- 0x00000000
+                              Thumb 0x0882A874: store32 0x03007F38 <- 0x0200AB20
+                              Thumb 0x0882A348: store32 0x03007F38 <- 0x030011EC
+                            after load:
+                              Thumb 0x0882A348: store32 0x03007F38 <- 0x030013AC
+                              Thumb 0x0882A874: store32 0x03007F38 <- 0x0200AB20
+                              Thumb 0x0882A348: store32 0x03007F38 <- 0x030013AC
+    Arm 0x03001524: 0xE3A0B0FF r11 0x00000000 -> 0x000000FF
+      provenance: mov r11, #0xFF; result r11=0x000000FF
+    Arm 0x03001698: 0xE8BD0FF0 r11 0x01B0016E -> 0x00000000
+      provenance: loaded r11 from memory via Arm 0x03001698: load32 0x03007EB0 -> 0x00000000
+              load provenance: ldmia r13!, {r4-r11}; pre r13=0x03007E94, effective 0x03007EB0, loaded r11=0x00000000, writeback r13=0x03007EB4
+                      base register source: Arm 0x0300162C: 0xE92D0FF0 r13 0x03007EB4 -> 0x03007E94
+                          provenance: stmdb r13!, {r4-r11}; pre r13=0x03007EB4, writeback r13=0x03007E94
+                                  base register source: Arm 0x0882C934: 0xE8BD0018 r13 0x03007EAC -> 0x03007EB4
+                                        provenance: ldmia r13!, {r3-r4}; pre r13=0x03007EAC, writeback r13=0x03007EB4
+                                                base register source: Arm 0x0882C928: 0xE92D0018 r13 0x03007EB4 -> 0x03007EAC
+                                                        provenance: stmdb r13!, {r3-r4}; pre r13=0x03007EB4, writeback r13=0x03007EAC
+                                                                base register source: Thumb 0x0882C19E: 0xB08B r13 0x03007EE0 -> 0x03007EB4
+                                                                          provenance: sub r13, #0x2C; pre r13=0x03007EE0, result r13=0x03007EB4
+                                                                                  source register source: Thumb 0x0882C19C: 0xB4E0 r13 0x03007EEC -> 0x03007EE0
+              source write: Arm 0x0300162C: store32 0x03007EB0 <- 0x00000000
+                          provenance: stmdb r13!, {r4-r11}; pre r13=0x03007EB4, effective 0x03007EB0, stored r11=0x00000000, writeback r13=0x03007E94
+                                  base register source: Arm 0x0882C934: 0xE8BD0018 r13 0x03007EAC -> 0x03007EB4
+                                      provenance: ldmia r13!, {r3-r4}; pre r13=0x03007EAC, writeback r13=0x03007EB4
+                                              base register source: Arm 0x0882C928: 0xE92D0018 r13 0x03007EB4 -> 0x03007EAC
+                                                    provenance: stmdb r13!, {r3-r4}; pre r13=0x03007EB4, writeback r13=0x03007EAC
+                                                            base register source: Thumb 0x0882C19E: 0xB08B r13 0x03007EE0 -> 0x03007EB4
+                                                                    provenance: sub r13, #0x2C; pre r13=0x03007EE0, result r13=0x03007EB4
+                                                                            source register source: Thumb 0x0882C19C: 0xB4E0 r13 0x03007EEC -> 0x03007EE0
+                                                                                      provenance: stmdb r13!, {r5-r7}; pre r13=0x03007EEC, writeback r13=0x03007EE0
+                                                                                              base register source: Thumb 0x0882C194: 0xB5F0 r13 0x03007F00 -> 0x03007EEC
+                                  source register source: Arm 0x03001698: 0xE8BD0FF0 r11 0x01600120 -> 0x00000000
+                                      source load: Arm 0x03001698: load32 0x03007EB0 -> 0x00000000
+                                      provenance: ldmia r13!, {r4-r11}; pre r13=0x03007E94, effective 0x03007EB0, loaded r11=0x00000000, writeback r13=0x03007EB4
+                                              base register source: Arm 0x0300162C: 0xE92D0FF0 r13 0x03007EB4 -> 0x03007E94
+                                                    provenance: stmdb r13!, {r4-r11}; pre r13=0x03007EB4, writeback r13=0x03007E94
+                                                            base register source: Arm 0x0882C934: 0xE8BD0018 r13 0x03007EAC -> 0x03007EB4
+                                                                    provenance: ldmia r13!, {r3-r4}; pre r13=0x03007EAC, writeback r13=0x03007EB4
+                                                                            base register source: Arm 0x0882C928: 0xE92D0018 r13 0x03007EB4 -> 0x03007EAC
+                                                                                      provenance: stmdb r13!, {r3-r4}; pre r13=0x03007EB4, writeback r13=0x03007EAC
+                                                                                              base register source: Thumb 0x0882C19E: 0xB08B r13 0x03007EE0 -> 0x03007EB4
+                                      source write: Arm 0x0300162C: store32 0x03007EB0 <- 0x00000000
+                                        provenance: stmdb r13!, {r4-r11}; pre r13=0x03007EB4, effective 0x03007EB0, stored r11=0x00000000, writeback r13=0x03007E94
+                                                base register source: Arm 0x0882C934: 0xE8BD0018 r13 0x03007EAC -> 0x03007EB4
+                                                      provenance: ldmia r13!, {r3-r4}; pre r13=0x03007EAC, writeback r13=0x03007EB4
+                                                              base register source: Arm 0x0882C928: 0xE92D0018 r13 0x03007EB4 -> 0x03007EAC
+                                                                      provenance: stmdb r13!, {r3-r4}; pre r13=0x03007EB4, writeback r13=0x03007EAC
+                                                                              base register source: Thumb 0x0882C19E: 0xB08B r13 0x03007EE0 -> 0x03007EB4
+                                                                                        provenance: sub r13, #0x2C; pre r13=0x03007EE0, result r13=0x03007EB4
+                                                                                                source register source: Thumb 0x0882C19C: 0xB4E0 r13 0x03007EEC -> 0x03007EE0
+                                                source register source: Arm 0x0300171C: 0xE8BD4FF0 r11 0x020001F4 -> 0x00000000
+                                                      source load: Arm 0x0300171C: load32 0x03007EAC -> 0x00000000
+                                                      provenance: ldmia r13!, {r4-r11, r14}; pre r13=0x03007E90, effective 0x03007EAC, loaded r11=0x00000000, writeback r13=0x03007EB4
+                                                              base register source: Arm 0x030016A0: 0xE92D4FF0 r13 0x03007EB4 -> 0x03007E90
+                                                                      provenance: stmdb r13!, {r4-r11, r14}; pre r13=0x03007EB4, writeback r13=0x03007E90
+                                                                              base register source: Arm 0x0882C934: 0xE8BD0018 r13 0x03007EAC -> 0x03007EB4
+                                                                                        provenance: ldmia r13!, {r3-r4}; pre r13=0x03007EAC, writeback r13=0x03007EB4
+                                                                                                base register source: Arm 0x0882C928: 0xE92D0018 r13 0x03007EB4 -> 0x03007EAC
+                                                      source write: Arm 0x030016A0: store32 0x03007EAC <- 0x00000000
+                                                        provenance: stmdb r13!, {r4-r11, r14}; pre r13=0x03007EB4, effective 0x03007EAC, stored r11=0x00000000, writeback r13=0x03007E90
+                                                                base register source: Arm 0x0882C934: 0xE8BD0018 r13 0x03007EAC -> 0x03007EB4
+                                                                        provenance: ldmia r13!, {r3-r4}; pre r13=0x03007EAC, writeback r13=0x03007EB4
+                                                                                base register source: Arm 0x0882C928: 0xE92D0018 r13 0x03007EB4 -> 0x03007EAC
+                                                                                          provenance: stmdb r13!, {r3-r4}; pre r13=0x03007EB4, writeback r13=0x03007EAC
+                                                                                                  base register source: Thumb 0x0882C19E: 0xB08B r13 0x03007EE0 -> 0x03007EB4
+                                                                source register source: Arm 0x0300171C: 0xE8BD4FF0 r11 0x0218023C -> 0x00000000
+                                                                        source load: Arm 0x0300171C: load32 0x03007EAC -> 0x00000000
+                                                                        provenance: ldmia r13!, {r4-r11, r14}; pre r13=0x03007E90, effective 0x03007EAC, loaded r11=0x00000000, writeback r13=0x03007EB4
+                                                                                base register source: Arm 0x030016A0: 0xE92D4FF0 r13 0x03007EB4 -> 0x03007E90
+                                                                                          provenance: stmdb r13!, {r4-r11, r14}; pre r13=0x03007EB4, writeback r13=0x03007E90
+                                                                                                  base register source: Arm 0x0882C934: 0xE8BD0018 r13 0x03007EAC -> 0x03007EB4
+                                                                        source write: Arm 0x030016A0: store32 0x03007EAC <- 0x00000000
+                                                                          provenance: stmdb r13!, {r4-r11, r14}; pre r13=0x03007EB4, effective 0x03007EAC, stored r11=0x00000000, writeback r13=0x03007E90
+                                                                                  base register source: Arm 0x0882C934: 0xE8BD0018 r13 0x03007EAC -> 0x03007EB4
+                                                                                            provenance: ldmia r13!, {r3-r4}; pre r13=0x03007EAC, writeback r13=0x03007EB4
+                                                                                                    base register source: Arm 0x0882C928: 0xE92D0018 r13 0x03007EB4 -> 0x03007EAC
+                                                                                  source register source: Arm 0x0300171C: 0xE8BD4FF0 r11 0x03580336 -> 0x00000000
+                                                                                            source load: Arm 0x0300171C: load32 0x03007EAC -> 0x00000000
+                                                                                            provenance: ldmia r13!, {r4-r11, r14}; pre r13=0x03007E90, effective 0x03007EAC, loaded r11=0x00000000, writeback r13=0x03007EB4
+                                                                                                    base register source: Arm 0x030016A0: 0xE92D4FF0 r13 0x03007EB4 -> 0x03007E90
+                                                                                            source write: Arm 0x030016A0: store32 0x03007EAC <- 0x00000000
+                                                                          retained source-region writes for 0x03007EAC..0x03007EAF:
+                                                                            before load:
+                                                                              Arm 0x030016A0: store32 0x03007EAC <- 0x00000000
+                                                                              Arm 0x0882C928: store32 0x03007EAC <- 0x0882C928
+                                                                              Arm 0x030016A0: store32 0x03007EAC <- 0x00000000
+                                                                              Arm 0x0882C928: store32 0x03007EAC <- 0x0882C928
+                                                                            after load:
+                                                                              Arm 0x0882C928: store32 0x03007EAC <- 0x0882C928
+                                                                              Arm 0x030016A0: store32 0x03007EAC <- 0x00000000
+                                                                              Arm 0x0882C928: store32 0x03007EAC <- 0x0882C928
+                                                                              Arm 0x0300162C: store32 0x03007EAC <- 0x00000000
+                                                        retained source-region writes for 0x03007EAC..0x03007EAF:
+                                                          before load:
+                                                            Arm 0x030016A0: store32 0x03007EAC <- 0x00000000
+                                                            Arm 0x0882C928: store32 0x03007EAC <- 0x0882C928
+                                                            Arm 0x030016A0: store32 0x03007EAC <- 0x00000000
+                                                            Arm 0x0882C928: store32 0x03007EAC <- 0x0882C928
+                                                          after load:
+                                                            Arm 0x0882C928: store32 0x03007EAC <- 0x0882C928
+                                                            Arm 0x0300162C: store32 0x03007EAC <- 0x00000000
+                                                            Arm 0x0882C928: store32 0x03007EAC <- 0x0882C928
+                                                            Arm 0x0300162C: store32 0x03007EAC <- 0x00000000
+                                        retained source-region writes for 0x03007EB0..0x03007EB3:
+                                          before load:
+                                            Arm 0x0300162C: store32 0x03007EB0 <- 0x00000000
+                                            Arm 0x0882C928: store32 0x03007EB0 <- 0x030018C4
+                                            Arm 0x030016A0: store32 0x03007EB0 <- 0x0882C3FD
+                                            Arm 0x0882C928: store32 0x03007EB0 <- 0x03001834
+                                          after load:
+                                            Arm 0x0882C928: store32 0x03007EB0 <- 0x0300190C
+                                            Arm 0x0300162C: store32 0x03007EB0 <- 0x00000000
+                          retained source-region writes for 0x03007EB0..0x03007EB3:
+                            before load:
+                              Arm 0x0300162C: store32 0x03007EB0 <- 0x00000000
+                              Arm 0x0882C928: store32 0x03007EB0 <- 0x0300190C
+                              Arm 0x0300162C: store32 0x03007EB0 <- 0x00000000
+                              Arm 0x0882C928: store32 0x03007EB0 <- 0x030018C4
+                            after load: none
+    Arm 0x03001654: 0xE3C8B807 r11 0x020001C8 -> 0x01E801C2
+      provenance: bic r11, r8, #0x70000; pre r8=0x01EC01C2, result r11=0x01E801C2
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x0052004B -> 0x01EC01C2
+    Arm 0x03001654: 0xE3C8B807 r11 0x03280366 -> 0x020001C8
+      provenance: bic r11, r8, #0x70000; pre r8=0x020401C8, result r11=0x020001C8
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x0056004C -> 0x020401C8
+    Arm 0x03001654: 0xE3C8B807 r11 0x02100258 -> 0x0228025E
+      provenance: bic r11, r8, #0x70000; pre r8=0x0228025E, result r11=0x0228025E
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x005C0065 -> 0x0228025E
+    Arm 0x03001654: 0xE3C8B807 r11 0x022801FE -> 0x018801EC
+      provenance: bic r11, r8, #0x70000; pre r8=0x018C01EC, result r11=0x018801EC
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x00420052 -> 0x018C01EC
+    Arm 0x03001654: 0xE3C8B807 r11 0x04C004B0 -> 0x04500492
+      provenance: bic r11, r8, #0x70000; pre r8=0x04500492, result r11=0x04500492
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x00B800C3 -> 0x04500492
+    Arm 0x03001654: 0xE3C8B807 r11 0x03F003F6 -> 0x04C004B0
+      provenance: bic r11, r8, #0x70000; pre r8=0x04C204B0, result r11=0x04C004B0
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x00CB00C8 -> 0x04C204B0
+    Arm 0x03001654: 0xE3C8B807 r11 0x02B002E8 -> 0x034802D6
+      provenance: bic r11, r8, #0x70000; pre r8=0x034E02D6, result r11=0x034802D6
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x008D0079 -> 0x034E02D6
+    Arm 0x03001654: 0xE3C8B807 r11 0x03B00432 -> 0x02B002E8
+      provenance: bic r11, r8, #0x70000; pre r8=0x02B202E8, result r11=0x02B002E8
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x0073007C -> 0x02B202E8
+    Arm 0x03001654: 0xE3C8B807 r11 0x03A803E4 -> 0x0350034E
+      provenance: bic r11, r8, #0x70000; pre r8=0x0354034E, result r11=0x0350034E
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x008E008D -> 0x0354034E
+    Arm 0x03001654: 0xE3C8B807 r11 0x03A803BA -> 0x03A803E4
+      provenance: bic r11, r8, #0x70000; pre r8=0x03A803E4, result r11=0x03A803E4
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x009C00A6 -> 0x03A803E4
+    Arm 0x03001654: 0xE3C8B807 r11 0x03A803CC -> 0x03A803BA
+      provenance: bic r11, r8, #0x70000; pre r8=0x03A803BA, result r11=0x03A803BA
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x009C009F -> 0x03A803BA
+    Arm 0x03001654: 0xE3C8B807 r11 0x01900162 -> 0x01800168
+      provenance: bic r11, r8, #0x70000; pre r8=0x01860168, result r11=0x01800168
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x0041003C -> 0x01860168
+    Arm 0x03001654: 0xE3C8B807 r11 0x02A80240 -> 0x02A00162
+      provenance: bic r11, r8, #0x70000; pre r8=0x02A60162, result r11=0x02A00162
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x0071003B -> 0x02A60162
+    Arm 0x03001654: 0xE3C8B807 r11 0x03780396 -> 0x0330039C
+      provenance: bic r11, r8, #0x70000; pre r8=0x0330039C, result r11=0x0330039C
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x0088009A -> 0x0330039C
+    Arm 0x03001654: 0xE3C8B807 r11 0x03C003E4 -> 0x03780396
+      provenance: bic r11, r8, #0x70000; pre r8=0x03780396, result r11=0x03780396
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x00940099 -> 0x03780396
+    Arm 0x03001654: 0xE3C8B807 r11 0x01F801B6 -> 0x02280234
+      provenance: bic r11, r8, #0x70000; pre r8=0x02280234, result r11=0x02280234
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x005C005E -> 0x02280234
+    Arm 0x03001654: 0xE3C8B807 r11 0x02B0027C -> 0x01F801B6
+      provenance: bic r11, r8, #0x70000; pre r8=0x01F801B6, result r11=0x01F801B6
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x00540049 -> 0x01F801B6
+    Arm 0x03001654: 0xE3C8B807 r11 0x01D8017A -> 0x02B0027C
+      provenance: bic r11, r8, #0x70000; pre r8=0x02B2027C, result r11=0x02B0027C
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x0073006A -> 0x02B2027C
+    Arm 0x03001654: 0xE3C8B807 r11 0x02F80324 -> 0x04E002D6
+      provenance: bic r11, r8, #0x70000; pre r8=0x04E002D6, result r11=0x04E002D6
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x00D00079 -> 0x04E002D6
+    Arm 0x03001654: 0xE3C8B807 r11 0x02C00276 -> 0x02F80324
+      provenance: bic r11, r8, #0x70000; pre r8=0x02FA0324, result r11=0x02F80324
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x007F0086 -> 0x02FA0324
+    Arm 0x03001654: 0xE3C8B807 r11 0x0308030C -> 0x02F002FA
+      provenance: bic r11, r8, #0x70000; pre r8=0x02F402FA, result r11=0x02F002FA
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x007E007F -> 0x02F402FA
+    Arm 0x03001654: 0xE3C8B807 r11 0x03000306 -> 0x0310030C
+      provenance: bic r11, r8, #0x70000; pre r8=0x0312030C, result r11=0x0310030C
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x00830082 -> 0x0312030C
+    Arm 0x03001654: 0xE3C8B807 r11 0x00000000 -> 0x03000306
+      provenance: bic r11, r8, #0x70000; pre r8=0x03060306, result r11=0x03000306
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x00810081 -> 0x03060306
+    Arm 0x03001654: 0xE3C8B807 r11 0x0078005E -> 0x01600120
+      provenance: bic r11, r8, #0x70000; pre r8=0x01600120, result r11=0x01600120
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x00B00090 -> 0x01600120
+    Arm 0x03001654: 0xE3C8B807 r11 0x00900060 -> 0x0170013A
+      provenance: bic r11, r8, #0x70000; pre r8=0x0174013A, result r11=0x0170013A
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x00BA009D -> 0x0174013A
+    Arm 0x03001654: 0xE3C8B807 r11 0x00C000CE -> 0x00900060
+      provenance: bic r11, r8, #0x70000; pre r8=0x00920060, result r11=0x00900060
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x00490030 -> 0x00920060
+    Arm 0x03001654: 0xE3C8B807 r11 0x00B80078 -> 0x01880146
+      provenance: bic r11, r8, #0x70000; pre r8=0x018C0146, result r11=0x01880146
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x00C600A3 -> 0x018C0146
+    Arm 0x03001654: 0xE3C8B807 r11 0x00F80092 -> 0x01900158
+      provenance: bic r11, r8, #0x70000; pre r8=0x01920158, result r11=0x01900158
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x00C900AC -> 0x01920158
+    Arm 0x03001654: 0xE3C8B807 r11 0x0178015C -> 0x00880086
+      provenance: bic r11, r8, #0x70000; pre r8=0x008C0086, result r11=0x00880086
+              source register source: Arm 0x03001650: 0xE0080896 r8 0x00460043 -> 0x008C0086
+  Arm 0x03001524: 0xE3A0B0FF r11 0x00000000 -> 0x000000FF
+    provenance: mov r11, #0xFF; result r11=0x000000FF
+  Arm 0x03001654: 0xE3C8B807 r11 0x01E801C2 -> 0x01B0016E
+    provenance: bic r11, r8, #0x70000; pre r8=0x01B6016E, result r11=0x01B0016E
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x0049003D -> 0x01B6016E
+  Arm 0x03001654: 0xE3C8B807 r11 0x020001C8 -> 0x01E801C2
+    provenance: bic r11, r8, #0x70000; pre r8=0x01EC01C2, result r11=0x01E801C2
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x0052004B -> 0x01EC01C2
+  Arm 0x03001654: 0xE3C8B807 r11 0x02A00252 -> 0x03280366
+    provenance: bic r11, r8, #0x70000; pre r8=0x032A0366, result r11=0x03280366
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x00870091 -> 0x032A0366
+  Arm 0x03001654: 0xE3C8B807 r11 0x01F002BE -> 0x02A00252
+    provenance: bic r11, r8, #0x70000; pre r8=0x02A00252, result r11=0x02A00252
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x00700063 -> 0x02A00252
+  Arm 0x03001654: 0xE3C8B807 r11 0x02E80306 -> 0x01F002BE
+    provenance: bic r11, r8, #0x70000; pre r8=0x01F202BE, result r11=0x01F002BE
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x00530075 -> 0x01F202BE
+  Arm 0x03001654: 0xE3C8B807 r11 0x0228025E -> 0x02E80306
+    provenance: bic r11, r8, #0x70000; pre r8=0x02EE0306, result r11=0x02E80306
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x007D0081 -> 0x02EE0306
+  Arm 0x03001654: 0xE3C8B807 r11 0x02100258 -> 0x0228025E
+    provenance: bic r11, r8, #0x70000; pre r8=0x0228025E, result r11=0x0228025E
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x005C0065 -> 0x0228025E
+  Arm 0x03001654: 0xE3C8B807 r11 0x0338026A -> 0x022801FE
+    provenance: bic r11, r8, #0x70000; pre r8=0x022801FE, result r11=0x022801FE
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x005C0055 -> 0x022801FE
+  Arm 0x03001654: 0xE3C8B807 r11 0x039003F6 -> 0x0338026A
+    provenance: bic r11, r8, #0x70000; pre r8=0x033C026A, result r11=0x0338026A
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x008A0067 -> 0x033C026A
+  Arm 0x03001654: 0xE3C8B807 r11 0x04500492 -> 0x039003F6
+    provenance: bic r11, r8, #0x70000; pre r8=0x039603F6, result r11=0x039003F6
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x009900A9 -> 0x039603F6
+  Arm 0x03001654: 0xE3C8B807 r11 0x04C004B0 -> 0x04500492
+    provenance: bic r11, r8, #0x70000; pre r8=0x04500492, result r11=0x04500492
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x00B800C3 -> 0x04500492
+  Arm 0x03001654: 0xE3C8B807 r11 0x03E00402 -> 0x03F003F6
+    provenance: bic r11, r8, #0x70000; pre r8=0x03F603F6, result r11=0x03F003F6
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x00A900A9 -> 0x03F603F6
+  Arm 0x03001654: 0xE3C8B807 r11 0x04B0049E -> 0x03E00402
+    provenance: bic r11, r8, #0x70000; pre r8=0x03E40402, result r11=0x03E00402
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x00A600AB -> 0x03E40402
+  Arm 0x03001654: 0xE3C8B807 r11 0x037803F6 -> 0x04B0049E
+    provenance: bic r11, r8, #0x70000; pre r8=0x04B0049E, result r11=0x04B0049E
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x00C800C5 -> 0x04B0049E
+  Arm 0x03001654: 0xE3C8B807 r11 0x034802D6 -> 0x037803F6
+    provenance: bic r11, r8, #0x70000; pre r8=0x037803F6, result r11=0x037803F6
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x009400A9 -> 0x037803F6
+  Arm 0x03001654: 0xE3C8B807 r11 0x02B002E8 -> 0x034802D6
+    provenance: bic r11, r8, #0x70000; pre r8=0x034E02D6, result r11=0x034802D6
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x008D0079 -> 0x034E02D6
+  Arm 0x03001654: 0xE3C8B807 r11 0x0350034E -> 0x03B00432
+    provenance: bic r11, r8, #0x70000; pre r8=0x03B40432, result r11=0x03B00432
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x009E00B3 -> 0x03B40432
+  Arm 0x03001654: 0xE3C8B807 r11 0x03A803E4 -> 0x0350034E
+    provenance: bic r11, r8, #0x70000; pre r8=0x0354034E, result r11=0x0350034E
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x008E008D -> 0x0354034E
+  Arm 0x03001654: 0xE3C8B807 r11 0x03A803CC -> 0x03A803BA
+    provenance: bic r11, r8, #0x70000; pre r8=0x03A803BA, result r11=0x03A803BA
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x009C009F -> 0x03A803BA
+  Arm 0x03001654: 0xE3C8B807 r11 0x02A00162 -> 0x01900162
+    provenance: bic r11, r8, #0x70000; pre r8=0x01920162, result r11=0x01900162
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x0043003B -> 0x01920162
+  Arm 0x03001654: 0xE3C8B807 r11 0x02A80240 -> 0x02A00162
+    provenance: bic r11, r8, #0x70000; pre r8=0x02A60162, result r11=0x02A00162
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x0071003B -> 0x02A60162
+  Arm 0x03001654: 0xE3C8B807 r11 0x03C003E4 -> 0x03780396
+    provenance: bic r11, r8, #0x70000; pre r8=0x03780396, result r11=0x03780396
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x00940099 -> 0x03780396
+  Arm 0x03001654: 0xE3C8B807 r11 0x02B0027C -> 0x01F801B6
+    provenance: bic r11, r8, #0x70000; pre r8=0x01F801B6, result r11=0x01F801B6
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x00540049 -> 0x01F801B6
+  Arm 0x03001654: 0xE3C8B807 r11 0x05A80426 -> 0x01D8017A
+    provenance: bic r11, r8, #0x70000; pre r8=0x01DA017A, result r11=0x01D8017A
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x004F003F -> 0x01DA017A
+  Arm 0x03001654: 0xE3C8B807 r11 0x0498050A -> 0x05A80426
+    provenance: bic r11, r8, #0x70000; pre r8=0x05AC0426, result r11=0x05A80426
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x00F200B1 -> 0x05AC0426
+  Arm 0x03001654: 0xE3C8B807 r11 0x04D0049E -> 0x0498050A
+    provenance: bic r11, r8, #0x70000; pre r8=0x049E050A, result r11=0x0498050A
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x00C500D7 -> 0x049E050A
+  Arm 0x03001654: 0xE3C8B807 r11 0x04E002D6 -> 0x04D0049E
+    provenance: bic r11, r8, #0x70000; pre r8=0x04D4049E, result r11=0x04D0049E
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x00CE00C5 -> 0x04D4049E
+  Arm 0x03001654: 0xE3C8B807 r11 0x02F80324 -> 0x04E002D6
+    provenance: bic r11, r8, #0x70000; pre r8=0x04E002D6, result r11=0x04E002D6
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x00D00079 -> 0x04E002D6
+  Arm 0x03001654: 0xE3C8B807 r11 0x0188014A -> 0x02C00276
+    provenance: bic r11, r8, #0x70000; pre r8=0x02C40276, result r11=0x02C00276
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x00760069 -> 0x02C40276
+  Arm 0x03001654: 0xE3C8B807 r11 0x01380276 -> 0x0188014A
+    provenance: bic r11, r8, #0x70000; pre r8=0x018C014A, result r11=0x0188014A
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x00420037 -> 0x018C014A
+  Arm 0x03001654: 0xE3C8B807 r11 0x02F002FA -> 0x01380276
+    provenance: bic r11, r8, #0x70000; pre r8=0x013E0276, result r11=0x01380276
+            source register source: Arm 0x03001650: 0xE0080896 r8 0x00350069 -> 0x013E0276
+recent work RAM writes:
+  Thumb 0x0882826C: store32 0x03007F78 <- 0x03007EE4
+  Thumb 0x0882826C: store32 0x03007F7C <- 0x03000030
+  Thumb 0x0882826C: store32 0x03007F80 <- 0x088001E7
+  Thumb 0x08828272: store16 0x03007FF8 <- 0x00000001
+  Thumb 0x0881E074: store32 0x03007F70 <- 0x0882828B
+  Thumb 0x08829AF4: store32 0x03007F5C <- 0x00000000
+  Thumb 0x08829AF4: store32 0x03007F60 <- 0x02009D28
+  Thumb 0x08829AF4: store32 0x03007F64 <- 0x02009D3C
+  Thumb 0x08829AF4: store32 0x03007F68 <- 0x087FEB88
+  Thumb 0x08829AF4: store32 0x03007F6C <- 0x0881E083
+  Thumb 0x08829B10: store32 0x03000F38 <- 0x00000002
+  Thumb 0x08829BDC: store8 0x03000F41 <- 0x00000000
+  Thumb 0x0881FE1A: store32 0x02007014 <- 0x00000005
+  Thumb 0x088083AA: store32 0x020001E8 <- 0x00000005
+  Thumb 0x08828298: store32 0x02009D28 <- 0x00000005
+  Machine no-BIOS IRQ acknowledge flags update: store16 0x03FFFFF8 (iwram=0x03007FF8) <- 0x00000000
+tracked work RAM writes for recent control transfer addresses: none
+tracked work RAM writes for current stack window addresses:
+  0x03007F8C: Arm 0x00000184: store32 0x03007F8C <- 0x00000001
+  0x03007F90: Arm 0x00000184: store32 0x03007F90 <- 0x00000000
+  0x03007F94: Arm 0x00000184: store32 0x03007F94 <- 0x03000008
+  0x03007F98: Arm 0x00000184: store32 0x03007F98 <- 0x00000000
+  0x03007F9C: Arm 0x00000184: store32 0x03007F9C <- 0x000001A4
+current stack window producer instruction windows:
+  Arm 0x00000184 producer for 0x03007F8C, 0x03007F90, 0x03007F94, 0x03007F98, 0x03007F9C (current=0x00000184):
+   0x0000017C: 0x00000000
+   0x00000180: 0x00000000
+=> 0x00000184: 0x00000000
+   0x00000188: 0x00000000
+   0x0000018C: 0x00000000
+current stack window producer write provenance:
+  Arm 0x00000184 producer for 0x03007F8C, 0x03007F90, 0x03007F94, 0x03007F98, 0x03007F9C:
+    0x03007F8C:
+      provenance: opcode 0x00000000 is not a decoded ARM load/store class
+    0x03007F90:
+      provenance: opcode 0x00000000 is not a decoded ARM load/store class
+    0x03007F94:
+      provenance: opcode 0x00000000 is not a decoded ARM load/store class
+    0x03007F98:
+      provenance: opcode 0x00000000 is not a decoded ARM load/store class
+    0x03007F9C:
+      provenance: opcode 0x00000000 is not a decoded ARM load/store class
+current stack window producer source loads:
+  Arm 0x00000184 producer for 0x03007F8C, 0x03007F90, 0x03007F94, 0x03007F98, 0x03007F9C:
+    none
+tracked work RAM writes for shared callback surface addresses:
+  0x03000C28: DMA Dma3 src 0x08FFB254: store32 0x03000C28 <- 0xE3520000
+  0x03000C6C: DMA Dma3 src 0x08FFB298: store32 0x03000C6C <- 0xE1A04000
+  0x03000C70: DMA Dma3 src 0x08FFB29C: store32 0x03000C70 <- 0xE35E0003
+  0x03000C74: DMA Dma3 src 0x08FFB2A0: store32 0x03000C74 <- 0x9A000012
+  0x03000C78: DMA Dma3 src 0x08FFB2A4: store32 0x03000C78 <- 0xE51F10F8
+  0x03000C7C: DMA Dma3 src 0x08FFB2A8: store32 0x03000C7C <- 0xE51FC0F8
+tracked data loads from shared callback surface addresses: none
+shared callback surface consumer instruction windows: none
+shared callback surface consumer load provenance: none
+shared callback surface consumer source writes: none
+shared callback surface producer instruction windows:
+  Arm 0x08FFB254 producer for 0x03000C28 (current=0x08FFB254):
+   0x08FFB24C: 0xE4D12001
+   0x08FFB250: 0xE4C02001
+=> 0x08FFB254: 0xE3520000
+   0x08FFB258: 0x1AFFFFFB
+   0x08FFB25C: 0xE8BD4001
+  Arm 0x08FFB298 producer for 0x03000C6C (current=0x08FFB298):
+   0x08FFB290: 0x9A000018
+   0x08FFB294: 0xE1A05006
+=> 0x08FFB298: 0xE1A04000
+   0x08FFB29C: 0xE35E0003
+   0x08FFB2A0: 0x9A000012
+  Arm 0x08FFB29C producer for 0x03000C70 (current=0x08FFB29C):
+   0x08FFB294: 0xE1A05006
+   0x08FFB298: 0xE1A04000
+=> 0x08FFB29C: 0xE35E0003
+   0x08FFB2A0: 0x9A000012
+   0x08FFB2A4: 0xE51F10F8
+  Arm 0x08FFB2A0 producer for 0x03000C74 (current=0x08FFB2A0):
+   0x08FFB298: 0xE1A04000
+   0x08FFB29C: 0xE35E0003
+=> 0x08FFB2A0: 0x9A000012
+   0x08FFB2A4: 0xE51F10F8
+   0x08FFB2A8: 0xE51FC0F8
+  Arm 0x08FFB2A4 producer for 0x03000C78 (current=0x08FFB2A4):
+   0x08FFB29C: 0xE35E0003
+   0x08FFB2A0: 0x9A000012
+=> 0x08FFB2A4: 0xE51F10F8
+   0x08FFB2A8: 0xE51FC0F8
+   0x08FFB2AC: 0xE5902000
+  Arm 0x08FFB2A8 producer for 0x03000C7C (current=0x08FFB2A8):
+   0x08FFB2A0: 0x9A000012
+   0x08FFB2A4: 0xE51F10F8
+=> 0x08FFB2A8: 0xE51FC0F8
+   0x08FFB2AC: 0xE5902000
+   0x08FFB2B0: 0xE0823001
+shared callback surface producer write provenance:
+  Arm 0x08FFB254 producer for 0x03000C28:
+    0x03000C28:
+      unavailable
+  Arm 0x08FFB298 producer for 0x03000C6C:
+    0x03000C6C:
+      unavailable
+  Arm 0x08FFB29C producer for 0x03000C70:
+    0x03000C70:
+      unavailable
+  Arm 0x08FFB2A0 producer for 0x03000C74:
+    0x03000C74:
+      unavailable
+  Arm 0x08FFB2A4 producer for 0x03000C78:
+    0x03000C78:
+      unavailable
+  Arm 0x08FFB2A8 producer for 0x03000C7C:
+    0x03000C7C:
+      unavailable
+shared callback surface producer source loads:
+  Arm 0x08FFB254 producer for 0x03000C28:
+    none
+  Arm 0x08FFB298 producer for 0x03000C6C:
+    none
+  Arm 0x08FFB29C producer for 0x03000C70:
+    none
+  Arm 0x08FFB2A0 producer for 0x03000C74:
+    none
+  Arm 0x08FFB2A4 producer for 0x03000C78:
+    none
+  Arm 0x08FFB2A8 producer for 0x03000C7C:
+    none
+recent HLE software interrupts:
+  Thumb 0x0882CA74: CpuSet { control: 67108936, destination_address: 50337036, source_address: 142788160 }
+  Thumb 0x0882CA74: CpuSet { control: 67108893, destination_address: 50337324, source_address: 142788924 }
+  Thumb 0x0882CA74: CpuSet { control: 67108910, destination_address: 50337440, source_address: 142789040 }
+  Thumb 0x0882CAAE: VBlankIntrWait
+  Thumb 0x0882CA70: CpuFastSet { control: 16777328, destination_address: 50335780, source_address: 50364204 }
+  Thumb 0x0882CA70: CpuFastSet { control: 16777304, destination_address: 50335780, source_address: 50364204 }
+  Thumb 0x0882CA70: CpuFastSet { control: 16777256, destination_address: 50336684, source_address: 50364204 }
+  Thumb 0x0882CA70: CpuFastSet { control: 0, destination_address: 1, source_address: 0 }
+recent control transfers:
+  Thumb 0x08828288: 0xFCE1 -> Thumb 0x0882DC4C
+  Thumb 0x0882DC4C: 0x4700 -> Thumb 0x088083A4
+  Thumb 0x088083AC: 0x4770 -> Thumb 0x0882828A
+  Thumb 0x0882829E: 0x4700 -> Thumb 0x088001E6
+  Thumb 0x088001E8: 0x4700 -> Arm 0x00000194
+  Arm 0x00000198: 0xE25EF004 -> Arm 0x000001A0
+  Arm 0x000001A0: 0xE12FFF1E -> Thumb 0x0882CA70
+  Thumb 0x0882CA72: 0x4770 -> Arm 0x000001A4
+recent control transfer target windows:
+  Thumb target from Thumb 0x08828288 (current=0x0882DC4C):
+   0x0882DC48: 0x4710
+   0x0882DC4A: 0x0000
+=> 0x0882DC4C: 0x4700
+   0x0882DC4E: 0x46C0
+   0x0882DC50: 0x4708
+  Thumb target from Thumb 0x0882DC4C (current=0x088083A4):
+   0x088083A0: 0x83A5
+   0x088083A2: 0x0880
+=> 0x088083A4: 0x4902
+   0x088083A6: 0x6808
+   0x088083A8: 0x3001
+  Thumb target from Thumb 0x088083AC (current=0x0882828A):
+   0x08828286: 0xF005
+   0x08828288: 0xFCE1
+=> 0x0882828A: 0x3401
+   0x0882828C: 0x6B28
+   0x0882828E: 0x4284
+  Thumb target from Thumb 0x0882829E (current=0x088001E6):
+   0x088001E2: 0x448E
+   0x088001E4: 0x4687
+=> 0x088001E6: 0xBC01
+   0x088001E8: 0x4700
+   0x088001EA: 0x0000
+  Arm target from Thumb 0x088001E8 (current=0x00000194):
+   0x0000018C: 0x00000000
+   0x00000190: 0x00000000
+=> 0x00000194: 0x00000000
+   0x00000198: 0x00000000
+   0x0000019C: 0x00000000
+  Arm target from Arm 0x00000198 (current=0x000001A0):
+   0x00000198: 0x00000000
+   0x0000019C: 0x00000000
+=> 0x000001A0: 0x00000000
+   0x000001A4: 0x00000000
+   0x000001A8: 0x00000000
+  Thumb target from Arm 0x000001A0 (current=0x0882CA70):
+   0x0882CA6C: 0xDF0E
+   0x0882CA6E: 0x4770
+=> 0x0882CA70: 0xDF0C
+   0x0882CA72: 0x4770
+   0x0882CA74: 0xDF0B
+  Arm target from Thumb 0x0882CA72 (current=0x000001A4):
+   0x0000019C: 0x00000000
+   0x000001A0: 0x00000000
+=> 0x000001A4: 0x00000000
+   0x000001A8: 0x00000000
+   0x000001AC: 0x00000000
+final_frame_scanlines: 160
+final_frame_non_black_pixels: 4146
+final_frame_solid_raw_color: -
+final_frame_hash: 0x577F82AED21E7FD1
+
+runtime state
+  execution_enabled: true
+  current_instruction_address: 0x0200BFF4
+  execution_mode: Arm
+  privilege_mode: Irq
+  irq_disabled: true
+  low_power_state: None
+  pending_no_bios_intr_wait_interrupt_mask: -
+  no_bios_irq_acknowledge_flags: 0x0000
+  ime: 0x0001
+  ie: 0x2005
+  if: 0x001D
+  post_boot_flag: 0x01
+
+register snapshot
+registers: r0=0x00000000 r1=0x00000000 r2=0x00000000 r3=0x03000008 r4=0x00000000 r5=0x03007EE4 r6=0x03000030 r7=0x087FEB88 r8=0x03000008 r9=0x00000000 r10=0x00000000 r11=0x00000000 r12=0x00000000 r13=0x03007FA0 r14=0xFBC00BE0 r15=0x0200BFFC cpsr=0x00000092 spsr=0x40000013
+
+current fetch window
+current fetch window (Arm, current=0x0200BFF4):
+   0x0200BFEC: 0x0200AB28
+   0x0200BFF0: 0x0200BFB8
+=> 0x0200BFF4: 0x710F7F00
+   0x0200BFF8: 0x0F7F000F
+   0x0200BFFC: 0x7F000F71 (pc-register=0x0200BFFC)
+
+recent control transfers
+recent control transfers:
+  Thumb 0x08828288: 0xFCE1 -> Thumb 0x0882DC4C
+  Thumb 0x0882DC4C: 0x4700 -> Thumb 0x088083A4
+  Thumb 0x088083AC: 0x4770 -> Thumb 0x0882828A
+  Thumb 0x0882829E: 0x4700 -> Thumb 0x088001E6
+  Thumb 0x088001E8: 0x4700 -> Arm 0x00000194
+  Arm 0x00000198: 0xE25EF004 -> Arm 0x000001A0
+  Arm 0x000001A0: 0xE12FFF1E -> Thumb 0x0882CA70
+  Thumb 0x0882CA72: 0x4770 -> Arm 0x000001A4
+
+recent control transfer target windows
+recent control transfer target windows:
+  Thumb target from Thumb 0x08828288 (current=0x0882DC4C):
+   0x0882DC48: 0x4710
+   0x0882DC4A: 0x0000
+=> 0x0882DC4C: 0x4700
+   0x0882DC4E: 0x46C0
+   0x0882DC50: 0x4708
+  Thumb target from Thumb 0x0882DC4C (current=0x088083A4):
+   0x088083A0: 0x83A5
+   0x088083A2: 0x0880
+=> 0x088083A4: 0x4902
+   0x088083A6: 0x6808
+   0x088083A8: 0x3001
+  Thumb target from Thumb 0x088083AC (current=0x0882828A):
+   0x08828286: 0xF005
+   0x08828288: 0xFCE1
+=> 0x0882828A: 0x3401
+   0x0882828C: 0x6B28
+   0x0882828E: 0x4284
+  Thumb target from Thumb 0x0882829E (current=0x088001E6):
+   0x088001E2: 0x448E
+   0x088001E4: 0x4687
+=> 0x088001E6: 0xBC01
+   0x088001E8: 0x4700
+   0x088001EA: 0x0000
+  Arm target from Thumb 0x088001E8 (current=0x00000194):
+   0x0000018C: 0x00000000
+   0x00000190: 0x00000000
+=> 0x00000194: 0x00000000
+   0x00000198: 0x00000000
+   0x0000019C: 0x00000000
+  Arm target from Arm 0x00000198 (current=0x000001A0):
+   0x00000198: 0x00000000
+   0x0000019C: 0x00000000
+=> 0x000001A0: 0x00000000
+   0x000001A4: 0x00000000
+   0x000001A8: 0x00000000
+  Thumb target from Arm 0x000001A0 (current=0x0882CA70):
+   0x0882CA6C: 0xDF0E
+   0x0882CA6E: 0x4770
+=> 0x0882CA70: 0xDF0C
+   0x0882CA72: 0x4770
+   0x0882CA74: 0xDF0B
+  Arm target from Thumb 0x0882CA72 (current=0x000001A4):
+   0x0000019C: 0x00000000
+   0x000001A0: 0x00000000
+=> 0x000001A4: 0x00000000
+   0x000001A8: 0x00000000
+   0x000001AC: 0x00000000
+
+recent data loads
+recent data loads:
+  Thumb 0x088083A6: load32 0x020001E8 -> 0x00000004
+  Thumb 0x0882828C: load32 0x02009D58 -> 0x00000003
+  Thumb 0x08828292: load32 0x088282A4 -> 0x02009D28
+  Thumb 0x08828294: load32 0x02009D28 -> 0x00000004
+  Thumb 0x0882829A: load32 0x03007F74 -> 0x00000000
+  Thumb 0x0882829A: load32 0x03007F78 -> 0x03007EE4
+  Thumb 0x0882829A: load32 0x03007F7C -> 0x03000030
+  Thumb 0x0882829C: load32 0x03007F80 -> 0x088001E7
+  Thumb 0x088001E6: load32 0x03007F84 -> 0x00000194
+  Arm 0x00000194: load32 0x03007F88 -> 0x00000000
+  Arm 0x00000194: load32 0x03007F8C -> 0x00000001
+  Arm 0x00000194: load32 0x03007F90 -> 0x00000000
+  Arm 0x00000194: load32 0x03007F94 -> 0x03000008
+  Arm 0x00000194: load32 0x03007F98 -> 0x00000000
+  Arm 0x00000194: load32 0x03007F9C -> 0x000001A4
+  Arm 0x02000000: load8 0x000001A4 -> 0x00000000
+
+recent data stores
+recent data stores:
+  Thumb 0x08829B42: store16 0x04000104(io+0x0104) <- 0x0000F9C4
+  Thumb 0x08829B42: store16 0x04000106(io+0x0106) <- 0x000000C0
+  Thumb 0x08829B7C: store16 0x040000C6(io+0x00C6) <- 0x00008640
+  Thumb 0x08829B8C: store16 0x040000C6(io+0x00C6) <- 0x00000640
+  Thumb 0x08829B96: store16 0x040000D2(io+0x00D2) <- 0x00008640
+  Thumb 0x08829BA0: store16 0x040000D2(io+0x00D2) <- 0x00000640
+  Thumb 0x08829BB4: store16 0x040000BC(io+0x00BC) <- 0x000011EC
+  Thumb 0x08829BB4: store16 0x040000BE(io+0x00BE) <- 0x00000300
+  Thumb 0x08829BBA: store16 0x040000C6(io+0x00C6) <- 0x0000B660
+  Thumb 0x08829BD0: store16 0x040000C8(io+0x00C8) <- 0x000013AC
+  Thumb 0x08829BD0: store16 0x040000CA(io+0x00CA) <- 0x00000300
+  Thumb 0x08829BD4: store16 0x040000D2(io+0x00D2) <- 0x0000B660
+  Thumb 0x08829BDC: store8 0x03000F41 <- 0x00000000
+  Thumb 0x0881FE1A: store32 0x02007014 <- 0x00000005
+  Thumb 0x088083AA: store32 0x020001E8 <- 0x00000005
+  Thumb 0x08828298: store32 0x02009D28 <- 0x00000005
+
+recent general register writes
+recent general register writes:
+  Thumb 0x08828292: 0x4904 r1 0x020001E8 -> 0x02009D28
+  Thumb 0x08828294: 0x6808 r0 0x00000003 -> 0x00000004
+  Thumb 0x08828296: 0x3001 r0 0x00000004 -> 0x00000005
+  Thumb 0x0882829A: 0xBC70 r4 0x00000003 -> 0x00000000
+  Thumb 0x0882829A: 0xBC70 r5 0x02009D28 -> 0x03007EE4
+  Thumb 0x0882829A: 0xBC70 r6 0x02009D44 -> 0x03000030
+  Thumb 0x0882829A: 0xBC70 r13 0x03007F74 -> 0x03007F80
+  Thumb 0x0882829C: 0xBC01 r0 0x00000005 -> 0x088001E7
+  Thumb 0x0882829C: 0xBC01 r13 0x03007F80 -> 0x03007F84
+  Thumb 0x088001E6: 0xBC01 r0 0x088001E7 -> 0x00000194
+  Thumb 0x088001E6: 0xBC01 r13 0x03007F84 -> 0x03007F88
+  Arm 0x00000194: 0xE8BD500F r0 0x00000194 -> 0x00000000
+  Arm 0x00000194: 0xE8BD500F r1 0x02009D28 -> 0x00000001
+  Arm 0x00000194: 0xE8BD500F r2 0x040000C8 -> 0x00000000
+  Arm 0x00000194: 0xE8BD500F r3 0x03000EE4 -> 0x03000008
+  Arm 0x00000194: 0xE8BD500F r12 0x00012005 -> 0x00000000
+  Arm 0x00000194: 0xE8BD500F r13 0x03007F88 -> 0x03007FA0
+  Arm 0x00000194: 0xE8BD500F r14 0x0882828B -> 0x000001A4
+  Arm 0x00000198: 0xE25EF004 r13 0x03007FA0 -> 0x03007FE0
+  Arm 0x00000198: 0xE25EF004 r14 0x000001A4 -> 0x0882CA72
+  Arm 0x000001A0: 0xE12FFF1E r13 0x03007FE0 -> 0x03007FA0
+  Arm 0x000001A0: 0xE12FFF1E r14 0x0882CA72 -> 0x000001A4
+  Thumb 0x0882CA70 HLE CpuFastSet: 0xDF0C r1 0x00000001 -> 0x00000000
+  Arm 0x02000000: 0x967EB0E7 r14 0x000001A4 -> 0xFBC00BE0
+
+current stack producer windows
+current stack window producer instruction windows:
+  Arm 0x00000184 producer for 0x03007F8C, 0x03007F90, 0x03007F94, 0x03007F98, 0x03007F9C (current=0x00000184):
+   0x0000017C: 0x00000000
+   0x00000180: 0x00000000
+=> 0x00000184: 0x00000000
+   0x00000188: 0x00000000
+   0x0000018C: 0x00000000

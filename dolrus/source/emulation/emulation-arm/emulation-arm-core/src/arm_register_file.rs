@@ -280,6 +280,37 @@ mod tests {
     }
 
     #[test]
+    fn preserves_unrecognized_cpsr_mode_bits_on_the_shared_bank() {
+        let mut register_file = ArmRegisterFile::default();
+        register_file
+            .write_register(ARM_STACK_POINTER_REGISTER_INDEX, 0x0300_7E00)
+            .unwrap();
+        register_file.set_privilege_mode(ArmPrivilegeMode::Supervisor).unwrap();
+        register_file
+            .write_register(ARM_STACK_POINTER_REGISTER_INDEX, 0x0300_7FA0)
+            .unwrap();
+
+        let program_status_register = ArmProgramStatusRegister::from_bits(0xA000_001C);
+
+        register_file.apply_cpsr(program_status_register).unwrap();
+
+        assert_eq!(register_file.program_status_register(), program_status_register);
+        assert_eq!(
+            register_file
+                .program_status_register()
+                .try_privilege_mode()
+                .unwrap(),
+            ArmPrivilegeMode::Unrecognized(0x1C)
+        );
+        assert_eq!(
+            register_file
+                .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+                .unwrap(),
+            0x0300_7E00
+        );
+    }
+
+    #[test]
     fn rejects_invalid_register_indices() {
         let mut register_file = ArmRegisterFile::default();
 

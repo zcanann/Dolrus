@@ -107,7 +107,7 @@ impl ArmProgramStatusRegister {
     }
 
     pub fn try_privilege_mode(self) -> Result<ArmPrivilegeMode, DolrusError> {
-        ArmPrivilegeMode::from_bits((self.bits & PRIVILEGE_MODE_MASK) as u8)
+        Ok(ArmPrivilegeMode::from_bits((self.bits & PRIVILEGE_MODE_MASK) as u8))
     }
 
     pub fn set_privilege_mode(
@@ -166,11 +166,12 @@ mod tests {
     }
 
     #[test]
-    fn rejects_invalid_privilege_mode_bits() {
+    fn preserves_unrecognized_privilege_mode_bits() {
         let program_status_register = ArmProgramStatusRegister::from_bits(0xE000_0000);
 
-        let error = program_status_register.try_privilege_mode().unwrap_err();
-
-        assert_eq!(error.message(), "arm privilege mode bits 0x00 are invalid");
+        assert_eq!(
+            program_status_register.try_privilege_mode().unwrap(),
+            ArmPrivilegeMode::Unrecognized(0x00)
+        );
     }
 }

@@ -95,14 +95,28 @@ struct ExecutionDiagnosticOptions {
     target_frame_count: u64,
 }
 
+struct ExecutionDiagnosticRunReport {
+    text: String,
+    step_error_message: Option<String>,
+}
+
 pub fn run_execution_diagnostic_command(arguments: impl IntoIterator<Item = String>) -> Result<()> {
     let options = parse_execution_diagnostic_options(arguments)?;
     let report = run_execution_diagnostic(&options)?;
     if let Some(output_path) = &options.output_path {
-        write_text_report(output_path, &report)?;
+        write_text_report(output_path, &report.text)?;
     } else {
-        print!("{report}");
+        print!("{}", report.text);
     }
+
+    ensure_execution_diagnostic_completed_without_step_error(&report)
+}
+
+fn ensure_execution_diagnostic_completed_without_step_error(report: &ExecutionDiagnosticRunReport) -> Result<()> {
+    if let Some(step_error_message) = &report.step_error_message {
+        bail!("GBA execution diagnostic hit a step error: {step_error_message}");
+    }
+
     Ok(())
 }
 
@@ -161,7 +175,7 @@ fn parse_execution_diagnostic_options(arguments: impl IntoIterator<Item = String
     })
 }
 
-fn run_execution_diagnostic(options: &ExecutionDiagnosticOptions) -> Result<String> {
+fn run_execution_diagnostic(options: &ExecutionDiagnosticOptions) -> Result<ExecutionDiagnosticRunReport> {
     let rom_bytes = fs::read(&options.rom_path).with_context(|| format!("Failed to read ROM bytes from {}", options.rom_path.display()))?;
     let load_request = GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&rom_bytes);
     let (mut machine, load_report) = GbaProgramLoader::load_machine(load_request).context("Failed to load GBA machine.")?;
@@ -207,7 +221,7 @@ fn run_execution_diagnostic(options: &ExecutionDiagnosticOptions) -> Result<Stri
         .context("Failed to read final GBA runtime state.")?;
     let diagnostic_report = machine.execution_diagnostic_report();
 
-    Ok(format_execution_diagnostic_report(
+    let report_text = format_execution_diagnostic_report(
         options,
         &load_report,
         step_error_message.as_deref(),
@@ -219,7 +233,12 @@ fn run_execution_diagnostic(options: &ExecutionDiagnosticOptions) -> Result<Stri
         final_frame_fingerprint,
         runtime_state,
         diagnostic_report.as_ref(),
-    ))
+    );
+
+    Ok(ExecutionDiagnosticRunReport {
+        text: report_text,
+        step_error_message,
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -421,7 +440,10 @@ fn execution_diagnostic_usage_text() -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFAULT_TAP_PRESS_MILLISECONDS, DEFAULT_TAP_RELEASE_MILLISECONDS, ExecutionDiagnosticScenario, GBA_CPU_CYCLES_PER_SECOND};
+    use super::{
+        DEFAULT_TAP_PRESS_MILLISECONDS, DEFAULT_TAP_RELEASE_MILLISECONDS, ExecutionDiagnosticRunReport, ExecutionDiagnosticScenario, GBA_CPU_CYCLES_PER_SECOND,
+        ensure_execution_diagnostic_completed_without_step_error,
+    };
     use emulation_gba_input::GbaKey;
 
     #[test]
@@ -457,6 +479,18 @@ mod tests {
             ExecutionDiagnosticScenario::TapAStartCombo.pressed_keys_mask(milliseconds_to_cycles(period_milliseconds)),
             combo_mask
         );
+    }
+
+    #[test]
+    fn diagnostic_command_fails_when_a_step_error_was_reported() {
+        let report = ExecutionDiagnosticRunReport {
+            text: "step_error: unsupported opcode".to_string(),
+            step_error_message: Some("unsupported opcode".to_string()),
+        };
+
+        let command_result = ensure_execution_diagnostic_completed_without_step_error(&report);
+
+        assert!(command_result.is_err());
     }
 
     fn milliseconds_to_cycles(milliseconds: u64) -> u64 {

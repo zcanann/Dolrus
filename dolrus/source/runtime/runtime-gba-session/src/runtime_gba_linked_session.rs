@@ -1,8 +1,6 @@
-use crate::RuntimeGbaLinkedSessionPublishedFrame;
-use crate::runtime_gba_linked_session_diagnostics::{
-    RuntimeGbaLinkedSessionDiagnosticsAccumulator, RuntimeGbaLinkedSessionDiagnosticsSnapshot,
-};
 use crate::runtime_gba_linked_machine_stepper::RuntimeGbaLinkedMachineStepper;
+use crate::runtime_gba_linked_session_diagnostics::{RuntimeGbaLinkedSessionDiagnosticsAccumulator, RuntimeGbaLinkedSessionDiagnosticsSnapshot};
+use crate::RuntimeGbaLinkedSessionPublishedFrame;
 use common_errors::DolrusError;
 use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionStepOutcome};
 use emulation_session_types::SessionId;
@@ -12,8 +10,8 @@ use std::{
     panic::{self, AssertUnwindSafe},
     path::{Path, PathBuf},
     sync::{
-        Arc, RwLock,
         atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering},
+        Arc, RwLock,
     },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
@@ -140,6 +138,16 @@ impl RuntimeGbaLinkedSession {
     pub fn take_error_message(&self) -> Option<String> {
         let mut frame_state = self.raw_frame_state.write().ok()?;
         frame_state.worker_error_message.take()
+    }
+
+    pub fn stop_worker_and_take_error_message(&mut self) -> Option<String> {
+        self.stop_requested.store(true, Ordering::Relaxed);
+
+        if let Some(worker_thread) = self.worker_thread.take() {
+            let _ = worker_thread.join();
+        }
+
+        self.take_error_message()
     }
 
     pub fn diagnostics_snapshot(&self) -> Option<RuntimeGbaLinkedSessionDiagnosticsSnapshot> {

@@ -269,6 +269,43 @@ mod tests {
     }
 
     #[test]
+    fn writes_unrecognized_current_mode_bits_without_failing() {
+        let mut register_file = ArmRegisterFile::default();
+        register_file
+            .write_register(ARM_STACK_POINTER_REGISTER_INDEX, 0x0300_7E00)
+            .unwrap();
+        register_file
+            .set_privilege_mode(ArmPrivilegeMode::Supervisor)
+            .unwrap();
+        register_file
+            .write_register(ARM_STACK_POINTER_REGISTER_INDEX, 0x0300_7FA0)
+            .unwrap();
+        register_file.write_register(3, 0xA000_001C).unwrap();
+
+        let execution_outcome = try_execute_arm_program_status_transfer_opcode(&mut register_file, 0xE129_F003).unwrap();
+
+        assert_eq!(
+            execution_outcome,
+            Some(ArmProgramStatusTransferExecutionOutcome::CurrentProgramStatusRegisterWrite {
+                value: ArmProgramStatusRegister::from_bits(0xA000_001C),
+            })
+        );
+        assert_eq!(
+            register_file
+                .program_status_register()
+                .try_privilege_mode()
+                .unwrap(),
+            ArmPrivilegeMode::Unrecognized(0x1C)
+        );
+        assert_eq!(
+            register_file
+                .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+                .unwrap(),
+            0x0300_7E00
+        );
+    }
+
+    #[test]
     fn owner_rom_style_msr_cpsr_bank_swap_uses_the_system_stack_without_corrupting_irq_state() {
         let mut register_file = ArmRegisterFile::default();
         register_file

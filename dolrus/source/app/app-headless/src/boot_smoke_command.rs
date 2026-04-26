@@ -473,7 +473,7 @@ fn run_boot_smoke_case(
     scenario: BootSmokeScenario,
     options: &BootSmokeOptions,
 ) -> Result<BootSmokeCaseReport> {
-    let session = match RuntimeGbaLinkedSession::load_repeated_rom_path(rom_path, 1, Arc::new(|| {})) {
+    let mut session = match RuntimeGbaLinkedSession::load_repeated_rom_path(rom_path, 1, Arc::new(|| {})) {
         Ok(session) => session,
         Err(error) => {
             return Ok(startup_error_boot_smoke_case_report(
@@ -538,18 +538,20 @@ fn run_boot_smoke_case(
 
     session.set_pressed_keys_mask_for_all(0);
     if worker_error_message.is_none() {
-        worker_error_message = session.take_error_message();
+        worker_error_message = session.stop_worker_and_take_error_message();
+    } else {
+        let _ = session.stop_worker_and_take_error_message();
     }
 
+    let runtime_diagnostics = session
+        .diagnostics_snapshot()
+        .map(BootSmokeRuntimeDiagnostics::from);
     let final_status = classify_boot_smoke_status(
         worker_error_message.is_some(),
         final_observed_frame_fingerprint,
         unique_frame_fingerprints.len(),
         unique_non_blank_frame_fingerprints.len(),
     );
-    let runtime_diagnostics = session
-        .diagnostics_snapshot()
-        .map(BootSmokeRuntimeDiagnostics::from);
     let quiet_failure_bucket = classify_boot_smoke_quiet_failure_bucket(
         final_status,
         final_observed_frame_fingerprint,

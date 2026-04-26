@@ -1,5 +1,3 @@
-use common_errors::DolrusError;
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ArmPrivilegeMode {
     User,
@@ -9,19 +7,21 @@ pub enum ArmPrivilegeMode {
     Abort,
     Undefined,
     System,
+    Unrecognized(u8),
 }
 
 impl ArmPrivilegeMode {
-    pub fn from_bits(raw_mode_bits: u8) -> Result<Self, DolrusError> {
-        match raw_mode_bits {
-            0x10 => Ok(Self::User),
-            0x11 => Ok(Self::Fiq),
-            0x12 => Ok(Self::Irq),
-            0x13 => Ok(Self::Supervisor),
-            0x17 => Ok(Self::Abort),
-            0x1B => Ok(Self::Undefined),
-            0x1F => Ok(Self::System),
-            _ => Err(DolrusError::new(format!("arm privilege mode bits 0x{raw_mode_bits:02X} are invalid"))),
+    pub fn from_bits(raw_mode_bits: u8) -> Self {
+        let mode_bits = raw_mode_bits & 0x1F;
+        match mode_bits {
+            0x10 => Self::User,
+            0x11 => Self::Fiq,
+            0x12 => Self::Irq,
+            0x13 => Self::Supervisor,
+            0x17 => Self::Abort,
+            0x1B => Self::Undefined,
+            0x1F => Self::System,
+            _ => Self::Unrecognized(mode_bits),
         }
     }
 
@@ -34,6 +34,7 @@ impl ArmPrivilegeMode {
             Self::Abort => 0x17,
             Self::Undefined => 0x1B,
             Self::System => 0x1F,
+            Self::Unrecognized(raw_mode_bits) => raw_mode_bits & 0x1F,
         }
     }
 
@@ -49,6 +50,7 @@ impl ArmPrivilegeMode {
             Self::Supervisor => 3,
             Self::Abort => 4,
             Self::Undefined => 5,
+            Self::Unrecognized(_) => 0,
         }
     }
 
@@ -63,20 +65,22 @@ mod tests {
 
     #[test]
     fn decodes_all_architectural_mode_bits() {
-        assert_eq!(ArmPrivilegeMode::from_bits(0x10).unwrap(), ArmPrivilegeMode::User);
-        assert_eq!(ArmPrivilegeMode::from_bits(0x11).unwrap(), ArmPrivilegeMode::Fiq);
-        assert_eq!(ArmPrivilegeMode::from_bits(0x12).unwrap(), ArmPrivilegeMode::Irq);
-        assert_eq!(ArmPrivilegeMode::from_bits(0x13).unwrap(), ArmPrivilegeMode::Supervisor);
-        assert_eq!(ArmPrivilegeMode::from_bits(0x17).unwrap(), ArmPrivilegeMode::Abort);
-        assert_eq!(ArmPrivilegeMode::from_bits(0x1B).unwrap(), ArmPrivilegeMode::Undefined);
-        assert_eq!(ArmPrivilegeMode::from_bits(0x1F).unwrap(), ArmPrivilegeMode::System);
+        assert_eq!(ArmPrivilegeMode::from_bits(0x10), ArmPrivilegeMode::User);
+        assert_eq!(ArmPrivilegeMode::from_bits(0x11), ArmPrivilegeMode::Fiq);
+        assert_eq!(ArmPrivilegeMode::from_bits(0x12), ArmPrivilegeMode::Irq);
+        assert_eq!(ArmPrivilegeMode::from_bits(0x13), ArmPrivilegeMode::Supervisor);
+        assert_eq!(ArmPrivilegeMode::from_bits(0x17), ArmPrivilegeMode::Abort);
+        assert_eq!(ArmPrivilegeMode::from_bits(0x1B), ArmPrivilegeMode::Undefined);
+        assert_eq!(ArmPrivilegeMode::from_bits(0x1F), ArmPrivilegeMode::System);
     }
 
     #[test]
-    fn rejects_invalid_mode_bits() {
-        let error = ArmPrivilegeMode::from_bits(0x00).unwrap_err();
+    fn preserves_unrecognized_mode_bits() {
+        assert_eq!(ArmPrivilegeMode::from_bits(0x00), ArmPrivilegeMode::Unrecognized(0x00));
+        assert_eq!(ArmPrivilegeMode::from_bits(0x1C), ArmPrivilegeMode::Unrecognized(0x1C));
+        assert_eq!(ArmPrivilegeMode::from_bits(0x3C), ArmPrivilegeMode::Unrecognized(0x1C));
 
-        assert_eq!(error.message(), "arm privilege mode bits 0x00 are invalid");
+        assert_eq!(ArmPrivilegeMode::Unrecognized(0x3C).bits(), 0x1C);
     }
 
     #[test]
@@ -88,6 +92,7 @@ mod tests {
         assert!(ArmPrivilegeMode::Abort.has_saved_program_status_register());
         assert!(ArmPrivilegeMode::Undefined.has_saved_program_status_register());
         assert!(!ArmPrivilegeMode::System.has_saved_program_status_register());
+        assert!(ArmPrivilegeMode::Unrecognized(0x1C).has_saved_program_status_register());
     }
 
     #[test]
@@ -99,6 +104,7 @@ mod tests {
         assert_eq!(ArmPrivilegeMode::Abort.bank_slot_index(), 4);
         assert_eq!(ArmPrivilegeMode::Undefined.bank_slot_index(), 5);
         assert_eq!(ArmPrivilegeMode::System.bank_slot_index(), 0);
+        assert_eq!(ArmPrivilegeMode::Unrecognized(0x1C).bank_slot_index(), 0);
     }
 
     #[test]
