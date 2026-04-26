@@ -1,7 +1,7 @@
 use crate::desktop_shell::native_software_compositor::{NativeSoftwareCompositorRect, NativeSoftwareCompositorTarget};
 use crate::models::desktop::desktop_gba_frame_buffer::{
-    GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT, GBA_VISIBLE_SCANLINE_COUNT, copy_raw_gba_scanline_row_to_native_bgra_packed_buffer,
-    native_bgra_packed_gba_color_from_raw,
+    GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT, GBA_VISIBLE_SCANLINE_COUNT, copy_raw_gba_scanline_row_to_native_dib_packed_buffer,
+    native_dib_packed_gba_color_from_raw,
 };
 use common_types::ScratchVec;
 use emulation_gba_machine::GbaMachineVisibleFrame;
@@ -119,7 +119,7 @@ impl NativeGbaViewportCompositorCache {
         };
 
         let raw_scanline_colors = unsafe { &*(scanline_colors as *const _ as *const [u16; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT]) };
-        copy_raw_gba_scanline_row_to_native_bgra_packed_buffer(&mut self.packed_source_row_scratch, raw_scanline_colors);
+        copy_raw_gba_scanline_row_to_native_dib_packed_buffer(&mut self.packed_source_row_scratch, raw_scanline_colors);
     }
 
     fn refresh_packed_source_row_runs(
@@ -216,7 +216,7 @@ fn rebuild_packed_source_row_runs_from_raw_scanline(
         packed_source_row_runs.push(NativeGbaViewportPackedColorRun {
             source_start,
             source_end,
-            packed_color: native_bgra_packed_gba_color_from_raw(raw_color_key),
+            packed_color: native_dib_packed_gba_color_from_raw(raw_color_key),
         });
         source_start = source_end;
     }
@@ -232,7 +232,7 @@ fn rebuild_packed_source_row_runs_from_bitmap_color_runs(
         packed_source_row_runs.push(NativeGbaViewportPackedColorRun {
             source_start: bitmap_color_run.start_pixel() as usize,
             source_end: bitmap_color_run.end_pixel() as usize,
-            packed_color: native_bgra_packed_gba_color_from_raw(bitmap_color_run.color().raw_value()),
+            packed_color: native_dib_packed_gba_color_from_raw(bitmap_color_run.color().raw_value()),
         });
     }
 }
@@ -417,7 +417,7 @@ mod tests {
         rebuild_packed_source_row_runs_from_bitmap_color_runs, rebuild_packed_source_row_runs_from_raw_scanline, write_integer_scaled_source_row,
         write_repeated_color_span, write_scaled_source_row_from_packed_runs,
     };
-    use crate::models::desktop::desktop_gba_frame_buffer::native_bgra_packed_gba_color_from_raw;
+    use crate::models::desktop::desktop_gba_frame_buffer::native_dib_packed_gba_color_from_raw;
     use emulation_gba_ppu::{GbaPpuBitmapColorRun, GbaPpuColor};
 
     #[test]
@@ -432,7 +432,7 @@ mod tests {
             &[NativeGbaViewportPackedColorRun {
                 source_start: 0,
                 source_end: GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT,
-                packed_color: native_bgra_packed_gba_color_from_raw(0),
+                packed_color: native_dib_packed_gba_color_from_raw(0),
             }]
         );
     }
@@ -452,17 +452,17 @@ mod tests {
                 NativeGbaViewportPackedColorRun {
                     source_start: 0,
                     source_end: 48,
-                    packed_color: native_bgra_packed_gba_color_from_raw(0x001F),
+                    packed_color: native_dib_packed_gba_color_from_raw(0x001F),
                 },
                 NativeGbaViewportPackedColorRun {
                     source_start: 48,
                     source_end: 64,
-                    packed_color: native_bgra_packed_gba_color_from_raw(0x03E0),
+                    packed_color: native_dib_packed_gba_color_from_raw(0x03E0),
                 },
                 NativeGbaViewportPackedColorRun {
                     source_start: 64,
                     source_end: GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT,
-                    packed_color: native_bgra_packed_gba_color_from_raw(0x001F),
+                    packed_color: native_dib_packed_gba_color_from_raw(0x001F),
                 },
             ]
         );
@@ -485,17 +485,17 @@ mod tests {
                 NativeGbaViewportPackedColorRun {
                     source_start: 0,
                     source_end: 48,
-                    packed_color: native_bgra_packed_gba_color_from_raw(0x001F),
+                    packed_color: native_dib_packed_gba_color_from_raw(0x001F),
                 },
                 NativeGbaViewportPackedColorRun {
                     source_start: 48,
                     source_end: 64,
-                    packed_color: native_bgra_packed_gba_color_from_raw(0x03E0),
+                    packed_color: native_dib_packed_gba_color_from_raw(0x03E0),
                 },
                 NativeGbaViewportPackedColorRun {
                     source_start: 64,
                     source_end: GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT,
-                    packed_color: native_bgra_packed_gba_color_from_raw(0x001F),
+                    packed_color: native_dib_packed_gba_color_from_raw(0x001F),
                 },
             ]
         );
@@ -520,7 +520,7 @@ mod tests {
         let mut source_row = [0u32; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         let mut source_column_index = 0;
         while source_column_index < GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT {
-            source_row[source_column_index] = native_bgra_packed_gba_color_from_raw(source_column_index as u16);
+            source_row[source_column_index] = native_dib_packed_gba_color_from_raw(source_column_index as u16);
             source_column_index += 1;
         }
 

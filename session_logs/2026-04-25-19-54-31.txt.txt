@@ -1,0 +1,28 @@
+Session focus:
+- Continue into the next GBA bug class after the ARM quiet-boot fixes.
+- Investigate whether Mawaru/WarioWare Twisted style bitmap weirdness was really missing cartridge hardware, then take the smallest actionable fix from the visible failures.
+
+What changed:
+- Updated the native Windows GBA viewport color conversion in `app-desktop`.
+  - Replaced the viewport-specific BGRA lookup naming/path with a native DIB packed-color path.
+  - The native software compositor stores pixels in the same byte order as its `rgb_color(...)` helper: red, green, blue in memory.
+  - The GBA native viewport had been converting raw GBA colors as blue, green, red, alpha, which explains owner-observed orange-to-blue presentation in the native shell.
+  - The native viewport now converts GBA BGR555 raw colors to native DIB packed RGB bytes, matching the rest of the native compositor.
+- Updated focused desktop tests to assert the native DIB channel order directly:
+  - GBA raw red `0x001F` maps to red bytes.
+  - GBA raw green `0x03E0` maps to green bytes.
+  - GBA raw blue `0x7C00` maps to blue bytes.
+
+Investigation notes:
+- Mawaru / WarioWare Twisted (`RZWJ/RZWE/RZWP`) is already detected as SRAM plus rumble plus gyro in the loader override table.
+- The current gyro GPIO model lines up with the GBATEK WarioWare protocol shape: GPIO0 starts conversion, GPIO1 clocks, GPIO2 provides serial data, GPIO3 is rumble.
+- Temporary execution diagnostics showed Mawaru could produce nonblank frames after a longer run, so I did not force a speculative gyro change.
+- The earlier forced-blank bucket sample for Activision Anthology also became visibly progressive over a longer smoke run, so it looked less actionable than the cross-game color-channel presentation bug.
+
+Verification:
+- `cargo test -p app-desktop native_dib -- --nocapture`
+- `cargo test --workspace`
+
+Next useful targets:
+- Re-test the native desktop shell visually against the owner-observed palette cases: `2 Games in 1`, `Boktai 2`, and `Mario & Luigi`.
+- If Mawaru still has pixel vomit after the channel fix, capture a shorter in-game diagnostic around the first corrupted frame and classify whether the problem is affine/object/windowing, bitmap mode 4 page/palette handling, or host-side gyro input not changing over time.
