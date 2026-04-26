@@ -1,0 +1,22 @@
+Session focus:
+- Correct the native GBA viewport color regression introduced by the previous channel-order patch.
+
+What changed:
+- Restored the native Windows GBA viewport conversion path to the prior Win32 DIB/BGRA packed format.
+- Restored the original native viewport helper names and tests:
+  - `native_bgra_packed_gba_color_from_raw`
+  - `copy_raw_gba_scanline_row_to_native_bgra_packed_buffer`
+- Confirmed the restored code matches the pre-`b0e133f7` implementation for the two affected desktop files.
+
+Reason:
+- The previous commit confused Win32 `COLORREF`-style helper values with the 32-bit DIB memory layout used by the viewport backbuffer.
+- The optimization goal is still valid, but keeping Windows presentation colors inside the emulated GBA state is too risky while PPU/palette mutation semantics are still moving.
+- For now the safer path is to keep the GBA frame state in raw GBA color form and tolerate the conversion at presentation time.
+
+Verification:
+- `git diff --exit-code HEAD^ -- dolrus/source/app/app-desktop/src/models/desktop/desktop_gba_frame_buffer.rs dolrus/source/app/app-desktop/src/desktop_shell/native_gba_viewport_compositor.rs`
+- `cargo test -p app-desktop native_bgra -- --nocapture`
+- `cargo test --workspace`
+
+Notes:
+- Left the untracked `session_logs/runtime_failures/` directory untouched.
