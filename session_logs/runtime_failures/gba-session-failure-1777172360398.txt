@@ -1,0 +1,5 @@
+Live GBA session failure
+ROM: C:\Projects\Dolrus\game_library\gba\Pokemon - Edicion Esmeralda (S).gba
+
+Error:
+Live linked GBA session stepping failed: gba linked session cannot coordinate unsupported Gpio serial activity on machine 0

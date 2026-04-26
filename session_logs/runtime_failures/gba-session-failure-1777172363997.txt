@@ -1,0 +1,5 @@
+Live GBA session failure
+ROM: C:\Projects\Dolrus\game_library\gba\Pokemon - Blattgruene Edition (G).gba
+
+Error:
+Live linked GBA session stepping failed: gba linked session cannot coordinate unsupported Gpio serial activity on machine 0

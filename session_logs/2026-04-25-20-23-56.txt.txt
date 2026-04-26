@@ -1,0 +1,42 @@
+Session focus:
+- Use owner-generated `session_logs/runtime_failures/` desktop failure logs as real regression data.
+- Fix the hard desktop failures before moving back to visual quiet buckets.
+
+Failure logs inspected:
+- `session_logs/runtime_failures/gba-session-failure-1777172360398.txt`
+  - `Pokemon - Edicion Esmeralda (S).gba`
+  - `gba linked session cannot coordinate unsupported Gpio serial activity on machine 0`
+- `session_logs/runtime_failures/gba-session-failure-1777172363997.txt`
+  - `Pokemon - Blattgruene Edition (G).gba`
+  - `gba linked session cannot coordinate unsupported Gpio serial activity on machine 0`
+- `session_logs/runtime_failures/gba-session-failure-1777172381911.txt`
+  - `007 - Everything or Nothing (U) (M3).gba`
+  - `gba io local address 0x00010000 is out of range`
+
+Diagnosis:
+- Headless single-machine smoke for the two Pokemon titles produced visible progress and no worker error.
+- Desktop was launching `RuntimeGbaLinkedSession::load_repeated_rom_path(..., 4, ...)` for every normal ROM launch.
+- That loads the same cartridge into four linked machines and subjects ordinary single-player boots to multi-machine link coordination.
+- The linked-session layer intentionally tolerates unsupported GPIO/UART activity only for single-machine sessions. With four desktop machines, ordinary ROM GPIO/serial probing becomes fatal.
+
+What changed:
+- Changed the default desktop live GBA launch count from 4 machines to 1 machine in `desktop_app_state`.
+- Added a regression guard asserting ordinary desktop launches are single-machine by default.
+- The existing viewport presentation code already tolerates fewer than four published frames by filling the rest of the grid black.
+
+Validation:
+- `cargo test -p app-desktop desktop_launches_single_machine_sessions_by_default -- --nocapture`
+- Exact ROM smoke:
+  - `Pokemon - Edicion Esmeralda (S).gba`: VisibleProgress
+  - `Pokemon - Blattgruene Edition (G).gba`: VisibleProgress
+  - `007 - Everything or Nothing (U) (M3).gba`: no worker error, still visual forced-white/blank class
+- Random sampled suite smoke:
+  - `cargo run -p app-headless -- gba-boot-smoke --rom-dir "..\game_library\gba" --sample-count 300 --sample-seed 20260425 --scenario advance --duration-seconds 2 --allow-visual-failures --stop-after-worker-errors 1`
+  - Selected 300 of 2438 ROMs.
+  - Completed without worker errors.
+- `cargo test --workspace`
+
+Remaining work:
+- Re-test desktop manually against the three logged titles after this change.
+- 007 still belongs to the visual forced-white/blank bucket in single-machine smoke, so it is not fully fixed; the hard desktop worker error should be removed by the single-machine launch change.
+- The many forced-white/blank sample results suggest the next emulator bug class should probably be forced-blank / display-disabled while PC continues running, not linked-session hard errors.

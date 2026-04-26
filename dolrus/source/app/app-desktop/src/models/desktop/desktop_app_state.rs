@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-const LIVE_LINKED_GBA_SESSION_MACHINE_COUNT: usize = 4;
+const LIVE_LINKED_GBA_SESSION_MACHINE_COUNT: usize = 1;
 const SUPPORTED_GAME_LIBRARY_FILE_EXTENSIONS: &[&str] = &["gba"];
 
 #[derive(Clone, Debug, Default)]
@@ -468,7 +468,10 @@ fn is_supported_game_library_file(game_path: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{DesktopAppState, DesktopLaunchOptions, GameLibraryEntry, find_default_game_library_path, is_supported_game_library_file, resolve_launch_path};
+    use super::{
+        DesktopAppState, DesktopLaunchOptions, GameLibraryEntry, LIVE_LINKED_GBA_SESSION_MACHINE_COUNT, find_default_game_library_path,
+        is_supported_game_library_file, resolve_launch_path,
+    };
     use crate::models::desktop::desktop_repaint_signal::DesktopRepaintSignal;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -477,6 +480,11 @@ mod tests {
     #[test]
     fn default_game_library_path_is_not_empty() {
         assert!(!find_default_game_library_path().as_os_str().is_empty());
+    }
+
+    #[test]
+    fn desktop_launches_single_machine_sessions_by_default() {
+        assert_eq!(LIVE_LINKED_GBA_SESSION_MACHINE_COUNT, 1);
     }
 
     #[test]
