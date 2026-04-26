@@ -1,0 +1,20 @@
+Session focus:
+- Investigated and fixed the obvious non-ARM smoke blocker from the prior farm run, then continued the GBA z-start smoke suite.
+
+Issue fixed:
+- Offset 384 previously stopped on Hot Wheels - Velocity X (USA).gba with:
+  Live linked GBA session blocked on 1 pending JoyBus host command request(s).
+- The linked-session orchestrator already had a safe service path for blocked JoyBus host work, but the runtime live session treated any pending JoyBus host work as fatal.
+- Updated runtime-gba-session to service the blocked JoyBus host command batch and continue stepping. If servicing fails, the worker still reports a specific JoyBus servicing error.
+
+Validation:
+- Re-ran offset 384 with the same seed/count/scenario:
+  cargo run -p app-headless -- gba-boot-smoke --rom-dir "C:\Projects\Dolrus\game_library\gba" --sample-count 64 --sample-offset 384 --sample-seed 2026042601 --scenario z-start --duration-seconds 8 --tap-press-ms 80 --tap-release-ms 80 --stop-after-worker-errors 1 --allow-visual-failures --json-out ..\captures\gba-farm-z-start-2026042601-offset384-after-joybus-service-count64.json
+- Hot Wheels - Velocity X (USA).gba now reaches VisibleProgress and the offset 384 window completes without worker errors.
+- Ran cargo test --workspace from dolrus/.
+
+Continued smoke sweep:
+- Offset 832, count 64, seed 2026042601, z-start: completed without worker errors; report captures/gba-farm-z-start-2026042601-offset832-count64.json.
+
+Next concrete continuation:
+- Continue the same z-start farm at offset 896.

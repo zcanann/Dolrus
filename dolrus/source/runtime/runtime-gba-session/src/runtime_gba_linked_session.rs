@@ -267,10 +267,16 @@ fn run_linked_session_worker(
             }
 
             if step_outcome.blocked_on_joybus_host_work() {
-                return Err(format!(
-                    "Live linked GBA session blocked on {} pending JoyBus host command request(s).",
-                    step_outcome.pending_joybus_host_command_requests().len()
-                ));
+                linked_session
+                    .service_blocked_joybus_host_command_batch(step_outcome.pending_joybus_host_command_requests())
+                    .map_err(|error| {
+                        format!(
+                            "Live linked GBA session JoyBus host command servicing failed for {} pending request(s): {}",
+                            step_outcome.pending_joybus_host_command_requests().len(),
+                            error.message()
+                        )
+                    })?;
+                continue;
             }
 
             if write_completed_frame_publications(frame_state, request_repaint, step_outcome.completed_frame_publications()) {
