@@ -223,6 +223,17 @@ fn routes_vram_through_the_mirrored_window_and_applies_mode_sensitive_byte_store
 }
 
 #[test]
+fn direct_vram_helpers_wrap_offsets_past_the_local_window() {
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .write_video_ram_halfword(0x0000_0000, 0xBEEF)
+        .unwrap();
+
+    assert_eq!(memory_map.read_video_ram_halfword(0x0002_0000).unwrap(), 0xBEEF);
+}
+
+#[test]
 fn bitmap_modes_treat_the_first_half_of_the_upper_vram_mirror_as_inaccessible() {
     let mut memory_map = GbaMemoryMap::new().unwrap();
 

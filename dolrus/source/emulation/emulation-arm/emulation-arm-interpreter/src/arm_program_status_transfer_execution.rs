@@ -360,12 +360,22 @@ mod tests {
     }
 
     #[test]
-    fn rejects_saved_program_status_register_access_without_an_exception_mode() {
+    fn reads_the_saved_program_status_register_shadow_outside_exception_modes() {
         let mut register_file = ArmRegisterFile::default();
+        register_file
+            .set_saved_program_status_register(ArmProgramStatusRegister::from_bits(0x4000_001F))
+            .unwrap();
 
-        let error = try_execute_arm_program_status_transfer_opcode(&mut register_file, 0xE14F_1000).unwrap_err();
+        let execution_outcome = try_execute_arm_program_status_transfer_opcode(&mut register_file, 0xE14F_1000).unwrap();
 
-        assert_eq!(error.message(), "arm privilege mode bits 0x1F do not expose a saved program status register");
+        assert_eq!(
+            execution_outcome,
+            Some(ArmProgramStatusTransferExecutionOutcome::RegisterWrite {
+                register_index: 1,
+                value: 0x4000_001F,
+            })
+        );
+        assert_eq!(register_file.read_register(1).unwrap(), 0x4000_001F);
     }
 
     #[test]

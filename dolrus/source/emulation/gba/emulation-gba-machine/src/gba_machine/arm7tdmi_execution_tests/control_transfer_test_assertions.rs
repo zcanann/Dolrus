@@ -72,12 +72,6 @@ pub(super) fn assert_block_transfer_program_counter_control_transfer_refill(
     assert_eq!(block_transfer_step.cycle_count(), control_transfer_cycle_count);
     if let Some(expected_program_status_register) = expected_restored_program_status_register {
         assert_eq!(machine.arm7tdmi_register_file().program_status_register(), expected_program_status_register);
-        assert!(
-            machine
-                .arm7tdmi_register_file()
-                .saved_program_status_register()
-                .is_err()
-        );
     } else {
         assert_eq!(
             machine

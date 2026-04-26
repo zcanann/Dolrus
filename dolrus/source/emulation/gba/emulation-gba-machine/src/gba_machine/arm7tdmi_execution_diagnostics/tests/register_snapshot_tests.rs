@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn register_snapshot_reports_missing_saved_program_status_registers_as_unavailable() {
+fn register_snapshot_reports_the_saved_program_status_register_shadow_in_system_mode() {
     let mut register_file = ArmRegisterFile::default();
     register_file
         .write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0008)
@@ -11,7 +11,7 @@ fn register_snapshot_reports_missing_saved_program_status_registers_as_unavailab
 
     assert!(formatted_register_snapshot.contains("r15=0x08000008"));
     assert!(formatted_register_snapshot.contains("cpsr=0x0000001F"));
-    assert!(formatted_register_snapshot.contains("spsr=unavailable"));
+    assert!(formatted_register_snapshot.contains("spsr=0x00000000"));
 }
 
 #[test]

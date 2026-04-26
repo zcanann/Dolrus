@@ -20,10 +20,12 @@ pub(super) fn assert_arm_condition_failed_exception_fallthrough(
     assert_eq!(instruction_step.cycle_count(), instruction_cycle_count);
     assert_eq!(machine.arm7tdmi_register_file().program_status_register(), expected_program_status_register);
     assert!(
-        machine
+        !machine
             .arm7tdmi_register_file()
-            .saved_program_status_register()
-            .is_err()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap()
+            .has_saved_program_status_register()
     );
     assert_eq!(
         machine
@@ -49,10 +51,12 @@ pub(super) fn assert_arm_condition_failed_exception_fallthrough(
     assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 4);
     assert_eq!(machine.arm7tdmi_register_file().program_status_register(), expected_program_status_register);
     assert!(
-        machine
+        !machine
             .arm7tdmi_register_file()
-            .saved_program_status_register()
-            .is_err()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap()
+            .has_saved_program_status_register()
     );
     assert_eq!(
         machine
@@ -71,10 +75,12 @@ pub(super) fn assert_arm_condition_failed_exception_fallthrough(
     assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 5);
     assert_eq!(machine.arm7tdmi_register_file().program_status_register(), expected_program_status_register);
     assert!(
-        machine
+        !machine
             .arm7tdmi_register_file()
-            .saved_program_status_register()
-            .is_err()
+            .program_status_register()
+            .try_privilege_mode()
+            .unwrap()
+            .has_saved_program_status_register()
     );
     assert_eq!(
         machine

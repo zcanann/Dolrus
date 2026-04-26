@@ -78,13 +78,7 @@ pub(super) fn offset_address(
 }
 
 pub(super) fn video_ram_address(byte_offset: u32) -> Result<u32, DolrusError> {
-    if byte_offset > GBA_VRAM_LOCAL_WINDOW_MASK {
-        return Err(DolrusError::new(format!(
-            "gba video RAM byte offset 0x{byte_offset:08X} is out of range; valid offsets are 0x00000000..0x{GBA_VRAM_LOCAL_WINDOW_MASK:08X}"
-        )));
-    }
-
-    offset_address(GBA_VRAM_START_ADDRESS, byte_offset)
+    offset_address(GBA_VRAM_START_ADDRESS, byte_offset & GBA_VRAM_LOCAL_WINDOW_MASK)
 }
 
 pub(super) fn object_attribute_address(byte_offset: u32) -> Result<u32, DolrusError> {

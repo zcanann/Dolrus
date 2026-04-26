@@ -62,11 +62,6 @@ impl ArmRegisterFile {
     }
 
     pub fn saved_program_status_register(&self) -> Result<ArmProgramStatusRegister, DolrusError> {
-        let current_privilege_mode = self.current_privilege_mode()?;
-        if !current_privilege_mode.has_saved_program_status_register() {
-            return Err(saved_program_status_register_unavailable_error(current_privilege_mode));
-        }
-
         Ok(self.spsr)
     }
 
@@ -74,11 +69,6 @@ impl ArmRegisterFile {
         &mut self,
         saved_program_status_register: ArmProgramStatusRegister,
     ) -> Result<(), DolrusError> {
-        let current_privilege_mode = self.current_privilege_mode()?;
-        if !current_privilege_mode.has_saved_program_status_register() {
-            return Err(saved_program_status_register_unavailable_error(current_privilege_mode));
-        }
-
         self.spsr = saved_program_status_register;
         Ok(())
     }
@@ -156,13 +146,6 @@ fn invalid_register_index_error(register_index: usize) -> DolrusError {
     DolrusError::new(format!(
         "arm register index {register_index} is out of range 0..{}",
         ARM_GENERAL_REGISTER_COUNT - 1
-    ))
-}
-
-fn saved_program_status_register_unavailable_error(privilege_mode: ArmPrivilegeMode) -> DolrusError {
-    DolrusError::new(format!(
-        "arm privilege mode bits 0x{:02X} do not expose a saved program status register",
-        privilege_mode.bits()
     ))
 }
 
@@ -312,21 +295,15 @@ mod tests {
     }
 
     #[test]
-    fn rejects_saved_program_status_register_access_without_a_banked_spsr() {
+    fn exposes_a_saved_program_status_register_shadow_in_user_and_system_modes() {
         let mut register_file = ArmRegisterFile::default();
 
-        let read_error = register_file.saved_program_status_register().unwrap_err();
-        let write_error = register_file
-            .set_saved_program_status_register(ArmProgramStatusRegister::from_bits(0xFFFF_FFFF))
-            .unwrap_err();
+        assert_eq!(register_file.saved_program_status_register().unwrap().bits(), 0);
 
-        assert_eq!(
-            read_error.message(),
-            "arm privilege mode bits 0x1F do not expose a saved program status register"
-        );
-        assert_eq!(
-            write_error.message(),
-            "arm privilege mode bits 0x1F do not expose a saved program status register"
-        );
+        register_file
+            .set_saved_program_status_register(ArmProgramStatusRegister::from_bits(0xFFFF_FFFF))
+            .unwrap();
+
+        assert_eq!(register_file.saved_program_status_register().unwrap().bits(), 0xFFFF_FFFF);
     }
 }

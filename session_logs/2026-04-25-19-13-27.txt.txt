@@ -1,0 +1,36 @@
+Session log: 2026-04-25 19:13:27
+
+Goal
+- Run the expanded GBA boot smoke suite until it finds hard worker errors, fix actionable ARM/GBA boot failures, and repeat until the suite no longer crashes workers.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- Recent existing session logs
+
+Work completed
+- Ran the full GBA smoke suite from dolrus/ against ..\game_library\gba using:
+  - app-headless.exe gba-boot-smoke --scenario advance --duration-seconds 1 --stop-after-worker-errors 1 --allow-visual-failures
+- First run stopped on Genre\Puzzle\All Puzzle Games\Polarium Advance (USA).gba.
+  - Failure: System-mode ARM MRS from SPSR returned a hard error because User/System modes were treated as not exposing any SPSR storage.
+  - Diagnosis: mGBA keeps raw SPSR shadow storage readable/writable for MRS/MSR even when the current mode has no architectural exception SPSR.
+  - Fix: ArmRegisterFile::saved_program_status_register and set_saved_program_status_register now expose the raw SPSR shadow unconditionally, while has_saved_program_status_register remains the architectural check for exception-return behavior.
+  - Updated ARM interpreter/core and GBA machine tests to distinguish raw SPSR shadow access from architectural exception-mode SPSR availability.
+- Second run stopped on Genre\Trivia & Game Show\Bible Game, The (USA).gba.
+  - Failure: PPU/render path used a direct VRAM helper at local byte offset 0x00020000, which was rejected as out of range.
+  - Diagnosis: lower GbaVideoRam storage already mirrors by masking the low 17 bits; the address helper rejected direct helper offsets too early.
+  - Fix: gba_memory_map::addressing::video_ram_address now wraps local VRAM offsets with GBA_VRAM_LOCAL_WINDOW_MASK.
+  - Added a direct VRAM helper wrapping regression test.
+- Third full run completed all 2,438 GBA entries with zero worker errors.
+
+Validation
+- Polarium Advance diagnostic completed 120 frames after the SPSR fix with no step_error.
+- Bible Game diagnostic completed 120 frames after the VRAM wrapping fix with no step_error.
+- cargo test -p emulation-arm-core saved_program_status_register -- --nocapture
+- cargo test -p emulation-arm-interpreter saved_program_status_register -- --nocapture
+- cargo test -p emulation-gba-memory direct_vram_helpers_wrap_offsets_past_the_local_window -- --nocapture
+- cargo test -p emulation-gba-machine --lib
+- cargo test --workspace
+
+Notes
+- The full suite still reports visual classifications such as ended-on-blank or ended-on-solid-white for some games. Those remain separate compatibility/display/timing targets rather than worker crashes.

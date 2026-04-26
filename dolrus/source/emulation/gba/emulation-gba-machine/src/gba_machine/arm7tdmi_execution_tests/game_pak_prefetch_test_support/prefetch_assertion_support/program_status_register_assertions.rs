@@ -29,10 +29,10 @@ pub(in super::super::super) fn assert_saved_program_status_register(
 
 pub(in super::super::super) fn assert_missing_saved_program_status_register(machine: &GbaMachine) {
     assert!(
-        machine
-            .arm7tdmi_register_file()
-            .saved_program_status_register()
-            .is_err()
+        !read_program_status_register(machine)
+            .try_privilege_mode()
+            .unwrap()
+            .has_saved_program_status_register()
     );
 }
 
