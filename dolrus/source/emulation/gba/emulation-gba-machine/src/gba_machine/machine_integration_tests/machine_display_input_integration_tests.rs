@@ -516,6 +516,28 @@ fn vblank_event_completes_pending_no_bios_vblank_intr_wait_even_when_vblank_irq_
 }
 
 #[test]
+fn vblank_event_completes_pending_no_bios_vblank_intr_wait_when_dispstat_does_not_request_irqs() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+    machine.arm7tdmi_low_power_state = Some(GbaMachineArm7tdmiLowPowerState::Halt);
+    machine.pending_no_bios_intr_wait_interrupt_mask = Some(GbaInterruptKind::VBlank.bit_mask());
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::VBlank.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)
+        })
+        .unwrap();
+
+    let step_outcome = machine.step(GBA_PPU_SCANLINE_CYCLE_COUNT * 160).unwrap();
+
+    assert_eq!(step_outcome.completed_frame_handoff_count(), 1);
+    assert_eq!(machine.arm7tdmi_low_power_state, None);
+    assert_eq!(machine.pending_no_bios_intr_wait_interrupt_mask, None);
+    assert_eq!(read_halfword(&machine, GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLAGS_ADDRESS), 0);
+}
+
+#[test]
 fn machine_step_outcome_counts_multiple_completed_frame_handoffs_within_one_step() {
     let mut machine = GbaMachine::new().unwrap();
     configure_mode_3_identity_background(&mut machine);

@@ -1,0 +1,26 @@
+Session log: 2026-04-25 19:33:03
+
+Goal
+- Pick an actionable quiet-failure category and fix it.
+
+Work completed
+- Targeted the low-power-waiting-for-interrupt bucket from gba-boot-smoke quiet diagnostics.
+- Found a no-BIOS VBlankIntrWait edge:
+  - The fallback path completed pending no-BIOS VBlankIntrWait when VBlank was masked in IE.
+  - It did not complete when IE enabled VBlank but DISPSTAT did not request a VBlank IRQ, leaving IF without a VBlank bit and the CPU halted at the HLE BIOS return stub.
+- Updated GBA machine PPU VBlank handling so pending no-BIOS VBlankIntrWait completes when the normal IRQ handler path will not produce the BIOS acknowledge flag:
+  - VBlank IE is masked, or
+  - VBlank IF was not requested at the VBlank edge.
+- Added a regression test for the DISPSTAT-no-VBlank-IRQ case.
+
+Validation
+- cargo test -p emulation-gba-machine vblank_event_completes_pending_no_bios_vblank_intr_wait -- --nocapture
+- Targeted smoke run after fix:
+  - Dr. Mario + Puzzle League: VisibleProgress in 2s.
+  - Looney Tunes Double Pack: VisibleProgress in 2s.
+  - Puyo Pop Fever: VisibleProgress in 2s.
+- Re-ran a 40-game sampled smoke pass with quiet diagnostics and removed generated capture JSON.
+- cargo test --workspace
+
+Notes
+- One-second sampled smoke can still catch some games inside a later legitimate VBlank wait. The important change is that the known cases no longer remain parked in the no-BIOS HLE VBlank wait over the longer targeted run.

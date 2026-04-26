@@ -1651,10 +1651,11 @@ fn step_ppu_and_capture_visible_frame(
         }
         if ppu_step_outcome.vblank_entry_count() != 0 {
             machine.latch_completed_visible_frame()?;
-            let vblank_interrupt_is_masked = machine
-                .memory_map
-                .with_io_register_bank(|register_bank| Ok(register_bank.interrupt_enable() & GbaInterruptKind::VBlank.bit_mask() == 0))?;
-            if vblank_interrupt_is_masked {
+            let vblank_interrupt_will_not_reach_the_no_bios_irq_handler = machine.memory_map.with_io_register_bank(|register_bank| {
+                let vblank_interrupt_mask = GbaInterruptKind::VBlank.bit_mask();
+                Ok(register_bank.interrupt_enable() & vblank_interrupt_mask == 0 || register_bank.interrupt_request() & vblank_interrupt_mask == 0)
+            })?;
+            if vblank_interrupt_will_not_reach_the_no_bios_irq_handler {
                 machine.complete_pending_no_bios_intr_wait_from_requested_interrupt(GbaInterruptKind::VBlank.bit_mask())?;
             }
         }
