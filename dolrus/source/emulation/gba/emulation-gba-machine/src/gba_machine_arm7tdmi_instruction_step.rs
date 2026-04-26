@@ -13,6 +13,7 @@ pub(crate) enum GbaMachineArm7tdmiInstructionExecutionOutcome {
     Arm(Arm7tdmiArmOpcodeExecutionOutcome),
     HleSoftwareInterrupt(GbaMachineHleSoftwareInterrupt),
     Thumb(Arm7tdmiThumbOpcodeExecutionOutcome),
+    WiiUVirtualConsoleNoOp,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -54,6 +55,7 @@ impl GbaMachineArm7tdmiInstructionExecutionOutcome {
             Self::Arm(execution_outcome) => execution_outcome.writes_program_counter(),
             Self::HleSoftwareInterrupt(_) => false,
             Self::Thumb(execution_outcome) => execution_outcome.writes_program_counter(),
+            Self::WiiUVirtualConsoleNoOp => false,
         }
     }
 
@@ -68,6 +70,7 @@ impl GbaMachineArm7tdmiInstructionExecutionOutcome {
                     )
             ),
             Self::HleSoftwareInterrupt(_) => false,
+            Self::WiiUVirtualConsoleNoOp => false,
             Self::Thumb(execution_outcome) => matches!(
                 execution_outcome,
                 Arm7tdmiThumbOpcodeExecutionOutcome::LoadStore(_)
@@ -107,6 +110,7 @@ impl GbaMachineArm7tdmiInstructionExecutionOutcome {
                 }
             }
             Self::HleSoftwareInterrupt(_) => None,
+            Self::WiiUVirtualConsoleNoOp => None,
             _ => None,
         }
     }

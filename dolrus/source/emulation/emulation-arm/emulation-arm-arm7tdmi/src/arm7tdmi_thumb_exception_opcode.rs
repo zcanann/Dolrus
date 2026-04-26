@@ -7,9 +7,15 @@ pub(crate) enum Arm7tdmiThumbExceptionOpcode {
 const THUMB_EXCEPTION_CLASS_MASK: u16 = 0xFF00;
 const THUMB_SOFTWARE_INTERRUPT_CLASS_BITS: u16 = 0xDF00;
 const THUMB_UNDEFINED_INSTRUCTION_CLASS_BITS: u16 = 0xDE00;
+const THUMB_RESERVED_UNDEFINED_INSTRUCTION_CLASS_MASK: u16 = 0xF800;
+const THUMB_RESERVED_UNDEFINED_INSTRUCTION_CLASS_BITS: u16 = 0xE800;
 
 pub(crate) fn decode_arm7tdmi_thumb_exception_opcode(opcode: u16) -> Option<Arm7tdmiThumbExceptionOpcode> {
     let low_byte = opcode as u8;
+
+    if opcode & THUMB_RESERVED_UNDEFINED_INSTRUCTION_CLASS_MASK == THUMB_RESERVED_UNDEFINED_INSTRUCTION_CLASS_BITS {
+        return Some(Arm7tdmiThumbExceptionOpcode::UndefinedInstruction { comment_field: low_byte });
+    }
 
     match opcode & THUMB_EXCEPTION_CLASS_MASK {
         THUMB_SOFTWARE_INTERRUPT_CLASS_BITS => Some(Arm7tdmiThumbExceptionOpcode::SoftwareInterrupt { immediate: low_byte }),
@@ -31,6 +37,10 @@ mod tests {
         assert_eq!(
             decode_arm7tdmi_thumb_exception_opcode(0xDE34),
             Some(Arm7tdmiThumbExceptionOpcode::UndefinedInstruction { comment_field: 0x34 })
+        );
+        assert_eq!(
+            decode_arm7tdmi_thumb_exception_opcode(0xE825),
+            Some(Arm7tdmiThumbExceptionOpcode::UndefinedInstruction { comment_field: 0x25 })
         );
     }
 

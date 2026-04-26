@@ -305,6 +305,8 @@ impl GbaMachine {
                     };
                     let execution_outcome = if let Some(pending_hle_software_interrupt) = pending_hle_software_interrupt {
                         GbaMachineArm7tdmiInstructionExecutionOutcome::HleSoftwareInterrupt(pending_hle_software_interrupt)
+                    } else if is_wii_u_virtual_console_thumb_no_op(opcode_bits as u16) {
+                        GbaMachineArm7tdmiInstructionExecutionOutcome::WiiUVirtualConsoleNoOp
                     } else {
                         execute_thumb_opcode_with_optional_cached_handler_kind(
                             register_file,
@@ -639,6 +641,10 @@ fn execute_thumb_opcode_with_optional_cached_handler_kind(
     };
 
     try_execute_arm7tdmi_thumb_opcode_in_family(register_file, memory, opcode_bits, opcode_family)
+}
+
+const fn is_wii_u_virtual_console_thumb_no_op(opcode_bits: u16) -> bool {
+    opcode_bits & 0xFFC0 == 0xE800
 }
 
 const fn arm_opcode_family_for_handler_kind(handler_kind: DecodedHandlerKind) -> Option<Arm7tdmiArmOpcodeFamily> {

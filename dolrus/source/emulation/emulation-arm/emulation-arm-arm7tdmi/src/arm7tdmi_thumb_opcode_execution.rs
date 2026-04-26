@@ -42,6 +42,8 @@ const THUMB_PUSH_POP_CLASS_BITS: u16 = 0xB400;
 const THUMB_EXCEPTION_CLASS_MASK: u16 = 0xFF00;
 const THUMB_UNDEFINED_INSTRUCTION_CLASS_BITS: u16 = 0xDE00;
 const THUMB_SOFTWARE_INTERRUPT_CLASS_BITS: u16 = 0xDF00;
+const THUMB_RESERVED_UNDEFINED_INSTRUCTION_CLASS_MASK: u16 = 0xF800;
+const THUMB_RESERVED_UNDEFINED_INSTRUCTION_CLASS_BITS: u16 = 0xE800;
 const THUMB_CONDITIONAL_BRANCH_CLASS_MASK: u16 = 0xF000;
 const THUMB_CONDITIONAL_BRANCH_CLASS_BITS: u16 = 0xD000;
 const THUMB_UNCONDITIONAL_BRANCH_CLASS_MASK: u16 = 0xF800;
@@ -145,6 +147,7 @@ pub fn classify_arm7tdmi_thumb_opcode_family(opcode: u16) -> Option<Arm7tdmiThum
 
     if opcode & THUMB_EXCEPTION_CLASS_MASK == THUMB_UNDEFINED_INSTRUCTION_CLASS_BITS
         || opcode & THUMB_EXCEPTION_CLASS_MASK == THUMB_SOFTWARE_INTERRUPT_CLASS_BITS
+        || opcode & THUMB_RESERVED_UNDEFINED_INSTRUCTION_CLASS_MASK == THUMB_RESERVED_UNDEFINED_INSTRUCTION_CLASS_BITS
     {
         return Some(Arm7tdmiThumbOpcodeFamily::Exception);
     }
@@ -329,6 +332,24 @@ mod tests {
             execution_outcome,
             Some(Arm7tdmiThumbOpcodeExecutionOutcome::Exception(
                 Arm7tdmiThumbExceptionExecutionOutcome::SoftwareInterrupt { immediate: 0xAB },
+            ))
+        );
+    }
+
+    #[test]
+    fn dispatches_thumb_reserved_undefined_instructions_to_the_exception_family() {
+        let mut register_file = thumb_register_file();
+        register_file
+            .write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0104)
+            .unwrap();
+
+        let execution_outcome = try_execute_arm7tdmi_thumb_opcode(&mut register_file, &mut RecordingMemory::default(), 0xE825).unwrap();
+
+        assert_eq!(classify_arm7tdmi_thumb_opcode_family(0xE825), Some(Arm7tdmiThumbOpcodeFamily::Exception));
+        assert_eq!(
+            execution_outcome,
+            Some(Arm7tdmiThumbOpcodeExecutionOutcome::Exception(
+                Arm7tdmiThumbExceptionExecutionOutcome::UndefinedInstruction { comment_field: 0x25 },
             ))
         );
     }

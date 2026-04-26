@@ -69,6 +69,39 @@ fn executes_next_thumb_instruction_and_advances_the_biased_program_counter() {
 }
 
 #[test]
+fn executes_wii_u_virtual_console_thumb_opcode_as_no_op() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_0120;
+    write_halfword(&mut machine, instruction_address, 0xE825);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 4)
+        })
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(instruction_step.instruction_address(), instruction_address);
+    assert_eq!(instruction_step.opcode_bits(), 0x0000_E825);
+    assert_eq!(instruction_step.cycle_count(), 3);
+    assert_eq!(
+        instruction_step.execution_outcome(),
+        GbaMachineArm7tdmiInstructionExecutionOutcome::WiiUVirtualConsoleNoOp
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        instruction_address + 6
+    );
+}
+
+#[test]
 fn no_bios_branches_to_address_zero_use_the_hle_nop_call_thunk_instead_of_falling_into_the_irq_vector() {
     let mut machine = GbaMachine::new().unwrap();
     let instruction_address = 0x0200_0000;

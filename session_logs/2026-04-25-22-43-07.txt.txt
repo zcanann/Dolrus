@@ -1,0 +1,33 @@
+Session focus:
+- Continue suite-driven GBA bootability farming after the owner added many more ROMs.
+- Prefer hard worker errors and actionable compatibility deltas over ambiguous black/white visual buckets.
+
+What changed:
+- The headless GBA boot-smoke command now records per-ROM startup load failures as `StartupError` case reports instead of aborting the whole batch.
+- This lets large unsupported GBA Video images stay visible in the report while the farm continues to later ROMs.
+- Added ARM7TDMI Thumb reserved `0xE800..=0xEFFF` decoding as undefined-instruction class for the generic ARM7TDMI path.
+- Added a GBA-machine override for Wii U Virtual Console Thumb pseudo-ops matching mGBA's GBA illegal-op handler: `opcode & 0xFFC0 == 0xE800` executes as a no-op instead of raising undefined.
+- Added a regression that `0xE825` advances as a Thumb no-op in the GBA machine.
+
+Why:
+- A 500-ROM farm first hit an oversized GBA Video ROM and stopped before useful later failures.
+- After preserving startup errors, the same farm reached `Mega Man Battle Network 5 - Team Proto Man (USA) (Virtual Console).gba`, which failed on Thumb opcode `0xE825`.
+- mGBA maps the broad Thumb table bucket to illegal, but its GBA-side illegal handler explicitly treats `0xE800..0xE83F` as Wii U VC opcodes and returns without raising undefined.
+- Matching that behavior turns the VC ROM from a worker error into visible progress.
+
+Validation:
+- `cargo fmt -p emulation-arm-arm7tdmi -p emulation-gba-machine --check`
+- `cargo test -p app-headless boot_smoke_command -- --nocapture`
+- `cargo test -p emulation-arm-arm7tdmi dispatches_thumb_reserved_undefined_instructions_to_the_exception_family -- --nocapture`
+- `cargo test -p emulation-gba-machine executes_wii_u_virtual_console_thumb_opcode_as_no_op -- --nocapture`
+- Exact ROM smoke:
+  `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Virtual Console\Mega Man Battle Network 5 - Team Proto Man (USA) (Virtual Console).gba" --scenario tap-a-start --duration-seconds 8 --allow-visual-failures --json-out "..\captures\mmbn5-vc-thumb-e825-fix.json"`
+  Result: `VisibleProgress`, no worker error.
+- Deterministic farm slice:
+  `cargo run -p app-headless -- gba-boot-smoke --rom-dir "..\game_library\gba" --sample-count 64 --sample-seed 2026042601 --scenario tap-a-start --duration-seconds 8 --allow-visual-failures --stop-after-worker-errors 1 --json-out "..\captures\gba-farm-2026042601-64-after-vc-noop.json"`
+  Result: completed with no worker errors; included two oversized GBA Video `StartupError` reports and the fixed MMBN5 VC case as `VisibleProgress`.
+- `cargo test --workspace`
+
+Notes:
+- Larger 120/500 sampled runs exceeded command timeouts rather than producing a worker error; the 64-case slice took about nine minutes, so the expanded library is now slow enough that future farming should use smaller slices or add resume/index-window support.
+- Remaining visual buckets in this slice include forced blank, rendered black backdrop, masked pending interrupts, and low-power waits; they were not tackled in this session.

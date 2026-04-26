@@ -102,6 +102,7 @@ pub struct BootSmokeOptions {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum BootSmokeStatus {
+    StartupError,
     WorkerError,
     NoFrameObserved,
     OnlyBlankFramesObserved,
@@ -135,6 +136,7 @@ pub struct BootSmokeCaseReport {
     unique_frame_fingerprint_count: usize,
     unique_non_blank_frame_fingerprint_count: usize,
     runtime_diagnostics: Option<BootSmokeRuntimeDiagnostics>,
+    startup_error_message: Option<String>,
     worker_error_message: Option<String>,
 }
 
@@ -444,8 +446,16 @@ fn run_boot_smoke_case(
     scenario: BootSmokeScenario,
     options: &BootSmokeOptions,
 ) -> Result<BootSmokeCaseReport> {
-    let session = RuntimeGbaLinkedSession::load_repeated_rom_path(rom_path, 1, Arc::new(|| {}))
-        .with_context(|| format!("Failed to start headless GBA session for {}", rom_path.display()))?;
+    let session = match RuntimeGbaLinkedSession::load_repeated_rom_path(rom_path, 1, Arc::new(|| {})) {
+        Ok(session) => session,
+        Err(error) => {
+            return Ok(startup_error_boot_smoke_case_report(
+                rom_path,
+                scenario,
+                format!("Failed to start headless GBA session for {}: {}", rom_path.display(), error.message()),
+            ));
+        }
+    };
     let start_instant = Instant::now();
     let mut first_frame_milliseconds = None;
     let mut first_non_blank_frame_milliseconds = None;
@@ -537,8 +547,36 @@ fn run_boot_smoke_case(
         unique_frame_fingerprint_count: unique_frame_fingerprints.len(),
         unique_non_blank_frame_fingerprint_count: unique_non_blank_frame_fingerprints.len(),
         runtime_diagnostics,
+        startup_error_message: None,
         worker_error_message,
     })
+}
+
+fn startup_error_boot_smoke_case_report(
+    rom_path: &Path,
+    scenario: BootSmokeScenario,
+    startup_error_message: String,
+) -> BootSmokeCaseReport {
+    BootSmokeCaseReport {
+        duration_milliseconds: 0,
+        final_status: BootSmokeStatus::StartupError,
+        quiet_failure_bucket: None,
+        first_frame_milliseconds: None,
+        first_non_blank_frame_milliseconds: None,
+        final_captured_scanline_count: None,
+        final_non_black_pixel_count: None,
+        final_solid_raw_color: None,
+        frame_serial_updates_observed: 0,
+        max_captured_scanline_count: 0,
+        max_non_black_pixel_count: 0,
+        rom_path: rom_path.display().to_string(),
+        scenario,
+        unique_frame_fingerprint_count: 0,
+        unique_non_blank_frame_fingerprint_count: 0,
+        runtime_diagnostics: None,
+        startup_error_message: Some(startup_error_message),
+        worker_error_message: None,
+    }
 }
 
 fn classify_boot_smoke_status(
@@ -575,7 +613,7 @@ fn classify_boot_smoke_quiet_failure_bucket(
     max_non_black_pixel_count: u32,
     runtime_diagnostics: Option<&BootSmokeRuntimeDiagnostics>,
 ) -> Option<String> {
-    if final_status.is_success() || final_status == BootSmokeStatus::WorkerError {
+    if final_status.is_success() || matches!(final_status, BootSmokeStatus::StartupError | BootSmokeStatus::WorkerError) {
         return None;
     }
 
@@ -608,16 +646,11 @@ fn classify_boot_smoke_quiet_failure_bucket(
         return Some("pending-interrupt-masked".to_string());
     }
 
-    if runtime_diagnostics.unique_sampled_instruction_address_count <= 4
-        && runtime_diagnostics.max_repeated_instruction_address_streak >= 64
-    {
+    if runtime_diagnostics.unique_sampled_instruction_address_count <= 4 && runtime_diagnostics.max_repeated_instruction_address_streak >= 64 {
         return Some("cpu-tight-pc-loop".to_string());
     }
 
-    if max_non_black_pixel_count == 0
-        && runtime_diagnostics.enabled_background_mask == Some(0)
-        && runtime_diagnostics.objects_enabled == Some(false)
-    {
+    if max_non_black_pixel_count == 0 && runtime_diagnostics.enabled_background_mask == Some(0) && runtime_diagnostics.objects_enabled == Some(false) {
         return Some("display-no-visible-layers-enabled".to_string());
     }
 
@@ -629,9 +662,7 @@ fn classify_boot_smoke_quiet_failure_bucket(
         return Some("ppu-no-vblank-observed".to_string());
     }
 
-    if final_observed_frame_fingerprint.is_some_and(|fingerprint| fingerprint.non_black_pixel_count == 0)
-        && runtime_diagnostics.backdrop_color == Some(0)
-    {
+    if final_observed_frame_fingerprint.is_some_and(|fingerprint| fingerprint.non_black_pixel_count == 0) && runtime_diagnostics.backdrop_color == Some(0) {
         return Some("display-rendered-black-backdrop".to_string());
     }
 
@@ -751,10 +782,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
         format_optional_raw_color(case_report.final_solid_raw_color),
         case_report.max_captured_scanline_count,
         case_report.max_non_black_pixel_count,
-        case_report
-            .quiet_failure_bucket
-            .as_deref()
-            .unwrap_or("-"),
+        case_report.quiet_failure_bucket.as_deref().unwrap_or("-"),
     );
 
     if let Some(runtime_diagnostics) = &case_report.runtime_diagnostics {
@@ -788,6 +816,9 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
 
     if let Some(worker_error_message) = &case_report.worker_error_message {
         println!("  worker error: {worker_error_message}");
+    }
+    if let Some(startup_error_message) = &case_report.startup_error_message {
+        println!("  startup error: {startup_error_message}");
     }
 }
 
@@ -846,9 +877,8 @@ mod tests {
     use crate::boot_smoke_frame_analysis::BootSmokeFrameFingerprint;
 
     use super::{
-        BootSmokeOptions, BootSmokeRuntimeDiagnostics, BootSmokeScenario, BootSmokeStatus, DEFAULT_TAP_PRESS_MILLISECONDS,
-        DEFAULT_TAP_RELEASE_MILLISECONDS, GBA_RAW_WHITE_COLOR, apply_boot_smoke_rom_sampling, classify_boot_smoke_quiet_failure_bucket,
-        classify_boot_smoke_status, parse_boot_smoke_options,
+        BootSmokeOptions, BootSmokeRuntimeDiagnostics, BootSmokeScenario, BootSmokeStatus, DEFAULT_TAP_PRESS_MILLISECONDS, DEFAULT_TAP_RELEASE_MILLISECONDS,
+        GBA_RAW_WHITE_COLOR, apply_boot_smoke_rom_sampling, classify_boot_smoke_quiet_failure_bucket, classify_boot_smoke_status, parse_boot_smoke_options,
     };
     use emulation_gba_input::GbaKey;
     use std::{path::PathBuf, time::Duration};
@@ -988,12 +1018,7 @@ mod tests {
         };
 
         assert_eq!(
-            classify_boot_smoke_quiet_failure_bucket(
-                BootSmokeStatus::OnlyBlankFramesObserved,
-                None,
-                0,
-                Some(&runtime_diagnostics)
-            ),
+            classify_boot_smoke_quiet_failure_bucket(BootSmokeStatus::OnlyBlankFramesObserved, None, 0, Some(&runtime_diagnostics)),
             Some("low-power-waiting-for-interrupt".to_string())
         );
     }
@@ -1034,12 +1059,7 @@ mod tests {
         };
 
         assert_eq!(
-            classify_boot_smoke_quiet_failure_bucket(
-                BootSmokeStatus::EndedOnBlankFrame,
-                None,
-                0,
-                Some(&runtime_diagnostics)
-            ),
+            classify_boot_smoke_quiet_failure_bucket(BootSmokeStatus::EndedOnBlankFrame, None, 0, Some(&runtime_diagnostics)),
             Some("pending-interrupt-masked".to_string())
         );
     }
