@@ -713,15 +713,13 @@ fn execute_arm7tdmi_instruction_budget(
         let mut batched_instruction_runtime_deadline_cycle_count = 0;
         loop {
             let cached_decoded_instruction = machine.peek_arm7tdmi_decoded_instruction_for_current_execution()?;
-            let prebatchable_instruction = instruction_is_runtime_prebatchable(
-                cached_decoded_instruction,
-                batchable_instruction_runtime_deadline_cycle_count(
+            let prebatchable_instruction = instruction_is_runtime_prebatchable_candidate(cached_decoded_instruction)
+                && instruction_runtime_batch_deadline_allows_prebatching(batchable_instruction_runtime_deadline_cycle_count(
                     machine,
                     available_cycles,
                     batched_instruction_runtime_cycle_count,
                     &mut batched_instruction_runtime_deadline_cycle_count,
-                )?,
-            );
+                )?);
             if !prebatchable_instruction {
                 flush_batched_instruction_runtime_cycles(
                     machine,
@@ -942,14 +940,7 @@ fn batchable_instruction_runtime_deadline_cycle_count(
     Ok(*cached_deadline_cycle_count)
 }
 
-fn instruction_is_runtime_prebatchable(
-    cached_decoded_instruction: Option<CachedDecodedInstruction>,
-    batch_deadline_cycle_count: u32,
-) -> bool {
-    if batch_deadline_cycle_count <= 1 {
-        return false;
-    }
-
+fn instruction_is_runtime_prebatchable_candidate(cached_decoded_instruction: Option<CachedDecodedInstruction>) -> bool {
     let Some(decoded_instruction) = cached_decoded_instruction else {
         return false;
     };
@@ -971,6 +962,10 @@ fn instruction_is_runtime_prebatchable(
             | DecodedHandlerKind::ThumbAddressOperation
             | DecodedHandlerKind::ThumbDataProcessing
     )
+}
+
+const fn instruction_runtime_batch_deadline_allows_prebatching(batch_deadline_cycle_count: u32) -> bool {
+    batch_deadline_cycle_count > 1
 }
 
 fn instruction_runtime_batch_fits_within_deadline(

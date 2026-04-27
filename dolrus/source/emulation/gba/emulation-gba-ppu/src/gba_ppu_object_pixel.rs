@@ -341,6 +341,10 @@ impl GbaPpuScanlineObjectCache {
     fn objects(&self) -> &[GbaPpuCachedObject] {
         &self.objects[..self.object_count]
     }
+
+    pub(crate) const fn is_empty(&self) -> bool {
+        self.object_count == 0
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

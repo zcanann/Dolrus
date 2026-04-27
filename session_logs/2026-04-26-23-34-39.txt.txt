@@ -1,0 +1,21 @@
+Session log 2026-04-26 23:34:39
+
+Goal:
+- Continue landing structural GBA performance wins from the four-linked-GBA profile before another reprofile.
+
+Changes:
+- Broadened the bitmap live color writer so simple Mode 3/4/5 scanlines can still use the direct bitmap path when normal OBJ rendering is enabled.
+- The widened bitmap path writes the bitmap/backdrop base first, then overlays frontmost object pixels with the existing GBA object-vs-background priority rule.
+- Kept alpha, windows, object-window, and other richer cases on the existing generic resolver.
+- Exposed a small object-cache emptiness query for the direct overlay path.
+- Reordered ARM7TDMI runtime batching so scheduler deadline queries only run after a decoded instruction is known to be a possible runtime-batch candidate.
+
+Validation:
+- cargo test -p emulation-gba-ppu bitmap_scanline
+- cargo test -p emulation-gba-ppu object
+- cargo test -p emulation-gba-machine eventless_runtime_chunk_step_advances_when_below_all_boundaries
+- cargo test --workspace
+
+Notes:
+- The PPU change should reduce the remaining resolve_bitmap_scanline_output_pixel cost for bitmap games that leave OBJ enabled without color effects or windows.
+- The scheduler change should reduce batch-deadline and next-boundary churn for loud unbatchable instructions, especially Thumb block data transfers.
