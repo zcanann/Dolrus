@@ -1,0 +1,16 @@
+Goal:
+- Continue the GBA performance architecture plan with a PPU bitmap fallback slice from the current profile.
+
+Changes:
+- Reworked bitmap scanline fallback rendering to walk compositing and backdrop plan segments with row-local cursors instead of searching both segment arrays for every pixel.
+- Threaded the current compositing/backdrop segment into bitmap pixel resolution directly.
+- Applied the cursor path to both rich bitmap scanline output and the live color/run writer.
+
+Validation:
+- `cargo test -p emulation-gba-ppu bitmap_scanline`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This targets the profile buckets around `GbaPpuScanlineCompositingPlan::segment_containing_pixel` and `GbaPpuScanlineBackdropPlan::segment_containing_pixel`.
+- Existing warning noise remains.

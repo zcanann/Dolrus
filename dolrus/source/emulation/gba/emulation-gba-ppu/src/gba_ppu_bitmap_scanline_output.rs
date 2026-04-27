@@ -5,9 +5,9 @@ use emulation_gba_memory::GbaMemoryMap;
 
 use crate::gba_ppu_affine_source_coordinates::resolve_affine_source_coordinates;
 use crate::{
-    GbaPpuBitmapBackgroundPixel, GbaPpuColor, GbaPpuObjectPixel, GbaPpuScanlineBackdropPlan, GbaPpuScanlineCompositingCandidate, GbaPpuScanlineCompositingPlan,
-    GbaPpuScanlineLayerPlan, GbaPpuScanlineObjectCache, GbaPpuScanlinePreparation, alpha_effect_is_active, object_pixel_can_alpha_blend,
-    object_pixel_is_frontmost_over_candidate, object_priority_is_frontmost_over_candidate,
+    GbaPpuBitmapBackgroundPixel, GbaPpuColor, GbaPpuObjectPixel, GbaPpuScanlineBackdropSegment, GbaPpuScanlineCompositingCandidate,
+    GbaPpuScanlineCompositingSegment, GbaPpuScanlineLayerPlan, GbaPpuScanlineObjectCache, GbaPpuScanlinePreparation, alpha_effect_is_active,
+    object_pixel_can_alpha_blend, object_pixel_is_frontmost_over_candidate, object_priority_is_frontmost_over_candidate,
 };
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
@@ -277,14 +277,25 @@ impl GbaPpuScanlinePreparation {
         let mut pixels = [GBA_PPU_EMPTY_BITMAP_SCANLINE_OUTPUT_PIXEL; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         let mut colors = [GbaPpuColor::new(0); GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         let mut object_row_cache = crate::GbaPpuScanlineObjectRowCache::new();
+        let compositing_segments = compositing_plan.segments();
+        let backdrop_segments = backdrop_plan.segments();
+        let mut compositing_segment_index = 0;
+        let mut backdrop_segment_index = 0;
 
         for pixel in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
+            let (compositing_segment, backdrop_segment) = bitmap_output_segments_for_pixel(
+                compositing_segments,
+                backdrop_segments,
+                &mut compositing_segment_index,
+                &mut backdrop_segment_index,
+                pixel,
+            )?;
             let resolved_pixel = resolve_bitmap_scanline_output_pixel(
                 self,
                 memory_map,
                 layer_plan,
-                compositing_plan,
-                backdrop_plan,
+                compositing_segment,
+                backdrop_segment,
                 &object_cache,
                 &mut object_row_cache,
                 &bitmap_background_pixels,
@@ -348,14 +359,25 @@ impl GbaPpuScanlinePreparation {
         let mut object_row_cache = crate::GbaPpuScanlineObjectRowCache::new();
         let mut active_run_start = 0u16;
         let mut active_run_color = GbaPpuColor::new(0);
+        let compositing_segments = compositing_plan.segments();
+        let backdrop_segments = backdrop_plan.segments();
+        let mut compositing_segment_index = 0;
+        let mut backdrop_segment_index = 0;
 
         for pixel in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
+            let (compositing_segment, backdrop_segment) = bitmap_output_segments_for_pixel(
+                compositing_segments,
+                backdrop_segments,
+                &mut compositing_segment_index,
+                &mut backdrop_segment_index,
+                pixel,
+            )?;
             let resolved_pixel = resolve_bitmap_scanline_output_pixel(
                 self,
                 memory_map,
                 layer_plan,
-                compositing_plan,
-                backdrop_plan,
+                compositing_segment,
+                backdrop_segment,
                 &object_cache,
                 &mut object_row_cache,
                 &bitmap_background_pixels,
@@ -670,19 +692,13 @@ fn resolve_bitmap_scanline_output_pixel(
     scanline_preparation: GbaPpuScanlinePreparation,
     memory_map: &GbaMemoryMap,
     layer_plan: GbaPpuScanlineLayerPlan,
-    compositing_plan: GbaPpuScanlineCompositingPlan,
-    backdrop_plan: GbaPpuScanlineBackdropPlan,
+    compositing_segment: GbaPpuScanlineCompositingSegment,
+    backdrop_segment: GbaPpuScanlineBackdropSegment,
     object_cache: &GbaPpuScanlineObjectCache,
     object_row_cache: &mut crate::GbaPpuScanlineObjectRowCache,
     bitmap_background_pixels: &[Option<GbaPpuBitmapBackgroundPixel>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     pixel: u16,
 ) -> Result<GbaPpuBitmapScanlineOutputPixel, DolrusError> {
-    let compositing_segment = compositing_plan
-        .segment_containing_pixel(pixel)
-        .ok_or_else(|| DolrusError::new(format!("bitmap scanline output could not find a compositing segment for pixel {pixel}")))?;
-    let backdrop_segment = backdrop_plan
-        .segment_containing_pixel(pixel)
-        .ok_or_else(|| DolrusError::new(format!("bitmap scanline output could not find a backdrop segment for pixel {pixel}")))?;
     let backdrop_color = backdrop_segment.backdrop_color();
     let resolved_candidates = resolve_bitmap_output_candidates(
         scanline_preparation,
@@ -777,6 +793,81 @@ fn resolve_bitmap_scanline_output_pixel(
         alpha_target_2_candidate.map(GbaPpuResolvedBitmapOutputCandidate::color),
         scanline_preparation.blend_alpha_coefficients(),
     ))
+}
+
+fn bitmap_output_segments_for_pixel(
+    compositing_segments: &[GbaPpuScanlineCompositingSegment],
+    backdrop_segments: &[GbaPpuScanlineBackdropSegment],
+    compositing_segment_index: &mut usize,
+    backdrop_segment_index: &mut usize,
+    pixel: u16,
+) -> Result<(GbaPpuScanlineCompositingSegment, GbaPpuScanlineBackdropSegment), DolrusError> {
+    let compositing_segment = scanline_segment_for_pixel(compositing_segments, compositing_segment_index, pixel, "compositing")?;
+    let backdrop_segment = scanline_segment_for_pixel(backdrop_segments, backdrop_segment_index, pixel, "backdrop")?;
+
+    Ok((compositing_segment, backdrop_segment))
+}
+
+fn scanline_segment_for_pixel<Segment>(
+    segments: &[Segment],
+    segment_index: &mut usize,
+    pixel: u16,
+    segment_name: &str,
+) -> Result<Segment, DolrusError>
+where
+    Segment: Copy + BitmapOutputSegment,
+{
+    while *segment_index + 1 < segments.len() && pixel >= segments[*segment_index].end_pixel() {
+        *segment_index += 1;
+    }
+
+    let Some(segment) = segments.get(*segment_index).copied() else {
+        return Err(DolrusError::new(format!(
+            "bitmap scanline output could not find a {segment_name} segment for pixel {pixel}"
+        )));
+    };
+    if !segment.contains_pixel(pixel) {
+        return Err(DolrusError::new(format!(
+            "bitmap scanline output could not find a {segment_name} segment for pixel {pixel}"
+        )));
+    }
+
+    Ok(segment)
+}
+
+trait BitmapOutputSegment {
+    fn end_pixel(self) -> u16;
+
+    fn contains_pixel(
+        self,
+        pixel: u16,
+    ) -> bool;
+}
+
+impl BitmapOutputSegment for GbaPpuScanlineCompositingSegment {
+    fn end_pixel(self) -> u16 {
+        self.end_pixel()
+    }
+
+    fn contains_pixel(
+        self,
+        pixel: u16,
+    ) -> bool {
+        self.contains_pixel(pixel)
+    }
+}
+
+impl BitmapOutputSegment for GbaPpuScanlineBackdropSegment {
+    fn end_pixel(self) -> u16 {
+        self.end_pixel()
+    }
+
+    fn contains_pixel(
+        self,
+        pixel: u16,
+    ) -> bool {
+        self.contains_pixel(pixel)
+    }
 }
 
 fn resolve_bitmap_output_candidates(
