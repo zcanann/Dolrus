@@ -232,7 +232,7 @@ struct GbaMachineAudioDmaRequestSummary {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-struct GbaMachineRuntimeStepAccumulator {
+struct GbaMachineRuntimeBoundaryAccumulator {
     recorded_active_cycle_count: u32,
 }
 
@@ -243,8 +243,8 @@ enum GbaMachineArm7tdmiInstructionExecutionSource {
     RuntimeSafeActiveBlockTail { remaining_op_count: u16 },
 }
 
-impl GbaMachineRuntimeStepAccumulator {
-    fn record_eventless_cycles(
+impl GbaMachineRuntimeBoundaryAccumulator {
+    fn record_serviced_eventless_cycles(
         &mut self,
         active_cycle_count: u32,
     ) -> Result<(), DolrusError> {
@@ -255,11 +255,11 @@ impl GbaMachineRuntimeStepAccumulator {
         Ok(())
     }
 
-    fn record_runtime_chunk(
+    fn record_hardware_boundary_chunk(
         &mut self,
         arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
         step_outcome: &mut GbaMachineStepOutcome,
-        chunk: GbaMachineRuntimeStepChunk,
+        chunk: GbaMachineRuntimeHardwareStep,
         audio_stereo_samples: &[GbaAudioStereoSample],
         timer_overflow_cycle_counts: &[u32],
         step_collection: GbaMachineStepCollection,
@@ -291,7 +291,7 @@ impl GbaMachineRuntimeStepAccumulator {
         arm7tdmi_step_summary
             .serial_step_outcome
             .accumulate_with_elapsed_cycles(chunk.serial_step_outcome, active_cycle_count_before_chunk, chunk.active_cycle_count)?;
-        self.record_eventless_cycles(chunk.active_cycle_count)
+        self.record_serviced_eventless_cycles(chunk.active_cycle_count)
     }
 
     fn finalize(
@@ -320,7 +320,7 @@ impl GbaMachineRuntimeStepAccumulator {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(super) struct GbaMachineRuntimeStepChunk {
+pub(super) struct GbaMachineRuntimeHardwareStep {
     active_cycle_count: u32,
     audio_step_chunk: GbaAudioTimerStepChunk,
     ppu_runtime_step_outcome: GbaMachinePpuRuntimeStepOutcome,
@@ -328,7 +328,7 @@ pub(super) struct GbaMachineRuntimeStepChunk {
     timer_step_chunk: GbaTimerStepChunk,
 }
 
-impl GbaMachineRuntimeStepChunk {
+impl GbaMachineRuntimeHardwareStep {
     fn new(
         active_cycle_count: u32,
         timer_step_chunk: GbaTimerStepChunk,
@@ -665,12 +665,11 @@ fn execute_arm7tdmi_instruction_budget(
     machine_step_outcome: &mut GbaMachineStepOutcome,
     step_collection: GbaMachineStepCollection,
 ) -> Result<GbaMachineArm7tdmiStepSummary, DolrusError> {
-    machine_step_outcome.reset_timer_and_audio_step_outcomes();
     let mut arm7tdmi_step_summary = GbaMachineArm7tdmiStepSummary::default();
     if elapsed_cycles == 0 {
         return Ok(arm7tdmi_step_summary);
     }
-    let mut runtime_step_accumulator = GbaMachineRuntimeStepAccumulator::default();
+    let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
     machine.runtime_scratch.begin_runtime_step();
 
     synchronize_arm7tdmi_irq_entry_delay(machine)?;
@@ -678,24 +677,24 @@ fn execute_arm7tdmi_instruction_budget(
     let overrun_cycle_count = elapsed_cycles.min(machine.arm7tdmi_cycle_overrun);
     machine.arm7tdmi_cycle_overrun -= overrun_cycle_count;
     consume_machine_active_cycles(machine, &mut arm7tdmi_step_summary, overrun_cycle_count)?;
-    record_overrun_runtime_step_chunk(
+    service_overrun_runtime_step_cycles(
         machine,
         machine_step_outcome,
         &mut arm7tdmi_step_summary,
-        &mut runtime_step_accumulator,
+        &mut runtime_boundary_accumulator,
         overrun_cycle_count,
         step_collection,
     )?;
     service_pending_arm7tdmi_interrupt_request_if_delay_elapsed(machine)?;
     if overrun_cycle_count == elapsed_cycles {
-        runtime_step_accumulator.finalize(&mut arm7tdmi_step_summary, machine_step_outcome)?;
+        runtime_boundary_accumulator.finalize(&mut arm7tdmi_step_summary, machine_step_outcome)?;
         return Ok(arm7tdmi_step_summary);
     }
     let mut available_cycles = elapsed_cycles - overrun_cycle_count;
 
     if matches!(machine.arm7tdmi_low_power_state, Some(GbaMachineArm7tdmiLowPowerState::Stop)) && !arm7tdmi_low_power_state_wake_condition_is_met(machine)? {
         advance_machine_elapsed_cycles(machine, available_cycles)?;
-        runtime_step_accumulator.finalize(&mut arm7tdmi_step_summary, machine_step_outcome)?;
+        runtime_boundary_accumulator.finalize(&mut arm7tdmi_step_summary, machine_step_outcome)?;
         return Ok(arm7tdmi_step_summary);
     }
 
@@ -707,15 +706,15 @@ fn execute_arm7tdmi_instruction_budget(
         advance_machine_elapsed_cycles(machine, available_cycles)?;
         record_low_power_or_idle_machine_cycles(&mut arm7tdmi_step_summary, machine, available_cycles)?;
         let active_cycle_count = active_cycle_count_for_low_power_or_idle_machine(machine, available_cycles);
-        record_runtime_step_chunk(
+        service_runtime_step_cycles(
             machine,
             machine_step_outcome,
             &mut arm7tdmi_step_summary,
-            &mut runtime_step_accumulator,
+            &mut runtime_boundary_accumulator,
             active_cycle_count,
             step_collection,
         )?;
-        runtime_step_accumulator.finalize(&mut arm7tdmi_step_summary, machine_step_outcome)?;
+        runtime_boundary_accumulator.finalize(&mut arm7tdmi_step_summary, machine_step_outcome)?;
         return Ok(arm7tdmi_step_summary);
     }
 
@@ -735,11 +734,11 @@ fn execute_arm7tdmi_instruction_budget(
                 record_low_power_or_idle_machine_cycles(&mut arm7tdmi_step_summary, machine, available_cycles)?;
                 let active_cycle_count = active_cycle_count_for_low_power_or_idle_machine(machine, available_cycles);
                 machine.invalidate_eventful_runtime_step_deadlines();
-                record_runtime_step_chunk(
+                service_runtime_step_cycles(
                     machine,
                     machine_step_outcome,
                     &mut arm7tdmi_step_summary,
-                    &mut runtime_step_accumulator,
+                    &mut runtime_boundary_accumulator,
                     active_cycle_count,
                     step_collection,
                 )?;
@@ -753,11 +752,11 @@ fn execute_arm7tdmi_instruction_budget(
                     .min(available_cycles);
                 consume_machine_active_cycles(machine, &mut arm7tdmi_step_summary, low_power_irq_delay_cycle_count)?;
                 machine.invalidate_eventful_runtime_step_deadlines();
-                record_runtime_step_chunk(
+                service_runtime_step_cycles(
                     machine,
                     machine_step_outcome,
                     &mut arm7tdmi_step_summary,
-                    &mut runtime_step_accumulator,
+                    &mut runtime_boundary_accumulator,
                     low_power_irq_delay_cycle_count,
                     step_collection,
                 )?;
@@ -780,7 +779,7 @@ fn execute_arm7tdmi_instruction_budget(
                 machine,
                 machine_step_outcome,
                 &mut arm7tdmi_step_summary,
-                &mut runtime_step_accumulator,
+                &mut runtime_boundary_accumulator,
                 &mut available_cycles,
                 step_collection,
             )?;
@@ -813,7 +812,7 @@ fn execute_arm7tdmi_instruction_budget(
                     machine,
                     machine_step_outcome,
                     &mut arm7tdmi_step_summary,
-                    &mut runtime_step_accumulator,
+                    &mut runtime_boundary_accumulator,
                     &mut batched_instruction_runtime_cycle_count,
                     step_collection,
                 )?;
@@ -830,7 +829,7 @@ fn execute_arm7tdmi_instruction_budget(
                             machine,
                             machine_step_outcome,
                             &mut arm7tdmi_step_summary,
-                            &mut runtime_step_accumulator,
+                            &mut runtime_boundary_accumulator,
                             &mut batched_instruction_runtime_cycle_count,
                             step_collection,
                         )?;
@@ -844,7 +843,7 @@ fn execute_arm7tdmi_instruction_budget(
                             machine,
                             machine_step_outcome,
                             &mut arm7tdmi_step_summary,
-                            &mut runtime_step_accumulator,
+                            &mut runtime_boundary_accumulator,
                             &mut batched_instruction_runtime_cycle_count,
                             step_collection,
                         )?;
@@ -891,15 +890,15 @@ fn execute_arm7tdmi_instruction_budget(
                     machine,
                     machine_step_outcome,
                     &mut arm7tdmi_step_summary,
-                    &mut runtime_step_accumulator,
+                    &mut runtime_boundary_accumulator,
                     &mut batched_instruction_runtime_cycle_count,
                     step_collection,
                 )?;
-                record_instruction_timer_audio_step_chunks(
+                service_instruction_runtime_boundaries(
                     machine,
                     machine_step_outcome,
                     &mut arm7tdmi_step_summary,
-                    &mut runtime_step_accumulator,
+                    &mut runtime_boundary_accumulator,
                     &instruction_step,
                     consumed_instruction_cycle_count,
                     post_instruction_dma_service_summary,
@@ -914,7 +913,7 @@ fn execute_arm7tdmi_instruction_budget(
                         machine,
                         machine_step_outcome,
                         &mut arm7tdmi_step_summary,
-                        &mut runtime_step_accumulator,
+                        &mut runtime_boundary_accumulator,
                         &mut batched_instruction_runtime_cycle_count,
                         step_collection,
                     )?;
@@ -929,7 +928,7 @@ fn execute_arm7tdmi_instruction_budget(
                     machine,
                     machine_step_outcome,
                     &mut arm7tdmi_step_summary,
-                    &mut runtime_step_accumulator,
+                    &mut runtime_boundary_accumulator,
                     &mut batched_instruction_runtime_cycle_count,
                     step_collection,
                 )?;
@@ -942,7 +941,7 @@ fn execute_arm7tdmi_instruction_budget(
                     machine,
                     machine_step_outcome,
                     &mut arm7tdmi_step_summary,
-                    &mut runtime_step_accumulator,
+                    &mut runtime_boundary_accumulator,
                     &mut batched_instruction_runtime_cycle_count,
                     step_collection,
                 )?;
@@ -954,7 +953,7 @@ fn execute_arm7tdmi_instruction_budget(
                     machine,
                     machine_step_outcome,
                     &mut arm7tdmi_step_summary,
-                    &mut runtime_step_accumulator,
+                    &mut runtime_boundary_accumulator,
                     &mut batched_instruction_runtime_cycle_count,
                     step_collection,
                 )?;
@@ -983,7 +982,7 @@ fn execute_arm7tdmi_instruction_budget(
                     machine,
                     machine_step_outcome,
                     &mut arm7tdmi_step_summary,
-                    &mut runtime_step_accumulator,
+                    &mut runtime_boundary_accumulator,
                     &mut batched_instruction_runtime_cycle_count,
                     step_collection,
                 )?;
@@ -993,7 +992,7 @@ fn execute_arm7tdmi_instruction_budget(
         }
     }
 
-    runtime_step_accumulator.finalize(&mut arm7tdmi_step_summary, machine_step_outcome)?;
+    runtime_boundary_accumulator.finalize(&mut arm7tdmi_step_summary, machine_step_outcome)?;
     Ok(arm7tdmi_step_summary)
 }
 
@@ -1123,7 +1122,7 @@ fn flush_batched_instruction_runtime_cycles(
     machine: &mut GbaMachine,
     machine_step_outcome: &mut GbaMachineStepOutcome,
     arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
-    runtime_step_accumulator: &mut GbaMachineRuntimeStepAccumulator,
+    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
     batched_instruction_runtime_cycle_count: &mut u32,
     step_collection: GbaMachineStepCollection,
 ) -> Result<(), DolrusError> {
@@ -1131,11 +1130,11 @@ fn flush_batched_instruction_runtime_cycles(
         return Ok(());
     }
 
-    record_runtime_step_chunk(
+    service_runtime_step_cycles(
         machine,
         machine_step_outcome,
         arm7tdmi_step_summary,
-        runtime_step_accumulator,
+        runtime_boundary_accumulator,
         *batched_instruction_runtime_cycle_count,
         step_collection,
     )?;
@@ -1189,7 +1188,7 @@ fn consume_cycles_until_irq_entry_deadline_if_due(
     machine: &mut GbaMachine,
     machine_step_outcome: &mut GbaMachineStepOutcome,
     arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
-    runtime_step_accumulator: &mut GbaMachineRuntimeStepAccumulator,
+    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
     available_cycles: &mut u32,
     step_collection: GbaMachineStepCollection,
 ) -> Result<(), DolrusError> {
@@ -1201,11 +1200,11 @@ fn consume_cycles_until_irq_entry_deadline_if_due(
     }
 
     consume_machine_active_cycles(machine, arm7tdmi_step_summary, remaining_irq_entry_delay_cycle_count)?;
-    record_runtime_step_chunk(
+    service_runtime_step_cycles(
         machine,
         machine_step_outcome,
         arm7tdmi_step_summary,
-        runtime_step_accumulator,
+        runtime_boundary_accumulator,
         remaining_irq_entry_delay_cycle_count,
         step_collection,
     )?;
@@ -1213,11 +1212,11 @@ fn consume_cycles_until_irq_entry_deadline_if_due(
     Ok(())
 }
 
-fn record_runtime_step_chunk(
+fn service_runtime_step_cycles(
     machine: &mut GbaMachine,
     step_outcome: &mut GbaMachineStepOutcome,
     arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
-    runtime_step_accumulator: &mut GbaMachineRuntimeStepAccumulator,
+    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
     mut active_cycle_count: u32,
     step_collection: GbaMachineStepCollection,
 ) -> Result<(), DolrusError> {
@@ -1227,12 +1226,12 @@ fn record_runtime_step_chunk(
         }
 
         let Some(next_boundary) = next_eventless_runtime_boundary(machine)? else {
-            let next_chunk = step_runtime_chunk(machine, active_cycle_count)?;
+            let next_chunk = step_runtime_hardware_chunk(machine, active_cycle_count)?;
             if next_chunk.is_eventless() {
-                return runtime_step_accumulator.record_eventless_cycles(next_chunk.active_cycle_count);
+                return runtime_boundary_accumulator.record_serviced_eventless_cycles(next_chunk.active_cycle_count);
             }
 
-            return runtime_step_accumulator.record_runtime_chunk(
+            return runtime_boundary_accumulator.record_hardware_boundary_chunk(
                 arm7tdmi_step_summary,
                 step_outcome,
                 next_chunk,
@@ -1242,12 +1241,12 @@ fn record_runtime_step_chunk(
             );
         };
         if next_boundary.cycle_count <= 1 {
-            let next_chunk = step_runtime_chunk(machine, active_cycle_count)?;
+            let next_chunk = step_runtime_hardware_chunk(machine, active_cycle_count)?;
             if next_chunk.is_eventless() {
-                return runtime_step_accumulator.record_eventless_cycles(next_chunk.active_cycle_count);
+                return runtime_boundary_accumulator.record_serviced_eventless_cycles(next_chunk.active_cycle_count);
             }
 
-            return runtime_step_accumulator.record_runtime_chunk(
+            return runtime_boundary_accumulator.record_hardware_boundary_chunk(
                 arm7tdmi_step_summary,
                 step_outcome,
                 next_chunk,
@@ -1259,18 +1258,18 @@ fn record_runtime_step_chunk(
 
         let eventless_advance_cycle_count = active_cycle_count.min(next_boundary.cycle_count - 1);
         advance_eventless_runtime_cycles(machine, eventless_advance_cycle_count)?;
-        runtime_step_accumulator.record_eventless_cycles(eventless_advance_cycle_count)?;
+        runtime_boundary_accumulator.record_serviced_eventless_cycles(eventless_advance_cycle_count)?;
         active_cycle_count -= eventless_advance_cycle_count;
 
         if active_cycle_count == 0 {
             break;
         }
 
-        let next_chunk = service_runtime_boundary_chunk(machine, next_boundary.reasons, active_cycle_count - 1)?;
+        let next_chunk = service_exact_runtime_boundary_cycle(machine, next_boundary.reasons, active_cycle_count - 1)?;
         if next_chunk.is_eventless() {
-            runtime_step_accumulator.record_eventless_cycles(next_chunk.active_cycle_count)?;
+            runtime_boundary_accumulator.record_serviced_eventless_cycles(next_chunk.active_cycle_count)?;
         } else {
-            runtime_step_accumulator.record_runtime_chunk(
+            runtime_boundary_accumulator.record_hardware_boundary_chunk(
                 arm7tdmi_step_summary,
                 step_outcome,
                 next_chunk,
@@ -1285,11 +1284,11 @@ fn record_runtime_step_chunk(
     Ok(())
 }
 
-fn record_overrun_runtime_step_chunk(
+fn service_overrun_runtime_step_cycles(
     machine: &mut GbaMachine,
     step_outcome: &mut GbaMachineStepOutcome,
     arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
-    runtime_step_accumulator: &mut GbaMachineRuntimeStepAccumulator,
+    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
     active_cycle_count: u32,
     step_collection: GbaMachineStepCollection,
 ) -> Result<(), DolrusError> {
@@ -1298,11 +1297,11 @@ fn record_overrun_runtime_step_chunk(
     }
 
     let Some(mut pending_audio_mmio_replay) = machine.arm7tdmi_audio_mmio_replay_overrun.take() else {
-        return record_runtime_step_chunk(
+        return service_runtime_step_cycles(
             machine,
             step_outcome,
             arm7tdmi_step_summary,
-            runtime_step_accumulator,
+            runtime_boundary_accumulator,
             active_cycle_count,
             step_collection,
         );
@@ -1313,7 +1312,7 @@ fn record_overrun_runtime_step_chunk(
         machine,
         step_outcome,
         arm7tdmi_step_summary,
-        runtime_step_accumulator,
+        runtime_boundary_accumulator,
         pending_audio_mmio_replay.replay_plan(),
         pending_audio_mmio_replay.elapsed_instruction_cycle_count(),
         active_cycle_count,
@@ -1327,11 +1326,11 @@ fn record_overrun_runtime_step_chunk(
     Ok(())
 }
 
-fn record_instruction_timer_audio_step_chunks(
+fn service_instruction_runtime_boundaries(
     machine: &mut GbaMachine,
     step_outcome: &mut GbaMachineStepOutcome,
     arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
-    runtime_step_accumulator: &mut GbaMachineRuntimeStepAccumulator,
+    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
     instruction_step: &GbaMachineArm7tdmiInstructionStep,
     active_cycle_count: u32,
     post_instruction_dma_service_summary: GbaMachineDmaServiceSummary,
@@ -1341,22 +1340,22 @@ fn record_instruction_timer_audio_step_chunks(
         return Ok(());
     }
     if !instruction_audio_mmio_replay_is_allowed(instruction_step, post_instruction_dma_service_summary) {
-        return record_runtime_step_chunk(
+        return service_runtime_step_cycles(
             machine,
             step_outcome,
             arm7tdmi_step_summary,
-            runtime_step_accumulator,
+            runtime_boundary_accumulator,
             active_cycle_count,
             step_collection,
         );
     }
 
     let Some(audio_mmio_replay_plan) = instruction_step.audio_mmio_replay_plan() else {
-        return record_runtime_step_chunk(
+        return service_runtime_step_cycles(
             machine,
             step_outcome,
             arm7tdmi_step_summary,
-            runtime_step_accumulator,
+            runtime_boundary_accumulator,
             active_cycle_count,
             step_collection,
         );
@@ -1366,7 +1365,7 @@ fn record_instruction_timer_audio_step_chunks(
         machine,
         step_outcome,
         arm7tdmi_step_summary,
-        runtime_step_accumulator,
+        runtime_boundary_accumulator,
         audio_mmio_replay_plan,
         active_cycle_count,
         step_collection,
@@ -1399,10 +1398,10 @@ fn instruction_audio_mmio_replay_is_allowed(
             .is_some_and(GbaMachineInstructionAudioMmioReplayPlan::replay_is_safe)
 }
 
-fn step_runtime_chunk(
+fn step_runtime_hardware_chunk(
     machine: &mut GbaMachine,
     active_cycle_count: u32,
-) -> Result<GbaMachineRuntimeStepChunk, DolrusError> {
+) -> Result<GbaMachineRuntimeHardwareStep, DolrusError> {
     let (timer_step_chunk, audio_step_chunk) = {
         let register_bank = machine.memory_map.io_register_bank_mut()?;
         let timer_step_chunk = machine.timer_controller.step_into_scratch(
@@ -1430,7 +1429,7 @@ fn step_runtime_chunk(
     };
     machine.invalidate_eventful_runtime_step_deadlines();
 
-    Ok(GbaMachineRuntimeStepChunk::new(
+    Ok(GbaMachineRuntimeHardwareStep::new(
         active_cycle_count,
         timer_step_chunk,
         audio_step_chunk,
@@ -1439,11 +1438,11 @@ fn step_runtime_chunk(
     ))
 }
 
-fn service_runtime_boundary_chunk(
+fn service_exact_runtime_boundary_cycle(
     machine: &mut GbaMachine,
     boundary_reasons: GbaMachineRuntimeBoundaryReasonSet,
     remaining_cycles_after_boundary: u32,
-) -> Result<GbaMachineRuntimeStepChunk, DolrusError> {
+) -> Result<GbaMachineRuntimeHardwareStep, DolrusError> {
     const BOUNDARY_SERVICE_CYCLE_COUNT: u32 = 1;
 
     let timer_or_audio_boundary =
@@ -1527,7 +1526,7 @@ fn service_runtime_boundary_chunk(
     };
     machine.invalidate_eventful_runtime_step_deadlines();
 
-    Ok(GbaMachineRuntimeStepChunk::new(
+    Ok(GbaMachineRuntimeHardwareStep::new(
         BOUNDARY_SERVICE_CYCLE_COUNT,
         timer_step_chunk,
         audio_step_chunk,
@@ -1589,7 +1588,7 @@ fn advance_eventless_runtime_cycles(
     Ok(())
 }
 
-fn try_step_runtime_chunk_eventlessly(
+fn try_advance_runtime_eventlessly(
     machine: &mut GbaMachine,
     active_cycle_count: u32,
 ) -> Result<bool, DolrusError> {
@@ -1608,7 +1607,7 @@ fn replay_instruction_audio_mmio_timed_step(
     machine: &mut GbaMachine,
     step_outcome: &mut GbaMachineStepOutcome,
     arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
-    runtime_step_accumulator: &mut GbaMachineRuntimeStepAccumulator,
+    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
     audio_mmio_replay_plan: &GbaMachineInstructionAudioMmioReplayPlan,
     active_cycle_count: u32,
     step_collection: GbaMachineStepCollection,
@@ -1628,7 +1627,7 @@ fn replay_instruction_audio_mmio_timed_step(
         machine,
         step_outcome,
         arm7tdmi_step_summary,
-        runtime_step_accumulator,
+        runtime_boundary_accumulator,
         audio_mmio_replay_plan,
         0,
         active_cycle_count,
@@ -1641,7 +1640,7 @@ fn continue_instruction_audio_mmio_timed_step(
     machine: &mut GbaMachine,
     step_outcome: &mut GbaMachineStepOutcome,
     arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
-    runtime_step_accumulator: &mut GbaMachineRuntimeStepAccumulator,
+    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
     audio_mmio_replay_plan: &GbaMachineInstructionAudioMmioReplayPlan,
     starting_cycle_offset: u32,
     active_cycle_count: u32,
@@ -1651,7 +1650,7 @@ fn continue_instruction_audio_mmio_timed_step(
         machine,
         step_outcome,
         arm7tdmi_step_summary,
-        runtime_step_accumulator,
+        runtime_boundary_accumulator,
         audio_mmio_replay_plan,
         starting_cycle_offset,
         active_cycle_count,
@@ -1664,7 +1663,7 @@ fn step_instruction_audio_mmio_replay_slice(
     machine: &mut GbaMachine,
     step_outcome: &mut GbaMachineStepOutcome,
     arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
-    runtime_step_accumulator: &mut GbaMachineRuntimeStepAccumulator,
+    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
     audio_mmio_replay_plan: &GbaMachineInstructionAudioMmioReplayPlan,
     starting_cycle_offset: u32,
     active_cycle_count: u32,
@@ -1691,11 +1690,11 @@ fn step_instruction_audio_mmio_replay_slice(
             .cycle_offset()
             .checked_sub(elapsed_step_cycles)
             .ok_or_else(|| DolrusError::new("gba machine audio MMIO replay cycle offset underflowed"))?;
-        record_runtime_step_chunk(
+        service_runtime_step_cycles(
             machine,
             step_outcome,
             arm7tdmi_step_summary,
-            runtime_step_accumulator,
+            runtime_boundary_accumulator,
             pre_write_cycle_count,
             step_collection,
         )?;
@@ -1716,11 +1715,11 @@ fn step_instruction_audio_mmio_replay_slice(
     let post_write_cycle_count = ending_cycle_offset
         .checked_sub(elapsed_step_cycles)
         .ok_or_else(|| DolrusError::new("gba machine audio MMIO replay post-write cycle count underflowed"))?;
-    record_runtime_step_chunk(
+    service_runtime_step_cycles(
         machine,
         step_outcome,
         arm7tdmi_step_summary,
-        runtime_step_accumulator,
+        runtime_boundary_accumulator,
         post_write_cycle_count,
         step_collection,
     )
@@ -1958,10 +1957,10 @@ mod tests {
 
     use super::super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState, dma_service::GbaMachineDmaServiceSummary};
     use super::{
-        GbaMachineRuntimeBoundary, GbaMachineRuntimeBoundaryReason, GbaMachineRuntimeStepAccumulator, instruction_audio_mmio_replay_is_allowed,
-        low_power_wake_cycles_until_next_runtime_boundary, next_eventless_runtime_boundary, next_scheduler_runtime_boundary,
-        record_instruction_timer_audio_step_chunks, record_runtime_boundary_candidate, record_runtime_step_chunk,
-        resolve_eventless_runtime_advance_cycle_count, runtime_boundary_candidate, try_step_runtime_chunk_eventlessly,
+        GbaMachineRuntimeBoundary, GbaMachineRuntimeBoundaryAccumulator, GbaMachineRuntimeBoundaryReason, instruction_audio_mmio_replay_is_allowed,
+        low_power_wake_cycles_until_next_runtime_boundary, next_eventless_runtime_boundary, next_scheduler_runtime_boundary, record_runtime_boundary_candidate,
+        resolve_eventless_runtime_advance_cycle_count, runtime_boundary_candidate, service_instruction_runtime_boundaries, service_runtime_step_cycles,
+        try_advance_runtime_eventlessly,
     };
 
     const AUDIO_CONTROL_HALFWORD_STORE_OPCODE: u32 = 0xE1C0_10B0;
@@ -2022,15 +2021,15 @@ mod tests {
             .unwrap();
         let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
         let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
-        let mut runtime_step_accumulator = GbaMachineRuntimeStepAccumulator::default();
+        let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
 
         assert_eq!(dma_service_summary, GbaMachineDmaServiceSummary::new(1, true));
 
-        record_instruction_timer_audio_step_chunks(
+        service_instruction_runtime_boundaries(
             &mut machine,
             &mut machine_step_outcome,
             &mut arm7tdmi_step_summary,
-            &mut runtime_step_accumulator,
+            &mut runtime_boundary_accumulator,
             &instruction_step,
             instruction_cycle_count,
             dma_service_summary,
@@ -2038,7 +2037,7 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(runtime_step_accumulator.recorded_active_cycle_count, instruction_cycle_count);
+        assert_eq!(runtime_boundary_accumulator.recorded_active_cycle_count, instruction_cycle_count);
         machine
             .memory_map
             .with_io_register_bank(|register_bank| {
@@ -2067,21 +2066,21 @@ mod tests {
     }
 
     #[test]
-    fn eventless_runtime_chunk_step_advances_when_below_all_boundaries() {
+    fn eventless_runtime_advance_steps_when_below_all_boundaries() {
         let mut machine = GbaMachine::new().unwrap();
         let starting_ppu_phase_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
 
-        assert!(try_step_runtime_chunk_eventlessly(&mut machine, 1).unwrap());
+        assert!(try_advance_runtime_eventlessly(&mut machine, 1).unwrap());
         assert_eq!(machine.ppu_controller.cycles_until_next_phase_edge(), starting_ppu_phase_cycle_count - 1,);
     }
 
     #[test]
-    fn eventless_runtime_chunk_step_rejects_exact_audio_boundary() {
+    fn eventless_runtime_advance_rejects_exact_audio_boundary() {
         let mut machine = GbaMachine::new().unwrap();
         let exact_audio_boundary_cycle_count = machine.audio_controller.cycles_until_next_eventless_boundary();
         let starting_ppu_phase_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
 
-        assert!(!try_step_runtime_chunk_eventlessly(&mut machine, exact_audio_boundary_cycle_count).unwrap());
+        assert!(!try_advance_runtime_eventlessly(&mut machine, exact_audio_boundary_cycle_count).unwrap());
         assert_eq!(machine.ppu_controller.cycles_until_next_phase_edge(), starting_ppu_phase_cycle_count,);
     }
 
@@ -2101,26 +2100,26 @@ mod tests {
     }
 
     #[test]
-    fn runtime_chunk_recording_preserves_active_cycle_accounting_at_exact_boundaries() {
+    fn runtime_boundary_service_preserves_active_cycle_accounting_at_exact_boundaries() {
         let mut machine = GbaMachine::new().unwrap();
         let next_boundary = next_eventless_runtime_boundary(&mut machine).unwrap().unwrap();
         let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
         let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
-        let mut runtime_step_accumulator = GbaMachineRuntimeStepAccumulator::default();
+        let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
         arm7tdmi_step_summary.machine_active_cycle_count = next_boundary.cycle_count;
 
-        record_runtime_step_chunk(
+        service_runtime_step_cycles(
             &mut machine,
             &mut machine_step_outcome,
             &mut arm7tdmi_step_summary,
-            &mut runtime_step_accumulator,
+            &mut runtime_boundary_accumulator,
             next_boundary.cycle_count,
             crate::GbaMachineStepCollection::Full,
         )
         .unwrap();
 
-        assert_eq!(runtime_step_accumulator.recorded_active_cycle_count, next_boundary.cycle_count);
-        runtime_step_accumulator
+        assert_eq!(runtime_boundary_accumulator.recorded_active_cycle_count, next_boundary.cycle_count);
+        runtime_boundary_accumulator
             .finalize(&mut arm7tdmi_step_summary, &mut machine_step_outcome)
             .unwrap();
     }

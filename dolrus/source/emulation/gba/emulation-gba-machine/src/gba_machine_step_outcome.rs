@@ -176,15 +176,6 @@ impl GbaMachineStepOutcome {
         self.vblank_dma_activation_count
     }
 
-    pub(crate) fn reset_timer_and_audio_step_outcomes(&mut self) {
-        self.audio_direct_sound_summaries = [GbaAudioDirectSoundStepSummary::default(); GBA_MACHINE_AUDIO_DIRECT_SOUND_CHANNEL_COUNT];
-        self.audio_produced_stereo_sample_span = ScratchSpan::empty();
-        self.audio_produced_stereo_samples.reset();
-        self.timer_overflow_counts = [0; GBA_TIMER_COUNT];
-        self.timer_overflow_post_event_cycle_count_spans = [ScratchSpan::empty(); GBA_TIMER_COUNT];
-        self.timer_overflow_post_event_cycle_counts.reset();
-    }
-
     pub(crate) fn accumulate_audio_step_chunk_with_trailing_cycles(
         &mut self,
         audio_step_chunk: GbaAudioTimerStepChunk,

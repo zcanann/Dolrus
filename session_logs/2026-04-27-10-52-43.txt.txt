@@ -1,0 +1,17 @@
+Session focus:
+- Began Priority 1 Phase 1 from the refreshed GBA performance architecture plan.
+
+Changes made:
+- Renamed the hot runtime stepping path from "record runtime step chunk" language to hardware-boundary service language.
+- Renamed the runtime accumulator and chunk helpers so future profiles distinguish required hardware boundary servicing from optional public summaries.
+- Kept `RuntimeEssentials` behavior intact: live playback still collects audio/frame/serial essentials while skipping public timer/PPU/diagnostic summaries.
+- Removed a redundant timer/audio outcome reset inside the ARM7TDMI budget; the public step entry already resets the full outcome.
+- Added short variant docs to `GbaMachineStepCollection` to make the live-vs-full collection contract explicit.
+
+Validation:
+- `cargo test -p emulation-gba-machine runtime`
+- `cargo test --workspace`
+
+Notes:
+- This is mostly a semantic split and small churn removal, not the full boundary-query reduction yet.
+- The next good slice is Priority 1 Phase 2: reduce repeated boundary/deadline queries now that the hot profile names should point at hardware service rather than "recording."

@@ -1,6 +1,8 @@
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum GbaMachineStepCollection {
+    /// Collect only outputs required by live playback and host integration.
     RuntimeEssentials,
+    /// Collect live outputs plus public diagnostic summaries.
     #[default]
     Full,
 }
