@@ -1,0 +1,26 @@
+Session focus:
+- Continued the GBA architecture-wins runtime-boundary plan.
+- Implemented gated runtime-boundary diagnostics for machine steps, linked-session aggregation, and headless smoke JSON reporting.
+- Added exact-cycle, full hardware chunk, failed eventless proof, eventless advance, reason-count, and span-bucket counters.
+- Kept diagnostics behind `GbaMachineStepCollection::Full`; `RuntimeEssentials` continues to avoid this collection cost.
+- Split exact-boundary service diagnostics from full broad hardware chunk diagnostics so the counters do not conflate the two paths.
+- Changed one-cycle cached eventful boundaries to use `service_exact_runtime_boundary_cycle` instead of the broad hardware chunk path.
+- Left exact-now boundaries on the conservative broad path because due-now PPU/serial event-cycle accounting needs a tighter audit before changing behavior.
+- Refreshed `docs/architecture/gba-performance-next-architecture-wins.md` with completed runtime telemetry work and the next recommended phases.
+
+Validation:
+- `cargo test -p emulation-gba-machine runtime_boundary_diagnostics`
+- `cargo test -p emulation-gba-machine runtime_boundary`
+- `cargo test -p emulation-gba-machine one_cycle_runtime_boundaries_use_exact_service`
+- `cargo test -p app-headless boot_smoke`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Checkpoint:
+- Committed runtime boundary diagnostics and one-cycle exact-boundary service as `eae3bac7 Add runtime boundary performance diagnostics`.
+
+Next useful work:
+- Run a smoke/profile pass with runtime diagnostics enabled and inspect `runtime_boundary_reason_counts`, `runtime_boundary_span_bucket_counts`, broad hardware chunk count, exact count, and failed eventless proof count.
+- If broad chunks remain high, finish Priority 1 Phase 2 by auditing due-now exact service, especially PPU event-cycle remaining-count behavior and serial ready states.
+- If exact cycles dominate because real edges are frequent, move to Priority 2 PPU row/run specialization or Priority 4 DMA shape telemetry rather than shaving scheduler helpers.
+- DMA telemetry should be a dedicated next commit because it needs summary plumbing through immediate, post-instruction, audio FIFO, HBlank, and VBlank service paths.
