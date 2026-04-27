@@ -1,0 +1,43 @@
+GBA desktop perf triage and first structural PPU fast path.
+
+Context:
+- The owner provided a CPU profile from app-desktop running four linked GBAs and asked for huge structural wins, not small hot-function trimming.
+- Read the runtime linked session worker, linked machine stepper, session orchestrator stepping, GBA machine runtime stepping, visible frame capture, bitmap scanline output, and ROM save-type detection paths.
+
+Profile interpretation:
+- The largest bucket is real emulation work across four machines: GbaMachine::step_into and instruction execution dominate.
+- The profile also showed a large PPU/frame capture bucket:
+  - step_ppu_and_capture_visible_frame / capture_current_visible_scanline around 18%.
+  - write_bitmap_scanline_colors_and_runs and bitmap pixel resolution around 17%.
+- This points at structural renderer work: many simple bitmap-mode frames should not need the full per-pixel compositing planner.
+- Linked stepping currently synchronizes helper workers once per 4096-cycle session chunk. That preserves link/input/event granularity, but it means roughly 68 coordinator syncs per emulated frame, each involving three helper machines in the four-GBA desktop case.
+- Startup also repeats full-ROM signature scanning for each repeated machine load. This was visible around 3-4% during launch and is a simple future win, though not the runtime bottleneck.
+
+Change:
+- Added a conservative direct mode-3 bitmap scanline writer in emulation-gba-ppu.
+- The fast path only fires when:
+  - display mode is 3,
+  - BG2 is enabled,
+  - sprites are disabled,
+  - all windows are disabled,
+  - blend effect is None,
+  - BG2 mosaic is disabled,
+  - horizontal affine is identity,
+  - source coordinates are integral and the whole visible row is in bounds.
+- It directly copies the VRAM halfword row and builds color runs, bypassing the general bitmap compositing/object/window/blend path.
+- All other cases fall back to the existing renderer.
+- Added unit coverage for the simple mode-3 direct writer.
+
+Why this advances owner-visible capability:
+- Four-GBA desktop perf is now bound by real emulator/core work. This change attacks the visible-frame capture cost directly while preserving correctness for complex PPU cases.
+
+Validation:
+- cargo test -p emulation-gba-ppu direct_bitmap_run_writer_copies_simple_mode_3_rows_without_full_compositing
+- cargo test -p emulation-gba-ppu
+- cargo test --workspace
+
+Next big-win candidates:
+- Add sibling direct scanline paths for simple mode 4, simple mode 5, and common text-mode cases. The current profile suggests PPU scanline capture is large enough to justify broadening these direct paths.
+- Add a dynamic linked-session step size: when no serial transfer is active or pending, step larger chunks toward the next frame/input/runtime deadline; fall back to fine-grained chunks when link activity appears. This could remove thousands of coordinator/worker syncs per second without weakening link correctness.
+- Avoid repeated load-time ROM scans for repeated-machine sessions by detecting cartridge metadata once per ROM bytes and feeding the result into each machine load.
+- Consider a presentation policy for live desktop where only frames that can actually be published/observed are copied into presentation slots. Core PPU still needs correct timing, but host-visible copying should not outpace the UI.
