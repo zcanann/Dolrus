@@ -57,6 +57,10 @@ impl RuntimeGbaLinkedSessionStepWindowPolicy {
         };
         remaining_elapsed_cycles.min(max_cycle_count.max(1))
     }
+
+    pub(crate) const fn requires_boundary_state(self) -> bool {
+        self.conservative_max_cycle_count != self.quiet_max_cycle_count
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -127,6 +131,20 @@ mod tests {
         let boundary_state = RuntimeGbaLinkedSessionStepBoundaryState::new();
 
         assert_eq!(policy.next_step_cycle_count(65536, boundary_state), 32768);
+    }
+
+    #[test]
+    fn boundary_state_is_not_needed_when_window_caps_match() {
+        let policy = RuntimeGbaLinkedSessionStepWindowPolicy::with_cycle_counts(4096, 4096);
+
+        assert!(!policy.requires_boundary_state());
+    }
+
+    #[test]
+    fn boundary_state_is_needed_when_quiet_windows_can_widen() {
+        let policy = RuntimeGbaLinkedSessionStepWindowPolicy::with_cycle_counts(4096, 32768);
+
+        assert!(policy.requires_boundary_state());
     }
 
     #[test]
