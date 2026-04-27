@@ -6,6 +6,91 @@ use emulation_gba_serial::GbaSerialStepOutcome;
 use emulation_gba_timers::{GBA_TIMER_COUNT, GbaTimerId};
 
 const GBA_MACHINE_AUDIO_DIRECT_SOUND_CHANNEL_COUNT: usize = GbaAudioDirectSoundChannelId::ALL.len();
+pub const GBA_MACHINE_RUNTIME_BOUNDARY_DIAGNOSTIC_REASON_COUNT: usize = 7;
+pub const GBA_MACHINE_RUNTIME_BOUNDARY_SPAN_BUCKET_COUNT: usize = 8;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineRuntimeBoundaryDiagnosticReason {
+    PpuPhaseEdge,
+    AudioSample,
+    TimerOverflow,
+    SerialTransfer,
+    IrqEntryDeadline,
+    LowPowerWake,
+    AudioMmioReplayWrite,
+}
+
+impl GbaMachineRuntimeBoundaryDiagnosticReason {
+    pub const ALL: [Self; GBA_MACHINE_RUNTIME_BOUNDARY_DIAGNOSTIC_REASON_COUNT] = [
+        Self::PpuPhaseEdge,
+        Self::AudioSample,
+        Self::TimerOverflow,
+        Self::SerialTransfer,
+        Self::IrqEntryDeadline,
+        Self::LowPowerWake,
+        Self::AudioMmioReplayWrite,
+    ];
+
+    pub const fn index(self) -> usize {
+        match self {
+            Self::PpuPhaseEdge => 0,
+            Self::AudioSample => 1,
+            Self::TimerOverflow => 2,
+            Self::SerialTransfer => 3,
+            Self::IrqEntryDeadline => 4,
+            Self::LowPowerWake => 5,
+            Self::AudioMmioReplayWrite => 6,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::PpuPhaseEdge => "ppu_phase_edge",
+            Self::AudioSample => "audio_sample",
+            Self::TimerOverflow => "timer_overflow",
+            Self::SerialTransfer => "serial_transfer",
+            Self::IrqEntryDeadline => "irq_entry_deadline",
+            Self::LowPowerWake => "low_power_wake",
+            Self::AudioMmioReplayWrite => "audio_mmio_replay_write",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct GbaMachineRuntimeBoundaryDiagnostics {
+    exact_boundary_cycle_count: u32,
+    failed_eventless_advance_count: u32,
+    hardware_chunk_count: u32,
+    eventless_advance_count: u32,
+    reason_counts: [u32; GBA_MACHINE_RUNTIME_BOUNDARY_DIAGNOSTIC_REASON_COUNT],
+    span_bucket_counts: [u32; GBA_MACHINE_RUNTIME_BOUNDARY_SPAN_BUCKET_COUNT],
+}
+
+impl GbaMachineRuntimeBoundaryDiagnostics {
+    pub const fn exact_boundary_cycle_count(self) -> u32 {
+        self.exact_boundary_cycle_count
+    }
+
+    pub const fn failed_eventless_advance_count(self) -> u32 {
+        self.failed_eventless_advance_count
+    }
+
+    pub const fn hardware_chunk_count(self) -> u32 {
+        self.hardware_chunk_count
+    }
+
+    pub const fn eventless_advance_count(self) -> u32 {
+        self.eventless_advance_count
+    }
+
+    pub const fn reason_counts(self) -> [u32; GBA_MACHINE_RUNTIME_BOUNDARY_DIAGNOSTIC_REASON_COUNT] {
+        self.reason_counts
+    }
+
+    pub const fn span_bucket_counts(self) -> [u32; GBA_MACHINE_RUNTIME_BOUNDARY_SPAN_BUCKET_COUNT] {
+        self.span_bucket_counts
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GbaMachineAudioStepOutcomeView<'a> {
@@ -96,6 +181,7 @@ pub struct GbaMachineStepOutcome {
     hblank_dma_activation_count: u32,
     latest_completed_frame_index: Option<FrameIndex>,
     ppu_step_outcome: GbaPpuStepOutcome,
+    runtime_boundary_diagnostics: GbaMachineRuntimeBoundaryDiagnostics,
     serial_step_outcome: GbaSerialStepOutcome,
     serviced_dma_transfer_count: u32,
     special_dma_activation_count: u32,
@@ -115,6 +201,7 @@ impl GbaMachineStepOutcome {
         self.hblank_dma_activation_count = 0;
         self.latest_completed_frame_index = None;
         self.ppu_step_outcome = GbaPpuStepOutcome::default();
+        self.runtime_boundary_diagnostics = GbaMachineRuntimeBoundaryDiagnostics::default();
         self.serial_step_outcome = GbaSerialStepOutcome::default();
         self.serviced_dma_transfer_count = 0;
         self.special_dma_activation_count = 0;
@@ -150,6 +237,10 @@ impl GbaMachineStepOutcome {
 
     pub const fn ppu_step_outcome(&self) -> &GbaPpuStepOutcome {
         &self.ppu_step_outcome
+    }
+
+    pub const fn runtime_boundary_diagnostics(&self) -> GbaMachineRuntimeBoundaryDiagnostics {
+        self.runtime_boundary_diagnostics
     }
 
     pub const fn serial_step_outcome(&self) -> &GbaSerialStepOutcome {
@@ -366,6 +457,59 @@ impl GbaMachineStepOutcome {
         self.hblank_dma_activation_count += 1;
     }
 
+    pub(crate) fn record_runtime_boundary_eventless_advance(
+        &mut self,
+        active_cycle_count: u32,
+    ) {
+        self.runtime_boundary_diagnostics.eventless_advance_count = self
+            .runtime_boundary_diagnostics
+            .eventless_advance_count
+            .saturating_add(1);
+        self.record_runtime_boundary_span(active_cycle_count);
+    }
+
+    pub(crate) fn record_runtime_boundary_exact_cycle_reason(
+        &mut self,
+        reason: GbaMachineRuntimeBoundaryDiagnosticReason,
+    ) {
+        self.runtime_boundary_diagnostics.reason_counts[reason.index()] = self.runtime_boundary_diagnostics.reason_counts[reason.index()].saturating_add(1);
+    }
+
+    pub(crate) fn record_runtime_boundary_exact_cycle(&mut self) {
+        self.runtime_boundary_diagnostics.exact_boundary_cycle_count = self
+            .runtime_boundary_diagnostics
+            .exact_boundary_cycle_count
+            .saturating_add(1);
+        self.record_runtime_boundary_span(1);
+    }
+
+    pub(crate) fn record_runtime_boundary_failed_eventless_advance(&mut self) {
+        self.runtime_boundary_diagnostics.failed_eventless_advance_count = self
+            .runtime_boundary_diagnostics
+            .failed_eventless_advance_count
+            .saturating_add(1);
+    }
+
+    pub(crate) fn record_runtime_boundary_hardware_chunk(
+        &mut self,
+        active_cycle_count: u32,
+    ) {
+        self.runtime_boundary_diagnostics.hardware_chunk_count = self
+            .runtime_boundary_diagnostics
+            .hardware_chunk_count
+            .saturating_add(1);
+        self.record_runtime_boundary_span(active_cycle_count);
+    }
+
+    fn record_runtime_boundary_span(
+        &mut self,
+        active_cycle_count: u32,
+    ) {
+        let span_bucket_index = runtime_boundary_span_bucket_index(active_cycle_count);
+        self.runtime_boundary_diagnostics.span_bucket_counts[span_bucket_index] =
+            self.runtime_boundary_diagnostics.span_bucket_counts[span_bucket_index].saturating_add(1);
+    }
+
     pub(crate) fn record_serviced_dma_transfers(
         &mut self,
         serviced_dma_transfer_count: u32,
@@ -387,6 +531,19 @@ impl GbaMachineStepOutcome {
     ) {
         self.serial_step_outcome
             .record_transfer_ready_to_finish(remaining_cycles_after_transfer_ready);
+    }
+}
+
+const fn runtime_boundary_span_bucket_index(active_cycle_count: u32) -> usize {
+    match active_cycle_count {
+        0 => 0,
+        1 => 1,
+        2..=8 => 2,
+        9..=32 => 3,
+        33..=128 => 4,
+        129..=512 => 5,
+        513..=2048 => 6,
+        _ => 7,
     }
 }
 

@@ -22,5 +22,8 @@ pub use gba_machine_execution_diagnostic_report::GbaMachineExecutionDiagnosticRe
 pub use gba_machine_recent_hle_software_interrupt_state::{GbaMachineRecentHleSoftwareInterruptEntry, GbaMachineRecentHleSoftwareInterruptState};
 pub use gba_machine_runtime_state::{GbaMachineLowPowerState, GbaMachineRuntimeState};
 pub use gba_machine_step_collection::GbaMachineStepCollection;
-pub use gba_machine_step_outcome::GbaMachineStepOutcome;
+pub use gba_machine_step_outcome::{
+    GBA_MACHINE_RUNTIME_BOUNDARY_DIAGNOSTIC_REASON_COUNT, GBA_MACHINE_RUNTIME_BOUNDARY_SPAN_BUCKET_COUNT, GbaMachineRuntimeBoundaryDiagnosticReason,
+    GbaMachineRuntimeBoundaryDiagnostics, GbaMachineStepOutcome,
+};
 pub use gba_machine_visible_frame::GbaMachineVisibleFrame;

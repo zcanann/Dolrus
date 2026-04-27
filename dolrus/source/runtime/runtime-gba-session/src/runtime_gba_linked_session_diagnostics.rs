@@ -1,6 +1,9 @@
 use std::collections::HashSet;
 
-use emulation_gba_machine::{GbaMachine, GbaMachineDisplayState, GbaMachineLowPowerState, GbaMachineRuntimeState, GbaMachineStepOutcome};
+use emulation_gba_machine::{
+    GBA_MACHINE_RUNTIME_BOUNDARY_DIAGNOSTIC_REASON_COUNT, GBA_MACHINE_RUNTIME_BOUNDARY_SPAN_BUCKET_COUNT, GbaMachine, GbaMachineDisplayState,
+    GbaMachineLowPowerState, GbaMachineRuntimeState, GbaMachineStepOutcome,
+};
 
 const GBA_DISPLAY_MODE_DIAGNOSTIC_BUCKET_COUNT: usize = 8;
 const GBA_BITMAP_DIRECT_SCANLINE_MISS_REASON_DIAGNOSTIC_BUCKET_COUNT: usize = 7;
@@ -19,6 +22,12 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     vblank_dma_activation_count: u64,
     special_dma_activation_count: u64,
     timer_overflow_count: u64,
+    runtime_boundary_exact_cycle_count: u64,
+    runtime_boundary_failed_eventless_advance_count: u64,
+    runtime_boundary_hardware_chunk_count: u64,
+    runtime_boundary_eventless_advance_count: u64,
+    runtime_boundary_reason_counts: [u64; GBA_MACHINE_RUNTIME_BOUNDARY_DIAGNOSTIC_REASON_COUNT],
+    runtime_boundary_span_bucket_counts: [u64; GBA_MACHINE_RUNTIME_BOUNDARY_SPAN_BUCKET_COUNT],
     sampled_instruction_address_count: u64,
     unique_sampled_instruction_address_count: usize,
     repeated_instruction_address_streak: u64,
@@ -120,6 +129,30 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub const fn timer_overflow_count(&self) -> u64 {
         self.timer_overflow_count
+    }
+
+    pub const fn runtime_boundary_exact_cycle_count(&self) -> u64 {
+        self.runtime_boundary_exact_cycle_count
+    }
+
+    pub const fn runtime_boundary_failed_eventless_advance_count(&self) -> u64 {
+        self.runtime_boundary_failed_eventless_advance_count
+    }
+
+    pub const fn runtime_boundary_hardware_chunk_count(&self) -> u64 {
+        self.runtime_boundary_hardware_chunk_count
+    }
+
+    pub const fn runtime_boundary_eventless_advance_count(&self) -> u64 {
+        self.runtime_boundary_eventless_advance_count
+    }
+
+    pub const fn runtime_boundary_reason_counts(&self) -> &[u64; GBA_MACHINE_RUNTIME_BOUNDARY_DIAGNOSTIC_REASON_COUNT] {
+        &self.runtime_boundary_reason_counts
+    }
+
+    pub const fn runtime_boundary_span_bucket_counts(&self) -> &[u64; GBA_MACHINE_RUNTIME_BOUNDARY_SPAN_BUCKET_COUNT] {
+        &self.runtime_boundary_span_bucket_counts
     }
 
     pub const fn sampled_instruction_address_count(&self) -> u64 {
@@ -403,6 +436,34 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             .snapshot
             .timer_overflow_count
             .saturating_add(u64::from(timer_step_outcome.total_overflow_count()));
+
+        let runtime_boundary_diagnostics = step_outcome.runtime_boundary_diagnostics();
+        self.snapshot.runtime_boundary_exact_cycle_count = self
+            .snapshot
+            .runtime_boundary_exact_cycle_count
+            .saturating_add(u64::from(runtime_boundary_diagnostics.exact_boundary_cycle_count()));
+        self.snapshot.runtime_boundary_failed_eventless_advance_count = self
+            .snapshot
+            .runtime_boundary_failed_eventless_advance_count
+            .saturating_add(u64::from(runtime_boundary_diagnostics.failed_eventless_advance_count()));
+        self.snapshot.runtime_boundary_hardware_chunk_count = self
+            .snapshot
+            .runtime_boundary_hardware_chunk_count
+            .saturating_add(u64::from(runtime_boundary_diagnostics.hardware_chunk_count()));
+        self.snapshot.runtime_boundary_eventless_advance_count = self
+            .snapshot
+            .runtime_boundary_eventless_advance_count
+            .saturating_add(u64::from(runtime_boundary_diagnostics.eventless_advance_count()));
+        let runtime_boundary_reason_counts = runtime_boundary_diagnostics.reason_counts();
+        for (reason_index, reason_count) in runtime_boundary_reason_counts.iter().enumerate() {
+            self.snapshot.runtime_boundary_reason_counts[reason_index] =
+                self.snapshot.runtime_boundary_reason_counts[reason_index].saturating_add(u64::from(*reason_count));
+        }
+        let runtime_boundary_span_bucket_counts = runtime_boundary_diagnostics.span_bucket_counts();
+        for (span_bucket_index, span_bucket_count) in runtime_boundary_span_bucket_counts.iter().enumerate() {
+            self.snapshot.runtime_boundary_span_bucket_counts[span_bucket_index] =
+                self.snapshot.runtime_boundary_span_bucket_counts[span_bucket_index].saturating_add(u64::from(*span_bucket_count));
+        }
 
         match machine.runtime_state() {
             Ok(runtime_state) => self.record_runtime_state(runtime_state),

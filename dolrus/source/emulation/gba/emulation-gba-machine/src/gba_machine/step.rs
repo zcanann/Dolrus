@@ -22,7 +22,7 @@ use super::dma_service::GbaMachineDmaServiceSummary;
 use super::runtime_deadline_cache::GbaMachineRuntimeDeadlineSource;
 use super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState};
 use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionStep;
-use crate::{GbaMachineStepCollection, GbaMachineStepOutcome};
+use crate::{GbaMachineRuntimeBoundaryDiagnosticReason, GbaMachineStepCollection, GbaMachineStepOutcome};
 
 const GBA_HLE_IRQ_RETURN_INSTRUCTION_ADDRESS: u32 = 0x0000_0198;
 const GBA_HLE_IRQ_RETURN_OPCODE: u32 = 0xE25E_F004;
@@ -263,6 +263,7 @@ impl GbaMachineRuntimeBoundaryAccumulator {
         chunk: GbaMachineRuntimeHardwareStep,
         timer_overflow_cycle_counts: &[u32],
         step_collection: GbaMachineStepCollection,
+        record_full_hardware_chunk_diagnostics: bool,
     ) -> Result<(), DolrusError> {
         let active_cycle_count_before_chunk = self.recorded_active_cycle_count;
         let timer_step_chunk_is_eventless = chunk.timer_step_chunk.is_eventless();
@@ -292,6 +293,10 @@ impl GbaMachineRuntimeBoundaryAccumulator {
                 active_cycle_count_before_chunk,
                 chunk.active_cycle_count,
             )?;
+        }
+        if step_collection.collect_runtime_boundary_diagnostics() && record_full_hardware_chunk_diagnostics && !chunk.is_eventless() {
+            step_outcome.record_runtime_boundary_hardware_chunk(chunk.active_cycle_count);
+            record_runtime_hardware_step_diagnostic_reasons(step_outcome, chunk);
         }
         if !ppu_step_outcome_is_eventless {
             arm7tdmi_step_summary
@@ -540,6 +545,20 @@ impl GbaMachineRuntimeBoundaryReasonSet {
                 GbaMachineRuntimeBoundaryReason::AudioMmioReplayWrite => Self::AUDIO_MMIO_REPLAY_WRITE_BIT,
             }
             != 0
+    }
+}
+
+impl GbaMachineRuntimeBoundaryReason {
+    const fn diagnostic_reason(self) -> GbaMachineRuntimeBoundaryDiagnosticReason {
+        match self {
+            Self::PpuPhaseEdge => GbaMachineRuntimeBoundaryDiagnosticReason::PpuPhaseEdge,
+            Self::AudioSample => GbaMachineRuntimeBoundaryDiagnosticReason::AudioSample,
+            Self::TimerOverflow => GbaMachineRuntimeBoundaryDiagnosticReason::TimerOverflow,
+            Self::SerialTransfer => GbaMachineRuntimeBoundaryDiagnosticReason::SerialTransfer,
+            Self::IrqEntryDeadline => GbaMachineRuntimeBoundaryDiagnosticReason::IrqEntryDeadline,
+            Self::LowPowerWake => GbaMachineRuntimeBoundaryDiagnosticReason::LowPowerWake,
+            Self::AudioMmioReplayWrite => GbaMachineRuntimeBoundaryDiagnosticReason::AudioMmioReplayWrite,
+        }
     }
 }
 
@@ -1335,8 +1354,14 @@ fn service_runtime_step_cycles(
     step_collection: GbaMachineStepCollection,
 ) -> Result<(), DolrusError> {
     if try_advance_runtime_eventlessly(machine, active_cycle_count)? {
+        if step_collection.collect_runtime_boundary_diagnostics() {
+            step_outcome.record_runtime_boundary_eventless_advance(active_cycle_count);
+        }
         runtime_boundary_accumulator.record_serviced_eventless_cycles(active_cycle_count)?;
         return Ok(());
+    }
+    if step_collection.collect_runtime_boundary_diagnostics() {
+        step_outcome.record_runtime_boundary_failed_eventless_advance();
     }
 
     while active_cycle_count != 0 {
@@ -1345,6 +1370,9 @@ fn service_runtime_step_cycles(
         let Some(next_boundary) = next_eventless_runtime_boundary(machine)? else {
             let next_chunk = step_runtime_hardware_chunk(machine, active_cycle_count)?;
             if next_chunk.is_eventless() {
+                if step_collection.collect_runtime_boundary_diagnostics() {
+                    step_outcome.record_runtime_boundary_eventless_advance(next_chunk.active_cycle_count);
+                }
                 return runtime_boundary_accumulator.record_serviced_eventless_cycles(next_chunk.active_cycle_count);
             }
 
@@ -1354,25 +1382,55 @@ fn service_runtime_step_cycles(
                 next_chunk,
                 machine.runtime_scratch.runtime_timer_overflow_cycle_counts(),
                 step_collection,
+                true,
             );
         };
         if next_boundary.cycle_count <= 1 {
-            let next_chunk = step_runtime_hardware_chunk(machine, active_cycle_count)?;
-            if next_chunk.is_eventless() {
-                return runtime_boundary_accumulator.record_serviced_eventless_cycles(next_chunk.active_cycle_count);
+            if next_boundary.cycle_count == 0 {
+                let next_chunk = step_runtime_hardware_chunk(machine, active_cycle_count)?;
+                if next_chunk.is_eventless() {
+                    if step_collection.collect_runtime_boundary_diagnostics() {
+                        step_outcome.record_runtime_boundary_eventless_advance(next_chunk.active_cycle_count);
+                    }
+                    return runtime_boundary_accumulator.record_serviced_eventless_cycles(next_chunk.active_cycle_count);
+                }
+
+                return runtime_boundary_accumulator.record_hardware_boundary_chunk(
+                    arm7tdmi_step_summary,
+                    step_outcome,
+                    next_chunk,
+                    machine.runtime_scratch.runtime_timer_overflow_cycle_counts(),
+                    step_collection,
+                    true,
+                );
             }
 
-            return runtime_boundary_accumulator.record_hardware_boundary_chunk(
-                arm7tdmi_step_summary,
-                step_outcome,
-                next_chunk,
-                machine.runtime_scratch.runtime_timer_overflow_cycle_counts(),
-                step_collection,
-            );
+            let next_chunk = service_exact_runtime_boundary_cycle(machine, next_boundary.reasons, active_cycle_count - 1)?;
+            if step_collection.collect_runtime_boundary_diagnostics() {
+                step_outcome.record_runtime_boundary_exact_cycle();
+                record_runtime_boundary_reason_diagnostics(step_outcome, next_boundary.reasons);
+            }
+            if next_chunk.is_eventless() {
+                runtime_boundary_accumulator.record_serviced_eventless_cycles(next_chunk.active_cycle_count)?;
+            } else {
+                runtime_boundary_accumulator.record_hardware_boundary_chunk(
+                    arm7tdmi_step_summary,
+                    step_outcome,
+                    next_chunk,
+                    machine.runtime_scratch.runtime_timer_overflow_cycle_counts(),
+                    step_collection,
+                    false,
+                )?;
+            }
+            active_cycle_count -= 1;
+            continue;
         }
 
         let eventless_advance_cycle_count = active_cycle_count.min(next_boundary.cycle_count - 1);
         advance_eventless_runtime_cycles(machine, eventless_advance_cycle_count)?;
+        if step_collection.collect_runtime_boundary_diagnostics() {
+            step_outcome.record_runtime_boundary_eventless_advance(eventless_advance_cycle_count);
+        }
         runtime_boundary_accumulator.record_serviced_eventless_cycles(eventless_advance_cycle_count)?;
         active_cycle_count -= eventless_advance_cycle_count;
 
@@ -1381,6 +1439,10 @@ fn service_runtime_step_cycles(
         }
 
         let next_chunk = service_exact_runtime_boundary_cycle(machine, next_boundary.reasons, active_cycle_count - 1)?;
+        if step_collection.collect_runtime_boundary_diagnostics() {
+            step_outcome.record_runtime_boundary_exact_cycle();
+            record_runtime_boundary_reason_diagnostics(step_outcome, next_boundary.reasons);
+        }
         if next_chunk.is_eventless() {
             runtime_boundary_accumulator.record_serviced_eventless_cycles(next_chunk.active_cycle_count)?;
         } else {
@@ -1390,12 +1452,50 @@ fn service_runtime_step_cycles(
                 next_chunk,
                 machine.runtime_scratch.runtime_timer_overflow_cycle_counts(),
                 step_collection,
+                false,
             )?;
         }
         active_cycle_count -= 1;
     }
 
     Ok(())
+}
+
+fn record_runtime_boundary_reason_diagnostics(
+    step_outcome: &mut GbaMachineStepOutcome,
+    boundary_reasons: GbaMachineRuntimeBoundaryReasonSet,
+) {
+    for boundary_reason in [
+        GbaMachineRuntimeBoundaryReason::PpuPhaseEdge,
+        GbaMachineRuntimeBoundaryReason::AudioSample,
+        GbaMachineRuntimeBoundaryReason::TimerOverflow,
+        GbaMachineRuntimeBoundaryReason::SerialTransfer,
+        GbaMachineRuntimeBoundaryReason::IrqEntryDeadline,
+        GbaMachineRuntimeBoundaryReason::LowPowerWake,
+        GbaMachineRuntimeBoundaryReason::AudioMmioReplayWrite,
+    ] {
+        if boundary_reasons.contains(boundary_reason) {
+            step_outcome.record_runtime_boundary_exact_cycle_reason(boundary_reason.diagnostic_reason());
+        }
+    }
+}
+
+fn record_runtime_hardware_step_diagnostic_reasons(
+    step_outcome: &mut GbaMachineStepOutcome,
+    chunk: GbaMachineRuntimeHardwareStep,
+) {
+    if !chunk.ppu_runtime_step_outcome.is_eventless() {
+        step_outcome.record_runtime_boundary_exact_cycle_reason(GbaMachineRuntimeBoundaryDiagnosticReason::PpuPhaseEdge);
+    }
+    if !chunk.audio_step_chunk.is_eventless() {
+        step_outcome.record_runtime_boundary_exact_cycle_reason(GbaMachineRuntimeBoundaryDiagnosticReason::AudioSample);
+    }
+    if !chunk.timer_step_chunk.is_eventless() {
+        step_outcome.record_runtime_boundary_exact_cycle_reason(GbaMachineRuntimeBoundaryDiagnosticReason::TimerOverflow);
+    }
+    if chunk.serial_step_outcome.advanced_transfer() || chunk.serial_step_outcome.transfer_ready_to_finish() {
+        step_outcome.record_runtime_boundary_exact_cycle_reason(GbaMachineRuntimeBoundaryDiagnosticReason::SerialTransfer);
+    }
 }
 
 fn service_overrun_runtime_step_cycles(
@@ -2182,6 +2282,7 @@ mod tests {
         runtime_boundary_candidate, service_instruction_runtime_boundaries, service_runtime_step_cycles, step_runtime_hardware_chunk,
         try_advance_runtime_eventlessly,
     };
+    use crate::GbaMachineRuntimeBoundaryDiagnosticReason;
 
     const AUDIO_CONTROL_HALFWORD_STORE_OPCODE: u32 = 0xE1C0_10B0;
     const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
@@ -2411,6 +2512,133 @@ mod tests {
         runtime_boundary_accumulator
             .finalize(&mut arm7tdmi_step_summary, &mut machine_step_outcome)
             .unwrap();
+    }
+
+    #[test]
+    fn runtime_boundary_diagnostics_record_eventless_advances_only_for_full_collection() {
+        let mut full_machine = GbaMachine::new().unwrap();
+        let mut runtime_essentials_machine = GbaMachine::new().unwrap();
+        let mut full_outcome = crate::GbaMachineStepOutcome::default();
+        let mut runtime_essentials_outcome = crate::GbaMachineStepOutcome::default();
+        let mut full_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+        let mut runtime_essentials_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+        let mut full_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+        let mut runtime_essentials_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+        full_step_summary.machine_active_cycle_count = 1;
+        runtime_essentials_step_summary.machine_active_cycle_count = 1;
+
+        service_runtime_step_cycles(
+            &mut full_machine,
+            &mut full_outcome,
+            &mut full_step_summary,
+            &mut full_boundary_accumulator,
+            1,
+            crate::GbaMachineStepCollection::Full,
+        )
+        .unwrap();
+        service_runtime_step_cycles(
+            &mut runtime_essentials_machine,
+            &mut runtime_essentials_outcome,
+            &mut runtime_essentials_step_summary,
+            &mut runtime_essentials_boundary_accumulator,
+            1,
+            crate::GbaMachineStepCollection::RuntimeEssentials,
+        )
+        .unwrap();
+
+        assert_eq!(
+            full_outcome
+                .runtime_boundary_diagnostics()
+                .eventless_advance_count(),
+            1
+        );
+        assert_eq!(
+            runtime_essentials_outcome
+                .runtime_boundary_diagnostics()
+                .eventless_advance_count(),
+            0
+        );
+    }
+
+    #[test]
+    fn runtime_boundary_diagnostics_record_exact_boundary_reasons() {
+        let mut machine = GbaMachine::new().unwrap();
+        let next_boundary = next_eventless_runtime_boundary(&mut machine).unwrap().unwrap();
+        let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+        let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+        let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+        arm7tdmi_step_summary.machine_active_cycle_count = next_boundary.cycle_count;
+
+        service_runtime_step_cycles(
+            &mut machine,
+            &mut machine_step_outcome,
+            &mut arm7tdmi_step_summary,
+            &mut runtime_boundary_accumulator,
+            next_boundary.cycle_count,
+            crate::GbaMachineStepCollection::Full,
+        )
+        .unwrap();
+
+        let diagnostics = machine_step_outcome.runtime_boundary_diagnostics();
+        assert_eq!(diagnostics.exact_boundary_cycle_count(), 1);
+        assert_eq!(diagnostics.hardware_chunk_count(), 0);
+        assert_eq!(diagnostics.eventless_advance_count(), 1);
+        for boundary_reason in [
+            GbaMachineRuntimeBoundaryReason::PpuPhaseEdge,
+            GbaMachineRuntimeBoundaryReason::AudioSample,
+            GbaMachineRuntimeBoundaryReason::TimerOverflow,
+            GbaMachineRuntimeBoundaryReason::SerialTransfer,
+            GbaMachineRuntimeBoundaryReason::IrqEntryDeadline,
+            GbaMachineRuntimeBoundaryReason::LowPowerWake,
+            GbaMachineRuntimeBoundaryReason::AudioMmioReplayWrite,
+        ] {
+            let diagnostic_reason = boundary_reason.diagnostic_reason();
+            assert_eq!(
+                diagnostics.reason_counts()[diagnostic_reason.index()] != 0,
+                next_boundary.reasons.contains(boundary_reason),
+                "unexpected diagnostic count for {}",
+                diagnostic_reason.label(),
+            );
+        }
+    }
+
+    #[test]
+    fn one_cycle_runtime_boundaries_use_exact_service_instead_of_broad_hardware_chunks() {
+        let mut machine = GbaMachine::new().unwrap();
+        let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+        assert!(ppu_phase_edge_cycle_count > 1);
+        machine
+            .ppu_controller
+            .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count - 1)
+            .unwrap();
+
+        let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+        let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+        let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+        arm7tdmi_step_summary.machine_active_cycle_count = 1;
+
+        service_runtime_step_cycles(
+            &mut machine,
+            &mut machine_step_outcome,
+            &mut arm7tdmi_step_summary,
+            &mut runtime_boundary_accumulator,
+            1,
+            crate::GbaMachineStepCollection::Full,
+        )
+        .unwrap();
+
+        let diagnostics = machine_step_outcome.runtime_boundary_diagnostics();
+        assert_eq!(runtime_boundary_accumulator.recorded_active_cycle_count, 1);
+        assert_eq!(diagnostics.exact_boundary_cycle_count(), 1);
+        assert_eq!(diagnostics.hardware_chunk_count(), 0);
+        assert_eq!(diagnostics.reason_counts()[GbaMachineRuntimeBoundaryDiagnosticReason::PpuPhaseEdge.index()], 1);
+        assert_eq!(
+            arm7tdmi_step_summary
+                .ppu_runtime_step_outcome
+                .ppu_step_outcome
+                .hblank_start_count(),
+            1
+        );
     }
 
     #[test]

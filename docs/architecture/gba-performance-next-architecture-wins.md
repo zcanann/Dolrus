@@ -58,11 +58,14 @@ The next runtime win is not more public-summary trimming. The hot work is how of
 
 ### Phase 1. Boundary reason and span telemetry
 
-Action items:
+Current status:
 
-- Add low-overhead diagnostics for runtime boundary reasons: PPU, audio sample, timer overflow, serial, IRQ delay, low-power wake, and audio MMIO replay.
-- Count exact-boundary cycles, full hardware chunks, eventless advances, failed eventless advance attempts, and span length buckets.
-- Keep telemetry gated behind diagnostic collection so live desktop does not pay for counters by default.
+- Machine step outcomes now expose gated runtime-boundary diagnostics for exact-cycle service, full hardware chunks, eventless advances, failed eventless proofs, reason counts, and span buckets.
+- Runtime linked-session diagnostics aggregate those counters across machines.
+- Headless smoke JSON reports the aggregate reason and span counters so the next profile can separate real hardware-edge frequency from proof failures.
+
+Remaining action items:
+
 - Use the counters to decide whether the next runtime slice is PPU/audio/timer exact-edge frequency, IRQ delay, audio MMIO replay, or serial conservatism.
 
 Exit criteria:
@@ -72,9 +75,15 @@ Exit criteria:
 
 ### Phase 2. Exact-boundary narrow service
 
+Current status:
+
+- Cached one-cycle machine-local eventful boundaries now use `service_exact_runtime_boundary_cycle` instead of the broad hardware chunk path.
+- Exact-source service is counted separately from full hardware chunk fallback in diagnostics.
+- Exact-now boundaries still use the conservative broad path until the due-now PPU and serial accounting edge cases are audited.
+
 Action items:
 
-- Prefer `service_exact_runtime_boundary_cycle` for due machine-local boundaries instead of falling back to broad `step_runtime_hardware_chunk` when a cached boundary is due now or due in one cycle.
+- Prefer `service_exact_runtime_boundary_cycle` for due-now machine-local boundaries instead of falling back to broad `step_runtime_hardware_chunk` once due-now event-cycle accounting is proven.
 - Service only the due sources plus coupled sources, while eventlessly advancing unaffected timer/audio/PPU/serial state for the same cycle.
 - Audit and test simultaneous-source cases: PPU plus DMA trigger, timer plus audio FIFO refill, timer plus IRQ delay, and serial activity.
 - Keep full hardware chunk service as the conservative fallback for unknown or multi-source cases until explicitly proven.
@@ -278,8 +287,8 @@ Exit criteria:
 
 ## Suggested Execution Order
 
-1. Priority 1 Phase 1: add boundary reason/span telemetry so the remaining runtime bucket is no longer a black box.
-2. Priority 1 Phase 2: narrow exact-boundary service and reduce broad hardware chunk entry when a cached due-source mask is already known.
+1. Run a diagnostic smoke/profile pass and read the new runtime-boundary reason/span counters.
+2. Priority 1 Phase 2: finish due-now exact-boundary service if the counters show broad hardware chunks are still a major fallback.
 3. Priority 1 Phase 3: add machine-local quiet-window proof and randomized window equivalence tests.
 4. Priority 2 Phase 1 and Phase 2: use display diagnostics to pick the common scanline path, then specialize bitmap/object row runs.
 5. Priority 3 Phase 1: reduce active block-tail repeated lookup/classification using the same conservative boundary proof.

@@ -27,6 +27,10 @@ impl GbaMachineStepCollection {
     pub const fn collect_public_step_diagnostics(self) -> bool {
         matches!(self, Self::Full)
     }
+
+    pub const fn collect_runtime_boundary_diagnostics(self) -> bool {
+        matches!(self, Self::Full)
+    }
 }
 
 #[cfg(test)]
@@ -41,6 +45,7 @@ mod tests {
         assert!(!collection.collect_public_timer_step_outcome());
         assert!(!collection.collect_public_ppu_step_outcome());
         assert!(!collection.collect_public_step_diagnostics());
+        assert!(!collection.collect_runtime_boundary_diagnostics());
     }
 
     #[test]
@@ -51,5 +56,6 @@ mod tests {
         assert!(collection.collect_public_timer_step_outcome());
         assert!(collection.collect_public_ppu_step_outcome());
         assert!(collection.collect_public_step_diagnostics());
+        assert!(collection.collect_runtime_boundary_diagnostics());
     }
 }
