@@ -16,6 +16,9 @@ pub(super) enum GbaMachineRuntimeDeadlineSource {
 pub(super) struct GbaMachineRuntimeDeadlineCache {
     valid_sources_bitmask: u8,
     armed_sources_bitmask: u8,
+    eventful_boundary_valid: bool,
+    eventful_boundary_armed_sources_bitmask: u8,
+    eventful_boundary_cycle_count: u32,
     ppu_cycle_count: u32,
     audio_cycle_count: u32,
     timer_cycle_count: u32,
@@ -38,6 +41,7 @@ impl GbaMachineRuntimeDeadlineCache {
     pub(super) fn invalidate_all(&mut self) {
         self.valid_sources_bitmask = 0;
         self.armed_sources_bitmask = 0;
+        self.invalidate_eventful_boundary();
     }
 
     pub(super) fn invalidate_eventful_runtime_step_sources(&mut self) {
@@ -90,6 +94,7 @@ impl GbaMachineRuntimeDeadlineCache {
         }
 
         self.consume_cycles_bitmask(Self::EVENTLESS_ADVANCEABLE_SOURCES_BITMASK, elapsed_cycles);
+        self.invalidate_eventful_boundary();
     }
 
     pub(super) fn is_valid(
@@ -117,12 +122,42 @@ impl GbaMachineRuntimeDeadlineCache {
         })
     }
 
+    pub(super) fn cached_eventful_boundary(self) -> Option<Option<(u32, u8)>> {
+        if !self.eventful_boundary_valid {
+            return None;
+        }
+
+        Some((self.eventful_boundary_armed_sources_bitmask != 0).then_some((self.eventful_boundary_cycle_count, self.eventful_boundary_armed_sources_bitmask)))
+    }
+
+    pub(super) fn set_eventful_boundary(
+        &mut self,
+        boundary: Option<(u32, u8)>,
+    ) {
+        self.eventful_boundary_valid = true;
+        if let Some((cycle_count, source_bitmask)) = boundary {
+            self.eventful_boundary_cycle_count = cycle_count;
+            self.eventful_boundary_armed_sources_bitmask = source_bitmask;
+        } else {
+            self.eventful_boundary_cycle_count = 0;
+            self.eventful_boundary_armed_sources_bitmask = 0;
+        }
+    }
+
     fn invalidate_sources_bitmask(
         &mut self,
         bitmask: u8,
     ) {
         self.valid_sources_bitmask &= !bitmask;
         self.armed_sources_bitmask &= !bitmask;
+        if bitmask & Self::EVENTFUL_RUNTIME_STEP_SOURCES_BITMASK != 0 {
+            self.invalidate_eventful_boundary();
+        }
+    }
+
+    fn invalidate_eventful_boundary(&mut self) {
+        self.eventful_boundary_valid = false;
+        self.eventful_boundary_armed_sources_bitmask = 0;
     }
 
     fn consume_cycles_bitmask(
@@ -161,6 +196,9 @@ impl GbaMachineRuntimeDeadlineCache {
     ) {
         let source_bitmask = source.bitmask();
         self.valid_sources_bitmask |= source_bitmask;
+        if source_bitmask & Self::EVENTFUL_RUNTIME_STEP_SOURCES_BITMASK != 0 {
+            self.invalidate_eventful_boundary();
+        }
 
         match cycle_count {
             Some(cycle_count) => {
@@ -182,7 +220,7 @@ impl GbaMachineRuntimeDeadlineCache {
 }
 
 impl GbaMachineRuntimeDeadlineSource {
-    const fn bitmask(self) -> u8 {
+    pub(super) const fn bitmask(self) -> u8 {
         match self {
             GbaMachineRuntimeDeadlineSource::Ppu => GbaMachineRuntimeDeadlineCache::PPU_BIT,
             GbaMachineRuntimeDeadlineSource::Audio => GbaMachineRuntimeDeadlineCache::AUDIO_BIT,
@@ -248,6 +286,17 @@ impl GbaMachine {
         self.runtime_deadline_cache.set_cycle_count(source, cycle_count);
         Ok(cycle_count)
     }
+
+    pub(super) fn cached_eventful_runtime_boundary(&self) -> Option<Option<(u32, u8)>> {
+        self.runtime_deadline_cache.cached_eventful_boundary()
+    }
+
+    pub(super) fn set_cached_eventful_runtime_boundary(
+        &mut self,
+        boundary: Option<(u32, u8)>,
+    ) {
+        self.runtime_deadline_cache.set_eventful_boundary(boundary);
+    }
 }
 
 pub(super) fn invalidate_runtime_deadlines_for_mmio_store(
@@ -287,5 +336,20 @@ mod tests {
         assert_eq!(cache.cycle_count(GbaMachineRuntimeDeadlineSource::Audio), Some(4));
         assert_eq!(cache.cycle_count(GbaMachineRuntimeDeadlineSource::Timer), Some(1));
         assert_eq!(cache.cycle_count(GbaMachineRuntimeDeadlineSource::Serial), Some(1));
+    }
+
+    #[test]
+    fn eventful_boundary_cache_invalidates_with_eventful_sources() {
+        let mut cache = GbaMachineRuntimeDeadlineCache::default();
+        cache.set_eventful_boundary(Some((8, GbaMachineRuntimeDeadlineSource::Ppu.bitmask())));
+
+        assert_eq!(
+            cache.cached_eventful_boundary(),
+            Some(Some((8, GbaMachineRuntimeDeadlineSource::Ppu.bitmask())))
+        );
+
+        cache.invalidate_source(GbaMachineRuntimeDeadlineSource::Audio);
+
+        assert_eq!(cache.cached_eventful_boundary(), None);
     }
 }

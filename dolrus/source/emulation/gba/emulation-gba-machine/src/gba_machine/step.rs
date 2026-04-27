@@ -604,32 +604,82 @@ fn record_runtime_boundary_candidate(
     }
 }
 
+fn record_runtime_boundary_source_candidate(
+    next_boundary: &mut Option<(GbaMachineRuntimeBoundary, u8)>,
+    cycle_count: Option<u32>,
+    reason: GbaMachineRuntimeBoundaryReason,
+    source: GbaMachineRuntimeDeadlineSource,
+) {
+    let Some(candidate_cycle_count) = cycle_count else {
+        return;
+    };
+
+    match next_boundary {
+        Some((next_boundary, _)) if candidate_cycle_count > next_boundary.cycle_count => {}
+        Some((next_boundary, source_bitmask)) if candidate_cycle_count == next_boundary.cycle_count => {
+            next_boundary.reasons.insert(reason);
+            *source_bitmask |= source.bitmask();
+        }
+        _ => {
+            *next_boundary = Some((GbaMachineRuntimeBoundary::new(candidate_cycle_count, reason), source.bitmask()));
+        }
+    }
+}
+
+fn runtime_boundary_from_cached_eventful_sources(
+    cycle_count: u32,
+    source_bitmask: u8,
+) -> GbaMachineRuntimeBoundary {
+    let mut reasons = GbaMachineRuntimeBoundaryReasonSet::default();
+    if source_bitmask & GbaMachineRuntimeDeadlineSource::Ppu.bitmask() != 0 {
+        reasons.insert(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge);
+    }
+    if source_bitmask & GbaMachineRuntimeDeadlineSource::Audio.bitmask() != 0 {
+        reasons.insert(GbaMachineRuntimeBoundaryReason::AudioSample);
+    }
+    if source_bitmask & GbaMachineRuntimeDeadlineSource::Timer.bitmask() != 0 {
+        reasons.insert(GbaMachineRuntimeBoundaryReason::TimerOverflow);
+    }
+    if source_bitmask & GbaMachineRuntimeDeadlineSource::Serial.bitmask() != 0 {
+        reasons.insert(GbaMachineRuntimeBoundaryReason::SerialTransfer);
+    }
+
+    GbaMachineRuntimeBoundary { cycle_count, reasons }
+}
+
 fn next_eventless_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<GbaMachineRuntimeBoundary>, DolrusError> {
-    let mut next_boundary = None;
-    record_runtime_boundary_candidate(
-        &mut next_boundary,
-        runtime_boundary_candidate(ppu_cycles_until_next_runtime_boundary(machine)?, GbaMachineRuntimeBoundaryReason::PpuPhaseEdge),
+    if let Some(cached_boundary) = machine.cached_eventful_runtime_boundary() {
+        return Ok(cached_boundary.map(|(cycle_count, source_bitmask)| runtime_boundary_from_cached_eventful_sources(cycle_count, source_bitmask)));
+    }
+
+    let mut next_boundary_and_sources = None;
+    record_runtime_boundary_source_candidate(
+        &mut next_boundary_and_sources,
+        ppu_cycles_until_next_runtime_boundary(machine)?,
+        GbaMachineRuntimeBoundaryReason::PpuPhaseEdge,
+        GbaMachineRuntimeDeadlineSource::Ppu,
     );
-    record_runtime_boundary_candidate(
-        &mut next_boundary,
-        runtime_boundary_candidate(audio_cycles_until_next_runtime_boundary(machine)?, GbaMachineRuntimeBoundaryReason::AudioSample),
+    record_runtime_boundary_source_candidate(
+        &mut next_boundary_and_sources,
+        audio_cycles_until_next_runtime_boundary(machine)?,
+        GbaMachineRuntimeBoundaryReason::AudioSample,
+        GbaMachineRuntimeDeadlineSource::Audio,
     );
-    record_runtime_boundary_candidate(
-        &mut next_boundary,
-        runtime_boundary_candidate(
-            timer_cycles_until_next_runtime_boundary(machine)?,
-            GbaMachineRuntimeBoundaryReason::TimerOverflow,
-        ),
+    record_runtime_boundary_source_candidate(
+        &mut next_boundary_and_sources,
+        timer_cycles_until_next_runtime_boundary(machine)?,
+        GbaMachineRuntimeBoundaryReason::TimerOverflow,
+        GbaMachineRuntimeDeadlineSource::Timer,
     );
-    record_runtime_boundary_candidate(
-        &mut next_boundary,
-        runtime_boundary_candidate(
-            serial_cycles_until_next_runtime_boundary(machine)?,
-            GbaMachineRuntimeBoundaryReason::SerialTransfer,
-        ),
+    record_runtime_boundary_source_candidate(
+        &mut next_boundary_and_sources,
+        serial_cycles_until_next_runtime_boundary(machine)?,
+        GbaMachineRuntimeBoundaryReason::SerialTransfer,
+        GbaMachineRuntimeDeadlineSource::Serial,
     );
 
-    Ok(next_boundary)
+    machine.set_cached_eventful_runtime_boundary(next_boundary_and_sources.map(|(boundary, source_bitmask)| (boundary.cycle_count, source_bitmask)));
+    Ok(next_boundary_and_sources.map(|(boundary, _)| boundary))
 }
 
 fn next_scheduler_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<GbaMachineRuntimeBoundary>, DolrusError> {

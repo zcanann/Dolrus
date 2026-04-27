@@ -1,0 +1,17 @@
+Session focus:
+- Continued Priority 1 Phase 2 from the refreshed GBA performance architecture plan: reduce repeated runtime deadline and boundary queries.
+
+Changes made:
+- Added a derived eventful-boundary cache on top of the existing per-source runtime deadline cache.
+- Cached the combined earliest PPU/audio/timer/serial boundary and its coincident source bitmask after refreshing the per-source deadlines.
+- Invalidated the derived boundary whenever an eventful source changes, is invalidated, or eventless cycles are consumed.
+- Updated `next_eventless_runtime_boundary` to reuse the derived boundary cache before rebuilding the same earliest-boundary summary.
+- Added unit coverage that the derived eventful-boundary cache invalidates when an underlying eventful source invalidates.
+
+Validation:
+- `cargo test -p emulation-gba-machine runtime`
+- `cargo test --workspace`
+
+Notes:
+- This does not remove the conservative exact-now guard. It keeps the current safety posture for unaudited mutation paths while reducing repeated combined-boundary reconstruction when source deadlines remain valid.
+- Next useful scheduler slice is to audit the exact-now guard and invalidation coverage so more calls can rely on the deadline cache directly.
