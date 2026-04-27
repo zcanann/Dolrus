@@ -2,6 +2,7 @@ use crate::RuntimeGbaLinkedSessionPublishedFrame;
 use crate::runtime_gba_linked_machine_stepper::RuntimeGbaLinkedMachineStepper;
 use crate::runtime_gba_linked_session_diagnostics::{RuntimeGbaLinkedSessionDiagnosticsAccumulator, RuntimeGbaLinkedSessionDiagnosticsSnapshot};
 use common_errors::DolrusError;
+use emulation_gba_machine::GbaMachineStepCollection;
 use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionStepOutcome};
 use emulation_session_types::SessionId;
 use std::{
@@ -57,6 +58,15 @@ impl RuntimeGbaLinkedSession {
         machine_count: usize,
         request_repaint: Arc<dyn Fn() + Send + Sync>,
     ) -> Result<Self, DolrusError> {
+        Self::load_repeated_rom_path_with_step_collection(rom_path, machine_count, request_repaint, GbaMachineStepCollection::Full)
+    }
+
+    pub fn load_repeated_rom_path_with_step_collection(
+        rom_path: &Path,
+        machine_count: usize,
+        request_repaint: Arc<dyn Fn() + Send + Sync>,
+        step_collection: GbaMachineStepCollection,
+    ) -> Result<Self, DolrusError> {
         let rom_bytes =
             std::fs::read(rom_path).map_err(|error| DolrusError::new(format!("Failed to read ROM bytes from {}: {}", rom_path.display(), error)))?;
         let session_id = SessionId(NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed));
@@ -93,6 +103,7 @@ impl RuntimeGbaLinkedSession {
             raw_frame_state.clone(),
             pressed_keys_mask.clone(),
             stop_requested.clone(),
+            step_collection,
         ));
 
         Ok(Self {
@@ -178,10 +189,18 @@ fn spawn_linked_session_worker(
     frame_state: Arc<RwLock<RuntimeGbaLinkedSessionRawFrameState>>,
     pressed_keys_mask: Arc<AtomicU16>,
     stop_requested: Arc<AtomicBool>,
+    step_collection: GbaMachineStepCollection,
 ) -> JoinHandle<()> {
     thread::spawn(move || {
         let worker_result = panic::catch_unwind(AssertUnwindSafe(|| {
-            run_linked_session_worker(&mut linked_session, &request_repaint, &frame_state, &pressed_keys_mask, &stop_requested)
+            run_linked_session_worker(
+                &mut linked_session,
+                &request_repaint,
+                &frame_state,
+                &pressed_keys_mask,
+                &stop_requested,
+                step_collection,
+            )
         }));
 
         match worker_result {
@@ -212,6 +231,7 @@ fn run_linked_session_worker(
     frame_state: &Arc<RwLock<RuntimeGbaLinkedSessionRawFrameState>>,
     pressed_keys_mask: &Arc<AtomicU16>,
     stop_requested: &Arc<AtomicBool>,
+    step_collection: GbaMachineStepCollection,
 ) -> Result<(), String> {
     let console_count = linked_session.topology_summary().console_handles().len();
     let mut machine_stepper =
@@ -257,13 +277,15 @@ fn run_linked_session_worker(
             remaining_elapsed_cycles -= step_cycle_count;
 
             linked_session
-                .step_into_with_machine_stepper(step_cycle_count, &mut step_outcome, &mut machine_stepper)
+                .step_into_with_machine_stepper_and_collection(step_cycle_count, &mut step_outcome, &mut machine_stepper, step_collection)
                 .map_err(|error| format!("Live linked GBA session stepping failed: {}", error.message()))?;
-            if let Some(machine_step_outcome) = step_outcome.machine_step_outcome(0) {
-                let machine = linked_session
-                    .machine(0)
-                    .map_err(|error| format!("Live linked GBA session diagnostic machine lookup failed: {}", error.message()))?;
-                diagnostics_accumulator.record_step(machine, machine_step_outcome);
+            if step_collection.collect_public_step_diagnostics() {
+                if let Some(machine_step_outcome) = step_outcome.machine_step_outcome(0) {
+                    let machine = linked_session
+                        .machine(0)
+                        .map_err(|error| format!("Live linked GBA session diagnostic machine lookup failed: {}", error.message()))?;
+                    diagnostics_accumulator.record_step(machine, machine_step_outcome);
+                }
             }
 
             if step_outcome.blocked_on_joybus_host_work() {
@@ -284,7 +306,9 @@ fn run_linked_session_worker(
             }
         }
 
-        write_diagnostics_snapshot(frame_state, diagnostics_accumulator.snapshot());
+        if step_collection.collect_public_step_diagnostics() {
+            write_diagnostics_snapshot(frame_state, diagnostics_accumulator.snapshot());
+        }
 
         if !published_completed_frame {
             thread::sleep(SESSION_IDLE_SLEEP);

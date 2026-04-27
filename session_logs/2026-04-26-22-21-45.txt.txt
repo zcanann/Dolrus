@@ -1,0 +1,35 @@
+GBA runtime step collection modalities.
+
+Context:
+- The owner called out record_runtime_step_chunk as a large profile bucket and clarified the correctness boundary:
+  - Device emulation must remain memory/timing correct under buggy game behavior.
+  - Optimizations may only avoid client/debug data collection, not skip hardware side effects.
+  - Audio buffers should remain produced for now so future profiles include the real audio cost.
+
+Change:
+- Added GbaMachineStepCollection in emulation-gba-machine with two current profiles:
+  - Full: preserves the existing public step outcome behavior.
+  - RuntimeEssentials: keeps device advancement and correctness signals, but suppresses public PPU step counters and public step diagnostics.
+- Added step_into_with_collection on GbaMachine and GbaLinkedSession.
+- Threaded the collection profile through GbaLinkedSessionMachineStepper and RuntimeGbaLinkedMachineStepper, including worker-thread dispatch.
+- Added RuntimeGbaLinkedSession::load_repeated_rom_path_with_step_collection.
+- Updated app-desktop live GBA launch to use RuntimeEssentials.
+- Left app-headless, smoke, diagnostic commands, and default linked-session APIs on Full so existing diagnostic behavior remains unchanged.
+- Gated the runtime diagnostics accumulator behind the same full-collection flag, so desktop essentials mode does not keep sampling per-step diagnostic state while also suppressing those counters.
+
+Correctness note:
+- Timer/audio/PPU/serial devices still advance through the same runtime stepping path.
+- Audio sample production remains enabled.
+- Audio DMA refill timing, timer overflow handling, serial transfer timing, frame handoff publication, and IRQ/DMA-facing side effects are still computed before deciding what public outcome data to retain.
+
+Validation:
+- cargo test -p emulation-gba-machine --lib
+- cargo test -p runtime-gba-session
+- cargo test -p emulation-session-orchestrator
+- cargo test -p app-desktop desktop_launches_four_machine_sessions_by_default
+- cargo test --workspace
+
+Next:
+- Reprofile four-GBA desktop with RuntimeEssentials to see how much was diagnostic collection versus real device work.
+- Audio is intentionally still in the profile. If it is large, wire client audio output end to end before considering any "no audio sink" fast path.
+- The larger structural targets remain: linked-session chunk sizing, more PPU direct paths, ROM metadata reuse for repeated machine loads, and possibly a clearer internal split between correctness-event summaries and public diagnostic outcomes.

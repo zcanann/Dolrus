@@ -8,6 +8,7 @@ mod gba_machine_execution_diagnostic_report;
 mod gba_machine_hle_software_interrupt;
 mod gba_machine_recent_hle_software_interrupt_state;
 mod gba_machine_runtime_state;
+mod gba_machine_step_collection;
 mod gba_machine_step_outcome;
 mod gba_machine_visible_frame;
 
@@ -20,5 +21,6 @@ pub use gba_machine_display_state::GbaMachineDisplayState;
 pub use gba_machine_execution_diagnostic_report::GbaMachineExecutionDiagnosticReport;
 pub use gba_machine_recent_hle_software_interrupt_state::{GbaMachineRecentHleSoftwareInterruptEntry, GbaMachineRecentHleSoftwareInterruptState};
 pub use gba_machine_runtime_state::{GbaMachineLowPowerState, GbaMachineRuntimeState};
+pub use gba_machine_step_collection::GbaMachineStepCollection;
 pub use gba_machine_step_outcome::GbaMachineStepOutcome;
 pub use gba_machine_visible_frame::GbaMachineVisibleFrame;

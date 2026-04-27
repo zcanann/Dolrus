@@ -1,5 +1,6 @@
 use crate::models::desktop::desktop_repaint_signal::DesktopRepaintSignal;
 use crate::runtime_failure_report::write_live_gba_session_failure_report;
+use emulation_gba_machine::GbaMachineStepCollection;
 use runtime_gba_session::{RuntimeGbaLinkedSession, RuntimeGbaLinkedSessionPublishedFrame};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -404,12 +405,17 @@ impl DesktopAppState {
         self.launched_entry_path = Some(rom_path.clone());
         self.log(format!("Launch requested for {}", display_name));
 
-        match RuntimeGbaLinkedSession::load_repeated_rom_path(&rom_path, LIVE_LINKED_GBA_SESSION_MACHINE_COUNT, {
-            let repaint_signal = self.repaint_signal.clone();
-            Arc::new(move || {
-                repaint_signal.request_repaint();
-            })
-        }) {
+        match RuntimeGbaLinkedSession::load_repeated_rom_path_with_step_collection(
+            &rom_path,
+            LIVE_LINKED_GBA_SESSION_MACHINE_COUNT,
+            {
+                let repaint_signal = self.repaint_signal.clone();
+                Arc::new(move || {
+                    repaint_signal.request_repaint();
+                })
+            },
+            GbaMachineStepCollection::RuntimeEssentials,
+        ) {
             Ok(gba_session) => {
                 self.gba_session = Some(gba_session);
                 self.log(format!(

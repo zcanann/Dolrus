@@ -21,8 +21,8 @@ use super::audio_mmio_replay::{
 use super::dma_service::GbaMachineDmaServiceSummary;
 use super::runtime_deadline_cache::GbaMachineRuntimeDeadlineSource;
 use super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState};
-use crate::GbaMachineStepOutcome;
 use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionStep;
+use crate::{GbaMachineStepCollection, GbaMachineStepOutcome};
 
 const GBA_HLE_IRQ_RETURN_INSTRUCTION_ADDRESS: u32 = 0x0000_0198;
 const GBA_HLE_IRQ_RETURN_OPCODE: u32 = 0xE25E_F004;
@@ -43,6 +43,15 @@ impl GbaMachine {
         &mut self,
         elapsed_cycles: u32,
         step_outcome: &mut GbaMachineStepOutcome,
+    ) -> Result<(), DolrusError> {
+        self.step_into_with_collection(elapsed_cycles, step_outcome, GbaMachineStepCollection::Full)
+    }
+
+    pub fn step_into_with_collection(
+        &mut self,
+        elapsed_cycles: u32,
+        step_outcome: &mut GbaMachineStepOutcome,
+        step_collection: GbaMachineStepCollection,
     ) -> Result<(), DolrusError> {
         step_outcome.reset();
         // Keep deadline caching scoped to a single public machine step so host-side setup
@@ -114,22 +123,26 @@ impl GbaMachine {
             synchronize_arm7tdmi_irq_entry_delay(self)?;
         }
 
-        step_outcome.set_ppu_step_outcome(ppu_step_outcome);
+        if step_collection.collect_public_ppu_step_outcome() {
+            step_outcome.set_ppu_step_outcome(ppu_step_outcome);
+        }
         step_outcome.set_serial_step_outcome(serial_step_outcome);
-        step_outcome.record_executed_arm7tdmi_instructions(executed_instruction_count);
         if let Some(latest_completed_frame_index) = latest_completed_frame_index {
             step_outcome.record_completed_frame_handoffs(completed_frame_handoff_count, latest_completed_frame_index);
         }
-        for _activation_index in 0..audio_dma_request_summary.activation_count {
-            step_outcome.record_special_dma_activation();
+        if step_collection.collect_public_step_diagnostics() {
+            step_outcome.record_executed_arm7tdmi_instructions(executed_instruction_count);
+            for _activation_index in 0..audio_dma_request_summary.activation_count {
+                step_outcome.record_special_dma_activation();
+            }
+            for _activation_index in 0..hblank_dma_activation_count {
+                step_outcome.record_hblank_dma_activation();
+            }
+            for _activation_index in 0..vblank_dma_activation_count {
+                step_outcome.record_vblank_dma_activation();
+            }
+            step_outcome.record_serviced_dma_transfers(serviced_dma_transfer_count);
         }
-        for _activation_index in 0..hblank_dma_activation_count {
-            step_outcome.record_hblank_dma_activation();
-        }
-        for _activation_index in 0..vblank_dma_activation_count {
-            step_outcome.record_vblank_dma_activation();
-        }
-        step_outcome.record_serviced_dma_transfers(serviced_dma_transfer_count);
 
         Ok(())
     }

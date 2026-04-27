@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use emulation_gba_machine::{GbaMachine, GbaMachineStepOutcome};
+use emulation_gba_machine::{GbaMachine, GbaMachineStepCollection, GbaMachineStepOutcome};
 use emulation_session_orchestrator::GbaLinkedSessionMachineStepper;
 use std::{
     sync::mpsc::{self, Receiver, Sender},
@@ -11,6 +11,7 @@ enum MachineStepCommand {
         machine_pointer: usize,
         machine_step_outcome_pointer: usize,
         elapsed_cycles: u32,
+        step_collection: GbaMachineStepCollection,
     },
     Stop,
 }
@@ -66,6 +67,7 @@ impl GbaLinkedSessionMachineStepper for RuntimeGbaLinkedMachineStepper {
         machines: &mut [GbaMachine],
         elapsed_cycles: u32,
         machine_step_outcomes: &mut [GbaMachineStepOutcome],
+        step_collection: GbaMachineStepCollection,
     ) -> Result<(), DolrusError> {
         debug_assert_eq!(machines.len(), machine_step_outcomes.len());
         debug_assert_eq!(self.worker_threads.len(), machines.len().saturating_sub(1));
@@ -90,11 +92,12 @@ impl GbaLinkedSessionMachineStepper for RuntimeGbaLinkedMachineStepper {
                     machine_pointer: machine as *mut GbaMachine as usize,
                     machine_step_outcome_pointer: machine_step_outcome as *mut GbaMachineStepOutcome as usize,
                     elapsed_cycles,
+                    step_collection,
                 })
                 .map_err(|error| DolrusError::new(format!("Failed to dispatch linked GBA machine step job: {error}")))?;
         }
 
-        let main_thread_step_result = machines[0].step_into(elapsed_cycles, &mut machine_step_outcomes[0]);
+        let main_thread_step_result = machines[0].step_into_with_collection(elapsed_cycles, &mut machine_step_outcomes[0], step_collection);
         let mut step_error = main_thread_step_result.err();
 
         for worker_thread in &self.worker_threads {
@@ -129,11 +132,12 @@ fn run_machine_step_worker(
                 machine_pointer,
                 machine_step_outcome_pointer,
                 elapsed_cycles,
+                step_collection,
             } => {
                 let step_result = unsafe {
                     let machine = &mut *(machine_pointer as *mut GbaMachine);
                     let machine_step_outcome = &mut *(machine_step_outcome_pointer as *mut GbaMachineStepOutcome);
-                    machine.step_into(elapsed_cycles, machine_step_outcome)
+                    machine.step_into_with_collection(elapsed_cycles, machine_step_outcome, step_collection)
                 };
 
                 if result_sender.send(step_result).is_err() {
