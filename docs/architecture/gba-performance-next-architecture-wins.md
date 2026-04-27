@@ -100,6 +100,10 @@ Exit criteria:
 
 ### Phase 3. Audio, timer, and PPU aggregation
 
+Current status:
+
+- Produced audio samples are now published from the contiguous runtime scratch buffer once per public machine step instead of being copied chunk-by-chunk while recording runtime boundary summaries.
+
 Action items:
 
 - Aggregate audio/timer/PPU chunk outcomes without per-event public span work in live desktop mode.

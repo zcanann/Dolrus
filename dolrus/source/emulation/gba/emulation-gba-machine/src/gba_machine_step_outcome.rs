@@ -204,10 +204,9 @@ impl GbaMachineStepOutcome {
         Ok(())
     }
 
-    pub(crate) fn record_audio_step_chunk_with_elapsed_cycles(
+    pub(crate) fn record_audio_step_chunk_summary_with_elapsed_cycles(
         &mut self,
         audio_step_chunk: GbaAudioTimerStepChunk,
-        produced_stereo_samples: &[GbaAudioStereoSample],
         active_cycle_count_before_chunk: u32,
         chunk_active_cycle_count: u32,
     ) -> Result<(), DolrusError> {
@@ -228,7 +227,13 @@ impl GbaMachineStepOutcome {
             )?;
         }
 
-        let produced_stereo_samples = audio_step_chunk.produced_stereo_samples(produced_stereo_samples);
+        Ok(())
+    }
+
+    pub(crate) fn record_audio_produced_stereo_samples(
+        &mut self,
+        produced_stereo_samples: &[GbaAudioStereoSample],
+    ) -> Result<(), DolrusError> {
         if !produced_stereo_samples.is_empty() {
             if self.audio_produced_stereo_sample_span.len == 0 {
                 self.audio_produced_stereo_sample_span.start = self.audio_produced_stereo_samples.len();

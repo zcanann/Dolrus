@@ -1,0 +1,17 @@
+Session: 2026-04-27 15:39:16
+
+Goal:
+- Continue the GBA performance architecture plan into Priority 1 Phase 3 by reducing live audio aggregation overhead.
+
+Changes:
+- Public step outcomes now receive produced audio samples from the contiguous runtime scratch buffer once per machine step.
+- Runtime boundary chunk recording now records only audio direct-sound summary timing, avoiding repeated produced-sample span copies while stepping hardware chunks.
+- Runtime scratch is reset even for zero-cycle steps so the single audio handoff cannot leak prior-step samples.
+- Updated the GBA performance architecture wins doc with the completed audio sample aggregation slice.
+
+Verification:
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next:
+- Continue Phase 3 by looking for a similarly structural way to aggregate timer/PPU boundary outcomes without per-event public span work, or move to PPU measurement/fast-path selection if the next profile says scanline capture has become the cleaner target.

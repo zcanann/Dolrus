@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 use common_types::ZeroIsNoneU32;
 use emulation_arm_core::ArmPrivilegeMode;
-use emulation_gba_audio::{GbaAudioStereoSample, GbaAudioTimerStepChunk};
+use emulation_gba_audio::GbaAudioTimerStepChunk;
 use emulation_gba_dma::GbaDmaTransferTiming;
 use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_ppu::GbaPpuStepOutcome;
@@ -59,6 +59,7 @@ impl GbaMachine {
         // stale cross-step scheduler deadlines behind.
         self.invalidate_all_runtime_deadlines();
         let arm7tdmi_step_summary = execute_arm7tdmi_instruction_budget(self, elapsed_cycles, step_outcome, step_collection)?;
+        step_outcome.record_audio_produced_stereo_samples(self.runtime_scratch.runtime_audio_stereo_samples())?;
         let GbaMachineArm7tdmiStepSummary {
             executed_instruction_count,
             machine_active_cycle_count,
@@ -260,7 +261,6 @@ impl GbaMachineRuntimeBoundaryAccumulator {
         arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
         step_outcome: &mut GbaMachineStepOutcome,
         chunk: GbaMachineRuntimeHardwareStep,
-        audio_stereo_samples: &[GbaAudioStereoSample],
         timer_overflow_cycle_counts: &[u32],
         step_collection: GbaMachineStepCollection,
     ) -> Result<(), DolrusError> {
@@ -287,9 +287,8 @@ impl GbaMachineRuntimeBoundaryAccumulator {
             )?;
         }
         if !audio_step_chunk_is_eventless {
-            step_outcome.record_audio_step_chunk_with_elapsed_cycles(
+            step_outcome.record_audio_step_chunk_summary_with_elapsed_cycles(
                 chunk.audio_step_chunk,
-                audio_stereo_samples,
                 active_cycle_count_before_chunk,
                 chunk.active_cycle_count,
             )?;
@@ -783,11 +782,11 @@ fn execute_arm7tdmi_instruction_budget(
     step_collection: GbaMachineStepCollection,
 ) -> Result<GbaMachineArm7tdmiStepSummary, DolrusError> {
     let mut arm7tdmi_step_summary = GbaMachineArm7tdmiStepSummary::default();
+    machine.runtime_scratch.begin_runtime_step();
     if elapsed_cycles == 0 {
         return Ok(arm7tdmi_step_summary);
     }
     let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
-    machine.runtime_scratch.begin_runtime_step();
 
     synchronize_arm7tdmi_irq_entry_delay(machine)?;
 
@@ -1353,7 +1352,6 @@ fn service_runtime_step_cycles(
                 arm7tdmi_step_summary,
                 step_outcome,
                 next_chunk,
-                machine.runtime_scratch.runtime_audio_stereo_samples(),
                 machine.runtime_scratch.runtime_timer_overflow_cycle_counts(),
                 step_collection,
             );
@@ -1368,7 +1366,6 @@ fn service_runtime_step_cycles(
                 arm7tdmi_step_summary,
                 step_outcome,
                 next_chunk,
-                machine.runtime_scratch.runtime_audio_stereo_samples(),
                 machine.runtime_scratch.runtime_timer_overflow_cycle_counts(),
                 step_collection,
             );
@@ -1391,7 +1388,6 @@ fn service_runtime_step_cycles(
                 arm7tdmi_step_summary,
                 step_outcome,
                 next_chunk,
-                machine.runtime_scratch.runtime_audio_stereo_samples(),
                 machine.runtime_scratch.runtime_timer_overflow_cycle_counts(),
                 step_collection,
             )?;
