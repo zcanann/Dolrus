@@ -1,0 +1,51 @@
+GBA smoke sweep continuation and bucket triage.
+
+Read README.md, docs/architecture/dependency-rules.md, and the two most recent session logs before continuing the sweep.
+
+Work performed:
+- Continued the seeded z-start smoke sweep from offset 2496, using seed 2026042601 and 64 ROM batches.
+- Ran offset 2496 and offset 2560 with 8 second duration, A+Start tap combo, worker-error stop enabled, and visual failures allowed.
+- No startup errors, worker errors, or ARM crash-like hard failures were found in either new batch.
+- Ran targeted longer repros for representative display-rendered-black-backdrop and pending-interrupt-masked cases to separate true stalls from short-duration or input-pattern artifacts.
+
+Sweep results:
+- offset2496: 50 visible-progress, 8 ended-on-blank-frame, 6 ended-on-solid-white-frame.
+  Buckets: 5 display-rendered-black-backdrop, 4 display-forced-blank, 3 low-power-waiting-for-interrupt, 1 eeprom-busy-poll, 1 quiet-unknown.
+- offset2560: 46 visible-progress, 9 ended-on-blank-frame, 9 ended-on-solid-white-frame.
+  Buckets: 7 display-forced-blank, 5 display-rendered-black-backdrop, 2 pending-interrupt-masked, 2 eeprom-busy-poll, 1 low-power-waiting-for-interrupt, 1 ended-quiet-after-visible-progress.
+- Combined new 128-game slice: 96 visible-progress, 17 ended-on-blank-frame, 15 ended-on-solid-white-frame.
+  Combined quiet buckets: 11 display-forced-blank, 10 display-rendered-black-backdrop, 4 low-power-waiting-for-interrupt, 3 eeprom-busy-poll, 2 pending-interrupt-masked, 1 quiet-unknown, 1 ended-quiet-after-visible-progress.
+
+Targeted diagnosis:
+- WarioWare, Inc. - Mega Microgame$! (USA) (Beta), an 8s display-rendered-black-backdrop case, reached visible-progress at 20s.
+- Scan Hunter - Sennen Kaigyo o Oe! (Japan), an 8s pending-interrupt-masked case with PC=0x00000018 and IRQ disabled, reached visible-progress at 20s.
+- A six-game 20s black-backdrop sample split:
+  - Desert Strike Advance, Mario Golf - Advance Tour (Italy), and Reign of Fire reached visible-progress.
+  - Guilty Gear X (Japan) stayed display-rendered-black-backdrop at 20s but reached visible-progress at 60s.
+  - Madden NFL 2003 moved from display-rendered-black-backdrop to eeprom-busy-poll at 20s and stayed eeprom-busy-poll at 60s.
+  - SpongeBob SquarePants - Creature from the Krusty Krab stayed display-rendered-black-backdrop at 20s and 60s under z-start, but idle, tap-a, and tap-a-start scenarios all reached visible-progress at 20s.
+
+Interpretation:
+- The new smoke data continues the same broad buckets seen in recent sessions rather than exposing a loud new crash class.
+- Many display-rendered-black-backdrop and even pending-interrupt-masked results are not stable failures under longer duration; several are short-duration artifacts or z-start input-pattern artifacts.
+- The most actionable remaining compatibility signal from this session is still EEPROM busy polling, now reproduced with Madden NFL 2003 at 60s. Prior notes said the EEPROM settle timing already matches local mGBA, so this likely needs a focused EEPROM protocol/command-flow comparison rather than a blind timing tweak.
+- For ongoing farm sweeps, consider either increasing duration for compatibility accounting or adding an automatic longer retry for quiet visual buckets before treating them as emulator failures.
+
+Artifacts:
+- captures/gba-farm-z-start-2026042601-offset2496-count64.json
+- captures/gba-farm-z-start-2026042601-offset2560-count64.json
+- captures/gba-targeted-warioware-beta-scan-hunter-z-start-20s.json
+- captures/gba-targeted-black-backdrop-z-start-20s.json
+- captures/gba-targeted-stubborn-black-z-start-60s.json
+- captures/gba-targeted-spongebob-input-scenarios-20s.json
+
+Verification:
+- cargo run -p app-headless -- gba-boot-smoke --rom-dir "C:\Projects\Dolrus\game_library\gba" --sample-count 64 --sample-offset 2496 --sample-seed 2026042601 --scenario z-start --duration-seconds 8 --tap-press-ms 80 --tap-release-ms 80 --stop-after-worker-errors 1 --allow-visual-failures --json-out ..\captures\gba-farm-z-start-2026042601-offset2496-count64.json
+- cargo run -p app-headless -- gba-boot-smoke --rom-dir "C:\Projects\Dolrus\game_library\gba" --sample-count 64 --sample-offset 2560 --sample-seed 2026042601 --scenario z-start --duration-seconds 8 --tap-press-ms 80 --tap-release-ms 80 --stop-after-worker-errors 1 --allow-visual-failures --json-out ..\captures\gba-farm-z-start-2026042601-offset2560-count64.json
+- cargo run -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\4 Beta, Prototypes, Revisions\Betas\WarioWare, Inc. - Mega Microgame$! (USA) (Beta).gba" --rom "C:\Projects\Dolrus\game_library\gba\2 Japan - A-Z\JP - S-Z\Scan Hunter - Sennen Kaigyo o Oe! (Japan).gba" --scenario z-start --duration-seconds 20 --tap-press-ms 80 --tap-release-ms 80 --allow-visual-failures --json-out ..\captures\gba-targeted-warioware-beta-scan-hunter-z-start-20s.json
+- cargo run -p app-headless -- gba-boot-smoke with six representative black-backdrop ROMs at 20s, written to captures/gba-targeted-black-backdrop-z-start-20s.json
+- cargo run -p app-headless -- gba-boot-smoke with SpongeBob, Guilty Gear, and Madden NFL 2003 at 60s, written to captures/gba-targeted-stubborn-black-z-start-60s.json
+- cargo run -p app-headless -- gba-boot-smoke with SpongeBob under idle, tap-a, tap-a-start, and z-start at 20s, written to captures/gba-targeted-spongebob-input-scenarios-20s.json
+- cargo test --workspace was not run because no Rust code changed.
+
+Next useful sweep offset: 2624.
