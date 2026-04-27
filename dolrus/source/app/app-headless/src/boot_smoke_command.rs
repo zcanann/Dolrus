@@ -198,6 +198,8 @@ pub struct BootSmokeRuntimeDiagnostics {
     enabled_background_mask: Option<u8>,
     objects_enabled: Option<bool>,
     any_window_enabled: Option<bool>,
+    bitmap_direct_scanline_path: Option<String>,
+    bitmap_direct_scanline_miss_reason: Option<String>,
     eeprom_command: Option<String>,
     eeprom_busy: Option<bool>,
     eeprom_settle_remaining_cycles: Option<u32>,
@@ -249,6 +251,10 @@ impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagno
             enabled_background_mask: snapshot.enabled_background_mask(),
             objects_enabled: snapshot.objects_enabled(),
             any_window_enabled: snapshot.any_window_enabled(),
+            bitmap_direct_scanline_path: snapshot.bitmap_direct_scanline_path_label().map(str::to_string),
+            bitmap_direct_scanline_miss_reason: snapshot
+                .bitmap_direct_scanline_miss_reason_label()
+                .map(str::to_string),
             eeprom_command: snapshot.eeprom_command_label().map(str::to_string),
             eeprom_busy: snapshot.eeprom_busy(),
             eeprom_settle_remaining_cycles: snapshot.eeprom_settle_remaining_cycles(),

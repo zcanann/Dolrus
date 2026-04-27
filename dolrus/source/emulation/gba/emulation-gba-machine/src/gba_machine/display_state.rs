@@ -13,6 +13,9 @@ impl GbaMachine {
             ))
         })?;
         let backdrop_color_raw_value = self.memory_map.read_palette_entry(0)?;
+        let bitmap_direct_scanline_path = self
+            .ppu_controller
+            .classify_bitmap_direct_scanline_path(&self.memory_map)?;
 
         Ok(GbaMachineDisplayState::new(
             display_control.raw_value(),
@@ -30,6 +33,7 @@ impl GbaMachine {
             display_control.window_0_enabled(),
             display_control.window_1_enabled(),
             display_control.object_window_enabled(),
+            bitmap_direct_scanline_path,
         ))
     }
 }

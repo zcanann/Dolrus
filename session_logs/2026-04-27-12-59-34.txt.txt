@@ -1,0 +1,21 @@
+Session: 2026-04-27 12:59:34
+
+Focus:
+- Continued the GBA performance architecture plan from the PPU render/publication measurement track.
+
+Changes:
+- Refactored bitmap scanline direct-path eligibility into `GbaPpuBitmapDirectScanlinePath` with typed miss reasons.
+- Reused the classified direct-path decision in the bitmap scanline writer, removing duplicated mode 3 versus mode 4/5 eligibility checks before the generic fallback.
+- Added public PPU controller queries for current bitmap direct-path classification.
+- Added direct-path label and miss-reason data to `GbaMachineDisplayState`.
+- Added runtime diagnostic snapshot fields and headless boot-smoke JSON fields for the current bitmap direct-path label and miss reason when diagnostics are collected.
+- Updated the GBA architecture wins doc with the current PPU Phase 1 measurement status.
+
+Validation:
+- `cargo test -p emulation-gba-machine machine_display_state_reports_current_display_registers_and_backdrop_color`
+- `cargo test -p emulation-gba-ppu gba_ppu_bitmap_scanline_output_tests`
+- `cargo test --workspace`
+
+Notes:
+- Live desktop stepping does not collect these diagnostic strings unless public diagnostic collection is already enabled.
+- The next PPU slice can now use observed direct-path miss reasons from boot-smoke/runtime diagnostics before committing to a bigger bitmap/object-row specialization.

@@ -106,6 +106,11 @@ Visible-frame capture is still a large multiplier across four GBAs. The target i
 
 ### Phase 1. Live mode counters and miss reasons
 
+Current status:
+
+- Direct bitmap scanline eligibility now has a single classified path result with hit mode/source origin or a typed miss reason.
+- Machine/runtime diagnostics and headless smoke reports expose the current direct bitmap path label and miss reason when diagnostic collection is enabled.
+
 Action items:
 
 - Add lightweight counters for display mode, object enablement, windows, blending, object-window, and direct-path hit or miss reason.

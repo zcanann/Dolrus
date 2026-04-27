@@ -440,6 +440,8 @@ fn machine_display_state_reports_current_display_registers_and_backdrop_color() 
     assert!(display_state.window_0_enabled());
     assert!(!display_state.window_1_enabled());
     assert!(display_state.object_window_enabled());
+    assert_eq!(display_state.bitmap_direct_scanline_path_label(), "miss");
+    assert_eq!(display_state.bitmap_direct_scanline_miss_reason_label(), Some("window_enabled"));
 }
 
 #[test]

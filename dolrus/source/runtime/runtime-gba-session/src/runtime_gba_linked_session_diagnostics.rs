@@ -42,6 +42,8 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     enabled_background_mask: Option<u8>,
     objects_enabled: Option<bool>,
     any_window_enabled: Option<bool>,
+    bitmap_direct_scanline_path_label: Option<String>,
+    bitmap_direct_scanline_miss_reason_label: Option<String>,
     eeprom_command_label: Option<String>,
     eeprom_busy: Option<bool>,
     eeprom_settle_remaining_cycles: Option<u32>,
@@ -203,6 +205,14 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub const fn any_window_enabled(&self) -> Option<bool> {
         self.any_window_enabled
+    }
+
+    pub fn bitmap_direct_scanline_path_label(&self) -> Option<&str> {
+        self.bitmap_direct_scanline_path_label.as_deref()
+    }
+
+    pub fn bitmap_direct_scanline_miss_reason_label(&self) -> Option<&str> {
+        self.bitmap_direct_scanline_miss_reason_label.as_deref()
     }
 
     pub fn eeprom_command_label(&self) -> Option<&str> {
@@ -407,6 +417,10 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
         self.snapshot.enabled_background_mask = Some(enabled_background_mask(display_state));
         self.snapshot.objects_enabled = Some(display_state.objects_enabled());
         self.snapshot.any_window_enabled = Some(display_state.window_0_enabled() || display_state.window_1_enabled() || display_state.object_window_enabled());
+        self.snapshot.bitmap_direct_scanline_path_label = Some(display_state.bitmap_direct_scanline_path_label().to_string());
+        self.snapshot.bitmap_direct_scanline_miss_reason_label = display_state
+            .bitmap_direct_scanline_miss_reason_label()
+            .map(str::to_string);
     }
 }
 

@@ -28,6 +28,38 @@ const GBA_PPU_BITMAP_MODE_5_HEIGHT: i32 = 128;
 const GBA_PPU_BITMAP_PAGE_1_BYTE_OFFSET: u32 = 0x0000_A000;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaPpuBitmapDirectScanlineMissReason {
+    UnsupportedDisplayMode,
+    Background2Disabled,
+    WindowEnabled,
+    BlendingEnabled,
+    BackgroundMosaicEnabled,
+    AffineTransformUnsupported,
+    SubpixelSourceOrigin,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaPpuBitmapDirectScanlinePath {
+    Mode3 { source_x: i32, source_y: i32 },
+    Mode4 { source_x: i32, source_y: i32 },
+    Mode5 { source_x: i32, source_y: i32 },
+    Miss(GbaPpuBitmapDirectScanlineMissReason),
+}
+
+impl GbaPpuBitmapDirectScanlinePath {
+    pub const fn is_hit(self) -> bool {
+        matches!(self, Self::Mode3 { .. } | Self::Mode4 { .. } | Self::Mode5 { .. })
+    }
+
+    pub const fn miss_reason(self) -> Option<GbaPpuBitmapDirectScanlineMissReason> {
+        match self {
+            Self::Miss(miss_reason) => Some(miss_reason),
+            Self::Mode3 { .. } | Self::Mode4 { .. } | Self::Mode5 { .. } => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GbaPpuBitmapScanlineOutputPixel {
     color: GbaPpuColor,
     frontmost_bitmap_background: Option<GbaPpuBitmapBackgroundPixel>,
@@ -342,14 +374,20 @@ impl GbaPpuScanlinePreparation {
             destination_runs.push(GBA_PPU_FORCED_BLANK_BITMAP_COLOR_RUN);
             return Ok(());
         }
-        if try_write_direct_mode_3_scanline_colors_and_runs(self, memory_map, workspace, destination_colors, destination_runs)? {
-            return Ok(());
-        }
-        if try_write_direct_mode_4_scanline_colors_and_runs(self, memory_map, workspace, destination_colors, destination_runs)? {
-            return Ok(());
-        }
-        if try_write_direct_mode_5_scanline_colors_and_runs(self, memory_map, workspace, destination_colors, destination_runs)? {
-            return Ok(());
+        match classify_direct_bitmap_scanline_path(self) {
+            GbaPpuBitmapDirectScanlinePath::Mode3 { source_x, source_y } => {
+                write_direct_mode_3_scanline_colors_and_runs(self, memory_map, workspace, destination_colors, destination_runs, source_x, source_y)?;
+                return Ok(());
+            }
+            GbaPpuBitmapDirectScanlinePath::Mode4 { source_x, source_y } => {
+                write_direct_mode_4_scanline_colors_and_runs(self, memory_map, workspace, destination_colors, destination_runs, source_x, source_y)?;
+                return Ok(());
+            }
+            GbaPpuBitmapDirectScanlinePath::Mode5 { source_x, source_y } => {
+                write_direct_mode_5_scanline_colors_and_runs(self, memory_map, workspace, destination_colors, destination_runs, source_x, source_y)?;
+                return Ok(());
+            }
+            GbaPpuBitmapDirectScanlinePath::Miss(_) => {}
         }
 
         let layer_plan = self.resolve_layer_plan();
@@ -408,47 +446,15 @@ impl GbaPpuScanlinePreparation {
     }
 }
 
-fn try_write_direct_mode_3_scanline_colors_and_runs(
+fn write_direct_mode_3_scanline_colors_and_runs(
     scanline_preparation: GbaPpuScanlinePreparation,
     memory_map: &GbaMemoryMap,
     workspace: &mut GbaPpuScanlineWorkspace,
     destination_colors: &mut [GbaPpuColor],
     destination_runs: &mut ScratchVec<GbaPpuBitmapColorRun>,
-) -> Result<bool, DolrusError> {
-    let display_control = scanline_preparation.display_control();
-    if display_control.display_mode() != 3
-        || !display_control.background_enabled(GbaBackgroundId::Background2)
-        || display_control.window_0_enabled()
-        || display_control.window_1_enabled()
-        || display_control.object_window_enabled()
-        || scanline_preparation.blend_control().effect() != GbaBlendEffect::None
-        || scanline_preparation
-            .background_control(GbaBackgroundId::Background2)
-            .mosaic_enabled()
-    {
-        return Ok(false);
-    }
-
-    let affine_background = scanline_preparation.affine_background(GbaAffineBackgroundId::Background2);
-    if affine_background
-        .parameter(GbaAffineBackgroundParameterComponent::Pa)
-        .signed_value()
-        != 0x0100
-        || affine_background
-            .parameter(GbaAffineBackgroundParameterComponent::Pc)
-            .signed_value()
-            != 0
-    {
-        return Ok(false);
-    }
-
-    let (source_x_fixed, source_y_fixed) = resolve_affine_source_coordinates(scanline_preparation, GbaAffineBackgroundId::Background2, false, 0);
-    if (source_x_fixed & 0xFF) != 0 || (source_y_fixed & 0xFF) != 0 {
-        return Ok(false);
-    }
-
-    let source_x = source_x_fixed >> 8;
-    let source_y = source_y_fixed >> 8;
+    source_x: i32,
+    source_y: i32,
+) -> Result<(), DolrusError> {
     let backdrop_color = GbaPpuColor::new(memory_map.read_palette_entry(0)?);
     destination_colors.fill(backdrop_color);
     let mut bitmap_pixels_visible = [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
@@ -471,20 +477,18 @@ fn try_write_direct_mode_3_scanline_colors_and_runs(
 
     write_direct_bitmap_object_overlay(scanline_preparation, memory_map, workspace, destination_colors, &bitmap_pixels_visible)?;
     write_bitmap_color_runs_from_colors(destination_colors, destination_runs);
-    Ok(true)
+    Ok(())
 }
 
-fn try_write_direct_mode_4_scanline_colors_and_runs(
+fn write_direct_mode_4_scanline_colors_and_runs(
     scanline_preparation: GbaPpuScanlinePreparation,
     memory_map: &GbaMemoryMap,
     workspace: &mut GbaPpuScanlineWorkspace,
     destination_colors: &mut [GbaPpuColor],
     destination_runs: &mut ScratchVec<GbaPpuBitmapColorRun>,
-) -> Result<bool, DolrusError> {
-    let Some((source_x, source_y)) = direct_bitmap_source_origin(scanline_preparation, 4) else {
-        return Ok(false);
-    };
-
+    source_x: i32,
+    source_y: i32,
+) -> Result<(), DolrusError> {
     let mut raw_palette_entries = [0u16; GBA_PPU_BACKGROUND_PALETTE_ENTRY_COUNT];
     memory_map.copy_palette_entries(0, &mut raw_palette_entries)?;
     let mut palette_colors = [GbaPpuColor::new(0); GBA_PPU_BACKGROUND_PALETTE_ENTRY_COUNT];
@@ -517,20 +521,18 @@ fn try_write_direct_mode_4_scanline_colors_and_runs(
 
     write_direct_bitmap_object_overlay(scanline_preparation, memory_map, workspace, destination_colors, &bitmap_pixels_visible)?;
     write_bitmap_color_runs_from_colors(destination_colors, destination_runs);
-    Ok(true)
+    Ok(())
 }
 
-fn try_write_direct_mode_5_scanline_colors_and_runs(
+fn write_direct_mode_5_scanline_colors_and_runs(
     scanline_preparation: GbaPpuScanlinePreparation,
     memory_map: &GbaMemoryMap,
     workspace: &mut GbaPpuScanlineWorkspace,
     destination_colors: &mut [GbaPpuColor],
     destination_runs: &mut ScratchVec<GbaPpuBitmapColorRun>,
-) -> Result<bool, DolrusError> {
-    let Some((source_x, source_y)) = direct_bitmap_source_origin(scanline_preparation, 5) else {
-        return Ok(false);
-    };
-
+    source_x: i32,
+    source_y: i32,
+) -> Result<(), DolrusError> {
     let backdrop_color = GbaPpuColor::new(memory_map.read_palette_entry(0)?);
     destination_colors.fill(backdrop_color);
     let mut bitmap_pixels_visible = [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
@@ -553,25 +555,28 @@ fn try_write_direct_mode_5_scanline_colors_and_runs(
 
     write_direct_bitmap_object_overlay(scanline_preparation, memory_map, workspace, destination_colors, &bitmap_pixels_visible)?;
     write_bitmap_color_runs_from_colors(destination_colors, destination_runs);
-    Ok(true)
+    Ok(())
 }
 
-fn direct_bitmap_source_origin(
-    scanline_preparation: GbaPpuScanlinePreparation,
-    display_mode: u8,
-) -> Option<(i32, i32)> {
+pub(crate) fn classify_direct_bitmap_scanline_path(scanline_preparation: GbaPpuScanlinePreparation) -> GbaPpuBitmapDirectScanlinePath {
     let display_control = scanline_preparation.display_control();
-    if display_control.display_mode() != display_mode
-        || !display_control.background_enabled(GbaBackgroundId::Background2)
-        || display_control.window_0_enabled()
-        || display_control.window_1_enabled()
-        || display_control.object_window_enabled()
-        || scanline_preparation.blend_control().effect() != GbaBlendEffect::None
-        || scanline_preparation
-            .background_control(GbaBackgroundId::Background2)
-            .mosaic_enabled()
+    if !matches!(display_control.display_mode(), 3 | 4 | 5) {
+        return GbaPpuBitmapDirectScanlinePath::Miss(GbaPpuBitmapDirectScanlineMissReason::UnsupportedDisplayMode);
+    }
+    if !display_control.background_enabled(GbaBackgroundId::Background2) {
+        return GbaPpuBitmapDirectScanlinePath::Miss(GbaPpuBitmapDirectScanlineMissReason::Background2Disabled);
+    }
+    if display_control.window_0_enabled() || display_control.window_1_enabled() || display_control.object_window_enabled() {
+        return GbaPpuBitmapDirectScanlinePath::Miss(GbaPpuBitmapDirectScanlineMissReason::WindowEnabled);
+    }
+    if scanline_preparation.blend_control().effect() != GbaBlendEffect::None {
+        return GbaPpuBitmapDirectScanlinePath::Miss(GbaPpuBitmapDirectScanlineMissReason::BlendingEnabled);
+    }
+    if scanline_preparation
+        .background_control(GbaBackgroundId::Background2)
+        .mosaic_enabled()
     {
-        return None;
+        return GbaPpuBitmapDirectScanlinePath::Miss(GbaPpuBitmapDirectScanlineMissReason::BackgroundMosaicEnabled);
     }
 
     let affine_background = scanline_preparation.affine_background(GbaAffineBackgroundId::Background2);
@@ -584,15 +589,22 @@ fn direct_bitmap_source_origin(
             .signed_value()
             != 0
     {
-        return None;
+        return GbaPpuBitmapDirectScanlinePath::Miss(GbaPpuBitmapDirectScanlineMissReason::AffineTransformUnsupported);
     }
 
     let (source_x_fixed, source_y_fixed) = resolve_affine_source_coordinates(scanline_preparation, GbaAffineBackgroundId::Background2, false, 0);
     if (source_x_fixed & 0xFF) != 0 || (source_y_fixed & 0xFF) != 0 {
-        return None;
+        return GbaPpuBitmapDirectScanlinePath::Miss(GbaPpuBitmapDirectScanlineMissReason::SubpixelSourceOrigin);
     }
 
-    Some((source_x_fixed >> 8, source_y_fixed >> 8))
+    let source_x = source_x_fixed >> 8;
+    let source_y = source_y_fixed >> 8;
+    match display_control.display_mode() {
+        3 => GbaPpuBitmapDirectScanlinePath::Mode3 { source_x, source_y },
+        4 => GbaPpuBitmapDirectScanlinePath::Mode4 { source_x, source_y },
+        5 => GbaPpuBitmapDirectScanlinePath::Mode5 { source_x, source_y },
+        _ => GbaPpuBitmapDirectScanlinePath::Miss(GbaPpuBitmapDirectScanlineMissReason::UnsupportedDisplayMode),
+    }
 }
 
 fn write_direct_bitmap_object_overlay(

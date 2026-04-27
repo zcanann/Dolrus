@@ -4,9 +4,11 @@ use emulation_gba_io::GbaIoRegisterBank;
 use emulation_gba_memory::GbaMemoryMap;
 
 use super::GbaPpuController;
+use crate::gba_ppu_bitmap_scanline_output::classify_direct_bitmap_scanline_path;
 use crate::{
-    GbaPpuAffineBackgroundPixel, GbaPpuAffineScanlineOutput, GbaPpuBitmapBackgroundPixel, GbaPpuBitmapColorRun, GbaPpuBitmapScanlineOutput,
-    GbaPpuMode0ScanlineOutput, GbaPpuMode1ScanlineOutput, GbaPpuObjectPixel, GbaPpuScanlineOutput, GbaPpuScanlinePreparation, GbaPpuTextBackgroundPixel,
+    GbaPpuAffineBackgroundPixel, GbaPpuAffineScanlineOutput, GbaPpuBitmapBackgroundPixel, GbaPpuBitmapColorRun, GbaPpuBitmapDirectScanlinePath,
+    GbaPpuBitmapScanlineOutput, GbaPpuMode0ScanlineOutput, GbaPpuMode1ScanlineOutput, GbaPpuObjectPixel, GbaPpuScanlineOutput, GbaPpuScanlinePreparation,
+    GbaPpuTextBackgroundPixel,
 };
 
 #[cfg(test)]
@@ -141,6 +143,20 @@ impl GbaPpuController {
             self.prepare_scanline(register_bank)?
                 .resolve_bitmap_scanline_output(memory_map)
         })
+    }
+
+    pub fn classify_bitmap_direct_scanline_path(
+        &self,
+        memory_map: &GbaMemoryMap,
+    ) -> Result<GbaPpuBitmapDirectScanlinePath, DolrusError> {
+        memory_map.with_io_register_bank(|register_bank| self.classify_bitmap_direct_scanline_path_from_register_bank(register_bank))
+    }
+
+    pub fn classify_bitmap_direct_scanline_path_from_register_bank(
+        &self,
+        register_bank: &GbaIoRegisterBank,
+    ) -> Result<GbaPpuBitmapDirectScanlinePath, DolrusError> {
+        Ok(classify_direct_bitmap_scanline_path(self.prepare_scanline(register_bank)?))
     }
 
     pub fn resolve_affine_scanline_output(

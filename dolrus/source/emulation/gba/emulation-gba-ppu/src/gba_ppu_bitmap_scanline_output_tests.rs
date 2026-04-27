@@ -5,7 +5,7 @@ use emulation_gba_io::{
 };
 use emulation_gba_memory::GbaMemoryMap;
 
-use crate::{GbaPpuBitmapColorRun, GbaPpuColor, GbaPpuController, GbaPpuObjectMode};
+use crate::{GbaPpuBitmapColorRun, GbaPpuBitmapDirectScanlineMissReason, GbaPpuBitmapDirectScanlinePath, GbaPpuColor, GbaPpuController, GbaPpuObjectMode};
 
 #[test]
 fn resolves_mode_4_scanline_pixels_to_bitmap_or_backdrop_based_on_palette_zero_transparency() {
@@ -306,6 +306,78 @@ fn direct_bitmap_run_writer_overlays_frontmost_objects_when_color_effects_are_di
             GbaPpuBitmapColorRun::new(2, 240, GbaPpuColor::new(0)),
         ]
     );
+}
+
+#[test]
+fn classifies_direct_bitmap_scanline_fast_path_with_source_origin() {
+    let mut ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x0414)?;
+            ppu_controller.write_affine_background_parameter(
+                register_bank,
+                GbaAffineBackgroundId::Background2,
+                GbaAffineBackgroundParameterComponent::Pa,
+                0x0100,
+            )?;
+            ppu_controller.write_affine_background_reference_halfword(
+                register_bank,
+                GbaAffineBackgroundId::Background2,
+                GbaAffineBackgroundReferenceAxis::X,
+                emulation_gba_io::GbaAffineBackgroundReferenceHalfword::Low,
+                3u16 << 8,
+            )?;
+            ppu_controller.write_affine_background_reference_halfword(
+                register_bank,
+                GbaAffineBackgroundId::Background2,
+                GbaAffineBackgroundReferenceAxis::Y,
+                emulation_gba_io::GbaAffineBackgroundReferenceHalfword::Low,
+                4u16 << 8,
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+    let direct_path = ppu_controller
+        .classify_bitmap_direct_scanline_path(&memory_map)
+        .unwrap();
+
+    assert_eq!(direct_path, GbaPpuBitmapDirectScanlinePath::Mode4 { source_x: 3, source_y: 4 });
+    assert!(direct_path.is_hit());
+    assert_eq!(direct_path.miss_reason(), None);
+}
+
+#[test]
+fn classifies_direct_bitmap_scanline_miss_reason_for_generic_fallback() {
+    let ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x0414)?;
+            ppu_controller.write_blend_control(register_bank, 0x0040)?;
+            ppu_controller.write_affine_background_parameter(
+                register_bank,
+                GbaAffineBackgroundId::Background2,
+                GbaAffineBackgroundParameterComponent::Pa,
+                0x0100,
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+    let direct_path = ppu_controller
+        .classify_bitmap_direct_scanline_path(&memory_map)
+        .unwrap();
+
+    assert_eq!(
+        direct_path,
+        GbaPpuBitmapDirectScanlinePath::Miss(GbaPpuBitmapDirectScanlineMissReason::BlendingEnabled)
+    );
+    assert!(!direct_path.is_hit());
+    assert_eq!(direct_path.miss_reason(), Some(GbaPpuBitmapDirectScanlineMissReason::BlendingEnabled));
 }
 
 #[test]
