@@ -1,8 +1,10 @@
 # GBA Performance Next Architecture Wins
 
-Purpose: capture the current four-GBA desktop profile read and turn it into architecture work that preserves independent machine semantics.
+Purpose: keep a living plan for the large GBA performance wins that remain after the recent four-linked-GBA desktop and audio profiles. This document intentionally lists remaining work only; completed slices belong in session logs.
 
-This note is intentionally small. The detailed working checklists stay in:
+The goal is structural speed without weakening the product model from the README: independent devices, deterministic TAS and lab events, machine-accurate memory and hardware behavior, and host presentation as an output of emulation rather than a shortcut around it.
+
+Detailed working notes live in:
 
 - `gba-runtime-chunk-scheduler-plan.md`
 - `gba-ppu-renderer-plan.md`
@@ -12,12 +14,13 @@ This note is intentionally small. The detailed working checklists stay in:
 
 ## Current Profile Read
 
-After re-enabling four linked GBAs and wiring desktop audio output, the profile is still dominated by real emulation work:
+The latest four-GBA desktop profile says the next useful work is still architecture-scale:
 
-- ARM7TDMI execution and instruction-budget stepping are the largest bucket.
-- Runtime chunk recording and timer/audio/PPU boundary servicing are still large enough to deserve scheduler architecture work.
-- PPU visible-frame capture is again a major bucket, currently with bitmap scanline paths showing prominently.
-- The linked-session worker/coordinator cost is high enough that the session step quantum deserves a real model instead of a magic constant.
+- ARM7TDMI instruction execution dominates, with repeated active-block, decode-cache, timing, and Thumb block-transfer work showing up underneath it.
+- Runtime stepping still spends a large share in chunk recording, timer/audio/PPU boundary servicing, and scheduler deadline queries.
+- PPU live capture remains material, especially bitmap scanline output, object-row work, and per-pixel segment lookup.
+- Linked-session coordination is expensive enough that the step window needs deterministic boundary facts, not a fixed constant.
+- Load-time ROM signature and save-type scans are visible, but they are secondary until runtime execution and capture stop dominating.
 
 ## Rejected: Shared Execution For Identical Machines
 
@@ -28,9 +31,9 @@ That conflicts with the product model:
 - the four GBAs represent four independent physical devices;
 - they must be able to diverge through input, serial, save state, cartridge behavior, or faults;
 - one console crashing, stalling, or running corrupted code must not imply the others did the same thing;
-- eventual four-player co-op style sessions need machine-accurate independence, not a presentation shortcut.
+- eventual four-player sessions need machine-accurate independence, not a presentation shortcut.
 
-Acceptable sharing is limited to immutable or host-owned facts that do not collapse machine identity, such as shared ROM bytes, ROM metadata, or read-only decoded facts that are invalidated and consumed under each machine's own execution contract.
+Acceptable sharing is limited to immutable or host-owned facts that do not collapse machine identity, such as shared ROM bytes, ROM metadata, or read-only decoded facts consumed under each machine's own execution contract.
 
 ## Deterministic Event Boundary Model
 
@@ -48,135 +51,221 @@ Frame-oriented TAS should compile into this lower-level event model. A normal pe
 
 Playback should not need to record incidental chunk sizes. A replay is correct if it replays the same deterministic event timeline and reaches the same hardware-visible states at the same required observation points. A debug or repro mode may record scheduler decisions, but those decisions are diagnostic evidence, not the source of truth.
 
-## Track 1. Runtime Session Step Windows
+## Track 1. ARM7TDMI Execution Architecture
 
-The current desktop runtime slices elapsed cycles with a fixed `4096` cycle step cap. Treat that as a smell, not as a performance knob to blindly raise.
+The CPU win should come from removing repeated structural work in the interpreter, not from skipping instruction retirement or speculating through hardware fences.
 
-The proper model is a synchronization-window scheduler:
+Constraints:
 
-- each machine still owns its CPU, PPU, timer, audio, DMA, IRQ, serial, and memory state;
-- the session asks, "what deterministic boundary is next?" before choosing the next batch window;
-- when link, TAS, debug, and host-sensitive boundaries are idle, the session can step a larger window without changing hardware behavior inside each machine;
-- when link or exact event activity appears, the window contracts back to the exact synchronization cadence required by the model.
+- no JIT yet;
+- no runahead through unknown hardware boundaries;
+- no fused semantics that skip visible instruction retirement;
+- no stale decoded facts after writable executable memory changes.
 
-### Phase 1. Define the session boundary vocabulary
+### Phase 1. Decoded block fence facts
 
-- [x] Add a small session-step-window design note or module comment near the runtime linked-session scheduler.
-- [x] Enumerate deterministic boundary sources for live desktop, headless, TAS playback, and diagnostic modes.
-- [x] Distinguish deterministic host-publication boundaries from non-deterministic desktop repaint/audio buffering.
-- [x] Decide which existing outcomes already expose enough information and which need explicit "next session boundary" queries.
+Action items:
 
-Phase 1 done means:
+- Add conservative block metadata for the next PC write, mode change, slow-path operation, memory-touching operation, and runtime fence.
+- Tie metadata to the existing decode and executable-memory invalidation generations.
+- Keep metadata as facts about code shape, not cached execution results.
+- Add an audit path that can compare metadata-reported fences against the current per-instruction classifier.
 
-- [ ] nobody has to infer why `4096` exists or which events force small steps.
+Exit criteria:
 
-### Phase 2. Introduce a session step-window policy
+- The hot loop can ask an active decoded block where the next known fence is.
+- Unknown or invalidated code falls back to the current safe path.
 
-- [x] Replace the fixed desktop cap with a policy object or helper that returns the next allowed step window.
-- [x] Keep a conservative max-window ceiling for latency and stop-request responsiveness.
-- [ ] Derive the window from topology, active link state, pending TAS/device events, diagnostics, and each machine's runtime boundary model. Current code derives the conservative cross-machine flag from the linked-session boundary query, but multi-machine idle sessions still stay conservative until serial-start deadlines exist.
-- [x] Keep the default path behavior-equivalent before widening any quiet windows.
+### Phase 2. Active block-tail runner
 
-Phase 2 done means:
+Action items:
 
-- [ ] the scheduler has a real place to widen quiet windows without hiding correctness assumptions in a constant.
+- Teach active block-tail execution to run until the next known fence without re-peeking and re-classifying the same facts every instruction.
+- Retire instructions in order through the current interpreter contract.
+- Reconcile runtime timing and device boundaries at the fence, before any next batch begins.
+- Keep the audit path enabled for targeted correctness runs.
 
-### Phase 3. Widen quiet windows and contract on activity
+Exit criteria:
 
-- [ ] Widen windows only when there is no pending cross-machine, TAS, diagnostic, or exact host-publication boundary.
-- [ ] Contract immediately for active serial/link transfers and JoyBus host work.
-- [ ] Add tests that replay the same deterministic input/event timeline through different allowed max-window sizes.
-- [ ] Confirm each independent GBA can still fault, stall, or diverge without being collapsed into another machine's state.
+- Profiles move time out of repeated peek, classify, and deadline helpers.
+- The same deterministic event timeline reaches the same hardware-visible states with and without metadata-guided stopping.
 
-Phase 3 done means:
+### Phase 3. Thumb block-transfer specialization
 
-- [ ] four-GBA desktop can pay fewer coordinator barriers during quiet periods while TAS and link timing remain exact.
+Action items:
 
-## Track 2. PPU Render And Publication Scale-Out
+- Precompute common LDM/STM transfer shape, register mask walk, base writeback, and region timing where the decoded form is stable.
+- Preserve PC load, CPSR/SPSR, writeback, alignment, and memory exception behavior exactly.
+- Keep MMIO, BIOS-sensitive, and executable-memory-writing cases on explicit slow paths until audited.
+
+Exit criteria:
+
+- The current loud Thumb block-transfer family stops paying repeated shape and timing setup on every executed transfer.
+- Store-heavy widening has an invalidation test story before it becomes the default.
+
+## Track 2. Runtime Chunk Scheduler And Outcome Collection
+
+Runtime collection should not make the machine do extra public bookkeeping unless a live consumer asked for it. Hardware stepping must stay exact; diagnostic spans and client-facing summaries are optional output.
+
+### Phase 1. Split required hardware work from public collection
+
+Action items:
+
+- Define a minimal live-desktop collection mode for required outputs: frame handoff, audio samples, stop/error state, and hardware-visible timing effects.
+- Define separate diagnostic collection modes for step chunks, trace spans, reference diffs, and bug-hunt instrumentation.
+- Make the machine step API name the requested collection mode rather than implying full collection by default.
+- Add state-equivalence tests comparing minimal collection with full collection after the same deterministic run.
+
+Exit criteria:
+
+- `record_runtime_step_chunk` is not part of normal desktop execution unless a diagnostic consumer asks for it.
+- Audio remains hooked up end to end while optional timing summaries can be disabled.
+
+### Phase 2. Boundary-query reduction
+
+Action items:
+
+- Continue moving scheduler deadline queries behind proven batchable decoded-instruction facts.
+- Cache PPU, audio, timer, serial, DMA, and IRQ deadlines with explicit invalidation on relevant register or state changes.
+- Consume eventless cycles in larger chunks when no exact boundary is armed.
+- Add tests that randomize allowed max windows while preserving the deterministic event timeline.
+
+Exit criteria:
+
+- The runtime loop stops asking every subsystem for the same boundary facts after instructions that cannot use them.
+- Window-size changes do not alter hardware-visible state at required observation points.
+
+### Phase 3. Audio, timer, and PPU aggregation
+
+Action items:
+
+- Aggregate audio/timer/PPU chunk summaries without per-event public span work in live desktop mode.
+- Keep exact sample generation, timer overflow, DMA trigger, IRQ, HBlank, and VBlank behavior.
+- Make publication loss a host-output concern only; never skip emulated PPU state evolution.
+
+Exit criteria:
+
+- Live desktop can produce audio and frames without also producing full diagnostic chunk history.
+- Dropped host frames are distinguishable from skipped emulation in tests or diagnostics.
+
+## Track 3. PPU Render And Publication Scale-Out
 
 The PPU target is not just "make the current pixel resolver faster." The target is to make visible-frame capture cheap enough that several GBAs can run next to GC/Wii work.
 
-Frame dropping is acceptable only at the host publication layer. It must never mean skipping PPU state evolution, scanline timing, HBlank/VBlank edges, DMA trigger timing, IRQ timing, or memory-visible effects.
+### Phase 1. Live mode counters and miss reasons
 
-### Phase 1. Identify the dominant display modes in the profile
+Action items:
 
-- [ ] Add or expose lightweight counters for display mode usage during live four-GBA profiling.
-- [ ] Record whether the current profile is dominated by Mode 3, Mode 4, Mode 5, affine, text, object-heavy, or mixed scanlines.
-- [ ] Tie each profile read to a concrete mode-specific renderer target instead of optimizing the generic path blindly.
+- Add lightweight counters for display mode, object enablement, windows, blending, object-window, and direct-path hit or miss reason.
+- Record enough profile context to choose between bitmap, text, affine, and object-row work from actual frequency.
+- Keep counters low-overhead and gated so they do not become the new runtime cost.
 
-Phase 1 done means:
+Exit criteria:
 
-- [ ] the next PPU implementation slice is chosen from actual mode frequency, not guesswork.
+- The next PPU slice is chosen from measured scanline frequency, not from guessing which mode matters.
 
-### Phase 2. Add mode-specific color-write paths
+### Phase 2. Object-row and segment lookup scale-out
 
-- [x] Keep PPU timing and register evolution unchanged for the first bitmap direct-write slice.
-- [x] Write direct scanline colors into reusable frame storage for simple Mode 4 and Mode 5 bitmap scanlines, preserving backdrop/out-of-bounds behavior and Mode 4 palette-zero transparency.
-- [x] Keep richer query surfaces for tests and debugging, but route simple live bitmap capture around planner-heavy objects when possible.
-- [x] Fast-fill Mode 4 bitmap background caches for richer object/blend paths with one VRAM byte copy and one palette snapshot instead of per-pixel palette reads.
-- [ ] Prioritize the next bitmap/text/affine slice from the next profile instead of extending direct writers blindly.
+Action items:
 
-Phase 2 done means:
+- Stage frontmost object rows once per scanline for live bitmap output where windows and blending are inactive.
+- Replace per-pixel segment searches with cursor-style scans or pre-expanded row spans in the hot live-output cases.
+- Keep alpha, windows, object-window, mosaic, and richer debug query paths on the existing resolver until each has a measured target.
 
-- [ ] common live capture no longer pays rich query construction for the profiled modes that can stream colors directly.
+Exit criteria:
 
-### Phase 3. Separate publication loss from emulation work
+- Bitmap games with normal object rendering pay for object visibility once per row, not through repeated per-pixel planner queries.
+- Generic resolver cost shrinks to the cases that actually need generic behavior.
 
-- [ ] Make host frame publication allowed to drop stale frames without blocking machine stepping.
-- [ ] Keep every hardware-visible PPU edge serviced even when the host does not consume a frame.
-- [ ] Add tests or diagnostics that distinguish "frame not published to host" from "frame not emulated."
+### Phase 3. Publication decoupling
 
-Phase 3 done means:
+Action items:
 
-- [ ] desktop presentation pressure cannot accidentally become a hardware timing optimization.
+- Measure lock, copy, and frame-slot pressure in desktop publication.
+- Allow host publication to drop stale frames without blocking machine stepping.
+- Keep every hardware-visible PPU edge serviced even when the host does not consume a frame.
 
-## Track 3. ARM7TDMI Execution Architecture
+Exit criteria:
 
-The CPU work needs a writeup-driven implementation path because the tempting shortcuts are exactly where emulator correctness goes to die.
+- Desktop presentation pressure cannot accidentally become a hardware timing optimization.
 
-The next CPU win remains interpreter-first:
+## Track 4. Session Step Windows And Deterministic Boundaries
 
-- no JIT yet;
-- no speculative runahead through unknown hardware fences;
-- no fused semantics that skip instruction retirement visibility;
-- no stale decoded facts after writable executable memory changes.
+The fixed linked-session step cap should become a deterministic synchronization-window scheduler. The window can widen only when every machine and session device proves no exact boundary is due before the proposed stop cycle.
 
-### Phase 1. Add execution-boundary facts to block metadata
+### Phase 1. Serial-start and cross-machine fence facts
 
-- [ ] Precompute the next PC write, mode change, slow-path op, memory-touching op, and runtime fence inside each decoded block where facts are conservative.
-- [ ] Keep the metadata tied to existing decode and executable-memory invalidation generations.
-- [ ] Keep metadata as facts about code shape, not cached execution outcomes.
+Action items:
 
-Phase 1 done means:
+- Define the exact MMIO writes and serial states that can start link or JoyBus work observable by another machine.
+- Expose a conservative "guest cannot start cross-machine work before cycle X" query, with unknown cases stopping immediately.
+- Include pending TAS/device/debug observation events in the same boundary API.
+- Add tests for guest-started serial transfers landing on the same cycle across different allowed max windows.
 
-- [ ] the hot loop can ask a decoded block where the next known fence is.
+Exit criteria:
 
-### Phase 2. Use metadata to reduce control bookkeeping
+- Multi-machine quiet windows are blocked by real uncertainty only, not by a permanent "more than one GBA" rule.
 
-- [ ] Teach active block-tail execution to run until the next known fence without re-peeking and re-classifying the same questions every instruction.
-- [ ] Still retire instructions in order through the interpreter contract.
-- [ ] Reconcile runtime timing and device boundaries at the fence, not after speculative batches.
-- [ ] Keep an audit/debug mode that compares metadata-guided stopping against the old per-instruction questioning.
+### Phase 2. Quiet-window widening
 
-Phase 2 done means:
+Action items:
 
-- [ ] profiles move time out of repeated peek/classify/deadline helpers without changing instruction semantics.
+- Let runtime policy widen when all machines report no hardware, cross-machine, TAS, or diagnostic boundary before the proposed window.
+- Keep a conservative ceiling for latency, stop responsiveness, and host audio buffering.
+- Contract immediately for active serial, JoyBus, topology, TAS, or diagnostic activity.
+- Test that independent GBAs can diverge, fault, or stall without being collapsed into shared state.
 
-### Phase 3. Widen block coverage only after the fence model is proven
+Exit criteria:
 
-- [ ] Expand coverage toward common timing-safe families.
-- [ ] Defer store-heavy widening until executable-memory invalidation and active cursor teardown are deliberately re-audited.
-- [ ] Keep BIOS, odd Game Pak, and MMIO-sensitive behavior on explicit slow paths until validated.
+- Four-GBA desktop pays fewer coordinator barriers during quiet periods while link and TAS timing remain exact.
 
-Phase 3 done means:
+### Phase 3. TAS playback integration
 
-- [ ] CPU speedup comes from less repeated structure work, not from hoping rare hardware cases do not happen.
+Action items:
 
-## Execution Order
+- Compile frame-oriented input into exact emulated timestamps, usually VBlank or visual-frame boundaries.
+- Support sub-frame input events where hardware behavior requires them.
+- Store deterministic event timelines as replay truth; scheduler chunk choices remain diagnostic only.
 
-1. Implement Track 1 Phase 1 and Phase 2 so the session scheduler has a deterministic step-window model.
-2. Reprofile four-GBA desktop with the session policy in place.
-3. Execute the most profile-backed PPU Phase 1 and Phase 2 slice.
-4. Use the ARM7TDMI block metadata plan after session coordination and PPU capture stop being louder architecture buckets.
+Exit criteria:
 
-Reprofile after one structural pass lands. Do not iterate on tiny isolated helper tweaks while these architecture buckets remain this loud.
+- Coordinated TAS playback is deterministic across different scheduler window policies.
+
+## Track 5. Load-Time And Immutable Metadata Cleanup
+
+Load-time work is not the main runtime bottleneck, but repeated four-GBA launch makes waste visible.
+
+### Phase 1. ROM detection pass cleanup
+
+Action items:
+
+- Replace repeated `windows(...).any(...)` signature scans with one structured pass over ROM bytes.
+- Emit save type, signature hits, and immutable ROM metadata together.
+- Keep behavior identical for ambiguous or malformed ROMs.
+
+Exit criteria:
+
+- Repeated load no longer scans the same ROM bytes separately for each detection question.
+
+### Phase 2. Shared immutable launch inputs
+
+Action items:
+
+- Share immutable ROM bytes and metadata across repeated launches.
+- Keep cartridge save state, memory map state, decode caches that depend on mutable execution, and faults per-machine.
+- Audit ownership so shared facts cannot become shared device state.
+
+Exit criteria:
+
+- Loading four copies avoids redundant immutable work without weakening independent machine behavior.
+
+## Suggested Execution Order
+
+1. Track 1 Phase 1 and Phase 2: block fence facts and active block-tail runner.
+2. Track 2 Phase 1 and Phase 2: split live collection from diagnostics, then reduce repeated boundary queries.
+3. Track 1 Phase 3: specialize loud Thumb block-transfer execution.
+4. Track 3 Phase 1 and Phase 2: add counters, then target object-row and segment lookup work from measured misses.
+5. Track 4 Phase 1 and Phase 2: add serial-start fence facts, then widen quiet linked-session windows.
+6. Track 3 Phase 3 and Track 5: publication decoupling and load-time cleanup once runtime buckets are less dominant.
+
+Reprofile after each structural batch, not after every helper tweak. Stop and document before landing any optimization that changes memory-visible device behavior, cross-machine timing, or deterministic TAS event semantics.

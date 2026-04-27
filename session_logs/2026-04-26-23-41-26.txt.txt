@@ -1,0 +1,17 @@
+Session log 2026-04-26 23:41:26
+
+Goal:
+- Refresh the GBA performance architecture wins document into a current remaining-work plan.
+
+Changes:
+- Rewrote `docs/architecture/gba-performance-next-architecture-wins.md` as a living plan that removes completed checkbox items.
+- Reordered the plan around the current profile buckets: ARM7TDMI execution, runtime collection and boundary queries, PPU live capture, deterministic session windows, and load-time immutable metadata cleanup.
+- Added phase-oriented action items and exit criteria for each track.
+- Kept the explicit rejection of shared execution for repeated GBA launches and preserved deterministic TAS/device-boundary requirements.
+
+Validation:
+- `git diff --check`
+- No Rust tests were run because this was documentation-only.
+
+Notes:
+- The suggested next implementation batch is block fence metadata plus an active block-tail runner, followed by splitting live runtime collection from diagnostic collection.
