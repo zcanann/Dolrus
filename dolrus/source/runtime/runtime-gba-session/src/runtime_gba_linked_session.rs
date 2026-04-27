@@ -6,7 +6,7 @@ use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionStepOutco
 use emulation_session_types::SessionId;
 use std::{
     backtrace::Backtrace,
-    env,
+    env, fs,
     panic::{self, AssertUnwindSafe},
     path::{Path, PathBuf},
     sync::{
@@ -57,11 +57,20 @@ impl RuntimeGbaLinkedSession {
         machine_count: usize,
         request_repaint: Arc<dyn Fn() + Send + Sync>,
     ) -> Result<Self, DolrusError> {
-        let rom_bytes =
-            std::fs::read(rom_path).map_err(|error| DolrusError::new(format!("Failed to read ROM bytes from {}: {}", rom_path.display(), error)))?;
+        let rom_bytes = fs::read(rom_path).map_err(|error| DolrusError::new(format!("Failed to read ROM bytes from {}: {}", rom_path.display(), error)))?;
+        let cartridge_save_bytes = read_sibling_cartridge_save_bytes(rom_path)?;
         let session_id = SessionId(NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed));
         let machine_load_requests = (0..machine_count)
-            .map(|_| Some(emulation_gba_loader::GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&rom_bytes)))
+            .map(|_| {
+                let load_request = emulation_gba_loader::GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&rom_bytes);
+                let load_request = if let Some(cartridge_save_bytes) = cartridge_save_bytes.as_deref() {
+                    load_request.with_cartridge_save_bytes(cartridge_save_bytes)
+                } else {
+                    load_request
+                };
+
+                Some(load_request)
+            })
             .collect::<Vec<_>>();
         let mut linked_session = GbaLinkedSession::from_machine_count_and_optional_program_load_requests(session_id, machine_count, &machine_load_requests)?;
         linked_session.set_execution_diagnostics_enabled_for_all_machines(execution_diagnostics_requested())?;
@@ -156,6 +165,22 @@ impl RuntimeGbaLinkedSession {
             .ok()
             .map(|frame_state| frame_state.diagnostics_snapshot.clone())
     }
+}
+
+fn read_sibling_cartridge_save_bytes(rom_path: &Path) -> Result<Option<Vec<u8>>, DolrusError> {
+    let save_path = sibling_cartridge_save_path(rom_path);
+    if !save_path.is_file() {
+        return Ok(None);
+    }
+
+    let save_bytes = fs::read(&save_path)
+        .map_err(|error| DolrusError::new(format!("Failed to read sibling cartridge save bytes from {}: {}", save_path.display(), error)))?;
+
+    Ok(Some(save_bytes))
+}
+
+fn sibling_cartridge_save_path(rom_path: &Path) -> PathBuf {
+    rom_path.with_extension("sav")
 }
 
 fn execution_diagnostics_requested() -> bool {
@@ -377,8 +402,12 @@ fn find_writable_published_frame_slot_index<Frame>(
 
 #[cfg(test)]
 mod tests {
-    use super::find_writable_published_frame_slot_index;
-    use std::sync::Arc;
+    use super::{find_writable_published_frame_slot_index, read_sibling_cartridge_save_bytes, sibling_cartridge_save_path};
+    use std::{
+        fs,
+        sync::Arc,
+        time::{SystemTime, UNIX_EPOCH},
+    };
 
     #[test]
     fn writable_frame_slot_skips_the_current_slot_and_prefers_unshared_slots() {
@@ -398,5 +427,46 @@ mod tests {
         let writable_slot_index = find_writable_published_frame_slot_index(&published_frames, 0);
 
         assert_eq!(writable_slot_index, None);
+    }
+
+    #[test]
+    fn sibling_cartridge_save_path_replaces_the_rom_extension_with_sav() {
+        let rom_path = std::path::Path::new("library/Madden NFL 2003 (USA).gba");
+
+        let save_path = sibling_cartridge_save_path(rom_path);
+
+        assert_eq!(save_path, std::path::PathBuf::from("library/Madden NFL 2003 (USA).sav"));
+    }
+
+    #[test]
+    fn read_sibling_cartridge_save_bytes_returns_none_when_no_save_exists() {
+        let temporary_directory = unique_temporary_directory("dolrus-missing-save");
+        fs::create_dir_all(&temporary_directory).unwrap();
+        let rom_path = temporary_directory.join("game.gba");
+
+        let save_bytes = read_sibling_cartridge_save_bytes(&rom_path).unwrap();
+
+        assert_eq!(save_bytes, None);
+        fs::remove_dir_all(temporary_directory).unwrap();
+    }
+
+    #[test]
+    fn read_sibling_cartridge_save_bytes_loads_matching_sav_file() {
+        let temporary_directory = unique_temporary_directory("dolrus-sibling-save");
+        fs::create_dir_all(&temporary_directory).unwrap();
+        let rom_path = temporary_directory.join("game.gba");
+        let save_path = temporary_directory.join("game.sav");
+        fs::write(&save_path, [0x12, 0x34, 0x56, 0x78]).unwrap();
+
+        let save_bytes = read_sibling_cartridge_save_bytes(&rom_path).unwrap();
+
+        assert_eq!(save_bytes, Some(vec![0x12, 0x34, 0x56, 0x78]));
+        fs::remove_dir_all(temporary_directory).unwrap();
+    }
+
+    fn unique_temporary_directory(prefix: &str) -> std::path::PathBuf {
+        let timestamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+
+        std::env::temp_dir().join(format!("{prefix}-{timestamp}"))
     }
 }
