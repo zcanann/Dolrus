@@ -1,0 +1,19 @@
+Session: 2026-04-27 15:32:57
+
+Goal:
+- Continue the GBA performance architecture push by eliminating one more repeated runtime boundary lookup after cached boundary preservation.
+
+Changes:
+- Eventless runtime advance resolution now answers directly from a valid cached eventful runtime boundary.
+- Exact-zero cached boundaries now publish scheduler boundary caches from the fast path without first recomputing exact-now boundary state.
+- Added regressions for positive cached boundary reuse and due cached boundary publication.
+- Updated the GBA performance architecture wins doc with the completed cache lookup slice.
+
+Verification:
+- `cargo test -p emulation-gba-machine eventless_runtime_advance_cycle_count_uses_positive_cached_boundary`
+- `cargo test -p emulation-gba-machine eventless_runtime_advance_cycle_count_publishes_due_cached_boundary`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next:
+- Move into the next architecture objective. The profile still points at `record_instruction_timer_audio_step_chunks`, scanline output, and DMA/mapped-bus work as larger remaining buckets than another tiny scheduler lookup slice.

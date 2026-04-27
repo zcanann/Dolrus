@@ -84,6 +84,7 @@ Current status:
 - Low-power and disabled-CPU runtime service now preserves existing eventful deadline facts when no CPU/MMIO mutation occurred before the hardware runtime loop.
 - Full hardware runtime chunks now also consume unserviced advanceable deadline facts and invalidate only sources actually serviced by the chunk, with timer-to-audio coupling preserved.
 - Derived eventful and non-low-power scheduler boundary caches now survive quiet/eventless consumption when their source set is advanceable and unserviced, avoiding repeated min-boundary recombination after safe cycle advances.
+- Eventless advance resolution now answers directly from a valid eventful boundary cache, including exact-zero publication, instead of performing a separate exact-now check and then querying the same boundary again.
 
 Action items:
 

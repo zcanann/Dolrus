@@ -1751,6 +1751,9 @@ fn resolve_eventless_runtime_advance_cycle_count(
     if active_cycle_count == 0 {
         return Ok(Some(0));
     }
+    if let Some(cached_boundary) = machine.cached_eventful_runtime_boundary() {
+        return resolve_cached_eventless_runtime_advance_cycle_count(machine, active_cycle_count, cached_boundary);
+    }
     // Guard exact-now hardware edges even if a cached positive deadline was left behind by a
     // yet-to-be-audited mutation path. This keeps the eventless fast path conservative while
     // Phase 2 finishes tightening invalidation coverage.
@@ -1766,6 +1769,25 @@ fn resolve_eventless_runtime_advance_cycle_count(
     }
 
     Ok(Some(active_cycle_count.min(next_boundary.cycle_count - 1)))
+}
+
+fn resolve_cached_eventless_runtime_advance_cycle_count(
+    machine: &mut GbaMachine,
+    active_cycle_count: u32,
+    cached_boundary: Option<(u32, u8)>,
+) -> Result<Option<u32>, DolrusError> {
+    let Some((cycle_count, source_bitmask)) = cached_boundary else {
+        return Ok(Some(active_cycle_count));
+    };
+    if cycle_count == 0 {
+        publish_due_runtime_boundary_caches(machine, source_bitmask)?;
+        return Ok(None);
+    }
+    if cycle_count == 1 {
+        return Ok(None);
+    }
+
+    Ok(Some(active_cycle_count.min(cycle_count - 1)))
 }
 
 fn advance_eventless_runtime_cycles(
@@ -2299,6 +2321,27 @@ mod tests {
                 Some(next_boundary.cycle_count - 1)
             },
         );
+    }
+
+    #[test]
+    fn eventless_runtime_advance_cycle_count_uses_positive_cached_boundary() {
+        let mut machine = GbaMachine::new().unwrap();
+        let ppu_source_bitmask = GbaMachineRuntimeDeadlineSource::Ppu.bitmask();
+        machine.set_cached_eventful_runtime_boundary(Some((9, ppu_source_bitmask)));
+
+        assert_eq!(resolve_eventless_runtime_advance_cycle_count(&mut machine, 20).unwrap(), Some(8));
+        assert_eq!(machine.cached_eventful_runtime_boundary(), Some(Some((9, ppu_source_bitmask))));
+    }
+
+    #[test]
+    fn eventless_runtime_advance_cycle_count_publishes_due_cached_boundary() {
+        let mut machine = GbaMachine::new().unwrap();
+        let timer_source_bitmask = GbaMachineRuntimeDeadlineSource::Timer.bitmask();
+        machine.set_cached_eventful_runtime_boundary(Some((0, timer_source_bitmask)));
+
+        assert_eq!(resolve_eventless_runtime_advance_cycle_count(&mut machine, 20).unwrap(), None);
+        assert_eq!(machine.cached_eventful_runtime_boundary(), Some(Some((0, timer_source_bitmask))));
+        assert_eq!(machine.cached_non_low_power_scheduler_runtime_boundary(), Some(Some((0, timer_source_bitmask))));
     }
 
     #[test]
