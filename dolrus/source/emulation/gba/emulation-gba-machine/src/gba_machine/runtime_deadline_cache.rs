@@ -69,7 +69,15 @@ impl GbaMachineRuntimeDeadlineCache {
         &mut self,
         serviced_eventful_sources_bitmask: u8,
     ) {
-        self.consume_cycles_bitmask(Self::EVENTLESS_ADVANCEABLE_SOURCES_BITMASK, 1);
+        self.consume_runtime_hardware_chunk_cycles(1, serviced_eventful_sources_bitmask);
+    }
+
+    pub(super) fn consume_runtime_hardware_chunk_cycles(
+        &mut self,
+        elapsed_cycles: u32,
+        serviced_eventful_sources_bitmask: u8,
+    ) {
+        self.consume_cycles_bitmask(Self::EVENTLESS_ADVANCEABLE_SOURCES_BITMASK, elapsed_cycles);
         self.invalidate_sources_bitmask(serviced_eventful_sources_bitmask | Self::SERIAL_BIT);
     }
 
@@ -314,6 +322,15 @@ impl GbaMachine {
     ) {
         self.runtime_deadline_cache
             .consume_exact_boundary_cycle(serviced_eventful_sources_bitmask);
+    }
+
+    pub(super) fn consume_runtime_hardware_chunk_deadline_cycles(
+        &mut self,
+        elapsed_cycles: u32,
+        serviced_eventful_sources_bitmask: u8,
+    ) {
+        self.runtime_deadline_cache
+            .consume_runtime_hardware_chunk_cycles(elapsed_cycles, serviced_eventful_sources_bitmask);
     }
 
     pub(super) fn consume_eventless_runtime_deadline_cycles(

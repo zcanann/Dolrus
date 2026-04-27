@@ -1545,15 +1545,17 @@ fn step_runtime_hardware_chunk(
             .serial_controller
             .step_local_transfer_cycles(register_bank, active_cycle_count)?
     };
-    machine.invalidate_eventful_runtime_step_deadlines();
 
-    Ok(GbaMachineRuntimeHardwareStep::new(
+    let runtime_hardware_step = GbaMachineRuntimeHardwareStep::new(
         active_cycle_count,
         timer_step_chunk,
         audio_step_chunk,
         ppu_runtime_step_outcome,
         serial_step_outcome,
-    ))
+    );
+    machine.consume_runtime_hardware_chunk_deadline_cycles(active_cycle_count, serviced_eventful_runtime_deadline_sources_for_chunk(&runtime_hardware_step));
+
+    Ok(runtime_hardware_step)
 }
 
 fn service_exact_runtime_boundary_cycle(
@@ -1665,6 +1667,25 @@ fn serviced_eventful_runtime_deadline_sources(boundary_reasons: GbaMachineRuntim
         serviced_source_bitmask |= GbaMachineRuntimeDeadlineSource::Timer.bitmask();
     }
     if boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::SerialTransfer) {
+        serviced_source_bitmask |= GbaMachineRuntimeDeadlineSource::Serial.bitmask();
+    }
+
+    serviced_source_bitmask
+}
+
+fn serviced_eventful_runtime_deadline_sources_for_chunk(chunk: &GbaMachineRuntimeHardwareStep) -> u8 {
+    let mut serviced_source_bitmask = 0;
+    if !chunk.ppu_runtime_step_outcome.is_eventless() {
+        serviced_source_bitmask |= GbaMachineRuntimeDeadlineSource::Ppu.bitmask();
+    }
+    if !chunk.timer_step_chunk.is_eventless() {
+        serviced_source_bitmask |= GbaMachineRuntimeDeadlineSource::Timer.bitmask();
+        serviced_source_bitmask |= GbaMachineRuntimeDeadlineSource::Audio.bitmask();
+    }
+    if !chunk.audio_step_chunk.is_eventless() {
+        serviced_source_bitmask |= GbaMachineRuntimeDeadlineSource::Audio.bitmask();
+    }
+    if chunk.serial_step_outcome.advanced_transfer() || chunk.serial_step_outcome.transfer_ready_to_finish() {
         serviced_source_bitmask |= GbaMachineRuntimeDeadlineSource::Serial.bitmask();
     }
 
@@ -2140,7 +2161,8 @@ mod tests {
         GbaMachineRuntimeBoundary, GbaMachineRuntimeBoundaryAccumulator, GbaMachineRuntimeBoundaryReason, GbaMachineRuntimeDeadlineSource,
         exact_eventless_runtime_boundary_is_due, instruction_audio_mmio_replay_is_allowed, low_power_wake_cycles_until_next_runtime_boundary,
         next_eventless_runtime_boundary, next_scheduler_runtime_boundary, record_runtime_boundary_candidate, resolve_eventless_runtime_advance_cycle_count,
-        runtime_boundary_candidate, service_instruction_runtime_boundaries, service_runtime_step_cycles, try_advance_runtime_eventlessly,
+        runtime_boundary_candidate, service_instruction_runtime_boundaries, service_runtime_step_cycles, step_runtime_hardware_chunk,
+        try_advance_runtime_eventlessly,
     };
 
     const AUDIO_CONTROL_HALFWORD_STORE_OPCODE: u32 = 0xE1C0_10B0;
@@ -2296,6 +2318,35 @@ mod tests {
         machine.set_cached_eventful_runtime_boundary(None);
         assert!(!exact_eventless_runtime_boundary_is_due(&mut machine).unwrap());
         assert_eq!(machine.cached_eventful_runtime_boundary(), Some(None));
+    }
+
+    #[test]
+    fn runtime_hardware_chunk_preserves_unserviced_deadline_cache_entries() {
+        let mut machine = GbaMachine::new().unwrap();
+        let audio_boundary_cycle_count = machine.audio_controller.cycles_until_next_eventless_boundary();
+        let ppu_boundary_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+        assert!(audio_boundary_cycle_count < ppu_boundary_cycle_count);
+
+        machine
+            .refreshed_runtime_deadline_cycle_count(GbaMachineRuntimeDeadlineSource::Ppu)
+            .unwrap();
+        machine
+            .refreshed_runtime_deadline_cycle_count(GbaMachineRuntimeDeadlineSource::Audio)
+            .unwrap();
+        machine
+            .refreshed_runtime_deadline_cycle_count(GbaMachineRuntimeDeadlineSource::Timer)
+            .unwrap();
+
+        let runtime_hardware_step = step_runtime_hardware_chunk(&mut machine, audio_boundary_cycle_count).unwrap();
+
+        assert!(!runtime_hardware_step.audio_step_chunk.is_eventless());
+        assert!(runtime_hardware_step.ppu_runtime_step_outcome.is_eventless());
+        assert_eq!(
+            machine
+                .cached_runtime_deadline_cycle_count(GbaMachineRuntimeDeadlineSource::Ppu)
+                .unwrap(),
+            Some(ppu_boundary_cycle_count - audio_boundary_cycle_count),
+        );
     }
 
     #[test]

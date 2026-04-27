@@ -82,6 +82,7 @@ Current status:
 - The exact-boundary guard now trusts valid cached eventful boundaries and only refreshes invalid per-source facts, removing repeated PPU/audio/timer refreshes from the common cached path.
 - Exact one-cycle boundary service now consumes unaffected advanceable source deadlines and invalidates only serviced/coupled eventful sources plus serial, instead of discarding all eventful deadline facts after every exact boundary.
 - Low-power and disabled-CPU runtime service now preserves existing eventful deadline facts when no CPU/MMIO mutation occurred before the hardware runtime loop.
+- Full hardware runtime chunks now also consume unserviced advanceable deadline facts and invalidate only sources actually serviced by the chunk, with timer-to-audio coupling preserved.
 
 Action items:
 

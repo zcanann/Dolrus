@@ -1,0 +1,20 @@
+Session: 2026-04-27 15:15:11
+
+Goal:
+- Continue Priority 1 Phase 2 of the GBA performance architecture plan by reducing broad runtime deadline invalidation after full hardware chunks.
+
+Changes:
+- Generalized exact-boundary deadline consumption into hardware-chunk deadline consumption.
+- Full runtime hardware chunks now consume cached PPU/audio/timer deadlines across elapsed cycles.
+- The chunk path invalidates only sources actually serviced by the chunk, while preserving timer-to-audio coupling and conservative serial invalidation.
+- Added a regression proving an audio-boundary hardware chunk keeps an unrelated PPU deadline cache entry alive and decremented.
+- Updated the architecture wins doc with the completed full-chunk cache-maintenance slice.
+
+Verification:
+- `cargo test -p emulation-gba-machine runtime_hardware_chunk_preserves_unserviced_deadline_cache_entries`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next:
+- Priority 1 Phase 2 is close to the point where another profile is useful.
+- Remaining scheduler work should focus on measured residuals: repeated boundary combination, active block-tail fence checks, or moving into Phase 3 audio/timer/PPU aggregation if `record_instruction_timer_audio_step_chunks` stays loud.
