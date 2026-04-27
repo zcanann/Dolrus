@@ -1337,6 +1337,11 @@ fn service_runtime_step_cycles(
     mut active_cycle_count: u32,
     step_collection: GbaMachineStepCollection,
 ) -> Result<(), DolrusError> {
+    if try_advance_runtime_eventlessly(machine, active_cycle_count)? {
+        runtime_boundary_accumulator.record_serviced_eventless_cycles(active_cycle_count)?;
+        return Ok(());
+    }
+
     while active_cycle_count != 0 {
         exact_eventless_runtime_boundary_is_due(machine)?;
 

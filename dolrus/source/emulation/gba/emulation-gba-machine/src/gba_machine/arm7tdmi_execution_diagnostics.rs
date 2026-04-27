@@ -219,7 +219,11 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
     }
 
     pub(crate) fn memory_view(&mut self) -> GbaMachineArm7tdmiMemoryDiagnosticsView<'_> {
-        GbaMachineArm7tdmiMemoryDiagnosticsView {
+        if !self.enabled {
+            return GbaMachineArm7tdmiMemoryDiagnosticsView::Disabled;
+        }
+
+        GbaMachineArm7tdmiMemoryDiagnosticsView::Enabled(GbaMachineArm7tdmiEnabledMemoryDiagnosticsView {
             enabled: self.enabled,
             instruction_sequence_number: self.current_instruction_sequence_number,
             instruction_general_register_values: self.current_instruction_general_register_values,
@@ -232,7 +236,7 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
             recent_work_ram_write_history: &mut self.recent_work_ram_write_history,
             tracked_work_ram_write_history: &mut self.tracked_work_ram_write_history,
             tracked_shared_callback_surface_work_ram_write_history: &mut self.tracked_shared_callback_surface_work_ram_write_history,
-        }
+        })
     }
 
     pub(crate) fn record_control_transfer(
@@ -567,7 +571,12 @@ impl GbaMachineArm7tdmiExecutionDiagnostics {
     }
 }
 
-pub(crate) struct GbaMachineArm7tdmiMemoryDiagnosticsView<'diagnostics> {
+pub(crate) enum GbaMachineArm7tdmiMemoryDiagnosticsView<'diagnostics> {
+    Disabled,
+    Enabled(GbaMachineArm7tdmiEnabledMemoryDiagnosticsView<'diagnostics>),
+}
+
+pub(crate) struct GbaMachineArm7tdmiEnabledMemoryDiagnosticsView<'diagnostics> {
     enabled: bool,
     instruction_sequence_number: Option<u64>,
     instruction_general_register_values: Option<[u32; ARM_GENERAL_REGISTER_COUNT]>,
@@ -584,6 +593,53 @@ pub(crate) struct GbaMachineArm7tdmiMemoryDiagnosticsView<'diagnostics> {
 
 impl GbaMachineArm7tdmiMemoryDiagnosticsView<'_> {
     pub(crate) fn record_data_load(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        address: u32,
+        value: u32,
+    ) {
+        let Self::Enabled(view) = self else {
+            return;
+        };
+
+        view.record_data_load(execution_mode, instruction_address, access_width, address, value);
+    }
+
+    pub(crate) fn record_work_ram_write(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        address: u32,
+        value: u32,
+    ) {
+        let Self::Enabled(view) = self else {
+            return;
+        };
+
+        view.record_work_ram_write(execution_mode, instruction_address, access_width, address, value);
+    }
+
+    pub(crate) fn record_data_store(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        address: u32,
+        value: u32,
+    ) {
+        let Self::Enabled(view) = self else {
+            return;
+        };
+
+        view.record_data_store(execution_mode, instruction_address, access_width, address, value);
+    }
+}
+
+impl GbaMachineArm7tdmiEnabledMemoryDiagnosticsView<'_> {
+    fn record_data_load(
         &mut self,
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
@@ -643,7 +699,7 @@ impl GbaMachineArm7tdmiMemoryDiagnosticsView<'_> {
         }
     }
 
-    pub(crate) fn record_work_ram_write(
+    fn record_work_ram_write(
         &mut self,
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
@@ -712,7 +768,7 @@ impl GbaMachineArm7tdmiMemoryDiagnosticsView<'_> {
         }
     }
 
-    pub(crate) fn record_data_store(
+    fn record_data_store(
         &mut self,
         execution_mode: ArmExecutionMode,
         instruction_address: u32,

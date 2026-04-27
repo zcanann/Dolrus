@@ -78,7 +78,7 @@ impl RuntimeGbaLinkedSession {
         machine_count: usize,
         request_repaint: Arc<dyn Fn() + Send + Sync>,
     ) -> Result<Self, DolrusError> {
-        Self::load_repeated_rom_path_with_step_collection(rom_path, machine_count, request_repaint, GbaMachineStepCollection::Full)
+        Self::load_repeated_rom_path_with_step_collection(rom_path, machine_count, request_repaint, GbaMachineStepCollection::live_playback())
     }
 
     pub fn load_repeated_rom_path_with_step_collection(

@@ -8,6 +8,14 @@ pub enum GbaMachineStepCollection {
 }
 
 impl GbaMachineStepCollection {
+    pub const fn live_playback() -> Self {
+        Self::RuntimeEssentials
+    }
+
+    pub const fn diagnostics() -> Self {
+        Self::Full
+    }
+
     pub const fn collect_public_timer_step_outcome(self) -> bool {
         matches!(self, Self::Full)
     }
@@ -18,5 +26,30 @@ impl GbaMachineStepCollection {
 
     pub const fn collect_public_step_diagnostics(self) -> bool {
         matches!(self, Self::Full)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::GbaMachineStepCollection;
+
+    #[test]
+    fn live_playback_collection_avoids_public_diagnostics() {
+        let collection = GbaMachineStepCollection::live_playback();
+
+        assert_eq!(collection, GbaMachineStepCollection::RuntimeEssentials);
+        assert!(!collection.collect_public_timer_step_outcome());
+        assert!(!collection.collect_public_ppu_step_outcome());
+        assert!(!collection.collect_public_step_diagnostics());
+    }
+
+    #[test]
+    fn diagnostic_collection_keeps_public_summaries() {
+        let collection = GbaMachineStepCollection::diagnostics();
+
+        assert_eq!(collection, GbaMachineStepCollection::Full);
+        assert!(collection.collect_public_timer_step_outcome());
+        assert!(collection.collect_public_ppu_step_outcome());
+        assert!(collection.collect_public_step_diagnostics());
     }
 }

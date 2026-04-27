@@ -1,0 +1,21 @@
+Session: 2026-04-27 14:40:49
+
+Goal:
+- Continue the GBA performance architecture push from the current plan, focusing on runtime-boundary and diagnostic-collection overhead before the next profile.
+
+Changes:
+- Added explicit `GbaMachineStepCollection::live_playback()` and `diagnostics()` constructors.
+- Changed the generic runtime linked-session default to live playback collection, while keeping headless boot smoke explicitly on diagnostic collection because it consumes runtime diagnostic snapshots.
+- Updated desktop launch code to select `live_playback()` rather than naming the raw enum variant.
+- Split ARM7TDMI memory diagnostics into a disabled variant and an enabled borrowed-history view so disabled execution diagnostics no longer construct a full memory-history surface per instruction.
+- Added a regression test proving the disabled memory diagnostics view does not record load/store/work-RAM history.
+- Wired the existing eventless runtime advance proof into `service_runtime_step_cycles`, so fully quiet runtime spans advance through the cheaper eventless path instead of constructing full hardware chunks and scratch summaries.
+- Refreshed `docs/architecture/gba-performance-next-architecture-wins.md` with the completed runtime-collection and eventless-advance slices, and reprioritized the remaining runtime-boundary work toward invalidation audit and exact-now refresh reduction.
+
+Verification:
+- `cargo test -p emulation-gba-machine`
+- `cargo check -p app-headless -p app-desktop`
+- `cargo test --workspace`
+
+Notes:
+- The next architecture target is still Priority 1 Phase 2: tighten runtime-deadline invalidation enough to reduce repeated exact-now subsystem refreshes safely.

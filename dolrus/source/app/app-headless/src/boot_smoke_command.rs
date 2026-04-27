@@ -557,7 +557,12 @@ fn run_boot_smoke_case(
     scenario: BootSmokeScenario,
     options: &BootSmokeOptions,
 ) -> Result<BootSmokeCaseReport> {
-    let mut session = match RuntimeGbaLinkedSession::load_repeated_rom_path(rom_path, 1, Arc::new(|| {})) {
+    let mut session = match RuntimeGbaLinkedSession::load_repeated_rom_path_with_step_collection(
+        rom_path,
+        1,
+        Arc::new(|| {}),
+        emulation_gba_machine::GbaMachineStepCollection::diagnostics(),
+    ) {
         Ok(session) => session,
         Err(error) => {
             return Ok(startup_error_boot_smoke_case_report(

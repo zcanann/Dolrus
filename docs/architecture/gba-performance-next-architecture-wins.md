@@ -58,27 +58,33 @@ The profile says the next big win is not optional diagnostic collection anymore.
 
 ### Phase 1. Split boundary work from public summaries
 
+Current status:
+
+- Live desktop now selects `GbaMachineStepCollection::live_playback()`, which maps to `RuntimeEssentials`; headless smoke opts into `diagnostics()` explicitly because it consumes runtime diagnostic snapshots.
+- Disabled ARM7TDMI execution diagnostics now use a disabled memory-diagnostics view instead of constructing a full borrowed history surface for every instruction.
+- Runtime hardware-boundary servicing is named separately from public step diagnostics, and existing state-equivalence tests cover minimal timer IRQ behavior against full collection.
+
 Action items:
 
-- Rename or factor the current runtime chunk path so required hardware boundary servicing is visibly separate from optional public collection.
-- Audit `RuntimeEssentials` to ensure it only emits frame handoff, audio samples, stop/error state, and hardware-visible timing effects.
-- Move diagnostic step spans, trace snapshots, reference-diff facts, and bug-hunt instrumentation behind explicit diagnostic collection modes.
 - Add state-equivalence tests comparing minimal collection and full diagnostic collection after the same deterministic run.
 
 Exit criteria:
 
 - Live desktop does not allocate or aggregate public diagnostic summaries unless explicitly requested.
-- The hot profile names distinguish "service hardware boundaries" from "collect public step diagnostics."
 - Audio remains hooked up end to end while optional timing summaries can be disabled.
 
 ### Phase 2. Deadline-cache and boundary-query reduction
 
+Current status:
+
+- Runtime cycle service now uses the eventless advance proof for spans that have no exact hardware boundary, avoiding full hardware chunk construction and scratch summary aggregation for quiet spans.
+- Per-source runtime deadline caching is in place for PPU, audio, timer, serial, IRQ delay, and audio MMIO replay; invalidation coverage still needs targeted audit before the exact-now guard can be relaxed.
+
 Action items:
 
-- Cache PPU, audio, timer, serial, DMA, low-power, and IRQ deadlines with explicit invalidation on relevant register or state changes.
 - Add a conservative `no boundary before cycle N` query for machine-local hardware state.
 - Stop asking subsystems for the same boundary facts after instructions that cannot change those facts.
-- Consume eventless cycles in larger chunks when no exact boundary is armed.
+- Tighten invalidation coverage enough to reduce or remove repeated exact-now subsystem refreshes in `exact_eventless_runtime_boundary_is_due`.
 - Add tests that randomize allowed max windows while preserving the deterministic event timeline.
 
 Exit criteria:
