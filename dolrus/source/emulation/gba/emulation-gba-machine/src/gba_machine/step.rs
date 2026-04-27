@@ -1410,25 +1410,6 @@ fn service_runtime_step_cycles(
             );
         };
         if next_boundary.cycle_count <= 1 {
-            if next_boundary.cycle_count == 0 {
-                let next_chunk = step_runtime_hardware_chunk(machine, active_cycle_count)?;
-                if next_chunk.is_eventless() {
-                    if step_collection.collect_runtime_boundary_diagnostics() {
-                        step_outcome.record_runtime_boundary_eventless_advance(next_chunk.active_cycle_count);
-                    }
-                    return runtime_boundary_accumulator.record_serviced_eventless_cycles(next_chunk.active_cycle_count);
-                }
-
-                return runtime_boundary_accumulator.record_hardware_boundary_chunk(
-                    arm7tdmi_step_summary,
-                    step_outcome,
-                    next_chunk,
-                    machine.runtime_scratch.runtime_timer_overflow_cycle_counts(),
-                    step_collection,
-                    true,
-                );
-            }
-
             let next_chunk = service_exact_runtime_boundary_cycle(machine, next_boundary.reasons, active_cycle_count - 1)?;
             if step_collection.collect_runtime_boundary_diagnostics() {
                 step_outcome.record_runtime_boundary_exact_cycle();
@@ -2685,6 +2666,32 @@ mod tests {
                 .hblank_start_count(),
             1
         );
+    }
+
+    #[test]
+    fn due_now_runtime_boundaries_use_exact_service_instead_of_broad_hardware_chunks() {
+        let mut machine = GbaMachine::new().unwrap();
+        machine.set_cached_eventful_runtime_boundary(Some((0, GbaMachineRuntimeDeadlineSource::Ppu.bitmask())));
+        let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+        let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+        let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+        arm7tdmi_step_summary.machine_active_cycle_count = 1;
+
+        service_runtime_step_cycles(
+            &mut machine,
+            &mut machine_step_outcome,
+            &mut arm7tdmi_step_summary,
+            &mut runtime_boundary_accumulator,
+            1,
+            crate::GbaMachineStepCollection::Full,
+        )
+        .unwrap();
+
+        let diagnostics = machine_step_outcome.runtime_boundary_diagnostics();
+        assert_eq!(runtime_boundary_accumulator.recorded_active_cycle_count, 1);
+        assert_eq!(diagnostics.exact_boundary_cycle_count(), 1);
+        assert_eq!(diagnostics.hardware_chunk_count(), 0);
+        assert_eq!(diagnostics.reason_counts()[GbaMachineRuntimeBoundaryDiagnosticReason::PpuPhaseEdge.index()], 1);
     }
 
     #[test]

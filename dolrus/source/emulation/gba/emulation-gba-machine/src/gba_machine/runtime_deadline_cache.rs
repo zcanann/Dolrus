@@ -3,13 +3,14 @@ use common_errors::DolrusError;
 use super::{GbaMachine, mmio_ownership::GbaMachineOwnedMmioHalfwordKind};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
 pub(super) enum GbaMachineRuntimeDeadlineSource {
-    Ppu,
-    Audio,
-    Timer,
-    Serial,
-    IrqDelay,
-    AudioMmioReplay,
+    Ppu = GbaMachineRuntimeDeadlineCache::PPU_BIT,
+    Audio = GbaMachineRuntimeDeadlineCache::AUDIO_BIT,
+    Timer = GbaMachineRuntimeDeadlineCache::TIMER_BIT,
+    Serial = GbaMachineRuntimeDeadlineCache::SERIAL_BIT,
+    IrqDelay = GbaMachineRuntimeDeadlineCache::IRQ_DELAY_BIT,
+    AudioMmioReplay = GbaMachineRuntimeDeadlineCache::AUDIO_MMIO_REPLAY_BIT,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -357,15 +358,9 @@ impl GbaMachineRuntimeDeadlineCache {
 }
 
 impl GbaMachineRuntimeDeadlineSource {
+    #[inline(always)]
     pub(super) const fn bitmask(self) -> u8 {
-        match self {
-            GbaMachineRuntimeDeadlineSource::Ppu => GbaMachineRuntimeDeadlineCache::PPU_BIT,
-            GbaMachineRuntimeDeadlineSource::Audio => GbaMachineRuntimeDeadlineCache::AUDIO_BIT,
-            GbaMachineRuntimeDeadlineSource::Timer => GbaMachineRuntimeDeadlineCache::TIMER_BIT,
-            GbaMachineRuntimeDeadlineSource::Serial => GbaMachineRuntimeDeadlineCache::SERIAL_BIT,
-            GbaMachineRuntimeDeadlineSource::IrqDelay => GbaMachineRuntimeDeadlineCache::IRQ_DELAY_BIT,
-            GbaMachineRuntimeDeadlineSource::AudioMmioReplay => GbaMachineRuntimeDeadlineCache::AUDIO_MMIO_REPLAY_BIT,
-        }
+        self as u8
     }
 }
 

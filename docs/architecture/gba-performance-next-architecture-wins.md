@@ -79,12 +79,13 @@ Current status:
 
 - Cached one-cycle machine-local eventful boundaries now use `service_exact_runtime_boundary_cycle` instead of the broad hardware chunk path.
 - Exact-source service is counted separately from full hardware chunk fallback in diagnostics.
-- Exact-now boundaries still use the conservative broad path until the due-now PPU and serial accounting edge cases are audited.
+- Due-now machine-local eventful boundaries now use the same exact one-cycle service path instead of falling back to `step_runtime_hardware_chunk`.
+- Runtime deadline source masks are represented directly on the source enum, removing a hot match from repeated cache checks.
 
 Action items:
 
-- Prefer `service_exact_runtime_boundary_cycle` for due-now machine-local boundaries instead of falling back to broad `step_runtime_hardware_chunk` once due-now event-cycle accounting is proven.
-- Service only the due sources plus coupled sources, while eventlessly advancing unaffected timer/audio/PPU/serial state for the same cycle.
+- Use the next profile and diagnostics to confirm broad `step_runtime_hardware_chunk` is now limited to genuinely unknown, multi-cycle, or conservative fallback cases.
+- Continue narrowing exact-source service so it services only the due sources plus coupled sources, while eventlessly advancing unaffected timer/audio/PPU/serial state for the same cycle.
 - Audit and test simultaneous-source cases: PPU plus DMA trigger, timer plus audio FIFO refill, timer plus IRQ delay, and serial activity.
 - Keep full hardware chunk service as the conservative fallback for unknown or multi-source cases until explicitly proven.
 
