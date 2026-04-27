@@ -1,0 +1,48 @@
+GBA smoke sweep continuation.
+
+Context:
+- Continued the seeded GBA `z-start` smoke sweep after the reserved ARM data-processing Undefined fix.
+- Read README priorities, dependency rules, and the two latest session logs before continuing.
+- No Rust code changed this session.
+
+Sweeps:
+- Offset 2048, count 64, seed 2026042601: completed with no worker errors.
+  - 47 visible-progress, 10 ended-on-blank-frame, 7 ended-on-solid-white-frame.
+  - Quiet buckets: 16 ended-quiet-after-visible-progress, 1 display-rendered-black-backdrop.
+- Offset 2112, count 64, seed 2026042601: completed with no worker errors.
+  - 42 visible-progress, 12 ended-on-blank-frame, 9 ended-on-solid-white-frame, 1 only-blank-frames-observed.
+  - Quiet buckets: 19 ended-quiet-after-visible-progress, 2 eeprom-busy-poll, 1 pending-interrupt-masked.
+  - Only-blank case was Elf - The Movie (USA), pending-interrupt-masked with IME enabled, IE 0x0007, IF 0x0002, CPSR IRQ disabled.
+- Offset 2176, count 64, seed 2026042601: completed with no worker errors.
+  - 50 visible-progress, 10 ended-on-blank-frame, 4 ended-on-solid-white-frame.
+  - Quiet buckets: 12 ended-quiet-after-visible-progress, 2 display-rendered-black-backdrop.
+- Offset 2240, count 64, seed 2026042601: completed with no worker errors.
+  - 48 visible-progress, 12 ended-on-blank-frame, 4 ended-on-solid-white-frame.
+  - Quiet buckets: 15 ended-quiet-after-visible-progress, 1 display-rendered-black-backdrop.
+
+Aggregate for this slice:
+- 256 games sampled.
+- 187 visible-progress.
+- 44 ended-on-blank-frame.
+- 24 ended-on-solid-white-frame.
+- 1 only-blank-frames-observed.
+- Quiet buckets: 62 ended-quiet-after-visible-progress, 4 display-rendered-black-backdrop, 2 eeprom-busy-poll, 1 pending-interrupt-masked.
+
+Visibility notes:
+- No common visibility bucket was strong enough to justify a detour.
+- The broad `ended-quiet-after-visible-progress` bucket still dominates, but it spans many different display states and PCs.
+- `display-rendered-black-backdrop`, `eeprom-busy-poll`, and `pending-interrupt-masked` appeared at low counts in this slice.
+
+Verification:
+- No code changed, so no workspace test was required.
+- Smoke runs above all exited successfully and wrote JSON reports.
+
+Artifacts:
+- `captures/gba-farm-z-start-2026042601-offset2048-count64.json`
+- `captures/gba-farm-z-start-2026042601-offset2112-count64.json`
+- `captures/gba-farm-z-start-2026042601-offset2176-count64.json`
+- `captures/gba-farm-z-start-2026042601-offset2240-count64.json`
+
+Next:
+- Continue the same seeded sweep at offset 2304.
+- Keep stopping on worker errors or obvious loud diagnostics; otherwise continue farming until a visibility bucket becomes more specific and repeated.
