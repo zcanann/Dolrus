@@ -104,6 +104,32 @@ fn load_block_prefix_metadata_reports_first_memory_runtime_fence() {
 }
 
 #[test]
+fn runtime_safe_tail_count_runs_register_only_tail_until_the_next_fence() {
+    let mut machine = build_arm_work_ram_block_test_machine();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    assert_eq!(machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 2);
+}
+
+#[test]
+fn runtime_safe_tail_count_stops_before_memory_touching_ops() {
+    let mut machine = build_arm_register_then_load_block_test_machine();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    assert_eq!(machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 0);
+
+    let second_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(second_instruction_step.instruction_address(), SECOND_INSTRUCTION_ADDRESS);
+    assert_eq!(second_instruction_step.opcode_bits(), ARM_LDR_R1_FROM_R0_OPCODE);
+    assert_eq!(machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+}
+
+#[test]
 fn arm_work_ram_machine_write_invalidates_the_active_block_cursor_before_the_next_instruction() {
     let mut machine = build_arm_work_ram_block_test_machine();
 
@@ -562,6 +588,25 @@ fn build_arm_word_load_block_test_machine() -> GbaMachine {
     let mut machine = GbaMachine::new().unwrap();
     write_word(&mut machine, FIRST_INSTRUCTION_ADDRESS, ARM_LDR_R1_FROM_R0_OPCODE);
     write_word(&mut machine, SECOND_INSTRUCTION_ADDRESS, ARM_ADD_R1_OPCODE);
+    write_word(&mut machine, THIRD_INSTRUCTION_ADDRESS, ARM_ADD_R2_OPCODE);
+    write_word(&mut machine, BRANCH_INSTRUCTION_ADDRESS, ARM_BRANCH_TO_BLOCK_START_OPCODE);
+    write_word(&mut machine, ARM_DATA_ADDRESS, 0x1357_9BDF);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, ARM_DATA_ADDRESS)?;
+            register_file.write_register(1, 0)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, FIRST_INSTRUCTION_ADDRESS + 8)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_arm_register_then_load_block_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_word(&mut machine, FIRST_INSTRUCTION_ADDRESS, ARM_ADD_R0_OPCODE);
+    write_word(&mut machine, SECOND_INSTRUCTION_ADDRESS, ARM_LDR_R1_FROM_R0_OPCODE);
     write_word(&mut machine, THIRD_INSTRUCTION_ADDRESS, ARM_ADD_R2_OPCODE);
     write_word(&mut machine, BRANCH_INSTRUCTION_ADDRESS, ARM_BRANCH_TO_BLOCK_START_OPCODE);
     write_word(&mut machine, ARM_DATA_ADDRESS, 0x1357_9BDF);

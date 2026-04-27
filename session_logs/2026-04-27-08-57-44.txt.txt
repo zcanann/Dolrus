@@ -1,0 +1,22 @@
+Session log 2026-04-27 08:57:44
+
+Goal:
+- Continue the refreshed GBA performance plan with the ARM7TDMI active block-tail runner phase.
+
+Changes:
+- Added a runtime-safe active-tail count query over decoded block storage.
+- The query scans forward from the active cursor until the next metadata/runtime fence and only counts register-local ops.
+- Routed the instruction step loop through a `RuntimeSafeActiveBlockTail` source that carries the remaining safe op count.
+- Register-local active tails now avoid re-peeking and re-classifying each tail op until the next known fence.
+- Memory-touching, slow-path, PC-write, control-transfer, and unknown cases still fall back to the existing per-op path.
+- Added tests that prove register-only tails run until the next fence and tails stop before memory-touching ops.
+
+Validation:
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine block_store`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing warning noise remains around dead code and deprecated test helpers.
+- The runner still retires instructions through the existing interpreter contract and keeps runtime/device reconciliation in the existing step loop.

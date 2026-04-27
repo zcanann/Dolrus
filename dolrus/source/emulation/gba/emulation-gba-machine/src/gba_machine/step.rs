@@ -173,6 +173,7 @@ struct GbaMachineRuntimeStepAccumulator {
 enum GbaMachineArm7tdmiInstructionExecutionSource {
     Standard,
     ActiveBlockTail(CachedDecodedInstruction),
+    RuntimeSafeActiveBlockTail { remaining_op_count: u16 },
 }
 
 impl GbaMachineRuntimeStepAccumulator {
@@ -715,8 +716,9 @@ fn execute_arm7tdmi_instruction_budget(
             let cached_decoded_instruction = match current_instruction_source {
                 GbaMachineArm7tdmiInstructionExecutionSource::Standard => machine.peek_arm7tdmi_decoded_instruction_for_current_execution()?,
                 GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(cached_decoded_instruction) => Some(cached_decoded_instruction),
+                GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. } => None,
             };
-            let prebatchable_instruction = instruction_is_runtime_prebatchable_candidate(cached_decoded_instruction)
+            let prebatchable_instruction = instruction_source_is_runtime_prebatchable(current_instruction_source, cached_decoded_instruction)
                 && instruction_runtime_batch_deadline_allows_prebatching(batchable_instruction_runtime_deadline_cycle_count(
                     machine,
                     available_cycles,
@@ -740,6 +742,19 @@ fn execute_arm7tdmi_instruction_budget(
                         // Runtime chunk flushing can surface interrupts or clear the active block cursor
                         // between tail discovery and the next tail execution attempt. Fall back to the
                         // outer instruction loop instead of treating that as a fatal invariant break.
+                        flush_batched_instruction_runtime_cycles(
+                            machine,
+                            machine_step_outcome,
+                            &mut arm7tdmi_step_summary,
+                            &mut runtime_step_accumulator,
+                            &mut batched_instruction_runtime_cycle_count,
+                        )?;
+                        break;
+                    };
+                    active_block_tail_step
+                }
+                GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. } => {
+                    let Some(active_block_tail_step) = try_execute_next_active_block_tail_instruction(machine)? else {
                         flush_batched_instruction_runtime_cycles(
                             machine,
                             machine_step_outcome,
@@ -854,6 +869,23 @@ fn execute_arm7tdmi_instruction_budget(
                 break;
             }
 
+            if let GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { remaining_op_count } = current_instruction_source {
+                if remaining_op_count > 1 {
+                    current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail {
+                        remaining_op_count: remaining_op_count - 1,
+                    };
+                    continue;
+                }
+            }
+
+            let runtime_safe_tail_op_count = machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_current_execution()?;
+            if runtime_safe_tail_op_count != 0 {
+                current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail {
+                    remaining_op_count: runtime_safe_tail_op_count,
+                };
+                continue;
+            }
+
             let Some(active_block_tail_instruction) = machine.peek_active_arm7tdmi_block_decoded_instruction_for_current_execution()? else {
                 flush_batched_instruction_runtime_cycles(
                     machine,
@@ -870,6 +902,18 @@ fn execute_arm7tdmi_instruction_budget(
 
     runtime_step_accumulator.finalize(&mut arm7tdmi_step_summary, machine_step_outcome)?;
     Ok(arm7tdmi_step_summary)
+}
+
+fn instruction_source_is_runtime_prebatchable(
+    instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
+    cached_decoded_instruction: Option<CachedDecodedInstruction>,
+) -> bool {
+    match instruction_source {
+        GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. } => true,
+        GbaMachineArm7tdmiInstructionExecutionSource::Standard | GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(_) => {
+            instruction_is_runtime_prebatchable_candidate(cached_decoded_instruction)
+        }
+    }
 }
 
 fn instruction_completes_no_bios_irq_handler_return(instruction_step: &GbaMachineArm7tdmiInstructionStep) -> bool {

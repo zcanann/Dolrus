@@ -144,6 +144,16 @@ impl GbaMachine {
         Ok(self.peek_active_arm7tdmi_block_decoded_instruction_for_execution(execution_mode, instruction_address))
     }
 
+    pub(super) fn runtime_safe_active_arm7tdmi_block_tail_op_count_for_current_execution(&self) -> Result<u16, DolrusError> {
+        let execution_mode = self
+            .arm7tdmi_register_file
+            .program_status_register()
+            .execution_mode();
+        let instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, execution_mode)?;
+
+        Ok(self.runtime_safe_active_arm7tdmi_block_tail_op_count_for_execution(execution_mode, instruction_address))
+    }
+
     fn execute_next_arm7tdmi_instruction_with_cached_decoded_instruction(
         &mut self,
         cached_decoded_instruction_override: Option<CachedDecodedInstruction>,

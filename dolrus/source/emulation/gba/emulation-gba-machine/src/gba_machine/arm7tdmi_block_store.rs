@@ -747,6 +747,57 @@ impl GbaMachineArm7tdmiBlockStore {
         Some(block_op)
     }
 
+    fn runtime_safe_active_tail_op_count(
+        &self,
+        active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> u16 {
+        if !active_block_cursor.is_active() || !self.headers.is_valid_handle(active_block_cursor.header_handle) {
+            return 0;
+        }
+
+        let header = self.headers.get(active_block_cursor.header_handle);
+        if header.execution_mode != execution_mode || active_block_cursor.next_op_offset >= header.op_count {
+            return 0;
+        }
+
+        let Some(first_op_index) = usize::try_from(header.first_op_index)
+            .ok()
+            .and_then(|first_op_index| first_op_index.checked_add(active_block_cursor.next_op_offset as usize))
+        else {
+            return 0;
+        };
+        let Some(first_block_op) = self.ops.block_op(first_op_index) else {
+            return 0;
+        };
+        if first_block_op.instruction_address != instruction_address || block_op_requires_runtime_fence(first_block_op) {
+            return 0;
+        }
+
+        let mut safe_op_count = 1u16;
+        let mut next_op_offset = active_block_cursor.next_op_offset.saturating_add(1);
+        while next_op_offset < header.op_count {
+            let Some(block_op_index) = usize::try_from(header.first_op_index)
+                .ok()
+                .and_then(|first_op_index| first_op_index.checked_add(next_op_offset as usize))
+            else {
+                break;
+            };
+            let Some(block_op) = self.ops.block_op(block_op_index) else {
+                break;
+            };
+            if block_op_requires_runtime_fence(block_op) {
+                break;
+            }
+
+            safe_op_count = safe_op_count.saturating_add(1);
+            next_op_offset = next_op_offset.saturating_add(1);
+        }
+
+        safe_op_count
+    }
+
     #[cfg(test)]
     fn active_block_prefix_metadata(
         &self,
@@ -868,10 +919,37 @@ impl GbaMachine {
             .map(DecodedBlockOp::decoded_instruction)
     }
 
+    pub(super) fn runtime_safe_active_arm7tdmi_block_tail_op_count_for_execution(
+        &self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+    ) -> u16 {
+        self.arm7tdmi_block_store
+            .runtime_safe_active_tail_op_count(self.arm7tdmi_active_block_cursor, instruction_address, execution_mode)
+    }
+
     #[cfg(test)]
     pub(crate) fn active_arm7tdmi_block_prefix_metadata(&self) -> Option<DecodedBlockPrefixMetadata> {
         self.arm7tdmi_block_store
             .active_block_prefix_metadata(self.arm7tdmi_active_block_cursor)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(&self) -> u16 {
+        let execution_mode = self
+            .arm7tdmi_register_file
+            .program_status_register()
+            .execution_mode();
+        let instruction_width_bytes = execution_mode.instruction_width_bytes();
+        let Ok(biased_program_counter) = self
+            .arm7tdmi_register_file
+            .read_register(emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+        else {
+            return 0;
+        };
+        let instruction_address = biased_program_counter.wrapping_sub(instruction_width_bytes.wrapping_mul(2));
+
+        self.runtime_safe_active_arm7tdmi_block_tail_op_count_for_execution(execution_mode, instruction_address)
     }
 
     pub(super) fn cached_arm7tdmi_block_decoded_instruction_for_execution(
