@@ -1,3 +1,4 @@
+use crate::models::desktop::desktop_gba_audio_player::DesktopGbaAudioPlayer;
 use crate::models::desktop::desktop_repaint_signal::DesktopRepaintSignal;
 use crate::runtime_failure_report::write_live_gba_session_failure_report;
 use emulation_gba_machine::GbaMachineStepCollection;
@@ -49,6 +50,7 @@ pub struct DesktopAppState {
     selected_entry_path: Option<PathBuf>,
     launched_entry_path: Option<PathBuf>,
     gba_session: Option<RuntimeGbaLinkedSession>,
+    gba_audio_player: Option<DesktopGbaAudioPlayer>,
     output_entries: Vec<OutputEntry>,
     ui_state_serial: u64,
 }
@@ -76,6 +78,7 @@ impl DesktopAppState {
             selected_entry_path: None,
             launched_entry_path: None,
             gba_session: None,
+            gba_audio_player: None,
             output_entries: Vec::new(),
             ui_state_serial: 0,
         };
@@ -404,8 +407,21 @@ impl DesktopAppState {
     ) {
         self.launched_entry_path = Some(rom_path.clone());
         self.log(format!("Launch requested for {}", display_name));
+        self.gba_audio_player = None;
 
-        match RuntimeGbaLinkedSession::load_repeated_rom_path_with_step_collection(
+        let audio_player = match DesktopGbaAudioPlayer::new() {
+            Ok(audio_player) => {
+                self.log("Desktop audio output is enabled for the live GBA session.".to_string());
+                Some(audio_player)
+            }
+            Err(error_message) => {
+                self.log(format!("Desktop audio output is unavailable: {error_message}"));
+                None
+            }
+        };
+        let audio_callback = audio_player.as_ref().map(DesktopGbaAudioPlayer::audio_callback);
+
+        match RuntimeGbaLinkedSession::load_repeated_rom_path_with_step_collection_and_audio_callback(
             &rom_path,
             LIVE_LINKED_GBA_SESSION_MACHINE_COUNT,
             {
@@ -415,9 +431,11 @@ impl DesktopAppState {
                 })
             },
             GbaMachineStepCollection::RuntimeEssentials,
+            audio_callback,
         ) {
             Ok(gba_session) => {
                 self.gba_session = Some(gba_session);
+                self.gba_audio_player = audio_player;
                 self.log(format!(
                     "Started live {}-GBA linked session for {}",
                     LIVE_LINKED_GBA_SESSION_MACHINE_COUNT, display_name

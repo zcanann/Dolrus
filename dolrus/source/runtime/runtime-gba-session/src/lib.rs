@@ -3,6 +3,6 @@ mod runtime_gba_linked_session;
 mod runtime_gba_linked_session_diagnostics;
 mod runtime_gba_linked_session_published_frame;
 
-pub use runtime_gba_linked_session::RuntimeGbaLinkedSession;
+pub use runtime_gba_linked_session::{RuntimeGbaLinkedSession, RuntimeGbaLinkedSessionAudioCallback};
 pub use runtime_gba_linked_session_diagnostics::RuntimeGbaLinkedSessionDiagnosticsSnapshot;
 pub use runtime_gba_linked_session_published_frame::RuntimeGbaLinkedSessionPublishedFrame;

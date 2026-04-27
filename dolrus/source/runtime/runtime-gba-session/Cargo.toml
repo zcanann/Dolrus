@@ -7,6 +7,7 @@ rust-version.workspace = true
 
 [dependencies]
 common-errors.workspace = true
+emulation-gba-audio.workspace = true
 emulation-gba-loader.workspace = true
 emulation-gba-machine.workspace = true
 emulation-session-orchestrator.workspace = true

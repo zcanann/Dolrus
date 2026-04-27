@@ -1,0 +1,34 @@
+Desktop GBA audio output hookup.
+
+Context:
+- The owner asked to hook up audio after deciding not to hide audio production from perf profiling.
+- The prior step-collection work kept audio samples materialized even in the desktop RuntimeEssentials path.
+
+Change:
+- Added optional live GBA audio callbacks to runtime-gba-session.
+- Runtime now mixes produced audio samples from all linked GBA machine step outcomes into one stereo stream for the callback.
+- The mix clamps to i16 and preserves the emulator's produced sample cadence; no device stepping or audio production was skipped.
+- Added a desktop GBA audio player using rodio with only the playback feature enabled.
+- Desktop opens the default audio output when launching a live GBA session, keeps the output stream alive with the session, and feeds it from a bounded chunk queue.
+- The desktop source outputs silence on underrun and drops chunks if the queue backs up, so audio playback cannot stall the emulator worker.
+- The desktop launch path still runs four linked GBAs and now provides mixed audio from all four.
+
+Files changed:
+- dolrus/source/runtime/runtime-gba-session/src/runtime_gba_linked_session.rs
+- dolrus/source/runtime/runtime-gba-session/src/lib.rs
+- dolrus/source/runtime/runtime-gba-session/Cargo.toml
+- dolrus/source/app/app-desktop/src/models/desktop/desktop_gba_audio_player.rs
+- dolrus/source/app/app-desktop/src/models/desktop/desktop_app_state.rs
+- dolrus/source/app/app-desktop/src/models/desktop/mod.rs
+- dolrus/source/app/app-desktop/Cargo.toml
+- dolrus/Cargo.lock
+
+Validation:
+- cargo test -p app-desktop desktop_gba_audio_player
+- cargo test -p runtime-gba-session
+- cargo test -p app-desktop desktop_launches_four_machine_sessions_by_default
+- cargo test --workspace
+
+Notes:
+- I did not try to run the desktop app manually here, so the compile/test path is validated but actual speaker output should be checked with a ROM.
+- The audio path intentionally preserves the cost of producing samples and adds host streaming overhead, so the next profile should be closer to the real desktop workload.

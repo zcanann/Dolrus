@@ -2,6 +2,7 @@ use crate::RuntimeGbaLinkedSessionPublishedFrame;
 use crate::runtime_gba_linked_machine_stepper::RuntimeGbaLinkedMachineStepper;
 use crate::runtime_gba_linked_session_diagnostics::{RuntimeGbaLinkedSessionDiagnosticsAccumulator, RuntimeGbaLinkedSessionDiagnosticsSnapshot};
 use common_errors::DolrusError;
+use emulation_gba_audio::GbaAudioStereoSample;
 use emulation_gba_machine::GbaMachineStepCollection;
 use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionStepOutcome};
 use emulation_session_types::SessionId;
@@ -27,6 +28,8 @@ const SESSION_STEP_CHUNK_CYCLE_COUNT: u32 = 4096;
 const MAX_SESSION_CATCH_UP: Duration = Duration::from_millis(33);
 const SESSION_IDLE_SLEEP: Duration = Duration::from_millis(1);
 const FRAME_BUFFER_SLOT_COUNT: usize = 3;
+
+pub type RuntimeGbaLinkedSessionAudioCallback = Arc<dyn Fn(&[GbaAudioStereoSample]) + Send + Sync>;
 
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
 const GBA_EXECUTION_DIAGNOSTICS_ENV_VAR: &str = "DOLRUS_GBA_EXEC_DIAGNOSTICS";
@@ -67,6 +70,16 @@ impl RuntimeGbaLinkedSession {
         request_repaint: Arc<dyn Fn() + Send + Sync>,
         step_collection: GbaMachineStepCollection,
     ) -> Result<Self, DolrusError> {
+        Self::load_repeated_rom_path_with_step_collection_and_audio_callback(rom_path, machine_count, request_repaint, step_collection, None)
+    }
+
+    pub fn load_repeated_rom_path_with_step_collection_and_audio_callback(
+        rom_path: &Path,
+        machine_count: usize,
+        request_repaint: Arc<dyn Fn() + Send + Sync>,
+        step_collection: GbaMachineStepCollection,
+        audio_callback: Option<RuntimeGbaLinkedSessionAudioCallback>,
+    ) -> Result<Self, DolrusError> {
         let rom_bytes =
             std::fs::read(rom_path).map_err(|error| DolrusError::new(format!("Failed to read ROM bytes from {}: {}", rom_path.display(), error)))?;
         let session_id = SessionId(NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed));
@@ -104,6 +117,7 @@ impl RuntimeGbaLinkedSession {
             pressed_keys_mask.clone(),
             stop_requested.clone(),
             step_collection,
+            audio_callback,
         ));
 
         Ok(Self {
@@ -190,6 +204,7 @@ fn spawn_linked_session_worker(
     pressed_keys_mask: Arc<AtomicU16>,
     stop_requested: Arc<AtomicBool>,
     step_collection: GbaMachineStepCollection,
+    audio_callback: Option<RuntimeGbaLinkedSessionAudioCallback>,
 ) -> JoinHandle<()> {
     thread::spawn(move || {
         let worker_result = panic::catch_unwind(AssertUnwindSafe(|| {
@@ -200,6 +215,7 @@ fn spawn_linked_session_worker(
                 &pressed_keys_mask,
                 &stop_requested,
                 step_collection,
+                audio_callback.as_ref(),
             )
         }));
 
@@ -232,12 +248,14 @@ fn run_linked_session_worker(
     pressed_keys_mask: &Arc<AtomicU16>,
     stop_requested: &Arc<AtomicBool>,
     step_collection: GbaMachineStepCollection,
+    audio_callback: Option<&RuntimeGbaLinkedSessionAudioCallback>,
 ) -> Result<(), String> {
     let console_count = linked_session.topology_summary().console_handles().len();
     let mut machine_stepper =
         RuntimeGbaLinkedMachineStepper::new(console_count).map_err(|error| format!("Failed to create live linked GBA machine stepper: {}", error.message()))?;
     let mut accumulated_cycles = f64::from(GBA_VISIBLE_FRAME_CYCLE_COUNT);
     let mut diagnostics_accumulator = RuntimeGbaLinkedSessionDiagnosticsAccumulator::new();
+    let mut mixed_audio_samples = Vec::new();
     let mut last_step_instant = Instant::now();
     let mut last_pressed_keys_mask = GBA_KEY_MASK_NONE_PRESSED;
     let mut step_outcome = GbaLinkedSessionStepOutcome::default();
@@ -287,6 +305,7 @@ fn run_linked_session_worker(
                     diagnostics_accumulator.record_step(machine, machine_step_outcome);
                 }
             }
+            publish_mixed_audio_samples(audio_callback, &step_outcome, &mut mixed_audio_samples);
 
             if step_outcome.blocked_on_joybus_host_work() {
                 linked_session
@@ -316,6 +335,65 @@ fn run_linked_session_worker(
     }
 
     Ok(())
+}
+
+fn publish_mixed_audio_samples(
+    audio_callback: Option<&RuntimeGbaLinkedSessionAudioCallback>,
+    step_outcome: &GbaLinkedSessionStepOutcome,
+    mixed_audio_samples: &mut Vec<GbaAudioStereoSample>,
+) {
+    let Some(audio_callback) = audio_callback else {
+        return;
+    };
+
+    mix_machine_audio_samples(step_outcome, mixed_audio_samples);
+    if !mixed_audio_samples.is_empty() {
+        audio_callback(mixed_audio_samples);
+    }
+}
+
+fn mix_machine_audio_samples(
+    step_outcome: &GbaLinkedSessionStepOutcome,
+    mixed_audio_samples: &mut Vec<GbaAudioStereoSample>,
+) {
+    mixed_audio_samples.clear();
+    let max_sample_count = step_outcome
+        .machine_step_outcomes()
+        .iter()
+        .map(|machine_step_outcome| {
+            machine_step_outcome
+                .audio_step_outcome()
+                .produced_stereo_samples()
+                .len()
+        })
+        .max()
+        .unwrap_or(0);
+    if max_sample_count == 0 {
+        return;
+    }
+
+    mixed_audio_samples.reserve(max_sample_count);
+    for sample_index in 0..max_sample_count {
+        let mut mixed_left_sample = 0i32;
+        let mut mixed_right_sample = 0i32;
+
+        for machine_step_outcome in step_outcome.machine_step_outcomes() {
+            if let Some(sample) = machine_step_outcome
+                .audio_step_outcome()
+                .produced_stereo_samples()
+                .get(sample_index)
+            {
+                mixed_left_sample += i32::from(sample.left());
+                mixed_right_sample += i32::from(sample.right());
+            }
+        }
+
+        mixed_audio_samples.push(GbaAudioStereoSample::new(clamp_i16(mixed_left_sample), clamp_i16(mixed_right_sample)));
+    }
+}
+
+fn clamp_i16(sample: i32) -> i16 {
+    sample.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16
 }
 
 fn write_diagnostics_snapshot(
