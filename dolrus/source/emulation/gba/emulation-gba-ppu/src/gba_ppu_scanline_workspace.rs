@@ -207,6 +207,10 @@ impl GbaPpuScanlineWorkspace {
         self.object_row.has_pixel(pixel)
     }
 
+    pub(crate) fn clear_frontmost_object_row(&mut self) {
+        self.object_row = GbaPpuObjectRowBuffer::new();
+    }
+
     pub(crate) fn record_frontmost_object_pixel(
         &mut self,
         pixel: u16,

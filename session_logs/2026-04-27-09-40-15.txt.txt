@@ -1,0 +1,15 @@
+Goal:
+- Trim the follow-up overhead from bitmap object-row staging.
+
+Changes:
+- Added a focused `clear_frontmost_object_row` workspace helper.
+- Updated direct bitmap object overlay to clear only the staged object row instead of resetting the entire scanline workspace.
+
+Validation:
+- `cargo test -p emulation-gba-ppu bitmap_scanline`
+- `cargo test -p emulation-gba-ppu workspace`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing warning noise remains.

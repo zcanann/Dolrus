@@ -611,7 +611,7 @@ fn write_direct_bitmap_object_overlay(
     if object_cache.is_empty() {
         return Ok(());
     }
-    workspace.clear();
+    workspace.clear_frontmost_object_row();
     scanline_preparation.build_frontmost_object_row_with_cache(memory_map, visibility, &object_cache, workspace)?;
 
     let background_layer = GbaPpuScanlineCompositingCandidate::Background(crate::GbaPpuBackgroundLayer::new(
