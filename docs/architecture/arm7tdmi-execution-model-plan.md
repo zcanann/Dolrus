@@ -38,6 +38,7 @@ These are real properties of the current codebase, not aspirations.
   - [x] `raw_opcode_bits`.
   - [x] `handler_kinds`.
   - [x] `flags`.
+  - [x] compact Thumb block-transfer decoded payloads.
   - [x] page generation metadata.
 - [x] Decode invalidation is already page-local for writable executable RAM.
 - [x] ROM decode lanes already reset when cartridge contents change.
@@ -130,6 +131,7 @@ Goal: make the existing decoded-instruction path cheaper and more complete befor
 - [x] Keep that metadata in parallel arrays, not in per-entry objects.
 - [x] Make decoded lookup the default common path for ROM, IWRAM, and EWRAM.
 - [x] Reuse decoded facts so the common path no longer rediscovers opcode family after cache hit.
+- [x] Reuse cached Thumb block-transfer payloads so the common path no longer re-decodes LDM/STM and PUSH/POP transfer shape after cache hit.
 - [x] Keep BIOS and odd-region fallbacks explicit.
 
 Phase 1 done means:
@@ -213,6 +215,7 @@ Goal: grow useful coverage without letting rare correctness cases poison the fas
   - [ ] common in owner-relevant games.
   - [x] timing-safe to model with cached metadata.
   - [x] non-MMIO-heavy.
+- [x] Start Thumb block-transfer specialization by caching transfer shape and dispatching directly to decoded execution.
 - [x] Start memory-visible widening with load-side families that preserve active block reuse across the common case.
 - [ ] Defer store-family widening until executable RAM write invalidation and active-cursor teardown policy are deliberately revisited.
 - [ ] Keep page-local invalidation for writable executable RAM.

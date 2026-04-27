@@ -94,7 +94,8 @@ Exit criteria:
 
 Action items:
 
-- Precompute common LDM/STM transfer shape, register mask walk, base writeback, and region timing where the decoded form is stable.
+- [x] Precompute common LDM/STM and PUSH/POP transfer shape in the decode cache.
+- Precompute register mask walk, base writeback, and region timing where the decoded form is stable.
 - Preserve PC load, CPSR/SPSR, writeback, alignment, and memory exception behavior exactly.
 - Keep MMIO, BIOS-sensitive, and executable-memory-writing cases on explicit slow paths until audited.
 

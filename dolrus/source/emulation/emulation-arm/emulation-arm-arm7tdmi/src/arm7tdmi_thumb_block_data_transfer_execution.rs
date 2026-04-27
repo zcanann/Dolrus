@@ -22,6 +22,14 @@ pub fn try_execute_arm7tdmi_thumb_block_data_transfer_opcode(
         return Ok(None);
     };
 
+    execute_decoded_arm7tdmi_thumb_block_data_transfer_opcode(register_file, memory, block_data_transfer_opcode).map(Some)
+}
+
+pub fn execute_decoded_arm7tdmi_thumb_block_data_transfer_opcode(
+    register_file: &mut ArmRegisterFile,
+    memory: &mut impl Arm7tdmiMemory,
+    block_data_transfer_opcode: Arm7tdmiThumbBlockDataTransferOpcode,
+) -> Result<Arm7tdmiThumbBlockDataTransferExecutionOutcome, DolrusError> {
     if register_file.program_status_register().execution_mode() != ArmExecutionMode::Thumb {
         return Err(arm7tdmi_thumb_block_data_transfer_execution_mode_error());
     }
@@ -41,7 +49,7 @@ pub fn try_execute_arm7tdmi_thumb_block_data_transfer_opcode(
         } => execute_arm7tdmi_thumb_block_data_transfer_store(register_file, memory, base_register_index, register_list, increment_address, pre_index)?,
     };
 
-    Ok(Some(execution_outcome))
+    Ok(execution_outcome)
 }
 
 fn execute_arm7tdmi_thumb_block_data_transfer_load(

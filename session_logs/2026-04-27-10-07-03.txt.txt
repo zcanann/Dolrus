@@ -1,0 +1,22 @@
+Architecture wins continuation.
+
+Context:
+- Continued from the performance architecture plan after the shared ROM load-plan work.
+- Rechecked the linked-session step-window path first. The current multi-machine conservative gate is intentional because guest-started serial transfers can begin and complete inside a wider machine step, and the propagation path rejects already-completed guest starts. I left that untouched rather than widening unsafely.
+
+Changes:
+- Added a decoded Thumb block-transfer executor in `emulation-arm-arm7tdmi` so callers with trusted decoded shape can bypass opcode re-decode while still using the same execution helpers and error behavior.
+- Added compact cached Thumb block-transfer payloads to the GBA ARM7TDMI decode lanes. The payload packs load/store, base register, register list, increment/decrement, and pre/post-index shape into a `u32` parallel array.
+- Taught the GBA machine execution path to dispatch cached Thumb LDM/STM and PUSH/POP through the decoded executor after the cached raw opcode still matches the fetched opcode.
+- Carried the cached payload through active block op storage so block-tail execution keeps the same decoded fast path.
+- Updated architecture docs to mark the transfer-shape slice complete while leaving register mask walking, writeback precomputation, and timing specialization as remaining Thumb block-transfer work.
+
+Verification:
+- `cargo test -p emulation-arm-arm7tdmi thumb_block_data_transfer`
+- `cargo test -p emulation-gba-machine arm7tdmi_decode_cache`
+- `cargo test -p emulation-gba-machine arm7tdmi`
+- `cargo test --workspace`
+
+Notes:
+- This is a structural CPU win, not a semantic shortcut. Memory-visible behavior, PC loads, writeback, alignment, and exception behavior still flow through the same ARM7TDMI execution helpers.
+- Remaining high-value CPU follow-up is to precompute the next layer of Thumb block-transfer work: register mask walk/writeback/timing facts where safe, then reprofile before touching broader store-family block widening.

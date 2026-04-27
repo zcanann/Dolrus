@@ -1,6 +1,7 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{
-    Arm7tdmiArmOpcodeFamily, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbOpcodeFamily, classify_arm7tdmi_arm_opcode_family, classify_arm7tdmi_thumb_opcode_family,
+    Arm7tdmiArmOpcodeFamily, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferOpcode, Arm7tdmiThumbOpcodeFamily, classify_arm7tdmi_arm_opcode_family,
+    classify_arm7tdmi_thumb_opcode_family, decode_arm7tdmi_thumb_block_data_transfer_opcode,
 };
 use emulation_arm_core::ArmExecutionMode;
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
@@ -156,6 +157,101 @@ pub(super) struct CachedDecodedInstruction {
     pub(super) flags: DecodedInstructionFlags,
     pub(super) timing_kind: DecodedTimingKind,
     pub(super) memory_kind: DecodedMemoryKind,
+    pub(super) thumb_block_data_transfer_opcode: DecodedThumbBlockDataTransferOpcode,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct DecodedThumbBlockDataTransferOpcode {
+    raw_bits: u32,
+}
+
+impl DecodedThumbBlockDataTransferOpcode {
+    const INVALID_RAW_BITS: u32 = 0;
+    const VALID_BIT: u32 = 1;
+    const LOAD_BIT: u32 = 1 << 1;
+    const BASE_REGISTER_INDEX_SHIFT: u32 = 2;
+    const BASE_REGISTER_INDEX_MASK: u32 = 0x0F << Self::BASE_REGISTER_INDEX_SHIFT;
+    const REGISTER_LIST_SHIFT: u32 = 6;
+    const REGISTER_LIST_MASK: u32 = 0xFFFF << Self::REGISTER_LIST_SHIFT;
+    const INCREMENT_ADDRESS_BIT: u32 = 1 << 22;
+    const PRE_INDEX_BIT: u32 = 1 << 23;
+
+    fn from_decoded_opcode(opcode: Option<Arm7tdmiThumbBlockDataTransferOpcode>) -> Self {
+        let Some(opcode) = opcode else {
+            return Self {
+                raw_bits: Self::INVALID_RAW_BITS,
+            };
+        };
+
+        let (load, base_register_index, register_list, increment_address, pre_index) = match opcode {
+            Arm7tdmiThumbBlockDataTransferOpcode::Load {
+                base_register_index,
+                register_list,
+                increment_address,
+                pre_index,
+            } => (true, base_register_index, register_list, increment_address, pre_index),
+            Arm7tdmiThumbBlockDataTransferOpcode::Store {
+                base_register_index,
+                register_list,
+                increment_address,
+                pre_index,
+            } => (false, base_register_index, register_list, increment_address, pre_index),
+        };
+
+        let mut raw_bits = Self::VALID_BIT;
+        if load {
+            raw_bits |= Self::LOAD_BIT;
+        }
+        raw_bits |= ((base_register_index as u32) << Self::BASE_REGISTER_INDEX_SHIFT) & Self::BASE_REGISTER_INDEX_MASK;
+        raw_bits |= (u32::from(register_list) << Self::REGISTER_LIST_SHIFT) & Self::REGISTER_LIST_MASK;
+        if increment_address {
+            raw_bits |= Self::INCREMENT_ADDRESS_BIT;
+        }
+        if pre_index {
+            raw_bits |= Self::PRE_INDEX_BIT;
+        }
+
+        Self { raw_bits }
+    }
+
+    fn from_cached_instruction(
+        execution_mode: ArmExecutionMode,
+        raw_opcode_bits: u32,
+        handler_kind: DecodedHandlerKind,
+    ) -> Self {
+        if execution_mode != ArmExecutionMode::Thumb || handler_kind != DecodedHandlerKind::ThumbBlockDataTransfer {
+            return Self::default();
+        }
+
+        Self::from_decoded_opcode(decode_arm7tdmi_thumb_block_data_transfer_opcode(raw_opcode_bits as u16))
+    }
+
+    pub(super) fn decoded_opcode(self) -> Option<Arm7tdmiThumbBlockDataTransferOpcode> {
+        if self.raw_bits & Self::VALID_BIT == 0 {
+            return None;
+        }
+
+        let base_register_index = ((self.raw_bits & Self::BASE_REGISTER_INDEX_MASK) >> Self::BASE_REGISTER_INDEX_SHIFT) as usize;
+        let register_list = ((self.raw_bits & Self::REGISTER_LIST_MASK) >> Self::REGISTER_LIST_SHIFT) as u16;
+        let increment_address = self.raw_bits & Self::INCREMENT_ADDRESS_BIT != 0;
+        let pre_index = self.raw_bits & Self::PRE_INDEX_BIT != 0;
+
+        if self.raw_bits & Self::LOAD_BIT != 0 {
+            Some(Arm7tdmiThumbBlockDataTransferOpcode::Load {
+                base_register_index,
+                register_list,
+                increment_address,
+                pre_index,
+            })
+        } else {
+            Some(Arm7tdmiThumbBlockDataTransferOpcode::Store {
+                base_register_index,
+                register_list,
+                increment_address,
+                pre_index,
+            })
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -174,6 +270,7 @@ struct Arm7tdmiDecodeLane {
     flags: Vec<DecodedInstructionFlags>,
     timing_kinds: Vec<DecodedTimingKind>,
     memory_kinds: Vec<DecodedMemoryKind>,
+    thumb_block_data_transfer_opcodes: Vec<DecodedThumbBlockDataTransferOpcode>,
     valid_tags: Vec<u32>,
 }
 
@@ -202,6 +299,7 @@ impl Arm7tdmiDecodeLane {
             flags: Vec::new(),
             timing_kinds: Vec::new(),
             memory_kinds: Vec::new(),
+            thumb_block_data_transfer_opcodes: Vec::new(),
             valid_tags: Vec::new(),
         }
     }
@@ -216,6 +314,7 @@ impl Arm7tdmiDecodeLane {
         self.flags.clear();
         self.timing_kinds.clear();
         self.memory_kinds.clear();
+        self.thumb_block_data_transfer_opcodes.clear();
         self.valid_tags.clear();
     }
 
@@ -229,6 +328,7 @@ impl Arm7tdmiDecodeLane {
         reserve_vec_min_capacity(&mut self.flags, slot_count);
         reserve_vec_min_capacity(&mut self.timing_kinds, slot_count);
         reserve_vec_min_capacity(&mut self.memory_kinds, slot_count);
+        reserve_vec_min_capacity(&mut self.thumb_block_data_transfer_opcodes, slot_count);
         reserve_vec_min_capacity(&mut self.valid_tags, slot_count);
     }
 
@@ -279,6 +379,7 @@ impl Arm7tdmiDecodeLane {
             flags: self.flags[slot_index],
             timing_kind: self.timing_kinds[slot_index],
             memory_kind: self.memory_kinds[slot_index],
+            thumb_block_data_transfer_opcode: self.thumb_block_data_transfer_opcodes[slot_index],
         }))
     }
 
@@ -303,11 +404,14 @@ impl Arm7tdmiDecodeLane {
             let raw_opcode_bits = build_opcode_bits_for_local_address(local_address)?;
             let handler_kind = classify_handler_kind(self.execution_mode, raw_opcode_bits)?;
             let flags = DecodedInstructionFlags::new(self.execution_mode, raw_opcode_bits, handler_kind);
+            let thumb_block_data_transfer_opcode =
+                DecodedThumbBlockDataTransferOpcode::from_cached_instruction(self.execution_mode, raw_opcode_bits, handler_kind);
             self.raw_opcode_bits[slot_index] = raw_opcode_bits;
             self.handler_kinds[slot_index] = handler_kind;
             self.flags[slot_index] = flags;
             self.timing_kinds[slot_index] = DecodedTimingKind::from_handler_kind(handler_kind);
             self.memory_kinds[slot_index] = DecodedMemoryKind::from_handler_kind(handler_kind);
+            self.thumb_block_data_transfer_opcodes[slot_index] = thumb_block_data_transfer_opcode;
             self.valid_tags[slot_index] = page_generation;
         }
 
@@ -339,6 +443,8 @@ impl Arm7tdmiDecodeLane {
             .resize(next_slot_len, DecodedTimingKind::default());
         self.memory_kinds
             .resize(next_slot_len, DecodedMemoryKind::default());
+        self.thumb_block_data_transfer_opcodes
+            .resize(next_slot_len, DecodedThumbBlockDataTransferOpcode::default());
         self.valid_tags.resize(next_slot_len, 0);
         self.page_first_slot_indices[page_index] = first_slot_index as u32;
         Ok(first_slot_index)
@@ -718,6 +824,7 @@ impl From<Arm7tdmiThumbOpcodeFamily> for DecodedHandlerKind {
 
 #[cfg(test)]
 mod tests {
+    use emulation_arm_arm7tdmi::Arm7tdmiThumbBlockDataTransferOpcode;
     use emulation_arm_core::ArmExecutionMode;
 
     use super::{
@@ -811,6 +918,17 @@ mod tests {
         assert!(!thumb_instruction.flags.control_transfer_candidate());
         assert_eq!(thumb_instruction.timing_kind, DecodedTimingKind::BlockMemoryAccess);
         assert_eq!(thumb_instruction.memory_kind, DecodedMemoryKind::BlockMemoryAccess);
+        assert_eq!(
+            thumb_instruction
+                .thumb_block_data_transfer_opcode
+                .decoded_opcode(),
+            Some(Arm7tdmiThumbBlockDataTransferOpcode::Store {
+                base_register_index: 13,
+                register_list: 0x4000,
+                increment_address: false,
+                pre_index: true,
+            })
+        );
     }
 
     #[test]

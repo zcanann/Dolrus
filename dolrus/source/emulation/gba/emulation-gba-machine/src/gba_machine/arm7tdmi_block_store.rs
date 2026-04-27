@@ -11,7 +11,8 @@ use emulation_gba_memory::GbaMemoryMap;
 
 use super::GbaMachine;
 use super::arm7tdmi_decode_cache::{
-    CachedDecodedInstruction, DecodedHandlerKind, DecodedInstructionFlags, DecodedMemoryKind, DecodedTimingKind, GbaMachineArm7tdmiDecodeCache,
+    CachedDecodedInstruction, DecodedHandlerKind, DecodedInstructionFlags, DecodedMemoryKind, DecodedThumbBlockDataTransferOpcode, DecodedTimingKind,
+    GbaMachineArm7tdmiDecodeCache,
 };
 
 const GBA_ARM7TDMI_BLOCK_CACHE_PAGE_SIZE_BYTES: u32 = 1024;
@@ -149,6 +150,7 @@ struct DecodedBlockOp {
     instruction_address: u32,
     memory_kind: DecodedMemoryKind,
     raw_opcode_bits: u32,
+    thumb_block_data_transfer_opcode: DecodedThumbBlockDataTransferOpcode,
     timing_kind: DecodedTimingKind,
 }
 
@@ -163,6 +165,7 @@ impl DecodedBlockOp {
             instruction_address,
             memory_kind: decoded_instruction.memory_kind,
             raw_opcode_bits: decoded_instruction.raw_opcode_bits,
+            thumb_block_data_transfer_opcode: decoded_instruction.thumb_block_data_transfer_opcode,
             timing_kind: decoded_instruction.timing_kind,
         }
     }
@@ -174,6 +177,7 @@ impl DecodedBlockOp {
             flags: self.flags,
             timing_kind: self.timing_kind,
             memory_kind: self.memory_kind,
+            thumb_block_data_transfer_opcode: self.thumb_block_data_transfer_opcode,
         }
     }
 }
@@ -186,6 +190,7 @@ struct DecodedBlockOpSlab {
     flags: Vec<DecodedInstructionFlags>,
     timing_kinds: Vec<DecodedTimingKind>,
     memory_kinds: Vec<DecodedMemoryKind>,
+    thumb_block_data_transfer_opcodes: Vec<DecodedThumbBlockDataTransferOpcode>,
 }
 
 impl DecodedBlockOpSlab {
@@ -203,6 +208,7 @@ impl DecodedBlockOpSlab {
         reserve_vec_min_capacity(&mut self.flags, min_capacity);
         reserve_vec_min_capacity(&mut self.timing_kinds, min_capacity);
         reserve_vec_min_capacity(&mut self.memory_kinds, min_capacity);
+        reserve_vec_min_capacity(&mut self.thumb_block_data_transfer_opcodes, min_capacity);
     }
 
     fn push(
@@ -215,6 +221,8 @@ impl DecodedBlockOpSlab {
         self.flags.push(block_op.flags);
         self.timing_kinds.push(block_op.timing_kind);
         self.memory_kinds.push(block_op.memory_kind);
+        self.thumb_block_data_transfer_opcodes
+            .push(block_op.thumb_block_data_transfer_opcode);
     }
 
     fn extend_from_slice(
@@ -239,6 +247,7 @@ impl DecodedBlockOpSlab {
             flags: *self.flags.get(index)?,
             timing_kind: *self.timing_kinds.get(index)?,
             memory_kind: *self.memory_kinds.get(index)?,
+            thumb_block_data_transfer_opcode: *self.thumb_block_data_transfer_opcodes.get(index)?,
         })
     }
 
@@ -1233,8 +1242,9 @@ mod tests {
     use emulation_arm_core::ArmExecutionMode;
 
     use super::{
-        Arm7tdmiBlockExitKind, CachedDecodedInstruction, DecodedBlockOp, DecodedHandlerKind, DecodedInstructionFlags, DecodedMemoryKind, DecodedTimingKind,
-        GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT, GBA_EWRAM_BYTE_COUNT, GBA_IWRAM_BYTE_COUNT, GbaMachine, GbaMachineArm7tdmiBlockStore,
+        Arm7tdmiBlockExitKind, CachedDecodedInstruction, DecodedBlockOp, DecodedHandlerKind, DecodedInstructionFlags, DecodedMemoryKind,
+        DecodedThumbBlockDataTransferOpcode, DecodedTimingKind, GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT, GBA_EWRAM_BYTE_COUNT, GBA_IWRAM_BYTE_COUNT,
+        GbaMachine, GbaMachineArm7tdmiBlockStore,
     };
 
     fn build_test_cartridge_rom() -> Vec<u8> {
@@ -1324,6 +1334,7 @@ mod tests {
                 flags: DecodedInstructionFlags::default(),
                 timing_kind: DecodedTimingKind::Ordinary,
                 memory_kind: DecodedMemoryKind::RegisterOnly,
+                thumb_block_data_transfer_opcode: DecodedThumbBlockDataTransferOpcode::default(),
             },
         ));
         block_store.push_builder_op(DecodedBlockOp::from_decoded_instruction(
@@ -1334,6 +1345,7 @@ mod tests {
                 flags: DecodedInstructionFlags::default(),
                 timing_kind: DecodedTimingKind::Ordinary,
                 memory_kind: DecodedMemoryKind::RegisterOnly,
+                thumb_block_data_transfer_opcode: DecodedThumbBlockDataTransferOpcode::default(),
             },
         ));
 
@@ -1350,6 +1362,7 @@ mod tests {
         assert_eq!(block_store.ops.flags.len(), 2);
         assert_eq!(block_store.ops.timing_kinds.len(), 2);
         assert_eq!(block_store.ops.memory_kinds.len(), 2);
+        assert_eq!(block_store.ops.thumb_block_data_transfer_opcodes.len(), 2);
         assert_eq!(block_store.ops.instruction_addresses[0], 0x0200_0000);
         assert_eq!(block_store.ops.instruction_addresses[1], 0x0200_0004);
         assert_eq!(block_store.ops.raw_opcode_bits[0], 0xE280_0001);

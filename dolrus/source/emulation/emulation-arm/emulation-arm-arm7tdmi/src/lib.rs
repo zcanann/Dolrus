@@ -55,6 +55,7 @@ pub use arm7tdmi_arm_single_data_transfer_opcode::{
 };
 pub use arm7tdmi_memory::Arm7tdmiMemory;
 pub use arm7tdmi_memory_access_width::Arm7tdmiMemoryAccessWidth;
+pub use arm7tdmi_thumb_block_data_transfer_execution::execute_decoded_arm7tdmi_thumb_block_data_transfer_opcode;
 pub(crate) use arm7tdmi_thumb_block_data_transfer_execution::try_execute_arm7tdmi_thumb_block_data_transfer_opcode;
 pub use arm7tdmi_thumb_block_data_transfer_execution_outcome::{
     Arm7tdmiThumbBlockDataTransferBaseWriteback, Arm7tdmiThumbBlockDataTransferExecutionOutcome, Arm7tdmiThumbBlockDataTransferProgramCounterLoad,

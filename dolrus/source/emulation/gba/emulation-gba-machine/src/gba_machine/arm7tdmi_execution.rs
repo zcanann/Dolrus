@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{
-    Arm7tdmiArmOpcodeFamily, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbOpcodeFamily, try_execute_arm7tdmi_arm_opcode,
-    try_execute_arm7tdmi_arm_opcode_in_family, try_execute_arm7tdmi_thumb_opcode, try_execute_arm7tdmi_thumb_opcode_in_family,
+    Arm7tdmiArmOpcodeFamily, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbOpcodeFamily, execute_decoded_arm7tdmi_thumb_block_data_transfer_opcode,
+    try_execute_arm7tdmi_arm_opcode, try_execute_arm7tdmi_arm_opcode_in_family, try_execute_arm7tdmi_thumb_opcode, try_execute_arm7tdmi_thumb_opcode_in_family,
 };
 use emulation_arm_core::{
     ARM_GENERAL_REGISTER_COUNT, ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister,
@@ -320,11 +320,11 @@ impl GbaMachine {
                     } else if is_wii_u_virtual_console_thumb_no_op(opcode_bits as u16) {
                         GbaMachineArm7tdmiInstructionExecutionOutcome::WiiUVirtualConsoleNoOp
                     } else {
-                        execute_thumb_opcode_with_optional_cached_handler_kind(
+                        execute_thumb_opcode_with_optional_cached_decoded_instruction(
                             register_file,
                             memory,
                             opcode_bits as u16,
-                            matched_cached_decoded_instruction.map(|instruction| instruction.handler_kind),
+                            matched_cached_decoded_instruction,
                         )?
                         .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb)
                         .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?
@@ -629,12 +629,21 @@ fn execute_arm_opcode_with_optional_cached_handler_kind(
     try_execute_arm7tdmi_arm_opcode_in_family(register_file, memory, opcode_bits, opcode_family)
 }
 
-fn execute_thumb_opcode_with_optional_cached_handler_kind(
+fn execute_thumb_opcode_with_optional_cached_decoded_instruction(
     register_file: &mut ArmRegisterFile,
     memory: &mut impl Arm7tdmiMemory,
     opcode_bits: u16,
-    cached_handler_kind: Option<DecodedHandlerKind>,
+    cached_decoded_instruction: Option<CachedDecodedInstruction>,
 ) -> Result<Option<emulation_arm_arm7tdmi::Arm7tdmiThumbOpcodeExecutionOutcome>, DolrusError> {
+    if let Some(decoded_block_data_transfer_opcode) =
+        cached_decoded_instruction.and_then(|instruction| instruction.thumb_block_data_transfer_opcode.decoded_opcode())
+    {
+        return execute_decoded_arm7tdmi_thumb_block_data_transfer_opcode(register_file, memory, decoded_block_data_transfer_opcode)
+            .map(emulation_arm_arm7tdmi::Arm7tdmiThumbOpcodeExecutionOutcome::BlockDataTransfer)
+            .map(Some);
+    }
+
+    let cached_handler_kind = cached_decoded_instruction.map(|instruction| instruction.handler_kind);
     let Some(cached_handler_kind) = cached_handler_kind else {
         return try_execute_arm7tdmi_thumb_opcode(register_file, memory, opcode_bits);
     };
