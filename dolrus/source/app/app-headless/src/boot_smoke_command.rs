@@ -693,6 +693,12 @@ fn classify_boot_smoke_quiet_failure_bucket(
         if enabled_pending_interrupt == 0 {
             return Some("low-power-waiting-for-interrupt".to_string());
         }
+        if runtime_diagnostics
+            .pending_no_bios_intr_wait_interrupt_mask
+            .is_some()
+        {
+            return Some("no-bios-intr-wait-pending-interrupt".to_string());
+        }
         if runtime_diagnostics.master_interrupt_enable == Some(0) || runtime_diagnostics.irq_disabled == Some(true) {
             return Some("low-power-pending-interrupt-masked".to_string());
         }
@@ -1168,6 +1174,23 @@ mod tests {
         assert_eq!(
             classify_boot_smoke_quiet_failure_bucket(BootSmokeStatus::OnlyBlankFramesObserved, None, 0, 0, Some(&runtime_diagnostics)),
             Some("low-power-waiting-for-interrupt".to_string())
+        );
+    }
+
+    #[test]
+    fn classify_quiet_failure_bucket_separates_no_bios_intr_wait_pending_interrupts() {
+        let runtime_diagnostics = BootSmokeRuntimeDiagnostics {
+            low_power_state: Some("halt".to_string()),
+            pending_no_bios_intr_wait_interrupt_mask: Some(0x0001),
+            master_interrupt_enable: Some(1),
+            irq_disabled: Some(false),
+            enabled_pending_interrupt: Some(0x0001),
+            ..BootSmokeRuntimeDiagnostics::default()
+        };
+
+        assert_eq!(
+            classify_boot_smoke_quiet_failure_bucket(BootSmokeStatus::EndedOnBlankFrame, None, 0, 0, Some(&runtime_diagnostics)),
+            Some("no-bios-intr-wait-pending-interrupt".to_string())
         );
     }
 

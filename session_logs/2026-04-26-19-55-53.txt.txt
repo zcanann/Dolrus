@@ -1,0 +1,25 @@
+GBA smoke sweep continuation.
+
+Read README.md, docs/architecture/dependency-rules.md, and the two most recent session logs. Continued from offset 2304 after the prior quiet-bucket split.
+
+Work performed:
+- Ran offset 2304, 2368, and 2432 z-start smoke batches, 64 ROMs each, seed 2026042601.
+- Reproduced the Madden NFL 06 low-power pending-interrupt result and generated execution diagnostics. The diagnostics showed a no-BIOS VBlankIntrWait/HALT snapshot with IF pending, not a reliable generic unserviced IRQ. A trial semantic patch did not move the repro and was backed out.
+- Split the smoke classifier so low-power states with pending_no_bios_intr_wait_interrupt_mask and an enabled pending interrupt report no-bios-intr-wait-pending-interrupt instead of low-power-pending-interrupt-unserviced.
+- Confirmed Madden NFL 06 now classifies as no-bios-intr-wait-pending-interrupt.
+
+Sweep results:
+- offset2304: 45 visible-progress, 12 ended-on-blank-frame, 7 ended-on-solid-white-frame. Buckets included 5 display-rendered-black-backdrop, 4 display-forced-blank, 2 ended-quiet-after-visible-progress, 2 eeprom-busy-poll, 2 pending-interrupt-masked, 2 low-power-waiting-for-interrupt, 1 quiet-unknown, 1 low-power-pending-interrupt-unserviced. This file was captured before the no-BIOS IntrWait bucket split.
+- offset2368: 47 visible-progress, 11 ended-on-blank-frame, 6 ended-on-solid-white-frame. Buckets: 9 display-rendered-black-backdrop, 3 low-power-waiting-for-interrupt, 2 eeprom-busy-poll, 1 ended-quiet-after-visible-progress, 1 display-forced-blank, 1 quiet-unknown.
+- offset2432: 43 visible-progress, 12 ended-on-blank-frame, 9 ended-on-solid-white-frame. Buckets: 8 display-rendered-black-backdrop, 6 display-forced-blank, 3 eeprom-busy-poll, 3 ended-quiet-after-visible-progress, 1 low-power-waiting-for-interrupt.
+
+No worker errors or ARM crashes were found in these batches. The dominant unresolved bucket is still display-rendered-black-backdrop, followed by display-forced-blank and eeprom-busy-poll. These are not yet clearly actionable without a more targeted visual/commonality pass.
+
+Verification:
+- cargo test -p app-headless classify_quiet_failure_bucket_separates_no_bios_intr_wait_pending_interrupts
+- cargo run -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\Multiplayer\All Multiplayer Games\Madden NFL 06 (USA).gba" --scenario z-start --duration-seconds 12 --tap-press-ms 80 --tap-release-ms 80 --allow-visual-failures --json-out ..\captures\gba-repro-madden-nfl-06-z-start-12s-after-intrwait-bucket-split.json
+- cargo run -p app-headless -- gba-boot-smoke --rom-dir "C:\Projects\Dolrus\game_library\gba" --sample-count 64 --sample-offset 2368 --sample-seed 2026042601 --scenario z-start --duration-seconds 8 --tap-press-ms 80 --tap-release-ms 80 --stop-after-worker-errors 1 --allow-visual-failures --json-out ..\captures\gba-farm-z-start-2026042601-offset2368-count64.json
+- cargo run -p app-headless -- gba-boot-smoke --rom-dir "C:\Projects\Dolrus\game_library\gba" --sample-count 64 --sample-offset 2432 --sample-seed 2026042601 --scenario z-start --duration-seconds 8 --tap-press-ms 80 --tap-release-ms 80 --stop-after-worker-errors 1 --allow-visual-failures --json-out ..\captures\gba-farm-z-start-2026042601-offset2432-count64.json
+- cargo test --workspace
+
+Next useful sweep offset: 2496.
