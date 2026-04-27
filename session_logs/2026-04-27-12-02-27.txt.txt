@@ -1,0 +1,17 @@
+Session focus:
+- Continued the GBA performance architecture plan after the scheduler-boundary cache work, staying on Priority 1 runtime boundary overhead.
+
+Changes made:
+- Taught the runtime boundary accumulator to skip empty subsystem aggregation when a hardware boundary chunk only produced events for another subsystem.
+- Timer summaries are now recorded only when a timer actually overflowed.
+- Public timer chunks remain gated by `Full` collection and now also skip empty timer chunks.
+- Audio outcome recording is skipped for chunks with no samples and no DMA-refill request.
+- PPU and serial runtime summaries are skipped when their chunks are eventless.
+
+Validation:
+- `cargo test -p emulation-gba-machine runtime`
+- `cargo test --workspace`
+
+Notes:
+- This does not skip emulated hardware stepping. It only avoids aggregating default/empty summaries after the hardware step has already proven that a subsystem produced no visible event for that boundary chunk.
+- The next remaining runtime scheduler slice is still the exact-now guard/invalidation audit. After that, either remove redundant direct polling safely or keep it as a deliberate correctness guard and move to Priority 1 Phase 3 aggregation.

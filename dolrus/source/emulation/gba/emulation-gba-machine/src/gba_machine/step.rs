@@ -265,13 +265,20 @@ impl GbaMachineRuntimeBoundaryAccumulator {
         step_collection: GbaMachineStepCollection,
     ) -> Result<(), DolrusError> {
         let active_cycle_count_before_chunk = self.recorded_active_cycle_count;
-        arm7tdmi_step_summary.record_timer_step_chunk(
-            chunk.timer_step_chunk,
-            timer_overflow_cycle_counts,
-            active_cycle_count_before_chunk,
-            chunk.active_cycle_count,
-        )?;
-        if step_collection.collect_public_timer_step_outcome() {
+        let timer_step_chunk_is_eventless = chunk.timer_step_chunk.is_eventless();
+        let audio_step_chunk_is_eventless = chunk.audio_step_chunk.is_eventless();
+        let ppu_step_outcome_is_eventless = chunk.ppu_runtime_step_outcome.is_eventless();
+        let serial_step_outcome_is_eventless = !chunk.serial_step_outcome.advanced_transfer() && !chunk.serial_step_outcome.transfer_ready_to_finish();
+
+        if !timer_step_chunk_is_eventless {
+            arm7tdmi_step_summary.record_timer_step_chunk(
+                chunk.timer_step_chunk,
+                timer_overflow_cycle_counts,
+                active_cycle_count_before_chunk,
+                chunk.active_cycle_count,
+            )?;
+        }
+        if step_collection.collect_public_timer_step_outcome() && !timer_step_chunk_is_eventless {
             step_outcome.record_timer_step_chunk_with_elapsed_cycles(
                 chunk.timer_step_chunk,
                 timer_overflow_cycle_counts,
@@ -279,18 +286,24 @@ impl GbaMachineRuntimeBoundaryAccumulator {
                 chunk.active_cycle_count,
             )?;
         }
-        step_outcome.record_audio_step_chunk_with_elapsed_cycles(
-            chunk.audio_step_chunk,
-            audio_stereo_samples,
-            active_cycle_count_before_chunk,
-            chunk.active_cycle_count,
-        )?;
-        arm7tdmi_step_summary
-            .ppu_runtime_step_outcome
-            .accumulate_with_elapsed_cycles(chunk.ppu_runtime_step_outcome, active_cycle_count_before_chunk, chunk.active_cycle_count)?;
-        arm7tdmi_step_summary
-            .serial_step_outcome
-            .accumulate_with_elapsed_cycles(chunk.serial_step_outcome, active_cycle_count_before_chunk, chunk.active_cycle_count)?;
+        if !audio_step_chunk_is_eventless {
+            step_outcome.record_audio_step_chunk_with_elapsed_cycles(
+                chunk.audio_step_chunk,
+                audio_stereo_samples,
+                active_cycle_count_before_chunk,
+                chunk.active_cycle_count,
+            )?;
+        }
+        if !ppu_step_outcome_is_eventless {
+            arm7tdmi_step_summary
+                .ppu_runtime_step_outcome
+                .accumulate_with_elapsed_cycles(chunk.ppu_runtime_step_outcome, active_cycle_count_before_chunk, chunk.active_cycle_count)?;
+        }
+        if !serial_step_outcome_is_eventless {
+            arm7tdmi_step_summary
+                .serial_step_outcome
+                .accumulate_with_elapsed_cycles(chunk.serial_step_outcome, active_cycle_count_before_chunk, chunk.active_cycle_count)?;
+        }
         self.record_serviced_eventless_cycles(chunk.active_cycle_count)
     }
 
