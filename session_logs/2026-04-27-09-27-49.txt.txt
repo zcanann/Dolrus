@@ -1,0 +1,18 @@
+Goal:
+- Continue the GBA performance architecture plan by reducing live desktop step collection work without changing hardware-visible emulation behavior.
+
+Changes:
+- Threaded `GbaMachineStepCollection` through the ARM7TDMI instruction-budget and runtime chunk recording path.
+- Added a public timer collection gate so `RuntimeEssentials` can skip client-facing timer step outcome materialization.
+- Kept timer overflow timing in the internal ARM7TDMI step summary so timer IRQ delay accounting still uses the exact hardware event edge.
+- Left audio step chunk recording active for live runs because desktop audio is now connected end to end and needs produced samples.
+- Added a regression that steps a Timer0 IRQ overflow under both `Full` and `RuntimeEssentials`, proving public timer chunks are skipped while timer count, interrupt request, and IRQ-delay state stay identical.
+
+Validation:
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine runtime_essentials_keeps_timer_irq_timing_without_public_timer_chunks`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing dead-code and deprecated-step warnings remain.

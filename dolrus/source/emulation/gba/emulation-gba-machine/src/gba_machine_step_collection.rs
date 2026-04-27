@@ -6,6 +6,10 @@ pub enum GbaMachineStepCollection {
 }
 
 impl GbaMachineStepCollection {
+    pub const fn collect_public_timer_step_outcome(self) -> bool {
+        matches!(self, Self::Full)
+    }
+
     pub const fn collect_public_ppu_step_outcome(self) -> bool {
         matches!(self, Self::Full)
     }
