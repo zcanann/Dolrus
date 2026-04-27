@@ -1,0 +1,20 @@
+Session focus:
+- Continued GBA architecture-win performance work with two checkpoint commits.
+
+Changes made:
+- `cda64afe` (`Publish exact GBA runtime boundary caches`): changed the conservative exact eventless-boundary guard so it publishes a zero-cycle eventful boundary cache instead of invalidating the facts it just refreshed.
+- The exact guard now also updates the non-low-power scheduler boundary cache at cycle zero, including coincident IRQ-delay and audio-MMIO replay sources when they are already due.
+- Added regression coverage forcing a PPU phase edge due at cycle zero and asserting the eventful and scheduler caches preserve that exact boundary.
+- `bd4b87ea` (`Skip unused GBA step-window boundary scans`): made the linked-session step-window policy report whether boundary-state classification can affect the selected window.
+- Live desktop currently uses equal conservative and quiet caps, so the runtime worker now skips the cross-machine boundary scan in that mode instead of collecting serial/link state for a result that cannot change the step size.
+
+Validation:
+- `cargo test -p emulation-gba-machine exact_eventless_runtime_guard_publishes_due_boundary_cache`
+- `cargo test -p emulation-gba-machine runtime`
+- `cargo test -p runtime-gba-session step_window`
+- `cargo test --workspace`
+- `cargo test --workspace` again after the second checkpoint
+
+Notes:
+- These changes preserve the conservative runtime-boundary behavior. They remove duplicated cache rebuild work and an unused runtime-layer boundary classification path rather than widening emulated time windows.
+- The next useful work remains Priority 1 Phase 3 aggregation or the PPU live-mode measurement path. A reprofile should now show whether the exact-boundary cache publishing moved time out of eventful boundary rebuilding.
