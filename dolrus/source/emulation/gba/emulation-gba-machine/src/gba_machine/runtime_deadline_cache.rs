@@ -233,6 +233,10 @@ impl GbaMachineRuntimeDeadlineCache {
         cycle_count: Option<u32>,
     ) {
         let source_bitmask = source.bitmask();
+        if self.is_valid(source) && self.cycle_count(source) == cycle_count {
+            return;
+        }
+
         self.valid_sources_bitmask |= source_bitmask;
         if source_bitmask & Self::EVENTFUL_RUNTIME_STEP_SOURCES_BITMASK != 0 {
             self.invalidate_eventful_boundary();
@@ -427,5 +431,24 @@ mod tests {
         cache.invalidate_source(GbaMachineRuntimeDeadlineSource::AudioMmioReplay);
 
         assert_eq!(cache.cached_non_low_power_scheduler_boundary(), None);
+    }
+
+    #[test]
+    fn unchanged_deadline_refresh_preserves_derived_boundary_caches() {
+        let mut cache = GbaMachineRuntimeDeadlineCache::default();
+        cache.set_cycle_count(GbaMachineRuntimeDeadlineSource::Ppu, Some(8));
+        cache.set_eventful_boundary(Some((8, GbaMachineRuntimeDeadlineSource::Ppu.bitmask())));
+        cache.set_non_low_power_scheduler_boundary(Some((8, GbaMachineRuntimeDeadlineSource::Ppu.bitmask())));
+
+        cache.set_cycle_count(GbaMachineRuntimeDeadlineSource::Ppu, Some(8));
+
+        assert_eq!(
+            cache.cached_eventful_boundary(),
+            Some(Some((8, GbaMachineRuntimeDeadlineSource::Ppu.bitmask())))
+        );
+        assert_eq!(
+            cache.cached_non_low_power_scheduler_boundary(),
+            Some(Some((8, GbaMachineRuntimeDeadlineSource::Ppu.bitmask())))
+        );
     }
 }
