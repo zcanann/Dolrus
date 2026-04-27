@@ -4,14 +4,15 @@ use emulation_arm_interpreter::prepare_program_counter_for_control_transfer;
 
 use crate::Arm7tdmiMemory;
 use crate::arm7tdmi_block_data_transfer_support::{
-    ARM7TDMI_BLOCK_DATA_TRANSFER_PROGRAM_COUNTER_BIT, ARM7TDMI_BLOCK_DATA_TRANSFER_TARGET_MASK, execute_arm7tdmi_block_data_transfer_load_words,
-    execute_arm7tdmi_block_data_transfer_store_words, resolve_arm7tdmi_block_data_transfer_start_address_from_transferred_bytes,
-    resolve_arm7tdmi_block_data_transfer_transferred_bytes, resolve_arm7tdmi_block_data_transfer_writeback_value_from_transferred_bytes,
+    ARM7TDMI_BLOCK_DATA_TRANSFER_TARGET_MASK, execute_arm7tdmi_block_data_transfer_load_words, execute_arm7tdmi_block_data_transfer_store_words,
+    resolve_arm7tdmi_block_data_transfer_start_address_from_transferred_bytes, resolve_arm7tdmi_block_data_transfer_writeback_value_from_transferred_bytes,
 };
 use crate::arm7tdmi_thumb_block_data_transfer_execution_outcome::{
     Arm7tdmiThumbBlockDataTransferBaseWriteback, Arm7tdmiThumbBlockDataTransferExecutionOutcome, Arm7tdmiThumbBlockDataTransferProgramCounterLoad,
 };
-use crate::arm7tdmi_thumb_block_data_transfer_opcode::{Arm7tdmiThumbBlockDataTransferOpcode, decode_arm7tdmi_thumb_block_data_transfer_opcode};
+use crate::arm7tdmi_thumb_block_data_transfer_opcode::{
+    Arm7tdmiDecodedThumbBlockDataTransferOpcode, Arm7tdmiThumbBlockDataTransferOpcode, decode_arm7tdmi_thumb_block_data_transfer_opcode,
+};
 
 pub fn try_execute_arm7tdmi_thumb_block_data_transfer_opcode(
     register_file: &mut ArmRegisterFile,
@@ -22,31 +23,55 @@ pub fn try_execute_arm7tdmi_thumb_block_data_transfer_opcode(
         return Ok(None);
     };
 
-    execute_decoded_arm7tdmi_thumb_block_data_transfer_opcode(register_file, memory, block_data_transfer_opcode).map(Some)
+    execute_decoded_arm7tdmi_thumb_block_data_transfer_opcode(
+        register_file,
+        memory,
+        Arm7tdmiDecodedThumbBlockDataTransferOpcode::new(block_data_transfer_opcode),
+    )
+    .map(Some)
 }
 
 pub fn execute_decoded_arm7tdmi_thumb_block_data_transfer_opcode(
     register_file: &mut ArmRegisterFile,
     memory: &mut impl Arm7tdmiMemory,
-    block_data_transfer_opcode: Arm7tdmiThumbBlockDataTransferOpcode,
+    decoded_block_data_transfer_opcode: Arm7tdmiDecodedThumbBlockDataTransferOpcode,
 ) -> Result<Arm7tdmiThumbBlockDataTransferExecutionOutcome, DolrusError> {
     if register_file.program_status_register().execution_mode() != ArmExecutionMode::Thumb {
         return Err(arm7tdmi_thumb_block_data_transfer_execution_mode_error());
     }
 
-    let execution_outcome = match block_data_transfer_opcode {
+    let transferred_bytes = decoded_block_data_transfer_opcode.transferred_bytes();
+    let execution_outcome = match decoded_block_data_transfer_opcode.opcode() {
         Arm7tdmiThumbBlockDataTransferOpcode::Load {
             base_register_index,
             register_list,
             increment_address,
             pre_index,
-        } => execute_arm7tdmi_thumb_block_data_transfer_load(register_file, memory, base_register_index, register_list, increment_address, pre_index)?,
+        } => execute_arm7tdmi_thumb_block_data_transfer_load(
+            register_file,
+            memory,
+            base_register_index,
+            register_list,
+            transferred_bytes,
+            increment_address,
+            pre_index,
+            decoded_block_data_transfer_opcode.load_skips_base_writeback(),
+            decoded_block_data_transfer_opcode.loads_program_counter(),
+        )?,
         Arm7tdmiThumbBlockDataTransferOpcode::Store {
             base_register_index,
             register_list,
             increment_address,
             pre_index,
-        } => execute_arm7tdmi_thumb_block_data_transfer_store(register_file, memory, base_register_index, register_list, increment_address, pre_index)?,
+        } => execute_arm7tdmi_thumb_block_data_transfer_store(
+            register_file,
+            memory,
+            base_register_index,
+            register_list,
+            transferred_bytes,
+            increment_address,
+            pre_index,
+        )?,
     };
 
     Ok(execution_outcome)
@@ -57,13 +82,23 @@ fn execute_arm7tdmi_thumb_block_data_transfer_load(
     memory: &mut impl Arm7tdmiMemory,
     base_register_index: usize,
     register_list: u16,
+    transferred_bytes: u32,
     increment_address: bool,
     pre_index: bool,
+    load_skips_base_writeback: bool,
+    loads_program_counter: bool,
 ) -> Result<Arm7tdmiThumbBlockDataTransferExecutionOutcome, DolrusError> {
     let base_address = register_file.read_register(base_register_index)?;
-    let transferred_bytes = resolve_arm7tdmi_block_data_transfer_transferred_bytes(register_list);
-    let base_writeback =
-        resolve_arm7tdmi_thumb_block_data_transfer_base_writeback(base_register_index, base_address, register_list, transferred_bytes, increment_address, true);
+    let base_writeback = if load_skips_base_writeback {
+        None
+    } else {
+        Some(resolve_arm7tdmi_thumb_block_data_transfer_base_writeback(
+            base_register_index,
+            base_address,
+            transferred_bytes,
+            increment_address,
+        ))
+    };
     let start_address =
         resolve_arm7tdmi_block_data_transfer_start_address_from_transferred_bytes(base_address, transferred_bytes, increment_address, pre_index);
 
@@ -73,7 +108,7 @@ fn execute_arm7tdmi_thumb_block_data_transfer_load(
         register_file.write_register(base_writeback.register_index, base_writeback.value)?;
     }
 
-    let loaded_program_counter = if register_list == 0 || register_list & ARM7TDMI_BLOCK_DATA_TRANSFER_PROGRAM_COUNTER_BIT != 0 {
+    let loaded_program_counter = if loads_program_counter {
         let target_instruction_address = register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? & ARM7TDMI_BLOCK_DATA_TRANSFER_TARGET_MASK;
         prepare_program_counter_for_control_transfer(register_file, target_instruction_address, ArmExecutionMode::Thumb)?;
 
@@ -97,20 +132,12 @@ fn execute_arm7tdmi_thumb_block_data_transfer_store(
     memory: &mut impl Arm7tdmiMemory,
     base_register_index: usize,
     register_list: u16,
+    transferred_bytes: u32,
     increment_address: bool,
     pre_index: bool,
 ) -> Result<Arm7tdmiThumbBlockDataTransferExecutionOutcome, DolrusError> {
     let base_address = register_file.read_register(base_register_index)?;
-    let transferred_bytes = resolve_arm7tdmi_block_data_transfer_transferred_bytes(register_list);
-    let base_writeback = resolve_arm7tdmi_thumb_block_data_transfer_base_writeback(
-        base_register_index,
-        base_address,
-        register_list,
-        transferred_bytes,
-        increment_address,
-        false,
-    )
-    .ok_or_else(|| DolrusError::new("thumb block-data-transfer store writeback should always be present"))?;
+    let base_writeback = resolve_arm7tdmi_thumb_block_data_transfer_base_writeback(base_register_index, base_address, transferred_bytes, increment_address);
     let start_address =
         resolve_arm7tdmi_block_data_transfer_start_address_from_transferred_bytes(base_address, transferred_bytes, increment_address, pre_index);
 
@@ -129,19 +156,13 @@ fn execute_arm7tdmi_thumb_block_data_transfer_store(
 fn resolve_arm7tdmi_thumb_block_data_transfer_base_writeback(
     base_register_index: usize,
     base_address: u32,
-    register_list: u16,
     transferred_bytes: u32,
     increment_address: bool,
-    load: bool,
-) -> Option<Arm7tdmiThumbBlockDataTransferBaseWriteback> {
-    if load && register_list & (1 << base_register_index) != 0 {
-        return None;
-    }
-
-    Some(Arm7tdmiThumbBlockDataTransferBaseWriteback {
+) -> Arm7tdmiThumbBlockDataTransferBaseWriteback {
+    Arm7tdmiThumbBlockDataTransferBaseWriteback {
         register_index: base_register_index,
         value: resolve_arm7tdmi_block_data_transfer_writeback_value_from_transferred_bytes(base_address, transferred_bytes, increment_address),
-    })
+    }
 }
 
 fn resolve_arm7tdmi_thumb_block_data_transfer_store_value(

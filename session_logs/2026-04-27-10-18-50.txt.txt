@@ -1,0 +1,18 @@
+Session focus:
+- Continued the architecture performance plan, starting from the cached Thumb block-transfer specialization work called out in the recent session logs.
+
+Changes made:
+- Added `Arm7tdmiDecodedThumbBlockDataTransferOpcode` so decoded Thumb LDM/STM and PUSH/POP execution carries stable shape facts directly into execution.
+- Packed cached transfer byte count, PC-load, and load-base-writeback eligibility into the GBA decode-cache compact Thumb block-transfer payload.
+- Updated decoded Thumb block-transfer execution to reuse those cached facts instead of recomputing transferred byte count, PC-load detection, and load writeback suppression on every execution.
+- Added unit coverage for cached shape facts and decode-cache round-tripping.
+- Refreshed the architecture wins docs to mark the completed cached Thumb transfer facts and leave register-mask walk / region timing as the remaining Track 1 Phase 3 work.
+
+Validation:
+- `cargo test -p emulation-arm-arm7tdmi thumb_block_data_transfer`
+- `cargo test -p emulation-gba-machine arm7tdmi`
+- `cargo test --workspace`
+
+Notes:
+- Live desktop already requests `GbaMachineStepCollection::RuntimeEssentials`; the loud `record_runtime_step_chunk` profile bucket is still mostly required hardware boundary servicing rather than optional public diagnostic collection.
+- Next good architecture slice is still Track 1 Phase 3: precompute or specialize register-mask walk and region timing for stable Thumb transfer shapes, or Track 2 Phase 2 boundary-query reduction if profiles keep pointing at scheduler helpers.

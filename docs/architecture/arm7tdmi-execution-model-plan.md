@@ -216,6 +216,7 @@ Goal: grow useful coverage without letting rare correctness cases poison the fas
   - [x] timing-safe to model with cached metadata.
   - [x] non-MMIO-heavy.
 - [x] Start Thumb block-transfer specialization by caching transfer shape and dispatching directly to decoded execution.
+- [x] Carry cached Thumb block-transfer byte count, PC-load, and load-writeback facts into decoded execution.
 - [x] Start memory-visible widening with load-side families that preserve active block reuse across the common case.
 - [ ] Defer store-family widening until executable RAM write invalidation and active-cursor teardown policy are deliberately revisited.
 - [ ] Keep page-local invalidation for writable executable RAM.

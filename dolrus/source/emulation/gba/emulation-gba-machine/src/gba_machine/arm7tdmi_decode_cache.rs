@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{
-    Arm7tdmiArmOpcodeFamily, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferOpcode, Arm7tdmiThumbOpcodeFamily, classify_arm7tdmi_arm_opcode_family,
-    classify_arm7tdmi_thumb_opcode_family, decode_arm7tdmi_thumb_block_data_transfer_opcode,
+    Arm7tdmiArmOpcodeFamily, Arm7tdmiDecodedThumbBlockDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferOpcode,
+    Arm7tdmiThumbOpcodeFamily, classify_arm7tdmi_arm_opcode_family, classify_arm7tdmi_thumb_opcode_family, decode_arm7tdmi_thumb_block_data_transfer_opcode,
 };
 use emulation_arm_core::ArmExecutionMode;
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
@@ -175,6 +175,10 @@ impl DecodedThumbBlockDataTransferOpcode {
     const REGISTER_LIST_MASK: u32 = 0xFFFF << Self::REGISTER_LIST_SHIFT;
     const INCREMENT_ADDRESS_BIT: u32 = 1 << 22;
     const PRE_INDEX_BIT: u32 = 1 << 23;
+    const TRANSFERRED_WORD_COUNT_SHIFT: u32 = 24;
+    const TRANSFERRED_WORD_COUNT_MASK: u32 = 0x1F << Self::TRANSFERRED_WORD_COUNT_SHIFT;
+    const LOADS_PROGRAM_COUNTER_BIT: u32 = 1 << 29;
+    const LOAD_SKIPS_BASE_WRITEBACK_BIT: u32 = 1 << 30;
 
     fn from_decoded_opcode(opcode: Option<Arm7tdmiThumbBlockDataTransferOpcode>) -> Self {
         let Some(opcode) = opcode else {
@@ -210,6 +214,13 @@ impl DecodedThumbBlockDataTransferOpcode {
         if pre_index {
             raw_bits |= Self::PRE_INDEX_BIT;
         }
+        raw_bits |= (transferred_word_count(register_list) << Self::TRANSFERRED_WORD_COUNT_SHIFT) & Self::TRANSFERRED_WORD_COUNT_MASK;
+        if load && (register_list == 0 || register_list & (1 << 15) != 0) {
+            raw_bits |= Self::LOADS_PROGRAM_COUNTER_BIT;
+        }
+        if load && register_list & (1 << base_register_index) != 0 {
+            raw_bits |= Self::LOAD_SKIPS_BASE_WRITEBACK_BIT;
+        }
 
         Self { raw_bits }
     }
@@ -226,7 +237,7 @@ impl DecodedThumbBlockDataTransferOpcode {
         Self::from_decoded_opcode(decode_arm7tdmi_thumb_block_data_transfer_opcode(raw_opcode_bits as u16))
     }
 
-    pub(super) fn decoded_opcode(self) -> Option<Arm7tdmiThumbBlockDataTransferOpcode> {
+    pub(super) fn decoded_opcode(self) -> Option<Arm7tdmiDecodedThumbBlockDataTransferOpcode> {
         if self.raw_bits & Self::VALID_BIT == 0 {
             return None;
         }
@@ -236,22 +247,34 @@ impl DecodedThumbBlockDataTransferOpcode {
         let increment_address = self.raw_bits & Self::INCREMENT_ADDRESS_BIT != 0;
         let pre_index = self.raw_bits & Self::PRE_INDEX_BIT != 0;
 
-        if self.raw_bits & Self::LOAD_BIT != 0 {
-            Some(Arm7tdmiThumbBlockDataTransferOpcode::Load {
+        let opcode = if self.raw_bits & Self::LOAD_BIT != 0 {
+            Arm7tdmiThumbBlockDataTransferOpcode::Load {
                 base_register_index,
                 register_list,
                 increment_address,
                 pre_index,
-            })
+            }
         } else {
-            Some(Arm7tdmiThumbBlockDataTransferOpcode::Store {
+            Arm7tdmiThumbBlockDataTransferOpcode::Store {
                 base_register_index,
                 register_list,
                 increment_address,
                 pre_index,
-            })
-        }
+            }
+        };
+        let transferred_word_count = (self.raw_bits & Self::TRANSFERRED_WORD_COUNT_MASK) >> Self::TRANSFERRED_WORD_COUNT_SHIFT;
+
+        Some(Arm7tdmiDecodedThumbBlockDataTransferOpcode::from_decoded_parts(
+            opcode,
+            transferred_word_count * 4,
+            self.raw_bits & Self::LOADS_PROGRAM_COUNTER_BIT != 0,
+            self.raw_bits & Self::LOAD_SKIPS_BASE_WRITEBACK_BIT != 0,
+        ))
     }
+}
+
+const fn transferred_word_count(register_list: u16) -> u32 {
+    if register_list == 0 { 16 } else { register_list.count_ones() }
 }
 
 #[derive(Debug)]
@@ -921,7 +944,8 @@ mod tests {
         assert_eq!(
             thumb_instruction
                 .thumb_block_data_transfer_opcode
-                .decoded_opcode(),
+                .decoded_opcode()
+                .map(|decoded_opcode| decoded_opcode.opcode()),
             Some(Arm7tdmiThumbBlockDataTransferOpcode::Store {
                 base_register_index: 13,
                 register_list: 0x4000,
@@ -929,6 +953,13 @@ mod tests {
                 pre_index: true,
             })
         );
+        let decoded_thumb_transfer = thumb_instruction
+            .thumb_block_data_transfer_opcode
+            .decoded_opcode()
+            .unwrap();
+        assert_eq!(decoded_thumb_transfer.transferred_bytes(), 4);
+        assert!(!decoded_thumb_transfer.loads_program_counter());
+        assert!(!decoded_thumb_transfer.load_skips_base_writeback());
     }
 
     #[test]
