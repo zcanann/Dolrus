@@ -771,8 +771,16 @@ impl GbaMachineArm7tdmiBlockStore {
         let Some(first_block_op) = self.ops.block_op(first_op_index) else {
             return 0;
         };
-        if first_block_op.instruction_address != instruction_address || block_op_requires_runtime_fence(first_block_op) {
+        if first_block_op.instruction_address != instruction_address {
             return 0;
+        }
+
+        let first_runtime_fence_op_offset = header
+            .prefix_metadata
+            .first_runtime_fence_op_offset
+            .min(header.op_count);
+        if active_block_cursor.next_op_offset <= first_runtime_fence_op_offset {
+            return first_runtime_fence_op_offset.saturating_sub(active_block_cursor.next_op_offset);
         }
 
         let mut safe_op_count = 1u16;

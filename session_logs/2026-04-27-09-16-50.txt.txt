@@ -1,0 +1,20 @@
+Goal:
+- Continue the GBA performance architecture pass after the active block-tail runner work.
+
+Changes:
+- Made runtime-safe active-tail length selection use cached block prefix runtime-fence metadata when the active cursor is before the first known fence.
+- Preserved the scanned fallback once the active cursor has already passed that first cached fence, so post-fence tail execution remains equivalent to the previous behavior.
+- Changed ARM7TDMI block-data-transfer load/store helpers to walk the set bits in the register list directly instead of scanning all 16 registers and branching over unset bits.
+- Computed block-transfer byte shape once per ARM/Thumb LDM/STM execution and reused it for start-address and writeback math.
+
+Validation:
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine block_store
+- cargo test -p emulation-arm-arm7tdmi block_data_transfer
+- cargo check -p emulation-arm-arm7tdmi
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- The first metadata shortcut attempt exposed an important active-cursor case: a block can be safe to continue after a memory-touching fence has already retired. The final version only uses the cached first-fence offset before that fence and keeps a local scan afterward.
+- Existing warning noise remains, mostly deprecated test helpers and unused PPU scaffolding.

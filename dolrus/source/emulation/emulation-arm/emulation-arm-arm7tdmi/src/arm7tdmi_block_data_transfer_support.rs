@@ -25,12 +25,10 @@ pub(crate) fn execute_arm7tdmi_block_data_transfer_load_words(
         return Ok(());
     }
 
-    let mut transfer_index = 0_u32;
-    for register_index in 0..16 {
-        if register_list & (1 << register_index) == 0 {
-            continue;
-        }
-
+    let mut transfer_index = 0u32;
+    let mut remaining_registers = register_list;
+    while remaining_registers != 0 {
+        let register_index = remaining_registers.trailing_zeros() as usize;
         let transfer_address = start_address.wrapping_add(transfer_index.wrapping_mul(ARM7TDMI_BLOCK_DATA_TRANSFER_WORD_BYTES));
         let loaded_value = memory.load(
             resolve_arm7tdmi_block_data_transfer_word_address(transfer_address),
@@ -38,6 +36,7 @@ pub(crate) fn execute_arm7tdmi_block_data_transfer_load_words(
         )?;
         register_file.write_register(register_index, loaded_value)?;
         transfer_index += 1;
+        remaining_registers &= remaining_registers - 1;
     }
 
     Ok(())
@@ -59,12 +58,10 @@ pub(crate) fn execute_arm7tdmi_block_data_transfer_store_words(
         return Ok(());
     }
 
-    let mut transfer_index = 0_u32;
-    for register_index in 0..16 {
-        if register_list & (1 << register_index) == 0 {
-            continue;
-        }
-
+    let mut transfer_index = 0u32;
+    let mut remaining_registers = register_list;
+    while remaining_registers != 0 {
+        let register_index = remaining_registers.trailing_zeros() as usize;
         let transfer_address = start_address.wrapping_add(transfer_index.wrapping_mul(ARM7TDMI_BLOCK_DATA_TRANSFER_WORD_BYTES));
         memory.store(
             resolve_arm7tdmi_block_data_transfer_word_address(transfer_address),
@@ -72,14 +69,15 @@ pub(crate) fn execute_arm7tdmi_block_data_transfer_store_words(
             resolve_store_value(register_file, register_index)?,
         )?;
         transfer_index += 1;
+        remaining_registers &= remaining_registers - 1;
     }
 
     Ok(())
 }
 
-pub(crate) fn resolve_arm7tdmi_block_data_transfer_start_address(
+pub(crate) fn resolve_arm7tdmi_block_data_transfer_start_address_from_transferred_bytes(
     base_address: u32,
-    register_list: u16,
+    transferred_bytes: u32,
     increment_address: bool,
     pre_index: bool,
 ) -> u32 {
@@ -90,7 +88,6 @@ pub(crate) fn resolve_arm7tdmi_block_data_transfer_start_address(
             base_address
         }
     } else {
-        let transferred_bytes = resolve_arm7tdmi_block_data_transfer_transferred_bytes(register_list);
         if pre_index {
             base_address.wrapping_sub(transferred_bytes)
         } else {
@@ -101,12 +98,11 @@ pub(crate) fn resolve_arm7tdmi_block_data_transfer_start_address(
     }
 }
 
-pub(crate) fn resolve_arm7tdmi_block_data_transfer_writeback_value(
+pub(crate) fn resolve_arm7tdmi_block_data_transfer_writeback_value_from_transferred_bytes(
     base_address: u32,
-    register_list: u16,
+    transferred_bytes: u32,
     increment_address: bool,
 ) -> u32 {
-    let transferred_bytes = resolve_arm7tdmi_block_data_transfer_transferred_bytes(register_list);
     if increment_address {
         base_address.wrapping_add(transferred_bytes)
     } else {
@@ -118,7 +114,7 @@ fn resolve_arm7tdmi_block_data_transfer_word_address(address: u32) -> u32 {
     address & ARM7TDMI_BLOCK_DATA_TRANSFER_ALIGNMENT_MASK
 }
 
-fn resolve_arm7tdmi_block_data_transfer_transferred_bytes(register_list: u16) -> u32 {
+pub(crate) fn resolve_arm7tdmi_block_data_transfer_transferred_bytes(register_list: u16) -> u32 {
     if register_list == 0 {
         ARM7TDMI_BLOCK_DATA_TRANSFER_EMPTY_REGISTER_LIST_BYTES
     } else {

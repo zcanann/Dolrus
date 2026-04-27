@@ -10,7 +10,8 @@ use crate::arm7tdmi_arm_block_data_transfer_opcode::{Arm7tdmiArmBlockDataTransfe
 use crate::arm7tdmi_arm_load_store_support::resolve_arm7tdmi_arm_store_value;
 use crate::arm7tdmi_block_data_transfer_support::{
     ARM7TDMI_BLOCK_DATA_TRANSFER_PROGRAM_COUNTER_BIT, ARM7TDMI_BLOCK_DATA_TRANSFER_TARGET_MASK, execute_arm7tdmi_block_data_transfer_load_words,
-    execute_arm7tdmi_block_data_transfer_store_words, resolve_arm7tdmi_block_data_transfer_start_address, resolve_arm7tdmi_block_data_transfer_writeback_value,
+    execute_arm7tdmi_block_data_transfer_store_words, resolve_arm7tdmi_block_data_transfer_start_address_from_transferred_bytes,
+    resolve_arm7tdmi_block_data_transfer_transferred_bytes, resolve_arm7tdmi_block_data_transfer_writeback_value_from_transferred_bytes,
 };
 
 pub fn try_execute_arm7tdmi_arm_block_data_transfer_opcode(
@@ -86,9 +87,18 @@ fn execute_arm7tdmi_arm_block_data_transfer_load(
     let should_restore_program_status_register =
         special_register_bank && !used_user_register_bank && current_privilege_mode.has_saved_program_status_register();
     let previous_privilege_mode = switch_to_user_register_bank_if_needed(register_file, current_privilege_mode, used_user_register_bank)?;
-    let base_writeback =
-        resolve_arm7tdmi_arm_block_data_transfer_base_writeback(base_register_index, base_address, register_list, increment_address, writeback, true);
-    let start_address = resolve_arm7tdmi_block_data_transfer_start_address(base_address, register_list, increment_address, pre_index);
+    let transferred_bytes = resolve_arm7tdmi_block_data_transfer_transferred_bytes(register_list);
+    let base_writeback = resolve_arm7tdmi_arm_block_data_transfer_base_writeback(
+        base_register_index,
+        base_address,
+        register_list,
+        transferred_bytes,
+        increment_address,
+        writeback,
+        true,
+    );
+    let start_address =
+        resolve_arm7tdmi_block_data_transfer_start_address_from_transferred_bytes(base_address, transferred_bytes, increment_address, pre_index);
 
     execute_arm7tdmi_block_data_transfer_load_words(register_file, memory, register_list, start_address)?;
 
@@ -141,9 +151,18 @@ fn execute_arm7tdmi_arm_block_data_transfer_store(
     let current_privilege_mode = register_file.program_status_register().try_privilege_mode()?;
     let base_address = register_file.read_register(base_register_index)?;
     let previous_privilege_mode = switch_to_user_register_bank_if_needed(register_file, current_privilege_mode, special_register_bank)?;
-    let base_writeback =
-        resolve_arm7tdmi_arm_block_data_transfer_base_writeback(base_register_index, base_address, register_list, increment_address, writeback, false);
-    let start_address = resolve_arm7tdmi_block_data_transfer_start_address(base_address, register_list, increment_address, pre_index);
+    let transferred_bytes = resolve_arm7tdmi_block_data_transfer_transferred_bytes(register_list);
+    let base_writeback = resolve_arm7tdmi_arm_block_data_transfer_base_writeback(
+        base_register_index,
+        base_address,
+        register_list,
+        transferred_bytes,
+        increment_address,
+        writeback,
+        false,
+    );
+    let start_address =
+        resolve_arm7tdmi_block_data_transfer_start_address_from_transferred_bytes(base_address, transferred_bytes, increment_address, pre_index);
 
     execute_arm7tdmi_block_data_transfer_store_words(register_file, memory, register_list, start_address, resolve_arm7tdmi_arm_store_value)?;
 
@@ -164,6 +183,7 @@ fn resolve_arm7tdmi_arm_block_data_transfer_base_writeback(
     base_register_index: usize,
     base_address: u32,
     register_list: u16,
+    transferred_bytes: u32,
     increment_address: bool,
     writeback: bool,
     load: bool,
@@ -178,7 +198,7 @@ fn resolve_arm7tdmi_arm_block_data_transfer_base_writeback(
 
     Some(Arm7tdmiArmBlockDataTransferBaseWriteback {
         register_index: base_register_index,
-        value: resolve_arm7tdmi_block_data_transfer_writeback_value(base_address, register_list, increment_address),
+        value: resolve_arm7tdmi_block_data_transfer_writeback_value_from_transferred_bytes(base_address, transferred_bytes, increment_address),
     })
 }
 
