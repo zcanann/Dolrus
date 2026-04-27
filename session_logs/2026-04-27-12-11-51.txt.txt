@@ -1,0 +1,17 @@
+Session focus:
+- Continued GBA runtime scheduler performance work from the architecture wins plan, with two checkpoint commits in one pass.
+
+Changes made:
+- `af5bed2e` (`Reuse exact guard runtime deadlines`): added a refresh path for runtime deadline sources and changed the conservative exact-now guard to refresh PPU/audio/timer deadlines into the cache instead of discarding those direct polls.
+- `8404d9dd` (`Preserve unchanged GBA deadline caches`): made deadline cache writes no-op when the refreshed value matches the currently cached value, preserving derived eventful/scheduler boundary caches in that case.
+- Added unit coverage that unchanged deadline refreshes preserve derived boundary caches.
+
+Validation:
+- `cargo test -p emulation-gba-machine runtime`
+- `cargo test -p emulation-gba-machine runtime_deadline_cache`
+- `cargo test --workspace`
+
+Notes:
+- The exact-now guard remains conservative and still refresh-polls the hardware sources it protects. The win is that the same facts now feed the cache for the following boundary resolver.
+- Serial still uses its existing cached deadline query in the exact guard. Normal serial transfers report a boundary every active cycle, so they remain deliberately excluded from eventless-advanceable cache consumption.
+- Next useful work is either Priority 1 Phase 3 outcome aggregation or a reprofile to see how much `next_eventless_runtime_boundary`, exact guard, and boundary aggregation moved after these cache slices.
