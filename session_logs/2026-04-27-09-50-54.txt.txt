@@ -1,0 +1,22 @@
+Continued the GBA performance architecture wins track, focusing on load-time repeated-ROM waste after the recent runtime/PPU slices.
+
+Changes made:
+
+- Collapsed cartridge ROM save/RTC signature detection into one structured pass, preserving the existing save-type priority behavior such as Flash1M winning over generic Flash.
+- Added `GbaCartridgeRomLoadPlan`, which parses header facts, detection results, normalized ROM bytes, pristine size, and visible size once.
+- Routed cartridge, memory-map, machine, and loader paths through the reusable ROM load plan.
+- Changed cartridge ROM storage from `Vec<u8>` to immutable `Arc<[u8]>`, so repeated desktop launches can share ROM byte storage while save state, GPIO/e-reader/tilt state, memory maps, decode caches, and machine faults remain per-machine.
+- Updated the four-GBA runtime desktop launch path to read the ROM once, build one load plan, and pass that plan into each independent machine load.
+- Refreshed `docs/architecture/gba-performance-next-architecture-wins.md` to mark Track 5 ROM detection and immutable repeated-launch byte sharing as complete.
+
+Validation:
+
+- `cargo test -p emulation-gba-cartridge`
+- `cargo test -p emulation-gba-loader`
+- `cargo test -p runtime-gba-session`
+- `cargo test --workspace`
+
+Notes:
+
+- This does not collapse the four GBAs into shared execution. It shares immutable launch media only; each machine still owns mutable device/runtime state independently.
+- Workspace tests pass. Existing warnings remain, mostly dead-code/deprecated-step warnings in unrelated areas.

@@ -12,14 +12,14 @@ impl GbaProgramLoader {
     pub fn inspect_cartridge_media(load_request: GbaProgramLoadRequest<'_>) -> Result<GbaCartridgeLoadMetadata, DolrusError> {
         validate_cartridge_side_media_request(&load_request)?;
 
-        let Some(cartridge_rom_bytes) = load_request.cartridge_rom_bytes() else {
+        if !load_request.has_cartridge_rom_media() {
             return Err(DolrusError::new(
-                "gba program loader cartridge inspection requires cartridge ROM bytes in the same load request",
+                "gba program loader cartridge inspection requires cartridge ROM media in the same load request",
             ));
         };
 
         let mut machine = GbaMachine::new()?;
-        load_requested_cartridge_media(&mut machine, cartridge_rom_bytes, &load_request)?;
+        load_requested_cartridge_media(&mut machine, &load_request)?;
 
         build_loaded_cartridge_metadata(&machine)?
             .ok_or_else(|| DolrusError::new("gba program loader expected cartridge metadata after loading cartridge media for inspection"))
@@ -30,7 +30,7 @@ impl GbaProgramLoader {
         validate_cartridge_side_media_request(&load_request)?;
         if !load_request.has_boot_media() {
             return Err(DolrusError::new(
-                "gba program loader requires BIOS bytes, cartridge ROM bytes, or multiboot EWRAM payload bytes",
+                "gba program loader requires BIOS bytes, cartridge ROM media, or multiboot EWRAM payload bytes",
             ));
         }
 
@@ -38,8 +38,8 @@ impl GbaProgramLoader {
         if let Some(bios_bytes) = load_request.bios_bytes() {
             machine.load_bios_bytes(bios_bytes)?;
         }
-        if let Some(cartridge_rom_bytes) = load_request.cartridge_rom_bytes() {
-            load_requested_cartridge_media(&mut machine, cartridge_rom_bytes, &load_request)?;
+        if load_request.has_cartridge_rom_media() {
+            load_requested_cartridge_media(&mut machine, &load_request)?;
         }
         if let Some(multiboot_ewram_payload_bytes) = load_request.multiboot_ewram_payload_bytes() {
             machine.load_multiboot_payload_bytes(multiboot_ewram_payload_bytes)?;
@@ -63,14 +63,14 @@ impl GbaProgramLoader {
 }
 
 fn validate_cartridge_side_media_request(load_request: &GbaProgramLoadRequest<'_>) -> Result<(), DolrusError> {
-    if load_request.cartridge_save_bytes().is_some() && load_request.cartridge_rom_bytes().is_none() {
+    if load_request.cartridge_save_bytes().is_some() && !load_request.has_cartridge_rom_media() {
         return Err(DolrusError::new(
-            "gba program loader cartridge save bytes require cartridge ROM bytes in the same load request",
+            "gba program loader cartridge save bytes require cartridge ROM media in the same load request",
         ));
     }
-    if !load_request.queued_e_reader_scan_card_bytes().is_empty() && load_request.cartridge_rom_bytes().is_none() {
+    if !load_request.queued_e_reader_scan_card_bytes().is_empty() && !load_request.has_cartridge_rom_media() {
         return Err(DolrusError::new(
-            "gba program loader queued e-reader scan cards require cartridge ROM bytes in the same load request",
+            "gba program loader queued e-reader scan cards require cartridge ROM media in the same load request",
         ));
     }
 
@@ -79,10 +79,19 @@ fn validate_cartridge_side_media_request(load_request: &GbaProgramLoadRequest<'_
 
 fn load_requested_cartridge_media(
     machine: &mut GbaMachine,
-    cartridge_rom_bytes: &[u8],
     load_request: &GbaProgramLoadRequest<'_>,
 ) -> Result<(), DolrusError> {
-    machine.load_cartridge_rom_bytes(cartridge_rom_bytes)?;
+    match load_request.cartridge_rom_load_plan() {
+        Some(cartridge_rom_load_plan) => machine.load_cartridge_rom_plan(cartridge_rom_load_plan)?,
+        None => {
+            let Some(cartridge_rom_bytes) = load_request.cartridge_rom_bytes() else {
+                return Err(DolrusError::new(
+                    "gba program loader expected cartridge ROM media after validating the cartridge load request",
+                ));
+            };
+            machine.load_cartridge_rom_bytes(cartridge_rom_bytes)?;
+        }
+    }
     apply_cartridge_override(machine)?;
 
     if let Some(cartridge_save_bytes) = load_request.cartridge_save_bytes() {

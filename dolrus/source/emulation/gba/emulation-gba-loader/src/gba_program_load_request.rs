@@ -1,7 +1,10 @@
+use emulation_gba_cartridge::GbaCartridgeRomLoadPlan;
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct GbaProgramLoadRequest<'a> {
     bios_bytes: Option<&'a [u8]>,
     cartridge_rom_bytes: Option<&'a [u8]>,
+    cartridge_rom_load_plan: Option<&'a GbaCartridgeRomLoadPlan>,
     cartridge_save_bytes: Option<&'a [u8]>,
     queued_e_reader_scan_card_bytes: Vec<&'a [u8]>,
     multiboot_ewram_payload_bytes: Option<&'a [u8]>,
@@ -12,6 +15,7 @@ impl<'a> GbaProgramLoadRequest<'a> {
         Self {
             bios_bytes: None,
             cartridge_rom_bytes: None,
+            cartridge_rom_load_plan: None,
             cartridge_save_bytes: None,
             queued_e_reader_scan_card_bytes: Vec::new(),
             multiboot_ewram_payload_bytes: None,
@@ -34,6 +38,18 @@ impl<'a> GbaProgramLoadRequest<'a> {
     ) -> Self {
         Self {
             cartridge_rom_bytes: Some(cartridge_rom_bytes),
+            cartridge_rom_load_plan: None,
+            ..self
+        }
+    }
+
+    pub fn with_cartridge_rom_load_plan(
+        self,
+        cartridge_rom_load_plan: &'a GbaCartridgeRomLoadPlan,
+    ) -> Self {
+        Self {
+            cartridge_rom_bytes: None,
+            cartridge_rom_load_plan: Some(cartridge_rom_load_plan),
             ..self
         }
     }
@@ -74,6 +90,14 @@ impl<'a> GbaProgramLoadRequest<'a> {
         self.cartridge_rom_bytes
     }
 
+    pub const fn cartridge_rom_load_plan(&self) -> Option<&'a GbaCartridgeRomLoadPlan> {
+        self.cartridge_rom_load_plan
+    }
+
+    pub const fn has_cartridge_rom_media(&self) -> bool {
+        self.cartridge_rom_bytes.is_some() || self.cartridge_rom_load_plan.is_some()
+    }
+
     pub const fn cartridge_save_bytes(&self) -> Option<&'a [u8]> {
         self.cartridge_save_bytes
     }
@@ -87,6 +111,6 @@ impl<'a> GbaProgramLoadRequest<'a> {
     }
 
     pub fn has_boot_media(&self) -> bool {
-        self.bios_bytes.is_some() || self.cartridge_rom_bytes.is_some() || self.multiboot_ewram_payload_bytes.is_some()
+        self.bios_bytes.is_some() || self.has_cartridge_rom_media() || self.multiboot_ewram_payload_bytes.is_some()
     }
 }

@@ -6,7 +6,7 @@ use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_common_bus::{AddressRange, AddressTranslation, BusDevice, BusDeviceHandle, MappedBus};
 use emulation_gba_cartridge::{
     GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GBA_CARTRIDGE_SAVE_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeEReaderScanStatus, GbaCartridgeEepromState,
-    GbaCartridgeGamePakInterruptRequest, GbaCartridgeHeader, GbaCartridgeSaveType,
+    GbaCartridgeGamePakInterruptRequest, GbaCartridgeHeader, GbaCartridgeRomLoadPlan, GbaCartridgeSaveType,
 };
 use emulation_gba_firmware::{GbaFirmware, GbaFirmwareImageKind};
 use emulation_gba_io::{GBA_IO_ADDRESSABLE_WINDOW_BYTE_COUNT, GbaDisplayControl, GbaIoRegisterBank};
@@ -197,6 +197,15 @@ impl GbaMemoryMap {
         let cartridge = self.cartridge_mut()?;
 
         cartridge.load_rom_bytes(rom_bytes)
+    }
+
+    pub fn load_cartridge_rom_plan(
+        &mut self,
+        rom_load_plan: &GbaCartridgeRomLoadPlan,
+    ) -> Result<(), DolrusError> {
+        let cartridge = self.cartridge_mut()?;
+
+        cartridge.load_rom_plan(rom_load_plan)
     }
 
     pub fn replace_cartridge_rom_bytes_preserving_hardware_state_for_testing(

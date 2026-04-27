@@ -239,8 +239,8 @@ Load-time work is not the main runtime bottleneck, but repeated four-GBA launch 
 
 Action items:
 
-- Replace repeated `windows(...).any(...)` signature scans with one structured pass over ROM bytes.
-- Emit save type, signature hits, and immutable ROM metadata together.
+- [x] Replace repeated `windows(...).any(...)` save/RTC signature scans with one structured pass over ROM bytes.
+- [x] Emit save type, RTC detection, header facts, and normalization facts together as a reusable launch input.
 - Keep behavior identical for ambiguous or malformed ROMs.
 
 Exit criteria:
@@ -251,7 +251,8 @@ Exit criteria:
 
 Action items:
 
-- Share immutable ROM bytes and metadata across repeated launches.
+- [x] Share immutable ROM load metadata across repeated desktop launches.
+- [x] Share immutable ROM byte storage across repeated launches.
 - Keep cartridge save state, memory map state, decode caches that depend on mutable execution, and faults per-machine.
 - Audit ownership so shared facts cannot become shared device state.
 

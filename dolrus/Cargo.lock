@@ -3830,6 +3830,7 @@ version = "0.1.0"
 dependencies = [
  "common-errors",
  "emulation-gba-audio",
+ "emulation-gba-cartridge",
  "emulation-gba-loader",
  "emulation-gba-machine",
  "emulation-session-orchestrator",

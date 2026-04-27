@@ -20,7 +20,7 @@ mod gba_cartridge_tilt_sensor;
 #[cfg(test)]
 mod gba_cartridge_tests;
 
-pub use gba_cartridge::{GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge};
+pub use gba_cartridge::{GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeRomLoadPlan};
 pub use gba_cartridge_e_reader::{GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_BYTE_COUNT, GBA_CARTRIDGE_EREADER_SCANLINE_BLOCK_WORD_COUNT};
 pub use gba_cartridge_e_reader_scan_status::GbaCartridgeEReaderScanStatus;
 pub use gba_cartridge_eeprom_state::{GbaCartridgeEepromCommandState, GbaCartridgeEepromState};

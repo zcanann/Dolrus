@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use emulation_gba_cartridge::{GbaCartridgeHeader, GbaCartridgeSaveType};
+use emulation_gba_cartridge::{GbaCartridgeHeader, GbaCartridgeRomLoadPlan, GbaCartridgeSaveType};
 use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::GBA_IO_REGISTER_IF_OFFSET;
 
@@ -14,6 +14,16 @@ impl GbaMachine {
         rom_bytes: &[u8],
     ) -> Result<(), DolrusError> {
         self.memory_map.load_cartridge_rom_bytes(rom_bytes)?;
+        self.reserve_arm7tdmi_rom_execution_capacity()?;
+        self.clear_machine_owned_game_pak_runtime_state()?;
+        Ok(())
+    }
+
+    pub fn load_cartridge_rom_plan(
+        &mut self,
+        rom_load_plan: &GbaCartridgeRomLoadPlan,
+    ) -> Result<(), DolrusError> {
+        self.memory_map.load_cartridge_rom_plan(rom_load_plan)?;
         self.reserve_arm7tdmi_rom_execution_capacity()?;
         self.clear_machine_owned_game_pak_runtime_state()?;
         Ok(())

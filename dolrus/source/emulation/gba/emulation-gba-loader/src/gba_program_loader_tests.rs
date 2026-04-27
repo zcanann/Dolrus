@@ -1,5 +1,5 @@
 use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
-use emulation_gba_cartridge::{GBA_CARTRIDGE_HEADER_BYTE_COUNT, GbaCartridgeHeader, GbaCartridgeSaveType};
+use emulation_gba_cartridge::{GBA_CARTRIDGE_HEADER_BYTE_COUNT, GbaCartridgeHeader, GbaCartridgeRomLoadPlan, GbaCartridgeSaveType};
 use emulation_gba_firmware::{GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_OFFICIAL_BIOS_CHECKSUM, GbaFirmwareImageKind};
 use emulation_gba_machine::GbaMachineBootPath;
 
@@ -222,7 +222,7 @@ fn rejects_requests_that_do_not_supply_any_boot_media() {
 
     assert_eq!(
         load_error.message(),
-        "gba program loader requires BIOS bytes, cartridge ROM bytes, or multiboot EWRAM payload bytes"
+        "gba program loader requires BIOS bytes, cartridge ROM media, or multiboot EWRAM payload bytes"
     );
 }
 
@@ -234,7 +234,7 @@ fn rejects_cartridge_save_bytes_without_a_cartridge_rom() {
 
     assert_eq!(
         load_error.message(),
-        "gba program loader cartridge save bytes require cartridge ROM bytes in the same load request"
+        "gba program loader cartridge save bytes require cartridge ROM media in the same load request"
     );
 }
 
@@ -247,7 +247,7 @@ fn rejects_queued_e_reader_scan_cards_without_a_cartridge_rom() {
 
     assert_eq!(
         load_error.message(),
-        "gba program loader queued e-reader scan cards require cartridge ROM bytes in the same load request"
+        "gba program loader queued e-reader scan cards require cartridge ROM media in the same load request"
     );
 }
 
@@ -549,7 +549,7 @@ fn inspect_cartridge_media_rejects_requests_without_a_cartridge_rom() {
 
     assert_eq!(
         inspection_error.message(),
-        "gba program loader cartridge inspection requires cartridge ROM bytes in the same load request"
+        "gba program loader cartridge inspection requires cartridge ROM media in the same load request"
     );
 }
 
@@ -652,4 +652,18 @@ fn build_test_cartridge_rom_with_game_code(
     }
 
     rom_bytes
+}
+
+#[test]
+fn loads_cartridge_from_a_reusable_rom_load_plan() {
+    let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, Some((0x0100, b"SRAM_V")));
+    let rom_load_plan = GbaCartridgeRomLoadPlan::from_rom_bytes(&cartridge_rom_bytes).unwrap();
+
+    let (machine, load_report) = GbaProgramLoader::load_machine(GbaProgramLoadRequest::new().with_cartridge_rom_load_plan(&rom_load_plan)).unwrap();
+    let cartridge_metadata = load_report.cartridge_metadata().unwrap();
+
+    assert_eq!(load_report.boot_path(), GbaMachineBootPath::SkipBios);
+    assert_eq!(cartridge_metadata.detected_save_type(), Some(GbaCartridgeSaveType::Sram));
+    assert_eq!(cartridge_metadata.pristine_rom_byte_count(), 0x0002_0000);
+    assert_eq!(machine.cartridge_detected_save_type().unwrap(), Some(GbaCartridgeSaveType::Sram));
 }

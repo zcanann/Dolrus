@@ -10,29 +10,59 @@ const SAVE_SIGNATURES: [(&[u8], GbaCartridgeSaveType); 5] = [
     (b"SRAM_V", GbaCartridgeSaveType::Sram),
 ];
 
-pub(crate) fn detect_rtc_gpio(rom_bytes: &[u8]) -> bool {
-    rom_contains_signature(rom_bytes, RTC_SIGNATURES[0])
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct GbaCartridgeRomDetection {
+    rtc_gpio: bool,
+    save_type: Option<GbaCartridgeSaveType>,
 }
 
-pub(crate) fn detect_save_type(rom_bytes: &[u8]) -> Option<GbaCartridgeSaveType> {
-    detect_save_type_from_signature(rom_bytes)
-}
-
-fn detect_save_type_from_signature(rom_bytes: &[u8]) -> Option<GbaCartridgeSaveType> {
-    SAVE_SIGNATURES
-        .iter()
-        .find_map(|(signature_bytes, save_type)| rom_contains_signature(rom_bytes, signature_bytes).then_some(*save_type))
-}
-
-fn rom_contains_signature(
-    rom_bytes: &[u8],
-    signature_bytes: &[u8],
-) -> bool {
-    if signature_bytes.is_empty() || rom_bytes.len() < signature_bytes.len() {
-        return false;
+impl GbaCartridgeRomDetection {
+    pub(crate) const fn rtc_gpio(self) -> bool {
+        self.rtc_gpio
     }
 
-    rom_bytes
-        .windows(signature_bytes.len())
-        .any(|window_bytes| window_bytes == signature_bytes)
+    pub(crate) const fn save_type(self) -> Option<GbaCartridgeSaveType> {
+        self.save_type
+    }
+}
+
+pub(crate) fn detect_rom_features(rom_bytes: &[u8]) -> GbaCartridgeRomDetection {
+    let mut rtc_gpio = false;
+    let mut save_signature_hits = [false; SAVE_SIGNATURES.len()];
+    let mut save_signature_hit_count = 0;
+
+    for byte_index in 0..rom_bytes.len() {
+        let remaining_rom_bytes = &rom_bytes[byte_index..];
+
+        if !rtc_gpio && slice_starts_with_any(remaining_rom_bytes, &RTC_SIGNATURES) {
+            rtc_gpio = true;
+        }
+
+        for (signature_index, (signature_bytes, _)) in SAVE_SIGNATURES.iter().enumerate() {
+            if !save_signature_hits[signature_index] && remaining_rom_bytes.starts_with(signature_bytes) {
+                save_signature_hits[signature_index] = true;
+                save_signature_hit_count += 1;
+            }
+        }
+
+        if rtc_gpio && save_signature_hit_count == SAVE_SIGNATURES.len() {
+            break;
+        }
+    }
+
+    let save_type = SAVE_SIGNATURES
+        .iter()
+        .enumerate()
+        .find_map(|(signature_index, (_, save_type))| save_signature_hits[signature_index].then_some(*save_type));
+
+    GbaCartridgeRomDetection { rtc_gpio, save_type }
+}
+
+fn slice_starts_with_any<const SIGNATURE_COUNT: usize>(
+    rom_bytes: &[u8],
+    signature_bytes: &[&[u8]; SIGNATURE_COUNT],
+) -> bool {
+    signature_bytes
+        .iter()
+        .any(|signature_bytes| !signature_bytes.is_empty() && rom_bytes.starts_with(signature_bytes))
 }

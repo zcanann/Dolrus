@@ -4,6 +4,7 @@ use crate::runtime_gba_linked_session_diagnostics::{RuntimeGbaLinkedSessionDiagn
 use crate::runtime_gba_linked_session_step_window::{RuntimeGbaLinkedSessionStepBoundaryState, RuntimeGbaLinkedSessionStepWindowPolicy};
 use common_errors::DolrusError;
 use emulation_gba_audio::GbaAudioStereoSample;
+use emulation_gba_cartridge::GbaCartridgeRomLoadPlan;
 use emulation_gba_machine::GbaMachineStepCollection;
 use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionStepOutcome};
 use emulation_session_types::SessionId;
@@ -82,9 +83,10 @@ impl RuntimeGbaLinkedSession {
     ) -> Result<Self, DolrusError> {
         let rom_bytes =
             std::fs::read(rom_path).map_err(|error| DolrusError::new(format!("Failed to read ROM bytes from {}: {}", rom_path.display(), error)))?;
+        let rom_load_plan = GbaCartridgeRomLoadPlan::from_rom_bytes(&rom_bytes)?;
         let session_id = SessionId(NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed));
         let machine_load_requests = (0..machine_count)
-            .map(|_| Some(emulation_gba_loader::GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&rom_bytes)))
+            .map(|_| Some(emulation_gba_loader::GbaProgramLoadRequest::new().with_cartridge_rom_load_plan(&rom_load_plan)))
             .collect::<Vec<_>>();
         let mut linked_session = GbaLinkedSession::from_machine_count_and_optional_program_load_requests(session_id, machine_count, &machine_load_requests)?;
         linked_session.set_execution_diagnostics_enabled_for_all_machines(execution_diagnostics_requested())?;
