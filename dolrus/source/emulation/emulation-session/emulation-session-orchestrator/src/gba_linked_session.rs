@@ -31,6 +31,7 @@ mod serial_transfer_alignment;
 mod serial_transfer_identity_stability;
 mod serial_transfer_request_stability;
 mod step;
+mod step_window_boundary;
 
 use emulation_gba_loader::GbaProgramLoadReport;
 use emulation_gba_machine::GbaMachine;

@@ -1049,6 +1049,14 @@ impl GbaMemoryMap {
             .copy_local_halfwords_aligned(aligned_byte_offset, destination)
     }
 
+    pub fn copy_video_ram_bytes(
+        &self,
+        byte_offset: u32,
+        destination: &mut [u8],
+    ) -> Result<(), DolrusError> {
+        self.video_ram()?.copy_local_bytes(byte_offset, destination)
+    }
+
     pub fn write_video_ram_byte(
         &mut self,
         byte_offset: u32,

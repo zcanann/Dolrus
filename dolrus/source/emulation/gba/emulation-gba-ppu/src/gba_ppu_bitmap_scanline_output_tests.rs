@@ -185,6 +185,65 @@ fn direct_bitmap_run_writer_copies_simple_mode_3_rows_without_full_compositing()
 }
 
 #[test]
+fn direct_bitmap_run_writer_copies_simple_mode_5_rows_and_uses_backdrop_outside_the_bitmap() {
+    let mut ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x0405)?;
+            ppu_controller.write_affine_background_parameter(
+                register_bank,
+                GbaAffineBackgroundId::Background2,
+                GbaAffineBackgroundParameterComponent::Pa,
+                0x0100,
+            )?;
+            ppu_controller.write_affine_background_reference_halfword(
+                register_bank,
+                GbaAffineBackgroundId::Background2,
+                GbaAffineBackgroundReferenceAxis::X,
+                emulation_gba_io::GbaAffineBackgroundReferenceHalfword::Low,
+                0,
+            )?;
+            ppu_controller.write_affine_background_reference_halfword(
+                register_bank,
+                GbaAffineBackgroundId::Background2,
+                GbaAffineBackgroundReferenceAxis::Y,
+                emulation_gba_io::GbaAffineBackgroundReferenceHalfword::Low,
+                0,
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    memory_map.write_palette_entry(0, 0x4210).unwrap();
+    memory_map.write_video_ram_halfword(0, 0x001F).unwrap();
+    memory_map.write_video_ram_halfword(2, 0x03E0).unwrap();
+
+    let mut written_colors = [GbaPpuColor::new(0); 240];
+    let mut bitmap_color_runs = ScratchVec::new();
+    memory_map
+        .with_io_register_bank(|register_bank| {
+            ppu_controller.write_bitmap_scanline_colors_and_runs_from_register_bank(register_bank, &memory_map, 0, &mut written_colors, &mut bitmap_color_runs)
+        })
+        .unwrap();
+
+    assert_eq!(written_colors[0], GbaPpuColor::new(0x001F));
+    assert_eq!(written_colors[1], GbaPpuColor::new(0x03E0));
+    assert_eq!(written_colors[2], GbaPpuColor::new(0));
+    assert_eq!(written_colors[159], GbaPpuColor::new(0));
+    assert_eq!(written_colors[160], GbaPpuColor::new(0x4210));
+    assert_eq!(
+        bitmap_color_runs.as_slice(),
+        &[
+            GbaPpuBitmapColorRun::new(0, 1, GbaPpuColor::new(0x001F)),
+            GbaPpuBitmapColorRun::new(1, 2, GbaPpuColor::new(0x03E0)),
+            GbaPpuBitmapColorRun::new(2, 160, GbaPpuColor::new(0)),
+            GbaPpuBitmapColorRun::new(160, 240, GbaPpuColor::new(0x4210)),
+        ]
+    );
+}
+
+#[test]
 fn alpha_blends_mode_3_bitmap_pixels_with_backdrop_when_bg2_targets_backdrop() {
     let mut ppu_controller = GbaPpuController::new();
     let mut memory_map = GbaMemoryMap::new().unwrap();

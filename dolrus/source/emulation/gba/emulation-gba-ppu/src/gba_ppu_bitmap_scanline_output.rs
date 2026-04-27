@@ -12,6 +12,7 @@ use crate::{
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
 const GBA_PPU_BITMAP_SCANLINE_OUTPUT_CANDIDATE_COUNT: usize = 2;
+const GBA_PPU_BACKGROUND_PALETTE_ENTRY_COUNT: usize = 256;
 const GBA_PPU_EMPTY_BITMAP_SCANLINE_OUTPUT_PIXEL: GbaPpuBitmapScanlineOutputPixel = GbaPpuBitmapScanlineOutputPixel::empty();
 const GBA_PPU_FORCED_BLANK_COLOR: GbaPpuColor = GbaPpuColor::new(0x7FFF);
 const GBA_PPU_FORCED_BLANK_BITMAP_COLOR_RUN: GbaPpuBitmapColorRun =
@@ -20,6 +21,8 @@ const GBA_PPU_FORCED_BLANK_BITMAP_SCANLINE_OUTPUT_PIXEL: GbaPpuBitmapScanlineOut
     GbaPpuBitmapScanlineOutputPixel::from_backdrop_color(GBA_PPU_FORCED_BLANK_COLOR);
 const GBA_PPU_BITMAP_MODE_3_WIDTH: i32 = 240;
 const GBA_PPU_BITMAP_MODE_3_HEIGHT: i32 = 160;
+const GBA_PPU_BITMAP_MODE_4_WIDTH: i32 = 240;
+const GBA_PPU_BITMAP_MODE_4_HEIGHT: i32 = 160;
 const GBA_PPU_BITMAP_MODE_5_WIDTH: i32 = 160;
 const GBA_PPU_BITMAP_MODE_5_HEIGHT: i32 = 128;
 const GBA_PPU_BITMAP_PAGE_1_BYTE_OFFSET: u32 = 0x0000_A000;
@@ -330,6 +333,12 @@ impl GbaPpuScanlinePreparation {
         if try_write_direct_mode_3_scanline_colors_and_runs(self, memory_map, destination_colors, destination_runs)? {
             return Ok(());
         }
+        if try_write_direct_mode_4_scanline_colors_and_runs(self, memory_map, destination_colors, destination_runs)? {
+            return Ok(());
+        }
+        if try_write_direct_mode_5_scanline_colors_and_runs(self, memory_map, destination_colors, destination_runs)? {
+            return Ok(());
+        }
 
         let layer_plan = self.resolve_layer_plan();
         let compositing_plan = layer_plan.resolve_compositing_plan();
@@ -433,17 +442,154 @@ fn try_write_direct_mode_3_scanline_colors_and_runs(
     Ok(true)
 }
 
+fn try_write_direct_mode_4_scanline_colors_and_runs(
+    scanline_preparation: GbaPpuScanlinePreparation,
+    memory_map: &GbaMemoryMap,
+    destination_colors: &mut [GbaPpuColor],
+    destination_runs: &mut ScratchVec<GbaPpuBitmapColorRun>,
+) -> Result<bool, DolrusError> {
+    let Some((source_x, source_y)) = direct_bitmap_source_origin(scanline_preparation, 4) else {
+        return Ok(false);
+    };
+
+    let mut raw_palette_entries = [0u16; GBA_PPU_BACKGROUND_PALETTE_ENTRY_COUNT];
+    memory_map.copy_palette_entries(0, &mut raw_palette_entries)?;
+    let mut palette_colors = [GbaPpuColor::new(0); GBA_PPU_BACKGROUND_PALETTE_ENTRY_COUNT];
+    let mut palette_entry_index = 0;
+    while palette_entry_index < GBA_PPU_BACKGROUND_PALETTE_ENTRY_COUNT {
+        palette_colors[palette_entry_index] = GbaPpuColor::new(raw_palette_entries[palette_entry_index]);
+        palette_entry_index += 1;
+    }
+
+    let backdrop_color = palette_colors[0];
+    destination_colors.fill(backdrop_color);
+
+    if source_y >= 0 && source_y < GBA_PPU_BITMAP_MODE_4_HEIGHT {
+        if let Some((visible_start_pixel, visible_end_pixel)) = visible_bitmap_pixel_range(source_x, GBA_PPU_BITMAP_MODE_4_WIDTH) {
+            let valid_pixel_count = visible_end_pixel - visible_start_pixel;
+            let source_x_start = source_x + visible_start_pixel as i32;
+            let row_byte_offset =
+                bitmap_page_byte_offset(scanline_preparation) + (source_y as u32 * GBA_PPU_BITMAP_MODE_4_WIDTH as u32) + source_x_start as u32;
+            let mut palette_indices = [0u8; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+            memory_map.copy_video_ram_bytes(row_byte_offset, &mut palette_indices[..valid_pixel_count])?;
+
+            for pixel_offset in 0..valid_pixel_count {
+                let palette_index = usize::from(palette_indices[pixel_offset]);
+                destination_colors[visible_start_pixel + pixel_offset] = if palette_index == 0 { backdrop_color } else { palette_colors[palette_index] };
+            }
+        }
+    }
+
+    write_bitmap_color_runs_from_colors(destination_colors, destination_runs);
+    Ok(true)
+}
+
+fn try_write_direct_mode_5_scanline_colors_and_runs(
+    scanline_preparation: GbaPpuScanlinePreparation,
+    memory_map: &GbaMemoryMap,
+    destination_colors: &mut [GbaPpuColor],
+    destination_runs: &mut ScratchVec<GbaPpuBitmapColorRun>,
+) -> Result<bool, DolrusError> {
+    let Some((source_x, source_y)) = direct_bitmap_source_origin(scanline_preparation, 5) else {
+        return Ok(false);
+    };
+
+    let backdrop_color = GbaPpuColor::new(memory_map.read_palette_entry(0)?);
+    destination_colors.fill(backdrop_color);
+
+    if source_y >= 0 && source_y < GBA_PPU_BITMAP_MODE_5_HEIGHT {
+        if let Some((visible_start_pixel, visible_end_pixel)) = visible_bitmap_pixel_range(source_x, GBA_PPU_BITMAP_MODE_5_WIDTH) {
+            let valid_pixel_count = visible_end_pixel - visible_start_pixel;
+            let source_x_start = source_x + visible_start_pixel as i32;
+            let row_byte_offset =
+                bitmap_page_byte_offset(scanline_preparation) + (((source_y as u32 * GBA_PPU_BITMAP_MODE_5_WIDTH as u32) + source_x_start as u32) * 2);
+            let mut raw_colors = [0u16; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+            memory_map.copy_video_ram_halfwords(row_byte_offset, &mut raw_colors[..valid_pixel_count])?;
+
+            for pixel_offset in 0..valid_pixel_count {
+                destination_colors[visible_start_pixel + pixel_offset] = GbaPpuColor::new(raw_colors[pixel_offset]);
+            }
+        }
+    }
+
+    write_bitmap_color_runs_from_colors(destination_colors, destination_runs);
+    Ok(true)
+}
+
+fn direct_bitmap_source_origin(
+    scanline_preparation: GbaPpuScanlinePreparation,
+    display_mode: u8,
+) -> Option<(i32, i32)> {
+    let display_control = scanline_preparation.display_control();
+    if display_control.display_mode() != display_mode
+        || !display_control.background_enabled(GbaBackgroundId::Background2)
+        || display_control.objects_enabled()
+        || display_control.window_0_enabled()
+        || display_control.window_1_enabled()
+        || display_control.object_window_enabled()
+        || scanline_preparation.blend_control().effect() != GbaBlendEffect::None
+        || scanline_preparation
+            .background_control(GbaBackgroundId::Background2)
+            .mosaic_enabled()
+    {
+        return None;
+    }
+
+    let affine_background = scanline_preparation.affine_background(GbaAffineBackgroundId::Background2);
+    if affine_background
+        .parameter(GbaAffineBackgroundParameterComponent::Pa)
+        .signed_value()
+        != 0x0100
+        || affine_background
+            .parameter(GbaAffineBackgroundParameterComponent::Pc)
+            .signed_value()
+            != 0
+    {
+        return None;
+    }
+
+    let (source_x_fixed, source_y_fixed) = resolve_affine_source_coordinates(scanline_preparation, GbaAffineBackgroundId::Background2, false, 0);
+    if (source_x_fixed & 0xFF) != 0 || (source_y_fixed & 0xFF) != 0 {
+        return None;
+    }
+
+    Some((source_x_fixed >> 8, source_y_fixed >> 8))
+}
+
+fn visible_bitmap_pixel_range(
+    source_x: i32,
+    bitmap_width: i32,
+) -> Option<(usize, usize)> {
+    let visible_start_pixel = 0.max(-source_x);
+    let visible_end_pixel = (GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as i32).min(bitmap_width - source_x);
+
+    if visible_start_pixel >= visible_end_pixel {
+        return None;
+    }
+
+    Some((visible_start_pixel as usize, visible_end_pixel as usize))
+}
+
 fn write_raw_bitmap_colors_and_runs(
     raw_colors: &[u16; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     destination_colors: &mut [GbaPpuColor],
+    destination_runs: &mut ScratchVec<GbaPpuBitmapColorRun>,
+) {
+    for pixel in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
+        destination_colors[pixel as usize] = GbaPpuColor::new(raw_colors[pixel as usize]);
+    }
+    write_bitmap_color_runs_from_colors(destination_colors, destination_runs);
+}
+
+fn write_bitmap_color_runs_from_colors(
+    destination_colors: &[GbaPpuColor],
     destination_runs: &mut ScratchVec<GbaPpuBitmapColorRun>,
 ) {
     let mut active_run_start = 0u16;
     let mut active_run_color = GbaPpuColor::new(0);
 
     for pixel in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
-        let color = GbaPpuColor::new(raw_colors[pixel as usize]);
-        destination_colors[pixel as usize] = color;
+        let color = destination_colors[pixel as usize];
 
         if pixel == 0 {
             active_run_color = color;
@@ -670,7 +816,7 @@ fn fill_bitmap_background_segment_fast(
     let render_kind = background_layer.render_kind();
     if !matches!(
         render_kind,
-        crate::GbaPpuBackgroundRenderKind::BitmapMode3 | crate::GbaPpuBackgroundRenderKind::BitmapMode5
+        crate::GbaPpuBackgroundRenderKind::BitmapMode3 | crate::GbaPpuBackgroundRenderKind::BitmapMode4 | crate::GbaPpuBackgroundRenderKind::BitmapMode5
     ) {
         return Ok(false);
     }
@@ -701,41 +847,60 @@ fn fill_bitmap_background_segment_fast(
     let source_x_start = source_x_fixed >> 8;
     let source_y = source_y_fixed >> 8;
     let (width, height) = bitmap_dimensions(render_kind);
-    if source_x_start < 0 || source_y < 0 || source_y >= height {
-        return Ok(true);
-    }
-    if source_x_start >= width {
+    if source_y < 0 || source_y >= height {
         return Ok(true);
     }
 
     let segment_pixel_count = usize::from(end_pixel - start_pixel);
-    let valid_pixel_count = segment_pixel_count.min((width - source_x_start) as usize);
-    if valid_pixel_count == 0 {
+    let Some((visible_start_offset, visible_end_offset)) = visible_bitmap_segment_pixel_range(source_x_start, segment_pixel_count, width) else {
         return Ok(true);
-    }
-
-    let row_byte_offset = bitmap_page_byte_offset(scanline_preparation) + (((source_y as u32 * width as u32) + source_x_start as u32) * 2);
-    let mut raw_colors = [0u16; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
-    memory_map.copy_video_ram_halfwords(row_byte_offset, &mut raw_colors[..valid_pixel_count])?;
+    };
+    let valid_pixel_count = visible_end_offset - visible_start_offset;
+    let source_x_visible_start = source_x_start + visible_start_offset as i32;
 
     let uses_variant_color =
         background_layer.uses_variant_palette() && matches!(scanline_preparation.blend_control().effect(), GbaBlendEffect::Brighten | GbaBlendEffect::Darken);
 
-    if uses_variant_color {
-        match scanline_preparation.blend_control().effect() {
-            GbaBlendEffect::Brighten => {
-                GbaPpuColor::brighten_raw_color_slice(&mut raw_colors[..valid_pixel_count], scanline_preparation.brightness_coefficient())
+    if render_kind == crate::GbaPpuBackgroundRenderKind::BitmapMode4 {
+        let row_byte_offset = bitmap_page_byte_offset(scanline_preparation) + (source_y as u32 * width as u32) + source_x_visible_start as u32;
+        let mut palette_indices = [0u8; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+        memory_map.copy_video_ram_bytes(row_byte_offset, &mut palette_indices[..valid_pixel_count])?;
+
+        let mut raw_palette_entries = [0u16; GBA_PPU_BACKGROUND_PALETTE_ENTRY_COUNT];
+        memory_map.copy_palette_entries(0, &mut raw_palette_entries)?;
+
+        for pixel_offset in 0..valid_pixel_count {
+            let palette_index = usize::from(palette_indices[pixel_offset]);
+            if palette_index == 0 {
+                continue;
             }
-            GbaBlendEffect::Darken => GbaPpuColor::darken_raw_color_slice(&mut raw_colors[..valid_pixel_count], scanline_preparation.brightness_coefficient()),
-            GbaBlendEffect::None | GbaBlendEffect::Alpha => {}
+
+            let base_color = GbaPpuColor::new(raw_palette_entries[palette_index]);
+            let color = bitmap_background_color_with_optional_variant(scanline_preparation, base_color, uses_variant_color);
+            let visible_pixel_offset = visible_start_offset + pixel_offset;
+            bitmap_background_pixels[start_pixel as usize + visible_pixel_offset] = Some(GbaPpuBitmapBackgroundPixel::new(
+                (source_x_visible_start as u16) + pixel_offset as u16,
+                source_y as u16,
+                color,
+                uses_variant_color,
+            ));
         }
+
+        return Ok(true);
     }
+
+    let row_byte_offset = bitmap_page_byte_offset(scanline_preparation) + (((source_y as u32 * width as u32) + source_x_visible_start as u32) * 2);
+    let mut raw_colors = [0u16; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+    memory_map.copy_video_ram_halfwords(row_byte_offset, &mut raw_colors[..valid_pixel_count])?;
+
+    apply_bitmap_background_color_variant(scanline_preparation, uses_variant_color, &mut raw_colors[..valid_pixel_count]);
 
     for pixel_offset in 0..valid_pixel_count {
         let color = GbaPpuColor::new(raw_colors[pixel_offset]);
+        let visible_pixel_offset = visible_start_offset + pixel_offset;
 
-        bitmap_background_pixels[start_pixel as usize + pixel_offset] = Some(GbaPpuBitmapBackgroundPixel::new(
-            (source_x_start as u16) + pixel_offset as u16,
+        bitmap_background_pixels[start_pixel as usize + visible_pixel_offset] = Some(GbaPpuBitmapBackgroundPixel::new(
+            (source_x_visible_start as u16) + pixel_offset as u16,
             source_y as u16,
             color,
             uses_variant_color,
@@ -748,8 +913,56 @@ fn fill_bitmap_background_segment_fast(
 const fn bitmap_dimensions(render_kind: crate::GbaPpuBackgroundRenderKind) -> (i32, i32) {
     match render_kind {
         crate::GbaPpuBackgroundRenderKind::BitmapMode3 => (GBA_PPU_BITMAP_MODE_3_WIDTH, GBA_PPU_BITMAP_MODE_3_HEIGHT),
+        crate::GbaPpuBackgroundRenderKind::BitmapMode4 => (GBA_PPU_BITMAP_MODE_4_WIDTH, GBA_PPU_BITMAP_MODE_4_HEIGHT),
         crate::GbaPpuBackgroundRenderKind::BitmapMode5 => (GBA_PPU_BITMAP_MODE_5_WIDTH, GBA_PPU_BITMAP_MODE_5_HEIGHT),
-        crate::GbaPpuBackgroundRenderKind::BitmapMode4 | crate::GbaPpuBackgroundRenderKind::Text | crate::GbaPpuBackgroundRenderKind::Affine => (0, 0),
+        crate::GbaPpuBackgroundRenderKind::Text | crate::GbaPpuBackgroundRenderKind::Affine => (0, 0),
+    }
+}
+
+fn visible_bitmap_segment_pixel_range(
+    source_x_start: i32,
+    segment_pixel_count: usize,
+    bitmap_width: i32,
+) -> Option<(usize, usize)> {
+    let visible_start_offset = 0.max(-source_x_start);
+    let visible_end_offset = (segment_pixel_count as i32).min(bitmap_width - source_x_start);
+
+    if visible_start_offset >= visible_end_offset {
+        return None;
+    }
+
+    Some((visible_start_offset as usize, visible_end_offset as usize))
+}
+
+fn apply_bitmap_background_color_variant(
+    scanline_preparation: GbaPpuScanlinePreparation,
+    uses_variant_color: bool,
+    raw_colors: &mut [u16],
+) {
+    if !uses_variant_color {
+        return;
+    }
+
+    match scanline_preparation.blend_control().effect() {
+        GbaBlendEffect::Brighten => GbaPpuColor::brighten_raw_color_slice(raw_colors, scanline_preparation.brightness_coefficient()),
+        GbaBlendEffect::Darken => GbaPpuColor::darken_raw_color_slice(raw_colors, scanline_preparation.brightness_coefficient()),
+        GbaBlendEffect::None | GbaBlendEffect::Alpha => {}
+    }
+}
+
+fn bitmap_background_color_with_optional_variant(
+    scanline_preparation: GbaPpuScanlinePreparation,
+    color: GbaPpuColor,
+    uses_variant_color: bool,
+) -> GbaPpuColor {
+    if !uses_variant_color {
+        return color;
+    }
+
+    match scanline_preparation.blend_control().effect() {
+        GbaBlendEffect::Brighten => color.brighten(scanline_preparation.brightness_coefficient()),
+        GbaBlendEffect::Darken => color.darken(scanline_preparation.brightness_coefficient()),
+        GbaBlendEffect::None | GbaBlendEffect::Alpha => color,
     }
 }
 

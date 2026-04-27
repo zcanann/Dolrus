@@ -292,8 +292,11 @@ fn run_linked_session_worker(
         let mut remaining_elapsed_cycles = elapsed_cycles;
         let mut published_completed_frame = false;
         while remaining_elapsed_cycles != 0 {
+            let cross_machine_boundary_sensitive = linked_session
+                .requires_conservative_step_window()
+                .map_err(|error| format!("Live linked GBA session step-window boundary lookup failed: {}", error.message()))?;
             let boundary_state = RuntimeGbaLinkedSessionStepBoundaryState::new()
-                .with_cross_machine_boundary_sensitivity(console_count > 1)
+                .with_cross_machine_boundary_sensitivity(cross_machine_boundary_sensitive)
                 .with_deterministic_observation_pending(step_collection.collect_public_step_diagnostics());
             let step_cycle_count = step_window_policy.next_step_cycle_count(remaining_elapsed_cycles, boundary_state);
             remaining_elapsed_cycles -= step_cycle_count;

@@ -113,6 +113,20 @@ impl GbaVideoRam {
 
         Ok(())
     }
+
+    pub(crate) fn copy_local_bytes(
+        &self,
+        local_address: u32,
+        destination: &mut [u8],
+    ) -> Result<(), DolrusError> {
+        let translated_local_address = translate_local_address(local_address);
+        let source_bytes = self
+            .bytes
+            .get(translated_local_address..translated_local_address + destination.len())
+            .ok_or_else(|| out_of_range_error(local_address, translated_local_address))?;
+        destination.copy_from_slice(source_bytes);
+        Ok(())
+    }
 }
 
 impl Default for GbaVideoRam {

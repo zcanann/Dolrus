@@ -64,7 +64,7 @@ The proper model is a synchronization-window scheduler:
 - [x] Add a small session-step-window design note or module comment near the runtime linked-session scheduler.
 - [x] Enumerate deterministic boundary sources for live desktop, headless, TAS playback, and diagnostic modes.
 - [x] Distinguish deterministic host-publication boundaries from non-deterministic desktop repaint/audio buffering.
-- [ ] Decide which existing outcomes already expose enough information and which need explicit "next session boundary" queries.
+- [x] Decide which existing outcomes already expose enough information and which need explicit "next session boundary" queries.
 
 Phase 1 done means:
 
@@ -74,7 +74,7 @@ Phase 1 done means:
 
 - [x] Replace the fixed desktop cap with a policy object or helper that returns the next allowed step window.
 - [x] Keep a conservative max-window ceiling for latency and stop-request responsiveness.
-- [ ] Derive the window from topology, active link state, pending TAS/device events, diagnostics, and each machine's runtime boundary model.
+- [ ] Derive the window from topology, active link state, pending TAS/device events, diagnostics, and each machine's runtime boundary model. Current code derives the conservative cross-machine flag from the linked-session boundary query, but multi-machine idle sessions still stay conservative until serial-start deadlines exist.
 - [x] Keep the default path behavior-equivalent before widening any quiet windows.
 
 Phase 2 done means:
@@ -110,14 +110,15 @@ Phase 1 done means:
 
 ### Phase 2. Add mode-specific color-write paths
 
-- [ ] Keep PPU timing and register evolution unchanged.
-- [ ] Write direct scanline colors into reusable frame storage when the live path only needs colors.
-- [ ] Keep richer query surfaces for tests and debugging, but route live capture around planner-heavy objects when possible.
-- [ ] Prioritize bitmap Mode 4 and Mode 5 if the next profile confirms bitmap scanline output remains hot.
+- [x] Keep PPU timing and register evolution unchanged for the first bitmap direct-write slice.
+- [x] Write direct scanline colors into reusable frame storage for simple Mode 4 and Mode 5 bitmap scanlines, preserving backdrop/out-of-bounds behavior and Mode 4 palette-zero transparency.
+- [x] Keep richer query surfaces for tests and debugging, but route simple live bitmap capture around planner-heavy objects when possible.
+- [x] Fast-fill Mode 4 bitmap background caches for richer object/blend paths with one VRAM byte copy and one palette snapshot instead of per-pixel palette reads.
+- [ ] Prioritize the next bitmap/text/affine slice from the next profile instead of extending direct writers blindly.
 
 Phase 2 done means:
 
-- [ ] common live capture no longer pays rich query construction for modes that can stream colors directly.
+- [ ] common live capture no longer pays rich query construction for the profiled modes that can stream colors directly.
 
 ### Phase 3. Separate publication loss from emulation work
 

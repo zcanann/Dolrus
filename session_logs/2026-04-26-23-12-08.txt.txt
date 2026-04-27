@@ -1,0 +1,25 @@
+Session log 2026-04-26 23:12:08
+
+Goal:
+- Continue executing the GBA performance architecture plan before the next four-GBA reprofile.
+
+Changes:
+- Added a linked-session conservative step-window boundary query in the orchestrator.
+- Routed runtime linked sessions through that query instead of hard-coding cross-machine sensitivity in the runtime loop.
+- Kept multi-machine idle sessions conservative until the scheduler can prove a guest-started serial transfer cannot become observable inside a wider step.
+- Added direct live bitmap color/run writers for simple GBA PPU Mode 4 and Mode 5 scanlines.
+- Added a VRAM byte-copy helper so Mode 4 direct output and cache filling can copy palette indexes in one slice copy.
+- Fast-filled Mode 4 bitmap background caches for richer object/blend paths using one VRAM byte copy and one background-palette snapshot.
+- Updated the GBA performance architecture roadmap with the completed boundary-query and bitmap-render slices.
+
+Validation:
+- cargo test -p emulation-session-orchestrator step_window_boundary
+- cargo test -p emulation-gba-memory video_ram
+- cargo test -p emulation-gba-ppu bitmap_scanline
+- cargo test -p emulation-gba-ppu mode_4
+- cargo test --workspace
+
+Notes:
+- Track 1 is still deliberately conservative for four linked GBAs because a pre-step idle serial port does not prove guest code cannot start a transfer during a widened machine step.
+- The next scheduler widening step needs deterministic serial-start deadline facts or an equivalent safe stop-before-observable-link-start model.
+- The PPU work should remove generic bitmap compositing overhead in plain Mode 4/5 live capture and reduce Mode 4 palette lookup pressure in object/blend cases.
