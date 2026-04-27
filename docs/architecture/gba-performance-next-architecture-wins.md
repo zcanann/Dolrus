@@ -81,12 +81,13 @@ Current status:
 - Exact-source service is counted separately from full hardware chunk fallback in diagnostics.
 - Due-now machine-local eventful boundaries now use the same exact one-cycle service path instead of falling back to `step_runtime_hardware_chunk`.
 - Runtime deadline source masks are represented directly on the source enum, removing a hot match from repeated cache checks.
+- Same-cycle PPU phase edge plus timer overflow service is covered against the conservative broad hardware chunk path. Timer edges still service coupled audio work, but they are not mislabeled as audio sample boundaries.
 
 Action items:
 
 - Use the next profile and diagnostics to confirm broad `step_runtime_hardware_chunk` is now limited to genuinely unknown, multi-cycle, or conservative fallback cases.
 - Continue narrowing exact-source service so it services only the due sources plus coupled sources, while eventlessly advancing unaffected timer/audio/PPU/serial state for the same cycle.
-- Audit and test simultaneous-source cases: PPU plus DMA trigger, timer plus audio FIFO refill, timer plus IRQ delay, and serial activity.
+- Audit and test remaining simultaneous-source cases: PPU plus DMA trigger, timer plus IRQ delay, and serial activity.
 - Keep full hardware chunk service as the conservative fallback for unknown or multi-source cases until explicitly proven.
 
 Exit criteria:
@@ -110,9 +111,13 @@ Exit criteria:
 
 ### Phase 4. Deadline-cache cleanup while already in the area
 
+Current status:
+
+- Eventless and hardware-chunk deadline consumption now update armed source cycle counters directly instead of re-entering generic source refresh/invalidation helpers for every elapsed-cycle subtraction.
+
 Action items:
 
-- Replace hot `GbaMachineRuntimeDeadlineSource::bitmask()` calls with stored masks or const masks where this does not make the API less clear.
+- Replace remaining hot `GbaMachineRuntimeDeadlineSource::bitmask()` calls with stored masks or const masks where this does not make the API less clear.
 - Continue specific-source invalidation only when touching a path for boundary architecture.
 - Do not spend a standalone phase shaving cache helper overhead unless a new profile shows it has become the limiting bucket.
 
@@ -144,6 +149,10 @@ Exit criteria:
 - The next PPU slice is chosen from measured scanline frequency, not from guessing which mode matters.
 
 ### Phase 2. Bitmap scanline and object-row fast paths
+
+Current status:
+
+- Object-free direct bitmap scanlines now build final color runs while copying the bitmap row from VRAM, avoiding the extra full-row color run pass. Object-enabled direct bitmap scanlines still use the audited overlay path.
 
 Action items:
 
