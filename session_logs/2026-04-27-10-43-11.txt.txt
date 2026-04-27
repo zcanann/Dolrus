@@ -1,0 +1,16 @@
+Session focus:
+- Refreshed the active GBA performance architecture wins plan from the latest four-GBA desktop profile.
+
+Changes made:
+- Reworked `docs/architecture/gba-performance-next-architecture-wins.md` so it lists remaining work rather than completed checklists.
+- Promoted runtime boundary scheduling to the top priority because the latest profile is dominated by boundary servicing, repeated deadline queries, and small eventless chunks.
+- Moved PPU live-output scale-out ahead of further CPU cleanup.
+- Kept ARM7TDMI work active but narrowed it to remaining structural wins: active block-tail fence reduction, remaining Thumb transfer mask/timing specialization, and evidence-driven decoded-family coverage.
+- Added DMA and mapped-bus detached-device cost as an explicit planned track.
+- Delayed cross-machine step-window widening until machine-local deterministic boundary facts are stronger.
+
+Validation:
+- No Rust code changed; no cargo test run.
+
+Notes:
+- The latest profile no longer justifies prioritizing the remaining Thumb block-transfer cleanup over runtime scheduler work.
