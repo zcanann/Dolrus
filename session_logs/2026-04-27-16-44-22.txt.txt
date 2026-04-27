@@ -1,0 +1,27 @@
+Session focus:
+- Continued the GBA performance architecture push after the latest four-linked-GBA profile.
+- Kept the work scoped to correctness-preserving runtime boundary service, direct bitmap publication, and deadline-cache overhead.
+
+Completed:
+- Added an audit test proving same-cycle PPU phase edge plus timer overflow exact-boundary service matches the conservative broad hardware chunk path.
+- Confirmed timer boundaries still service coupled audio work without being reported as `AudioSample` runtime-boundary reasons.
+- Specialized object-free direct bitmap scanlines so final color runs are built while copying the bitmap row from VRAM. Object-enabled direct bitmap scanlines still use the existing audited overlay path.
+- Specialized runtime deadline-cache cycle consumption so elapsed-cycle subtraction updates armed source counters directly instead of re-entering generic source refresh/invalidation helpers.
+- Refreshed `docs/architecture/gba-performance-next-architecture-wins.md` to remove completed items and keep the next phases accurate.
+
+Commits:
+- d42e1cf3 Tighten GBA runtime and bitmap fast paths
+- 3ca2a671 Specialize runtime deadline consumption
+- 80be26dd Refresh GBA performance architecture plan
+
+Verification:
+- `cargo test -p emulation-gba-machine exact_service_matches_broad_hardware_chunk_for_simultaneous_ppu_timer_boundary`
+- `cargo test -p emulation-gba-ppu bitmap_scanline_output`
+- `cargo test -p emulation-gba-machine runtime_deadline_cache`
+- `cargo test --workspace`
+
+Notes for next pass:
+- Reprofile before spending more time on deadline-cache mechanics unless the cache helpers remain visible.
+- Runtime remaining audits: PPU plus DMA trigger, timer plus IRQ delay, and serial activity.
+- PPU next likely target: measured bitmap/object-row frequency from diagnostics, then row-level object reuse or generic bitmap segment-search reduction.
+- DMA next target should wait for diagnostic shape data unless a profile clearly shows detached-view setup dominating useful transfer work.
