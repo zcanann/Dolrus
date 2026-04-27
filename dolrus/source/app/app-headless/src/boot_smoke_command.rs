@@ -1010,6 +1010,43 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
     );
 
     if let Some(runtime_diagnostics) = &case_report.runtime_diagnostics {
+        println!(
+            "  perf: runtime exact={} failed_eventless={} hw_chunks={} eventless={} reasons=[{}] spans=[{}]",
+            runtime_diagnostics.runtime_boundary_exact_cycle_count,
+            runtime_diagnostics.runtime_boundary_failed_eventless_advance_count,
+            runtime_diagnostics.runtime_boundary_hardware_chunk_count,
+            runtime_diagnostics.runtime_boundary_eventless_advance_count,
+            top_named_counter_summary(&runtime_diagnostics.runtime_boundary_reason_counts, 4),
+            top_named_counter_summary(&runtime_diagnostics.runtime_boundary_span_bucket_counts, 4),
+        );
+        println!(
+            "  perf: ppu modes=[{}] bitmap_hit={} bitmap_miss={} bitmap_miss=[{}] publication attempted={} written={} dropped={} drops lock/missing/busy/borrowed={}/{}/{}/{}",
+            top_named_counter_summary(&runtime_diagnostics.display_mode_sample_counts, 4),
+            runtime_diagnostics.bitmap_direct_scanline_hit_sample_count,
+            runtime_diagnostics.bitmap_direct_scanline_miss_sample_count,
+            top_named_counter_summary(&runtime_diagnostics.bitmap_direct_scanline_miss_reason_sample_counts, 4),
+            runtime_diagnostics.frame_publication_attempted_frame_count,
+            runtime_diagnostics.frame_publication_written_frame_count,
+            runtime_diagnostics.frame_publication_dropped_frame_count,
+            runtime_diagnostics.frame_publication_lock_miss_batch_count,
+            runtime_diagnostics.frame_publication_missing_console_slot_count,
+            runtime_diagnostics.frame_publication_busy_frame_slot_count,
+            runtime_diagnostics.frame_publication_borrowed_frame_slot_count,
+        );
+        println!(
+            "  perf: dma transfers={} completed={} replay_unsafe={} triggers=[{}] timings=[{}] channels=[{}] widths=[{}] src=[{}] dst=[{}] remaining=[{}]",
+            runtime_diagnostics.serviced_dma_transfer_count,
+            runtime_diagnostics.dma_completed_channel_transfer_count,
+            runtime_diagnostics.dma_audio_mmio_replay_unsafe_transfer_count,
+            top_named_counter_summary(&runtime_diagnostics.dma_service_trigger_counts, 4),
+            top_named_counter_summary(&runtime_diagnostics.dma_transfer_timing_counts, 4),
+            top_named_counter_summary(&runtime_diagnostics.dma_channel_counts, 4),
+            top_named_counter_summary(&runtime_diagnostics.dma_transfer_width_counts, 2),
+            top_named_counter_summary(&runtime_diagnostics.dma_source_region_counts, 4),
+            top_named_counter_summary(&runtime_diagnostics.dma_destination_region_counts, 4),
+            top_named_counter_summary(&runtime_diagnostics.dma_remaining_transfer_unit_bucket_counts, 4),
+        );
+
         if case_report.quiet_failure_bucket.is_some() {
             println!(
                 "  diag: pc={} mode={} low_power={} ime={} ie={} if={} enabled_pending={} cpsr_irq_disabled={} forced_blank={} dispcnt={} bg_mask={} obj={} eeprom={} busy={} settle={} read_bits={} read_addr={} write_addr={} save_bytes={} vblank={} hblank={} dma={} instr={} unique_pc={} max_pc_streak={}",
@@ -1060,6 +1097,29 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
     if let Some(startup_error_message) = &case_report.startup_error_message {
         println!("  startup error: {startup_error_message}");
     }
+}
+
+fn top_named_counter_summary(
+    counters: &[BootSmokeNamedCounter],
+    max_counter_count: usize,
+) -> String {
+    let mut non_zero_counters: Vec<_> = counters.iter().filter(|counter| counter.count != 0).collect();
+    non_zero_counters.sort_by(|left, right| {
+        right
+            .count
+            .cmp(&left.count)
+            .then_with(|| left.label.cmp(&right.label))
+    });
+    if non_zero_counters.is_empty() {
+        return "none".to_string();
+    }
+
+    non_zero_counters
+        .into_iter()
+        .take(max_counter_count)
+        .map(|counter| format!("{}={}", counter.label, counter.count))
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 fn parse_u64_argument(
@@ -1118,8 +1178,9 @@ mod tests {
     use crate::boot_smoke_frame_analysis::BootSmokeFrameFingerprint;
 
     use super::{
-        BootSmokeOptions, BootSmokeRuntimeDiagnostics, BootSmokeScenario, BootSmokeStatus, DEFAULT_TAP_PRESS_MILLISECONDS, DEFAULT_TAP_RELEASE_MILLISECONDS,
-        GBA_RAW_WHITE_COLOR, apply_boot_smoke_rom_sampling, classify_boot_smoke_quiet_failure_bucket, classify_boot_smoke_status, parse_boot_smoke_options,
+        BootSmokeNamedCounter, BootSmokeOptions, BootSmokeRuntimeDiagnostics, BootSmokeScenario, BootSmokeStatus, DEFAULT_TAP_PRESS_MILLISECONDS,
+        DEFAULT_TAP_RELEASE_MILLISECONDS, GBA_RAW_WHITE_COLOR, apply_boot_smoke_rom_sampling, classify_boot_smoke_quiet_failure_bucket,
+        classify_boot_smoke_status, parse_boot_smoke_options, top_named_counter_summary,
     };
     use emulation_gba_input::GbaKey;
     use std::{path::PathBuf, time::Duration};
@@ -1259,6 +1320,40 @@ mod tests {
             ),
             combo_mask
         );
+    }
+
+    #[test]
+    fn top_named_counter_summary_reports_largest_nonzero_counters() {
+        let counters = vec![
+            BootSmokeNamedCounter {
+                label: "small".to_string(),
+                count: 1,
+            },
+            BootSmokeNamedCounter {
+                label: "none".to_string(),
+                count: 0,
+            },
+            BootSmokeNamedCounter {
+                label: "large".to_string(),
+                count: 4,
+            },
+            BootSmokeNamedCounter {
+                label: "medium".to_string(),
+                count: 2,
+            },
+        ];
+
+        assert_eq!(top_named_counter_summary(&counters, 2), "large=4,medium=2");
+    }
+
+    #[test]
+    fn top_named_counter_summary_reports_none_when_all_counters_are_zero() {
+        let counters = vec![BootSmokeNamedCounter {
+            label: "empty".to_string(),
+            count: 0,
+        }];
+
+        assert_eq!(top_named_counter_summary(&counters, 4), "none");
     }
 
     #[test]
