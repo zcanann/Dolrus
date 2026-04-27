@@ -662,11 +662,13 @@ fn classify_boot_smoke_quiet_failure_bucket(
         return None;
     }
 
-    if matches!(final_status, BootSmokeStatus::EndedOnBlankFrame | BootSmokeStatus::EndedOnSolidWhiteFrame) && unique_non_blank_frame_fingerprint_count > 1 {
-        return Some("ended-quiet-after-visible-progress".to_string());
-    }
+    let ended_quiet_after_visible_progress =
+        matches!(final_status, BootSmokeStatus::EndedOnBlankFrame | BootSmokeStatus::EndedOnSolidWhiteFrame) && unique_non_blank_frame_fingerprint_count > 1;
 
     let Some(runtime_diagnostics) = runtime_diagnostics else {
+        if ended_quiet_after_visible_progress {
+            return Some("ended-quiet-after-visible-progress".to_string());
+        }
         return Some("quiet-no-runtime-diagnostics".to_string());
     };
 
@@ -725,6 +727,10 @@ fn classify_boot_smoke_quiet_failure_bucket(
 
     if final_observed_frame_fingerprint.is_some_and(|fingerprint| fingerprint.non_black_pixel_count == 0) && runtime_diagnostics.backdrop_color == Some(0) {
         return Some("display-rendered-black-backdrop".to_string());
+    }
+
+    if ended_quiet_after_visible_progress {
+        return Some("ended-quiet-after-visible-progress".to_string());
     }
 
     Some("quiet-unknown".to_string())
@@ -1196,10 +1202,36 @@ mod tests {
     }
 
     #[test]
-    fn classify_quiet_failure_bucket_detects_final_quiet_frame_after_visible_progress() {
+    fn classify_quiet_failure_bucket_prefers_specific_diagnostics_after_visible_progress() {
         let runtime_diagnostics = BootSmokeRuntimeDiagnostics {
             forced_blank: Some(true),
             enabled_pending_interrupt: Some(0x0001),
+            ..BootSmokeRuntimeDiagnostics::default()
+        };
+
+        assert_eq!(
+            classify_boot_smoke_quiet_failure_bucket(
+                BootSmokeStatus::EndedOnSolidWhiteFrame,
+                Some(BootSmokeFrameFingerprint {
+                    captured_scanline_count: 160,
+                    hash: 0,
+                    non_black_pixel_count: 240 * 160,
+                    solid_raw_color: Some(GBA_RAW_WHITE_COLOR),
+                }),
+                240 * 160,
+                3,
+                Some(&runtime_diagnostics)
+            ),
+            Some("display-forced-blank".to_string())
+        );
+    }
+
+    #[test]
+    fn classify_quiet_failure_bucket_keeps_visible_progress_fallback_without_specific_diagnostics() {
+        let runtime_diagnostics = BootSmokeRuntimeDiagnostics {
+            executed_arm7tdmi_instruction_count: 20_000,
+            unique_sampled_instruction_address_count: 12,
+            vblank_entry_count: 4,
             ..BootSmokeRuntimeDiagnostics::default()
         };
 

@@ -1,0 +1,29 @@
+GBA smoke bucket triage.
+
+Context:
+- User asked whether recent visibility buckets were easily actionable before continuing more sweep collection.
+- Read README priorities, dependency rules, and the two latest session logs before changing code.
+
+Finding:
+- EEPROM busy cases use the same 115000-cycle settle window as local mGBA (`mgba/src/gba/savedata.c`), so there was no obvious safe timing fix.
+- Recent `pending-interrupt-masked` cases were low-count and varied.
+- The most actionable issue was in the smoke classifier itself: `ended-quiet-after-visible-progress` was returned before checking diagnostics, which masked EEPROM busy, forced blank, low-power, IRQ, tight-loop, and black-backdrop causes whenever a run had already shown multiple visible frames.
+
+Change:
+- Moved `ended-quiet-after-visible-progress` to a fallback bucket after more specific diagnostic checks.
+- Preserved the fallback for runs without diagnostics and for runs where diagnostics do not identify a more specific cause.
+- Added tests proving specific diagnostics win after visible progress and the broad fallback still applies when nothing specific is available.
+
+Validation:
+- `cargo test -p app-headless classify_quiet_failure_bucket -- --nocapture`
+- Reran offset 2240 with the updated classifier:
+  - Old buckets for offset 2240: 15 ended-quiet-after-visible-progress, 1 display-rendered-black-backdrop.
+  - New buckets for offset 2240: 10 display-rendered-black-backdrop, 2 display-forced-blank, 2 low-power-waiting-for-interrupt, 1 low-power-pending-interrupt-unserviced, 1 eeprom-busy-poll, 1 quiet-unknown.
+- `cargo test --workspace`
+
+Artifacts:
+- `captures/gba-farm-z-start-2026042601-offset2240-count64-after-bucket-split.json`
+
+Next:
+- Continue sweep at offset 2304 using the updated classifier.
+- Watch whether `display-rendered-black-backdrop` remains a large specific bucket. If so, inspect PPU/background compositing against a few repeated cases rather than chasing EEPROM timing.
