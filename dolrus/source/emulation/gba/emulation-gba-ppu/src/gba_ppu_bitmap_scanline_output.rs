@@ -6,8 +6,8 @@ use emulation_gba_memory::GbaMemoryMap;
 use crate::gba_ppu_affine_source_coordinates::resolve_affine_source_coordinates;
 use crate::{
     GbaPpuBitmapBackgroundPixel, GbaPpuColor, GbaPpuObjectPixel, GbaPpuScanlineBackdropSegment, GbaPpuScanlineCompositingCandidate,
-    GbaPpuScanlineCompositingSegment, GbaPpuScanlineLayerPlan, GbaPpuScanlineObjectCache, GbaPpuScanlinePreparation, alpha_effect_is_active,
-    object_pixel_can_alpha_blend, object_pixel_is_frontmost_over_candidate, object_priority_is_frontmost_over_candidate,
+    GbaPpuScanlineCompositingSegment, GbaPpuScanlineLayerPlan, GbaPpuScanlineObjectCache, GbaPpuScanlinePreparation, GbaPpuScanlineWorkspace,
+    alpha_effect_is_active, object_pixel_can_alpha_blend, object_pixel_is_frontmost_over_candidate, object_priority_is_frontmost_over_candidate,
 };
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
@@ -317,6 +317,7 @@ impl GbaPpuScanlinePreparation {
         self,
         memory_map: &GbaMemoryMap,
         expected_scanline: u16,
+        workspace: &mut GbaPpuScanlineWorkspace,
         destination_colors: &mut [GbaPpuColor],
         destination_runs: &mut ScratchVec<GbaPpuBitmapColorRun>,
     ) -> Result<(), DolrusError> {
@@ -341,13 +342,13 @@ impl GbaPpuScanlinePreparation {
             destination_runs.push(GBA_PPU_FORCED_BLANK_BITMAP_COLOR_RUN);
             return Ok(());
         }
-        if try_write_direct_mode_3_scanline_colors_and_runs(self, memory_map, destination_colors, destination_runs)? {
+        if try_write_direct_mode_3_scanline_colors_and_runs(self, memory_map, workspace, destination_colors, destination_runs)? {
             return Ok(());
         }
-        if try_write_direct_mode_4_scanline_colors_and_runs(self, memory_map, destination_colors, destination_runs)? {
+        if try_write_direct_mode_4_scanline_colors_and_runs(self, memory_map, workspace, destination_colors, destination_runs)? {
             return Ok(());
         }
-        if try_write_direct_mode_5_scanline_colors_and_runs(self, memory_map, destination_colors, destination_runs)? {
+        if try_write_direct_mode_5_scanline_colors_and_runs(self, memory_map, workspace, destination_colors, destination_runs)? {
             return Ok(());
         }
 
@@ -410,6 +411,7 @@ impl GbaPpuScanlinePreparation {
 fn try_write_direct_mode_3_scanline_colors_and_runs(
     scanline_preparation: GbaPpuScanlinePreparation,
     memory_map: &GbaMemoryMap,
+    workspace: &mut GbaPpuScanlineWorkspace,
     destination_colors: &mut [GbaPpuColor],
     destination_runs: &mut ScratchVec<GbaPpuBitmapColorRun>,
 ) -> Result<bool, DolrusError> {
@@ -467,7 +469,7 @@ fn try_write_direct_mode_3_scanline_colors_and_runs(
         }
     }
 
-    write_direct_bitmap_object_overlay(scanline_preparation, memory_map, destination_colors, &bitmap_pixels_visible)?;
+    write_direct_bitmap_object_overlay(scanline_preparation, memory_map, workspace, destination_colors, &bitmap_pixels_visible)?;
     write_bitmap_color_runs_from_colors(destination_colors, destination_runs);
     Ok(true)
 }
@@ -475,6 +477,7 @@ fn try_write_direct_mode_3_scanline_colors_and_runs(
 fn try_write_direct_mode_4_scanline_colors_and_runs(
     scanline_preparation: GbaPpuScanlinePreparation,
     memory_map: &GbaMemoryMap,
+    workspace: &mut GbaPpuScanlineWorkspace,
     destination_colors: &mut [GbaPpuColor],
     destination_runs: &mut ScratchVec<GbaPpuBitmapColorRun>,
 ) -> Result<bool, DolrusError> {
@@ -512,7 +515,7 @@ fn try_write_direct_mode_4_scanline_colors_and_runs(
         }
     }
 
-    write_direct_bitmap_object_overlay(scanline_preparation, memory_map, destination_colors, &bitmap_pixels_visible)?;
+    write_direct_bitmap_object_overlay(scanline_preparation, memory_map, workspace, destination_colors, &bitmap_pixels_visible)?;
     write_bitmap_color_runs_from_colors(destination_colors, destination_runs);
     Ok(true)
 }
@@ -520,6 +523,7 @@ fn try_write_direct_mode_4_scanline_colors_and_runs(
 fn try_write_direct_mode_5_scanline_colors_and_runs(
     scanline_preparation: GbaPpuScanlinePreparation,
     memory_map: &GbaMemoryMap,
+    workspace: &mut GbaPpuScanlineWorkspace,
     destination_colors: &mut [GbaPpuColor],
     destination_runs: &mut ScratchVec<GbaPpuBitmapColorRun>,
 ) -> Result<bool, DolrusError> {
@@ -547,7 +551,7 @@ fn try_write_direct_mode_5_scanline_colors_and_runs(
         }
     }
 
-    write_direct_bitmap_object_overlay(scanline_preparation, memory_map, destination_colors, &bitmap_pixels_visible)?;
+    write_direct_bitmap_object_overlay(scanline_preparation, memory_map, workspace, destination_colors, &bitmap_pixels_visible)?;
     write_bitmap_color_runs_from_colors(destination_colors, destination_runs);
     Ok(true)
 }
@@ -594,6 +598,7 @@ fn direct_bitmap_source_origin(
 fn write_direct_bitmap_object_overlay(
     scanline_preparation: GbaPpuScanlinePreparation,
     memory_map: &GbaMemoryMap,
+    workspace: &mut GbaPpuScanlineWorkspace,
     destination_colors: &mut [GbaPpuColor],
     bitmap_pixels_visible: &[bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
 ) -> Result<(), DolrusError> {
@@ -606,6 +611,8 @@ fn write_direct_bitmap_object_overlay(
     if object_cache.is_empty() {
         return Ok(());
     }
+    workspace.clear();
+    scanline_preparation.build_frontmost_object_row_with_cache(memory_map, visibility, &object_cache, workspace)?;
 
     let background_layer = GbaPpuScanlineCompositingCandidate::Background(crate::GbaPpuBackgroundLayer::new(
         GbaBackgroundId::Background2,
@@ -623,12 +630,9 @@ fn write_direct_bitmap_object_overlay(
         false,
     ));
     let backdrop_layer = GbaPpuScanlineCompositingCandidate::Backdrop(crate::GbaPpuBackdropLayer::empty());
-    let mut object_row_cache = crate::GbaPpuScanlineObjectRowCache::new();
 
     for pixel in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
-        let Some(frontmost_object) =
-            scanline_preparation.resolve_object_pixel_from_visibility_with_row_cache(memory_map, visibility, &object_cache, &mut object_row_cache, pixel)?
-        else {
+        let Some(frontmost_object) = workspace.frontmost_object_pixel(pixel) else {
             continue;
         };
 

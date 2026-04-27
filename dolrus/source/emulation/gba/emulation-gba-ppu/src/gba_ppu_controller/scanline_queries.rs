@@ -211,7 +211,8 @@ impl GbaPpuController {
         destination_colors: &mut [crate::GbaPpuColor],
         destination_runs: &mut ScratchVec<GbaPpuBitmapColorRun>,
     ) -> Result<(), DolrusError> {
+        let mut scanline_workspace = self.scanline_workspace.borrow_mut();
         self.prepare_scanline(register_bank)?
-            .write_bitmap_scanline_colors_and_runs(memory_map, expected_scanline, destination_colors, destination_runs)
+            .write_bitmap_scanline_colors_and_runs(memory_map, expected_scanline, &mut scanline_workspace, destination_colors, destination_runs)
     }
 }

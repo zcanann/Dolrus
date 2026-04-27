@@ -168,8 +168,8 @@ Exit criteria:
 
 Action items:
 
-- Stage frontmost object rows once per scanline for live bitmap output where windows and blending are inactive.
-- Replace per-pixel segment searches with cursor-style scans or pre-expanded row spans in the hot live-output cases.
+- [x] Stage frontmost object rows once per scanline for live bitmap output where windows and blending are inactive.
+- [x] Replace per-pixel segment searches with cursor-style scans or pre-expanded row spans in the hot live-output cases.
 - Keep alpha, windows, object-window, mosaic, and richer debug query paths on the existing resolver until each has a measured target.
 
 Exit criteria:

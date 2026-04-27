@@ -1,0 +1,17 @@
+Goal:
+- Continue the GBA performance architecture plan by finishing the live bitmap object-row staging slice.
+
+Changes:
+- Passed the PPU controller's reusable scanline workspace into the bitmap color/run writer.
+- Changed the direct bitmap Mode 3/4/5 object overlay path to stage the frontmost object row once, then overlay from the staged row.
+- Removed the repeated per-pixel object cache walk from the no-window/no-blend direct bitmap live path.
+- Updated the GBA performance architecture roadmap to mark bitmap object-row staging and segment cursoring complete for this phase.
+
+Validation:
+- `cargo test -p emulation-gba-ppu bitmap_scanline`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This keeps alpha, windows, object-window, mosaic, and richer query surfaces on the existing resolver.
+- Existing warning noise remains.
