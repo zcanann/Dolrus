@@ -19,6 +19,9 @@ pub(super) struct GbaMachineRuntimeDeadlineCache {
     eventful_boundary_valid: bool,
     eventful_boundary_armed_sources_bitmask: u8,
     eventful_boundary_cycle_count: u32,
+    non_low_power_scheduler_boundary_valid: bool,
+    non_low_power_scheduler_boundary_armed_sources_bitmask: u8,
+    non_low_power_scheduler_boundary_cycle_count: u32,
     ppu_cycle_count: u32,
     audio_cycle_count: u32,
     timer_cycle_count: u32,
@@ -37,11 +40,13 @@ impl GbaMachineRuntimeDeadlineCache {
 
     const EVENTFUL_RUNTIME_STEP_SOURCES_BITMASK: u8 = Self::PPU_BIT | Self::AUDIO_BIT | Self::TIMER_BIT | Self::SERIAL_BIT;
     const EVENTLESS_ADVANCEABLE_SOURCES_BITMASK: u8 = Self::PPU_BIT | Self::AUDIO_BIT | Self::TIMER_BIT;
+    const NON_LOW_POWER_SCHEDULER_SOURCES_BITMASK: u8 = Self::EVENTFUL_RUNTIME_STEP_SOURCES_BITMASK | Self::IRQ_DELAY_BIT | Self::AUDIO_MMIO_REPLAY_BIT;
 
     pub(super) fn invalidate_all(&mut self) {
         self.valid_sources_bitmask = 0;
         self.armed_sources_bitmask = 0;
         self.invalidate_eventful_boundary();
+        self.invalidate_non_low_power_scheduler_boundary();
     }
 
     pub(super) fn invalidate_eventful_runtime_step_sources(&mut self) {
@@ -130,6 +135,17 @@ impl GbaMachineRuntimeDeadlineCache {
         Some((self.eventful_boundary_armed_sources_bitmask != 0).then_some((self.eventful_boundary_cycle_count, self.eventful_boundary_armed_sources_bitmask)))
     }
 
+    pub(super) fn cached_non_low_power_scheduler_boundary(self) -> Option<Option<(u32, u8)>> {
+        if !self.non_low_power_scheduler_boundary_valid {
+            return None;
+        }
+
+        Some((self.non_low_power_scheduler_boundary_armed_sources_bitmask != 0).then_some((
+            self.non_low_power_scheduler_boundary_cycle_count,
+            self.non_low_power_scheduler_boundary_armed_sources_bitmask,
+        )))
+    }
+
     pub(super) fn set_eventful_boundary(
         &mut self,
         boundary: Option<(u32, u8)>,
@@ -144,6 +160,20 @@ impl GbaMachineRuntimeDeadlineCache {
         }
     }
 
+    pub(super) fn set_non_low_power_scheduler_boundary(
+        &mut self,
+        boundary: Option<(u32, u8)>,
+    ) {
+        self.non_low_power_scheduler_boundary_valid = true;
+        if let Some((cycle_count, source_bitmask)) = boundary {
+            self.non_low_power_scheduler_boundary_cycle_count = cycle_count;
+            self.non_low_power_scheduler_boundary_armed_sources_bitmask = source_bitmask;
+        } else {
+            self.non_low_power_scheduler_boundary_cycle_count = 0;
+            self.non_low_power_scheduler_boundary_armed_sources_bitmask = 0;
+        }
+    }
+
     fn invalidate_sources_bitmask(
         &mut self,
         bitmask: u8,
@@ -153,11 +183,19 @@ impl GbaMachineRuntimeDeadlineCache {
         if bitmask & Self::EVENTFUL_RUNTIME_STEP_SOURCES_BITMASK != 0 {
             self.invalidate_eventful_boundary();
         }
+        if bitmask & Self::NON_LOW_POWER_SCHEDULER_SOURCES_BITMASK != 0 {
+            self.invalidate_non_low_power_scheduler_boundary();
+        }
     }
 
     fn invalidate_eventful_boundary(&mut self) {
         self.eventful_boundary_valid = false;
         self.eventful_boundary_armed_sources_bitmask = 0;
+    }
+
+    fn invalidate_non_low_power_scheduler_boundary(&mut self) {
+        self.non_low_power_scheduler_boundary_valid = false;
+        self.non_low_power_scheduler_boundary_armed_sources_bitmask = 0;
     }
 
     fn consume_cycles_bitmask(
@@ -198,6 +236,9 @@ impl GbaMachineRuntimeDeadlineCache {
         self.valid_sources_bitmask |= source_bitmask;
         if source_bitmask & Self::EVENTFUL_RUNTIME_STEP_SOURCES_BITMASK != 0 {
             self.invalidate_eventful_boundary();
+        }
+        if source_bitmask & Self::NON_LOW_POWER_SCHEDULER_SOURCES_BITMASK != 0 {
+            self.invalidate_non_low_power_scheduler_boundary();
         }
 
         match cycle_count {
@@ -291,11 +332,24 @@ impl GbaMachine {
         self.runtime_deadline_cache.cached_eventful_boundary()
     }
 
+    pub(super) fn cached_non_low_power_scheduler_runtime_boundary(&self) -> Option<Option<(u32, u8)>> {
+        self.runtime_deadline_cache
+            .cached_non_low_power_scheduler_boundary()
+    }
+
     pub(super) fn set_cached_eventful_runtime_boundary(
         &mut self,
         boundary: Option<(u32, u8)>,
     ) {
         self.runtime_deadline_cache.set_eventful_boundary(boundary);
+    }
+
+    pub(super) fn set_cached_non_low_power_scheduler_runtime_boundary(
+        &mut self,
+        boundary: Option<(u32, u8)>,
+    ) {
+        self.runtime_deadline_cache
+            .set_non_low_power_scheduler_boundary(boundary);
     }
 }
 
@@ -351,5 +405,20 @@ mod tests {
         cache.invalidate_source(GbaMachineRuntimeDeadlineSource::Audio);
 
         assert_eq!(cache.cached_eventful_boundary(), None);
+    }
+
+    #[test]
+    fn scheduler_boundary_cache_invalidates_with_scheduler_sources() {
+        let mut cache = GbaMachineRuntimeDeadlineCache::default();
+        cache.set_non_low_power_scheduler_boundary(Some((8, GbaMachineRuntimeDeadlineSource::IrqDelay.bitmask())));
+
+        assert_eq!(
+            cache.cached_non_low_power_scheduler_boundary(),
+            Some(Some((8, GbaMachineRuntimeDeadlineSource::IrqDelay.bitmask())))
+        );
+
+        cache.invalidate_source(GbaMachineRuntimeDeadlineSource::AudioMmioReplay);
+
+        assert_eq!(cache.cached_non_low_power_scheduler_boundary(), None);
     }
 }

@@ -626,7 +626,27 @@ fn record_runtime_boundary_source_candidate(
     }
 }
 
-fn runtime_boundary_from_cached_eventful_sources(
+fn record_runtime_boundary_source_bitmask_candidate(
+    next_boundary: &mut Option<(GbaMachineRuntimeBoundary, u8)>,
+    cycle_count: u32,
+    source_bitmask: u8,
+) {
+    if source_bitmask == 0 {
+        return;
+    }
+
+    let candidate = runtime_boundary_from_cached_sources(cycle_count, source_bitmask);
+    match next_boundary {
+        Some((next_boundary, _)) if candidate.cycle_count > next_boundary.cycle_count => {}
+        Some((next_boundary, cached_source_bitmask)) if candidate.cycle_count == next_boundary.cycle_count => {
+            next_boundary.reasons.bitmask |= candidate.reasons.bitmask;
+            *cached_source_bitmask |= source_bitmask;
+        }
+        _ => *next_boundary = Some((candidate, source_bitmask)),
+    }
+}
+
+fn runtime_boundary_from_cached_sources(
     cycle_count: u32,
     source_bitmask: u8,
 ) -> GbaMachineRuntimeBoundary {
@@ -643,13 +663,19 @@ fn runtime_boundary_from_cached_eventful_sources(
     if source_bitmask & GbaMachineRuntimeDeadlineSource::Serial.bitmask() != 0 {
         reasons.insert(GbaMachineRuntimeBoundaryReason::SerialTransfer);
     }
+    if source_bitmask & GbaMachineRuntimeDeadlineSource::IrqDelay.bitmask() != 0 {
+        reasons.insert(GbaMachineRuntimeBoundaryReason::IrqEntryDeadline);
+    }
+    if source_bitmask & GbaMachineRuntimeDeadlineSource::AudioMmioReplay.bitmask() != 0 {
+        reasons.insert(GbaMachineRuntimeBoundaryReason::AudioMmioReplayWrite);
+    }
 
     GbaMachineRuntimeBoundary { cycle_count, reasons }
 }
 
 fn next_eventless_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<GbaMachineRuntimeBoundary>, DolrusError> {
     if let Some(cached_boundary) = machine.cached_eventful_runtime_boundary() {
-        return Ok(cached_boundary.map(|(cycle_count, source_bitmask)| runtime_boundary_from_cached_eventful_sources(cycle_count, source_bitmask)));
+        return Ok(cached_boundary.map(|(cycle_count, source_bitmask)| runtime_boundary_from_cached_sources(cycle_count, source_bitmask)));
     }
 
     let mut next_boundary_and_sources = None;
@@ -682,22 +708,50 @@ fn next_eventless_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<Gb
     Ok(next_boundary_and_sources.map(|(boundary, _)| boundary))
 }
 
+fn cached_or_refreshed_eventful_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<(u32, u8)>, DolrusError> {
+    if let Some(cached_boundary) = machine.cached_eventful_runtime_boundary() {
+        return Ok(cached_boundary);
+    }
+
+    next_eventless_runtime_boundary(machine)?;
+    machine
+        .cached_eventful_runtime_boundary()
+        .ok_or_else(|| DolrusError::new("gba machine failed to publish refreshed eventful runtime boundary cache"))
+}
+
+fn next_non_low_power_scheduler_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<GbaMachineRuntimeBoundary>, DolrusError> {
+    if let Some(cached_boundary) = machine.cached_non_low_power_scheduler_runtime_boundary() {
+        return Ok(cached_boundary.map(|(cycle_count, source_bitmask)| runtime_boundary_from_cached_sources(cycle_count, source_bitmask)));
+    }
+
+    let mut next_boundary_and_sources = None;
+    if let Some((cycle_count, source_bitmask)) = cached_or_refreshed_eventful_runtime_boundary(machine)? {
+        record_runtime_boundary_source_bitmask_candidate(&mut next_boundary_and_sources, cycle_count, source_bitmask);
+    }
+    record_runtime_boundary_source_candidate(
+        &mut next_boundary_and_sources,
+        irq_entry_delay_cycles_until_next_runtime_boundary(machine)?,
+        GbaMachineRuntimeBoundaryReason::IrqEntryDeadline,
+        GbaMachineRuntimeDeadlineSource::IrqDelay,
+    );
+    record_runtime_boundary_source_candidate(
+        &mut next_boundary_and_sources,
+        audio_mmio_replay_cycles_until_next_runtime_boundary(machine)?,
+        GbaMachineRuntimeBoundaryReason::AudioMmioReplayWrite,
+        GbaMachineRuntimeDeadlineSource::AudioMmioReplay,
+    );
+
+    machine.set_cached_non_low_power_scheduler_runtime_boundary(
+        next_boundary_and_sources
+            .as_ref()
+            .map(|(boundary, source_bitmask)| (boundary.cycle_count, *source_bitmask)),
+    );
+
+    Ok(next_boundary_and_sources.map(|(boundary, _)| boundary))
+}
+
 fn next_scheduler_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<GbaMachineRuntimeBoundary>, DolrusError> {
-    let mut next_boundary = next_eventless_runtime_boundary(machine)?;
-    record_runtime_boundary_candidate(
-        &mut next_boundary,
-        runtime_boundary_candidate(
-            irq_entry_delay_cycles_until_next_runtime_boundary(machine)?,
-            GbaMachineRuntimeBoundaryReason::IrqEntryDeadline,
-        ),
-    );
-    record_runtime_boundary_candidate(
-        &mut next_boundary,
-        runtime_boundary_candidate(
-            audio_mmio_replay_cycles_until_next_runtime_boundary(machine)?,
-            GbaMachineRuntimeBoundaryReason::AudioMmioReplayWrite,
-        ),
-    );
+    let mut next_boundary = next_non_low_power_scheduler_runtime_boundary(machine)?;
     record_runtime_boundary_candidate(
         &mut next_boundary,
         runtime_boundary_candidate(

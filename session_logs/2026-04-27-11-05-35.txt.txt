@@ -1,0 +1,17 @@
+Session focus:
+- Continued Priority 1 Phase 2 from the GBA performance architecture plan: reduce repeated runtime scheduler boundary queries.
+
+Changes made:
+- Added a derived non-low-power scheduler boundary cache on top of the existing per-source runtime deadline cache.
+- Cached the combined earliest eventful, IRQ-entry, and audio-MMIO-replay scheduler boundary while still checking low-power wake edges on every query.
+- Invalidated the derived scheduler boundary whenever any scheduler source changes, is invalidated, or eventless cycles consume cached eventful deadlines.
+- Updated `next_scheduler_runtime_boundary` to reuse the new derived scheduler cache and only merge low-power wake candidates dynamically.
+- Added runtime-deadline cache coverage for scheduler-boundary invalidation.
+
+Validation:
+- `cargo test -p emulation-gba-machine runtime`
+- `cargo test --workspace`
+
+Notes:
+- Low-power wake remains deliberately outside the cached scheduler summary because it depends on current HALT/STOP wake eligibility and cached interrupt-control state.
+- The conservative exact-now eventless guard is still in place. The next useful runtime scheduler slice is still the exact-now guard/invalidation audit, followed by either safe removal of redundant direct polling or a stricter cached proof path.
