@@ -312,6 +312,13 @@ impl GbaMachine {
             return Ok(self.runtime_deadline_cache.cycle_count(source));
         }
 
+        self.refreshed_runtime_deadline_cycle_count(source)
+    }
+
+    pub(super) fn refreshed_runtime_deadline_cycle_count(
+        &mut self,
+        source: GbaMachineRuntimeDeadlineSource,
+    ) -> Result<Option<u32>, DolrusError> {
         let cycle_count = match source {
             GbaMachineRuntimeDeadlineSource::Ppu => Some(self.ppu_controller.cycles_until_next_phase_edge()),
             GbaMachineRuntimeDeadlineSource::Audio => Some(self.audio_controller.cycles_until_next_eventless_boundary()),

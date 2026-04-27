@@ -1653,9 +1653,9 @@ fn service_exact_runtime_boundary_cycle(
 }
 
 fn exact_eventless_runtime_boundary_is_due(machine: &mut GbaMachine) -> Result<bool, DolrusError> {
-    Ok(machine.ppu_controller.cycles_until_next_phase_edge() == 0
-        || machine.audio_controller.cycles_until_next_eventless_boundary() == 0
-        || machine.timer_controller.cycles_until_next_eventless_boundary() == Some(0)
+    Ok(machine.refreshed_runtime_deadline_cycle_count(GbaMachineRuntimeDeadlineSource::Ppu)? == Some(0)
+        || machine.refreshed_runtime_deadline_cycle_count(GbaMachineRuntimeDeadlineSource::Audio)? == Some(0)
+        || machine.refreshed_runtime_deadline_cycle_count(GbaMachineRuntimeDeadlineSource::Timer)? == Some(0)
         || serial_cycles_until_next_runtime_boundary(machine)? == Some(0))
 }
 
