@@ -176,6 +176,22 @@ pub struct BootSmokeRuntimeDiagnostics {
     unique_sampled_instruction_address_count: usize,
     repeated_instruction_address_streak: u64,
     max_repeated_instruction_address_streak: u64,
+    display_state_sample_count: u64,
+    display_mode_sample_counts: Vec<BootSmokeNamedCounter>,
+    objects_enabled_sample_count: u64,
+    any_window_enabled_sample_count: u64,
+    object_window_enabled_sample_count: u64,
+    blend_effect_active_sample_count: u64,
+    bitmap_direct_scanline_hit_sample_count: u64,
+    bitmap_direct_scanline_miss_sample_count: u64,
+    bitmap_direct_scanline_miss_reason_sample_counts: Vec<BootSmokeNamedCounter>,
+    frame_publication_attempted_frame_count: u64,
+    frame_publication_written_frame_count: u64,
+    frame_publication_dropped_frame_count: u64,
+    frame_publication_lock_miss_batch_count: u64,
+    frame_publication_missing_console_slot_count: u64,
+    frame_publication_busy_frame_slot_count: u64,
+    frame_publication_borrowed_frame_slot_count: u64,
     execution_enabled: Option<bool>,
     current_instruction_address: Option<u32>,
     execution_mode: Option<String>,
@@ -210,6 +226,12 @@ pub struct BootSmokeRuntimeDiagnostics {
     snapshot_error_message: Option<String>,
 }
 
+#[derive(Clone, Debug, Default, Serialize)]
+struct BootSmokeNamedCounter {
+    label: String,
+    count: u64,
+}
+
 impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagnostics {
     fn from(snapshot: RuntimeGbaLinkedSessionDiagnosticsSnapshot) -> Self {
         Self {
@@ -229,6 +251,33 @@ impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagno
             unique_sampled_instruction_address_count: snapshot.unique_sampled_instruction_address_count(),
             repeated_instruction_address_streak: snapshot.repeated_instruction_address_streak(),
             max_repeated_instruction_address_streak: snapshot.max_repeated_instruction_address_streak(),
+            display_state_sample_count: snapshot.display_state_sample_count(),
+            display_mode_sample_counts: named_counter_vec(&["0", "1", "2", "3", "4", "5", "6", "7"], snapshot.display_mode_sample_counts()),
+            objects_enabled_sample_count: snapshot.objects_enabled_sample_count(),
+            any_window_enabled_sample_count: snapshot.any_window_enabled_sample_count(),
+            object_window_enabled_sample_count: snapshot.object_window_enabled_sample_count(),
+            blend_effect_active_sample_count: snapshot.blend_effect_active_sample_count(),
+            bitmap_direct_scanline_hit_sample_count: snapshot.bitmap_direct_scanline_hit_sample_count(),
+            bitmap_direct_scanline_miss_sample_count: snapshot.bitmap_direct_scanline_miss_sample_count(),
+            bitmap_direct_scanline_miss_reason_sample_counts: named_counter_vec(
+                &[
+                    "unsupported_display_mode",
+                    "background2_disabled",
+                    "window_enabled",
+                    "blending_enabled",
+                    "background_mosaic_enabled",
+                    "affine_transform_unsupported",
+                    "subpixel_source_origin",
+                ],
+                snapshot.bitmap_direct_scanline_miss_reason_sample_counts(),
+            ),
+            frame_publication_attempted_frame_count: snapshot.frame_publication_attempted_frame_count(),
+            frame_publication_written_frame_count: snapshot.frame_publication_written_frame_count(),
+            frame_publication_dropped_frame_count: snapshot.frame_publication_dropped_frame_count(),
+            frame_publication_lock_miss_batch_count: snapshot.frame_publication_lock_miss_batch_count(),
+            frame_publication_missing_console_slot_count: snapshot.frame_publication_missing_console_slot_count(),
+            frame_publication_busy_frame_slot_count: snapshot.frame_publication_busy_frame_slot_count(),
+            frame_publication_borrowed_frame_slot_count: snapshot.frame_publication_borrowed_frame_slot_count(),
             execution_enabled: snapshot.execution_enabled(),
             current_instruction_address: snapshot.current_instruction_address(),
             execution_mode: snapshot.execution_mode_label().map(str::to_string),
@@ -265,6 +314,21 @@ impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagno
             snapshot_error_message: snapshot.snapshot_error_message().map(str::to_string),
         }
     }
+}
+
+fn named_counter_vec(
+    labels: &[&str],
+    counts: &[u64],
+) -> Vec<BootSmokeNamedCounter> {
+    labels
+        .iter()
+        .copied()
+        .zip(counts.iter().copied())
+        .map(|(label, count)| BootSmokeNamedCounter {
+            label: label.to_string(),
+            count,
+        })
+        .collect()
 }
 
 #[derive(Clone, Debug, Serialize)]

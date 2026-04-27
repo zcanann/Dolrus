@@ -110,11 +110,11 @@ Current status:
 
 - Direct bitmap scanline eligibility now has a single classified path result with hit mode/source origin or a typed miss reason.
 - Machine/runtime diagnostics and headless smoke reports expose the current direct bitmap path label and miss reason when diagnostic collection is enabled.
+- Diagnostic collection now aggregates display-mode, object/window/blending, direct-path hit, and direct-path miss-reason sample counts.
 
 Action items:
 
-- Add lightweight counters for display mode, object enablement, windows, blending, object-window, and direct-path hit or miss reason.
-- Record enough profile context to choose between bitmap, text, affine, and object-row work from actual frequency.
+- Feed the aggregate diagnostic counts into the next smoke/perf run and choose the bitmap, text, affine, or object-row slice from actual frequency.
 - Keep counters low-overhead and gated so they do not become the new runtime cost.
 
 Exit criteria:
@@ -137,9 +137,13 @@ Exit criteria:
 
 ### Phase 3. Publication decoupling
 
+Current status:
+
+- Runtime diagnostics now count attempted, written, and dropped frame publications, including lock misses, missing console slots, busy frame slots, and borrowed frame slots.
+
 Action items:
 
-- Measure lock, copy, and frame-slot pressure in desktop publication.
+- Use the publication diagnostics to decide whether stale-frame dropping or frame-slot changes are the next presentation bottleneck.
 - Allow host publication to drop stale frames without blocking machine stepping.
 - Keep every hardware-visible PPU edge serviced even when the host does not consume a frame.
 

@@ -432,6 +432,8 @@ fn machine_display_state_reports_current_display_registers_and_backdrop_color() 
     assert_eq!(display_state.display_mode(), 5);
     assert!(display_state.frame_select());
     assert!(display_state.forced_blank());
+    assert_eq!(display_state.blend_effect_label(), "none");
+    assert!(!display_state.blend_effect_active());
     assert!(display_state.background_0_enabled());
     assert!(!display_state.background_1_enabled());
     assert!(display_state.background_2_enabled());

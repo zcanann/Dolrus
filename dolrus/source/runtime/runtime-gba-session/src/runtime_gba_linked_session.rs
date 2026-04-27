@@ -48,6 +48,22 @@ struct RuntimeGbaLinkedSessionRawFrameState {
     worker_error_message: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct RuntimeGbaLinkedSessionFramePublicationOutcome {
+    attempted_frame_count: u64,
+    written_frame_count: u64,
+    lock_miss_batch_count: u64,
+    missing_console_slot_count: u64,
+    busy_frame_slot_count: u64,
+    borrowed_frame_slot_count: u64,
+}
+
+impl RuntimeGbaLinkedSessionFramePublicationOutcome {
+    const fn wrote_any_frame(self) -> bool {
+        self.written_frame_count != 0
+    }
+}
+
 pub struct RuntimeGbaLinkedSession {
     primary_rom_path: PathBuf,
     raw_frame_state: Arc<RwLock<RuntimeGbaLinkedSessionRawFrameState>>,
@@ -333,7 +349,18 @@ fn run_linked_session_worker(
                 continue;
             }
 
-            if write_completed_frame_publications(frame_state, request_repaint, step_outcome.completed_frame_publications()) {
+            let frame_publication_outcome = write_completed_frame_publications(frame_state, request_repaint, step_outcome.completed_frame_publications());
+            if step_collection.collect_public_step_diagnostics() {
+                diagnostics_accumulator.record_frame_publication(
+                    frame_publication_outcome.attempted_frame_count,
+                    frame_publication_outcome.written_frame_count,
+                    frame_publication_outcome.lock_miss_batch_count,
+                    frame_publication_outcome.missing_console_slot_count,
+                    frame_publication_outcome.busy_frame_slot_count,
+                    frame_publication_outcome.borrowed_frame_slot_count,
+                );
+            }
+            if frame_publication_outcome.wrote_any_frame() {
                 published_completed_frame = true;
             }
         }
@@ -433,44 +460,52 @@ fn write_completed_frame_publications(
     frame_state: &Arc<RwLock<RuntimeGbaLinkedSessionRawFrameState>>,
     request_repaint: &Arc<dyn Fn() + Send + Sync>,
     completed_frame_publications: &[emulation_session_orchestrator::GbaLinkedSessionCompletedFramePublication],
-) -> bool {
+) -> RuntimeGbaLinkedSessionFramePublicationOutcome {
+    let mut outcome = RuntimeGbaLinkedSessionFramePublicationOutcome {
+        attempted_frame_count: completed_frame_publications.len() as u64,
+        ..RuntimeGbaLinkedSessionFramePublicationOutcome::default()
+    };
+
     if completed_frame_publications.is_empty() {
-        return false;
+        return outcome;
     }
 
     let Ok(mut frame_state) = frame_state.write() else {
-        return false;
+        outcome.lock_miss_batch_count = 1;
+        return outcome;
     };
 
-    let mut wrote_any_frame = false;
     for completed_frame_publication in completed_frame_publications {
         let console_index = completed_frame_publication.console_index();
         let Some(console_frame_slots) = frame_state.console_frame_slots.get_mut(console_index) else {
+            outcome.missing_console_slot_count = outcome.missing_console_slot_count.saturating_add(1);
             continue;
         };
         let Some(writable_published_frame_slot_index) =
             find_writable_published_frame_slot_index(&console_frame_slots.published_frames, console_frame_slots.published_frame_slot_index)
         else {
+            outcome.busy_frame_slot_count = outcome.busy_frame_slot_count.saturating_add(1);
             continue;
         };
         let Some(staged_published_frame) = Arc::get_mut(&mut console_frame_slots.published_frames[writable_published_frame_slot_index]) else {
+            outcome.borrowed_frame_slot_count = outcome.borrowed_frame_slot_count.saturating_add(1);
             continue;
         };
 
         staged_published_frame.sync_from_visible_frame(completed_frame_publication.completed_frame().visible_frame());
         console_frame_slots.published_frame_slot_index = writable_published_frame_slot_index;
         frame_state.published_frames[console_index] = Arc::clone(&console_frame_slots.published_frames[writable_published_frame_slot_index]);
-        wrote_any_frame = true;
+        outcome.written_frame_count = outcome.written_frame_count.saturating_add(1);
     }
 
-    if !wrote_any_frame {
-        return false;
+    if !outcome.wrote_any_frame() {
+        return outcome;
     }
 
     frame_state.frame_serial = frame_state.frame_serial.saturating_add(1);
     drop(frame_state);
     (request_repaint.as_ref())();
-    true
+    outcome
 }
 
 fn find_writable_published_frame_slot_index<Frame>(

@@ -2,6 +2,9 @@ use std::collections::HashSet;
 
 use emulation_gba_machine::{GbaMachine, GbaMachineDisplayState, GbaMachineLowPowerState, GbaMachineRuntimeState, GbaMachineStepOutcome};
 
+const GBA_DISPLAY_MODE_DIAGNOSTIC_BUCKET_COUNT: usize = 8;
+const GBA_BITMAP_DIRECT_SCANLINE_MISS_REASON_DIAGNOSTIC_BUCKET_COUNT: usize = 7;
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     step_chunk_count: u64,
@@ -20,6 +23,22 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     unique_sampled_instruction_address_count: usize,
     repeated_instruction_address_streak: u64,
     max_repeated_instruction_address_streak: u64,
+    display_state_sample_count: u64,
+    display_mode_sample_counts: [u64; GBA_DISPLAY_MODE_DIAGNOSTIC_BUCKET_COUNT],
+    objects_enabled_sample_count: u64,
+    any_window_enabled_sample_count: u64,
+    object_window_enabled_sample_count: u64,
+    blend_effect_active_sample_count: u64,
+    bitmap_direct_scanline_hit_sample_count: u64,
+    bitmap_direct_scanline_miss_sample_count: u64,
+    bitmap_direct_scanline_miss_reason_sample_counts: [u64; GBA_BITMAP_DIRECT_SCANLINE_MISS_REASON_DIAGNOSTIC_BUCKET_COUNT],
+    frame_publication_attempted_frame_count: u64,
+    frame_publication_written_frame_count: u64,
+    frame_publication_dropped_frame_count: u64,
+    frame_publication_lock_miss_batch_count: u64,
+    frame_publication_missing_console_slot_count: u64,
+    frame_publication_busy_frame_slot_count: u64,
+    frame_publication_borrowed_frame_slot_count: u64,
     execution_enabled: Option<bool>,
     current_instruction_address: Option<u32>,
     execution_mode_label: Option<String>,
@@ -117,6 +136,70 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub const fn max_repeated_instruction_address_streak(&self) -> u64 {
         self.max_repeated_instruction_address_streak
+    }
+
+    pub const fn display_state_sample_count(&self) -> u64 {
+        self.display_state_sample_count
+    }
+
+    pub const fn display_mode_sample_counts(&self) -> &[u64; GBA_DISPLAY_MODE_DIAGNOSTIC_BUCKET_COUNT] {
+        &self.display_mode_sample_counts
+    }
+
+    pub const fn objects_enabled_sample_count(&self) -> u64 {
+        self.objects_enabled_sample_count
+    }
+
+    pub const fn any_window_enabled_sample_count(&self) -> u64 {
+        self.any_window_enabled_sample_count
+    }
+
+    pub const fn object_window_enabled_sample_count(&self) -> u64 {
+        self.object_window_enabled_sample_count
+    }
+
+    pub const fn blend_effect_active_sample_count(&self) -> u64 {
+        self.blend_effect_active_sample_count
+    }
+
+    pub const fn bitmap_direct_scanline_hit_sample_count(&self) -> u64 {
+        self.bitmap_direct_scanline_hit_sample_count
+    }
+
+    pub const fn bitmap_direct_scanline_miss_sample_count(&self) -> u64 {
+        self.bitmap_direct_scanline_miss_sample_count
+    }
+
+    pub const fn bitmap_direct_scanline_miss_reason_sample_counts(&self) -> &[u64; GBA_BITMAP_DIRECT_SCANLINE_MISS_REASON_DIAGNOSTIC_BUCKET_COUNT] {
+        &self.bitmap_direct_scanline_miss_reason_sample_counts
+    }
+
+    pub const fn frame_publication_attempted_frame_count(&self) -> u64 {
+        self.frame_publication_attempted_frame_count
+    }
+
+    pub const fn frame_publication_written_frame_count(&self) -> u64 {
+        self.frame_publication_written_frame_count
+    }
+
+    pub const fn frame_publication_dropped_frame_count(&self) -> u64 {
+        self.frame_publication_dropped_frame_count
+    }
+
+    pub const fn frame_publication_lock_miss_batch_count(&self) -> u64 {
+        self.frame_publication_lock_miss_batch_count
+    }
+
+    pub const fn frame_publication_missing_console_slot_count(&self) -> u64 {
+        self.frame_publication_missing_console_slot_count
+    }
+
+    pub const fn frame_publication_busy_frame_slot_count(&self) -> u64 {
+        self.frame_publication_busy_frame_slot_count
+    }
+
+    pub const fn frame_publication_borrowed_frame_slot_count(&self) -> u64 {
+        self.frame_publication_borrowed_frame_slot_count
     }
 
     pub const fn execution_enabled(&self) -> Option<bool> {
@@ -359,6 +442,45 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
         self.snapshot.clone()
     }
 
+    pub(crate) fn record_frame_publication(
+        &mut self,
+        attempted_frame_count: u64,
+        written_frame_count: u64,
+        lock_miss_batch_count: u64,
+        missing_console_slot_count: u64,
+        busy_frame_slot_count: u64,
+        borrowed_frame_slot_count: u64,
+    ) {
+        self.snapshot.frame_publication_attempted_frame_count = self
+            .snapshot
+            .frame_publication_attempted_frame_count
+            .saturating_add(attempted_frame_count);
+        self.snapshot.frame_publication_written_frame_count = self
+            .snapshot
+            .frame_publication_written_frame_count
+            .saturating_add(written_frame_count);
+        self.snapshot.frame_publication_dropped_frame_count = self
+            .snapshot
+            .frame_publication_dropped_frame_count
+            .saturating_add(attempted_frame_count.saturating_sub(written_frame_count));
+        self.snapshot.frame_publication_lock_miss_batch_count = self
+            .snapshot
+            .frame_publication_lock_miss_batch_count
+            .saturating_add(lock_miss_batch_count);
+        self.snapshot.frame_publication_missing_console_slot_count = self
+            .snapshot
+            .frame_publication_missing_console_slot_count
+            .saturating_add(missing_console_slot_count);
+        self.snapshot.frame_publication_busy_frame_slot_count = self
+            .snapshot
+            .frame_publication_busy_frame_slot_count
+            .saturating_add(busy_frame_slot_count);
+        self.snapshot.frame_publication_borrowed_frame_slot_count = self
+            .snapshot
+            .frame_publication_borrowed_frame_slot_count
+            .saturating_add(borrowed_frame_slot_count);
+    }
+
     fn record_runtime_state(
         &mut self,
         runtime_state: GbaMachineRuntimeState,
@@ -421,6 +543,54 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
         self.snapshot.bitmap_direct_scanline_miss_reason_label = display_state
             .bitmap_direct_scanline_miss_reason_label()
             .map(str::to_string);
+        self.record_display_profile_sample(display_state);
+    }
+
+    fn record_display_profile_sample(
+        &mut self,
+        display_state: GbaMachineDisplayState,
+    ) {
+        self.snapshot.display_state_sample_count = self.snapshot.display_state_sample_count.saturating_add(1);
+        let display_mode_index = usize::from(display_state.display_mode());
+        if let Some(display_mode_sample_count) = self
+            .snapshot
+            .display_mode_sample_counts
+            .get_mut(display_mode_index)
+        {
+            *display_mode_sample_count = display_mode_sample_count.saturating_add(1);
+        }
+
+        if display_state.objects_enabled() {
+            self.snapshot.objects_enabled_sample_count = self.snapshot.objects_enabled_sample_count.saturating_add(1);
+        }
+        if display_state.window_0_enabled() || display_state.window_1_enabled() || display_state.object_window_enabled() {
+            self.snapshot.any_window_enabled_sample_count = self.snapshot.any_window_enabled_sample_count.saturating_add(1);
+        }
+        if display_state.object_window_enabled() {
+            self.snapshot.object_window_enabled_sample_count = self
+                .snapshot
+                .object_window_enabled_sample_count
+                .saturating_add(1);
+        }
+        if display_state.blend_effect_active() {
+            self.snapshot.blend_effect_active_sample_count = self.snapshot.blend_effect_active_sample_count.saturating_add(1);
+        }
+
+        if display_state.bitmap_direct_scanline_path_is_hit() {
+            self.snapshot.bitmap_direct_scanline_hit_sample_count = self
+                .snapshot
+                .bitmap_direct_scanline_hit_sample_count
+                .saturating_add(1);
+        } else {
+            self.snapshot.bitmap_direct_scanline_miss_sample_count = self
+                .snapshot
+                .bitmap_direct_scanline_miss_sample_count
+                .saturating_add(1);
+            if let Some(miss_reason_index) = bitmap_direct_scanline_miss_reason_index(display_state) {
+                self.snapshot.bitmap_direct_scanline_miss_reason_sample_counts[miss_reason_index] =
+                    self.snapshot.bitmap_direct_scanline_miss_reason_sample_counts[miss_reason_index].saturating_add(1);
+            }
+        }
     }
 }
 
@@ -436,4 +606,17 @@ const fn enabled_background_mask(display_state: GbaMachineDisplayState) -> u8 {
         | ((display_state.background_1_enabled() as u8) << 1)
         | ((display_state.background_2_enabled() as u8) << 2)
         | ((display_state.background_3_enabled() as u8) << 3)
+}
+
+fn bitmap_direct_scanline_miss_reason_index(display_state: GbaMachineDisplayState) -> Option<usize> {
+    match display_state.bitmap_direct_scanline_miss_reason_label()? {
+        "unsupported_display_mode" => Some(0),
+        "background2_disabled" => Some(1),
+        "window_enabled" => Some(2),
+        "blending_enabled" => Some(3),
+        "background_mosaic_enabled" => Some(4),
+        "affine_transform_unsupported" => Some(5),
+        "subpixel_source_origin" => Some(6),
+        _ => None,
+    }
 }

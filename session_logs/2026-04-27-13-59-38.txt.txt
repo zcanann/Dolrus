@@ -1,0 +1,21 @@
+Session: 2026-04-27 13:59:38
+
+Focus:
+- Continued the GBA performance architecture plan with gated measurement work for PPU rendering and desktop publication pressure.
+
+Changes:
+- Added aggregate runtime diagnostic counters for display-mode samples, object/window/object-window samples, active blend-effect samples, bitmap direct scanline hit/miss samples, and direct scanline miss-reason buckets.
+- Added blend-effect state to `GbaMachineDisplayState` so diagnostics can distinguish fast-path misses caused by color effects.
+- Surfaced the new aggregate counters in headless boot-smoke JSON diagnostics using labeled counter arrays.
+- Added frame-publication pressure diagnostics in the runtime worker: attempted, written, dropped, lock-miss, missing-console-slot, busy-slot, and borrowed-slot counts.
+- Updated the GBA performance architecture wins doc to mark PPU measurement and publication-pressure measurement status.
+
+Validation:
+- `cargo test -p runtime-gba-session`
+- `cargo test -p app-headless boot_smoke_command`
+- `cargo test -p emulation-gba-machine machine_display_state_reports_current_display_registers_and_backdrop_color`
+- `cargo test --workspace`
+
+Notes:
+- The new counters are recorded through existing public diagnostic collection, not the normal live desktop hot path.
+- The next useful run should inspect the new smoke/runtime diagnostics before choosing between bitmap/object-row specialization and publication-slot/drop policy work.

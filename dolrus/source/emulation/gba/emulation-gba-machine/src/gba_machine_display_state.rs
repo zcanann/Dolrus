@@ -1,3 +1,4 @@
+use emulation_gba_io::GbaBlendEffect;
 use emulation_gba_ppu::{GbaPpuBitmapDirectScanlineMissReason, GbaPpuBitmapDirectScanlinePath};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -9,6 +10,7 @@ pub struct GbaMachineDisplayState {
     display_mode: u8,
     frame_select: bool,
     forced_blank: bool,
+    blend_effect: GbaBlendEffect,
     background_0_enabled: bool,
     background_1_enabled: bool,
     background_2_enabled: bool,
@@ -30,6 +32,7 @@ impl GbaMachineDisplayState {
         display_mode: u8,
         frame_select: bool,
         forced_blank: bool,
+        blend_effect: GbaBlendEffect,
         background_0_enabled: bool,
         background_1_enabled: bool,
         background_2_enabled: bool,
@@ -48,6 +51,7 @@ impl GbaMachineDisplayState {
             display_mode,
             frame_select,
             forced_blank,
+            blend_effect,
             background_0_enabled,
             background_1_enabled,
             background_2_enabled,
@@ -86,6 +90,23 @@ impl GbaMachineDisplayState {
 
     pub const fn forced_blank(self) -> bool {
         self.forced_blank
+    }
+
+    pub const fn blend_effect(self) -> GbaBlendEffect {
+        self.blend_effect
+    }
+
+    pub const fn blend_effect_active(self) -> bool {
+        !matches!(self.blend_effect, GbaBlendEffect::None)
+    }
+
+    pub const fn blend_effect_label(self) -> &'static str {
+        match self.blend_effect {
+            GbaBlendEffect::None => "none",
+            GbaBlendEffect::Alpha => "alpha",
+            GbaBlendEffect::Brighten => "brighten",
+            GbaBlendEffect::Darken => "darken",
+        }
     }
 
     pub const fn background_0_enabled(self) -> bool {
