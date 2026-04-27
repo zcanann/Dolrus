@@ -1,0 +1,39 @@
+Desktop four-GBA perf pivot and smoke-suite continuation notes.
+
+Context:
+- Started by continuing the GBA z-start smoke sweep from the prior handoff at offset 2624, seed 2026042601.
+- The owner then redirected the session to desktop perf: re-enable four linked GBAs so booting one GBA game in the desktop client runs all four and shows all four in the compositor.
+
+Smoke work before the pivot:
+- Offset 2624, count 64, z-start, 8s: completed without worker errors.
+  - 45 visible-progress, 8 ended-on-blank-frame, 11 ended-on-solid-white-frame.
+  - Quiet buckets: 6 eeprom-busy-poll, 5 display-rendered-black-backdrop, 4 ended-quiet-after-visible-progress, 2 low-power-waiting-for-interrupt, 2 display-forced-blank.
+- Offset 2688, count 64, z-start, 8s: completed without worker errors.
+  - 44 visible-progress, 7 ended-on-blank-frame, 13 ended-on-solid-white-frame.
+  - Quiet buckets: 6 eeprom-busy-poll, 4 display-forced-blank, 4 ended-quiet-after-visible-progress, 3 low-power-waiting-for-interrupt, 3 display-rendered-black-backdrop.
+- Targeted 20s retry for a mixed quiet sample from offset 2688:
+  - Mario Golf - GBA Tour, Island Xtreme Stunts, Ultimate Brain Games, and TMNT reached visible-progress.
+  - Advance Wars (Europe) Virtual Console stayed display-forced-blank.
+  - Boktai solar/tilt patched hack moved to low-power-waiting-for-interrupt.
+  - Donkey Kong Country 2 moved to the familiar eeprom-busy-poll bucket.
+- A third broad run at offset 2752 was intentionally interrupted by the owner during the perf pivot. The lingering app-headless process was stopped.
+
+Desktop perf change:
+- Changed app-desktop live launch default from 1 to 4 linked GBA machines.
+- The existing native shell compositor already renders up to four published frames into quadrants.
+- The existing egui viewport path already builds a 2x2 GBA texture from published frames.
+- Updated the desktop unit test to lock the default at four machines.
+
+Files changed:
+- dolrus/source/app/app-desktop/src/models/desktop/desktop_app_state.rs
+- captures/gba-farm-z-start-2026042601-offset2624-count64.json
+- captures/gba-farm-z-start-2026042601-offset2688-count64.json
+- captures/gba-targeted-offset2688-quiet-mixed-z-start-20s.json
+
+Validation:
+- cargo test -p app-desktop desktop_launches_four_machine_sessions_by_default
+- cargo test --workspace
+
+Next:
+- Run app-desktop and boot a representative GBA ROM. The native viewport should show four quadrants, with all four machines running the same loaded ROM.
+- Use that as the perf baseline for linked GBA desktop/compositor work.

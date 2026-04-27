@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-const LIVE_LINKED_GBA_SESSION_MACHINE_COUNT: usize = 1;
+const LIVE_LINKED_GBA_SESSION_MACHINE_COUNT: usize = 4;
 const SUPPORTED_GAME_LIBRARY_FILE_EXTENSIONS: &[&str] = &["gba"];
 
 #[derive(Clone, Debug, Default)]
@@ -483,8 +483,8 @@ mod tests {
     }
 
     #[test]
-    fn desktop_launches_single_machine_sessions_by_default() {
-        assert_eq!(LIVE_LINKED_GBA_SESSION_MACHINE_COUNT, 1);
+    fn desktop_launches_four_machine_sessions_by_default() {
+        assert_eq!(LIVE_LINKED_GBA_SESSION_MACHINE_COUNT, 4);
     }
 
     #[test]
