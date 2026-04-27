@@ -1,0 +1,22 @@
+Session: 2026-04-27 15:24:28
+
+Goal:
+- Continue the GBA performance architecture push by reducing repeated runtime boundary recombination after quiet cycle advances.
+
+Changes:
+- Preserved cached eventful and non-low-power scheduler boundaries across eventless advances when the cached boundary is sourced only from unserviced PPU/audio/timer deadlines.
+- Preserved the same derived boundary caches across full hardware chunks when the chunk services a different source and the cached boundary source remains advanceable.
+- Kept conservative invalidation for serial and other non-advanceable scheduler sources so cross-machine and non-local timing facts are never advanced by this optimization.
+- Added runtime deadline cache regressions for preserved advanceable boundaries, dropped serial-owned eventful boundaries, and unserviced hardware-chunk boundary preservation.
+- Updated the GBA performance architecture wins doc with the completed derived-boundary cache slice.
+
+Verification:
+- `cargo test -p emulation-gba-machine eventless_consumption_preserves_advanceable_boundary_caches`
+- `cargo test -p emulation-gba-machine runtime_hardware_chunk_consumption_preserves_unserviced_boundary_cache`
+- `cargo test -p emulation-gba-machine eventless_consumption_drops_non_advanceable_boundary_cache`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next:
+- Continue Priority 1 Phase 2 only if another measured cache/boundary recombination slice remains obvious.
+- Otherwise move into Priority 1 Phase 3 aggregation of live audio/timer/PPU runtime outcomes or reprofile the four-GBA desktop path.
