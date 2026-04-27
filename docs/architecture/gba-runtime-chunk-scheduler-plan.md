@@ -29,6 +29,8 @@ Current companion note: `gba-performance-next-architecture-wins.md` records the 
 - [ ] The scheduler must be able to explain why runtime stepping stopped or advanced.
 - [ ] Boundary reasons should stay explicit enough to surface later in TAS, tracing, and debugging tools.
 - [ ] Do not hide hardware-visible scheduler edges behind opaque host-driven batching.
+- [ ] Treat TAS inputs and device events as exact deterministic event boundaries, even when the user-facing TAS format is frame-oriented.
+- [ ] Do not let wall-clock timing, OS thread wake timing, repaint cadence, or host audio queue pressure decide emulation step windows.
 
 ## Audited Current State
 

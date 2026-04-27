@@ -1,0 +1,28 @@
+GBA performance roadmap phase update.
+
+Context:
+- The owner clarified that shared infrastructure is acceptable as "for each independent device do X," but shared execution state is not.
+- The owner also asked whether adaptive step windows remain compatible with deterministic TAS playback.
+- The desired model is per-frame TAS as a convenience layer over exact device-event timing, with sub-frame events available when they better model physical behavior.
+
+Change:
+- Expanded docs/architecture/gba-performance-next-architecture-wins.md from a prose note into a phased roadmap.
+- Added a deterministic event boundary model:
+  - adaptive windows are allowed only between deterministic emulated boundaries;
+  - wall-clock timing, OS wake timing, repaint cadence, audio queue pressure, and worker duration cannot decide emulation windows;
+  - frame-oriented TAS compiles into exact emulated timestamp events;
+  - incidental chunk sizes do not need to be part of replay truth.
+- Broke the roadmap into actionable tracks:
+  - Runtime session step windows.
+  - PPU render and publication scale-out.
+  - ARM7TDMI execution architecture.
+- Added phases and done definitions for each track.
+- Updated docs/architecture/gba-runtime-chunk-scheduler-plan.md with TAS/device-event guardrails for exact deterministic boundaries.
+
+Validation:
+- Docs-only change. No Rust verification was run.
+
+Next:
+- Implement Track 1 Phase 1 and Phase 2:
+  - enumerate session boundary sources for live desktop, headless, TAS playback, and diagnostics;
+  - introduce a policy/helper that replaces the hard-coded 4096-cycle desktop cap without widening behavior yet.
