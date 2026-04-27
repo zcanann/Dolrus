@@ -235,12 +235,24 @@ impl GbaMachineRuntimeDeadlineCache {
         bitmask: u8,
         elapsed_cycles: u32,
     ) {
-        self.consume_source_cycles_if_armed(GbaMachineRuntimeDeadlineSource::Ppu, bitmask, elapsed_cycles);
-        self.consume_source_cycles_if_armed(GbaMachineRuntimeDeadlineSource::Audio, bitmask, elapsed_cycles);
-        self.consume_source_cycles_if_armed(GbaMachineRuntimeDeadlineSource::Timer, bitmask, elapsed_cycles);
-        self.consume_source_cycles_if_armed(GbaMachineRuntimeDeadlineSource::Serial, bitmask, elapsed_cycles);
-        self.consume_source_cycles_if_armed(GbaMachineRuntimeDeadlineSource::IrqDelay, bitmask, elapsed_cycles);
-        self.consume_source_cycles_if_armed(GbaMachineRuntimeDeadlineSource::AudioMmioReplay, bitmask, elapsed_cycles);
+        if bitmask & Self::PPU_BIT != 0 {
+            self.consume_source_cycles_if_armed(GbaMachineRuntimeDeadlineSource::Ppu, elapsed_cycles);
+        }
+        if bitmask & Self::AUDIO_BIT != 0 {
+            self.consume_source_cycles_if_armed(GbaMachineRuntimeDeadlineSource::Audio, elapsed_cycles);
+        }
+        if bitmask & Self::TIMER_BIT != 0 {
+            self.consume_source_cycles_if_armed(GbaMachineRuntimeDeadlineSource::Timer, elapsed_cycles);
+        }
+        if bitmask & Self::SERIAL_BIT != 0 {
+            self.consume_source_cycles_if_armed(GbaMachineRuntimeDeadlineSource::Serial, elapsed_cycles);
+        }
+        if bitmask & Self::IRQ_DELAY_BIT != 0 {
+            self.consume_source_cycles_if_armed(GbaMachineRuntimeDeadlineSource::IrqDelay, elapsed_cycles);
+        }
+        if bitmask & Self::AUDIO_MMIO_REPLAY_BIT != 0 {
+            self.consume_source_cycles_if_armed(GbaMachineRuntimeDeadlineSource::AudioMmioReplay, elapsed_cycles);
+        }
     }
 
     fn consumed_eventful_boundary_cache(
@@ -307,17 +319,22 @@ impl GbaMachineRuntimeDeadlineCache {
     fn consume_source_cycles_if_armed(
         &mut self,
         source: GbaMachineRuntimeDeadlineSource,
-        bitmask: u8,
         elapsed_cycles: u32,
     ) {
-        if bitmask & source.bitmask() == 0 || !self.is_valid(source) || self.armed_sources_bitmask & source.bitmask() == 0 {
+        let source_bitmask = source.bitmask();
+        if self.valid_sources_bitmask & source_bitmask == 0 || self.armed_sources_bitmask & source_bitmask == 0 {
             return;
         }
 
-        let cycle_count = self
-            .cycle_count(source)
-            .expect("armed runtime deadline sources should always expose a cached cycle count");
-        self.set_cycle_count(source, Some(cycle_count.saturating_sub(elapsed_cycles)));
+        let consumed_cycle_count = match source {
+            GbaMachineRuntimeDeadlineSource::Ppu => &mut self.ppu_cycle_count,
+            GbaMachineRuntimeDeadlineSource::Audio => &mut self.audio_cycle_count,
+            GbaMachineRuntimeDeadlineSource::Timer => &mut self.timer_cycle_count,
+            GbaMachineRuntimeDeadlineSource::Serial => &mut self.serial_cycle_count,
+            GbaMachineRuntimeDeadlineSource::IrqDelay => &mut self.irq_delay_cycle_count,
+            GbaMachineRuntimeDeadlineSource::AudioMmioReplay => &mut self.audio_mmio_replay_cycle_count,
+        };
+        *consumed_cycle_count = consumed_cycle_count.saturating_sub(elapsed_cycles);
     }
 
     fn set_cycle_count(
