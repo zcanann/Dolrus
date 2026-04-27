@@ -1,0 +1,19 @@
+Session focus:
+- Refreshed the GBA architecture wins plan from the latest four-GBA desktop profile.
+
+Completed:
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to mark diagnostic aggregation as the new Priority 0.
+- Reframed `GbaMachineDmaServiceDiagnostics::accumulate` and `saturating_add_counter_array` hot spots as instrumentation overhead, not proof that DMA payload work is the top emulator target.
+- Reprioritized the next execution order: audit collection mode selection, reprofile clean desktop playback, then choose among runtime quiet-window proof, PPU bitmap/object-row scale-out, active block-tail CPU work, and DMA detached-view cleanup from cleaner data.
+- Updated DMA notes to require moving shape counters behind a specific diagnostic mode before using DMA profile buckets to justify deeper architecture work.
+
+Verification:
+- No Rust code changed; workspace tests were not run.
+
+Commits:
+- 0d7266ca Reprioritize GBA performance plan from profile
+
+Next useful work:
+- Audit why the latest desktop profile saw full DMA diagnostic aggregation in the hot path.
+- Make ordinary live desktop/runtime playback use `GbaMachineStepCollection::live_playback()` unless diagnostics are explicitly requested.
+- Consider splitting runtime boundary, PPU/display, publication, and DMA-shape diagnostics into independent collection toggles.
