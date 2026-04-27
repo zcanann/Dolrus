@@ -2289,8 +2289,8 @@ mod tests {
         GbaMachineRuntimeBoundary, GbaMachineRuntimeBoundaryAccumulator, GbaMachineRuntimeBoundaryReason, GbaMachineRuntimeDeadlineSource,
         exact_eventless_runtime_boundary_is_due, instruction_audio_mmio_replay_is_allowed, low_power_wake_cycles_until_next_runtime_boundary,
         next_eventless_runtime_boundary, next_scheduler_runtime_boundary, record_runtime_boundary_candidate, resolve_eventless_runtime_advance_cycle_count,
-        runtime_boundary_candidate, service_instruction_runtime_boundaries, service_runtime_step_cycles, step_runtime_hardware_chunk,
-        try_advance_runtime_eventlessly,
+        runtime_boundary_candidate, service_exact_runtime_boundary_cycle, service_instruction_runtime_boundaries, service_runtime_step_cycles,
+        step_runtime_hardware_chunk, try_advance_runtime_eventlessly,
     };
     use crate::GbaMachineRuntimeBoundaryDiagnosticReason;
 
@@ -2692,6 +2692,58 @@ mod tests {
         assert_eq!(diagnostics.exact_boundary_cycle_count(), 1);
         assert_eq!(diagnostics.hardware_chunk_count(), 0);
         assert_eq!(diagnostics.reason_counts()[GbaMachineRuntimeBoundaryDiagnosticReason::PpuPhaseEdge.index()], 1);
+    }
+
+    #[test]
+    fn exact_service_matches_broad_hardware_chunk_for_simultaneous_ppu_timer_boundary() {
+        let mut exact_machine = build_timer0_overflow_irq_test_machine();
+        let mut broad_machine = build_timer0_overflow_irq_test_machine();
+        let ppu_phase_edge_cycle_count = exact_machine.ppu_controller.cycles_until_next_phase_edge();
+        assert!(ppu_phase_edge_cycle_count > 1);
+        exact_machine
+            .ppu_controller
+            .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count - 1)
+            .unwrap();
+        broad_machine
+            .ppu_controller
+            .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count - 1)
+            .unwrap();
+
+        let next_boundary = next_eventless_runtime_boundary(&mut exact_machine)
+            .unwrap()
+            .unwrap();
+        assert_eq!(next_boundary.cycle_count, 1);
+        assert!(
+            next_boundary
+                .reasons
+                .contains(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge)
+        );
+        assert!(
+            next_boundary
+                .reasons
+                .contains(GbaMachineRuntimeBoundaryReason::TimerOverflow)
+        );
+        let exact_step = service_exact_runtime_boundary_cycle(&mut exact_machine, next_boundary.reasons, 0).unwrap();
+        let broad_step = step_runtime_hardware_chunk(&mut broad_machine, 1).unwrap();
+
+        assert_eq!(exact_step, broad_step);
+        assert_eq!(read_timer0_count(&exact_machine), read_timer0_count(&broad_machine));
+        assert_eq!(
+            exact_machine.ppu_controller.cycles_until_next_phase_edge(),
+            broad_machine.ppu_controller.cycles_until_next_phase_edge()
+        );
+        assert_eq!(
+            exact_machine
+                .memory_map
+                .io_register_bank()
+                .unwrap()
+                .interrupt_request(),
+            broad_machine
+                .memory_map
+                .io_register_bank()
+                .unwrap()
+                .interrupt_request(),
+        );
     }
 
     #[test]
