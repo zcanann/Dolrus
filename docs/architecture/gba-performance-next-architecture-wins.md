@@ -14,17 +14,17 @@ Detailed working notes live in:
 
 ## Current Profile Read
 
-The latest four-GBA desktop profile, taken after cached Thumb block-transfer execution facts landed, changes the order of attack.
+The latest four-GBA desktop profile was taken after runtime deadline caching, eventless boundary-cache reuse, live playback collection trimming, and per-step audio sample aggregation. The old public summary buckets are no longer the named problem. The profile now exposes the real remaining cost shape.
 
 Main signals:
 
-- Runtime boundary machinery is the loudest structural bucket now: `record_runtime_step_chunk` is about 26%, `record_instruction_timer_audio_step_chunks` about 18%, `service_runtime_boundary_chunk` about 14%, with deadline, timer, and eventless-advance helpers also visible.
-- ARM7TDMI execution still dominates the overall run, but the next obvious CPU-only slice is smaller than the scheduler work. Cached instruction lookup, active block-tail execution, timing setup, and Thumb transfer execution remain worth improving.
-- PPU visible-frame capture remains material: bitmap scanline prep and visible scanline capture are still double-digit percentages, and per-pixel bitmap/object work is still visible.
-- DMA and memory-map detached-device work are now clearly worth tracking: DMA service plus mapped-bus detachment is not the top bucket, but it is large enough to become a planned follow-up rather than an incidental cleanup.
-- Load-time ROM metadata work is no longer part of the active performance plan; recent shared immutable ROM/load-plan slices moved that out of the hot path.
+- Runtime boundary servicing is still the first structural target: `service_runtime_step_cycles` is about 28%, `service_instruction_runtime_boundaries` about 21%, `service_exact_runtime_boundary_cycle` about 12%, `step_runtime_hardware_chunk` about 8%, and eventless advance/proof helpers together are still around 12%.
+- PPU visible-frame capture is now the clean second target: `step_ppu_and_capture_visible_frame` is about 15%, `capture_current_visible_scanline` about 14%, and bitmap scanline prep is about 13%.
+- ARM7TDMI execution remains the largest overall category, but the worthwhile CPU work is architectural: active block-tail fence reduction, cached lookup reduction, and decoded-family expansion. Do not chase tiny opcode helper polish.
+- DMA and mapped-bus detached access are now material: DMA service is around 6%, `with_io_register_bank_and_non_io_memory_mut` around 6%, and mapped detached view setup around 5%.
+- Deadline-cache mechanics are still visible, including consume/set helpers and source bitmask lookup. Treat those as cleanup while changing boundary architecture, not as the lead objective.
 
-Implication: continue the architecture plan, but prioritize runtime boundary reduction before squeezing the remaining Thumb block-transfer helper cost.
+Implication: make one more pass at reducing runtime boundary frequency and exact-boundary overhead, then move to PPU bitmap/object-row scale-out unless a new profile proves the runtime bucket is still the dominant unambiguous win.
 
 ## Non-Negotiables
 
@@ -52,73 +52,68 @@ Frame-oriented TAS should compile into this lower-level event model. A normal pe
 
 Playback should not need to record incidental chunk sizes. A replay is correct if it replays the same deterministic event timeline and reaches the same hardware-visible states at the same required observation points. A debug or repro mode may record scheduler decisions, but those decisions are diagnostic evidence, not the source of truth.
 
-## Priority 1. Runtime Boundary Scheduler
+## Priority 1. Runtime Boundary Frequency
 
-The profile says the next big win is not optional diagnostic collection anymore. The hot work is required boundary servicing, repeated deadline queries, and small eventless chunks. The goal is to make the machine prove larger quiet spans while keeping every hardware-visible edge exact.
+The next runtime win is not more public-summary trimming. The hot work is how often we enter boundary service and how much machinery each exact boundary pays. The goal is to make the machine prove larger local quiet spans and service exact hardware edges with the narrowest correct path.
 
-### Phase 1. Split boundary work from public summaries
-
-Current status:
-
-- Live desktop now selects `GbaMachineStepCollection::live_playback()`, which maps to `RuntimeEssentials`; headless smoke opts into `diagnostics()` explicitly because it consumes runtime diagnostic snapshots.
-- Disabled ARM7TDMI execution diagnostics now use a disabled memory-diagnostics view instead of constructing a full borrowed history surface for every instruction.
-- Runtime hardware-boundary servicing is named separately from public step diagnostics, and existing state-equivalence tests cover minimal timer IRQ behavior against full collection.
+### Phase 1. Boundary reason and span telemetry
 
 Action items:
 
-- Add state-equivalence tests comparing minimal collection and full diagnostic collection after the same deterministic run.
+- Add low-overhead diagnostics for runtime boundary reasons: PPU, audio sample, timer overflow, serial, IRQ delay, low-power wake, and audio MMIO replay.
+- Count exact-boundary cycles, full hardware chunks, eventless advances, failed eventless advance attempts, and span length buckets.
+- Keep telemetry gated behind diagnostic collection so live desktop does not pay for counters by default.
+- Use the counters to decide whether the next runtime slice is PPU/audio/timer exact-edge frequency, IRQ delay, audio MMIO replay, or serial conservatism.
 
 Exit criteria:
 
-- Live desktop does not allocate or aggregate public diagnostic summaries unless explicitly requested.
-- Audio remains hooked up end to end while optional timing summaries can be disabled.
+- A perf/smoke run can say which boundary reason is forcing the small steps.
+- Runtime diagnostics can distinguish "many required hardware edges" from "we failed to prove a quiet span."
 
-### Phase 2. Deadline-cache and boundary-query reduction
-
-Current status:
-
-- Runtime cycle service now uses the eventless advance proof for spans that have no exact hardware boundary, avoiding full hardware chunk construction and scratch summary aggregation for quiet spans.
-- Per-source runtime deadline caching is in place for PPU, audio, timer, serial, IRQ delay, and audio MMIO replay; invalidation coverage still needs targeted audit before the exact-now guard can be relaxed.
-- The exact-boundary guard now trusts valid cached eventful boundaries and only refreshes invalid per-source facts, removing repeated PPU/audio/timer refreshes from the common cached path.
-- Exact one-cycle boundary service now consumes unaffected advanceable source deadlines and invalidates only serviced/coupled eventful sources plus serial, instead of discarding all eventful deadline facts after every exact boundary.
-- Low-power and disabled-CPU runtime service now preserves existing eventful deadline facts when no CPU/MMIO mutation occurred before the hardware runtime loop.
-- Full hardware runtime chunks now also consume unserviced advanceable deadline facts and invalidate only sources actually serviced by the chunk, with timer-to-audio coupling preserved.
-- Derived eventful and non-low-power scheduler boundary caches now survive quiet/eventless consumption when their source set is advanceable and unserviced, avoiding repeated min-boundary recombination after safe cycle advances.
-- Eventless advance resolution now answers directly from a valid eventful boundary cache, including exact-zero publication, instead of performing a separate exact-now check and then querying the same boundary again.
+### Phase 2. Exact-boundary narrow service
 
 Action items:
 
-- Add a conservative `no boundary before cycle N` query for machine-local hardware state.
-- Stop asking subsystems for the same boundary facts after instructions that cannot change those facts.
-- Continue tightening invalidation coverage so more runtime service paths update or consume specific source deadlines instead of invalidating all eventful sources.
-- Add tests that randomize allowed max windows while preserving the deterministic event timeline.
+- Prefer `service_exact_runtime_boundary_cycle` for due machine-local boundaries instead of falling back to broad `step_runtime_hardware_chunk` when a cached boundary is due now or due in one cycle.
+- Service only the due sources plus coupled sources, while eventlessly advancing unaffected timer/audio/PPU/serial state for the same cycle.
+- Audit and test simultaneous-source cases: PPU plus DMA trigger, timer plus audio FIFO refill, timer plus IRQ delay, and serial activity.
+- Keep full hardware chunk service as the conservative fallback for unknown or multi-source cases until explicitly proven.
 
 Exit criteria:
 
-- The runtime loop moves time out of repeated `next_eventless_runtime_boundary`, `exact_eventless_runtime_boundary_is_due`, timer deadline, and cached runtime-deadline helpers.
-- Window-size changes do not alter hardware-visible state at required observation points.
+- Profiles move time out of broad `step_runtime_hardware_chunk` and into cheaper exact-source service.
+- Hardware-visible state at HBlank, VBlank, timer overflow, DMA activation, audio sample, IRQ entry, and serial transfer points matches the conservative path.
 
-### Phase 3. Audio, timer, and PPU aggregation
-
-Current status:
-
-- Produced audio samples are now published from the contiguous runtime scratch buffer once per public machine step instead of being copied chunk-by-chunk while recording runtime boundary summaries.
+### Phase 3. Machine-local quiet-window proof
 
 Action items:
 
-- Aggregate audio/timer/PPU chunk outcomes without per-event public span work in live desktop mode.
-- Keep exact sample generation, timer overflow, DMA trigger, IRQ, HBlank, and VBlank behavior.
-- Make publication loss a host-output concern only; never skip emulated PPU state evolution.
-- Add diagnostics that can explain whether time was spent on audio, timer, PPU, DMA, or IRQ boundary servicing.
+- Add a conservative `no machine-local boundary before cycle N` query that rolls up cached PPU, audio, timer, serial, IRQ delay, and audio MMIO replay facts.
+- Let instruction runtime service ask for this proof once per batch/fence instead of re-entering boundary planning after every tiny cycle slice.
+- Keep public host publication out of the proof unless deterministic publication is explicitly part of the run mode.
+- Add randomized max-window tests that preserve the same deterministic event timeline and compare required observation states.
 
 Exit criteria:
 
-- Live desktop can produce audio and frames without also producing full diagnostic chunk history.
-- Dropped host frames are distinguishable from skipped emulation in tests or diagnostics.
+- Runtime work moves out of `service_runtime_step_cycles`, `service_instruction_runtime_boundaries`, `try_advance_runtime_eventlessly`, and `advance_eventless_runtime_cycles`.
+- Changing allowed local step windows does not change hardware-visible state at required boundaries.
+
+### Phase 4. Deadline-cache cleanup while already in the area
+
+Action items:
+
+- Replace hot `GbaMachineRuntimeDeadlineSource::bitmask()` calls with stored masks or const masks where this does not make the API less clear.
+- Continue specific-source invalidation only when touching a path for boundary architecture.
+- Do not spend a standalone phase shaving cache helper overhead unless a new profile shows it has become the limiting bucket.
+
+Exit criteria:
+
+- Cache maintenance does not dominate the profile after the boundary-frequency work.
+- Cache cleanups remain subordinate to correctness and deterministic boundary proof.
 
 ## Priority 2. PPU Render And Publication Scale-Out
 
-Visible-frame capture is still a large multiplier across four GBAs. The target is not a tiny pixel helper improvement; the target is making common live-output modes cheap while preserving the generic resolver for complex cases.
+Visible-frame capture is the clean second target in the latest profile. The target is not a tiny pixel helper improvement; the target is making common live-output modes cheap while preserving the generic resolver for complex cases.
 
 ### Phase 1. Live mode counters and miss reasons
 
@@ -130,8 +125,9 @@ Current status:
 
 Action items:
 
-- Feed the aggregate diagnostic counts into the next smoke/perf run and choose the bitmap, text, affine, or object-row slice from actual frequency.
+- Feed aggregate diagnostic counts into the next smoke/perf run and choose the bitmap, text, affine, or object-row slice from actual frequency.
 - Keep counters low-overhead and gated so they do not become the new runtime cost.
+- Add a short diagnostic report in the desktop/headless run output that exposes dominant display modes, direct-path hit rate, miss reasons, and object/window/blending samples.
 
 Exit criteria:
 
@@ -142,8 +138,9 @@ Exit criteria:
 Action items:
 
 - Continue moving live bitmap output toward row-level runs instead of per-pixel planner searches.
-- Specialize the common "windows and blending inactive" path without weakening alpha, windows, object-window, mosaic, or debug query behavior.
+- Specialize the common "windows and blending inactive" bitmap path without weakening alpha, windows, object-window, mosaic, or debug query behavior.
 - Reuse staged object-row data across the scanline where visibility rules allow it.
+- Avoid repeated `bitmap_output_segments_for_pixel` and object visibility planner searches on scanlines that can be represented as row runs.
 - Keep the generic resolver as the audited fallback for complex scanlines.
 
 Exit criteria:
@@ -169,7 +166,7 @@ Exit criteria:
 
 ## Priority 3. ARM7TDMI Execution Architecture
 
-The CPU path is still important, but the latest profile makes it the third active priority rather than the next first move. Continue CPU work when it removes repeated structural interpreter work, not when it only trims a small helper.
+The CPU path is still the largest broad category, but it is fragmented. Continue CPU work when it removes repeated structural interpreter work, not when it only trims a small helper.
 
 Constraints:
 
@@ -184,6 +181,7 @@ Action items:
 
 - Teach active block-tail execution to run until the next known fence without re-peeking and re-classifying the same facts every instruction.
 - Reconcile runtime timing and device boundaries at the fence, before any next batch begins.
+- Reuse the machine-local quiet-window proof from Priority 1 so CPU batching and hardware boundary timing share one conservative contract.
 - Keep the audit path enabled for targeted correctness runs.
 
 Exit criteria:
@@ -221,7 +219,7 @@ Exit criteria:
 
 ## Priority 4. DMA And Memory-Map Service Cost
 
-DMA service and mapped-bus detached-device access now show up enough to deserve their own track. This is not first in line, but it should not remain invisible.
+DMA service and mapped-bus detached-device access now show up enough to deserve their own track. This is not first in line, but it is no longer speculative.
 
 ### Phase 1. DMA reason counters
 
@@ -229,7 +227,8 @@ Action items:
 
 - Count DMA service calls by trigger source, active channel, transfer length, source region, destination region, and whether audio MMIO replay is involved.
 - Keep the counters gated and low-overhead.
-- Identify whether the visible cost is true DMA payload, detached memory view setup, audio replay summary work, or repeated "no transfer" probing.
+- Identify whether the visible cost is true DMA payload, detached memory view setup, audio replay summary work, or repeated pending-transfer probing.
+- Separate immediate, HBlank, VBlank, audio FIFO, and rewrite/replay-driven DMA in the diagnostics.
 
 Exit criteria:
 
@@ -279,12 +278,12 @@ Exit criteria:
 
 ## Suggested Execution Order
 
-1. Priority 1 Phase 1: separate required hardware boundary servicing from public summaries and make the profile names honest.
-2. Priority 1 Phase 2: reduce repeated deadline queries and widen machine-local eventless spans.
-3. Priority 1 Phase 3: aggregate audio/timer/PPU outcomes without public span work.
-4. Priority 2 Phase 1 and Phase 2: measure PPU mode frequency, then specialize the common live bitmap row paths.
-5. Priority 3 Phase 1: reduce active block-tail repeated lookup/classification only where the runtime boundary model can prove the fence.
-6. Priority 4 Phase 1: add DMA/memory-map reason counters once runtime and PPU buckets are less dominant.
+1. Priority 1 Phase 1: add boundary reason/span telemetry so the remaining runtime bucket is no longer a black box.
+2. Priority 1 Phase 2: narrow exact-boundary service and reduce broad hardware chunk entry when a cached due-source mask is already known.
+3. Priority 1 Phase 3: add machine-local quiet-window proof and randomized window equivalence tests.
+4. Priority 2 Phase 1 and Phase 2: use display diagnostics to pick the common scanline path, then specialize bitmap/object row runs.
+5. Priority 3 Phase 1: reduce active block-tail repeated lookup/classification using the same conservative boundary proof.
+6. Priority 4 Phase 1: add DMA/memory-map reason counters before changing detached-view setup.
 7. Priority 5: widen cross-machine step windows after machine-local boundary facts are strong enough to make it safe.
 
 Reprofile after each structural batch, not after every helper tweak. Stop and document before landing any optimization that changes memory-visible device behavior, cross-machine timing, or deterministic TAS event semantics.

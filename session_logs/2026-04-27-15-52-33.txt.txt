@@ -1,0 +1,16 @@
+Session: 2026-04-27 15:52:33
+
+Goal:
+- Refresh the GBA performance architecture wins plan after the latest four-GBA desktop profile.
+
+Changes:
+- Rewrote the current profile read around the new named buckets: runtime boundary servicing, PPU scanline capture, CPU execution architecture, and DMA/mapped-bus cost.
+- Removed completed runtime cache, public summary, and audio sample aggregation slices from the active action list.
+- Reprioritized the plan around runtime boundary reason/span telemetry, exact-boundary narrow service, machine-local quiet-window proof, PPU bitmap/object-row scale-out, CPU block-tail fences, and DMA diagnostics.
+- Kept deterministic event boundaries and independent-device constraints explicit.
+
+Verification:
+- Documentation-only change; no Rust tests run.
+
+Next:
+- Execute Priority 1 Phase 1 by adding gated runtime boundary reason/span telemetry so the remaining boundary bucket can be split by cause before deeper changes.
