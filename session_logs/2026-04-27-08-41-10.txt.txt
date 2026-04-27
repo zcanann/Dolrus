@@ -1,0 +1,20 @@
+Session log 2026-04-27 08:41:10
+
+Goal:
+- Start executing the refreshed GBA performance architecture plan, beginning with ARM7TDMI block fence metadata.
+
+Changes:
+- Added conservative decoded-block prefix metadata to the GBA ARM7TDMI block store.
+- The metadata records the first runtime fence, program-counter write, execution-mode-change candidate, memory touch, and slow-path op offset for a cached block.
+- Populated the metadata at block commit time from decoded code-shape facts, keeping it tied to the existing block generation and invalidation model.
+- Added tests for register-only blocks reporting no runtime fence and load blocks reporting their first memory runtime fence.
+- Reused the already-peeked active block-tail decoded instruction in the step loop, avoiding a duplicate active-tail peek on the next iteration.
+
+Validation:
+- `cargo test -p emulation-gba-machine block_store`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing warning noise remains around dead code and deprecated test helpers; no new failure was introduced.
+- This lands the metadata foundation for the next active block-tail runner work without changing instruction semantics or allowing runahead through hardware-visible boundaries.

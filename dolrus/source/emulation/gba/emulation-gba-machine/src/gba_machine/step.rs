@@ -172,7 +172,7 @@ struct GbaMachineRuntimeStepAccumulator {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum GbaMachineArm7tdmiInstructionExecutionSource {
     Standard,
-    ActiveBlockTail,
+    ActiveBlockTail(CachedDecodedInstruction),
 }
 
 impl GbaMachineRuntimeStepAccumulator {
@@ -712,7 +712,10 @@ fn execute_arm7tdmi_instruction_budget(
         let mut batched_instruction_runtime_cycle_count = 0;
         let mut batched_instruction_runtime_deadline_cycle_count = 0;
         loop {
-            let cached_decoded_instruction = machine.peek_arm7tdmi_decoded_instruction_for_current_execution()?;
+            let cached_decoded_instruction = match current_instruction_source {
+                GbaMachineArm7tdmiInstructionExecutionSource::Standard => machine.peek_arm7tdmi_decoded_instruction_for_current_execution()?,
+                GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(cached_decoded_instruction) => Some(cached_decoded_instruction),
+            };
             let prebatchable_instruction = instruction_is_runtime_prebatchable_candidate(cached_decoded_instruction)
                 && instruction_runtime_batch_deadline_allows_prebatching(batchable_instruction_runtime_deadline_cycle_count(
                     machine,
@@ -732,7 +735,7 @@ fn execute_arm7tdmi_instruction_budget(
 
             let instruction_step = match current_instruction_source {
                 GbaMachineArm7tdmiInstructionExecutionSource::Standard => machine.execute_next_arm7tdmi_instruction()?,
-                GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail => {
+                GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(_) => {
                     let Some(active_block_tail_step) = try_execute_next_active_block_tail_instruction(machine)? else {
                         // Runtime chunk flushing can surface interrupts or clear the active block cursor
                         // between tail discovery and the next tail execution attempt. Fall back to the
@@ -851,7 +854,7 @@ fn execute_arm7tdmi_instruction_budget(
                 break;
             }
 
-            let Some(_active_block_tail_instruction) = machine.peek_active_arm7tdmi_block_decoded_instruction_for_current_execution()? else {
+            let Some(active_block_tail_instruction) = machine.peek_active_arm7tdmi_block_decoded_instruction_for_current_execution()? else {
                 flush_batched_instruction_runtime_cycles(
                     machine,
                     machine_step_outcome,
@@ -861,7 +864,7 @@ fn execute_arm7tdmi_instruction_budget(
                 )?;
                 break;
             };
-            current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail;
+            current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(active_block_tail_instruction);
         }
     }
 

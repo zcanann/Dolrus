@@ -17,11 +17,16 @@ use super::arm7tdmi_decode_cache::{
 const GBA_ARM7TDMI_BLOCK_CACHE_PAGE_SIZE_BYTES: u32 = 1024;
 const GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT: u32 = 0x0001_0000;
 const GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT: usize = 16;
+const GBA_ARM7TDMI_NO_BLOCK_OP_OFFSET: u16 = u16::MAX;
 const GBA_EWRAM_BYTE_COUNT: u32 = 0x0004_0000;
 const GBA_EWRAM_START_ADDRESS: u32 = 0x0200_0000;
 const GBA_IWRAM_BYTE_COUNT: u32 = 0x0000_8000;
 const GBA_IWRAM_START_ADDRESS: u32 = 0x0300_0000;
 const GBA_ROM_LOCAL_BASE_ADDRESS: u32 = 0;
+const ARM_PROGRAM_STATUS_TRANSFER_WRITE_REGISTER_CLASS_MASK: u32 = 0x0FB0_FFF0;
+const ARM_PROGRAM_STATUS_TRANSFER_WRITE_REGISTER_CLASS_BITS: u32 = 0x0120_F000;
+const ARM_PROGRAM_STATUS_TRANSFER_SAVED_STATUS_REGISTER_BIT: u32 = 1 << 22;
+const ARM_PROGRAM_STATUS_TRANSFER_CONTROL_FIELD_BIT: u32 = 1 << 16;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) enum Arm7tdmiBlockExitKind {
@@ -40,6 +45,7 @@ pub(super) struct DecodedBlockHeader {
     pub(super) op_count: u16,
     pub(super) generation_stamp: u32,
     pub(super) exit_kind: Arm7tdmiBlockExitKind,
+    pub(super) prefix_metadata: DecodedBlockPrefixMetadata,
 }
 
 impl Default for DecodedBlockHeader {
@@ -51,7 +57,88 @@ impl Default for DecodedBlockHeader {
             op_count: 0,
             generation_stamp: 0,
             exit_kind: Arm7tdmiBlockExitKind::default(),
+            prefix_metadata: DecodedBlockPrefixMetadata::default(),
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct DecodedBlockPrefixMetadata {
+    first_runtime_fence_op_offset: u16,
+    first_program_counter_write_op_offset: u16,
+    first_execution_mode_change_op_offset: u16,
+    first_memory_touch_op_offset: u16,
+    first_slow_path_op_offset: u16,
+}
+
+impl Default for DecodedBlockPrefixMetadata {
+    fn default() -> Self {
+        Self {
+            first_runtime_fence_op_offset: GBA_ARM7TDMI_NO_BLOCK_OP_OFFSET,
+            first_program_counter_write_op_offset: GBA_ARM7TDMI_NO_BLOCK_OP_OFFSET,
+            first_execution_mode_change_op_offset: GBA_ARM7TDMI_NO_BLOCK_OP_OFFSET,
+            first_memory_touch_op_offset: GBA_ARM7TDMI_NO_BLOCK_OP_OFFSET,
+            first_slow_path_op_offset: GBA_ARM7TDMI_NO_BLOCK_OP_OFFSET,
+        }
+    }
+}
+
+impl DecodedBlockPrefixMetadata {
+    fn from_ops(block_ops: &[DecodedBlockOp]) -> Result<Self, DolrusError> {
+        let mut metadata = Self::default();
+        for (op_offset, block_op) in block_ops.iter().copied().enumerate() {
+            let op_offset = u16::try_from(op_offset).map_err(|_| DolrusError::new("ARM7TDMI block prefix metadata op offset overflowed"))?;
+            metadata.record_op(op_offset, block_op);
+        }
+
+        Ok(metadata)
+    }
+
+    fn record_op(
+        &mut self,
+        op_offset: u16,
+        block_op: DecodedBlockOp,
+    ) {
+        if block_op_requires_runtime_fence(block_op) && self.first_runtime_fence_op_offset == GBA_ARM7TDMI_NO_BLOCK_OP_OFFSET {
+            self.first_runtime_fence_op_offset = op_offset;
+        }
+        if block_op.flags.writes_program_counter_candidate() && self.first_program_counter_write_op_offset == GBA_ARM7TDMI_NO_BLOCK_OP_OFFSET {
+            self.first_program_counter_write_op_offset = op_offset;
+        }
+        if block_op_execution_mode_change_candidate(block_op) && self.first_execution_mode_change_op_offset == GBA_ARM7TDMI_NO_BLOCK_OP_OFFSET {
+            self.first_execution_mode_change_op_offset = op_offset;
+        }
+        if block_op.memory_kind != DecodedMemoryKind::RegisterOnly && self.first_memory_touch_op_offset == GBA_ARM7TDMI_NO_BLOCK_OP_OFFSET {
+            self.first_memory_touch_op_offset = op_offset;
+        }
+        if block_op.flags.slow_path_required() && self.first_slow_path_op_offset == GBA_ARM7TDMI_NO_BLOCK_OP_OFFSET {
+            self.first_slow_path_op_offset = op_offset;
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn first_runtime_fence_op_offset(self) -> Option<u16> {
+        maybe_block_op_offset(self.first_runtime_fence_op_offset)
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn first_program_counter_write_op_offset(self) -> Option<u16> {
+        maybe_block_op_offset(self.first_program_counter_write_op_offset)
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn first_execution_mode_change_op_offset(self) -> Option<u16> {
+        maybe_block_op_offset(self.first_execution_mode_change_op_offset)
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn first_memory_touch_op_offset(self) -> Option<u16> {
+        maybe_block_op_offset(self.first_memory_touch_op_offset)
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn first_slow_path_op_offset(self) -> Option<u16> {
+        maybe_block_op_offset(self.first_slow_path_op_offset)
     }
 }
 
@@ -552,6 +639,7 @@ impl GbaMachineArm7tdmiBlockStore {
     ) -> Result<ArenaHandle, DolrusError> {
         let first_op_index = u32::try_from(self.ops.len()).map_err(|_| DolrusError::new("ARM7TDMI block cache op storage index overflowed"))?;
         let op_count = u16::try_from(self.builder_ops.len()).map_err(|_| DolrusError::new("ARM7TDMI block cache op count overflowed"))?;
+        let prefix_metadata = DecodedBlockPrefixMetadata::from_ops(self.builder_ops.as_slice())?;
         self.ops.extend_from_slice(self.builder_ops.as_slice());
         self.builder_ops.reset();
         self.cached_block_count = self.cached_block_count.saturating_add(1);
@@ -563,6 +651,7 @@ impl GbaMachineArm7tdmiBlockStore {
             op_count,
             generation_stamp,
             exit_kind,
+            prefix_metadata,
         }))
     }
 
@@ -656,6 +745,22 @@ impl GbaMachineArm7tdmiBlockStore {
         }
 
         Some(block_op)
+    }
+
+    #[cfg(test)]
+    fn active_block_prefix_metadata(
+        &self,
+        active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor,
+    ) -> Option<DecodedBlockPrefixMetadata> {
+        if !active_block_cursor.is_active() || !self.headers.is_valid_handle(active_block_cursor.header_handle) {
+            return None;
+        }
+
+        Some(
+            self.headers
+                .get(active_block_cursor.header_handle)
+                .prefix_metadata,
+        )
     }
 
     #[cfg(test)]
@@ -761,6 +866,12 @@ impl GbaMachine {
         self.arm7tdmi_block_store
             .peek_active_block_op(self.arm7tdmi_active_block_cursor, instruction_address, execution_mode)
             .map(DecodedBlockOp::decoded_instruction)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn active_arm7tdmi_block_prefix_metadata(&self) -> Option<DecodedBlockPrefixMetadata> {
+        self.arm7tdmi_block_store
+            .active_block_prefix_metadata(self.arm7tdmi_active_block_cursor)
     }
 
     pub(super) fn cached_arm7tdmi_block_decoded_instruction_for_execution(
@@ -982,6 +1093,37 @@ const fn thumb_load_store_operation_is_load(operation: Arm7tdmiThumbLoadStoreOpe
             | Arm7tdmiThumbLoadStoreOperation::LoadSignedByte
             | Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword
     )
+}
+
+#[cfg(test)]
+const fn maybe_block_op_offset(op_offset: u16) -> Option<u16> {
+    if op_offset == GBA_ARM7TDMI_NO_BLOCK_OP_OFFSET {
+        None
+    } else {
+        Some(op_offset)
+    }
+}
+
+fn block_op_requires_runtime_fence(block_op: DecodedBlockOp) -> bool {
+    block_op.flags.writes_program_counter_candidate()
+        || block_op.flags.control_transfer_candidate()
+        || block_op.flags.hle_software_interrupt_candidate()
+        || block_op.flags.slow_path_required()
+        || block_op.memory_kind != DecodedMemoryKind::RegisterOnly
+}
+
+fn block_op_execution_mode_change_candidate(block_op: DecodedBlockOp) -> bool {
+    if block_op.handler_kind != DecodedHandlerKind::ArmProgramStatusTransfer {
+        return false;
+    }
+    if block_op.raw_opcode_bits & ARM_PROGRAM_STATUS_TRANSFER_WRITE_REGISTER_CLASS_MASK != ARM_PROGRAM_STATUS_TRANSFER_WRITE_REGISTER_CLASS_BITS {
+        return false;
+    }
+    if block_op.raw_opcode_bits & ARM_PROGRAM_STATUS_TRANSFER_SAVED_STATUS_REGISTER_BIT != 0 {
+        return false;
+    }
+
+    block_op.raw_opcode_bits & ARM_PROGRAM_STATUS_TRANSFER_CONTROL_FIELD_BIT != 0
 }
 
 const fn ewram_local_address(address: u32) -> Option<u32> {

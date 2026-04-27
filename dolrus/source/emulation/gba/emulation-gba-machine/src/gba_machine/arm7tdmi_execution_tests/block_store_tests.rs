@@ -70,6 +70,40 @@ fn arm_work_ram_conservative_block_reuses_the_same_cached_block_after_looping_ba
 }
 
 #[test]
+fn register_only_block_prefix_metadata_reports_no_runtime_fence() {
+    let mut machine = build_arm_work_ram_block_test_machine();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    let prefix_metadata = machine
+        .active_arm7tdmi_block_prefix_metadata()
+        .expect("expected an active block after first instruction");
+    assert_eq!(prefix_metadata.first_runtime_fence_op_offset(), None);
+    assert_eq!(prefix_metadata.first_memory_touch_op_offset(), None);
+    assert_eq!(prefix_metadata.first_program_counter_write_op_offset(), None);
+    assert_eq!(prefix_metadata.first_execution_mode_change_op_offset(), None);
+    assert_eq!(prefix_metadata.first_slow_path_op_offset(), None);
+}
+
+#[test]
+fn load_block_prefix_metadata_reports_first_memory_runtime_fence() {
+    let mut machine = build_arm_word_load_block_test_machine();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    let prefix_metadata = machine
+        .active_arm7tdmi_block_prefix_metadata()
+        .expect("expected an active block after first instruction");
+    assert_eq!(prefix_metadata.first_runtime_fence_op_offset(), Some(0));
+    assert_eq!(prefix_metadata.first_memory_touch_op_offset(), Some(0));
+    assert_eq!(prefix_metadata.first_program_counter_write_op_offset(), None);
+    assert_eq!(prefix_metadata.first_execution_mode_change_op_offset(), None);
+    assert_eq!(prefix_metadata.first_slow_path_op_offset(), None);
+}
+
+#[test]
 fn arm_work_ram_machine_write_invalidates_the_active_block_cursor_before_the_next_instruction() {
     let mut machine = build_arm_work_ram_block_test_machine();
 
