@@ -1,0 +1,32 @@
+﻿Session: GBA performance architecture wins push
+
+Context:
+- Continued the architecture-wins plan after the latest four-GBA profile showed runtime boundary service, PPU capture, ARM execution, and DMA/mapped-bus work as the active buckets.
+- Followed the execution runbook, dependency rules, and kept changes in existing GBA/runtime/headless layers.
+
+Changes landed:
+- Added DMA shape diagnostics across DMA outcomes, machine step outcomes, runtime linked-session diagnostics, and headless smoke JSON. Counters include trigger source, transfer timing, channel, width, source/destination regions, remaining-transfer-unit buckets, completed channel transfers, and audio-MMIO replay-unsafe transfers.
+- Added headless smoke perf summary lines for runtime boundary, PPU/publication, and DMA diagnostics so smoke/profile runs expose the dominant buckets without digging through JSON first.
+- Routed due-now machine-local eventful runtime boundaries through the exact one-cycle service path instead of broad step_runtime_hardware_chunk fallback.
+- Changed runtime deadline source masks to be represented directly by the source enum discriminants, removing the hot match inside repeated itmask() calls.
+- Refreshed docs/architecture/gba-performance-next-architecture-wins.md to mark completed slices and keep the next priorities current.
+
+Verification:
+- cargo fmt --all passed.
+- cargo test -p app-headless top_named_counter_summary passed.
+- cargo test -p app-headless boot_smoke passed.
+- cargo test -p emulation-gba-machine due_now_runtime_boundaries_use_exact_service_instead_of_broad_hardware_chunks passed.
+- cargo test -p emulation-gba-machine one_cycle_runtime_boundaries_use_exact_service_instead_of_broad_hardware_chunks passed.
+- cargo test -p emulation-gba-machine runtime_boundary passed.
+- cargo test --workspace passed.
+
+Commits:
+- d5d52f69 Add DMA shape diagnostics
+- 888f0edd Print headless performance diagnostics
+- 1deaf464 Use exact runtime service for due-now boundaries
+
+Next useful work:
+- Run the smoke/profile pass with runtime, PPU, publication, and DMA diagnostics visible in stdout/JSON.
+- If broad hardware chunks remain high, audit simultaneous-source exact service cases: PPU plus DMA trigger, timer plus audio FIFO refill, timer plus IRQ delay, and serial activity.
+- If PPU still dominates, choose bitmap/text/object-row fast paths from the display-mode and miss-reason counters.
+- Only pursue DMA detached-memory burst cleanup if the new DMA shape counters show stable long bursts or repeated setup dominating useful transfer work.
