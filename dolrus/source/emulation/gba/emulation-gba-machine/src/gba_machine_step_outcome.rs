@@ -1,13 +1,162 @@
 use common_errors::DolrusError;
 use common_types::{FrameIndex, ScratchSpan, ScratchVec};
 use emulation_gba_audio::{GbaAudioDirectSoundChannelId, GbaAudioDirectSoundStepSummary, GbaAudioStereoSample, GbaAudioTimerStepChunk};
+use emulation_gba_dma::{GbaDmaChannelId, GbaDmaTransferStepOutcome};
 use emulation_gba_ppu::GbaPpuStepOutcome;
 use emulation_gba_serial::GbaSerialStepOutcome;
 use emulation_gba_timers::{GBA_TIMER_COUNT, GbaTimerId};
 
 const GBA_MACHINE_AUDIO_DIRECT_SOUND_CHANNEL_COUNT: usize = GbaAudioDirectSoundChannelId::ALL.len();
+pub const GBA_MACHINE_DMA_SERVICE_TRIGGER_COUNT: usize = 5;
+pub const GBA_MACHINE_DMA_TRANSFER_TIMING_COUNT: usize = 4;
+pub const GBA_MACHINE_DMA_CHANNEL_COUNT: usize = GbaDmaChannelId::ALL.len();
+pub const GBA_MACHINE_DMA_TRANSFER_WIDTH_COUNT: usize = 2;
+pub const GBA_MACHINE_DMA_ADDRESS_REGION_COUNT: usize = 16;
+pub const GBA_MACHINE_DMA_REMAINING_UNIT_BUCKET_COUNT: usize = 8;
 pub const GBA_MACHINE_RUNTIME_BOUNDARY_DIAGNOSTIC_REASON_COUNT: usize = 7;
 pub const GBA_MACHINE_RUNTIME_BOUNDARY_SPAN_BUCKET_COUNT: usize = 8;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineDmaServiceTrigger {
+    ImmediatePending,
+    PostInstruction,
+    AudioFifo,
+    HBlank,
+    VBlank,
+}
+
+impl GbaMachineDmaServiceTrigger {
+    pub const ALL: [Self; GBA_MACHINE_DMA_SERVICE_TRIGGER_COUNT] = [
+        Self::ImmediatePending,
+        Self::PostInstruction,
+        Self::AudioFifo,
+        Self::HBlank,
+        Self::VBlank,
+    ];
+
+    pub const fn index(self) -> usize {
+        match self {
+            Self::ImmediatePending => 0,
+            Self::PostInstruction => 1,
+            Self::AudioFifo => 2,
+            Self::HBlank => 3,
+            Self::VBlank => 4,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::ImmediatePending => "immediate_pending",
+            Self::PostInstruction => "post_instruction",
+            Self::AudioFifo => "audio_fifo",
+            Self::HBlank => "hblank",
+            Self::VBlank => "vblank",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct GbaMachineDmaServiceDiagnostics {
+    transfer_count: u32,
+    completed_channel_transfer_count: u32,
+    audio_mmio_replay_unsafe_transfer_count: u32,
+    trigger_counts: [u32; GBA_MACHINE_DMA_SERVICE_TRIGGER_COUNT],
+    transfer_timing_counts: [u32; GBA_MACHINE_DMA_TRANSFER_TIMING_COUNT],
+    channel_counts: [u32; GBA_MACHINE_DMA_CHANNEL_COUNT],
+    transfer_width_counts: [u32; GBA_MACHINE_DMA_TRANSFER_WIDTH_COUNT],
+    source_region_counts: [u32; GBA_MACHINE_DMA_ADDRESS_REGION_COUNT],
+    destination_region_counts: [u32; GBA_MACHINE_DMA_ADDRESS_REGION_COUNT],
+    remaining_transfer_unit_bucket_counts: [u32; GBA_MACHINE_DMA_REMAINING_UNIT_BUCKET_COUNT],
+}
+
+impl GbaMachineDmaServiceDiagnostics {
+    pub const fn transfer_count(self) -> u32 {
+        self.transfer_count
+    }
+
+    pub const fn completed_channel_transfer_count(self) -> u32 {
+        self.completed_channel_transfer_count
+    }
+
+    pub const fn audio_mmio_replay_unsafe_transfer_count(self) -> u32 {
+        self.audio_mmio_replay_unsafe_transfer_count
+    }
+
+    pub const fn trigger_counts(self) -> [u32; GBA_MACHINE_DMA_SERVICE_TRIGGER_COUNT] {
+        self.trigger_counts
+    }
+
+    pub const fn transfer_timing_counts(self) -> [u32; GBA_MACHINE_DMA_TRANSFER_TIMING_COUNT] {
+        self.transfer_timing_counts
+    }
+
+    pub const fn channel_counts(self) -> [u32; GBA_MACHINE_DMA_CHANNEL_COUNT] {
+        self.channel_counts
+    }
+
+    pub const fn transfer_width_counts(self) -> [u32; GBA_MACHINE_DMA_TRANSFER_WIDTH_COUNT] {
+        self.transfer_width_counts
+    }
+
+    pub const fn source_region_counts(self) -> [u32; GBA_MACHINE_DMA_ADDRESS_REGION_COUNT] {
+        self.source_region_counts
+    }
+
+    pub const fn destination_region_counts(self) -> [u32; GBA_MACHINE_DMA_ADDRESS_REGION_COUNT] {
+        self.destination_region_counts
+    }
+
+    pub const fn remaining_transfer_unit_bucket_counts(self) -> [u32; GBA_MACHINE_DMA_REMAINING_UNIT_BUCKET_COUNT] {
+        self.remaining_transfer_unit_bucket_counts
+    }
+
+    pub(crate) fn accumulate(
+        &mut self,
+        other: Self,
+    ) {
+        self.transfer_count = self.transfer_count.saturating_add(other.transfer_count);
+        self.completed_channel_transfer_count = self
+            .completed_channel_transfer_count
+            .saturating_add(other.completed_channel_transfer_count);
+        self.audio_mmio_replay_unsafe_transfer_count = self
+            .audio_mmio_replay_unsafe_transfer_count
+            .saturating_add(other.audio_mmio_replay_unsafe_transfer_count);
+        saturating_add_counter_array(&mut self.trigger_counts, other.trigger_counts);
+        saturating_add_counter_array(&mut self.transfer_timing_counts, other.transfer_timing_counts);
+        saturating_add_counter_array(&mut self.channel_counts, other.channel_counts);
+        saturating_add_counter_array(&mut self.transfer_width_counts, other.transfer_width_counts);
+        saturating_add_counter_array(&mut self.source_region_counts, other.source_region_counts);
+        saturating_add_counter_array(&mut self.destination_region_counts, other.destination_region_counts);
+        saturating_add_counter_array(&mut self.remaining_transfer_unit_bucket_counts, other.remaining_transfer_unit_bucket_counts);
+    }
+
+    pub(crate) fn record_transfer(
+        &mut self,
+        trigger: GbaMachineDmaServiceTrigger,
+        transfer_outcome: &GbaDmaTransferStepOutcome,
+        audio_mmio_timed_replay_safe: bool,
+    ) {
+        self.transfer_count = self.transfer_count.saturating_add(1);
+        if transfer_outcome.completed_channel_transfer() {
+            self.completed_channel_transfer_count = self.completed_channel_transfer_count.saturating_add(1);
+        }
+        if !audio_mmio_timed_replay_safe {
+            self.audio_mmio_replay_unsafe_transfer_count = self.audio_mmio_replay_unsafe_transfer_count.saturating_add(1);
+        }
+        self.trigger_counts[trigger.index()] = self.trigger_counts[trigger.index()].saturating_add(1);
+        self.transfer_timing_counts[transfer_outcome.transfer_timing().index()] =
+            self.transfer_timing_counts[transfer_outcome.transfer_timing().index()].saturating_add(1);
+        self.channel_counts[transfer_outcome.channel_id().index()] = self.channel_counts[transfer_outcome.channel_id().index()].saturating_add(1);
+        self.transfer_width_counts[transfer_outcome.transfer_width().index()] =
+            self.transfer_width_counts[transfer_outcome.transfer_width().index()].saturating_add(1);
+        self.source_region_counts[dma_address_region_index(transfer_outcome.source_address())] =
+            self.source_region_counts[dma_address_region_index(transfer_outcome.source_address())].saturating_add(1);
+        self.destination_region_counts[dma_address_region_index(transfer_outcome.destination_address())] =
+            self.destination_region_counts[dma_address_region_index(transfer_outcome.destination_address())].saturating_add(1);
+        let remaining_bucket = dma_remaining_transfer_unit_bucket_index(transfer_outcome.remaining_transfer_unit_count());
+        self.remaining_transfer_unit_bucket_counts[remaining_bucket] = self.remaining_transfer_unit_bucket_counts[remaining_bucket].saturating_add(1);
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GbaMachineRuntimeBoundaryDiagnosticReason {
@@ -177,6 +326,7 @@ pub struct GbaMachineStepOutcome {
     audio_produced_stereo_sample_span: ScratchSpan,
     audio_produced_stereo_samples: ScratchVec<GbaAudioStereoSample>,
     completed_frame_handoff_count: u32,
+    dma_service_diagnostics: GbaMachineDmaServiceDiagnostics,
     executed_arm7tdmi_instruction_count: u32,
     hblank_dma_activation_count: u32,
     latest_completed_frame_index: Option<FrameIndex>,
@@ -197,6 +347,7 @@ impl GbaMachineStepOutcome {
         self.audio_produced_stereo_sample_span = ScratchSpan::empty();
         self.audio_produced_stereo_samples.reset();
         self.completed_frame_handoff_count = 0;
+        self.dma_service_diagnostics = GbaMachineDmaServiceDiagnostics::default();
         self.executed_arm7tdmi_instruction_count = 0;
         self.hblank_dma_activation_count = 0;
         self.latest_completed_frame_index = None;
@@ -221,6 +372,10 @@ impl GbaMachineStepOutcome {
 
     pub const fn completed_frame_handoff_count(&self) -> u32 {
         self.completed_frame_handoff_count
+    }
+
+    pub const fn dma_service_diagnostics(&self) -> GbaMachineDmaServiceDiagnostics {
+        self.dma_service_diagnostics
     }
 
     pub const fn executed_arm7tdmi_instruction_count(&self) -> u32 {
@@ -517,6 +672,13 @@ impl GbaMachineStepOutcome {
         self.serviced_dma_transfer_count += serviced_dma_transfer_count;
     }
 
+    pub(crate) fn record_dma_service_diagnostics(
+        &mut self,
+        dma_service_diagnostics: GbaMachineDmaServiceDiagnostics,
+    ) {
+        self.dma_service_diagnostics.accumulate(dma_service_diagnostics);
+    }
+
     pub(crate) fn record_special_dma_activation(&mut self) {
         self.special_dma_activation_count += 1;
     }
@@ -544,6 +706,32 @@ const fn runtime_boundary_span_bucket_index(active_cycle_count: u32) -> usize {
         129..=512 => 5,
         513..=2048 => 6,
         _ => 7,
+    }
+}
+
+const fn dma_address_region_index(address: u32) -> usize {
+    ((address >> 24) & 0x0F) as usize
+}
+
+const fn dma_remaining_transfer_unit_bucket_index(remaining_transfer_unit_count: u32) -> usize {
+    match remaining_transfer_unit_count {
+        0 => 0,
+        1 => 1,
+        2..=4 => 2,
+        5..=16 => 3,
+        17..=64 => 4,
+        65..=256 => 5,
+        257..=1024 => 6,
+        _ => 7,
+    }
+}
+
+fn saturating_add_counter_array<const N: usize>(
+    target: &mut [u32; N],
+    other: [u32; N],
+) {
+    for (target_count, other_count) in target.iter_mut().zip(other) {
+        *target_count = target_count.saturating_add(other_count);
     }
 }
 

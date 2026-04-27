@@ -241,6 +241,7 @@ impl GbaDmaController {
             prepared_transfer.source_address(),
             prepared_transfer.destination_address(),
             prepared_transfer.transferred_value(),
+            prepared_transfer.control().timing(),
             prepared_transfer.transfer_width(),
             remaining_transfer_unit_count,
             completed_channel_transfer,

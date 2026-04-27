@@ -23,7 +23,9 @@ pub use gba_machine_recent_hle_software_interrupt_state::{GbaMachineRecentHleSof
 pub use gba_machine_runtime_state::{GbaMachineLowPowerState, GbaMachineRuntimeState};
 pub use gba_machine_step_collection::GbaMachineStepCollection;
 pub use gba_machine_step_outcome::{
-    GBA_MACHINE_RUNTIME_BOUNDARY_DIAGNOSTIC_REASON_COUNT, GBA_MACHINE_RUNTIME_BOUNDARY_SPAN_BUCKET_COUNT, GbaMachineRuntimeBoundaryDiagnosticReason,
+    GBA_MACHINE_DMA_ADDRESS_REGION_COUNT, GBA_MACHINE_DMA_CHANNEL_COUNT, GBA_MACHINE_DMA_REMAINING_UNIT_BUCKET_COUNT, GBA_MACHINE_DMA_SERVICE_TRIGGER_COUNT,
+    GBA_MACHINE_DMA_TRANSFER_TIMING_COUNT, GBA_MACHINE_DMA_TRANSFER_WIDTH_COUNT, GBA_MACHINE_RUNTIME_BOUNDARY_DIAGNOSTIC_REASON_COUNT,
+    GBA_MACHINE_RUNTIME_BOUNDARY_SPAN_BUCKET_COUNT, GbaMachineDmaServiceDiagnostics, GbaMachineDmaServiceTrigger, GbaMachineRuntimeBoundaryDiagnosticReason,
     GbaMachineRuntimeBoundaryDiagnostics, GbaMachineStepOutcome,
 };
 pub use gba_machine_visible_frame::GbaMachineVisibleFrame;

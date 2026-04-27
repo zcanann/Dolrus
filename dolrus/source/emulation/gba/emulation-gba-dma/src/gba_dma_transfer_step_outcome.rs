@@ -1,4 +1,4 @@
-use crate::{GbaDmaChannelId, GbaDmaTransferWidth};
+use crate::{GbaDmaChannelId, GbaDmaTransferTiming, GbaDmaTransferWidth};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaDmaTransferStepOutcome {
@@ -6,6 +6,7 @@ pub struct GbaDmaTransferStepOutcome {
     source_address: u32,
     destination_address: u32,
     transferred_value: u32,
+    transfer_timing: GbaDmaTransferTiming,
     transfer_width: GbaDmaTransferWidth,
     remaining_transfer_unit_count: u32,
     completed_channel_transfer: bool,
@@ -17,6 +18,7 @@ impl GbaDmaTransferStepOutcome {
         source_address: u32,
         destination_address: u32,
         transferred_value: u32,
+        transfer_timing: GbaDmaTransferTiming,
         transfer_width: GbaDmaTransferWidth,
         remaining_transfer_unit_count: u32,
         completed_channel_transfer: bool,
@@ -26,6 +28,7 @@ impl GbaDmaTransferStepOutcome {
             source_address,
             destination_address,
             transferred_value,
+            transfer_timing,
             transfer_width,
             remaining_transfer_unit_count,
             completed_channel_transfer,
@@ -54,6 +57,10 @@ impl GbaDmaTransferStepOutcome {
 
     pub const fn transferred_value(&self) -> u32 {
         self.transferred_value
+    }
+
+    pub const fn transfer_timing(&self) -> GbaDmaTransferTiming {
+        self.transfer_timing
     }
 
     pub const fn transfer_width(&self) -> GbaDmaTransferWidth {

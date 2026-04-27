@@ -16,4 +16,22 @@ impl GbaDmaTransferTiming {
             _ => unreachable!(),
         }
     }
+
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Immediate => 0,
+            Self::VBlank => 1,
+            Self::HBlank => 2,
+            Self::Special => 3,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Immediate => "immediate",
+            Self::VBlank => "vblank",
+            Self::HBlank => "hblank",
+            Self::Special => "special",
+        }
+    }
 }

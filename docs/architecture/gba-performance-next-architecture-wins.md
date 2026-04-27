@@ -21,7 +21,7 @@ Main signals:
 - Runtime boundary servicing is still the first structural target: `service_runtime_step_cycles` is about 28%, `service_instruction_runtime_boundaries` about 21%, `service_exact_runtime_boundary_cycle` about 12%, `step_runtime_hardware_chunk` about 8%, and eventless advance/proof helpers together are still around 12%.
 - PPU visible-frame capture is now the clean second target: `step_ppu_and_capture_visible_frame` is about 15%, `capture_current_visible_scanline` about 14%, and bitmap scanline prep is about 13%.
 - ARM7TDMI execution remains the largest overall category, but the worthwhile CPU work is architectural: active block-tail fence reduction, cached lookup reduction, and decoded-family expansion. Do not chase tiny opcode helper polish.
-- DMA and mapped-bus detached access are now material: DMA service is around 6%, `with_io_register_bank_and_non_io_memory_mut` around 6%, and mapped detached view setup around 5%.
+- DMA and mapped-bus detached access are now material: DMA service is around 6%, `with_io_register_bank_and_non_io_memory_mut` around 6%, and mapped detached view setup around 5%. DMA shape telemetry is now wired; use the next diagnostic run to separate payload work, repeated setup, audio-MMIO replay, and trigger frequency.
 - Deadline-cache mechanics are still visible, including consume/set helpers and source bitmask lookup. Treat those as cleanup while changing boundary architecture, not as the lead objective.
 
 Implication: make one more pass at reducing runtime boundary frequency and exact-boundary overhead, then move to PPU bitmap/object-row scale-out unless a new profile proves the runtime bucket is still the dominant unambiguous win.
@@ -232,22 +232,29 @@ DMA service and mapped-bus detached-device access now show up enough to deserve 
 
 ### Phase 1. DMA reason counters
 
-Action items:
+Current status:
 
-- Count DMA service calls by trigger source, active channel, transfer length, source region, destination region, and whether audio MMIO replay is involved.
-- Keep the counters gated and low-overhead.
-- Identify whether the visible cost is true DMA payload, detached memory view setup, audio replay summary work, or repeated pending-transfer probing.
-- Separate immediate, HBlank, VBlank, audio FIFO, and rewrite/replay-driven DMA in the diagnostics.
+- DMA service diagnostics now count transfer trigger source, transfer timing, channel, width, source region, destination region, remaining-transfer-unit bucket, completed channel transfers, and audio-MMIO replay-unsafe transfers.
+- The counters flow through machine step outcomes, runtime linked-session diagnostics, and headless smoke JSON.
+- Counter collection remains gated behind public step diagnostics.
+
+Remaining action items:
+
+- Run a diagnostic smoke/profile pass and decide whether the next DMA slice is true payload work, detached memory view setup, audio replay summary work, or repeated pending-transfer probing.
+- If repeated pending probing is material, add a narrower pending-state query before touching memory-map setup.
 
 Exit criteria:
 
 - The next DMA slice is selected from measured transfer shape, not from profiler names alone.
+- The reported trigger/timing/region buckets can explain the hot DMA profile for at least one representative run.
 
 ### Phase 2. Detached-memory access cleanup
 
 Action items:
 
 - Audit `with_io_register_bank_and_non_io_memory_mut` and mapped-bus detached views for repeated setup that can be carried across a DMA burst.
+- If diagnostics show long same-channel bursts through stable source/destination regions, prototype a burst-local memory view that is created once per real burst, not once per transfer unit.
+- If diagnostics show mostly one-unit transfers or MMIO-heavy destinations, leave burst-local views alone and move the DMA track behind runtime/PPU work.
 - Preserve exact MMIO ordering, IO register bank side effects, and memory aliasing behavior.
 - Keep device emulation memory-correct under buggy or malicious guest code.
 
@@ -287,12 +294,12 @@ Exit criteria:
 
 ## Suggested Execution Order
 
-1. Run a diagnostic smoke/profile pass and read the new runtime-boundary reason/span counters.
-2. Priority 1 Phase 2: finish due-now exact-boundary service if the counters show broad hardware chunks are still a major fallback.
-3. Priority 1 Phase 3: add machine-local quiet-window proof and randomized window equivalence tests.
+1. Run a diagnostic smoke/profile pass and read runtime-boundary counters, PPU display counters, publication counters, and the new DMA shape counters together.
+2. Priority 1 Phase 2: finish due-now exact-boundary service if broad hardware chunks are still a major fallback.
+3. Priority 1 Phase 3: add machine-local quiet-window proof and randomized window equivalence tests if failed/eventless proof or instruction-boundary churn remains high.
 4. Priority 2 Phase 1 and Phase 2: use display diagnostics to pick the common scanline path, then specialize bitmap/object row runs.
-5. Priority 3 Phase 1: reduce active block-tail repeated lookup/classification using the same conservative boundary proof.
-6. Priority 4 Phase 1: add DMA/memory-map reason counters before changing detached-view setup.
+5. Priority 4 Phase 2: pursue detached-memory burst cleanup only if DMA counters show longer stable bursts or repeated setup dominating useful DMA work.
+6. Priority 3 Phase 1: reduce active block-tail repeated lookup/classification using the same conservative boundary proof.
 7. Priority 5: widen cross-machine step windows after machine-local boundary facts are strong enough to make it safe.
 
 Reprofile after each structural batch, not after every helper tweak. Stop and document before landing any optimization that changes memory-visible device behavior, cross-machine timing, or deterministic TAS event semantics.

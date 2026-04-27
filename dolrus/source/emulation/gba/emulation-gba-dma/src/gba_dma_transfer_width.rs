@@ -11,6 +11,20 @@ impl GbaDmaTransferWidth {
         if width_bit_is_set { Self::Word } else { Self::Halfword }
     }
 
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Halfword => 0,
+            Self::Word => 1,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Halfword => "halfword",
+            Self::Word => "word",
+        }
+    }
+
     pub const fn access_width(self) -> Arm7tdmiMemoryAccessWidth {
         match self {
             Self::Halfword => Arm7tdmiMemoryAccessWidth::Halfword,

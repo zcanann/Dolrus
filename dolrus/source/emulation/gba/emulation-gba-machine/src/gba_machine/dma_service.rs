@@ -6,6 +6,7 @@ use super::{
     dma_destination_store::{apply_staged_dma_mmio_writes, store_dma_destination},
     dma_source_memory::GbaMachineDmaSourceMemory,
 };
+use crate::{GbaMachineDmaServiceDiagnostics, GbaMachineDmaServiceTrigger};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct GbaMachineDmaTransferServiceOutcome {
@@ -25,16 +26,29 @@ impl GbaMachineDmaTransferServiceOutcome {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 pub(super) struct GbaMachineDmaServiceSummary {
     audio_mmio_timed_replay_safe: bool,
+    diagnostics: GbaMachineDmaServiceDiagnostics,
     serviced_transfer_count: u32,
 }
+
+impl PartialEq for GbaMachineDmaServiceSummary {
+    fn eq(
+        &self,
+        other: &Self,
+    ) -> bool {
+        self.audio_mmio_timed_replay_safe == other.audio_mmio_timed_replay_safe && self.serviced_transfer_count == other.serviced_transfer_count
+    }
+}
+
+impl Eq for GbaMachineDmaServiceSummary {}
 
 impl Default for GbaMachineDmaServiceSummary {
     fn default() -> Self {
         Self {
             audio_mmio_timed_replay_safe: true,
+            diagnostics: GbaMachineDmaServiceDiagnostics::default(),
             serviced_transfer_count: 0,
         }
     }
@@ -42,12 +56,13 @@ impl Default for GbaMachineDmaServiceSummary {
 
 impl GbaMachineDmaServiceSummary {
     #[cfg(test)]
-    pub(super) const fn new(
+    pub(super) fn new(
         serviced_transfer_count: u32,
         audio_mmio_timed_replay_safe: bool,
     ) -> Self {
         Self {
             audio_mmio_timed_replay_safe,
+            diagnostics: GbaMachineDmaServiceDiagnostics::default(),
             serviced_transfer_count,
         }
     }
@@ -60,8 +75,14 @@ impl GbaMachineDmaServiceSummary {
         self.serviced_transfer_count
     }
 
+    pub(super) const fn diagnostics(self) -> GbaMachineDmaServiceDiagnostics {
+        self.diagnostics
+    }
+
     fn record_transfer(
         &mut self,
+        trigger: GbaMachineDmaServiceTrigger,
+        transfer_outcome: &GbaDmaTransferStepOutcome,
         transfer_audio_mmio_timed_replay_safe: bool,
     ) -> Result<(), DolrusError> {
         self.serviced_transfer_count = self
@@ -71,12 +92,28 @@ impl GbaMachineDmaServiceSummary {
         if !transfer_audio_mmio_timed_replay_safe {
             self.audio_mmio_timed_replay_safe = false;
         }
+        self.diagnostics
+            .record_transfer(trigger, transfer_outcome, transfer_audio_mmio_timed_replay_safe);
 
+        Ok(())
+    }
+
+    pub(super) fn accumulate(
+        &mut self,
+        other: Self,
+    ) -> Result<(), DolrusError> {
+        self.serviced_transfer_count = self
+            .serviced_transfer_count
+            .checked_add(other.serviced_transfer_count)
+            .ok_or_else(|| DolrusError::new("gba machine DMA serviced transfer count overflowed"))?;
+        self.audio_mmio_timed_replay_safe &= other.audio_mmio_timed_replay_safe;
+        self.diagnostics.accumulate(other.diagnostics);
         Ok(())
     }
 }
 
 impl GbaMachine {
+    #[cfg(test)]
     pub(crate) fn service_next_dma_transfer(&mut self) -> Result<Option<GbaDmaTransferStepOutcome>, DolrusError> {
         Ok(self
             .service_next_dma_transfer_with_summary()?
@@ -152,23 +189,18 @@ impl GbaMachine {
             })
     }
 
-    pub(super) fn service_all_pending_dma_transfers(&mut self) -> Result<u32, DolrusError> {
-        let mut serviced_transfer_count = 0u32;
-
-        while self.service_next_dma_transfer()?.is_some() {
-            serviced_transfer_count = serviced_transfer_count
-                .checked_add(1)
-                .ok_or_else(|| DolrusError::new("gba machine DMA serviced transfer count overflowed"))?;
-        }
-
-        Ok(serviced_transfer_count)
+    pub(super) fn service_all_pending_dma_transfers_with_audio_mmio_replay_summary(&mut self) -> Result<GbaMachineDmaServiceSummary, DolrusError> {
+        self.service_all_pending_dma_transfers_with_trigger_summary(GbaMachineDmaServiceTrigger::PostInstruction)
     }
 
-    pub(super) fn service_all_pending_dma_transfers_with_audio_mmio_replay_summary(&mut self) -> Result<GbaMachineDmaServiceSummary, DolrusError> {
+    pub(super) fn service_all_pending_dma_transfers_with_trigger_summary(
+        &mut self,
+        trigger: GbaMachineDmaServiceTrigger,
+    ) -> Result<GbaMachineDmaServiceSummary, DolrusError> {
         let mut service_summary = GbaMachineDmaServiceSummary::default();
 
         while let Some(service_outcome) = self.service_next_dma_transfer_with_summary()? {
-            service_summary.record_transfer(service_outcome.audio_mmio_timed_replay_safe)?;
+            service_summary.record_transfer(trigger, &service_outcome.transfer_outcome, service_outcome.audio_mmio_timed_replay_safe)?;
         }
 
         Ok(service_summary)

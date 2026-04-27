@@ -1,8 +1,9 @@
 use std::collections::HashSet;
 
 use emulation_gba_machine::{
-    GBA_MACHINE_RUNTIME_BOUNDARY_DIAGNOSTIC_REASON_COUNT, GBA_MACHINE_RUNTIME_BOUNDARY_SPAN_BUCKET_COUNT, GbaMachine, GbaMachineDisplayState,
-    GbaMachineLowPowerState, GbaMachineRuntimeState, GbaMachineStepOutcome,
+    GBA_MACHINE_DMA_ADDRESS_REGION_COUNT, GBA_MACHINE_DMA_CHANNEL_COUNT, GBA_MACHINE_DMA_REMAINING_UNIT_BUCKET_COUNT, GBA_MACHINE_DMA_SERVICE_TRIGGER_COUNT,
+    GBA_MACHINE_DMA_TRANSFER_TIMING_COUNT, GBA_MACHINE_DMA_TRANSFER_WIDTH_COUNT, GBA_MACHINE_RUNTIME_BOUNDARY_DIAGNOSTIC_REASON_COUNT,
+    GBA_MACHINE_RUNTIME_BOUNDARY_SPAN_BUCKET_COUNT, GbaMachine, GbaMachineDisplayState, GbaMachineLowPowerState, GbaMachineRuntimeState, GbaMachineStepOutcome,
 };
 
 const GBA_DISPLAY_MODE_DIAGNOSTIC_BUCKET_COUNT: usize = 8;
@@ -18,6 +19,15 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     vblank_entry_count: u64,
     vblank_exit_count: u64,
     serviced_dma_transfer_count: u64,
+    dma_completed_channel_transfer_count: u64,
+    dma_audio_mmio_replay_unsafe_transfer_count: u64,
+    dma_service_trigger_counts: [u64; GBA_MACHINE_DMA_SERVICE_TRIGGER_COUNT],
+    dma_transfer_timing_counts: [u64; GBA_MACHINE_DMA_TRANSFER_TIMING_COUNT],
+    dma_channel_counts: [u64; GBA_MACHINE_DMA_CHANNEL_COUNT],
+    dma_transfer_width_counts: [u64; GBA_MACHINE_DMA_TRANSFER_WIDTH_COUNT],
+    dma_source_region_counts: [u64; GBA_MACHINE_DMA_ADDRESS_REGION_COUNT],
+    dma_destination_region_counts: [u64; GBA_MACHINE_DMA_ADDRESS_REGION_COUNT],
+    dma_remaining_transfer_unit_bucket_counts: [u64; GBA_MACHINE_DMA_REMAINING_UNIT_BUCKET_COUNT],
     hblank_dma_activation_count: u64,
     vblank_dma_activation_count: u64,
     special_dma_activation_count: u64,
@@ -113,6 +123,42 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub const fn serviced_dma_transfer_count(&self) -> u64 {
         self.serviced_dma_transfer_count
+    }
+
+    pub const fn dma_completed_channel_transfer_count(&self) -> u64 {
+        self.dma_completed_channel_transfer_count
+    }
+
+    pub const fn dma_audio_mmio_replay_unsafe_transfer_count(&self) -> u64 {
+        self.dma_audio_mmio_replay_unsafe_transfer_count
+    }
+
+    pub const fn dma_service_trigger_counts(&self) -> &[u64; GBA_MACHINE_DMA_SERVICE_TRIGGER_COUNT] {
+        &self.dma_service_trigger_counts
+    }
+
+    pub const fn dma_transfer_timing_counts(&self) -> &[u64; GBA_MACHINE_DMA_TRANSFER_TIMING_COUNT] {
+        &self.dma_transfer_timing_counts
+    }
+
+    pub const fn dma_channel_counts(&self) -> &[u64; GBA_MACHINE_DMA_CHANNEL_COUNT] {
+        &self.dma_channel_counts
+    }
+
+    pub const fn dma_transfer_width_counts(&self) -> &[u64; GBA_MACHINE_DMA_TRANSFER_WIDTH_COUNT] {
+        &self.dma_transfer_width_counts
+    }
+
+    pub const fn dma_source_region_counts(&self) -> &[u64; GBA_MACHINE_DMA_ADDRESS_REGION_COUNT] {
+        &self.dma_source_region_counts
+    }
+
+    pub const fn dma_destination_region_counts(&self) -> &[u64; GBA_MACHINE_DMA_ADDRESS_REGION_COUNT] {
+        &self.dma_destination_region_counts
+    }
+
+    pub const fn dma_remaining_transfer_unit_bucket_counts(&self) -> &[u64; GBA_MACHINE_DMA_REMAINING_UNIT_BUCKET_COUNT] {
+        &self.dma_remaining_transfer_unit_bucket_counts
     }
 
     pub const fn hblank_dma_activation_count(&self) -> u64 {
@@ -404,6 +450,28 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             .snapshot
             .serviced_dma_transfer_count
             .saturating_add(u64::from(step_outcome.serviced_dma_transfer_count()));
+        let dma_service_diagnostics = step_outcome.dma_service_diagnostics();
+        self.snapshot.dma_completed_channel_transfer_count = self
+            .snapshot
+            .dma_completed_channel_transfer_count
+            .saturating_add(u64::from(dma_service_diagnostics.completed_channel_transfer_count()));
+        self.snapshot.dma_audio_mmio_replay_unsafe_transfer_count = self
+            .snapshot
+            .dma_audio_mmio_replay_unsafe_transfer_count
+            .saturating_add(u64::from(dma_service_diagnostics.audio_mmio_replay_unsafe_transfer_count()));
+        add_u32_counts_to_u64_counts(&mut self.snapshot.dma_service_trigger_counts, dma_service_diagnostics.trigger_counts());
+        add_u32_counts_to_u64_counts(&mut self.snapshot.dma_transfer_timing_counts, dma_service_diagnostics.transfer_timing_counts());
+        add_u32_counts_to_u64_counts(&mut self.snapshot.dma_channel_counts, dma_service_diagnostics.channel_counts());
+        add_u32_counts_to_u64_counts(&mut self.snapshot.dma_transfer_width_counts, dma_service_diagnostics.transfer_width_counts());
+        add_u32_counts_to_u64_counts(&mut self.snapshot.dma_source_region_counts, dma_service_diagnostics.source_region_counts());
+        add_u32_counts_to_u64_counts(
+            &mut self.snapshot.dma_destination_region_counts,
+            dma_service_diagnostics.destination_region_counts(),
+        );
+        add_u32_counts_to_u64_counts(
+            &mut self.snapshot.dma_remaining_transfer_unit_bucket_counts,
+            dma_service_diagnostics.remaining_transfer_unit_bucket_counts(),
+        );
         self.snapshot.hblank_dma_activation_count = self
             .snapshot
             .hblank_dma_activation_count
@@ -652,6 +720,15 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
                     self.snapshot.bitmap_direct_scanline_miss_reason_sample_counts[miss_reason_index].saturating_add(1);
             }
         }
+    }
+}
+
+fn add_u32_counts_to_u64_counts<const N: usize>(
+    target: &mut [u64; N],
+    other: [u32; N],
+) {
+    for (target_count, other_count) in target.iter_mut().zip(other) {
+        *target_count = target_count.saturating_add(u64::from(other_count));
     }
 }
 
