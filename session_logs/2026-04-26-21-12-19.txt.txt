@@ -1,0 +1,25 @@
+Reverted implicit sidecar-save loading.
+
+Context:
+- The previous session added automatic same-stem `.sav` loading in `runtime-gba-session` after Madden NFL 2003 booted with an existing game-library sidecar save.
+- The repo owner clarified that mGBA's sidecar-save behavior is not the UX north star. End-user behavior should be Dolrus-owned and deliberate, not silently dependent on loose `.sav` files next to ROMs.
+
+Change:
+- Reverted commit 678e5ee6 with `git revert --no-commit`, removing implicit `.sav` sidecar loading and the sidecar-specific tests/artifact/log.
+- Left runtime session startup back at the fresh in-memory save behavior.
+
+Fresh-save Madden repro:
+- Reran Madden NFL 2003 (USA) under z-start for 20s with default runtime behavior.
+- Result: ended-on-blank-frame, quiet bucket eeprom-busy-poll.
+- Diagnostics showed EEPROM 8KB provisioned, busy=true, settle_remaining_cycles=91289, write_bit_address=0x5340.
+- This keeps Madden as a real fresh-save initialization/probing compatibility signal instead of hiding it behind an existing sidecar.
+
+Validation:
+- `cargo test -p runtime-gba-session`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\Genre\Sports\Football (American)\Madden NFL 2003 (USA).gba" --scenario z-start --duration-seconds 20 --tap-press-ms 80 --tap-release-ms 80 --allow-visual-failures --json-out ..\captures\gba-repro-madden-nfl-2003-z-start-20s-fresh-save-default.json`
+
+Artifact:
+- captures/gba-repro-madden-nfl-2003-z-start-20s-fresh-save-default.json
+
+Next:
+- Investigate Madden as a fresh-save path. Useful next checks are whether the long black period eventually exits with enough emulated time, whether save formatting is making progress at expected EEPROM block cadence, and whether the app needs Dolrus-managed persistent cartridge storage rather than ad hoc ROM-adjacent sidecars.
