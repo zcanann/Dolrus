@@ -1,0 +1,19 @@
+Session: 2026-04-27 14:54:01
+
+Goal:
+- Continue the GBA performance architecture push, focusing on the runtime boundary scheduler path that still dominates live four-device profiles.
+
+Changes:
+- Tightened `exact_eventless_runtime_boundary_is_due` so it trusts valid cached eventful runtime-boundary facts before refreshing per-source deadlines.
+- Added a zero-cycle boundary publish helper so due eventful sources and scheduler-only sources update the runtime deadline caches consistently.
+- Added a regression test for cached exact-boundary behavior across due, future, and explicitly absent cached boundary states.
+- Refreshed the architecture wins doc to mark this cache-consumption step as completed and point the next phase at broader per-source invalidation coverage.
+
+Verification:
+- `cargo test -p emulation-gba-machine exact_eventless_runtime_boundary_uses_cached_boundary_state`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next:
+- Continue replacing broad runtime-boundary invalidation with source-specific invalidation/consumption in service paths after exact boundary handling.
+- Reprofile after another small batch of scheduler/cache changes, since `record_runtime_step_chunk`, instruction execution, DMA service, and bitmap PPU are now the meaningful remaining buckets.

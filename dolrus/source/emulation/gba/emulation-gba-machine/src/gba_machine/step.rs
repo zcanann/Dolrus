@@ -1656,14 +1656,26 @@ fn service_exact_runtime_boundary_cycle(
 }
 
 fn exact_eventless_runtime_boundary_is_due(machine: &mut GbaMachine) -> Result<bool, DolrusError> {
+    if let Some(cached_boundary) = machine.cached_eventful_runtime_boundary() {
+        let Some((cycle_count, due_eventful_source_bitmask)) = cached_boundary else {
+            return Ok(false);
+        };
+        if cycle_count != 0 {
+            return Ok(false);
+        }
+
+        publish_due_runtime_boundary_caches(machine, due_eventful_source_bitmask)?;
+        return Ok(true);
+    }
+
     let mut due_eventful_source_bitmask = 0;
-    if machine.refreshed_runtime_deadline_cycle_count(GbaMachineRuntimeDeadlineSource::Ppu)? == Some(0) {
+    if ppu_cycles_until_next_runtime_boundary(machine)? == Some(0) {
         due_eventful_source_bitmask |= GbaMachineRuntimeDeadlineSource::Ppu.bitmask();
     }
-    if machine.refreshed_runtime_deadline_cycle_count(GbaMachineRuntimeDeadlineSource::Audio)? == Some(0) {
+    if audio_cycles_until_next_runtime_boundary(machine)? == Some(0) {
         due_eventful_source_bitmask |= GbaMachineRuntimeDeadlineSource::Audio.bitmask();
     }
-    if machine.refreshed_runtime_deadline_cycle_count(GbaMachineRuntimeDeadlineSource::Timer)? == Some(0) {
+    if timer_cycles_until_next_runtime_boundary(machine)? == Some(0) {
         due_eventful_source_bitmask |= GbaMachineRuntimeDeadlineSource::Timer.bitmask();
     }
     if serial_cycles_until_next_runtime_boundary(machine)? == Some(0) {
@@ -1674,6 +1686,14 @@ fn exact_eventless_runtime_boundary_is_due(machine: &mut GbaMachine) -> Result<b
         return Ok(false);
     }
 
+    publish_due_runtime_boundary_caches(machine, due_eventful_source_bitmask)?;
+    Ok(true)
+}
+
+fn publish_due_runtime_boundary_caches(
+    machine: &mut GbaMachine,
+    due_eventful_source_bitmask: u8,
+) -> Result<(), DolrusError> {
     let mut due_scheduler_source_bitmask = due_eventful_source_bitmask;
     if irq_entry_delay_cycles_until_next_runtime_boundary(machine)? == Some(0) {
         due_scheduler_source_bitmask |= GbaMachineRuntimeDeadlineSource::IrqDelay.bitmask();
@@ -1684,7 +1704,7 @@ fn exact_eventless_runtime_boundary_is_due(machine: &mut GbaMachine) -> Result<b
 
     machine.set_cached_eventful_runtime_boundary(Some((0, due_eventful_source_bitmask)));
     machine.set_cached_non_low_power_scheduler_runtime_boundary(Some((0, due_scheduler_source_bitmask)));
-    Ok(true)
+    Ok(())
 }
 
 fn resolve_eventless_runtime_advance_cycle_count(
@@ -2241,6 +2261,25 @@ mod tests {
                 Some(next_boundary.cycle_count - 1)
             },
         );
+    }
+
+    #[test]
+    fn exact_eventless_runtime_boundary_uses_cached_boundary_state() {
+        let mut machine = GbaMachine::new().unwrap();
+        let ppu_source_bitmask = GbaMachineRuntimeDeadlineSource::Ppu.bitmask();
+
+        machine.set_cached_eventful_runtime_boundary(Some((0, ppu_source_bitmask)));
+        assert!(exact_eventless_runtime_boundary_is_due(&mut machine).unwrap());
+        assert_eq!(machine.cached_eventful_runtime_boundary(), Some(Some((0, ppu_source_bitmask))));
+        assert_eq!(machine.cached_non_low_power_scheduler_runtime_boundary(), Some(Some((0, ppu_source_bitmask))));
+
+        machine.set_cached_eventful_runtime_boundary(Some((7, ppu_source_bitmask)));
+        assert!(!exact_eventless_runtime_boundary_is_due(&mut machine).unwrap());
+        assert_eq!(machine.cached_eventful_runtime_boundary(), Some(Some((7, ppu_source_bitmask))));
+
+        machine.set_cached_eventful_runtime_boundary(None);
+        assert!(!exact_eventless_runtime_boundary_is_due(&mut machine).unwrap());
+        assert_eq!(machine.cached_eventful_runtime_boundary(), Some(None));
     }
 
     #[test]

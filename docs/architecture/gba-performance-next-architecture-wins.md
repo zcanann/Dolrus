@@ -79,12 +79,13 @@ Current status:
 
 - Runtime cycle service now uses the eventless advance proof for spans that have no exact hardware boundary, avoiding full hardware chunk construction and scratch summary aggregation for quiet spans.
 - Per-source runtime deadline caching is in place for PPU, audio, timer, serial, IRQ delay, and audio MMIO replay; invalidation coverage still needs targeted audit before the exact-now guard can be relaxed.
+- The exact-boundary guard now trusts valid cached eventful boundaries and only refreshes invalid per-source facts, removing repeated PPU/audio/timer refreshes from the common cached path.
 
 Action items:
 
 - Add a conservative `no boundary before cycle N` query for machine-local hardware state.
 - Stop asking subsystems for the same boundary facts after instructions that cannot change those facts.
-- Tighten invalidation coverage enough to reduce or remove repeated exact-now subsystem refreshes in `exact_eventless_runtime_boundary_is_due`.
+- Continue tightening invalidation coverage so more runtime service paths update or consume specific source deadlines instead of invalidating all eventful sources.
 - Add tests that randomize allowed max windows while preserving the deterministic event timeline.
 
 Exit criteria:
