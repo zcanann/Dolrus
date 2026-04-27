@@ -65,6 +65,14 @@ impl GbaMachineRuntimeDeadlineCache {
         self.invalidate_source(GbaMachineRuntimeDeadlineSource::AudioMmioReplay);
     }
 
+    pub(super) fn consume_exact_boundary_cycle(
+        &mut self,
+        serviced_eventful_sources_bitmask: u8,
+    ) {
+        self.consume_cycles_bitmask(Self::EVENTLESS_ADVANCEABLE_SOURCES_BITMASK, 1);
+        self.invalidate_sources_bitmask(serviced_eventful_sources_bitmask | Self::SERIAL_BIT);
+    }
+
     pub(super) fn invalidate_source(
         &mut self,
         source: GbaMachineRuntimeDeadlineSource,
@@ -300,6 +308,14 @@ impl GbaMachine {
             .invalidate_audio_mmio_replay_source();
     }
 
+    pub(super) fn consume_exact_runtime_boundary_cycle(
+        &mut self,
+        serviced_eventful_sources_bitmask: u8,
+    ) {
+        self.runtime_deadline_cache
+            .consume_exact_boundary_cycle(serviced_eventful_sources_bitmask);
+    }
+
     pub(super) fn consume_eventless_runtime_deadline_cycles(
         &mut self,
         elapsed_cycles: u32,
@@ -450,5 +466,25 @@ mod tests {
             cache.cached_non_low_power_scheduler_boundary(),
             Some(Some((8, GbaMachineRuntimeDeadlineSource::Ppu.bitmask())))
         );
+    }
+
+    #[test]
+    fn exact_boundary_consumption_keeps_unserviced_advanceable_deadlines() {
+        let mut cache = GbaMachineRuntimeDeadlineCache::default();
+        cache.set_cycle_count(GbaMachineRuntimeDeadlineSource::Ppu, Some(5));
+        cache.set_cycle_count(GbaMachineRuntimeDeadlineSource::Audio, Some(7));
+        cache.set_cycle_count(GbaMachineRuntimeDeadlineSource::Timer, Some(0));
+        cache.set_cycle_count(GbaMachineRuntimeDeadlineSource::Serial, Some(1));
+        cache.set_eventful_boundary(Some((0, GbaMachineRuntimeDeadlineSource::Timer.bitmask())));
+        cache.set_non_low_power_scheduler_boundary(Some((0, GbaMachineRuntimeDeadlineSource::Timer.bitmask())));
+
+        cache.consume_exact_boundary_cycle(GbaMachineRuntimeDeadlineSource::Timer.bitmask() | GbaMachineRuntimeDeadlineSource::Audio.bitmask());
+
+        assert_eq!(cache.cycle_count(GbaMachineRuntimeDeadlineSource::Ppu), Some(4));
+        assert!(!cache.is_valid(GbaMachineRuntimeDeadlineSource::Audio));
+        assert!(!cache.is_valid(GbaMachineRuntimeDeadlineSource::Timer));
+        assert!(!cache.is_valid(GbaMachineRuntimeDeadlineSource::Serial));
+        assert_eq!(cache.cached_eventful_boundary(), None);
+        assert_eq!(cache.cached_non_low_power_scheduler_boundary(), None);
     }
 }

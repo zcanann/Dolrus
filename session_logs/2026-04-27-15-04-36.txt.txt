@@ -1,0 +1,20 @@
+Session: 2026-04-27 15:04:36
+
+Goal:
+- Continue the GBA performance architecture push through the runtime boundary scheduler cache plan.
+
+Changes:
+- Added exact-boundary cache consumption for one-cycle runtime boundary service.
+- Exact one-cycle boundary service now consumes unaffected advanceable source deadlines and invalidates only serviced/coupled eventful sources plus serial.
+- Timer boundary service conservatively invalidates audio deadline facts because timer overflow can affect audio state.
+- Removed unnecessary eventful deadline invalidation before low-power/disabled-CPU hardware runtime service when no CPU/MMIO mutation happened first.
+- Updated the architecture wins doc with the completed cache-maintenance slices.
+
+Verification:
+- `cargo test -p emulation-gba-machine exact_boundary_consumption_keeps_unserviced_advanceable_deadlines`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next:
+- Continue Priority 1 Phase 2 by replacing remaining broad eventful invalidation after full runtime hardware chunks where the serviced source set can be safely known.
+- After that, move into Priority 1 Phase 3 aggregation or reprofile if the scheduler buckets have visibly moved.

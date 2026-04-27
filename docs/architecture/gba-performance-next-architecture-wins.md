@@ -80,6 +80,8 @@ Current status:
 - Runtime cycle service now uses the eventless advance proof for spans that have no exact hardware boundary, avoiding full hardware chunk construction and scratch summary aggregation for quiet spans.
 - Per-source runtime deadline caching is in place for PPU, audio, timer, serial, IRQ delay, and audio MMIO replay; invalidation coverage still needs targeted audit before the exact-now guard can be relaxed.
 - The exact-boundary guard now trusts valid cached eventful boundaries and only refreshes invalid per-source facts, removing repeated PPU/audio/timer refreshes from the common cached path.
+- Exact one-cycle boundary service now consumes unaffected advanceable source deadlines and invalidates only serviced/coupled eventful sources plus serial, instead of discarding all eventful deadline facts after every exact boundary.
+- Low-power and disabled-CPU runtime service now preserves existing eventful deadline facts when no CPU/MMIO mutation occurred before the hardware runtime loop.
 
 Action items:
 

@@ -850,7 +850,6 @@ fn execute_arm7tdmi_instruction_budget(
                 advance_machine_elapsed_cycles(machine, available_cycles)?;
                 record_low_power_or_idle_machine_cycles(&mut arm7tdmi_step_summary, machine, available_cycles)?;
                 let active_cycle_count = active_cycle_count_for_low_power_or_idle_machine(machine, available_cycles);
-                machine.invalidate_eventful_runtime_step_deadlines();
                 service_runtime_step_cycles(
                     machine,
                     machine_step_outcome,
@@ -868,7 +867,6 @@ fn execute_arm7tdmi_instruction_budget(
                     .unwrap_or(remaining_irq_entry_delay_cycle_count)
                     .min(available_cycles);
                 consume_machine_active_cycles(machine, &mut arm7tdmi_step_summary, low_power_irq_delay_cycle_count)?;
-                machine.invalidate_eventful_runtime_step_deadlines();
                 service_runtime_step_cycles(
                     machine,
                     machine_step_outcome,
@@ -1644,7 +1642,7 @@ fn service_exact_runtime_boundary_cycle(
             .serial_controller
             .step_local_transfer_cycles(register_bank, BOUNDARY_SERVICE_CYCLE_COUNT)?
     };
-    machine.invalidate_eventful_runtime_step_deadlines();
+    machine.consume_exact_runtime_boundary_cycle(serviced_eventful_runtime_deadline_sources(boundary_reasons));
 
     Ok(GbaMachineRuntimeHardwareStep::new(
         BOUNDARY_SERVICE_CYCLE_COUNT,
@@ -1653,6 +1651,24 @@ fn service_exact_runtime_boundary_cycle(
         ppu_runtime_step_outcome,
         serial_step_outcome,
     ))
+}
+
+fn serviced_eventful_runtime_deadline_sources(boundary_reasons: GbaMachineRuntimeBoundaryReasonSet) -> u8 {
+    let mut serviced_source_bitmask = 0;
+    if boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge) {
+        serviced_source_bitmask |= GbaMachineRuntimeDeadlineSource::Ppu.bitmask();
+    }
+    if boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::AudioSample) || boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::TimerOverflow) {
+        serviced_source_bitmask |= GbaMachineRuntimeDeadlineSource::Audio.bitmask();
+    }
+    if boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::TimerOverflow) {
+        serviced_source_bitmask |= GbaMachineRuntimeDeadlineSource::Timer.bitmask();
+    }
+    if boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::SerialTransfer) {
+        serviced_source_bitmask |= GbaMachineRuntimeDeadlineSource::Serial.bitmask();
+    }
+
+    serviced_source_bitmask
 }
 
 fn exact_eventless_runtime_boundary_is_due(machine: &mut GbaMachine) -> Result<bool, DolrusError> {
