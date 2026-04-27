@@ -1,0 +1,54 @@
+GBA smoke sweep continuation.
+
+Context:
+- Continued the seeded GBA `z-start` smoke sweep from offset 1792 after the prior Tennis/invalid-extension fixes.
+- Read README delivery priorities, architecture dependency rules, and the two latest session logs before continuing.
+
+Sweeps:
+- Offset 1792, count 64, seed 2026042601: completed.
+  - 44 visible-progress, 12 ended-on-solid-white-frame, 8 ended-on-blank-frame.
+  - Quiet buckets: 19 ended-quiet-after-visible-progress, 1 eeprom-busy-poll.
+- Offset 1856, count 64, seed 2026042601: completed.
+  - 46 visible-progress, 11 ended-on-blank-frame, 7 ended-on-solid-white-frame.
+  - Quiet buckets: 15 ended-quiet-after-visible-progress, 1 low-power-waiting-for-interrupt, 1 display-rendered-black-backdrop, 1 display-forced-blank.
+- Offset 1920, count 64, seed 2026042601: first run stopped on Chopper 2 worker error:
+  - `gba machine ARM7TDMI does not yet support Arm opcode 0xC10DC10C at instruction address 0xFCFF821A`.
+  - Diagnostics showed Chopper 2 entered the HLE BIOS IRQ path, read `0xFFFFFFFF` from the no-BIOS IRQ callback slot at `0x03FFFFFC`, branched into open-bus-looking space, then fetched reserved data-processing compare/test-family words.
+- After the fix, reran Chopper 2 directly and offset 1920:
+  - Chopper 2 direct repro completed as visible-progress.
+  - Offset 1920 completed: 48 visible-progress, 8 ended-on-solid-white-frame, 8 ended-on-blank-frame.
+  - Quiet buckets: 11 ended-quiet-after-visible-progress, 3 display-rendered-black-backdrop, 2 eeprom-busy-poll.
+- Offset 1984, count 64, seed 2026042601: completed.
+  - 46 visible-progress, 15 ended-on-blank-frame, 3 ended-on-solid-white-frame.
+  - Quiet buckets: 13 ended-quiet-after-visible-progress, 3 display-rendered-black-backdrop, 1 pending-interrupt-masked, 1 display-forced-blank.
+
+Fix:
+- Updated ARM7TDMI ARM exception decoding so reserved data-processing test/compare operation codes 8..11 with S bit clear decode as Undefined Instruction.
+- Excluded program-status transfer forms and extension-space encodings so MRS/MSR, multiply/swap, and halfword/signed-transfer opcodes keep their existing paths.
+- Added decoder tests for the Chopper 2 opcode and a synthetic reserved TST-without-flags word.
+- Added a dispatcher test proving the Chopper 2 word reaches the exception family instead of falling through to unsupported data-processing execution.
+
+Verification:
+- `cargo test -p emulation-arm-arm7tdmi reserved_data_processing -- --nocapture`
+- `cargo test -p emulation-arm-arm7tdmi invalid_arm7tdmi_extension_space -- --nocapture`
+- `cargo test -p emulation-arm-arm7tdmi --lib`
+- Chopper 2 direct smoke after fix: visible-progress.
+- Offset 1920 rerun after fix: completed all 64 with no worker error.
+- Offset 1984: completed all 64 with no worker error.
+- `cargo test --workspace`
+
+Artifacts:
+- `captures/gba-farm-z-start-2026042601-offset1792-count64.json`
+- `captures/gba-farm-z-start-2026042601-offset1856-count64.json`
+- `captures/gba-farm-z-start-2026042601-offset1920-count64.json`
+- `captures/gba-farm-z-start-2026042601-offset1920-count64-after-reserved-dp-fix.json`
+- `captures/gba-farm-z-start-2026042601-offset1984-count64.json`
+- `captures/gba-chopper-2-repro-20260426.json`
+- `captures/gba-chopper-2-repro-diagnostics-20260426.json`
+- `captures/gba-chopper-2-repro-diagnostics-long-20260426.json`
+- `captures/gba-chopper-2-after-reserved-dp-fix-20260426.json`
+- `captures/gba-chopper-2-after-extension-overlap-fix-20260426.json`
+
+Next:
+- Continue the same seeded sweep at offset 2048.
+- Watch for repeated `display-rendered-black-backdrop` and `pending-interrupt-masked` buckets; no single bucket here was loud enough to justify interrupt work before the next sweep chunk.

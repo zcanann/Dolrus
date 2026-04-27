@@ -169,9 +169,6 @@ mod tests {
     fn preserves_unrecognized_privilege_mode_bits() {
         let program_status_register = ArmProgramStatusRegister::from_bits(0xE000_0000);
 
-        assert_eq!(
-            program_status_register.try_privilege_mode().unwrap(),
-            ArmPrivilegeMode::Unrecognized(0x00)
-        );
+        assert_eq!(program_status_register.try_privilege_mode().unwrap(), ArmPrivilegeMode::Unrecognized(0x00));
     }
 }

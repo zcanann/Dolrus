@@ -285,7 +285,9 @@ mod tests {
         register_file
             .write_register(ARM_STACK_POINTER_REGISTER_INDEX, 0x0300_7E00)
             .unwrap();
-        register_file.set_privilege_mode(ArmPrivilegeMode::Supervisor).unwrap();
+        register_file
+            .set_privilege_mode(ArmPrivilegeMode::Supervisor)
+            .unwrap();
         register_file
             .write_register(ARM_STACK_POINTER_REGISTER_INDEX, 0x0300_7FA0)
             .unwrap();

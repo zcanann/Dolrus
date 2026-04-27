@@ -1,6 +1,6 @@
+use crate::RuntimeGbaLinkedSessionPublishedFrame;
 use crate::runtime_gba_linked_machine_stepper::RuntimeGbaLinkedMachineStepper;
 use crate::runtime_gba_linked_session_diagnostics::{RuntimeGbaLinkedSessionDiagnosticsAccumulator, RuntimeGbaLinkedSessionDiagnosticsSnapshot};
-use crate::RuntimeGbaLinkedSessionPublishedFrame;
 use common_errors::DolrusError;
 use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionStepOutcome};
 use emulation_session_types::SessionId;
@@ -10,8 +10,8 @@ use std::{
     panic::{self, AssertUnwindSafe},
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering},
         Arc, RwLock,
+        atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering},
     },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
