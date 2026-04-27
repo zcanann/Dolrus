@@ -1,0 +1,22 @@
+GBA performance architecture writeup.
+
+Context:
+- The owner rejected identical-machine execution coalescing for four repeated GBA launches.
+- The requirement is machine-accurate independent devices that can diverge, crash, stall, or corrupt independently.
+- The latest profile after four linked GBAs and desktop audio still points at large structural buckets: ARM7TDMI execution, runtime chunk/session coordination, and PPU visible-frame capture.
+
+Change:
+- Added docs/architecture/gba-performance-next-architecture-wins.md.
+- Recorded shared execution for repeated ROM machines as rejected.
+- Captured the proper direction for replacing the fixed desktop 4096-cycle step cap with a synchronization-window scheduler rather than a bigger constant.
+- Captured the PPU scale-out direction: exact hardware stepping with host publication allowed to drop work, plus mode-specific row/capture paths for bitmap and other common modes.
+- Captured the ARM7TDMI direction: interpreter-first block metadata and retirement-loop restructuring, not JIT or speculative runahead.
+- Linked the existing runtime scheduler, PPU scale-out, and ARM execution plans to the new current-profile note.
+- Reworded one ARM block metadata checklist item to avoid the term the owner called out as useless jargon.
+
+Validation:
+- Docs-only change. No Rust verification was run.
+
+Next:
+- Implement adaptive GBA session step windows from topology, active link state, host publication deadlines, and each machine's existing runtime boundary model.
+- Then continue PPU mode-specific row/capture work against whichever display mode dominates the next profile.

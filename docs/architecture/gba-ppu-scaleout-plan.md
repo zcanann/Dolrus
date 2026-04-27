@@ -4,6 +4,8 @@ Purpose: keep the GBA PPU cheap enough that "6 GBAs plus a GC emulator" still fe
 
 This is a companion to `gba-ppu-renderer-plan.md`. That document tracks the renderer rearchitecture itself. This one exists to keep our optimization bar honest: a path that looks merely "fine" for one GBA can become unacceptable once it is multiplied across many live devices and then stacked next to GC/Wii costs.
 
+Current companion note: `gba-performance-next-architecture-wins.md` records the latest four-GBA desktop profile read. That profile points at bitmap scanline capture as a live target, while keeping the same scale-out rule: PPU timing remains exact, and only host publication may drop work.
+
 ## Operating Assumption
 
 - The target is not "one GBA runs acceptably."

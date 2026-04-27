@@ -4,6 +4,8 @@ Purpose: turn the current GBA runtime chunk path into a deadline-driven schedule
 
 This document is intentionally short and phase-driven. It is meant to be the checklist we update as the scheduler architecture changes, not a generic manifesto.
 
+Current companion note: `gba-performance-next-architecture-wins.md` records the four-GBA desktop profile read and the decision to replace the fixed desktop `4096` cycle session cap with a synchronization-window policy, not a larger magic number.
+
 ## Outcome We Want
 
 - [ ] Common GBA runtime stepping is deadline-driven instead of repeated boundary polling.

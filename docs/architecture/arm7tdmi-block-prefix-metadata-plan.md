@@ -112,7 +112,7 @@ If a game corrupts code with a write, the current generation-based invalidation 
 
 ## First Implementation Slice
 
-- [ ] Add a compact per-block prefix metadata sidecar to `arm7tdmi_block_store.rs`.
+- [ ] Add compact per-block prefix metadata to `arm7tdmi_block_store.rs`.
 - [ ] Populate only conservative facts already derivable from `DecodedInstructionFlags`, `DecodedHandlerKind`, `DecodedTimingKind`, and `DecodedMemoryKind`.
 - [ ] Teach active block-tail execution to consume the next known fence from that metadata before falling back to per-instruction questioning.
 - [ ] Keep a debug fallback path that can compare metadata-guided stopping against the old behavior while the feature is being audited.
