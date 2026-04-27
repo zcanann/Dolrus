@@ -1,6 +1,7 @@
 use crate::RuntimeGbaLinkedSessionPublishedFrame;
 use crate::runtime_gba_linked_machine_stepper::RuntimeGbaLinkedMachineStepper;
 use crate::runtime_gba_linked_session_diagnostics::{RuntimeGbaLinkedSessionDiagnosticsAccumulator, RuntimeGbaLinkedSessionDiagnosticsSnapshot};
+use crate::runtime_gba_linked_session_step_window::{RuntimeGbaLinkedSessionStepBoundaryState, RuntimeGbaLinkedSessionStepWindowPolicy};
 use common_errors::DolrusError;
 use emulation_gba_audio::GbaAudioStereoSample;
 use emulation_gba_machine::GbaMachineStepCollection;
@@ -24,7 +25,6 @@ const GBA_CPU_CYCLES_PER_SECOND: f64 = 16_777_216.0;
 const GBA_PPU_SCANLINE_CYCLE_COUNT: u32 = 1232;
 const GBA_VISIBLE_FRAME_CYCLE_COUNT: u32 = GBA_PPU_SCANLINE_CYCLE_COUNT * 160;
 const GBA_FRAME_CYCLE_COUNT: f64 = (GBA_PPU_SCANLINE_CYCLE_COUNT * 228) as f64;
-const SESSION_STEP_CHUNK_CYCLE_COUNT: u32 = 4096;
 const MAX_SESSION_CATCH_UP: Duration = Duration::from_millis(33);
 const SESSION_IDLE_SLEEP: Duration = Duration::from_millis(1);
 const FRAME_BUFFER_SLOT_COUNT: usize = 3;
@@ -253,6 +253,7 @@ fn run_linked_session_worker(
     let console_count = linked_session.topology_summary().console_handles().len();
     let mut machine_stepper =
         RuntimeGbaLinkedMachineStepper::new(console_count).map_err(|error| format!("Failed to create live linked GBA machine stepper: {}", error.message()))?;
+    let step_window_policy = RuntimeGbaLinkedSessionStepWindowPolicy::live_desktop();
     let mut accumulated_cycles = f64::from(GBA_VISIBLE_FRAME_CYCLE_COUNT);
     let mut diagnostics_accumulator = RuntimeGbaLinkedSessionDiagnosticsAccumulator::new();
     let mut mixed_audio_samples = Vec::new();
@@ -291,7 +292,10 @@ fn run_linked_session_worker(
         let mut remaining_elapsed_cycles = elapsed_cycles;
         let mut published_completed_frame = false;
         while remaining_elapsed_cycles != 0 {
-            let step_cycle_count = remaining_elapsed_cycles.min(SESSION_STEP_CHUNK_CYCLE_COUNT);
+            let boundary_state = RuntimeGbaLinkedSessionStepBoundaryState::new()
+                .with_cross_machine_boundary_sensitivity(console_count > 1)
+                .with_deterministic_observation_pending(step_collection.collect_public_step_diagnostics());
+            let step_cycle_count = step_window_policy.next_step_cycle_count(remaining_elapsed_cycles, boundary_state);
             remaining_elapsed_cycles -= step_cycle_count;
 
             linked_session

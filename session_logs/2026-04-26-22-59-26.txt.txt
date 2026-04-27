@@ -1,0 +1,26 @@
+GBA linked-session step-window policy.
+
+Context:
+- The owner asked to execute on the phased GBA performance roadmap.
+- The first safe slice was Track 1 Phase 1 and part of Phase 2: replace the magic 4096-cycle desktop cap with a named deterministic step-window policy while preserving current behavior.
+
+Change:
+- Added runtime_gba_linked_session_step_window.rs in runtime-gba-session.
+- Documented deterministic boundary sources directly beside the runtime policy:
+  - machine hardware boundaries.
+  - cross-machine link and JoyBus rendezvous points.
+  - scheduled TAS or physical device events.
+  - deterministic observations such as tracing, breakpoints, or diagnostics.
+  - deterministic host-publication points.
+- Added RuntimeGbaLinkedSessionStepWindowPolicy and RuntimeGbaLinkedSessionStepBoundaryState.
+- Routed the live linked-session worker through the policy instead of directly min-ing remaining elapsed cycles against the old constant.
+- Kept live desktop behavior conservative: quiet and conservative max windows are both 4096 cycles today.
+- Marked the completed roadmap checkboxes in docs/architecture/gba-performance-next-architecture-wins.md.
+
+Validation:
+- cargo test -p runtime-gba-session
+- cargo test --workspace
+
+Next:
+- Finish Track 1 Phase 1 by auditing which linked-session and machine outcomes already expose enough next-boundary information.
+- Then finish Track 1 Phase 2 by deriving the policy from active link state, pending TAS/device events, diagnostics, and machine runtime boundaries before widening quiet windows.

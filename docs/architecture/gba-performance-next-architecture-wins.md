@@ -61,9 +61,9 @@ The proper model is a synchronization-window scheduler:
 
 ### Phase 1. Define the session boundary vocabulary
 
-- [ ] Add a small session-step-window design note or module comment near the runtime linked-session scheduler.
-- [ ] Enumerate deterministic boundary sources for live desktop, headless, TAS playback, and diagnostic modes.
-- [ ] Distinguish deterministic host-publication boundaries from non-deterministic desktop repaint/audio buffering.
+- [x] Add a small session-step-window design note or module comment near the runtime linked-session scheduler.
+- [x] Enumerate deterministic boundary sources for live desktop, headless, TAS playback, and diagnostic modes.
+- [x] Distinguish deterministic host-publication boundaries from non-deterministic desktop repaint/audio buffering.
 - [ ] Decide which existing outcomes already expose enough information and which need explicit "next session boundary" queries.
 
 Phase 1 done means:
@@ -72,10 +72,10 @@ Phase 1 done means:
 
 ### Phase 2. Introduce a session step-window policy
 
-- [ ] Replace the fixed desktop cap with a policy object or helper that returns the next allowed step window.
-- [ ] Keep a conservative max-window ceiling for latency and stop-request responsiveness.
+- [x] Replace the fixed desktop cap with a policy object or helper that returns the next allowed step window.
+- [x] Keep a conservative max-window ceiling for latency and stop-request responsiveness.
 - [ ] Derive the window from topology, active link state, pending TAS/device events, diagnostics, and each machine's runtime boundary model.
-- [ ] Keep the default path behavior-equivalent before widening any quiet windows.
+- [x] Keep the default path behavior-equivalent before widening any quiet windows.
 
 Phase 2 done means:
 
