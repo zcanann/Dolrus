@@ -1,0 +1,37 @@
+GBA performance architecture refactor session.
+
+Read first:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-04-27-21-16-41.txt.txt
+- session_logs/2026-04-27-20-48-35.txt.txt
+- docs/architecture/gba-performance-next-architecture-wins.md
+
+Work completed:
+- Continued Priority 2 Phase 1: Machine-Local Quiet Window.
+- Carried `GbaMachineLocalQuietWindowProof` through active-tail CPU batching instead of collapsing the proof to a raw cycle count immediately.
+- Removed the now-redundant `machine_local_runtime_fence_cycle_count` helper.
+- Added a deterministic pseudo-random split-window regression test that compares one large runtime service window against many smaller allowed local windows.
+- Let `service_runtime_step_cycles` consume the quiet-window proof for eventful-boundary eventless prefixes, while leaving scheduler-only boundaries on the conservative fallback path.
+- Added proof-level tests for eventful prefix use and scheduler-only fallback.
+- Extracted shared eventless runtime advance service/accounting into `service_eventless_runtime_advance`.
+
+Checkpoint commits pushed to master:
+- a6a90ccd Carry GBA runtime quiet windows through batching
+- 343bcd16 Consume GBA quiet-window proofs in runtime service
+- ffadddef Extract GBA eventless runtime advance service
+
+Validation:
+- cargo fmt -p emulation-gba-machine
+- cargo test -p emulation-gba-machine runtime_service_matches_randomized_local_window_splits
+- cargo test -p emulation-gba-machine runtime_boundary
+- cargo test -p emulation-gba-machine block_store_tests
+- cargo test -p emulation-gba-machine local_quiet_window_eventless_prefix
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+- git diff --check
+
+Notes and next work:
+- Priority 2 Phase 1 is much closer: proof creation is named, CPU batching consumes it, runtime service consumes it for proven eventful prefixes, and randomized split-window coverage exists.
+- `service_runtime_step_cycles` still owns exact-boundary looping and fallback planning. The next architecture win is Priority 2 Phase 2: narrow exact boundary service by source, starting with audited simultaneous-source cases.
+- Be careful with scheduler-only quiet-window stops (`IrqEntryDeadline`, `LowPowerWake`, `AudioMmioReplayWrite`). Exact hardware boundary service does not consume those as hardware sources, so they must remain conservative until explicit handling exists.
