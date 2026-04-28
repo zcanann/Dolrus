@@ -243,19 +243,21 @@ impl GbaMachine {
         let cached_decoded_instruction = if let Some(cached_decoded_instruction_override) = cached_decoded_instruction_override {
             Some(cached_decoded_instruction_override)
         } else {
-            let cached_block_decoded_instruction = self.cached_arm7tdmi_block_decoded_instruction_for_execution(
+            if let Some(cached_block_decoded_instruction) = self.cached_arm7tdmi_block_decoded_instruction_for_execution(
                 synthetic_no_bios_irq_handler_opcode_bits,
                 current_execution_mode,
                 current_instruction_address,
-            )?;
-            let cached_decoded_instruction = cached_decoded_instruction_for_execution(
-                self,
-                synthetic_no_bios_irq_handler_opcode_bits,
-                prefetched_opcode,
-                current_execution_mode,
-                current_instruction_address,
-            )?;
-            cached_block_decoded_instruction.or(cached_decoded_instruction)
+            )? {
+                Some(cached_block_decoded_instruction)
+            } else {
+                cached_decoded_instruction_for_execution(
+                    self,
+                    synthetic_no_bios_irq_handler_opcode_bits,
+                    prefetched_opcode,
+                    current_execution_mode,
+                    current_instruction_address,
+                )?
+            }
         };
         let execution_result: Result<_, DolrusError> = (|| {
             let mut execution_context = self.begin_arm7tdmi_execution_context();
