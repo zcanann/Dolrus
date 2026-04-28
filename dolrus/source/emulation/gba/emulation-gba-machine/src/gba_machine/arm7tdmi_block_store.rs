@@ -271,6 +271,7 @@ impl GbaMachineArm7tdmiActiveBlockCursor {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiActiveBlockTailCursor {
     active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor,
+    block_op_index: usize,
     decoded_instruction: CachedDecodedInstruction,
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
@@ -823,9 +824,7 @@ impl GbaMachineArm7tdmiBlockStore {
 
         let next_op_offset = active_block_cursor.next_op_offset.saturating_add(1);
         let next_tail_cursor = if next_op_offset < header.op_count {
-            let next_block_op_index = usize::try_from(header.first_op_index)
-                .ok()?
-                .checked_add(next_op_offset as usize)?;
+            let next_block_op_index = active_block_tail_cursor.block_op_index.checked_add(1)?;
             self.ops
                 .block_op(next_block_op_index)
                 .map(|next_block_op| GbaMachineArm7tdmiActiveBlockTailCursor {
@@ -833,6 +832,7 @@ impl GbaMachineArm7tdmiBlockStore {
                         header_handle: active_block_cursor.header_handle,
                         next_op_offset,
                     },
+                    block_op_index: next_block_op_index,
                     decoded_instruction: next_block_op.decoded_instruction(),
                     execution_mode: header.execution_mode,
                     instruction_address: next_block_op.instruction_address,
@@ -905,6 +905,7 @@ impl GbaMachineArm7tdmiBlockStore {
 
         Some(GbaMachineArm7tdmiActiveBlockTailCursor {
             active_block_cursor,
+            block_op_index,
             decoded_instruction: block_op.decoded_instruction(),
             execution_mode,
             instruction_address,
