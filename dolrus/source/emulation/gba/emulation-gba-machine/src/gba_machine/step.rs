@@ -127,9 +127,19 @@ impl GbaMachine {
             .ok_or_else(|| DolrusError::new("gba machine step serviced DMA transfer count overflowed"))?;
         let dma_service_diagnostics = if collect_dma_service_diagnostics {
             let mut dma_service_diagnostics = arm7tdmi_dma_service_diagnostics;
-            dma_service_diagnostics.accumulate(audio_dma_request_summary.dma_service_summary.diagnostics());
-            dma_service_diagnostics.accumulate(hblank_dma_service_summary.diagnostics());
-            dma_service_diagnostics.accumulate(vblank_dma_service_summary.diagnostics());
+            if audio_dma_request_summary
+                .dma_service_summary
+                .serviced_transfer_count()
+                != 0
+            {
+                dma_service_diagnostics.accumulate(audio_dma_request_summary.dma_service_summary.diagnostics());
+            }
+            if hblank_dma_service_summary.serviced_transfer_count() != 0 {
+                dma_service_diagnostics.accumulate(hblank_dma_service_summary.diagnostics());
+            }
+            if vblank_dma_service_summary.serviced_transfer_count() != 0 {
+                dma_service_diagnostics.accumulate(vblank_dma_service_summary.diagnostics());
+            }
             dma_service_diagnostics
         } else {
             GbaMachineDmaServiceDiagnostics::default()
@@ -868,9 +878,7 @@ fn execute_arm7tdmi_instruction_budget(
         .checked_add(pending_dma_service_summary.serviced_transfer_count())
         .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI step serviced DMA transfer count overflowed before instruction execution"))?;
     if collect_dma_service_diagnostics {
-        arm7tdmi_step_summary
-            .dma_service_diagnostics
-            .accumulate(pending_dma_service_summary.diagnostics());
+        record_dma_service_summary_diagnostics(&mut arm7tdmi_step_summary, pending_dma_service_summary);
     }
     if !machine.arm7tdmi_execution_enabled {
         advance_machine_elapsed_cycles(machine, available_cycles)?;
@@ -1034,9 +1042,7 @@ fn execute_arm7tdmi_instruction_budget(
                 .checked_add(post_instruction_dma_service_summary.serviced_transfer_count())
                 .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI step serviced DMA transfer count overflowed after instruction execution"))?;
             if collect_dma_service_diagnostics {
-                arm7tdmi_step_summary
-                    .dma_service_diagnostics
-                    .accumulate(post_instruction_dma_service_summary.diagnostics());
+                record_dma_service_summary_diagnostics(&mut arm7tdmi_step_summary, post_instruction_dma_service_summary);
             }
             let consumed_instruction_cycle_count = instruction_step.cycle_count().min(available_cycles);
             consume_machine_active_cycles(machine, &mut arm7tdmi_step_summary, consumed_instruction_cycle_count)?;
@@ -1518,6 +1524,19 @@ fn record_runtime_hardware_step_diagnostic_reasons(
     if chunk.serial_step_outcome.advanced_transfer() || chunk.serial_step_outcome.transfer_ready_to_finish() {
         step_outcome.record_runtime_boundary_exact_cycle_reason(GbaMachineRuntimeBoundaryDiagnosticReason::SerialTransfer);
     }
+}
+
+fn record_dma_service_summary_diagnostics(
+    arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
+    dma_service_summary: GbaMachineDmaServiceSummary,
+) {
+    if dma_service_summary.serviced_transfer_count() == 0 {
+        return;
+    }
+
+    arm7tdmi_step_summary
+        .dma_service_diagnostics
+        .accumulate(dma_service_summary.diagnostics());
 }
 
 fn service_overrun_runtime_step_cycles(

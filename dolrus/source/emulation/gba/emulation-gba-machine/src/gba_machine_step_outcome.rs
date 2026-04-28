@@ -114,6 +114,10 @@ impl GbaMachineDmaServiceDiagnostics {
         &mut self,
         other: Self,
     ) {
+        if other.transfer_count == 0 {
+            return;
+        }
+
         self.transfer_count = self.transfer_count.saturating_add(other.transfer_count);
         self.completed_channel_transfer_count = self
             .completed_channel_transfer_count
@@ -676,6 +680,10 @@ impl GbaMachineStepOutcome {
         &mut self,
         dma_service_diagnostics: GbaMachineDmaServiceDiagnostics,
     ) {
+        if dma_service_diagnostics.transfer_count() == 0 {
+            return;
+        }
+
         self.dma_service_diagnostics.accumulate(dma_service_diagnostics);
     }
 
