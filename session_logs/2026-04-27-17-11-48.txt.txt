@@ -1,0 +1,29 @@
+Session focus:
+- Continued the GBA performance architecture push from the latest four-GBA desktop profile.
+- Targeted structural hot-path issues that were still valid before the next clean reprofile.
+
+Completed:
+- Gated DMA shape diagnostics behind step collection mode. Live playback now keeps serviced-transfer counts and audio-MMIO replay safety summaries without filling or aggregating expensive DMA diagnostic histograms.
+- Added a regression test proving DMA service can count transfers while skipping shape diagnostics.
+- Changed generic bitmap scanline fallback to advance over shared compositing/backdrop spans instead of rediscovering those segments for every pixel.
+- Removed a duplicate active-block decoded-instruction peek on the ARM7TDMI current-execution lookup path.
+- Refreshed `docs/architecture/gba-performance-next-architecture-wins.md` so Priority 0 is now a clean four-GBA live reprofile, not more work on the already-gated diagnostic leak.
+
+Commits:
+- 88bc55b2 Gate GBA DMA diagnostics during live stepping
+- 1a292866 Advance bitmap scanline fallback by spans
+- af290765 Avoid duplicate active block decode peek
+- 9213d47e Refresh GBA architecture wins after diagnostic gating
+
+Verification:
+- `cargo test -p emulation-gba-machine dma_service_can_skip_shape_diagnostics_while_counting_transfers`
+- `cargo test -p emulation-gba-machine gba_machine_step_collection`
+- `cargo test -p emulation-gba-ppu bitmap_scanline_output`
+- `cargo test -p emulation-gba-machine arm7tdmi_decode_cache`
+- `cargo test --workspace`
+
+Next useful work:
+- Reprofile normal four-GBA desktop playback with live collection and audio enabled.
+- If the clean profile still shows runtime boundary churn, pursue machine-local quiet-window proof and equivalence tests.
+- If PPU remains near the top, use display diagnostics to choose between object-row work, generic bitmap pixel resolution, and common direct paths.
+- If CPU remains the largest real bucket, continue active block-tail fence reduction rather than small helper shaving.
