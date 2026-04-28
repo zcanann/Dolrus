@@ -1097,6 +1097,7 @@ fn execute_arm7tdmi_instruction_budget(
                 continue;
             }
 
+            let mut carried_next_tail_cursor = None;
             let instruction_step = match current_instruction_source {
                 GbaMachineArm7tdmiInstructionExecutionSource::Standard => machine.execute_next_arm7tdmi_instruction()?,
                 GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(cursor) => {
@@ -1118,8 +1119,11 @@ fn execute_arm7tdmi_instruction_budget(
                 }
                 GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, .. } => {
                     let active_block_tail_step = if prebatchable_instruction {
-                        execute_next_runtime_safe_active_block_tail_instruction(machine, cursor)?
-                            .map(|runtime_safe_tail_step| runtime_safe_tail_step.into_parts().0)
+                        execute_next_runtime_safe_active_block_tail_instruction(machine, cursor)?.map(|runtime_safe_tail_step| {
+                            let (instruction_step, next_tail_cursor) = runtime_safe_tail_step.into_parts();
+                            carried_next_tail_cursor = Some(next_tail_cursor);
+                            instruction_step
+                        })
                     } else {
                         try_execute_next_active_block_tail_instruction(machine, cursor)?
                     };
@@ -1250,6 +1254,23 @@ fn execute_arm7tdmi_instruction_budget(
                     step_collection,
                 )?;
                 break;
+            }
+
+            if let Some(next_tail_cursor) = carried_next_tail_cursor {
+                let Some(next_instruction_source) = next_active_block_tail_execution_source_from_carried_cursor(
+                    machine,
+                    next_tail_cursor,
+                    machine_step_outcome,
+                    &mut arm7tdmi_step_summary,
+                    &mut runtime_boundary_accumulator,
+                    &mut batched_instruction_runtime_cycle_count,
+                    step_collection,
+                )?
+                else {
+                    break;
+                };
+                current_instruction_source = next_instruction_source;
+                continue;
             }
 
             if let GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { remaining_op_count, .. } = current_instruction_source {
@@ -1628,8 +1649,9 @@ fn execute_runtime_safe_active_block_tail_loop(
             continue;
         }
 
-        return next_active_block_tail_execution_source_after_loop(
+        return next_active_block_tail_execution_source_from_carried_cursor(
             machine,
+            next_tail_cursor,
             machine_step_outcome,
             arm7tdmi_step_summary,
             runtime_boundary_accumulator,
@@ -1639,15 +1661,16 @@ fn execute_runtime_safe_active_block_tail_loop(
     }
 }
 
-fn next_active_block_tail_execution_source_after_loop(
+fn next_active_block_tail_execution_source_from_carried_cursor(
     machine: &mut GbaMachine,
+    active_block_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
     machine_step_outcome: &mut GbaMachineStepOutcome,
     arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
     runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
     batched_instruction_runtime_cycle_count: &mut u32,
     step_collection: GbaMachineStepCollection,
 ) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
-    let Some(active_block_tail_cursor) = machine.active_arm7tdmi_block_tail_cursor_for_current_execution()? else {
+    let Some(active_block_tail_cursor) = active_block_tail_cursor else {
         flush_batched_instruction_runtime_cycles(
             machine,
             machine_step_outcome,
