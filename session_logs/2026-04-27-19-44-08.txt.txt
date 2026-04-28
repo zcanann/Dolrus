@@ -1,0 +1,25 @@
+GBA active-tail cursor architecture step.
+
+Context:
+- Continued `docs/architecture/gba-performance-next-architecture-wins.md` from the clean worktree.
+- Recent commits and logs pointed at Priority 1 Phase 1: bundling active block-tail cursor facts so the step loop stops separately peeking, counting, and consuming the same proven active op.
+- Larger capability advanced: GBA boot/playback performance through lower ARM7TDMI interpreter scaffolding in runtime-safe active block tails.
+
+Changes:
+- Added `GbaMachineArm7tdmiActiveBlockTailCursor`, which carries the active block cursor position, decoded instruction, instruction address, execution mode, and remaining runtime-safe tail count together.
+- Added block-store support to build that cursor view and consume by the cursor position after revalidating the current machine execution address/mode.
+- Updated the GBA machine step loop so active-tail and runtime-safe active-tail sources carry the cursor view instead of separate decoded-op/count state.
+- Removed the now-stale non-cursor active-tail execution wrappers.
+- Added block-store tests for bundled cursor contents, mismatched address rejection, and mismatched execution-mode rejection.
+
+Verification:
+- `cargo test -p emulation-gba-machine active_tail_cursor`
+- `cargo test -p emulation-gba-machine block_store_tests`
+- `cargo test --workspace`
+
+Notes:
+- `cargo fmt` briefly line-wrapped an unrelated PPU file; that formatting-only drift was backed out so the remaining worktree scope is ARM7TDMI cursor work.
+- Existing warning noise remains around deprecated `step(...)` test helpers and unused PPU scaffolding.
+
+Next likely work:
+- Continue Priority 1 Phase 2: build the local runtime-safe tail loop that can execute multiple proven register-only cursor ops up to the shared runtime fence while preserving visible instruction retirement and diagnostics fallback behavior.

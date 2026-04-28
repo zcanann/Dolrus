@@ -8,6 +8,7 @@ use emulation_gba_ppu::GbaPpuStepOutcome;
 use emulation_gba_serial::GbaSerialStepOutcome;
 use emulation_gba_timers::{GBA_TIMER_COUNT, GbaTimerId, GbaTimerStepChunk};
 
+use super::arm7tdmi_block_store::GbaMachineArm7tdmiActiveBlockTailCursor;
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind};
 use super::arm7tdmi_irq_delivery::{
     arm7tdmi_low_power_state_wake_condition_is_met, consume_arm7tdmi_irq_entry_delay_cycles, service_pending_arm7tdmi_interrupt_request,
@@ -275,8 +276,11 @@ struct GbaMachineRuntimeBoundaryAccumulator {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum GbaMachineArm7tdmiInstructionExecutionSource {
     Standard,
-    ActiveBlockTail(CachedDecodedInstruction),
-    RuntimeSafeActiveBlockTail { remaining_op_count: u16 },
+    ActiveBlockTail(GbaMachineArm7tdmiActiveBlockTailCursor),
+    RuntimeSafeActiveBlockTail {
+        cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        remaining_op_count: u16,
+    },
 }
 
 impl GbaMachineRuntimeBoundaryAccumulator {
@@ -844,7 +848,9 @@ fn machine_local_runtime_fence_cycle_count(
     let low_power_wake_cycle_count = low_power_wake_cycles_until_next_runtime_boundary(machine)?;
 
     Ok(match (non_low_power_boundary_cycle_count, low_power_wake_cycle_count) {
-        (Some(non_low_power_cycle_count), Some(low_power_wake_cycle_count)) => non_low_power_cycle_count.min(low_power_wake_cycle_count).min(max_cycle_count),
+        (Some(non_low_power_cycle_count), Some(low_power_wake_cycle_count)) => non_low_power_cycle_count
+            .min(low_power_wake_cycle_count)
+            .min(max_cycle_count),
         (Some(non_low_power_cycle_count), None) => non_low_power_cycle_count.min(max_cycle_count),
         (None, Some(low_power_wake_cycle_count)) => low_power_wake_cycle_count.min(max_cycle_count),
         (None, None) => max_cycle_count,
@@ -995,8 +1001,8 @@ fn execute_arm7tdmi_instruction_budget(
         loop {
             let cached_decoded_instruction = match current_instruction_source {
                 GbaMachineArm7tdmiInstructionExecutionSource::Standard => machine.peek_arm7tdmi_decoded_instruction_for_current_execution()?,
-                GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(cached_decoded_instruction) => Some(cached_decoded_instruction),
-                GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. } => None,
+                GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(cursor)
+                | GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, .. } => Some(cursor.decoded_instruction()),
             };
             let prebatchable_instruction = instruction_source_is_runtime_prebatchable(current_instruction_source, cached_decoded_instruction)
                 && instruction_runtime_batch_deadline_allows_prebatching(batchable_instruction_runtime_deadline_cycle_count(
@@ -1018,8 +1024,8 @@ fn execute_arm7tdmi_instruction_budget(
 
             let instruction_step = match current_instruction_source {
                 GbaMachineArm7tdmiInstructionExecutionSource::Standard => machine.execute_next_arm7tdmi_instruction()?,
-                GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(_) => {
-                    let Some(active_block_tail_step) = try_execute_next_active_block_tail_instruction(machine)? else {
+                GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(cursor) => {
+                    let Some(active_block_tail_step) = try_execute_next_active_block_tail_instruction(machine, cursor)? else {
                         // Runtime chunk flushing can surface interrupts or clear the active block cursor
                         // between tail discovery and the next tail execution attempt. Fall back to the
                         // outer instruction loop instead of treating that as a fatal invariant break.
@@ -1035,11 +1041,11 @@ fn execute_arm7tdmi_instruction_budget(
                     };
                     active_block_tail_step
                 }
-                GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. } => {
+                GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, .. } => {
                     let active_block_tail_step = if prebatchable_instruction {
-                        execute_next_runtime_safe_active_block_tail_instruction(machine)?
+                        execute_next_runtime_safe_active_block_tail_instruction(machine, cursor)?
                     } else {
-                        try_execute_next_active_block_tail_instruction(machine)?
+                        try_execute_next_active_block_tail_instruction(machine, cursor)?
                     };
                     let Some(active_block_tail_step) = active_block_tail_step else {
                         flush_batched_instruction_runtime_cycles(
@@ -1170,24 +1176,28 @@ fn execute_arm7tdmi_instruction_budget(
                 break;
             }
 
-            if let GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { remaining_op_count } = current_instruction_source {
+            if let GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { remaining_op_count, .. } = current_instruction_source {
                 if remaining_op_count > 1 {
+                    let Some(next_cursor) = machine.active_arm7tdmi_block_tail_cursor_for_current_execution()? else {
+                        flush_batched_instruction_runtime_cycles(
+                            machine,
+                            machine_step_outcome,
+                            &mut arm7tdmi_step_summary,
+                            &mut runtime_boundary_accumulator,
+                            &mut batched_instruction_runtime_cycle_count,
+                            step_collection,
+                        )?;
+                        break;
+                    };
                     current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail {
+                        cursor: next_cursor,
                         remaining_op_count: remaining_op_count - 1,
                     };
                     continue;
                 }
             }
 
-            let runtime_safe_tail_op_count = machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_current_execution()?;
-            if runtime_safe_tail_op_count != 0 {
-                current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail {
-                    remaining_op_count: runtime_safe_tail_op_count,
-                };
-                continue;
-            }
-
-            let Some(active_block_tail_instruction) = machine.peek_active_arm7tdmi_block_decoded_instruction_for_current_execution()? else {
+            let Some(active_block_tail_cursor) = machine.active_arm7tdmi_block_tail_cursor_for_current_execution()? else {
                 flush_batched_instruction_runtime_cycles(
                     machine,
                     machine_step_outcome,
@@ -1198,7 +1208,16 @@ fn execute_arm7tdmi_instruction_budget(
                 )?;
                 break;
             };
-            current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(active_block_tail_instruction);
+            let runtime_safe_tail_op_count = active_block_tail_cursor.remaining_runtime_safe_op_count();
+            if runtime_safe_tail_op_count != 0 {
+                current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail {
+                    cursor: active_block_tail_cursor,
+                    remaining_op_count: runtime_safe_tail_op_count,
+                };
+                continue;
+            }
+
+            current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(active_block_tail_cursor);
         }
     }
 
@@ -1382,7 +1401,10 @@ fn active_cycle_count_for_low_power_or_idle_machine(
     }
 }
 
-fn try_execute_next_active_block_tail_instruction(machine: &mut GbaMachine) -> Result<Option<GbaMachineArm7tdmiInstructionStep>, DolrusError> {
+fn try_execute_next_active_block_tail_instruction(
+    machine: &mut GbaMachine,
+    active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+) -> Result<Option<GbaMachineArm7tdmiInstructionStep>, DolrusError> {
     if machine
         .arm7tdmi_register_file()
         .program_status_register()
@@ -1401,11 +1423,14 @@ fn try_execute_next_active_block_tail_instruction(machine: &mut GbaMachine) -> R
         return Ok(None);
     }
 
-    machine.execute_next_arm7tdmi_instruction_from_active_block_tail()
+    machine.execute_next_arm7tdmi_instruction_from_active_block_tail_cursor(active_block_tail_cursor)
 }
 
-fn execute_next_runtime_safe_active_block_tail_instruction(machine: &mut GbaMachine) -> Result<Option<GbaMachineArm7tdmiInstructionStep>, DolrusError> {
-    machine.execute_next_runtime_safe_arm7tdmi_instruction_from_active_block_tail()
+fn execute_next_runtime_safe_active_block_tail_instruction(
+    machine: &mut GbaMachine,
+    active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+) -> Result<Option<GbaMachineArm7tdmiInstructionStep>, DolrusError> {
+    machine.execute_next_runtime_safe_arm7tdmi_instruction_from_active_block_tail_cursor(active_block_tail_cursor)
 }
 
 fn consume_cycles_until_irq_entry_deadline_if_due(

@@ -114,6 +114,66 @@ fn runtime_safe_tail_count_runs_register_only_tail_until_the_next_fence() {
 }
 
 #[test]
+fn active_tail_cursor_view_bundles_next_op_address_mode_and_runtime_safe_count() {
+    let mut machine = build_arm_work_ram_block_test_machine();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    let active_tail_cursor = machine
+        .active_arm7tdmi_block_tail_cursor_for_current_execution()
+        .unwrap()
+        .expect("expected an active tail cursor after first instruction");
+
+    assert_eq!(active_tail_cursor.instruction_address(), SECOND_INSTRUCTION_ADDRESS);
+    assert_eq!(active_tail_cursor.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(active_tail_cursor.decoded_instruction().raw_opcode_bits, ARM_ADD_R1_OPCODE);
+    assert_eq!(active_tail_cursor.remaining_runtime_safe_op_count(), 2);
+}
+
+#[test]
+fn active_tail_cursor_view_rejects_mismatched_execution_address() {
+    let mut machine = build_arm_work_ram_block_test_machine();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THIRD_INSTRUCTION_ADDRESS + 8))
+        .unwrap();
+
+    assert!(
+        machine
+            .active_arm7tdmi_block_tail_cursor_for_current_execution()
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn active_tail_cursor_view_rejects_mismatched_execution_mode() {
+    let mut machine = build_arm_work_ram_block_test_machine();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)
+        })
+        .unwrap();
+
+    assert!(
+        machine
+            .active_arm7tdmi_block_tail_cursor_for_current_execution()
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
 fn runtime_safe_tail_count_stops_before_memory_touching_ops() {
     let mut machine = build_arm_register_then_load_block_test_machine();
 

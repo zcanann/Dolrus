@@ -11,6 +11,7 @@ use emulation_arm_interpreter::{ArmExceptionKind, prepare_program_counter_for_co
 use emulation_gba_firmware::{GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD, GBA_FIRMWARE_HLE_IRQ_RETURN_PREFETCH_WORD};
 
 use super::GbaMachine;
+use super::arm7tdmi_block_store::GbaMachineArm7tdmiActiveBlockTailCursor;
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind};
 use super::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefetchedOpcodeState;
 use super::arm7tdmi_timing::{
@@ -100,8 +101,11 @@ impl GbaMachine {
             .map(|(instruction_step, _)| instruction_step)
     }
 
-    pub(super) fn execute_next_arm7tdmi_instruction_from_active_block_tail(&mut self) -> Result<Option<GbaMachineArm7tdmiInstructionStep>, DolrusError> {
-        let Some(cached_decoded_instruction) = self.consume_active_arm7tdmi_block_decoded_instruction_for_current_execution()? else {
+    pub(super) fn execute_next_arm7tdmi_instruction_from_active_block_tail_cursor(
+        &mut self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiInstructionStep>, DolrusError> {
+        let Some(cached_decoded_instruction) = self.consume_active_arm7tdmi_block_tail_cursor_for_current_execution(active_block_tail_cursor)? else {
             return Ok(None);
         };
         #[cfg(test)]
@@ -115,8 +119,11 @@ impl GbaMachine {
             .map(|(instruction_step, _)| Some(instruction_step))
     }
 
-    pub(super) fn execute_next_runtime_safe_arm7tdmi_instruction_from_active_block_tail(&mut self) -> Result<Option<GbaMachineArm7tdmiInstructionStep>, DolrusError> {
-        let Some(cached_decoded_instruction) = self.consume_active_arm7tdmi_block_decoded_instruction_for_current_execution()? else {
+    pub(super) fn execute_next_runtime_safe_arm7tdmi_instruction_from_active_block_tail_cursor(
+        &mut self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiInstructionStep>, DolrusError> {
+        let Some(cached_decoded_instruction) = self.consume_active_arm7tdmi_block_tail_cursor_for_current_execution(active_block_tail_cursor)? else {
             return Ok(None);
         };
         #[cfg(test)]
@@ -150,24 +157,14 @@ impl GbaMachine {
         self.cached_arm7tdmi_decoded_instruction_for_execution_address(instruction_address, execution_mode)
     }
 
-    pub(super) fn peek_active_arm7tdmi_block_decoded_instruction_for_current_execution(&self) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
+    pub(super) fn active_arm7tdmi_block_tail_cursor_for_current_execution(&self) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailCursor>, DolrusError> {
         let execution_mode = self
             .arm7tdmi_register_file
             .program_status_register()
             .execution_mode();
         let instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, execution_mode)?;
 
-        Ok(self.peek_active_arm7tdmi_block_decoded_instruction_for_execution(execution_mode, instruction_address))
-    }
-
-    pub(super) fn runtime_safe_active_arm7tdmi_block_tail_op_count_for_current_execution(&self) -> Result<u16, DolrusError> {
-        let execution_mode = self
-            .arm7tdmi_register_file
-            .program_status_register()
-            .execution_mode();
-        let instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, execution_mode)?;
-
-        Ok(self.runtime_safe_active_arm7tdmi_block_tail_op_count_for_execution(execution_mode, instruction_address))
+        Ok(self.active_arm7tdmi_block_tail_cursor_for_execution(execution_mode, instruction_address))
     }
 
     fn execute_next_arm7tdmi_instruction_with_cached_decoded_instruction(
@@ -500,14 +497,21 @@ impl GbaMachine {
         Ok((instruction_step, cached_decoded_instruction))
     }
 
-    fn consume_active_arm7tdmi_block_decoded_instruction_for_current_execution(&mut self) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
+    fn consume_active_arm7tdmi_block_tail_cursor_for_current_execution(
+        &mut self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
         let execution_mode = self
             .arm7tdmi_register_file
             .program_status_register()
             .execution_mode();
         let instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, execution_mode)?;
+        if active_block_tail_cursor.execution_mode() != execution_mode || active_block_tail_cursor.instruction_address() != instruction_address {
+            self.clear_active_arm7tdmi_block_cursor();
+            return Ok(None);
+        }
 
-        self.consume_active_arm7tdmi_block_decoded_instruction_for_execution(execution_mode, instruction_address)
+        Ok(self.consume_active_arm7tdmi_block_tail_cursor(active_block_tail_cursor))
     }
 
     #[cfg(test)]
