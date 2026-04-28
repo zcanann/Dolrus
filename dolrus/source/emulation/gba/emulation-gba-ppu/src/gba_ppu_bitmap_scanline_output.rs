@@ -398,8 +398,19 @@ impl GbaPpuScanlinePreparation {
         let layer_plan = self.resolve_layer_plan();
         let compositing_plan = layer_plan.resolve_compositing_plan();
         let backdrop_plan = compositing_plan.resolve_backdrop_plan(memory_map.read_palette_entry(0)?);
-        let object_cache = self.resolve_object_cache_for_visibility(memory_map, layer_plan.visibility())?;
         let bitmap_background_pixels = build_bitmap_background_pixel_cache(self, memory_map, layer_plan)?;
+        if !self.display_control().objects_enabled() && self.blend_control().effect() == GbaBlendEffect::None {
+            write_bitmap_scanline_colors_and_runs_without_objects_or_effects(
+                compositing_plan.segments(),
+                backdrop_plan.segments(),
+                &bitmap_background_pixels,
+                destination_colors,
+                destination_runs,
+            )?;
+            return Ok(());
+        }
+
+        let object_cache = self.resolve_object_cache_for_visibility(memory_map, layer_plan.visibility())?;
         let mut object_row_cache = crate::GbaPpuScanlineObjectRowCache::new();
         let mut active_run_start = 0u16;
         let mut active_run_color = GbaPpuColor::new(0);
@@ -455,6 +466,93 @@ impl GbaPpuScanlinePreparation {
         ));
         Ok(())
     }
+}
+
+fn write_bitmap_scanline_colors_and_runs_without_objects_or_effects(
+    compositing_segments: &[GbaPpuScanlineCompositingSegment],
+    backdrop_segments: &[GbaPpuScanlineBackdropSegment],
+    bitmap_background_pixels: &[Option<GbaPpuBitmapBackgroundPixel>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    destination_colors: &mut [GbaPpuColor],
+    destination_runs: &mut ScratchVec<GbaPpuBitmapColorRun>,
+) -> Result<(), DolrusError> {
+    let mut active_run_start = 0u16;
+    let mut active_run_color = GbaPpuColor::new(0);
+    let mut compositing_segment_index = 0;
+    let mut backdrop_segment_index = 0;
+    let mut pixel = 0u16;
+
+    while pixel < GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
+        let (compositing_segment, backdrop_segment, span_end_pixel) = bitmap_output_segments_for_pixel_span(
+            compositing_segments,
+            backdrop_segments,
+            &mut compositing_segment_index,
+            &mut backdrop_segment_index,
+            pixel,
+        )?;
+
+        while pixel < span_end_pixel {
+            let color = resolve_bitmap_scanline_color_without_objects_or_effects(
+                compositing_segment,
+                backdrop_segment.backdrop_color(),
+                bitmap_background_pixels,
+                pixel,
+            )?;
+            destination_colors[pixel as usize] = color;
+
+            if pixel == 0 {
+                active_run_color = color;
+                pixel += 1;
+                continue;
+            }
+
+            if color != active_run_color {
+                destination_runs.push(GbaPpuBitmapColorRun::new(active_run_start, pixel, active_run_color));
+                active_run_start = pixel;
+                active_run_color = color;
+            }
+            pixel += 1;
+        }
+    }
+
+    destination_runs.push(GbaPpuBitmapColorRun::new(
+        active_run_start,
+        GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16,
+        active_run_color,
+    ));
+    Ok(())
+}
+
+fn resolve_bitmap_scanline_color_without_objects_or_effects(
+    compositing_segment: GbaPpuScanlineCompositingSegment,
+    backdrop_color: GbaPpuColor,
+    bitmap_background_pixels: &[Option<GbaPpuBitmapBackgroundPixel>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    pixel: u16,
+) -> Result<GbaPpuColor, DolrusError> {
+    for compositing_candidate in compositing_segment.candidates() {
+        match compositing_candidate {
+            GbaPpuScanlineCompositingCandidate::Background(background_layer) => {
+                if background_layer.background_id() != GbaBackgroundId::Background2
+                    || !matches!(
+                        background_layer.render_kind(),
+                        crate::GbaPpuBackgroundRenderKind::BitmapMode3
+                            | crate::GbaPpuBackgroundRenderKind::BitmapMode4
+                            | crate::GbaPpuBackgroundRenderKind::BitmapMode5
+                    )
+                {
+                    return Err(DolrusError::new("bitmap scanline output only supports GBA bitmap BG2 layers"));
+                }
+
+                let Some(bitmap_background_pixel) = bitmap_background_pixels[pixel as usize] else {
+                    continue;
+                };
+
+                return Ok(bitmap_background_pixel.color());
+            }
+            GbaPpuScanlineCompositingCandidate::Backdrop(_) => return Ok(backdrop_color),
+        }
+    }
+
+    Err(DolrusError::new(format!("bitmap scanline output resolved no visible candidate for pixel {pixel}")))
 }
 
 fn write_direct_mode_3_scanline_colors_and_runs(
