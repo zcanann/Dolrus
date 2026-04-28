@@ -1,0 +1,20 @@
+GBA architecture wins profile refresh
+
+Context:
+- Updated the architecture-wins plan from the latest four-GBA desktop profile.
+- The profile no longer shows the prior diagnostic-array aggregation distortion in normal playback.
+
+Changes:
+- Rewrote the current profile read around real remaining emulator cost: ARM7TDMI execution, runtime boundary service, PPU bitmap scanline work, and secondary DMA service cost.
+- Replaced the stale "clean reprofile first" priority with a selected next batch: machine-local quiet-window proof plus active block-tail fence reduction.
+- Reprioritized runtime and CPU sections around a shared conservative fence contract.
+- Kept PPU bitmap/object-row scale-out queued as the next substantial batch after CPU/runtime work.
+- Moved DMA burst and memory-map work behind explicit diagnostic evidence.
+
+Verification:
+- git diff --check
+
+Next:
+- Implement the shared machine-local quiet-window proof.
+- Use that proof to reduce active block-tail repeated lookup/classification/deadline work.
+- Only reprofile after the structural CPU/runtime batch, unless a correctness blocker changes the plan.

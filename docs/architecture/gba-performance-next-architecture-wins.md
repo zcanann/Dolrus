@@ -14,33 +14,39 @@ Detailed working notes live in:
 
 ## Current Profile Read
 
-The latest four-GBA desktop profile is still useful for relative shape, but several of its loudest prior-profile buckets have now been addressed in one batch: empty DMA diagnostic aggregation is skipped, direct bitmap object overlays consume staged row-cache arrays directly, and DMA-quiet CPU instructions no longer probe the DMA service path after every register-only instruction. The next profile should be a cleaner target-selection profile rather than a one-change micro-check.
+The newest four-GBA desktop profile is a clean target-selection profile. The earlier diagnostic-array distortion is gone from normal playback: `GbaMachineDmaServiceDiagnostics::accumulate`, `saturating_add_counter_array`, and fixed-array diagnostic iterator frames are no longer defining the shape. The remaining work is real emulator structure.
 
 Main signals:
 
-- DMA diagnostic aggregation was the loudest named problem. Live playback services DMA while skipping DMA shape histograms unless full diagnostics are explicitly requested, and full diagnostic mode now avoids merging all-zero DMA diagnostic summaries for instructions and boundary checks that serviced no transfers.
-- Real runtime boundary work is still material but less dominant than before: `service_runtime_step_cycles` is about 16.5%, `service_instruction_runtime_boundaries` about 11.6%, `service_exact_runtime_boundary_cycle` about 11.6%, and eventless proof/advance helpers together around 7%.
-- PPU visible-frame capture remains a clean structural target: `step_ppu_and_capture_visible_frame` is about 11%, `capture_current_visible_scanline` about 11%, and bitmap scanline prep about 10%. Generic bitmap fallback now advances over shared compositing/backdrop spans, and direct bitmap object overlays no longer reconstruct object pixels during the overlay pass. The next profile should show whether remaining PPU work is object row construction, generic pixel resolution, or other common direct paths.
-- ARM7TDMI execution is the largest real emulator category once diagnostic overhead is discounted: cached instruction execution is about 34%, the fallback execution entry is about 30%, active block-tail execution is around 6%, and decode-cache lookup is still visible. Register-only DMA-quiet instructions now skip post-instruction DMA probes, so worthwhile CPU work after the next profile is still architectural: active block-tail fence reduction, cached lookup reduction, and decoded-family expansion.
-- DMA service itself is still relevant but not yet proven to be the top real cost. A real DMA payload/service bucket should be re-evaluated after the diagnostic empty-merge fix and DMA-quiet instruction probe skip.
-- Deadline-cache mechanics are no longer a lead target. Keep any remaining cache cleanup subordinate to runtime boundary architecture.
+- ARM7TDMI execution is now the dominant category. Cached instruction execution is about 49.5%, the fallback execution entry is about 42.1%, the cached execution closure is about 35.7%, active block-tail execution is about 10%, Thumb cached execution is about 9.7%, decode-cache lookup is about 5.5%, and begin-instruction timing is about 6.6%. This says the next batch should reduce repeated per-instruction interpreter scaffolding, especially around active block-tail runs and timing/fence checks.
+- Runtime boundary service is still a major second bucket. `service_runtime_step_cycles` is about 19.4%, `service_instruction_runtime_boundaries` about 13.5%, `service_exact_runtime_boundary_cycle` about 12.6%, `try_advance_runtime_eventlessly` about 5.0%, and `advance_eventless_runtime_cycles` about 4.2%. This is still worth architectural work, and it is also the enabling proof needed for safer CPU block-tail batching.
+- PPU visible-frame capture remains a clean next-tier target: `step_ppu_and_capture_visible_frame` is about 12.0%, `capture_current_visible_scanline` about 11.7%, bitmap scanline prep about 10.5%, and bitmap pixel resolution about 5.6%. The previous direct overlay and span fallback work helped, but common bitmap/object-row work is still large enough to queue for the next batch after CPU/runtime fences.
+- DMA service is now a real but smaller bucket rather than a diagnostic mirage. The top DMA paths are around 5.6% for all-pending service, 4.6% for next-transfer service, 4.5% for IO/non-IO memory-map access, and 4.2% for mapped-bus detached views. Keep DMA behind CPU/runtime/PPU unless a diagnostic run shows long stable bursts or repeated pending probes dominating useful work.
+- Low-level CPU helper costs are visible but should not become isolated micro-work. `instruction_width_bytes`, `normalize_bus_address`, register reads, execution mode checks, current fetch stream build/consume, and timing-surface access all show up because the interpreter is still retiring a lot of single instructions through generic scaffolding.
+- Desktop/audio host cost is not the problem in this profile. `cpal` is absent from the visible top bucket; audio emulation itself is around 1.2%.
 
-Implication: reprofile ordinary four-GBA playback after this batch. Then choose between runtime quiet-window work, PPU bitmap/object-row scale-out, and active block-tail CPU architecture from the cleaner profile. Do not optimize diagnostic array zips further unless an explicit diagnostic run proves full diagnostics themselves are too slow to use.
+Implication: do not reprofile immediately. The next batch should hit the shared CPU/runtime architecture: active block-tail fence reduction plus machine-local quiet-window proof. After that, take the PPU bitmap/object-row batch before another profile unless implementation reveals a correctness blocker.
 
-## Priority 0. Clean Reprofile And Target Selection
+## Priority 0. Selected Next Batch
 
-The next action is measurement discipline, not another speculative hot helper pass.
+The profile selects a concrete multi-slice batch:
 
-Action items:
+1. Build or expose the conservative machine-local quiet-window proof needed by both runtime stepping and active block-tail CPU runs.
+2. Use that proof to let active block-tail execution run to a known fence without repeated peek/classify/decode/deadline work every instruction.
+3. Narrow the exact runtime-boundary service path only where it naturally falls out of the shared proof work.
+4. Follow with a PPU bitmap/object-row pass if the CPU/runtime batch lands cleanly.
 
-- Reprofile normal four-GBA desktop playback with live collection, audio enabled, and no full diagnostic collection.
-- Run a separate explicit diagnostic smoke/profile pass only when DMA, PPU, or runtime reason counters are needed.
-- Compare the clean profile against the last distorted profile and update this document before choosing deeper DMA work.
+Out of scope for this batch:
+
+- More diagnostic aggregation tuning for normal playback.
+- DMA burst-local memory views unless diagnostics first prove the workload shape.
+- Cross-machine step-window widening before machine-local quiet-window facts are solid.
 
 Exit criteria:
 
-- `GbaMachineDmaServiceDiagnostics::accumulate`, `saturating_add_counter_array`, and fixed-array diagnostic iterator frames are absent from the normal live hot path.
-- The next implementation target is selected from real emulation cost: runtime boundary churn, PPU scanline work, CPU block/decode overhead, or true DMA payload service.
+- Active block-tail execution pays fewer repeated lookup/classification/fence checks in ordinary four-GBA playback.
+- Runtime boundary work moves down without weakening deterministic TAS, hardware-edge, or memory-visible behavior.
+- The generic interpreter fallback remains the audited correctness path for unknown, MMIO-heavy, self-modifying, or boundary-sensitive cases.
 
 ## Non-Negotiables
 
@@ -68,9 +74,9 @@ Frame-oriented TAS should compile into this lower-level event model. A normal pe
 
 Playback should not need to record incidental chunk sizes. A replay is correct if it replays the same deterministic event timeline and reaches the same hardware-visible states at the same required observation points. A debug or repro mode may record scheduler decisions, but those decisions are diagnostic evidence, not the source of truth.
 
-## Priority 1. Runtime Boundary Frequency
+## Priority 1. Shared Runtime/CPU Fence Contract
 
-After diagnostic overhead is removed from the hot profile, the next runtime win is not more public-summary trimming. The hot work is how often we enter boundary service and how much machinery each exact boundary pays. The goal is to make the machine prove larger local quiet spans and service exact hardware edges with the narrowest correct path.
+The next runtime win is tied directly to the next CPU win. Active block-tail execution needs a conservative "safe until cycle N" answer, and runtime stepping needs the same answer to stop re-entering boundary planning after tiny slices. Build one machine-local quiet-window contract and let both systems consume it.
 
 ### Phase 1. Boundary reason and span telemetry
 
@@ -82,7 +88,8 @@ Current status:
 
 Remaining action items:
 
-- Use the counters to decide whether the next runtime slice is PPU/audio/timer exact-edge frequency, IRQ delay, audio MMIO replay, or serial conservatism.
+- Use the counters to validate which source most often terminates the proposed quiet window while implementing the shared proof.
+- Keep this telemetry gated; it should guide the batch, not become a normal playback cost.
 
 Exit criteria:
 
@@ -101,10 +108,10 @@ Current status:
 
 Action items:
 
-- Use the next profile and diagnostics to confirm broad `step_runtime_hardware_chunk` is now limited to genuinely unknown, multi-cycle, or conservative fallback cases.
 - Continue narrowing exact-source service so it services only the due sources plus coupled sources, while eventlessly advancing unaffected timer/audio/PPU/serial state for the same cycle.
 - Audit and test remaining simultaneous-source cases: PPU plus DMA trigger, timer plus IRQ delay, and serial activity.
 - Keep full hardware chunk service as the conservative fallback for unknown or multi-source cases until explicitly proven.
+- Treat this as subordinate to the quiet-window proof unless a simultaneous-source correctness case blocks CPU fence work.
 
 Exit criteria:
 
@@ -116,7 +123,7 @@ Exit criteria:
 Action items:
 
 - Add a conservative `no machine-local boundary before cycle N` query that rolls up cached PPU, audio, timer, serial, IRQ delay, and audio MMIO replay facts.
-- Let instruction runtime service ask for this proof once per batch/fence instead of re-entering boundary planning after every tiny cycle slice.
+- Let instruction runtime service and active block-tail CPU execution ask for this proof once per batch/fence instead of re-entering boundary planning after every tiny cycle slice.
 - Keep public host publication out of the proof unless deterministic publication is explicitly part of the run mode.
 - Add randomized max-window tests that preserve the same deterministic event timeline and compare required observation states.
 
@@ -156,7 +163,7 @@ Current status:
 
 Action items:
 
-- Feed aggregate diagnostic counts into the next smoke/perf run and choose the bitmap, text, affine, or object-row slice from actual frequency.
+- Feed aggregate diagnostic counts into the next smoke/perf run or targeted diagnostic run and choose the bitmap, text, affine, or object-row slice from actual frequency.
 - Keep counters low-overhead and gated so they do not become the new runtime cost.
 - Add a short diagnostic report in the desktop/headless run output that exposes dominant display modes, direct-path hit rate, miss reasons, and object/window/blending samples.
 
@@ -175,7 +182,7 @@ Current status:
 Action items:
 
 - Continue moving live bitmap output toward row-level runs instead of per-pixel planner searches.
-- Specialize the common "windows and blending inactive" bitmap path without weakening alpha, windows, object-window, mosaic, or debug query behavior.
+- Specialize the common "windows, blending, and object-window inactive" bitmap path without weakening alpha, windows, object-window, mosaic, or debug query behavior.
 - Reuse staged object-row data across the scanline where visibility rules allow it.
 - Avoid repeated `bitmap_output_segments_for_pixel` and object visibility planner searches on scanlines that can be represented as row runs.
 - Keep the generic resolver as the audited fallback for complex scanlines.
@@ -203,7 +210,7 @@ Exit criteria:
 
 ## Priority 3. ARM7TDMI Execution Architecture
 
-The CPU path is still the largest broad category, but it is fragmented. Continue CPU work when it removes repeated structural interpreter work, not when it only trims a small helper.
+The CPU path is the largest broad category in the clean profile. Continue CPU work when it removes repeated structural interpreter work, not when it only trims a small helper.
 
 Constraints:
 
@@ -221,9 +228,11 @@ Current status:
 
 Action items:
 
-- Teach active block-tail execution to run until the next known fence without re-peeking and re-classifying the same facts every instruction.
-- Reconcile runtime timing and device boundaries at the fence, before any next batch begins.
+- Teach active block-tail execution to run until the next known fence without re-peeking, re-classifying, and reloading the same decoded facts every instruction.
+- Carry an active decoded-op cursor through the tail where the block metadata proves the next instruction is still runtime-safe.
+- Reconcile runtime timing and device boundaries at the fence before any next batch begins.
 - Reuse the machine-local quiet-window proof from Priority 1 so CPU batching and hardware boundary timing share one conservative contract.
+- Keep memory-write, branch, PC-load, exception, IRQ, DMA-triggering, and MMIO-sensitive instructions as explicit fence exits until each family is audited.
 - Keep the audit path enabled for targeted correctness runs.
 
 Exit criteria:
@@ -261,7 +270,7 @@ Exit criteria:
 
 ## Priority 4. DMA And Memory-Map Service Cost
 
-DMA service and mapped-bus detached-device access still show up enough to deserve their own track. However, the latest profile is dominated by DMA diagnostic aggregation, so do not interpret the diagnostic bucket as proof that payload DMA architecture is the top target.
+DMA service and mapped-bus detached-device access still show up enough to deserve their own track. The diagnostic aggregation distortion is gone, so this is now a real secondary cost. It is not larger than CPU/runtime/PPU in the clean profile, so keep it queued until diagnostic counters show whether this is repeated pending probing, short real transfers, long stable bursts, or memory-map setup.
 
 ### Phase 1. DMA reason counters
 
@@ -270,11 +279,11 @@ Current status:
 - DMA service diagnostics now count transfer trigger source, transfer timing, channel, width, source region, destination region, remaining-transfer-unit bucket, completed channel transfers, and audio-MMIO replay-unsafe transfers.
 - The counters flow through machine step outcomes, runtime linked-session diagnostics, and headless smoke JSON.
 - Counter collection is gated by step collection mode. Live playback keeps scalar transfer counts and audio-MMIO replay safety summaries, while full diagnostics intentionally collect the shape histograms.
-- Full diagnostics now skip all-zero summary merges, so diagnostic aggregation should scale with real DMA activity instead of instruction count. Reprofile clean playback before picking deeper DMA work.
+- Full diagnostics now skip all-zero summary merges, so diagnostic aggregation should scale with real DMA activity instead of instruction count.
 
 Remaining action items:
 
-- Run a diagnostic smoke/profile pass and decide whether the next DMA slice is true payload work, detached memory view setup, audio replay summary work, or repeated pending-transfer probing.
+- Run a diagnostic smoke/profile pass only when ready to pick a DMA slice, then decide whether the next DMA task is true payload work, detached memory view setup, audio replay summary work, or repeated pending-transfer probing.
 - If repeated pending probing is material, add a narrower pending-state query before touching memory-map setup.
 - If explicit full diagnostics are too slow for diagnostic runs, replace iterator/zip-based fixed counter aggregation with direct loops or windowed aggregation while keeping the mode honest about fidelity.
 
@@ -329,12 +338,11 @@ Exit criteria:
 
 ## Suggested Execution Order
 
-1. Priority 0: reprofile normal four-GBA desktop playback with live collection and audio enabled; run explicit diagnostics separately only when counters are needed.
-2. Priority 1 Phase 3: add machine-local quiet-window proof and randomized window equivalence tests if runtime boundary churn remains high in the clean profile.
+1. Priority 1 Phase 3 plus Priority 3 Phase 1: build the machine-local quiet-window proof and use it to run active block tails to a known fence with fewer repeated peek/classify/decode/deadline checks.
+2. Priority 1 Phase 2: while touching the proof and fence code, narrow exact-boundary service for proven single-source cases only; leave unknown and multi-source cases on the conservative path.
 3. Priority 2 Phase 1 and Phase 2: use display diagnostics to pick the common scanline path, then specialize object row construction or generic bitmap resolution if PPU capture remains near the top.
-4. Priority 3 Phase 1: reduce active block-tail repeated lookup/classification using the same conservative boundary proof if CPU remains the largest real bucket.
-5. Priority 4 Phase 2: pursue detached-memory burst cleanup only if DMA counters from an explicit diagnostic run show longer stable bursts or repeated setup dominating useful DMA work.
-6. Optional diagnostic cleanup: make full diagnostic aggregation cheaper only if explicit diagnostic runs are too slow to use.
-7. Priority 5: widen cross-machine step windows after machine-local boundary facts are strong enough to make it safe.
+4. Priority 3 Phase 2: specialize remaining Thumb block-transfer work only after the active-tail/fence path lands cleanly.
+5. Priority 4: run an explicit DMA diagnostic pass before touching DMA architecture; pursue pending-query or detached-memory burst cleanup only if counters show it is the right shape.
+6. Priority 5: widen cross-machine step windows after machine-local boundary facts are strong enough to make it safe.
 
 Reprofile after each structural batch, not after every helper tweak. Stop and document before landing any optimization that changes memory-visible device behavior, cross-machine timing, or deterministic TAS event semantics.
