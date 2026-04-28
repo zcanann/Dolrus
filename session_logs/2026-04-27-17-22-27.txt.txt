@@ -1,0 +1,21 @@
+GBA architecture win batch
+
+Context:
+- Continued prior-profile architecture work before another profiling pass.
+- Focused on structural buckets from the latest desktop four-GBA profile: DMA diagnostics/probe overhead, bitmap object overlay cost, and CPU register-only tail service cost.
+
+Changes:
+- Skipped empty DMA diagnostic summary merges after instructions and runtime boundaries when no DMA transfer was serviced.
+- Exposed PPU frontmost object row overlay components and used them for direct bitmap object overlays instead of reconstructing per-pixel object state.
+- Skipped post-instruction DMA service probes for DMA-quiet decoded/register-only instruction sources.
+- Refreshed docs/architecture/gba-performance-next-architecture-wins.md with this batch completed and the next likely target choices.
+
+Verification:
+- cargo test -p emulation-gba-machine dma_service
+- cargo test -p emulation-gba-ppu bitmap
+- cargo test -p emulation-gba-machine block_store
+- cargo test --workspace
+
+Next:
+- Reprofile normal four-GBA desktop playback with live collection/audio enabled.
+- Pick the next target from runtime quiet-window proof, PPU object/generic bitmap construction, or active block-tail lookup/fence reduction based on the new profile shape.
