@@ -586,6 +586,10 @@ impl GbaMachineRuntimeBoundaryReasonSet {
             }
             != 0
     }
+
+    const fn contains_eventful_runtime_boundary(self) -> bool {
+        self.bitmask & (Self::PPU_PHASE_EDGE_BIT | Self::AUDIO_SAMPLE_BIT | Self::TIMER_OVERFLOW_BIT | Self::SERIAL_TRANSFER_BIT) != 0
+    }
 }
 
 impl GbaMachineRuntimeBoundaryReason {
@@ -649,6 +653,17 @@ impl GbaMachineLocalQuietWindowProof {
         requested_cycle_count: u32,
     ) -> bool {
         self.cycle_count == requested_cycle_count && self.stopping_reasons.is_none()
+    }
+
+    const fn eventless_prefix_before_eventful_boundary(self) -> Option<u32> {
+        let Some(stopping_reasons) = self.stopping_reasons else {
+            return None;
+        };
+        if stopping_reasons.contains_eventful_runtime_boundary() {
+            return Some(self.cycle_count.saturating_sub(1));
+        }
+
+        None
     }
 
     #[cfg(test)]
@@ -1770,7 +1785,19 @@ fn service_runtime_step_cycles(
         return Ok(());
     }
 
-    if let Some(eventless_advance_cycle_count) = resolve_eventless_runtime_advance_cycle_count(machine, active_cycle_count)? {
+    if let Some(eventless_advance_cycle_count) = quiet_window.eventless_prefix_before_eventful_boundary() {
+        if eventless_advance_cycle_count != 0 {
+            if step_collection.collect_runtime_boundary_diagnostics() {
+                step_outcome.record_runtime_boundary_failed_eventless_advance();
+                step_outcome.record_runtime_boundary_eventless_advance(eventless_advance_cycle_count);
+            }
+            advance_eventless_runtime_cycles(machine, eventless_advance_cycle_count)?;
+            runtime_boundary_accumulator.record_serviced_eventless_cycles(eventless_advance_cycle_count)?;
+            active_cycle_count -= eventless_advance_cycle_count;
+        } else if step_collection.collect_runtime_boundary_diagnostics() {
+            step_outcome.record_runtime_boundary_failed_eventless_advance();
+        }
+    } else if let Some(eventless_advance_cycle_count) = resolve_eventless_runtime_advance_cycle_count(machine, active_cycle_count)? {
         if eventless_advance_cycle_count == active_cycle_count {
             advance_eventless_runtime_cycles(machine, active_cycle_count)?;
             if step_collection.collect_runtime_boundary_diagnostics() {
@@ -3392,6 +3419,33 @@ mod tests {
 
         assert_eq!(quiet_window.cycle_count(), 1);
         assert!(stopping_reasons.contains(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge));
+    }
+
+    #[test]
+    fn local_quiet_window_eventless_prefix_stops_before_eventful_boundary() {
+        let mut machine = GbaMachine::new().unwrap();
+        let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+        assert!(ppu_phase_edge_cycle_count > 4);
+        machine
+            .ppu_controller
+            .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count - 4)
+            .unwrap();
+
+        let quiet_window = machine_local_runtime_quiet_window(&mut machine, 10).unwrap();
+
+        assert_eq!(quiet_window.cycle_count(), 4);
+        assert_eq!(quiet_window.eventless_prefix_before_eventful_boundary(), Some(3));
+    }
+
+    #[test]
+    fn local_quiet_window_eventless_prefix_rejects_scheduler_only_boundary() {
+        let mut machine = GbaMachine::new().unwrap();
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(3);
+
+        let quiet_window = machine_local_runtime_quiet_window(&mut machine, 10).unwrap();
+
+        assert_eq!(quiet_window.cycle_count(), 3);
+        assert_eq!(quiet_window.eventless_prefix_before_eventful_boundary(), None);
     }
 
     #[test]
