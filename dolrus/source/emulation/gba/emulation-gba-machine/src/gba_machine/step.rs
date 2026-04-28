@@ -1435,14 +1435,28 @@ fn service_runtime_step_cycles(
     mut active_cycle_count: u32,
     step_collection: GbaMachineStepCollection,
 ) -> Result<(), DolrusError> {
-    if try_advance_runtime_eventlessly(machine, active_cycle_count)? {
-        if step_collection.collect_runtime_boundary_diagnostics() {
-            step_outcome.record_runtime_boundary_eventless_advance(active_cycle_count);
+    if let Some(eventless_advance_cycle_count) = resolve_eventless_runtime_advance_cycle_count(machine, active_cycle_count)? {
+        if eventless_advance_cycle_count == active_cycle_count {
+            advance_eventless_runtime_cycles(machine, active_cycle_count)?;
+            if step_collection.collect_runtime_boundary_diagnostics() {
+                step_outcome.record_runtime_boundary_eventless_advance(active_cycle_count);
+            }
+            runtime_boundary_accumulator.record_serviced_eventless_cycles(active_cycle_count)?;
+            return Ok(());
         }
-        runtime_boundary_accumulator.record_serviced_eventless_cycles(active_cycle_count)?;
-        return Ok(());
-    }
-    if step_collection.collect_runtime_boundary_diagnostics() {
+
+        if eventless_advance_cycle_count != 0 {
+            if step_collection.collect_runtime_boundary_diagnostics() {
+                step_outcome.record_runtime_boundary_failed_eventless_advance();
+                step_outcome.record_runtime_boundary_eventless_advance(eventless_advance_cycle_count);
+            }
+            advance_eventless_runtime_cycles(machine, eventless_advance_cycle_count)?;
+            runtime_boundary_accumulator.record_serviced_eventless_cycles(eventless_advance_cycle_count)?;
+            active_cycle_count -= eventless_advance_cycle_count;
+        } else if step_collection.collect_runtime_boundary_diagnostics() {
+            step_outcome.record_runtime_boundary_failed_eventless_advance();
+        }
+    } else if step_collection.collect_runtime_boundary_diagnostics() {
         step_outcome.record_runtime_boundary_failed_eventless_advance();
     }
 
