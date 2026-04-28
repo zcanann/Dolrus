@@ -1,4 +1,4 @@
-use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
+use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 use super::super::{GbaMachine, arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiMachineWorkRamWriteContext};
 use super::execution_test_support::{write_halfword, write_word};
@@ -286,6 +286,36 @@ fn runtime_safe_tail_uses_register_only_cached_entry_for_program_status_reads() 
         machine.arm7tdmi_register_only_cached_execution_count(),
         step_outcome.executed_arm7tdmi_instruction_count()
     );
+}
+
+#[test]
+fn register_only_cached_tail_matches_generic_entry_runtime_state() {
+    let mut generic_machine = build_arm_program_status_read_tail_block_test_machine();
+    let mut cached_machine = build_arm_program_status_read_tail_block_test_machine();
+    cached_machine.set_execution_diagnostics_enabled(false);
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let cached_first_instruction_step = cached_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(generic_first_instruction_step, cached_first_instruction_step);
+    assert_eq!(generic_machine.arm7tdmi_register_only_cached_execution_count(), 0);
+    assert_eq!(cached_machine.arm7tdmi_register_only_cached_execution_count(), 0);
+
+    let mut generic_step_outcome = GbaMachineStepOutcome::default();
+    let mut cached_step_outcome = GbaMachineStepOutcome::default();
+    generic_machine
+        .step_into(64, &mut generic_step_outcome)
+        .unwrap();
+    cached_machine.step_into(64, &mut cached_step_outcome).unwrap();
+
+    assert_eq!(generic_machine.arm7tdmi_register_only_cached_execution_count(), 0);
+    assert!(
+        cached_machine.arm7tdmi_register_only_cached_execution_count() >= 2,
+        "expected the cached machine to use the split register-only entry, saw register_only_count={}",
+        cached_machine.arm7tdmi_register_only_cached_execution_count()
+    );
+    assert_eq!(generic_step_outcome, cached_step_outcome);
+    assert_runtime_visible_machine_state_matches(&generic_machine, &cached_machine);
 }
 
 #[test]
@@ -594,6 +624,81 @@ fn thumb_word_loads_start_a_cached_block_and_reuse_it_after_looping_back() {
     assert_eq!(looped_first_instruction_step.opcode_bits(), u32::from(THUMB_LDR_R1_R2_IMMEDIATE_OPCODE));
     assert_eq!(machine.cached_arm7tdmi_block_count(), 1);
     assert!(machine.arm7tdmi_has_active_block_cursor());
+}
+
+fn assert_runtime_visible_machine_state_matches(
+    expected_machine: &GbaMachine,
+    actual_machine: &GbaMachine,
+) {
+    for register_index in 0..ARM_GENERAL_REGISTER_COUNT {
+        assert_eq!(
+            actual_machine
+                .arm7tdmi_register_file()
+                .read_register(register_index)
+                .unwrap(),
+            expected_machine
+                .arm7tdmi_register_file()
+                .read_register(register_index)
+                .unwrap(),
+            "general register r{register_index} differed"
+        );
+    }
+
+    assert_eq!(
+        actual_machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .bits(),
+        expected_machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .bits()
+    );
+    assert_eq!(
+        actual_machine
+            .arm7tdmi_register_file()
+            .saved_program_status_register()
+            .ok()
+            .map(|program_status_register| program_status_register.bits()),
+        expected_machine
+            .arm7tdmi_register_file()
+            .saved_program_status_register()
+            .ok()
+            .map(|program_status_register| program_status_register.bits())
+    );
+    assert_eq!(actual_machine.arm7tdmi_cycle_overrun, expected_machine.arm7tdmi_cycle_overrun);
+    assert_eq!(
+        actual_machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        expected_machine.arm7tdmi_irq_entry_delay_remaining_cycles
+    );
+    assert_eq!(
+        actual_machine.active_game_pak_irq_entry_delay_cycles,
+        expected_machine.active_game_pak_irq_entry_delay_cycles
+    );
+    assert_eq!(
+        actual_machine.pending_game_pak_irq_entry_delay_cycles,
+        expected_machine.pending_game_pak_irq_entry_delay_cycles
+    );
+    assert_eq!(
+        actual_machine.pending_no_bios_intr_wait_interrupt_mask,
+        expected_machine.pending_no_bios_intr_wait_interrupt_mask
+    );
+    assert_eq!(
+        actual_machine.pending_no_bios_intr_wait_return_state,
+        expected_machine.pending_no_bios_intr_wait_return_state
+    );
+    assert_eq!(
+        actual_machine.arm7tdmi_game_pak_prefetch_state,
+        expected_machine.arm7tdmi_game_pak_prefetch_state
+    );
+    assert_eq!(actual_machine.arm7tdmi_sequential_fetch_queue, expected_machine.arm7tdmi_sequential_fetch_queue);
+    assert_eq!(
+        actual_machine.arm7tdmi_next_instruction_fetch_is_sequential,
+        expected_machine.arm7tdmi_next_instruction_fetch_is_sequential
+    );
+    assert_eq!(actual_machine.arm7tdmi_active_block_cursor, expected_machine.arm7tdmi_active_block_cursor);
+    assert_eq!(actual_machine.arm7tdmi_low_power_state, expected_machine.arm7tdmi_low_power_state);
+    assert_eq!(actual_machine.no_bios_irq_handler_active, expected_machine.no_bios_irq_handler_active);
 }
 
 fn build_arm_work_ram_block_test_machine() -> GbaMachine {
