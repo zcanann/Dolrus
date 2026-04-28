@@ -75,6 +75,29 @@ pub(crate) fn execute_arm7tdmi_block_data_transfer_store_words(
     Ok(())
 }
 
+pub(crate) fn execute_arm7tdmi_block_data_transfer_store_words_without_pc_adjustment(
+    register_file: &ArmRegisterFile,
+    memory: &mut impl Arm7tdmiMemory,
+    register_list: u16,
+    start_address: u32,
+) -> Result<(), DolrusError> {
+    let mut transfer_index = 0u32;
+    let mut remaining_registers = register_list;
+    while remaining_registers != 0 {
+        let register_index = remaining_registers.trailing_zeros() as usize;
+        let transfer_address = start_address.wrapping_add(transfer_index.wrapping_mul(ARM7TDMI_BLOCK_DATA_TRANSFER_WORD_BYTES));
+        memory.store(
+            resolve_arm7tdmi_block_data_transfer_word_address(transfer_address),
+            Arm7tdmiMemoryAccessWidth::Word,
+            register_file.read_register(register_index)?,
+        )?;
+        transfer_index += 1;
+        remaining_registers &= remaining_registers - 1;
+    }
+
+    Ok(())
+}
+
 pub(crate) fn resolve_arm7tdmi_block_data_transfer_start_address_from_transferred_bytes(
     base_address: u32,
     transferred_bytes: u32,

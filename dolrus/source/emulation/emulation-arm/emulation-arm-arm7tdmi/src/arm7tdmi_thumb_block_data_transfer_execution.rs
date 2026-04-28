@@ -5,7 +5,8 @@ use emulation_arm_interpreter::prepare_program_counter_for_control_transfer;
 use crate::Arm7tdmiMemory;
 use crate::arm7tdmi_block_data_transfer_support::{
     ARM7TDMI_BLOCK_DATA_TRANSFER_TARGET_MASK, execute_arm7tdmi_block_data_transfer_load_words, execute_arm7tdmi_block_data_transfer_store_words,
-    resolve_arm7tdmi_block_data_transfer_start_address_from_transferred_bytes, resolve_arm7tdmi_block_data_transfer_writeback_value_from_transferred_bytes,
+    execute_arm7tdmi_block_data_transfer_store_words_without_pc_adjustment, resolve_arm7tdmi_block_data_transfer_start_address_from_transferred_bytes,
+    resolve_arm7tdmi_block_data_transfer_writeback_value_from_transferred_bytes,
 };
 use crate::arm7tdmi_thumb_block_data_transfer_execution_outcome::{
     Arm7tdmiThumbBlockDataTransferBaseWriteback, Arm7tdmiThumbBlockDataTransferExecutionOutcome, Arm7tdmiThumbBlockDataTransferProgramCounterLoad,
@@ -141,13 +142,17 @@ fn execute_arm7tdmi_thumb_block_data_transfer_store(
     let start_address =
         resolve_arm7tdmi_block_data_transfer_start_address_from_transferred_bytes(base_address, transferred_bytes, increment_address, pre_index);
 
-    execute_arm7tdmi_block_data_transfer_store_words(
-        register_file,
-        memory,
-        register_list,
-        start_address,
-        resolve_arm7tdmi_thumb_block_data_transfer_store_value,
-    )?;
+    if register_list == 0 {
+        execute_arm7tdmi_block_data_transfer_store_words(
+            register_file,
+            memory,
+            register_list,
+            start_address,
+            resolve_arm7tdmi_thumb_block_data_transfer_store_value,
+        )?;
+    } else {
+        execute_arm7tdmi_block_data_transfer_store_words_without_pc_adjustment(register_file, memory, register_list, start_address)?;
+    }
     register_file.write_register(base_writeback.register_index, base_writeback.value)?;
 
     Ok(Arm7tdmiThumbBlockDataTransferExecutionOutcome::StoreMultiple { register_list, base_writeback })
