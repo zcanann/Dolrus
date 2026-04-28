@@ -829,6 +829,19 @@ fn next_scheduler_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<Gb
     Ok(next_boundary)
 }
 
+fn machine_local_runtime_fence_cycle_count(
+    machine: &mut GbaMachine,
+    max_cycle_count: u32,
+) -> Result<u32, DolrusError> {
+    if max_cycle_count == 0 {
+        return Ok(0);
+    }
+
+    Ok(next_scheduler_runtime_boundary(machine)?
+        .map(|boundary| boundary.cycle_count.min(max_cycle_count))
+        .unwrap_or(max_cycle_count))
+}
+
 fn execute_arm7tdmi_instruction_budget(
     machine: &mut GbaMachine,
     elapsed_cycles: u32,
@@ -1014,7 +1027,12 @@ fn execute_arm7tdmi_instruction_budget(
                     active_block_tail_step
                 }
                 GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. } => {
-                    let Some(active_block_tail_step) = try_execute_next_active_block_tail_instruction(machine)? else {
+                    let active_block_tail_step = if prebatchable_instruction {
+                        execute_next_runtime_safe_active_block_tail_instruction(machine)?
+                    } else {
+                        try_execute_next_active_block_tail_instruction(machine)?
+                    };
+                    let Some(active_block_tail_step) = active_block_tail_step else {
                         flush_batched_instruction_runtime_cycles(
                             machine,
                             machine_step_outcome,
@@ -1268,9 +1286,7 @@ fn batchable_instruction_runtime_deadline_cycle_count(
         return Ok(*cached_deadline_cycle_count);
     }
 
-    *cached_deadline_cycle_count = next_scheduler_runtime_boundary(machine)?
-        .map(|boundary| boundary.cycle_count.min(available_cycles))
-        .unwrap_or(available_cycles);
+    *cached_deadline_cycle_count = machine_local_runtime_fence_cycle_count(machine, available_cycles)?;
     Ok(*cached_deadline_cycle_count)
 }
 
@@ -1377,6 +1393,10 @@ fn try_execute_next_active_block_tail_instruction(machine: &mut GbaMachine) -> R
     }
 
     machine.execute_next_arm7tdmi_instruction_from_active_block_tail()
+}
+
+fn execute_next_runtime_safe_active_block_tail_instruction(machine: &mut GbaMachine) -> Result<Option<GbaMachineArm7tdmiInstructionStep>, DolrusError> {
+    machine.execute_next_runtime_safe_arm7tdmi_instruction_from_active_block_tail()
 }
 
 fn consume_cycles_until_irq_entry_deadline_if_due(

@@ -115,6 +115,24 @@ impl GbaMachine {
             .map(|(instruction_step, _)| Some(instruction_step))
     }
 
+    pub(super) fn execute_next_runtime_safe_arm7tdmi_instruction_from_active_block_tail(&mut self) -> Result<Option<GbaMachineArm7tdmiInstructionStep>, DolrusError> {
+        let Some(cached_decoded_instruction) = self.consume_active_arm7tdmi_block_decoded_instruction_for_current_execution()? else {
+            return Ok(None);
+        };
+        #[cfg(test)]
+        {
+            self.arm7tdmi_active_block_burst_execution_count = self
+                .arm7tdmi_active_block_burst_execution_count
+                .saturating_add(1);
+            self.arm7tdmi_runtime_safe_active_block_fast_execution_count = self
+                .arm7tdmi_runtime_safe_active_block_fast_execution_count
+                .saturating_add(1);
+        }
+
+        self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction(Some(cached_decoded_instruction))
+            .map(|(instruction_step, _)| Some(instruction_step))
+    }
+
     pub(super) fn peek_arm7tdmi_decoded_instruction_for_current_execution(&mut self) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
         let execution_mode = self
             .arm7tdmi_register_file
@@ -495,6 +513,11 @@ impl GbaMachine {
     #[cfg(test)]
     pub(crate) const fn arm7tdmi_active_block_burst_execution_count(&self) -> u32 {
         self.arm7tdmi_active_block_burst_execution_count
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn arm7tdmi_runtime_safe_active_block_fast_execution_count(&self) -> u32 {
+        self.arm7tdmi_runtime_safe_active_block_fast_execution_count
     }
 }
 
