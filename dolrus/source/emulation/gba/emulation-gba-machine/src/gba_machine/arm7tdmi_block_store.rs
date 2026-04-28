@@ -251,6 +251,7 @@ impl DecodedBlockOpSlab {
         })
     }
 
+    #[cfg(test)]
     fn capacity(&self) -> usize {
         self.instruction_addresses.capacity()
     }
@@ -887,37 +888,6 @@ impl GbaMachineArm7tdmiBlockStore {
         })
     }
 
-    fn runtime_safe_active_tail_op_count(
-        &self,
-        active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-    ) -> u16 {
-        if !active_block_cursor.is_active() || !self.headers.is_valid_handle(active_block_cursor.header_handle) {
-            return 0;
-        }
-
-        let header = self.headers.get(active_block_cursor.header_handle);
-        if header.execution_mode != execution_mode || active_block_cursor.next_op_offset >= header.op_count {
-            return 0;
-        }
-
-        let Some(first_op_index) = usize::try_from(header.first_op_index)
-            .ok()
-            .and_then(|first_op_index| first_op_index.checked_add(active_block_cursor.next_op_offset as usize))
-        else {
-            return 0;
-        };
-        let Some(first_block_op) = self.ops.block_op(first_op_index) else {
-            return 0;
-        };
-        if first_block_op.instruction_address != instruction_address {
-            return 0;
-        }
-
-        self.runtime_safe_active_tail_op_count_from_header(header, active_block_cursor.next_op_offset)
-    }
-
     fn runtime_safe_active_tail_op_count_from_header(
         &self,
         header: &DecodedBlockHeader,
@@ -1090,15 +1060,6 @@ impl GbaMachine {
             .active_block_tail_cursor(self.arm7tdmi_active_block_cursor, instruction_address, execution_mode)
     }
 
-    pub(super) fn runtime_safe_active_arm7tdmi_block_tail_op_count_for_execution(
-        &self,
-        execution_mode: ArmExecutionMode,
-        instruction_address: u32,
-    ) -> u16 {
-        self.arm7tdmi_block_store
-            .runtime_safe_active_tail_op_count(self.arm7tdmi_active_block_cursor, instruction_address, execution_mode)
-    }
-
     #[cfg(test)]
     pub(crate) fn active_arm7tdmi_block_prefix_metadata(&self) -> Option<DecodedBlockPrefixMetadata> {
         self.arm7tdmi_block_store
@@ -1120,7 +1081,9 @@ impl GbaMachine {
         };
         let instruction_address = biased_program_counter.wrapping_sub(instruction_width_bytes.wrapping_mul(2));
 
-        self.runtime_safe_active_arm7tdmi_block_tail_op_count_for_execution(execution_mode, instruction_address)
+        self.active_arm7tdmi_block_tail_cursor_for_execution(execution_mode, instruction_address)
+            .map(GbaMachineArm7tdmiActiveBlockTailCursor::remaining_runtime_safe_op_count)
+            .unwrap_or(0)
     }
 
     pub(super) fn cached_arm7tdmi_block_decoded_instruction_for_execution(
