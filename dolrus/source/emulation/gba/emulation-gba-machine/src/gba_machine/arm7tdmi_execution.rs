@@ -523,6 +523,11 @@ impl GbaMachine {
     pub(crate) const fn arm7tdmi_runtime_safe_active_block_fast_execution_count(&self) -> u32 {
         self.arm7tdmi_runtime_safe_active_block_fast_execution_count
     }
+
+    #[cfg(test)]
+    pub(crate) const fn arm7tdmi_runtime_safe_active_block_loop_instruction_count(&self) -> u32 {
+        self.arm7tdmi_runtime_safe_active_block_loop_instruction_count
+    }
 }
 
 fn instruction_address_for_execution(

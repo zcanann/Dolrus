@@ -1022,6 +1022,29 @@ fn execute_arm7tdmi_instruction_budget(
                 )?;
             }
 
+            if let GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, remaining_op_count } = current_instruction_source
+                && prebatchable_instruction
+                && remaining_op_count > 1
+            {
+                let Some(next_instruction_source) = execute_runtime_safe_active_block_tail_loop(
+                    machine,
+                    machine_step_outcome,
+                    &mut arm7tdmi_step_summary,
+                    &mut runtime_boundary_accumulator,
+                    &mut available_cycles,
+                    &mut batched_instruction_runtime_cycle_count,
+                    batched_instruction_runtime_deadline_cycle_count,
+                    step_collection,
+                    cursor,
+                    remaining_op_count,
+                )?
+                else {
+                    break;
+                };
+                current_instruction_source = next_instruction_source;
+                continue;
+            }
+
             let instruction_step = match current_instruction_source {
                 GbaMachineArm7tdmiInstructionExecutionSource::Standard => machine.execute_next_arm7tdmi_instruction()?,
                 GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(cursor) => {
@@ -1399,6 +1422,197 @@ fn active_cycle_count_for_low_power_or_idle_machine(
         Some(GbaMachineArm7tdmiLowPowerState::Stop) => 0,
         Some(GbaMachineArm7tdmiLowPowerState::Halt) | None => remaining_available_cycles,
     }
+}
+
+fn execute_runtime_safe_active_block_tail_loop(
+    machine: &mut GbaMachine,
+    machine_step_outcome: &mut GbaMachineStepOutcome,
+    arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
+    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
+    available_cycles: &mut u32,
+    batched_instruction_runtime_cycle_count: &mut u32,
+    batched_instruction_runtime_deadline_cycle_count: u32,
+    step_collection: GbaMachineStepCollection,
+    mut active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    mut remaining_op_count: u16,
+) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
+    loop {
+        let Some(instruction_step) = execute_next_runtime_safe_active_block_tail_instruction(machine, active_block_tail_cursor)? else {
+            flush_batched_instruction_runtime_cycles(
+                machine,
+                machine_step_outcome,
+                arm7tdmi_step_summary,
+                runtime_boundary_accumulator,
+                batched_instruction_runtime_cycle_count,
+                step_collection,
+            )?;
+            return Ok(None);
+        };
+        #[cfg(test)]
+        {
+            machine.arm7tdmi_runtime_safe_active_block_loop_instruction_count = machine
+                .arm7tdmi_runtime_safe_active_block_loop_instruction_count
+                .saturating_add(1);
+        }
+
+        if instruction_step.cycle_count() == 0 {
+            return Err(DolrusError::new(
+                "gba machine ARM7TDMI timing recorded a zero-cycle runtime-safe tail instruction",
+            ));
+        }
+        arm7tdmi_step_summary.executed_instruction_count = arm7tdmi_step_summary
+            .executed_instruction_count
+            .checked_add(1)
+            .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI instruction count overflowed during runtime-safe tail looping"))?;
+
+        if instruction_step.audio_mmio_replay_plan().is_some() {
+            return Err(DolrusError::new(
+                "gba machine runtime-safe active-tail loop unexpectedly produced an audio MMIO replay plan",
+            ));
+        }
+
+        let consumed_instruction_cycle_count = instruction_step.cycle_count().min(*available_cycles);
+        consume_machine_active_cycles(machine, arm7tdmi_step_summary, consumed_instruction_cycle_count)?;
+        if instruction_runtime_batch_fits_within_deadline(
+            *batched_instruction_runtime_cycle_count,
+            instruction_step.cycle_count(),
+            batched_instruction_runtime_deadline_cycle_count,
+        )? && instruction_step.cycle_count() <= *available_cycles
+        {
+            *batched_instruction_runtime_cycle_count = batched_instruction_runtime_cycle_count
+                .checked_add(instruction_step.cycle_count())
+                .ok_or_else(|| DolrusError::new("gba machine batched runtime-safe tail cycle count overflowed"))?;
+        } else {
+            flush_batched_instruction_runtime_cycles(
+                machine,
+                machine_step_outcome,
+                arm7tdmi_step_summary,
+                runtime_boundary_accumulator,
+                batched_instruction_runtime_cycle_count,
+                step_collection,
+            )?;
+            service_instruction_runtime_boundaries(
+                machine,
+                machine_step_outcome,
+                arm7tdmi_step_summary,
+                runtime_boundary_accumulator,
+                &instruction_step,
+                consumed_instruction_cycle_count,
+                GbaMachineDmaServiceSummary::default(),
+                step_collection,
+            )?;
+        }
+
+        if instruction_completes_no_bios_irq_handler_return(&instruction_step) {
+            machine.no_bios_irq_handler_active = false;
+            if !machine.complete_pending_no_bios_intr_wait_after_irq_handler_return()? {
+                flush_batched_instruction_runtime_cycles(
+                    machine,
+                    machine_step_outcome,
+                    arm7tdmi_step_summary,
+                    runtime_boundary_accumulator,
+                    batched_instruction_runtime_cycle_count,
+                    step_collection,
+                )?;
+                return Ok(None);
+            }
+        }
+
+        if instruction_step.cycle_count() > *available_cycles {
+            machine.arm7tdmi_cycle_overrun = instruction_step.cycle_count() - *available_cycles;
+            *available_cycles = 0;
+            flush_batched_instruction_runtime_cycles(
+                machine,
+                machine_step_outcome,
+                arm7tdmi_step_summary,
+                runtime_boundary_accumulator,
+                batched_instruction_runtime_cycle_count,
+                step_collection,
+            )?;
+            return Ok(None);
+        }
+
+        *available_cycles -= instruction_step.cycle_count();
+        if *batched_instruction_runtime_cycle_count != 0 && *batched_instruction_runtime_cycle_count == batched_instruction_runtime_deadline_cycle_count {
+            flush_batched_instruction_runtime_cycles(
+                machine,
+                machine_step_outcome,
+                arm7tdmi_step_summary,
+                runtime_boundary_accumulator,
+                batched_instruction_runtime_cycle_count,
+                step_collection,
+            )?;
+            return Ok(None);
+        }
+
+        if *available_cycles == 0 {
+            flush_batched_instruction_runtime_cycles(
+                machine,
+                machine_step_outcome,
+                arm7tdmi_step_summary,
+                runtime_boundary_accumulator,
+                batched_instruction_runtime_cycle_count,
+                step_collection,
+            )?;
+            return Ok(None);
+        }
+
+        remaining_op_count = remaining_op_count.saturating_sub(1);
+        if remaining_op_count > 0 {
+            let Some(next_cursor) = machine.active_arm7tdmi_block_tail_cursor_for_current_execution()? else {
+                flush_batched_instruction_runtime_cycles(
+                    machine,
+                    machine_step_outcome,
+                    arm7tdmi_step_summary,
+                    runtime_boundary_accumulator,
+                    batched_instruction_runtime_cycle_count,
+                    step_collection,
+                )?;
+                return Ok(None);
+            };
+            active_block_tail_cursor = next_cursor;
+            continue;
+        }
+
+        return next_active_block_tail_execution_source_after_loop(
+            machine,
+            machine_step_outcome,
+            arm7tdmi_step_summary,
+            runtime_boundary_accumulator,
+            batched_instruction_runtime_cycle_count,
+            step_collection,
+        );
+    }
+}
+
+fn next_active_block_tail_execution_source_after_loop(
+    machine: &mut GbaMachine,
+    machine_step_outcome: &mut GbaMachineStepOutcome,
+    arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
+    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
+    batched_instruction_runtime_cycle_count: &mut u32,
+    step_collection: GbaMachineStepCollection,
+) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
+    let Some(active_block_tail_cursor) = machine.active_arm7tdmi_block_tail_cursor_for_current_execution()? else {
+        flush_batched_instruction_runtime_cycles(
+            machine,
+            machine_step_outcome,
+            arm7tdmi_step_summary,
+            runtime_boundary_accumulator,
+            batched_instruction_runtime_cycle_count,
+            step_collection,
+        )?;
+        return Ok(None);
+    };
+    let runtime_safe_tail_op_count = active_block_tail_cursor.remaining_runtime_safe_op_count();
+    if runtime_safe_tail_op_count != 0 {
+        return Ok(Some(GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail {
+            cursor: active_block_tail_cursor,
+            remaining_op_count: runtime_safe_tail_op_count,
+        }));
+    }
+
+    Ok(Some(GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(active_block_tail_cursor)))
 }
 
 fn try_execute_next_active_block_tail_instruction(

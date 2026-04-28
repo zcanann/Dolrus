@@ -226,6 +226,7 @@ fn step_budget_executes_active_block_tail_as_a_burst() {
     assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
     assert_eq!(machine.arm7tdmi_active_block_burst_execution_count(), 0);
     assert_eq!(machine.arm7tdmi_runtime_safe_active_block_fast_execution_count(), 0);
+    assert_eq!(machine.arm7tdmi_runtime_safe_active_block_loop_instruction_count(), 0);
 
     let mut step_outcome = GbaMachineStepOutcome::default();
     machine.step_into(64, &mut step_outcome).unwrap();
@@ -240,6 +241,12 @@ fn step_budget_executes_active_block_tail_as_a_burst() {
         machine.arm7tdmi_runtime_safe_active_block_fast_execution_count() >= 1,
         "expected at least one fence-proven block-tail execution, saw fast_count={} and executed_instruction_count={}",
         machine.arm7tdmi_runtime_safe_active_block_fast_execution_count(),
+        step_outcome.executed_arm7tdmi_instruction_count()
+    );
+    assert!(
+        machine.arm7tdmi_runtime_safe_active_block_loop_instruction_count() >= 2,
+        "expected at least two runtime-safe tail instructions through the local loop, saw loop_count={} and executed_instruction_count={}",
+        machine.arm7tdmi_runtime_safe_active_block_loop_instruction_count(),
         step_outcome.executed_arm7tdmi_instruction_count()
     );
     assert!(step_outcome.executed_arm7tdmi_instruction_count() >= 2);

@@ -78,6 +78,8 @@ pub struct GbaMachine {
     arm7tdmi_active_block_burst_execution_count: u32,
     #[cfg(test)]
     arm7tdmi_runtime_safe_active_block_fast_execution_count: u32,
+    #[cfg(test)]
+    arm7tdmi_runtime_safe_active_block_loop_instruction_count: u32,
     arm7tdmi_cycle_overrun: u32,
     arm7tdmi_execution_enabled: bool,
     arm7tdmi_irq_entry_delay_remaining_cycles: Option<u32>,
@@ -182,6 +184,8 @@ impl GbaMachine {
             arm7tdmi_active_block_burst_execution_count: 0,
             #[cfg(test)]
             arm7tdmi_runtime_safe_active_block_fast_execution_count: 0,
+            #[cfg(test)]
+            arm7tdmi_runtime_safe_active_block_loop_instruction_count: 0,
             arm7tdmi_cycle_overrun: 0,
             arm7tdmi_execution_enabled: false,
             arm7tdmi_irq_entry_delay_remaining_cycles: None,
