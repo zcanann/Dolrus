@@ -43,6 +43,8 @@ const GBA_SYNTHETIC_NO_BIOS_NOP_CALL_OPCODE: u32 = 0xE12F_FF1E;
 const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_CALLBACK_LITERAL_OFFSET: u32 = 24;
 const ARM_NO_OPERATION_OPCODE: u32 = 0xE1A0_0000;
 const ARM_BRANCH_EXCHANGE_LINK_REGISTER_OPCODE: u32 = 0xE12F_FF1E;
+const ARM_PROGRAM_STATUS_TRANSFER_READ_CLASS_MASK: u32 = 0x0FBF_0FFF;
+const ARM_PROGRAM_STATUS_TRANSFER_READ_CLASS_BITS: u32 = 0x010F_0000;
 const ARM_PROGRAM_STATUS_TRANSFER_WRITE_REGISTER_CLASS_MASK: u32 = 0x0FB0_FFF0;
 const ARM_PROGRAM_STATUS_TRANSFER_WRITE_REGISTER_CLASS_BITS: u32 = 0x0120_F000;
 const ARM_PROGRAM_STATUS_TRANSFER_SAVED_STATUS_REGISTER_BIT: u32 = 1 << 22;
@@ -690,12 +692,18 @@ fn register_only_cached_entry_is_allowed(cached_decoded_instruction: CachedDecod
     matches!(
         cached_decoded_instruction.handler_kind,
         DecodedHandlerKind::ArmMultiply
+            | DecodedHandlerKind::ArmProgramStatusTransfer
             | DecodedHandlerKind::ArmDataProcessingImmediate
             | DecodedHandlerKind::ArmDataProcessingRegister
             | DecodedHandlerKind::ThumbRegisterOperation
             | DecodedHandlerKind::ThumbAddressOperation
             | DecodedHandlerKind::ThumbDataProcessing
-    )
+    ) && (cached_decoded_instruction.handler_kind != DecodedHandlerKind::ArmProgramStatusTransfer
+        || arm_program_status_transfer_cached_entry_is_allowed(cached_decoded_instruction.raw_opcode_bits))
+}
+
+const fn arm_program_status_transfer_cached_entry_is_allowed(opcode_bits: u32) -> bool {
+    opcode_bits & ARM_PROGRAM_STATUS_TRANSFER_READ_CLASS_MASK == ARM_PROGRAM_STATUS_TRANSFER_READ_CLASS_BITS
 }
 
 fn synthesize_hle_software_interrupt_exception_state(

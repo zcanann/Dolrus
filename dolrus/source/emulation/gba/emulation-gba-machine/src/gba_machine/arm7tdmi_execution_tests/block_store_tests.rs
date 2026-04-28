@@ -261,6 +261,34 @@ fn step_budget_executes_active_block_tail_as_a_burst() {
 }
 
 #[test]
+fn runtime_safe_tail_uses_register_only_cached_entry_for_program_status_reads() {
+    let mut machine = build_arm_program_status_read_tail_block_test_machine();
+    machine.set_execution_diagnostics_enabled(false);
+    let expected_program_status_register_bits = machine
+        .arm7tdmi_register_file()
+        .program_status_register()
+        .bits();
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    assert_eq!(machine.arm7tdmi_register_only_cached_execution_count(), 0);
+
+    let mut step_outcome = GbaMachineStepOutcome::default();
+    machine.step_into(64, &mut step_outcome).unwrap();
+
+    assert_eq!(
+        machine.arm7tdmi_register_file().read_register(1).unwrap(),
+        expected_program_status_register_bits
+    );
+    assert!(
+        machine.arm7tdmi_register_only_cached_execution_count() >= 2,
+        "expected the MRS tail op and a neighboring register-only op to use the cached entry, saw register_only_count={} and executed_instruction_count={}",
+        machine.arm7tdmi_register_only_cached_execution_count(),
+        step_outcome.executed_arm7tdmi_instruction_count()
+    );
+}
+
+#[test]
 fn arm_multiply_starts_a_cached_block_and_reuses_it_after_looping_back() {
     let mut machine = build_arm_multiply_block_test_machine();
 
@@ -638,6 +666,28 @@ fn build_arm_program_status_read_block_test_machine() -> GbaMachine {
             program_status_register.set_carry(true);
             register_file.apply_cpsr(program_status_register)?;
             register_file.write_register(0, 0)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, FIRST_INSTRUCTION_ADDRESS + 8)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_arm_program_status_read_tail_block_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_word(&mut machine, FIRST_INSTRUCTION_ADDRESS, ARM_ADD_R0_OPCODE);
+    write_word(&mut machine, SECOND_INSTRUCTION_ADDRESS, ARM_MRS_R1_CPSR_OPCODE);
+    write_word(&mut machine, THIRD_INSTRUCTION_ADDRESS, ARM_ADD_R2_OPCODE);
+    write_word(&mut machine, BRANCH_INSTRUCTION_ADDRESS, ARM_BRANCH_TO_BLOCK_START_OPCODE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_negative(true);
+            program_status_register.set_carry(true);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(0, 0)?;
+            register_file.write_register(1, 0)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, FIRST_INSTRUCTION_ADDRESS + 8)
         })
         .unwrap();
