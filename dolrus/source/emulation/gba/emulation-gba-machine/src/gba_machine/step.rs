@@ -618,6 +618,37 @@ impl GbaMachineRuntimeBoundary {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct GbaMachineLocalQuietWindowProof {
+    cycle_count: u32,
+    stopping_reasons: Option<GbaMachineRuntimeBoundaryReasonSet>,
+}
+
+impl GbaMachineLocalQuietWindowProof {
+    const fn capped_by_request(cycle_count: u32) -> Self {
+        Self {
+            cycle_count,
+            stopping_reasons: None,
+        }
+    }
+
+    const fn stopped_by_boundary(boundary: GbaMachineRuntimeBoundary) -> Self {
+        Self {
+            cycle_count: boundary.cycle_count,
+            stopping_reasons: Some(boundary.reasons),
+        }
+    }
+
+    const fn cycle_count(self) -> u32 {
+        self.cycle_count
+    }
+
+    #[cfg(test)]
+    const fn stopping_reasons(self) -> Option<GbaMachineRuntimeBoundaryReasonSet> {
+        self.stopping_reasons
+    }
+}
+
 fn runtime_boundary_candidate(
     cycle_count: Option<u32>,
     reason: GbaMachineRuntimeBoundaryReason,
@@ -837,24 +868,37 @@ fn machine_local_runtime_fence_cycle_count(
     machine: &mut GbaMachine,
     max_cycle_count: u32,
 ) -> Result<u32, DolrusError> {
+    Ok(machine_local_runtime_quiet_window(machine, max_cycle_count)?.cycle_count())
+}
+
+fn machine_local_runtime_quiet_window(
+    machine: &mut GbaMachine,
+    max_cycle_count: u32,
+) -> Result<GbaMachineLocalQuietWindowProof, DolrusError> {
     if max_cycle_count == 0 {
-        return Ok(0);
+        return Ok(GbaMachineLocalQuietWindowProof::capped_by_request(0));
     }
 
-    let non_low_power_boundary_cycle_count = match machine.cached_non_low_power_scheduler_runtime_boundary() {
-        Some(cached_boundary) => cached_boundary.map(|(cycle_count, _)| cycle_count),
-        None => next_non_low_power_scheduler_runtime_boundary(machine)?.map(|boundary| boundary.cycle_count),
+    let mut next_boundary = match machine.cached_non_low_power_scheduler_runtime_boundary() {
+        Some(cached_boundary) => cached_boundary.map(|(cycle_count, source_bitmask)| runtime_boundary_from_cached_sources(cycle_count, source_bitmask)),
+        None => next_non_low_power_scheduler_runtime_boundary(machine)?,
     };
-    let low_power_wake_cycle_count = low_power_wake_cycles_until_next_runtime_boundary(machine)?;
+    record_runtime_boundary_candidate(
+        &mut next_boundary,
+        runtime_boundary_candidate(
+            low_power_wake_cycles_until_next_runtime_boundary(machine)?,
+            GbaMachineRuntimeBoundaryReason::LowPowerWake,
+        ),
+    );
 
-    Ok(match (non_low_power_boundary_cycle_count, low_power_wake_cycle_count) {
-        (Some(non_low_power_cycle_count), Some(low_power_wake_cycle_count)) => non_low_power_cycle_count
-            .min(low_power_wake_cycle_count)
-            .min(max_cycle_count),
-        (Some(non_low_power_cycle_count), None) => non_low_power_cycle_count.min(max_cycle_count),
-        (None, Some(low_power_wake_cycle_count)) => low_power_wake_cycle_count.min(max_cycle_count),
-        (None, None) => max_cycle_count,
-    })
+    let Some(next_boundary) = next_boundary else {
+        return Ok(GbaMachineLocalQuietWindowProof::capped_by_request(max_cycle_count));
+    };
+    if next_boundary.cycle_count <= max_cycle_count {
+        return Ok(GbaMachineLocalQuietWindowProof::stopped_by_boundary(next_boundary));
+    }
+
+    Ok(GbaMachineLocalQuietWindowProof::capped_by_request(max_cycle_count))
 }
 
 fn execute_arm7tdmi_instruction_budget(
@@ -2630,9 +2674,9 @@ mod tests {
     use super::{
         GbaMachineRuntimeBoundary, GbaMachineRuntimeBoundaryAccumulator, GbaMachineRuntimeBoundaryReason, GbaMachineRuntimeDeadlineSource,
         exact_eventless_runtime_boundary_is_due, instruction_audio_mmio_replay_is_allowed, low_power_wake_cycles_until_next_runtime_boundary,
-        next_eventless_runtime_boundary, next_scheduler_runtime_boundary, record_runtime_boundary_candidate, resolve_eventless_runtime_advance_cycle_count,
-        runtime_boundary_candidate, service_exact_runtime_boundary_cycle, service_instruction_runtime_boundaries, service_runtime_step_cycles,
-        step_runtime_hardware_chunk, try_advance_runtime_eventlessly,
+        machine_local_runtime_quiet_window, next_eventless_runtime_boundary, next_scheduler_runtime_boundary, record_runtime_boundary_candidate,
+        resolve_eventless_runtime_advance_cycle_count, runtime_boundary_candidate, service_exact_runtime_boundary_cycle,
+        service_instruction_runtime_boundaries, service_runtime_step_cycles, step_runtime_hardware_chunk, try_advance_runtime_eventlessly,
     };
     use crate::GbaMachineRuntimeBoundaryDiagnosticReason;
 
@@ -3186,6 +3230,35 @@ mod tests {
                 .contains(GbaMachineRuntimeBoundaryReason::AudioSample),
             audio_boundary_cycle_count == next_boundary.cycle_count,
         );
+    }
+
+    #[test]
+    fn local_quiet_window_reports_request_cap_without_a_near_boundary() {
+        let mut machine = GbaMachine::new().unwrap();
+
+        let quiet_window = machine_local_runtime_quiet_window(&mut machine, 10).unwrap();
+
+        assert_eq!(quiet_window.cycle_count(), 10);
+        assert_eq!(quiet_window.stopping_reasons(), None);
+    }
+
+    #[test]
+    fn local_quiet_window_reports_the_boundary_that_stops_the_proof() {
+        let mut machine = GbaMachine::new().unwrap();
+        let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+        assert!(ppu_phase_edge_cycle_count > 1);
+        machine
+            .ppu_controller
+            .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count - 1)
+            .unwrap();
+
+        let quiet_window = machine_local_runtime_quiet_window(&mut machine, 10).unwrap();
+        let stopping_reasons = quiet_window
+            .stopping_reasons()
+            .expect("expected the quiet-window proof to stop at a PPU boundary");
+
+        assert_eq!(quiet_window.cycle_count(), 1);
+        assert!(stopping_reasons.contains(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge));
     }
 
     #[test]
