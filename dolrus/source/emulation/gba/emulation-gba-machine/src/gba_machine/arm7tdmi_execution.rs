@@ -121,11 +121,9 @@ impl GbaMachine {
             .program_status_register()
             .execution_mode();
         let instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, execution_mode)?;
-        if self
-            .peek_active_arm7tdmi_block_decoded_instruction_for_execution(execution_mode, instruction_address)
-            .is_some()
-        {
-            return Ok(self.peek_active_arm7tdmi_block_decoded_instruction_for_execution(execution_mode, instruction_address));
+        let active_block_decoded_instruction = self.peek_active_arm7tdmi_block_decoded_instruction_for_execution(execution_mode, instruction_address);
+        if active_block_decoded_instruction.is_some() {
+            return Ok(active_block_decoded_instruction);
         }
         if is_bios_address(instruction_address) {
             return Ok(None);
