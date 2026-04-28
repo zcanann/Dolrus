@@ -1,0 +1,37 @@
+GBA performance architecture pass: Phase 4 decode/block lookup slimming.
+
+Context:
+- Continued from docs/architecture/gba-performance-next-architecture-wins.md.
+- Focused on Priority 1 Phase 4 after the active-tail cursor work had landed.
+- README.md, docs/architecture/dependency-rules.md, and the two latest session logs were reviewed before continuing.
+
+Changes:
+- Commit ea592020 Start GBA step budgets from active tails
+  - Step-budget execution now classifies an already-active block tail before the prebatch decode peek.
+  - Added a small helper that promotes active-tail cursors to ActiveBlockTail or RuntimeSafeActiveBlockTail sources.
+  - Reused that helper for carried cursors so the loop keeps the cursor-derived decoded instruction/runtime-safe count together.
+
+- Commit 3c87ff2e Skip redundant GBA block decode lookups
+  - The generic instruction execution shell now short-circuits the ordinary decode-cache lookup when the active/block store already returns a cached block decoded instruction.
+  - This keeps the ordinary decode path intact on block-store misses while removing a hot redundant lookup on block hits.
+
+- Commit c115e7fe Slim GBA standard decode prebatch lookup
+  - The step loop's Standard source now peeks only the ordinary decode cache.
+  - Removed the no-longer-used active-block peek helper path, since active tails are classified before prebatch decode.
+
+- Commit ec13d1a8 Prune stale GBA active-tail count helpers
+  - Test-only runtime-safe tail count checks now read the count from the bundled active-tail cursor view.
+  - Removed the older duplicate runtime-safe tail count lookup helper and scoped a slab capacity helper to tests.
+
+Verification:
+- cargo fmt -p emulation-gba-machine
+- cargo test -p emulation-gba-machine block_store_tests
+- cargo test -p emulation-gba-machine arm7tdmi_decode_cache
+- cargo test -p emulation-gba-machine arm7tdmi_execution_tests
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- All verification passed. Existing warning noise remains in unrelated/deprecated test surfaces.
+- Phase 4's obvious redundant decode/block lookup cleanup is now mostly exhausted. The next performance work should likely move to the larger quiet-window/runtime-boundary contract, or to a measured follow-up that targets repeated instruction-address/execution-context work inside the execution shell.
