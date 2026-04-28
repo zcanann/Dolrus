@@ -837,9 +837,18 @@ fn machine_local_runtime_fence_cycle_count(
         return Ok(0);
     }
 
-    Ok(next_scheduler_runtime_boundary(machine)?
-        .map(|boundary| boundary.cycle_count.min(max_cycle_count))
-        .unwrap_or(max_cycle_count))
+    let non_low_power_boundary_cycle_count = match machine.cached_non_low_power_scheduler_runtime_boundary() {
+        Some(cached_boundary) => cached_boundary.map(|(cycle_count, _)| cycle_count),
+        None => next_non_low_power_scheduler_runtime_boundary(machine)?.map(|boundary| boundary.cycle_count),
+    };
+    let low_power_wake_cycle_count = low_power_wake_cycles_until_next_runtime_boundary(machine)?;
+
+    Ok(match (non_low_power_boundary_cycle_count, low_power_wake_cycle_count) {
+        (Some(non_low_power_cycle_count), Some(low_power_wake_cycle_count)) => non_low_power_cycle_count.min(low_power_wake_cycle_count).min(max_cycle_count),
+        (Some(non_low_power_cycle_count), None) => non_low_power_cycle_count.min(max_cycle_count),
+        (None, Some(low_power_wake_cycle_count)) => low_power_wake_cycle_count.min(max_cycle_count),
+        (None, None) => max_cycle_count,
+    })
 }
 
 fn execute_arm7tdmi_instruction_budget(
