@@ -1052,7 +1052,7 @@ fn execute_arm7tdmi_instruction_budget(
         let mut batched_instruction_runtime_deadline_cycle_count = 0;
         loop {
             let cached_decoded_instruction = match current_instruction_source {
-                GbaMachineArm7tdmiInstructionExecutionSource::Standard => machine.peek_arm7tdmi_decoded_instruction_for_current_execution()?,
+                GbaMachineArm7tdmiInstructionExecutionSource::Standard => machine.peek_cached_arm7tdmi_decoded_instruction_for_current_execution()?,
                 GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(cursor)
                 | GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, .. } => Some(cursor.decoded_instruction()),
             };

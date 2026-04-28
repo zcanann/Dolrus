@@ -161,16 +161,12 @@ impl GbaMachine {
             .map(|(instruction_step, _)| Some(GbaMachineArm7tdmiRuntimeSafeTailInstructionStep::new(instruction_step, next_tail_cursor)))
     }
 
-    pub(super) fn peek_arm7tdmi_decoded_instruction_for_current_execution(&mut self) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
+    pub(super) fn peek_cached_arm7tdmi_decoded_instruction_for_current_execution(&mut self) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
         let execution_mode = self
             .arm7tdmi_register_file
             .program_status_register()
             .execution_mode();
         let instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, execution_mode)?;
-        let active_block_decoded_instruction = self.peek_active_arm7tdmi_block_decoded_instruction_for_execution(execution_mode, instruction_address);
-        if active_block_decoded_instruction.is_some() {
-            return Ok(active_block_decoded_instruction);
-        }
         if is_bios_address(instruction_address) {
             return Ok(None);
         }

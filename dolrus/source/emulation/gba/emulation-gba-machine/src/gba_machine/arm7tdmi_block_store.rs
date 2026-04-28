@@ -854,32 +854,6 @@ impl GbaMachineArm7tdmiBlockStore {
         })
     }
 
-    fn peek_active_block_op(
-        &self,
-        active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-    ) -> Option<DecodedBlockOp> {
-        if !active_block_cursor.is_active() || !self.headers.is_valid_handle(active_block_cursor.header_handle) {
-            return None;
-        }
-
-        let header = self.headers.get(active_block_cursor.header_handle);
-        if header.execution_mode != execution_mode || active_block_cursor.next_op_offset >= header.op_count {
-            return None;
-        }
-
-        let block_op_index = usize::try_from(header.first_op_index)
-            .ok()?
-            .checked_add(active_block_cursor.next_op_offset as usize)?;
-        let block_op = self.ops.block_op(block_op_index)?;
-        if block_op.instruction_address != instruction_address {
-            return None;
-        }
-
-        Some(block_op)
-    }
-
     fn active_block_tail_cursor(
         &self,
         active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor,
@@ -1105,16 +1079,6 @@ impl GbaMachine {
     ) -> Option<GbaMachineArm7tdmiConsumedActiveBlockTailCursor> {
         self.arm7tdmi_block_store
             .consume_active_block_tail_cursor_with_next(&mut self.arm7tdmi_active_block_cursor, active_block_tail_cursor)
-    }
-
-    pub(super) fn peek_active_arm7tdmi_block_decoded_instruction_for_execution(
-        &self,
-        execution_mode: ArmExecutionMode,
-        instruction_address: u32,
-    ) -> Option<CachedDecodedInstruction> {
-        self.arm7tdmi_block_store
-            .peek_active_block_op(self.arm7tdmi_active_block_cursor, instruction_address, execution_mode)
-            .map(DecodedBlockOp::decoded_instruction)
     }
 
     pub(super) fn active_arm7tdmi_block_tail_cursor_for_execution(
