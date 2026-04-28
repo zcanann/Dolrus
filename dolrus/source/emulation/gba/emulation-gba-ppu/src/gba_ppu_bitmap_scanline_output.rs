@@ -399,8 +399,8 @@ impl GbaPpuScanlinePreparation {
         let compositing_plan = layer_plan.resolve_compositing_plan();
         let backdrop_plan = compositing_plan.resolve_backdrop_plan(memory_map.read_palette_entry(0)?);
         let bitmap_background_pixels = build_bitmap_background_pixel_cache(self, memory_map, layer_plan)?;
-        if !self.display_control().objects_enabled() && self.blend_control().effect() == GbaBlendEffect::None {
-            write_bitmap_scanline_colors_and_runs_without_objects_or_effects(
+        if !self.display_control().objects_enabled() && !alpha_effect_is_active(self.blend_control().effect(), self.blend_alpha_coefficients()) {
+            write_bitmap_scanline_colors_and_runs_without_objects_or_alpha(
                 compositing_plan.segments(),
                 backdrop_plan.segments(),
                 &bitmap_background_pixels,
@@ -468,7 +468,7 @@ impl GbaPpuScanlinePreparation {
     }
 }
 
-fn write_bitmap_scanline_colors_and_runs_without_objects_or_effects(
+fn write_bitmap_scanline_colors_and_runs_without_objects_or_alpha(
     compositing_segments: &[GbaPpuScanlineCompositingSegment],
     backdrop_segments: &[GbaPpuScanlineBackdropSegment],
     bitmap_background_pixels: &[Option<GbaPpuBitmapBackgroundPixel>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
@@ -491,7 +491,7 @@ fn write_bitmap_scanline_colors_and_runs_without_objects_or_effects(
         )?;
 
         while pixel < span_end_pixel {
-            let color = resolve_bitmap_scanline_color_without_objects_or_effects(
+            let color = resolve_bitmap_scanline_color_without_objects_or_alpha(
                 compositing_segment,
                 backdrop_segment.backdrop_color(),
                 bitmap_background_pixels,
@@ -522,7 +522,7 @@ fn write_bitmap_scanline_colors_and_runs_without_objects_or_effects(
     Ok(())
 }
 
-fn resolve_bitmap_scanline_color_without_objects_or_effects(
+fn resolve_bitmap_scanline_color_without_objects_or_alpha(
     compositing_segment: GbaPpuScanlineCompositingSegment,
     backdrop_color: GbaPpuColor,
     bitmap_background_pixels: &[Option<GbaPpuBitmapBackgroundPixel>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
