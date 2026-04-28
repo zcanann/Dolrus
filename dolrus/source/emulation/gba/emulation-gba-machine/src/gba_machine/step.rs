@@ -1777,43 +1777,41 @@ fn service_runtime_step_cycles(
 ) -> Result<(), DolrusError> {
     let quiet_window = machine_local_runtime_quiet_window(machine, active_cycle_count)?;
     if quiet_window.reaches_request_cap(active_cycle_count) {
-        advance_eventless_runtime_cycles(machine, active_cycle_count)?;
-        if step_collection.collect_runtime_boundary_diagnostics() {
-            step_outcome.record_runtime_boundary_eventless_advance(active_cycle_count);
-        }
-        runtime_boundary_accumulator.record_serviced_eventless_cycles(active_cycle_count)?;
-        return Ok(());
+        return service_eventless_runtime_advance(machine, step_outcome, runtime_boundary_accumulator, active_cycle_count, step_collection);
     }
 
     if let Some(eventless_advance_cycle_count) = quiet_window.eventless_prefix_before_eventful_boundary() {
         if eventless_advance_cycle_count != 0 {
             if step_collection.collect_runtime_boundary_diagnostics() {
                 step_outcome.record_runtime_boundary_failed_eventless_advance();
-                step_outcome.record_runtime_boundary_eventless_advance(eventless_advance_cycle_count);
             }
-            advance_eventless_runtime_cycles(machine, eventless_advance_cycle_count)?;
-            runtime_boundary_accumulator.record_serviced_eventless_cycles(eventless_advance_cycle_count)?;
+            service_eventless_runtime_advance(
+                machine,
+                step_outcome,
+                runtime_boundary_accumulator,
+                eventless_advance_cycle_count,
+                step_collection,
+            )?;
             active_cycle_count -= eventless_advance_cycle_count;
         } else if step_collection.collect_runtime_boundary_diagnostics() {
             step_outcome.record_runtime_boundary_failed_eventless_advance();
         }
     } else if let Some(eventless_advance_cycle_count) = resolve_eventless_runtime_advance_cycle_count(machine, active_cycle_count)? {
         if eventless_advance_cycle_count == active_cycle_count {
-            advance_eventless_runtime_cycles(machine, active_cycle_count)?;
-            if step_collection.collect_runtime_boundary_diagnostics() {
-                step_outcome.record_runtime_boundary_eventless_advance(active_cycle_count);
-            }
-            runtime_boundary_accumulator.record_serviced_eventless_cycles(active_cycle_count)?;
-            return Ok(());
+            return service_eventless_runtime_advance(machine, step_outcome, runtime_boundary_accumulator, active_cycle_count, step_collection);
         }
 
         if eventless_advance_cycle_count != 0 {
             if step_collection.collect_runtime_boundary_diagnostics() {
                 step_outcome.record_runtime_boundary_failed_eventless_advance();
-                step_outcome.record_runtime_boundary_eventless_advance(eventless_advance_cycle_count);
             }
-            advance_eventless_runtime_cycles(machine, eventless_advance_cycle_count)?;
-            runtime_boundary_accumulator.record_serviced_eventless_cycles(eventless_advance_cycle_count)?;
+            service_eventless_runtime_advance(
+                machine,
+                step_outcome,
+                runtime_boundary_accumulator,
+                eventless_advance_cycle_count,
+                step_collection,
+            )?;
             active_cycle_count -= eventless_advance_cycle_count;
         } else if step_collection.collect_runtime_boundary_diagnostics() {
             step_outcome.record_runtime_boundary_failed_eventless_advance();
@@ -1896,6 +1894,22 @@ fn service_runtime_step_cycles(
         }
         active_cycle_count -= 1;
     }
+
+    Ok(())
+}
+
+fn service_eventless_runtime_advance(
+    machine: &mut GbaMachine,
+    step_outcome: &mut GbaMachineStepOutcome,
+    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
+    active_cycle_count: u32,
+    step_collection: GbaMachineStepCollection,
+) -> Result<(), DolrusError> {
+    advance_eventless_runtime_cycles(machine, active_cycle_count)?;
+    if step_collection.collect_runtime_boundary_diagnostics() {
+        step_outcome.record_runtime_boundary_eventless_advance(active_cycle_count);
+    }
+    runtime_boundary_accumulator.record_serviced_eventless_cycles(active_cycle_count)?;
 
     Ok(())
 }
