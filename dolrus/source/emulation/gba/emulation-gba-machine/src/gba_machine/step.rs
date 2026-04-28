@@ -1035,8 +1035,11 @@ fn execute_arm7tdmi_instruction_budget(
                 .executed_instruction_count
                 .checked_add(1)
                 .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI instruction count overflowed during machine stepping"))?;
-            let post_instruction_dma_service_summary =
-                machine.service_all_pending_dma_transfers_with_audio_mmio_replay_summary_and_diagnostics(collect_dma_service_diagnostics)?;
+            let post_instruction_dma_service_summary = if instruction_source_is_dma_quiet(current_instruction_source, cached_decoded_instruction) {
+                GbaMachineDmaServiceSummary::default()
+            } else {
+                machine.service_all_pending_dma_transfers_with_audio_mmio_replay_summary_and_diagnostics(collect_dma_service_diagnostics)?
+            };
             arm7tdmi_step_summary.serviced_dma_transfer_count = arm7tdmi_step_summary
                 .serviced_dma_transfer_count
                 .checked_add(post_instruction_dma_service_summary.serviced_transfer_count())
@@ -1177,6 +1180,18 @@ fn execute_arm7tdmi_instruction_budget(
 }
 
 fn instruction_source_is_runtime_prebatchable(
+    instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
+    cached_decoded_instruction: Option<CachedDecodedInstruction>,
+) -> bool {
+    match instruction_source {
+        GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. } => true,
+        GbaMachineArm7tdmiInstructionExecutionSource::Standard | GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(_) => {
+            instruction_is_runtime_prebatchable_candidate(cached_decoded_instruction)
+        }
+    }
+}
+
+fn instruction_source_is_dma_quiet(
     instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
     cached_decoded_instruction: Option<CachedDecodedInstruction>,
 ) -> bool {
