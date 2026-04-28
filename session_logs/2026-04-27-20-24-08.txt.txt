@@ -1,0 +1,26 @@
+Session focus:
+- Continued `docs/architecture/gba-performance-next-architecture-wins.md`, staying in Priority 1 Phase 3 active-tail instruction-entry split work.
+- Started from a clean `master` worktree after reading `README.md`, `docs/architecture/dependency-rules.md`, the performance doc, and the two latest session logs.
+
+Completed:
+- Commit `609f8fc2` (`Allow GBA cached active-tail MRS execution`)
+  - Widened the diagnostics-off register-only active-tail cached entry to accept ARM program-status reads (`MRS`) while keeping mode-changing/status writes excluded.
+  - Added a tail-position MRS test proving the split cached entry is used from the runtime-safe active-tail loop.
+- Commit `0f263c11` (`Compare GBA cached active-tail runtime state`)
+  - Added a generic-entry vs cached-entry comparison test for the MRS tail path.
+  - The comparison checks step outcome, general registers, CPSR/SPSR shape, prefetch queue/state, active cursor, cycle overrun, low-power, IRQ-delay, and no-BIOS IRQ surfaces touched by this path.
+- Commit `941d8262` (`Allow GBA cached active-tail MSR flag writes`)
+  - Widened the cached active-tail gate to allow flag-only `MSR` register/immediate forms.
+  - Kept control-field writes excluded so execution-mode and privilege/mode-changing writes remain on the generic audited path.
+  - Added cached-use and generic-vs-cached runtime-state comparison tests for flag-only MSR tails.
+
+Verification:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine block_store_tests`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Notes for next continuation:
+- The Phase 3 register-only cached entry now covers register-only ARM multiply, data processing, Thumb register/address/data ops, MRS reads, and flag-only MSR writes.
+- The next small architectural slice is likely either more instruction-entry audit coverage before widening additional op families, or Phase 4 decode/block lookup slimming now that cursor-loop and entry-split proofs are stronger.
+- Existing warnings remain pre-existing deprecation/dead-code noise.
