@@ -1,0 +1,18 @@
+GBA architecture wins profile refresh.
+
+Context:
+- Reviewed the new four-linked-GBA desktop profile after the latest CPU/runtime/PPU batch.
+- The profile now points strongly at ARM7TDMI interpreter scaffolding and runtime-safe active block-tail execution.
+
+Changes:
+- Refreshed `docs/architecture/gba-performance-next-architecture-wins.md`.
+- Reprioritized the plan around active decoded-op cursor work, a multi-op runtime-safe tail loop, a named quiet-window proof, decode/block lookup slimming, and then Thumb transfer/PPU/DMA follow-ups.
+- Updated current profile percentages and moved PPU/DMA down behind CPU/runtime based on the latest profile.
+- Added a longer suggested execution order so future iterations can continue several phases before re-profiling.
+
+Verification:
+- Not run; documentation-only change.
+
+Next likely work:
+- Start Priority 1 Phase 1 from the refreshed doc: expose an active block-tail cursor view that returns decoded op, instruction address, execution mode, and remaining runtime-safe count together.
+- Then build the runtime-safe multi-op tail loop against the shared machine-local fence.
