@@ -1047,7 +1047,7 @@ fn execute_arm7tdmi_instruction_budget(
             }
         }
 
-        let mut current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+        let mut current_instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(machine)?;
         let mut batched_instruction_runtime_cycle_count = 0;
         let mut batched_instruction_runtime_deadline_cycle_count = 0;
         loop {
@@ -1305,21 +1305,34 @@ fn execute_arm7tdmi_instruction_budget(
                 )?;
                 break;
             };
-            let runtime_safe_tail_op_count = active_block_tail_cursor.remaining_runtime_safe_op_count();
-            if runtime_safe_tail_op_count != 0 {
-                current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail {
-                    cursor: active_block_tail_cursor,
-                    remaining_op_count: runtime_safe_tail_op_count,
-                };
-                continue;
-            }
-
-            current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(active_block_tail_cursor);
+            current_instruction_source = active_block_tail_execution_source_from_cursor(active_block_tail_cursor);
         }
     }
 
     runtime_boundary_accumulator.finalize(&mut arm7tdmi_step_summary, machine_step_outcome)?;
     Ok(arm7tdmi_step_summary)
+}
+
+fn arm7tdmi_instruction_execution_source_for_current_execution(machine: &GbaMachine) -> Result<GbaMachineArm7tdmiInstructionExecutionSource, DolrusError> {
+    let Some(active_block_tail_cursor) = machine.active_arm7tdmi_block_tail_cursor_for_current_execution()? else {
+        return Ok(GbaMachineArm7tdmiInstructionExecutionSource::Standard);
+    };
+
+    Ok(active_block_tail_execution_source_from_cursor(active_block_tail_cursor))
+}
+
+fn active_block_tail_execution_source_from_cursor(
+    active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor
+) -> GbaMachineArm7tdmiInstructionExecutionSource {
+    let runtime_safe_tail_op_count = active_block_tail_cursor.remaining_runtime_safe_op_count();
+    if runtime_safe_tail_op_count != 0 {
+        return GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail {
+            cursor: active_block_tail_cursor,
+            remaining_op_count: runtime_safe_tail_op_count,
+        };
+    }
+
+    GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(active_block_tail_cursor)
 }
 
 fn instruction_source_is_runtime_prebatchable(
@@ -1681,15 +1694,7 @@ fn next_active_block_tail_execution_source_from_carried_cursor(
         )?;
         return Ok(None);
     };
-    let runtime_safe_tail_op_count = active_block_tail_cursor.remaining_runtime_safe_op_count();
-    if runtime_safe_tail_op_count != 0 {
-        return Ok(Some(GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail {
-            cursor: active_block_tail_cursor,
-            remaining_op_count: runtime_safe_tail_op_count,
-        }));
-    }
-
-    Ok(Some(GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(active_block_tail_cursor)))
+    Ok(Some(active_block_tail_execution_source_from_cursor(active_block_tail_cursor)))
 }
 
 fn try_execute_next_active_block_tail_instruction(
