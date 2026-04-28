@@ -1,0 +1,27 @@
+GBA architecture wins batch.
+
+Context:
+- Continued the performance architecture plan before the next reprofile.
+- Targeted profile-backed buckets: PPU bitmap/object rows, Thumb block-transfer stores, and repeated runtime-fence scaffolding.
+
+Changes:
+- Added a generic bitmap scanline fast path for object-enabled, non-alpha rows. The path stages the frontmost object row once, walks shared compositing/backdrop spans, and writes colors/runs directly while keeping the generic resolver for alpha and complex cases.
+- Added PPU coverage comparing the generic object-row writer against the audited resolver when windows force a non-direct bitmap path.
+- Specialized common non-empty Thumb block-transfer stores so PUSH/STMIA-style stores skip the generic PC-adjusting store closure. Empty Thumb store lists still use the existing PC-plus-two path.
+- Changed the CPU runtime batch fence query to use cached scheduler boundary cycle counts directly when only a cycle fence is needed, avoiding cached bitmask-to-reason reconstruction on the hot prebatch query.
+
+Verification:
+- `cargo test -p emulation-gba-ppu generic_bitmap_run_writer_overlays_frontmost_objects_when_color_effects_are_disabled`
+- `cargo test -p emulation-gba-ppu bitmap`
+- `cargo test -p emulation-arm-arm7tdmi thumb_block_data_transfer`
+- `cargo test -p emulation-gba-machine runtime_boundary`
+- `cargo test --workspace`
+
+Commits:
+- d44e84dd Fast-path generic bitmap object rows
+- 160c25e9 Specialize common Thumb block stores
+- 9b63dc2a Use cached cycle-only runtime fences
+
+Next likely targets:
+- Reprofile after this batch, or continue into the active decoded-op cursor if we want another CPU-side structural push first.
+- If PPU is still high, choose the next bitmap/text/affine slice from display diagnostics rather than guessing.
