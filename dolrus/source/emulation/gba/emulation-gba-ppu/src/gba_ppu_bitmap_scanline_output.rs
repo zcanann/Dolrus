@@ -763,18 +763,19 @@ fn write_direct_bitmap_object_overlay(
     ));
     let backdrop_layer = GbaPpuScanlineCompositingCandidate::Backdrop(crate::GbaPpuBackdropLayer::empty());
 
-    for pixel in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
-        let Some(frontmost_object) = workspace.frontmost_object_pixel(pixel) else {
+    let (frontmost_object_pixels_visible, frontmost_object_priorities, frontmost_object_colors) = workspace.frontmost_object_overlay_components();
+    for pixel_index in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT {
+        if !frontmost_object_pixels_visible[pixel_index] {
             continue;
-        };
+        }
 
-        let frontmost_candidate = if bitmap_pixels_visible[pixel as usize] {
+        let frontmost_candidate = if bitmap_pixels_visible[pixel_index] {
             background_layer
         } else {
             backdrop_layer
         };
-        if object_priority_is_frontmost_over_candidate(frontmost_object.priority(), frontmost_candidate) {
-            destination_colors[pixel as usize] = frontmost_object.color();
+        if object_priority_is_frontmost_over_candidate(frontmost_object_priorities[pixel_index], frontmost_candidate) {
+            destination_colors[pixel_index] = frontmost_object_colors[pixel_index];
         }
     }
 

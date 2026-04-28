@@ -276,6 +276,16 @@ impl GbaPpuScanlineWorkspace {
         self.object_row.mode(pixel)
     }
 
+    pub(crate) fn frontmost_object_overlay_components(
+        &self
+    ) -> (
+        &[bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+        &[u8; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+        &[GbaPpuColor; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    ) {
+        self.object_row.overlay_components()
+    }
+
     pub(crate) fn record_mode_0_backdrop_span(
         &mut self,
         start_pixel: u16,
@@ -669,6 +679,16 @@ impl GbaPpuObjectRowBuffer {
         }
 
         Some(self.modes[pixel_index])
+    }
+
+    fn overlay_components(
+        &self
+    ) -> (
+        &[bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+        &[u8; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+        &[GbaPpuColor; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    ) {
+        (&self.visible_pixels, &self.priorities, &self.colors)
     }
 }
 
