@@ -309,6 +309,82 @@ fn direct_bitmap_run_writer_overlays_frontmost_objects_when_color_effects_are_di
 }
 
 #[test]
+fn generic_bitmap_run_writer_overlays_frontmost_objects_when_color_effects_are_disabled() {
+    let mut ppu_controller = GbaPpuController::new();
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            ppu_controller.write_display_control(register_bank, 0x3403)?;
+            ppu_controller.write_background_control(register_bank, GbaBackgroundId::Background2, 0x0001)?;
+            ppu_controller.write_window_bounds(register_bank, GbaWindowId::Window0, GbaWindowAxis::Horizontal, 0x00F0)?;
+            ppu_controller.write_window_bounds(register_bank, GbaWindowId::Window0, GbaWindowAxis::Vertical, 0x00A0)?;
+            ppu_controller.write_window_control_register(register_bank, GBA_IO_REGISTER_WININ_OFFSET, 0x0014)?;
+            ppu_controller.write_window_control_register(register_bank, GBA_IO_REGISTER_WINOUT_OFFSET, 0x0000)?;
+            ppu_controller.write_affine_background_parameter(
+                register_bank,
+                GbaAffineBackgroundId::Background2,
+                GbaAffineBackgroundParameterComponent::Pa,
+                0x0100,
+            )?;
+            ppu_controller.write_affine_background_reference_halfword(
+                register_bank,
+                GbaAffineBackgroundId::Background2,
+                GbaAffineBackgroundReferenceAxis::X,
+                emulation_gba_io::GbaAffineBackgroundReferenceHalfword::Low,
+                0,
+            )?;
+            ppu_controller.write_affine_background_reference_halfword(
+                register_bank,
+                GbaAffineBackgroundId::Background2,
+                GbaAffineBackgroundReferenceAxis::Y,
+                emulation_gba_io::GbaAffineBackgroundReferenceHalfword::Low,
+                0,
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    memory_map.write_palette_entry(257, 0x001F).unwrap();
+    memory_map.write_video_ram_halfword(0, 0x03E0).unwrap();
+    memory_map.write_video_ram_halfword(2, 0x03E0).unwrap();
+    memory_map
+        .write_video_ram_halfword(0x0001_4000, 0x0001)
+        .unwrap();
+    write_object_attributes(&mut memory_map, 0, 0x0000, 0x0000, 0x0200);
+
+    let direct_path = ppu_controller
+        .classify_bitmap_direct_scanline_path(&memory_map)
+        .unwrap();
+    let resolved_scanline_output = ppu_controller
+        .resolve_bitmap_scanline_output(&memory_map)
+        .unwrap()
+        .unwrap();
+    let mut written_colors = [GbaPpuColor::new(0); 240];
+    let mut bitmap_color_runs = ScratchVec::new();
+    memory_map
+        .with_io_register_bank(|register_bank| {
+            ppu_controller.write_bitmap_scanline_colors_and_runs_from_register_bank(register_bank, &memory_map, 0, &mut written_colors, &mut bitmap_color_runs)
+        })
+        .unwrap();
+
+    assert_eq!(
+        direct_path,
+        GbaPpuBitmapDirectScanlinePath::Miss(GbaPpuBitmapDirectScanlineMissReason::WindowEnabled)
+    );
+    assert_eq!(written_colors.as_slice(), resolved_scanline_output.colors());
+    assert_eq!(written_colors[0], GbaPpuColor::new(0x001F));
+    assert_eq!(written_colors[1], GbaPpuColor::new(0x03E0));
+    assert_eq!(
+        bitmap_color_runs.as_slice(),
+        &[
+            GbaPpuBitmapColorRun::new(0, 1, GbaPpuColor::new(0x001F)),
+            GbaPpuBitmapColorRun::new(1, 2, GbaPpuColor::new(0x03E0)),
+            GbaPpuBitmapColorRun::new(2, 240, GbaPpuColor::new(0)),
+        ]
+    );
+}
+
+#[test]
 fn classifies_direct_bitmap_scanline_fast_path_with_source_origin() {
     let mut ppu_controller = GbaPpuController::new();
     let mut memory_map = GbaMemoryMap::new().unwrap();

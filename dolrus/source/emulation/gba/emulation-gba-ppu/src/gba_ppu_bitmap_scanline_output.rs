@@ -399,11 +399,40 @@ impl GbaPpuScanlinePreparation {
         let compositing_plan = layer_plan.resolve_compositing_plan();
         let backdrop_plan = compositing_plan.resolve_backdrop_plan(memory_map.read_palette_entry(0)?);
         let bitmap_background_pixels = build_bitmap_background_pixel_cache(self, memory_map, layer_plan)?;
-        if !self.display_control().objects_enabled() && !alpha_effect_is_active(self.blend_control().effect(), self.blend_alpha_coefficients()) {
-            write_bitmap_scanline_colors_and_runs_without_objects_or_alpha(
+        if !alpha_effect_is_active(self.blend_control().effect(), self.blend_alpha_coefficients()) {
+            if !self.display_control().objects_enabled() {
+                write_bitmap_scanline_colors_and_runs_without_objects_or_alpha(
+                    compositing_plan.segments(),
+                    backdrop_plan.segments(),
+                    &bitmap_background_pixels,
+                    destination_colors,
+                    destination_runs,
+                )?;
+                return Ok(());
+            }
+
+            let object_cache = self.resolve_object_cache_for_visibility(memory_map, layer_plan.visibility())?;
+            if object_cache.is_empty() {
+                write_bitmap_scanline_colors_and_runs_without_objects_or_alpha(
+                    compositing_plan.segments(),
+                    backdrop_plan.segments(),
+                    &bitmap_background_pixels,
+                    destination_colors,
+                    destination_runs,
+                )?;
+                return Ok(());
+            }
+
+            workspace.clear_frontmost_object_row();
+            self.build_frontmost_object_row_with_cache(memory_map, layer_plan.visibility(), &object_cache, workspace)?;
+            let (frontmost_object_pixels_visible, frontmost_object_priorities, frontmost_object_colors) = workspace.frontmost_object_overlay_components();
+            write_bitmap_scanline_colors_and_runs_without_alpha(
                 compositing_plan.segments(),
                 backdrop_plan.segments(),
                 &bitmap_background_pixels,
+                frontmost_object_pixels_visible,
+                frontmost_object_priorities,
+                frontmost_object_colors,
                 destination_colors,
                 destination_runs,
             )?;
@@ -468,6 +497,69 @@ impl GbaPpuScanlinePreparation {
     }
 }
 
+fn write_bitmap_scanline_colors_and_runs_without_alpha(
+    compositing_segments: &[GbaPpuScanlineCompositingSegment],
+    backdrop_segments: &[GbaPpuScanlineBackdropSegment],
+    bitmap_background_pixels: &[Option<GbaPpuBitmapBackgroundPixel>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    frontmost_object_pixels_visible: &[bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    frontmost_object_priorities: &[u8; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    frontmost_object_colors: &[GbaPpuColor; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    destination_colors: &mut [GbaPpuColor],
+    destination_runs: &mut ScratchVec<GbaPpuBitmapColorRun>,
+) -> Result<(), DolrusError> {
+    let mut active_run_start = 0u16;
+    let mut active_run_color = GbaPpuColor::new(0);
+    let mut compositing_segment_index = 0;
+    let mut backdrop_segment_index = 0;
+    let mut pixel = 0u16;
+
+    while pixel < GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
+        let (compositing_segment, backdrop_segment, span_end_pixel) = bitmap_output_segments_for_pixel_span(
+            compositing_segments,
+            backdrop_segments,
+            &mut compositing_segment_index,
+            &mut backdrop_segment_index,
+            pixel,
+        )?;
+
+        while pixel < span_end_pixel {
+            let (mut color, frontmost_candidate) = resolve_bitmap_scanline_color_candidate_without_objects_or_alpha(
+                compositing_segment,
+                backdrop_segment.backdrop_color(),
+                bitmap_background_pixels,
+                pixel,
+            )?;
+            let pixel_index = pixel as usize;
+            if frontmost_object_pixels_visible[pixel_index]
+                && object_priority_is_frontmost_over_candidate(frontmost_object_priorities[pixel_index], frontmost_candidate)
+            {
+                color = frontmost_object_colors[pixel_index];
+            }
+            destination_colors[pixel_index] = color;
+
+            if pixel == 0 {
+                active_run_color = color;
+                pixel += 1;
+                continue;
+            }
+
+            if color != active_run_color {
+                destination_runs.push(GbaPpuBitmapColorRun::new(active_run_start, pixel, active_run_color));
+                active_run_start = pixel;
+                active_run_color = color;
+            }
+            pixel += 1;
+        }
+    }
+
+    destination_runs.push(GbaPpuBitmapColorRun::new(
+        active_run_start,
+        GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16,
+        active_run_color,
+    ));
+    Ok(())
+}
+
 fn write_bitmap_scanline_colors_and_runs_without_objects_or_alpha(
     compositing_segments: &[GbaPpuScanlineCompositingSegment],
     backdrop_segments: &[GbaPpuScanlineBackdropSegment],
@@ -528,6 +620,21 @@ fn resolve_bitmap_scanline_color_without_objects_or_alpha(
     bitmap_background_pixels: &[Option<GbaPpuBitmapBackgroundPixel>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     pixel: u16,
 ) -> Result<GbaPpuColor, DolrusError> {
+    Ok(resolve_bitmap_scanline_color_candidate_without_objects_or_alpha(
+        compositing_segment,
+        backdrop_color,
+        bitmap_background_pixels,
+        pixel,
+    )?
+    .0)
+}
+
+fn resolve_bitmap_scanline_color_candidate_without_objects_or_alpha(
+    compositing_segment: GbaPpuScanlineCompositingSegment,
+    backdrop_color: GbaPpuColor,
+    bitmap_background_pixels: &[Option<GbaPpuBitmapBackgroundPixel>; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    pixel: u16,
+) -> Result<(GbaPpuColor, GbaPpuScanlineCompositingCandidate), DolrusError> {
     for compositing_candidate in compositing_segment.candidates() {
         match compositing_candidate {
             GbaPpuScanlineCompositingCandidate::Background(background_layer) => {
@@ -546,9 +653,9 @@ fn resolve_bitmap_scanline_color_without_objects_or_alpha(
                     continue;
                 };
 
-                return Ok(bitmap_background_pixel.color());
+                return Ok((bitmap_background_pixel.color(), compositing_candidate));
             }
-            GbaPpuScanlineCompositingCandidate::Backdrop(_) => return Ok(backdrop_color),
+            GbaPpuScanlineCompositingCandidate::Backdrop(_) => return Ok((backdrop_color, compositing_candidate)),
         }
     }
 
