@@ -296,6 +296,22 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
+    decoded_instruction: CachedDecodedInstruction,
+    next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+}
+
+impl GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
+    pub(super) const fn decoded_instruction(self) -> CachedDecodedInstruction {
+        self.decoded_instruction
+    }
+
+    pub(super) const fn next_tail_cursor(self) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
+        self.next_tail_cursor
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Arm7tdmiBlockLaneSelector {
     ArmEwram,
     ArmIwram,
@@ -762,6 +778,15 @@ impl GbaMachineArm7tdmiBlockStore {
         active_block_cursor: &mut GbaMachineArm7tdmiActiveBlockCursor,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Option<CachedDecodedInstruction> {
+        self.consume_active_block_tail_cursor_with_next(active_block_cursor, active_block_tail_cursor)
+            .map(GbaMachineArm7tdmiConsumedActiveBlockTailCursor::decoded_instruction)
+    }
+
+    fn consume_active_block_tail_cursor_with_next(
+        &self,
+        active_block_cursor: &mut GbaMachineArm7tdmiActiveBlockCursor,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Option<GbaMachineArm7tdmiConsumedActiveBlockTailCursor> {
         if *active_block_cursor != active_block_tail_cursor.active_block_cursor {
             return None;
         }
@@ -777,13 +802,36 @@ impl GbaMachineArm7tdmiBlockStore {
         }
 
         let next_op_offset = active_block_cursor.next_op_offset.saturating_add(1);
+        let next_tail_cursor = if next_op_offset < header.op_count {
+            let next_block_op_index = usize::try_from(header.first_op_index)
+                .ok()?
+                .checked_add(next_op_offset as usize)?;
+            self.ops
+                .block_op(next_block_op_index)
+                .map(|next_block_op| GbaMachineArm7tdmiActiveBlockTailCursor {
+                    active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor {
+                        header_handle: active_block_cursor.header_handle,
+                        next_op_offset,
+                    },
+                    decoded_instruction: next_block_op.decoded_instruction(),
+                    execution_mode: header.execution_mode,
+                    instruction_address: next_block_op.instruction_address,
+                    remaining_runtime_safe_op_count: self.runtime_safe_active_tail_op_count_from_header(header, next_op_offset),
+                })
+        } else {
+            None
+        };
+
         if next_op_offset >= header.op_count {
             *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
         } else {
             active_block_cursor.next_op_offset = next_op_offset;
         }
 
-        Some(active_block_tail_cursor.decoded_instruction)
+        Some(GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
+            decoded_instruction: active_block_tail_cursor.decoded_instruction,
+            next_tail_cursor,
+        })
     }
 
     fn peek_active_block_op(
@@ -1028,6 +1076,14 @@ impl GbaMachine {
     ) -> Option<CachedDecodedInstruction> {
         self.arm7tdmi_block_store
             .consume_active_block_tail_cursor(&mut self.arm7tdmi_active_block_cursor, active_block_tail_cursor)
+    }
+
+    pub(super) fn consume_active_arm7tdmi_block_tail_cursor_with_next(
+        &mut self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Option<GbaMachineArm7tdmiConsumedActiveBlockTailCursor> {
+        self.arm7tdmi_block_store
+            .consume_active_block_tail_cursor_with_next(&mut self.arm7tdmi_active_block_cursor, active_block_tail_cursor)
     }
 
     pub(super) fn peek_active_arm7tdmi_block_decoded_instruction_for_execution(

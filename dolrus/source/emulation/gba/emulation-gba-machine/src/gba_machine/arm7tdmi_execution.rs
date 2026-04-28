@@ -11,7 +11,7 @@ use emulation_arm_interpreter::{ArmExceptionKind, prepare_program_counter_for_co
 use emulation_gba_firmware::{GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD, GBA_FIRMWARE_HLE_IRQ_RETURN_PREFETCH_WORD};
 
 use super::GbaMachine;
-use super::arm7tdmi_block_store::GbaMachineArm7tdmiActiveBlockTailCursor;
+use super::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiConsumedActiveBlockTailCursor};
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind, DecodedMemoryKind};
 use super::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefetchedOpcodeState;
 use super::arm7tdmi_timing::{
@@ -129,10 +129,12 @@ impl GbaMachine {
     pub(super) fn execute_next_runtime_safe_arm7tdmi_instruction_from_active_block_tail_cursor(
         &mut self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-    ) -> Result<Option<GbaMachineArm7tdmiInstructionStep>, DolrusError> {
-        let Some(cached_decoded_instruction) = self.consume_active_arm7tdmi_block_tail_cursor_for_current_execution(active_block_tail_cursor)? else {
+    ) -> Result<Option<GbaMachineArm7tdmiRuntimeSafeTailInstructionStep>, DolrusError> {
+        let Some(consumed_tail_cursor) = self.consume_runtime_safe_active_arm7tdmi_block_tail_cursor_for_current_execution(active_block_tail_cursor)? else {
             return Ok(None);
         };
+        let cached_decoded_instruction = consumed_tail_cursor.decoded_instruction();
+        let next_tail_cursor = consumed_tail_cursor.next_tail_cursor();
         #[cfg(test)]
         {
             self.arm7tdmi_active_block_burst_execution_count = self
@@ -152,11 +154,11 @@ impl GbaMachine {
             }
             return self
                 .execute_next_register_only_cached_arm7tdmi_instruction(cached_decoded_instruction)
-                .map(Some);
+                .map(|instruction_step| Some(GbaMachineArm7tdmiRuntimeSafeTailInstructionStep::new(instruction_step, next_tail_cursor)));
         }
 
         self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction(Some(cached_decoded_instruction))
-            .map(|(instruction_step, _)| Some(instruction_step))
+            .map(|(instruction_step, _)| Some(GbaMachineArm7tdmiRuntimeSafeTailInstructionStep::new(instruction_step, next_tail_cursor)))
     }
 
     pub(super) fn peek_arm7tdmi_decoded_instruction_for_current_execution(&mut self) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
@@ -640,6 +642,23 @@ impl GbaMachine {
         Ok(self.consume_active_arm7tdmi_block_tail_cursor(active_block_tail_cursor))
     }
 
+    fn consume_runtime_safe_active_arm7tdmi_block_tail_cursor_for_current_execution(
+        &mut self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiConsumedActiveBlockTailCursor>, DolrusError> {
+        let execution_mode = self
+            .arm7tdmi_register_file
+            .program_status_register()
+            .execution_mode();
+        let instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, execution_mode)?;
+        if active_block_tail_cursor.execution_mode() != execution_mode || active_block_tail_cursor.instruction_address() != instruction_address {
+            self.clear_active_arm7tdmi_block_cursor();
+            return Ok(None);
+        }
+
+        Ok(self.consume_active_arm7tdmi_block_tail_cursor_with_next(active_block_tail_cursor))
+    }
+
     #[cfg(test)]
     pub(crate) const fn arm7tdmi_active_block_burst_execution_count(&self) -> u32 {
         self.arm7tdmi_active_block_burst_execution_count
@@ -658,6 +677,28 @@ impl GbaMachine {
     #[cfg(test)]
     pub(crate) const fn arm7tdmi_runtime_safe_active_block_loop_instruction_count(&self) -> u32 {
         self.arm7tdmi_runtime_safe_active_block_loop_instruction_count
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiRuntimeSafeTailInstructionStep {
+    instruction_step: GbaMachineArm7tdmiInstructionStep,
+    next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+}
+
+impl GbaMachineArm7tdmiRuntimeSafeTailInstructionStep {
+    const fn new(
+        instruction_step: GbaMachineArm7tdmiInstructionStep,
+        next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    ) -> Self {
+        Self {
+            instruction_step,
+            next_tail_cursor,
+        }
+    }
+
+    pub(super) fn into_parts(self) -> (GbaMachineArm7tdmiInstructionStep, Option<GbaMachineArm7tdmiActiveBlockTailCursor>) {
+        (self.instruction_step, self.next_tail_cursor)
     }
 }
 

@@ -10,6 +10,7 @@ use emulation_gba_timers::{GBA_TIMER_COUNT, GbaTimerId, GbaTimerStepChunk};
 
 use super::arm7tdmi_block_store::GbaMachineArm7tdmiActiveBlockTailCursor;
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind};
+use super::arm7tdmi_execution::GbaMachineArm7tdmiRuntimeSafeTailInstructionStep;
 use super::arm7tdmi_irq_delivery::{
     arm7tdmi_low_power_state_wake_condition_is_met, consume_arm7tdmi_irq_entry_delay_cycles, service_pending_arm7tdmi_interrupt_request,
     service_pending_arm7tdmi_interrupt_request_if_delay_elapsed, synchronize_arm7tdmi_irq_entry_delay,
@@ -1118,6 +1119,7 @@ fn execute_arm7tdmi_instruction_budget(
                 GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, .. } => {
                     let active_block_tail_step = if prebatchable_instruction {
                         execute_next_runtime_safe_active_block_tail_instruction(machine, cursor)?
+                            .map(|runtime_safe_tail_step| runtime_safe_tail_step.into_parts().0)
                     } else {
                         try_execute_next_active_block_tail_instruction(machine, cursor)?
                     };
@@ -1488,7 +1490,7 @@ fn execute_runtime_safe_active_block_tail_loop(
     mut remaining_op_count: u16,
 ) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
     loop {
-        let Some(instruction_step) = execute_next_runtime_safe_active_block_tail_instruction(machine, active_block_tail_cursor)? else {
+        let Some(runtime_safe_tail_step) = execute_next_runtime_safe_active_block_tail_instruction(machine, active_block_tail_cursor)? else {
             flush_batched_instruction_runtime_cycles(
                 machine,
                 machine_step_outcome,
@@ -1499,6 +1501,7 @@ fn execute_runtime_safe_active_block_tail_loop(
             )?;
             return Ok(None);
         };
+        let (instruction_step, next_tail_cursor) = runtime_safe_tail_step.into_parts();
         #[cfg(test)]
         {
             machine.arm7tdmi_runtime_safe_active_block_loop_instruction_count = machine
@@ -1610,7 +1613,7 @@ fn execute_runtime_safe_active_block_tail_loop(
 
         remaining_op_count = remaining_op_count.saturating_sub(1);
         if remaining_op_count > 0 {
-            let Some(next_cursor) = machine.active_arm7tdmi_block_tail_cursor_for_current_execution()? else {
+            let Some(next_cursor) = next_tail_cursor else {
                 flush_batched_instruction_runtime_cycles(
                     machine,
                     machine_step_outcome,
@@ -1694,7 +1697,7 @@ fn try_execute_next_active_block_tail_instruction(
 fn execute_next_runtime_safe_active_block_tail_instruction(
     machine: &mut GbaMachine,
     active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-) -> Result<Option<GbaMachineArm7tdmiInstructionStep>, DolrusError> {
+) -> Result<Option<GbaMachineArm7tdmiRuntimeSafeTailInstructionStep>, DolrusError> {
     machine.execute_next_runtime_safe_arm7tdmi_instruction_from_active_block_tail_cursor(active_block_tail_cursor)
 }
 
