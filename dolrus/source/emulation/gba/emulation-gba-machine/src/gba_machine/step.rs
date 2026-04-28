@@ -1810,11 +1810,13 @@ fn service_exact_runtime_boundary_cycle(
             .advance_cycles_without_phase_edge(BOUNDARY_SERVICE_CYCLE_COUNT)?;
         GbaMachinePpuRuntimeStepOutcome::default()
     };
-    let serial_step_outcome = {
+    let serial_step_outcome = if boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::SerialTransfer) {
         let register_bank = machine.memory_map.io_register_bank()?;
         machine
             .serial_controller
             .step_local_transfer_cycles(register_bank, BOUNDARY_SERVICE_CYCLE_COUNT)?
+    } else {
+        GbaSerialStepOutcome::default()
     };
     machine.consume_exact_runtime_boundary_cycle(serviced_eventful_runtime_deadline_sources(boundary_reasons));
 
