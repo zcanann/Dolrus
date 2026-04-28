@@ -1,0 +1,29 @@
+GBA performance architecture continuation.
+
+Context:
+- Continued docs/architecture/gba-performance-next-architecture-wins.md.
+- Focus stayed on active-tail CPU/runtime architecture and the shared machine-local runtime fence contract.
+
+Commits:
+- dd328a14 Loop runtime-safe GBA active block tails
+- 99f7d6f0 Add GBA local quiet-window proof
+- 5ba88cc3 Use GBA quiet-window proof for runtime service
+- 934d116c Split register-only GBA active-tail execution
+
+Changes:
+- Added a runtime-safe active block-tail loop that can retire multiple proven register-only tail instructions before returning to the outer interpreter loop.
+- Promoted the machine-local runtime fence into a named quiet-window proof carrying the safe cycle count and, in tests, the stopping boundary reasons.
+- Let runtime service consume the quiet-window proof directly for fully quiet spans, avoiding the broader eventless boundary planning path when the shared proof already covers the request.
+- Added a diagnostics-off register-only cached execution entry for runtime-safe active-tail ops. The path keeps instruction fetch timing, prefetch state, PC advance/refill behavior, and runtime-visible instruction step output, while skipping generic synthetic BIOS/HLE/block-transfer/data-access scaffolding for decoded register-only ops.
+- Added test counters and assertions showing active-tail burst execution, runtime-safe loop execution, and the new register-only cached entry are exercised.
+
+Verification:
+- cargo test -p emulation-gba-machine block_store_tests
+- cargo test -p emulation-gba-machine local_quiet_window
+- cargo test -p emulation-gba-machine runtime_boundary
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Notes:
+- Normal runtime playback disables ARM7TDMI execution diagnostics unless requested, so the new register-only cached entry is gated behind diagnostics being off. Diagnostics-enabled runs continue through the generic audited entry.
+- The register-only entry deliberately excludes program-status transfer for now, even though some cases are register-only, because widening that safely needs a focused CPSR/mode-change audit.
