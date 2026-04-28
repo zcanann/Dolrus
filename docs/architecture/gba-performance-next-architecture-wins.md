@@ -14,55 +14,33 @@ Detailed working notes live in:
 
 ## Current Profile Read
 
-The latest four-GBA desktop profile was taken after exact-boundary tightening, object-free direct bitmap row runs, and runtime deadline-cache consumption cleanup.
+The latest four-GBA desktop profile was taken before live DMA diagnostic shape counters were gated out of ordinary playback. The profile is still useful for relative shape, but its largest named bucket was instrumentation overhead and should not drive the next emulation target until we reprofile clean live playback.
 
 Main signals:
 
-- Diagnostic aggregation is now the loudest named problem. `GbaMachineDmaServiceDiagnostics::accumulate` is about 25%, and its `saturating_add_counter_array` calls plus iterator machinery account for much of that cost. Treat this as instrumentation overhead first, not a guest-visible DMA architecture signal.
+- DMA diagnostic aggregation was the loudest named problem. Live playback now services DMA while skipping DMA shape histograms unless full diagnostics are explicitly requested. Reprofile before treating any remaining DMA bucket as real emulation work.
 - Real runtime boundary work is still material but less dominant than before: `service_runtime_step_cycles` is about 16.5%, `service_instruction_runtime_boundaries` about 11.6%, `service_exact_runtime_boundary_cycle` about 11.6%, and eventless proof/advance helpers together around 7%.
-- PPU visible-frame capture remains a clean structural target: `step_ppu_and_capture_visible_frame` is about 11%, `capture_current_visible_scanline` about 11%, and bitmap scanline prep about 10%. The remaining visible bitmap work is now concentrated in generic pixel resolution, segment lookup, object-cache resolution, and object-row work.
+- PPU visible-frame capture remains a clean structural target: `step_ppu_and_capture_visible_frame` is about 11%, `capture_current_visible_scanline` about 11%, and bitmap scanline prep about 10%. Generic bitmap fallback now advances over shared compositing/backdrop spans instead of rediscovering those segments per pixel, so the next profile should show whether remaining PPU work is object rows, generic pixel resolution, or common direct paths.
 - ARM7TDMI execution is the largest real emulator category once diagnostic overhead is discounted: cached instruction execution is about 34%, the fallback execution entry is about 30%, active block-tail execution is around 6%, and decode-cache lookup is still visible. Worthwhile CPU work is still architectural: active block-tail fence reduction, cached lookup reduction, and decoded-family expansion.
 - DMA service itself is still relevant but not yet proven to be the top real cost: pending DMA service entries are about 5% each, `service_next_dma_transfer_with_summary` about 4%, and mapped detached view setup about 3.5% to 3.8%. Re-evaluate DMA after diagnostic aggregation is removed from the hot profile.
 - Deadline-cache mechanics are no longer a lead target. Keep any remaining cache cleanup subordinate to runtime boundary architecture.
 
-Implication: first make diagnostic collection modal and cheap enough that live/profiling runs expose real emulation cost. Then choose between runtime quiet-window work, PPU bitmap/object-row scale-out, and active block-tail CPU architecture from a cleaner profile. Do not optimize the current DMA diagnostic array zips as if they were emulation.
+Implication: reprofile ordinary four-GBA playback after the diagnostic gating and bitmap fallback-span cleanup. Then choose between runtime quiet-window work, PPU bitmap/object-row scale-out, and active block-tail CPU architecture from the cleaner profile. Do not optimize diagnostic array zips unless an explicit diagnostic run proves full diagnostics themselves are too slow to use.
 
-## Priority 0. Diagnostic Collection Cost
+## Priority 0. Clean Reprofile And Target Selection
 
-Diagnostic counters are now large enough to distort performance profiles. This is useful signal: the instrumentation did its job, but it cannot stay in the live hot path at this fidelity.
-
-### Phase 1. Collection modes and gating
-
-Current status:
-
-- `GbaMachineStepCollection` already separates `RuntimeEssentials` from `Full`.
-- Live playback is intended to avoid public diagnostics, while diagnostic runs can ask for full counters.
-- The latest profile shows DMA diagnostic accumulation in the hot path, so either the profiled mode used full collection or a full-collection path is being selected somewhere that should not be.
+The next action is measurement discipline, not another speculative hot helper pass.
 
 Action items:
 
-- Audit desktop and runtime session construction so ordinary four-GBA playback uses `GbaMachineStepCollection::live_playback()` unless diagnostics are explicitly requested.
-- Split DMA shape collection from broad public step diagnostics if necessary. Runtime boundary diagnostics, display-mode counters, publication counters, and DMA shape counters should be independently selectable.
-- Keep cheap scalar summaries needed for correctness and live presentation separate from expensive diagnostic histograms.
-- Add a narrow test that live desktop/runtime session construction does not request public or DMA-shape diagnostics by default.
+- Reprofile normal four-GBA desktop playback with live collection, audio enabled, and no full diagnostic collection.
+- Run a separate explicit diagnostic smoke/profile pass only when DMA, PPU, or runtime reason counters are needed.
+- Compare the clean profile against the last distorted profile and update this document before choosing deeper DMA work.
 
 Exit criteria:
 
-- A normal four-GBA desktop profile no longer shows `GbaMachineDmaServiceDiagnostics::accumulate` or `saturating_add_counter_array` as major hot functions.
-- A diagnostic smoke/profile mode can still intentionally enable full counters and report them.
-
-### Phase 2. Cheap diagnostic aggregation
-
-Action items:
-
-- Replace iterator/zip-based fixed counter accumulation with direct array loops only if full diagnostics still need to run at high frequency.
-- Prefer accumulating detailed counters once per diagnostic sample/window instead of every machine step when that preserves the diagnostic question being answered.
-- Keep diagnostics accurate when enabled; do not silently sample or drop high-detail counters unless the mode name says that is what it does.
-
-Exit criteria:
-
-- Full diagnostics remain usable for hunting correctness/performance buckets.
-- Diagnostic collection overhead is bounded and recognizable as diagnostic overhead, not mixed into normal emulation profiles.
+- `GbaMachineDmaServiceDiagnostics::accumulate`, `saturating_add_counter_array`, and fixed-array diagnostic iterator frames are absent from the normal live hot path.
+- The next implementation target is selected from real emulation cost: runtime boundary churn, PPU scanline work, CPU block/decode overhead, or true DMA payload service.
 
 ## Non-Negotiables
 
@@ -191,6 +169,7 @@ Exit criteria:
 Current status:
 
 - Object-free direct bitmap scanlines now build final color runs while copying the bitmap row from VRAM, avoiding the extra full-row color run pass. Object-enabled direct bitmap scanlines still use the audited overlay path.
+- Generic bitmap fallback now walks shared compositing/backdrop spans and resolves pixels inside each span instead of looking up both segment types for every pixel.
 
 Action items:
 
@@ -284,14 +263,14 @@ Current status:
 
 - DMA service diagnostics now count transfer trigger source, transfer timing, channel, width, source region, destination region, remaining-transfer-unit bucket, completed channel transfers, and audio-MMIO replay-unsafe transfers.
 - The counters flow through machine step outcomes, runtime linked-session diagnostics, and headless smoke JSON.
-- Counter collection remains gated behind public step diagnostics.
-- The latest profile shows the diagnostic aggregation itself is too expensive when it lands in a live/profiling path.
+- Counter collection is gated by step collection mode. Live playback keeps scalar transfer counts and audio-MMIO replay safety summaries, while full diagnostics intentionally collect the shape histograms.
+- The latest profile showed the diagnostic aggregation itself was too expensive when it landed in a live/profiling path; reprofile clean playback before picking deeper DMA work.
 
 Remaining action items:
 
-- Move DMA shape counters behind a specific diagnostic mode before using profiles to justify deeper DMA architecture work.
 - Run a diagnostic smoke/profile pass and decide whether the next DMA slice is true payload work, detached memory view setup, audio replay summary work, or repeated pending-transfer probing.
 - If repeated pending probing is material, add a narrower pending-state query before touching memory-map setup.
+- If explicit full diagnostics are too slow for diagnostic runs, replace iterator/zip-based fixed counter aggregation with direct loops or windowed aggregation while keeping the mode honest about fidelity.
 
 Exit criteria:
 
@@ -344,12 +323,12 @@ Exit criteria:
 
 ## Suggested Execution Order
 
-1. Priority 0 Phase 1: audit collection mode selection and make ordinary desktop/live playback avoid full public/DMA-shape diagnostics.
-2. Reprofile normal four-GBA desktop playback with diagnostics off, and separately run an explicit diagnostic smoke/profile pass when counters are needed.
-3. Priority 1 Phase 3: add machine-local quiet-window proof and randomized window equivalence tests if runtime boundary churn remains high in the clean profile.
-4. Priority 2 Phase 1 and Phase 2: use display diagnostics to pick the common scanline path, then specialize bitmap/object row runs if PPU capture remains near the top.
-5. Priority 3 Phase 1: reduce active block-tail repeated lookup/classification using the same conservative boundary proof if CPU remains the largest real bucket.
-6. Priority 4 Phase 2: pursue detached-memory burst cleanup only if DMA counters from an explicit diagnostic run show longer stable bursts or repeated setup dominating useful DMA work.
+1. Priority 0: reprofile normal four-GBA desktop playback with live collection and audio enabled; run explicit diagnostics separately only when counters are needed.
+2. Priority 1 Phase 3: add machine-local quiet-window proof and randomized window equivalence tests if runtime boundary churn remains high in the clean profile.
+3. Priority 2 Phase 1 and Phase 2: use display diagnostics to pick the common scanline path, then specialize bitmap/object row runs if PPU capture remains near the top.
+4. Priority 3 Phase 1: reduce active block-tail repeated lookup/classification using the same conservative boundary proof if CPU remains the largest real bucket.
+5. Priority 4 Phase 2: pursue detached-memory burst cleanup only if DMA counters from an explicit diagnostic run show longer stable bursts or repeated setup dominating useful DMA work.
+6. Optional diagnostic cleanup: make full diagnostic aggregation cheaper only if explicit diagnostic runs are too slow to use.
 7. Priority 5: widen cross-machine step windows after machine-local boundary facts are strong enough to make it safe.
 
 Reprofile after each structural batch, not after every helper tweak. Stop and document before landing any optimization that changes memory-visible device behavior, cross-machine timing, or deterministic TAS event semantics.
