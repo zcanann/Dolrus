@@ -643,6 +643,13 @@ impl GbaMachineLocalQuietWindowProof {
         self.cycle_count
     }
 
+    const fn reaches_request_cap(
+        self,
+        requested_cycle_count: u32,
+    ) -> bool {
+        self.cycle_count == requested_cycle_count && self.stopping_reasons.is_none()
+    }
+
     #[cfg(test)]
     const fn stopping_reasons(self) -> Option<GbaMachineRuntimeBoundaryReasonSet> {
         self.stopping_reasons
@@ -1727,6 +1734,16 @@ fn service_runtime_step_cycles(
     mut active_cycle_count: u32,
     step_collection: GbaMachineStepCollection,
 ) -> Result<(), DolrusError> {
+    let quiet_window = machine_local_runtime_quiet_window(machine, active_cycle_count)?;
+    if quiet_window.reaches_request_cap(active_cycle_count) {
+        advance_eventless_runtime_cycles(machine, active_cycle_count)?;
+        if step_collection.collect_runtime_boundary_diagnostics() {
+            step_outcome.record_runtime_boundary_eventless_advance(active_cycle_count);
+        }
+        runtime_boundary_accumulator.record_serviced_eventless_cycles(active_cycle_count)?;
+        return Ok(());
+    }
+
     if let Some(eventless_advance_cycle_count) = resolve_eventless_runtime_advance_cycle_count(machine, active_cycle_count)? {
         if eventless_advance_cycle_count == active_cycle_count {
             advance_eventless_runtime_cycles(machine, active_cycle_count)?;
