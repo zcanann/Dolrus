@@ -1,0 +1,47 @@
+Session focus:
+
+- Continued the GBA architecture-win batch from the latest four-linked-GBA profile.
+- Chose work from the current hot buckets: active block-tail CPU execution, runtime boundary planning, bitmap scanline capture, and idle DMA service setup.
+
+Changes landed:
+
+- `49f44607 Skip guards for fence-proven GBA block tails`
+  - Added a runtime-safe active-block-tail fast path that consumes the active decoded-op cursor directly when the step loop has already proven the tail is runtime safe up to the local fence.
+  - Kept the older active-block burst test counter moving so existing tests still prove the burst path executed, and added a test-only fast-path counter for the newer route.
+  - Added a shared machine-local runtime fence helper used by batching.
+
+- `c33e2ede Skip serial no-op work at exact runtime boundaries`
+  - Narrowed exact boundary service so serial local-transfer stepping only runs on a serial boundary.
+  - Non-serial exact boundaries now return the default serial outcome instead of re-checking serial state every exact PPU/timer/audio edge.
+
+- `15687f06 Fast-path object-free bitmap color runs`
+  - Added a generic bitmap fallback color/run writer for object-disabled, non-alpha scanlines.
+  - The fast path still uses the existing layer/compositing/backdrop plans, but avoids OAM cache construction, object row cache setup, rich output pixel construction, and alpha/object candidate handling.
+  - The audited generic resolver remains the fallback for object, alpha, and complex scanlines.
+
+- `5b750b22 Consume initial runtime quiet spans directly`
+  - Refactored `service_runtime_step_cycles` to consume the first proven eventless span directly instead of asking whether the whole chunk is eventless and then re-entering boundary planning for the same partial span.
+  - Preserved the failed-full-eventless diagnostic when the initial proof does not cover the whole requested active-cycle slice.
+
+- `82f8e2d5 Broaden object-free bitmap fast path`
+  - Widened the object-free bitmap fast path from `BlendEffect::None` to all non-active-alpha cases.
+  - Brighten/darken remain correct because bitmap background pixels and backdrop plans already carry variant colors.
+
+- `3d9b1ac9 Skip DMA service setup when idle`
+  - Added a cheap `pending_channel()` guard before machine-level all-pending DMA service builds detached IO/non-IO memory views.
+  - This targets the common post-instruction no-DMA probe path without changing real transfer service behavior.
+
+Verification:
+
+- `cargo test -p emulation-gba-machine step_budget_executes_active_block_tail_as_a_burst`
+- `cargo test -p emulation-gba-machine block_store`
+- `cargo test -p emulation-gba-machine runtime_boundary`
+- `cargo test -p emulation-gba-ppu bitmap`
+- `cargo test -p emulation-gba-machine dma_service`
+- `cargo test -p emulation-gba-dma pending_channel`
+- `cargo test --workspace`
+
+Notes:
+
+- The next profile should tell whether the DMA idle guard collapses the mapped-bus detached-view bucket in normal playback.
+- Remaining large targets are likely deeper active decoded-op cursor execution, exact boundary source narrowing for simultaneous events, and more row-level PPU paths for object-enabled bitmap scanlines.
