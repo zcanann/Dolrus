@@ -289,6 +289,39 @@ fn runtime_safe_tail_uses_register_only_cached_entry_for_program_status_reads() 
 }
 
 #[test]
+fn runtime_safe_tail_uses_register_only_cached_entry_for_program_status_flag_writes() {
+    let mut machine = build_arm_program_status_flag_write_tail_block_test_machine();
+    machine.set_execution_diagnostics_enabled(false);
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    assert_eq!(machine.arm7tdmi_register_only_cached_execution_count(), 0);
+
+    let mut step_outcome = GbaMachineStepOutcome::default();
+    machine.step_into(64, &mut step_outcome).unwrap();
+
+    assert!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .negative()
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .program_status_register()
+            .execution_mode(),
+        ArmExecutionMode::Arm
+    );
+    assert!(
+        machine.arm7tdmi_register_only_cached_execution_count() >= 2,
+        "expected the MSR flag tail op and a neighboring register-only op to use the cached entry, saw register_only_count={} and executed_instruction_count={}",
+        machine.arm7tdmi_register_only_cached_execution_count(),
+        step_outcome.executed_arm7tdmi_instruction_count()
+    );
+}
+
+#[test]
 fn register_only_cached_tail_matches_generic_entry_runtime_state() {
     let mut generic_machine = build_arm_program_status_read_tail_block_test_machine();
     let mut cached_machine = build_arm_program_status_read_tail_block_test_machine();
@@ -312,6 +345,36 @@ fn register_only_cached_tail_matches_generic_entry_runtime_state() {
     assert!(
         cached_machine.arm7tdmi_register_only_cached_execution_count() >= 2,
         "expected the cached machine to use the split register-only entry, saw register_only_count={}",
+        cached_machine.arm7tdmi_register_only_cached_execution_count()
+    );
+    assert_eq!(generic_step_outcome, cached_step_outcome);
+    assert_runtime_visible_machine_state_matches(&generic_machine, &cached_machine);
+}
+
+#[test]
+fn register_only_cached_flag_write_tail_matches_generic_entry_runtime_state() {
+    let mut generic_machine = build_arm_program_status_flag_write_tail_block_test_machine();
+    let mut cached_machine = build_arm_program_status_flag_write_tail_block_test_machine();
+    cached_machine.set_execution_diagnostics_enabled(false);
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let cached_first_instruction_step = cached_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(generic_first_instruction_step, cached_first_instruction_step);
+    assert_eq!(generic_machine.arm7tdmi_register_only_cached_execution_count(), 0);
+    assert_eq!(cached_machine.arm7tdmi_register_only_cached_execution_count(), 0);
+
+    let mut generic_step_outcome = GbaMachineStepOutcome::default();
+    let mut cached_step_outcome = GbaMachineStepOutcome::default();
+    generic_machine
+        .step_into(64, &mut generic_step_outcome)
+        .unwrap();
+    cached_machine.step_into(64, &mut cached_step_outcome).unwrap();
+
+    assert_eq!(generic_machine.arm7tdmi_register_only_cached_execution_count(), 0);
+    assert!(
+        cached_machine.arm7tdmi_register_only_cached_execution_count() >= 2,
+        "expected the cached machine to use the split register-only entry for MSR flags, saw register_only_count={}",
         cached_machine.arm7tdmi_register_only_cached_execution_count()
     );
     assert_eq!(generic_step_outcome, cached_step_outcome);
@@ -805,6 +868,26 @@ fn build_arm_program_status_flag_write_block_test_machine() -> GbaMachine {
     let mut machine = GbaMachine::new().unwrap();
     write_word(&mut machine, FIRST_INSTRUCTION_ADDRESS, ARM_MSR_CPSR_FLAGS_IMMEDIATE_OPCODE);
     write_word(&mut machine, SECOND_INSTRUCTION_ADDRESS, ARM_ADD_R0_OPCODE);
+    write_word(&mut machine, THIRD_INSTRUCTION_ADDRESS, ARM_ADD_R2_OPCODE);
+    write_word(&mut machine, BRANCH_INSTRUCTION_ADDRESS, ARM_BRANCH_TO_BLOCK_START_OPCODE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_negative(false);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(0, 0)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, FIRST_INSTRUCTION_ADDRESS + 8)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_arm_program_status_flag_write_tail_block_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_word(&mut machine, FIRST_INSTRUCTION_ADDRESS, ARM_ADD_R0_OPCODE);
+    write_word(&mut machine, SECOND_INSTRUCTION_ADDRESS, ARM_MSR_CPSR_FLAGS_IMMEDIATE_OPCODE);
     write_word(&mut machine, THIRD_INSTRUCTION_ADDRESS, ARM_ADD_R2_OPCODE);
     write_word(&mut machine, BRANCH_INSTRUCTION_ADDRESS, ARM_BRANCH_TO_BLOCK_START_OPCODE);
     machine
