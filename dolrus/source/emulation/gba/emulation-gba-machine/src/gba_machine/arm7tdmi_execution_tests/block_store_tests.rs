@@ -221,11 +221,13 @@ fn arm_work_ram_machine_write_invalidates_the_active_block_cursor_before_the_nex
 #[test]
 fn step_budget_executes_active_block_tail_as_a_burst() {
     let mut machine = build_arm_work_ram_block_test_machine();
+    machine.set_execution_diagnostics_enabled(false);
     let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 
     assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
     assert_eq!(machine.arm7tdmi_active_block_burst_execution_count(), 0);
     assert_eq!(machine.arm7tdmi_runtime_safe_active_block_fast_execution_count(), 0);
+    assert_eq!(machine.arm7tdmi_register_only_cached_execution_count(), 0);
     assert_eq!(machine.arm7tdmi_runtime_safe_active_block_loop_instruction_count(), 0);
 
     let mut step_outcome = GbaMachineStepOutcome::default();
@@ -247,6 +249,12 @@ fn step_budget_executes_active_block_tail_as_a_burst() {
         machine.arm7tdmi_runtime_safe_active_block_loop_instruction_count() >= 2,
         "expected at least two runtime-safe tail instructions through the local loop, saw loop_count={} and executed_instruction_count={}",
         machine.arm7tdmi_runtime_safe_active_block_loop_instruction_count(),
+        step_outcome.executed_arm7tdmi_instruction_count()
+    );
+    assert!(
+        machine.arm7tdmi_register_only_cached_execution_count() >= 1,
+        "expected at least one register-only cached entry execution, saw register_only_count={} and executed_instruction_count={}",
+        machine.arm7tdmi_register_only_cached_execution_count(),
         step_outcome.executed_arm7tdmi_instruction_count()
     );
     assert!(step_outcome.executed_arm7tdmi_instruction_count() >= 2);
