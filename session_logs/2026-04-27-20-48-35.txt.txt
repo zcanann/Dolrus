@@ -1,0 +1,29 @@
+Session focus:
+- Continued `docs/architecture/gba-performance-next-architecture-wins.md`, staying in Priority 1 Phase 4 decode/block lookup slimming after the active-tail cursor loop and cached-entry work.
+- Started from a clean worktree after the previous active-tail performance checkpoint.
+
+Completed:
+- Commit `4357edd4` (`Carry GBA runtime-safe active-tail cursors`)
+  - Added a consumed active-tail cursor result that returns both the decoded instruction and the next proven tail cursor.
+  - Let runtime-safe active-tail execution return that next cursor with the instruction step.
+  - Updated the runtime-safe tail loop to continue from the carried cursor instead of rediscovering the active tail after every looped instruction.
+- Commit `c05eb396` (`Reuse carried GBA active-tail cursors`)
+  - Reused carried next cursors when leaving the runtime-safe tail loop and when executing a single prebatchable runtime-safe tail instruction.
+  - Avoided redundant `active_arm7tdmi_block_tail_cursor_for_current_execution` lookups on those handoff paths while preserving existing flush behavior when the tail is exhausted.
+- Commit `0554e770` (`Keep GBA ordinary active-tail consume lean`)
+  - Split ordinary active-tail cursor consumption back to a lean path that validates and advances without building a next cursor.
+  - Kept the richer next-cursor consume path only for runtime-safe cursor-carry execution.
+- Commit `17aa3f7b` (`Carry GBA active-tail slab positions`)
+  - Added the block-op slab index to active-tail cursors.
+  - Runtime-safe next-cursor creation now advances from the carried slab index instead of recomputing from the block header base and op offset.
+
+Verification:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine block_store_tests`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Notes:
+- All checkpoints were pushed to `master`.
+- Priority 1 Phase 4 still has possible future work around broader decode peeking/standard-entry duplication, but the active-tail cursor handoff and slab-position carry work now cover the immediate redundant active-tail lookup path.
+- Existing warnings remain pre-existing deprecation/dead-code noise.
