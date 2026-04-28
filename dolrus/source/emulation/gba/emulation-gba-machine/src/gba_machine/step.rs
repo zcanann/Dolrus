@@ -872,13 +872,6 @@ fn next_scheduler_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<Gb
     Ok(next_boundary)
 }
 
-fn machine_local_runtime_fence_cycle_count(
-    machine: &mut GbaMachine,
-    max_cycle_count: u32,
-) -> Result<u32, DolrusError> {
-    Ok(machine_local_runtime_quiet_window(machine, max_cycle_count)?.cycle_count())
-}
-
 fn machine_local_runtime_quiet_window(
     machine: &mut GbaMachine,
     max_cycle_count: u32,
@@ -1049,20 +1042,22 @@ fn execute_arm7tdmi_instruction_budget(
 
         let mut current_instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(machine)?;
         let mut batched_instruction_runtime_cycle_count = 0;
-        let mut batched_instruction_runtime_deadline_cycle_count = 0;
+        let mut batched_instruction_runtime_quiet_window = GbaMachineLocalQuietWindowProof::default();
         loop {
             let cached_decoded_instruction = match current_instruction_source {
                 GbaMachineArm7tdmiInstructionExecutionSource::Standard => machine.peek_cached_arm7tdmi_decoded_instruction_for_current_execution()?,
                 GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(cursor)
                 | GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, .. } => Some(cursor.decoded_instruction()),
             };
+            let current_runtime_quiet_window = batchable_instruction_runtime_quiet_window(
+                machine,
+                available_cycles,
+                batched_instruction_runtime_cycle_count,
+                &mut batched_instruction_runtime_quiet_window,
+            )?;
+            let batched_instruction_runtime_deadline_cycle_count = current_runtime_quiet_window.cycle_count();
             let prebatchable_instruction = instruction_source_is_runtime_prebatchable(current_instruction_source, cached_decoded_instruction)
-                && instruction_runtime_batch_deadline_allows_prebatching(batchable_instruction_runtime_deadline_cycle_count(
-                    machine,
-                    available_cycles,
-                    batched_instruction_runtime_cycle_count,
-                    &mut batched_instruction_runtime_deadline_cycle_count,
-                )?);
+                && instruction_runtime_quiet_window_allows_prebatching(current_runtime_quiet_window);
             if !prebatchable_instruction {
                 flush_batched_instruction_runtime_cycles(
                     machine,
@@ -1414,18 +1409,18 @@ fn advance_machine_elapsed_cycles(
     Ok(())
 }
 
-fn batchable_instruction_runtime_deadline_cycle_count(
+fn batchable_instruction_runtime_quiet_window(
     machine: &mut GbaMachine,
     available_cycles: u32,
     batched_instruction_runtime_cycle_count: u32,
-    cached_deadline_cycle_count: &mut u32,
-) -> Result<u32, DolrusError> {
+    cached_quiet_window: &mut GbaMachineLocalQuietWindowProof,
+) -> Result<GbaMachineLocalQuietWindowProof, DolrusError> {
     if batched_instruction_runtime_cycle_count != 0 {
-        return Ok(*cached_deadline_cycle_count);
+        return Ok(*cached_quiet_window);
     }
 
-    *cached_deadline_cycle_count = machine_local_runtime_fence_cycle_count(machine, available_cycles)?;
-    Ok(*cached_deadline_cycle_count)
+    *cached_quiet_window = machine_local_runtime_quiet_window(machine, available_cycles)?;
+    Ok(*cached_quiet_window)
 }
 
 fn instruction_is_runtime_prebatchable_candidate(cached_decoded_instruction: Option<CachedDecodedInstruction>) -> bool {
@@ -1452,8 +1447,8 @@ fn instruction_is_runtime_prebatchable_candidate(cached_decoded_instruction: Opt
     )
 }
 
-const fn instruction_runtime_batch_deadline_allows_prebatching(batch_deadline_cycle_count: u32) -> bool {
-    batch_deadline_cycle_count > 1
+const fn instruction_runtime_quiet_window_allows_prebatching(quiet_window: GbaMachineLocalQuietWindowProof) -> bool {
+    quiet_window.cycle_count() > 1
 }
 
 fn instruction_runtime_batch_fits_within_deadline(
@@ -3055,6 +3050,46 @@ mod tests {
     }
 
     #[test]
+    fn runtime_service_matches_randomized_local_window_splits() {
+        const TOTAL_RUNTIME_CYCLE_COUNT: u32 = 5_000;
+
+        let whole_window_run = service_runtime_cycle_windows_for_test(&[TOTAL_RUNTIME_CYCLE_COUNT]);
+        let split_window_run = service_runtime_cycle_windows_for_test(&deterministic_runtime_window_sequence(TOTAL_RUNTIME_CYCLE_COUNT));
+
+        assert_eq!(split_window_run.step_summary, whole_window_run.step_summary);
+        assert_eq!(
+            split_window_run
+                .machine
+                .ppu_controller
+                .cycles_until_next_phase_edge(),
+            whole_window_run
+                .machine
+                .ppu_controller
+                .cycles_until_next_phase_edge()
+        );
+        assert_eq!(
+            split_window_run
+                .machine
+                .audio_controller
+                .cycles_until_next_eventless_boundary(),
+            whole_window_run
+                .machine
+                .audio_controller
+                .cycles_until_next_eventless_boundary()
+        );
+        assert_eq!(
+            split_window_run
+                .machine
+                .timer_controller
+                .cycles_until_next_eventless_boundary(),
+            whole_window_run
+                .machine
+                .timer_controller
+                .cycles_until_next_eventless_boundary()
+        );
+    }
+
+    #[test]
     fn runtime_boundary_diagnostics_record_exact_boundary_reasons() {
         let mut machine = GbaMachine::new().unwrap();
         let next_boundary = next_eventless_runtime_boundary(&mut machine).unwrap().unwrap();
@@ -3094,6 +3129,56 @@ mod tests {
                 diagnostic_reason.label(),
             );
         }
+    }
+
+    struct RuntimeCycleWindowRun {
+        machine: GbaMachine,
+        step_summary: super::GbaMachineArm7tdmiStepSummary,
+    }
+
+    fn service_runtime_cycle_windows_for_test(runtime_cycle_windows: &[u32]) -> RuntimeCycleWindowRun {
+        let total_runtime_cycle_count = runtime_cycle_windows.iter().copied().sum();
+        let mut machine = GbaMachine::new().unwrap();
+        let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+        let mut step_summary = super::GbaMachineArm7tdmiStepSummary {
+            machine_active_cycle_count: total_runtime_cycle_count,
+            ..Default::default()
+        };
+        let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+
+        for &runtime_cycle_window in runtime_cycle_windows {
+            service_runtime_step_cycles(
+                &mut machine,
+                &mut machine_step_outcome,
+                &mut step_summary,
+                &mut runtime_boundary_accumulator,
+                runtime_cycle_window,
+                crate::GbaMachineStepCollection::RuntimeEssentials,
+            )
+            .unwrap();
+        }
+
+        runtime_boundary_accumulator
+            .finalize(&mut step_summary, &mut machine_step_outcome)
+            .unwrap();
+
+        RuntimeCycleWindowRun { machine, step_summary }
+    }
+
+    fn deterministic_runtime_window_sequence(total_runtime_cycle_count: u32) -> Vec<u32> {
+        let mut remaining_cycle_count = total_runtime_cycle_count;
+        let mut runtime_cycle_windows = Vec::new();
+        let mut random_state = 0xC0DE_5197u32;
+
+        while remaining_cycle_count != 0 {
+            random_state = random_state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let max_window_cycle_count = remaining_cycle_count.min(197);
+            let runtime_cycle_window = (random_state % max_window_cycle_count).saturating_add(1);
+            runtime_cycle_windows.push(runtime_cycle_window);
+            remaining_cycle_count -= runtime_cycle_window;
+        }
+
+        runtime_cycle_windows
     }
 
     #[test]
