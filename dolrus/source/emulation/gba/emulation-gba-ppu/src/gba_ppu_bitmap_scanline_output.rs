@@ -313,29 +313,34 @@ impl GbaPpuScanlinePreparation {
         let backdrop_segments = backdrop_plan.segments();
         let mut compositing_segment_index = 0;
         let mut backdrop_segment_index = 0;
+        let mut pixel = 0u16;
 
-        for pixel in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
-            let (compositing_segment, backdrop_segment) = bitmap_output_segments_for_pixel(
+        while pixel < GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
+            let (compositing_segment, backdrop_segment, span_end_pixel) = bitmap_output_segments_for_pixel_span(
                 compositing_segments,
                 backdrop_segments,
                 &mut compositing_segment_index,
                 &mut backdrop_segment_index,
                 pixel,
             )?;
-            let resolved_pixel = resolve_bitmap_scanline_output_pixel(
-                self,
-                memory_map,
-                layer_plan,
-                compositing_segment,
-                backdrop_segment,
-                &object_cache,
-                &mut object_row_cache,
-                &bitmap_background_pixels,
-                pixel,
-            )?;
-            let pixel_index = pixel as usize;
-            colors[pixel_index] = resolved_pixel.color();
-            pixels[pixel_index] = resolved_pixel;
+
+            while pixel < span_end_pixel {
+                let resolved_pixel = resolve_bitmap_scanline_output_pixel(
+                    self,
+                    memory_map,
+                    layer_plan,
+                    compositing_segment,
+                    backdrop_segment,
+                    &object_cache,
+                    &mut object_row_cache,
+                    &bitmap_background_pixels,
+                    pixel,
+                )?;
+                let pixel_index = pixel as usize;
+                colors[pixel_index] = resolved_pixel.color();
+                pixels[pixel_index] = resolved_pixel;
+                pixel += 1;
+            }
         }
 
         Ok(Some(GbaPpuBitmapScanlineOutput {
@@ -402,38 +407,44 @@ impl GbaPpuScanlinePreparation {
         let backdrop_segments = backdrop_plan.segments();
         let mut compositing_segment_index = 0;
         let mut backdrop_segment_index = 0;
+        let mut pixel = 0u16;
 
-        for pixel in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
-            let (compositing_segment, backdrop_segment) = bitmap_output_segments_for_pixel(
+        while pixel < GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
+            let (compositing_segment, backdrop_segment, span_end_pixel) = bitmap_output_segments_for_pixel_span(
                 compositing_segments,
                 backdrop_segments,
                 &mut compositing_segment_index,
                 &mut backdrop_segment_index,
                 pixel,
             )?;
-            let resolved_pixel = resolve_bitmap_scanline_output_pixel(
-                self,
-                memory_map,
-                layer_plan,
-                compositing_segment,
-                backdrop_segment,
-                &object_cache,
-                &mut object_row_cache,
-                &bitmap_background_pixels,
-                pixel,
-            )?;
-            let color = resolved_pixel.color();
-            destination_colors[pixel as usize] = color;
 
-            if pixel == 0 {
-                active_run_color = color;
-                continue;
-            }
+            while pixel < span_end_pixel {
+                let resolved_pixel = resolve_bitmap_scanline_output_pixel(
+                    self,
+                    memory_map,
+                    layer_plan,
+                    compositing_segment,
+                    backdrop_segment,
+                    &object_cache,
+                    &mut object_row_cache,
+                    &bitmap_background_pixels,
+                    pixel,
+                )?;
+                let color = resolved_pixel.color();
+                destination_colors[pixel as usize] = color;
 
-            if color != active_run_color {
-                destination_runs.push(GbaPpuBitmapColorRun::new(active_run_start, pixel, active_run_color));
-                active_run_start = pixel;
-                active_run_color = color;
+                if pixel == 0 {
+                    active_run_color = color;
+                    pixel += 1;
+                    continue;
+                }
+
+                if color != active_run_color {
+                    destination_runs.push(GbaPpuBitmapColorRun::new(active_run_start, pixel, active_run_color));
+                    active_run_start = pixel;
+                    active_run_color = color;
+                }
+                pixel += 1;
             }
         }
 
@@ -941,17 +952,26 @@ fn resolve_bitmap_scanline_output_pixel(
     ))
 }
 
-fn bitmap_output_segments_for_pixel(
+fn bitmap_output_segments_for_pixel_span(
     compositing_segments: &[GbaPpuScanlineCompositingSegment],
     backdrop_segments: &[GbaPpuScanlineBackdropSegment],
     compositing_segment_index: &mut usize,
     backdrop_segment_index: &mut usize,
     pixel: u16,
-) -> Result<(GbaPpuScanlineCompositingSegment, GbaPpuScanlineBackdropSegment), DolrusError> {
+) -> Result<(GbaPpuScanlineCompositingSegment, GbaPpuScanlineBackdropSegment, u16), DolrusError> {
     let compositing_segment = scanline_segment_for_pixel(compositing_segments, compositing_segment_index, pixel, "compositing")?;
     let backdrop_segment = scanline_segment_for_pixel(backdrop_segments, backdrop_segment_index, pixel, "backdrop")?;
+    let span_end_pixel = compositing_segment
+        .end_pixel()
+        .min(backdrop_segment.end_pixel())
+        .min(GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16);
+    if span_end_pixel <= pixel {
+        return Err(DolrusError::new(format!(
+            "bitmap scanline output resolved an empty compositing/backdrop span for pixel {pixel}"
+        )));
+    }
 
-    Ok((compositing_segment, backdrop_segment))
+    Ok((compositing_segment, backdrop_segment, span_end_pixel))
 }
 
 fn scanline_segment_for_pixel<Segment>(
