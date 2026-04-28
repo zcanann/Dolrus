@@ -211,6 +211,10 @@ impl GbaMachine {
         trigger: GbaMachineDmaServiceTrigger,
         collect_diagnostics: bool,
     ) -> Result<GbaMachineDmaServiceSummary, DolrusError> {
+        if self.dma_controller.pending_channel().is_none() {
+            return Ok(GbaMachineDmaServiceSummary::default());
+        }
+
         let mut service_summary = GbaMachineDmaServiceSummary::default();
 
         while let Some(service_outcome) = self.service_next_dma_transfer_with_summary()? {
