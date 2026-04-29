@@ -1,0 +1,37 @@
+Session: 2026-04-28 21:14:52
+
+Focus:
+- Continued `docs/architecture/gba-performance-next-architecture-wins.md` against the latest profile, prioritizing ARM7TDMI timing/decode and then PPU object-row work.
+
+Completed:
+- Cached decoded ARM block-transfer walk plans and side-effect facts:
+  - Added compact decoded ARM block-transfer metadata with packed register walk plans.
+  - Stored decoded ARM block-transfer opcodes in GBA decode/block caches.
+  - Routed cached ARM block transfers through decoded execution, matching the existing Thumb decoded path.
+  - Updated the architecture doc to leave only remaining block-transfer side-effect/payload work.
+- Carried active-tail cursors through execution:
+  - Active-tail execution now returns the already-materialized next cursor.
+  - The step loop reuses the carried cursor for normal and runtime-safe tail paths instead of re-querying the current PC/block-tail state after every consumed tail op.
+  - Removed the stale one-way active-tail consume path.
+- Reduced PPU object cache setup cost:
+  - Replaced per-scanline priority bucket arrays with direct object-cache fill plus priority/object-index sorting.
+  - Preserved object priority and OAM index ordering.
+  - Updated the PPU architecture item to focus remaining work on object-row staging and tile-row reuse.
+
+Validation:
+- `cargo test -p emulation-arm-arm7tdmi`
+- `cargo test -p emulation-gba-machine`
+- Focused GBA machine block-store/runtime-safe active-tail tests
+- `cargo test -p emulation-gba-ppu`
+- `cargo test --workspace`
+- `git diff --check` (only repo line-ending normalization warnings)
+
+Commits pushed to `master`:
+- `72831b34 Cache ARM block transfer walk plans`
+- `2aeba08d Carry active tail cursors through execution`
+- `fa41ff29 Reduce PPU object cache setup cost`
+
+Remaining high-value work:
+- Continue ARM7TDMI timing/decode reductions where cache authority is clear, especially waitstate/timing facts and safe payload specialization.
+- Continue PPU object-row staging/tile-row reuse, then measured direct mode-4 row/palette work.
+- Revisit runtime-boundary source narrowing only if fresh profiles put it back above CPU decode/timing or PPU row work.
