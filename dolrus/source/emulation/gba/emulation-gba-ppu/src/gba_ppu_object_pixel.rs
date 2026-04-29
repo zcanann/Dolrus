@@ -6,6 +6,7 @@ use crate::{GbaPpuColor, GbaPpuScanlinePreparation, GbaPpuScanlineVisibility, Gb
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: u16 = 240;
 const GBA_PPU_OBJECT_COUNT: usize = 128;
+#[cfg(test)]
 const GBA_PPU_OBJECT_PRIORITY_COUNT: usize = 4;
 const GBA_PPU_OBJECT_ATTRIBUTE_STRIDE_BYTE_COUNT: u32 = 8;
 const GBA_PPU_OBJECT_ATTRIBUTE_0_BYTE_OFFSET: u32 = 0;
@@ -342,6 +343,10 @@ impl GbaPpuScanlineObjectCache {
         &self.objects[..self.object_count]
     }
 
+    fn sort_by_priority_and_index(&mut self) {
+        self.objects[..self.object_count].sort_unstable_by_key(|object| (object.priority, object.object_index));
+    }
+
     pub(crate) const fn is_empty(&self) -> bool {
         self.object_count == 0
     }
@@ -543,26 +548,16 @@ impl GbaPpuScanlinePreparation {
             return Ok(GbaPpuScanlineObjectCache::new());
         }
 
-        let mut priority_buckets = [[GbaPpuCachedObject::empty(); GBA_PPU_OBJECT_COUNT]; GBA_PPU_OBJECT_PRIORITY_COUNT];
-        let mut priority_bucket_counts = [0usize; GBA_PPU_OBJECT_PRIORITY_COUNT];
+        let mut object_cache = GbaPpuScanlineObjectCache::new();
 
         for object_index in 0..GBA_PPU_OBJECT_COUNT as u8 {
             let Some(cached_object) = cache_object_for_scanline_fast(self, memory_map, object_index)? else {
                 continue;
             };
 
-            let priority_index = usize::from(cached_object.priority);
-            let bucket_count = priority_bucket_counts[priority_index];
-            priority_buckets[priority_index][bucket_count] = cached_object;
-            priority_bucket_counts[priority_index] += 1;
+            object_cache.push(cached_object);
         }
-
-        let mut object_cache = GbaPpuScanlineObjectCache::new();
-        for priority_index in 0..GBA_PPU_OBJECT_PRIORITY_COUNT {
-            for bucket_index in 0..priority_bucket_counts[priority_index] {
-                object_cache.push(priority_buckets[priority_index][bucket_index]);
-            }
-        }
+        object_cache.sort_by_priority_and_index();
 
         Ok(object_cache)
     }
@@ -572,26 +567,16 @@ impl GbaPpuScanlinePreparation {
         memory_map: &GbaMemoryMap,
         visibility: GbaPpuScanlineVisibility,
     ) -> Result<GbaPpuScanlineObjectCache, DolrusError> {
-        let mut priority_buckets = [[GbaPpuCachedObject::empty(); GBA_PPU_OBJECT_COUNT]; GBA_PPU_OBJECT_PRIORITY_COUNT];
-        let mut priority_bucket_counts = [0usize; GBA_PPU_OBJECT_PRIORITY_COUNT];
+        let mut object_cache = GbaPpuScanlineObjectCache::new();
 
         for object_index in 0..GBA_PPU_OBJECT_COUNT as u8 {
             let Some(cached_object) = cache_object_for_scanline_fast_with_visibility(self, memory_map, visibility, object_index)? else {
                 continue;
             };
 
-            let priority_index = usize::from(cached_object.priority);
-            let bucket_count = priority_bucket_counts[priority_index];
-            priority_buckets[priority_index][bucket_count] = cached_object;
-            priority_bucket_counts[priority_index] += 1;
+            object_cache.push(cached_object);
         }
-
-        let mut object_cache = GbaPpuScanlineObjectCache::new();
-        for priority_index in 0..GBA_PPU_OBJECT_PRIORITY_COUNT {
-            for bucket_index in 0..priority_bucket_counts[priority_index] {
-                object_cache.push(priority_buckets[priority_index][bucket_index]);
-            }
-        }
+        object_cache.sort_by_priority_and_index();
 
         Ok(object_cache)
     }
