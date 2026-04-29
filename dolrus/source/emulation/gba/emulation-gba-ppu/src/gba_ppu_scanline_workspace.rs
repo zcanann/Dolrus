@@ -120,6 +120,10 @@ impl GbaPpuScanlineWorkspace {
         Ok(())
     }
 
+    pub(crate) fn background_palette_colors(&self) -> &[GbaPpuColor; GBA_PPU_BACKGROUND_PALETTE_ENTRY_COUNT] {
+        &self.background_palette_colors
+    }
+
     pub(crate) fn text_background_cache_and_palette_colors(
         &mut self,
         background_id: GbaBackgroundId,

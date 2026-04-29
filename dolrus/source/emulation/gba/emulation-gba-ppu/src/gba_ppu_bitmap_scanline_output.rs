@@ -741,48 +741,47 @@ fn write_direct_mode_4_scanline_colors_and_runs(
     source_x: i32,
     source_y: i32,
 ) -> Result<(), DolrusError> {
-    let mut raw_palette_entries = [0u16; GBA_PPU_BACKGROUND_PALETTE_ENTRY_COUNT];
-    memory_map.copy_palette_entries(0, &mut raw_palette_entries)?;
-    let mut palette_colors = [GbaPpuColor::new(0); GBA_PPU_BACKGROUND_PALETTE_ENTRY_COUNT];
-    let mut palette_entry_index = 0;
-    while palette_entry_index < GBA_PPU_BACKGROUND_PALETTE_ENTRY_COUNT {
-        palette_colors[palette_entry_index] = GbaPpuColor::new(raw_palette_entries[palette_entry_index]);
-        palette_entry_index += 1;
-    }
-
-    let backdrop_color = palette_colors[0];
+    let visible_pixel_range = if source_y >= 0 && source_y < GBA_PPU_BITMAP_MODE_4_HEIGHT {
+        visible_bitmap_pixel_range(source_x, GBA_PPU_BITMAP_MODE_4_WIDTH)
+    } else {
+        None
+    };
+    let backdrop_color = if visible_pixel_range.is_some() {
+        workspace.load_background_palette_colors(memory_map)?;
+        workspace.background_palette_colors()[0]
+    } else {
+        GbaPpuColor::new(memory_map.read_palette_entry(0)?)
+    };
     destination_colors.fill(backdrop_color);
     let objects_enabled = scanline_preparation.display_control().objects_enabled();
 
     if !objects_enabled {
         destination_runs.reset_with_min_capacity(3);
-        if source_y >= 0 && source_y < GBA_PPU_BITMAP_MODE_4_HEIGHT {
-            if let Some((visible_start_pixel, visible_end_pixel)) = visible_bitmap_pixel_range(source_x, GBA_PPU_BITMAP_MODE_4_WIDTH) {
-                push_bitmap_color_run(destination_runs, 0, visible_start_pixel as u16, backdrop_color);
+        if let Some((visible_start_pixel, visible_end_pixel)) = visible_pixel_range {
+            push_bitmap_color_run(destination_runs, 0, visible_start_pixel as u16, backdrop_color);
 
-                let valid_pixel_count = visible_end_pixel - visible_start_pixel;
-                let source_x_start = source_x + visible_start_pixel as i32;
-                let row_byte_offset =
-                    bitmap_page_byte_offset(scanline_preparation) + (source_y as u32 * GBA_PPU_BITMAP_MODE_4_WIDTH as u32) + source_x_start as u32;
-                let mut palette_indices = [0u8; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
-                memory_map.copy_video_ram_bytes(row_byte_offset, &mut palette_indices[..valid_pixel_count])?;
+            let valid_pixel_count = visible_end_pixel - visible_start_pixel;
+            let source_x_start = source_x + visible_start_pixel as i32;
+            let row_byte_offset = bitmap_page_byte_offset(scanline_preparation) + (source_y as u32 * GBA_PPU_BITMAP_MODE_4_WIDTH as u32) + source_x_start as u32;
+            let mut palette_indices = [0u8; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+            memory_map.copy_video_ram_bytes(row_byte_offset, &mut palette_indices[..valid_pixel_count])?;
 
-                for pixel_offset in 0..valid_pixel_count {
-                    let destination_pixel = visible_start_pixel + pixel_offset;
-                    let palette_index = usize::from(palette_indices[pixel_offset]);
-                    let color = if palette_index == 0 { backdrop_color } else { palette_colors[palette_index] };
-                    destination_colors[destination_pixel] = color;
-                    push_bitmap_color_run(destination_runs, destination_pixel as u16, destination_pixel as u16 + 1, color);
-                }
-
-                push_bitmap_color_run(
-                    destination_runs,
-                    visible_end_pixel as u16,
-                    GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16,
-                    backdrop_color,
-                );
-                return Ok(());
+            let palette_colors = workspace.background_palette_colors();
+            for pixel_offset in 0..valid_pixel_count {
+                let destination_pixel = visible_start_pixel + pixel_offset;
+                let palette_index = usize::from(palette_indices[pixel_offset]);
+                let color = if palette_index == 0 { backdrop_color } else { palette_colors[palette_index] };
+                destination_colors[destination_pixel] = color;
+                push_bitmap_color_run(destination_runs, destination_pixel as u16, destination_pixel as u16 + 1, color);
             }
+
+            push_bitmap_color_run(
+                destination_runs,
+                visible_end_pixel as u16,
+                GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16,
+                backdrop_color,
+            );
+            return Ok(());
         }
 
         destination_runs.push(GbaPpuBitmapColorRun::new(0, GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16, backdrop_color));
@@ -791,20 +790,18 @@ fn write_direct_mode_4_scanline_colors_and_runs(
 
     let mut bitmap_pixels_visible = [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
 
-    if source_y >= 0 && source_y < GBA_PPU_BITMAP_MODE_4_HEIGHT {
-        if let Some((visible_start_pixel, visible_end_pixel)) = visible_bitmap_pixel_range(source_x, GBA_PPU_BITMAP_MODE_4_WIDTH) {
-            let valid_pixel_count = visible_end_pixel - visible_start_pixel;
-            let source_x_start = source_x + visible_start_pixel as i32;
-            let row_byte_offset =
-                bitmap_page_byte_offset(scanline_preparation) + (source_y as u32 * GBA_PPU_BITMAP_MODE_4_WIDTH as u32) + source_x_start as u32;
-            let mut palette_indices = [0u8; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
-            memory_map.copy_video_ram_bytes(row_byte_offset, &mut palette_indices[..valid_pixel_count])?;
+    if let Some((visible_start_pixel, visible_end_pixel)) = visible_pixel_range {
+        let valid_pixel_count = visible_end_pixel - visible_start_pixel;
+        let source_x_start = source_x + visible_start_pixel as i32;
+        let row_byte_offset = bitmap_page_byte_offset(scanline_preparation) + (source_y as u32 * GBA_PPU_BITMAP_MODE_4_WIDTH as u32) + source_x_start as u32;
+        let mut palette_indices = [0u8; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+        memory_map.copy_video_ram_bytes(row_byte_offset, &mut palette_indices[..valid_pixel_count])?;
 
-            for pixel_offset in 0..valid_pixel_count {
-                let palette_index = usize::from(palette_indices[pixel_offset]);
-                destination_colors[visible_start_pixel + pixel_offset] = if palette_index == 0 { backdrop_color } else { palette_colors[palette_index] };
-                bitmap_pixels_visible[visible_start_pixel + pixel_offset] = palette_index != 0;
-            }
+        let palette_colors = workspace.background_palette_colors();
+        for pixel_offset in 0..valid_pixel_count {
+            let palette_index = usize::from(palette_indices[pixel_offset]);
+            destination_colors[visible_start_pixel + pixel_offset] = if palette_index == 0 { backdrop_color } else { palette_colors[palette_index] };
+            bitmap_pixels_visible[visible_start_pixel + pixel_offset] = palette_index != 0;
         }
     }
 
