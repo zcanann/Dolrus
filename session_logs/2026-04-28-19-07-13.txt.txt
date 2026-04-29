@@ -1,0 +1,15 @@
+Session focus:
+- Reconciled `docs/architecture/gba-performance-next-architecture-wins.md` against the latest desktop CPU profile.
+
+Changes:
+- Added a concise benchmark interpretation section that groups remaining hot work into runtime boundaries, ARM7TDMI timing/decode/block-transfer, and PPU scanline/object-cache work.
+- Reframed runtime-boundary narrowing as one more high-confidence slice before pausing if the profile still points more strongly at CPU timing/block-transfer or PPU row work.
+- Promoted ARM7TDMI timing/decode hot-path reduction alongside Thumb block-transfer decoded walk facts.
+- Promoted PPU row/object-cache work from second-tier to a peer hotspot after the next CPU/runtime checkpoint.
+- Moved DMA behind session step-window work unless diagnostics show DMA-specific burst/setup cost.
+
+Verification:
+- `git diff --check` passed with only the expected CRLF conversion warning for the touched doc.
+
+Next suggested work:
+- Finish the next high-confidence exact-boundary source slice, then switch to ARM7TDMI timing/decode and Thumb block-transfer hot-path work unless fresh profiling says runtime boundaries still dominate.

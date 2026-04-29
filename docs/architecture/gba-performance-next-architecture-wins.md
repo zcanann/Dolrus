@@ -20,9 +20,19 @@ Detailed working notes live in:
 - Keep the generic interpreter and broad hardware service paths as audited fallbacks for unknown, MMIO-heavy, self-modifying, BIOS-sensitive, cross-machine-sensitive, or diagnostic-sensitive cases.
 - Reprofile after several structural slices, not after every helper tweak.
 
+## Current Benchmark Read
+
+The latest desktop profile still has `GbaMachine::step_into_with_collection` and `execute_arm7tdmi_instruction_budget` as the dominant envelope, but the remaining hot work now splits into three peer clusters:
+
+- Runtime stepping and boundaries: `service_runtime_step_cycles`, `service_instruction_runtime_boundaries`, runtime-safe active block tails, `service_exact_runtime_boundary_cycle`, quiet-window queries, and eventless advances.
+- ARM7TDMI execution cost: cached instruction execution, instruction cycle counting, timing-surface access-cycle lookup, decode-cache lane lookup, Thumb block transfer, and common memory load/store helpers.
+- PPU scanline work: `step_ppu_and_capture_visible_frame`, visible scanline capture, bitmap scanline writing, and object cache construction.
+
+DMA service is visible but lower than those clusters. Treat DMA as adjacent work when exact PPU/audio/timer service touches it, or when diagnostics show real burst/setup cost dominating.
+
 ## 1. Runtime Boundary Source Narrowing
 
-The machine-local quiet-window proof is now established and consumed by CPU batching and runtime service. Remaining runtime work should move exact-boundary service down safely.
+The machine-local quiet-window proof is now established and consumed by CPU batching and runtime service. PPU-edge HBlank/VBlank DMA activation is also handled in exact-boundary service. Remaining runtime work should move exact-boundary service down where it removes hot-path boundary overhead without turning this phase into an endless audit.
 
 Remaining work:
 
@@ -37,13 +47,17 @@ Exit criteria:
 
 - Exact-boundary service moves down while HBlank, VBlank, timer overflow, DMA activation, audio sample, IRQ entry, and serial transfer state match the conservative path.
 - Remaining runtime work moves out of `service_runtime_step_cycles`, `service_instruction_runtime_boundaries`, and `advance_eventless_runtime_cycles` where the contract is proven.
+- Runtime-boundary work stops after the next high-confidence slices if instruction timing/block-transfer or PPU row work remains hotter.
 
-## 2. Thumb Block Transfer And Memory Payload Specialization
+## 2. ARM7TDMI Timing, Decode, And Thumb Block Transfer
 
-Thumb block transfer remains worth a focused phase after active-tail execution and runtime boundaries move down.
+The latest profile shows instruction cycle counting, timing-surface lookup, decode-cache lane lookup, Thumb opcode execution, and Thumb block transfer together competing with the remaining runtime-boundary cost. This is now the next major CPU-side batch once the current exact-boundary slice reaches a natural pause.
 
 Remaining work:
 
+- Reduce repeated instruction timing-surface setup for cached decoded instructions where execution region and waitstate state are already known.
+- Carry compact timing/access facts in decoded instruction or active-tail metadata where invalidation rules are clear.
+- Avoid repeated decode-lane and execution-address queries inside stable active block tails.
 - Precompute register-mask walk plans for stable decoded Thumb block transfers.
 - Carry transferred word count, first register, last register, base writeback, empty-list, and PC-load facts as compact decoded metadata.
 - Avoid repeated mask scans where the decoded form is stable.
@@ -57,7 +71,7 @@ Exit criteria:
 
 ## 3. PPU Row-Level Render And Publication Scale-Out
 
-PPU is a second-tier batch after CPU/runtime work.
+PPU scanline capture and bitmap/object row work are now a peer hotspot with the remaining CPU-side structural work. Prefer a measured row/object-cache slice after one more CPU/runtime checkpoint instead of deferring PPU indefinitely.
 
 Remaining work:
 
@@ -113,8 +127,8 @@ Exit criteria:
 
 ## Suggested Next Order
 
-1. Exact boundary source narrowing for the next proven source combination.
-2. Thumb block-transfer decoded walk facts.
-3. PPU display-frequency report, then object-row or mode-4 work selected from diagnostics.
-4. DMA diagnostics, then pending-query or burst-local view work only if measured.
-5. Cross-machine step-window widening after serial and session boundary facts are explicit.
+1. Finish the next high-confidence exact-boundary source slice, then pause runtime-boundary auditing unless the profile still points there.
+2. ARM7TDMI timing/decode hot-path reduction, including Thumb block-transfer decoded walk facts.
+3. PPU display-frequency report, then bitmap/object-row work selected from diagnostics.
+4. Session step-window widening after serial and session boundary facts are explicit.
+5. DMA diagnostics, then pending-query or burst-local view work only if measured.
