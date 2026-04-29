@@ -2200,13 +2200,11 @@ fn service_exact_runtime_boundary_cycle(
             .advance_cycles_without_phase_edge(BOUNDARY_SERVICE_CYCLE_COUNT)?;
         GbaMachinePpuRuntimeStepOutcome::default()
     };
-    let serial_step_outcome = if boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::SerialTransfer) {
+    let serial_step_outcome = {
         let register_bank = machine.memory_map.io_register_bank()?;
         machine
             .serial_controller
             .step_local_transfer_cycles(register_bank, BOUNDARY_SERVICE_CYCLE_COUNT)?
-    } else {
-        GbaSerialStepOutcome::default()
     };
     machine.consume_exact_runtime_boundary_cycle(serviced_eventful_runtime_deadline_sources(boundary_reasons));
 
@@ -2752,6 +2750,7 @@ mod tests {
         GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET,
         GBA_IO_REGISTER_WAITCNT_OFFSET,
     };
+    use emulation_gba_serial::GbaSerialTransferRequest;
     use emulation_gba_timers::GbaTimerId;
 
     use super::super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState, dma_service::GbaMachineDmaServiceSummary};
@@ -3337,6 +3336,54 @@ mod tests {
                 .unwrap()
                 .interrupt_request(),
         );
+    }
+
+    #[test]
+    fn exact_service_advances_active_serial_transfer_during_due_ppu_boundary_cycle() {
+        let mut exact_machine = GbaMachine::new().unwrap();
+        let mut broad_machine = GbaMachine::new().unwrap();
+        exact_machine.write_serial_mode_control(0x0000).unwrap();
+        broad_machine.write_serial_mode_control(0x0000).unwrap();
+        exact_machine.activate_secondary_normal_transfer(64).unwrap();
+        broad_machine.activate_secondary_normal_transfer(64).unwrap();
+        let ppu_phase_edge_cycle_count = exact_machine.ppu_controller.cycles_until_next_phase_edge();
+        assert!(ppu_phase_edge_cycle_count > 1);
+        exact_machine
+            .ppu_controller
+            .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count)
+            .unwrap();
+        broad_machine
+            .ppu_controller
+            .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count)
+            .unwrap();
+
+        let next_boundary = next_eventless_runtime_boundary(&mut exact_machine)
+            .unwrap()
+            .unwrap();
+        assert_eq!(next_boundary.cycle_count, 0);
+        assert!(
+            next_boundary
+                .reasons
+                .contains(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge)
+        );
+        assert!(
+            !next_boundary
+                .reasons
+                .contains(GbaMachineRuntimeBoundaryReason::SerialTransfer)
+        );
+        let exact_step = service_exact_runtime_boundary_cycle(&mut exact_machine, next_boundary.reasons, 0).unwrap();
+        let broad_step = step_runtime_hardware_chunk(&mut broad_machine, 1).unwrap();
+
+        assert_eq!(exact_step, broad_step);
+        assert_eq!(
+            exact_machine.active_serial_transfer().unwrap(),
+            Some(GbaSerialTransferRequest::Normal8 {
+                send_data: 0,
+                remaining_cycle_count: 63,
+                total_cycle_count: 64,
+            })
+        );
+        assert_eq!(exact_machine.active_serial_transfer().unwrap(), broad_machine.active_serial_transfer().unwrap());
     }
 
     #[test]
