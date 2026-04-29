@@ -814,35 +814,6 @@ impl GbaMachineArm7tdmiBlockStore {
         Some(block_op)
     }
 
-    fn consume_active_block_tail_cursor(
-        &self,
-        active_block_cursor: &mut GbaMachineArm7tdmiActiveBlockCursor,
-        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-    ) -> Option<CachedDecodedInstruction> {
-        if *active_block_cursor != active_block_tail_cursor.active_block_cursor {
-            return None;
-        }
-        if !active_block_cursor.is_active() || !self.headers.is_valid_handle(active_block_cursor.header_handle) {
-            *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
-            return None;
-        }
-
-        let header = self.headers.get(active_block_cursor.header_handle);
-        if header.execution_mode != active_block_tail_cursor.execution_mode || active_block_cursor.next_op_offset >= header.op_count {
-            *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
-            return None;
-        }
-
-        let next_op_offset = active_block_cursor.next_op_offset.saturating_add(1);
-        if next_op_offset >= header.op_count {
-            *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
-        } else {
-            active_block_cursor.next_op_offset = next_op_offset;
-        }
-
-        Some(active_block_tail_cursor.decoded_instruction)
-    }
-
     fn consume_active_block_tail_cursor_with_next(
         &self,
         active_block_cursor: &mut GbaMachineArm7tdmiActiveBlockCursor,
@@ -1080,14 +1051,6 @@ impl GbaMachine {
             .arm7tdmi_block_store
             .consume_active_block_op(&mut self.arm7tdmi_active_block_cursor, instruction_address, execution_mode)
             .map(DecodedBlockOp::decoded_instruction))
-    }
-
-    pub(super) fn consume_active_arm7tdmi_block_tail_cursor(
-        &mut self,
-        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-    ) -> Option<CachedDecodedInstruction> {
-        self.arm7tdmi_block_store
-            .consume_active_block_tail_cursor(&mut self.arm7tdmi_active_block_cursor, active_block_tail_cursor)
     }
 
     pub(super) fn consume_active_arm7tdmi_block_tail_cursor_with_next(

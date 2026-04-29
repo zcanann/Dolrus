@@ -57,7 +57,7 @@ Remaining work:
 
 - Extend materialized fetch/timing facts beyond active block tails only where the cached opcode source is authoritative.
 - Carry remaining compact waitstate/timing facts in decoded instruction metadata where invalidation rules are clear.
-- Avoid remaining repeated decode-lane and execution-address queries inside stable active block tails.
+- Avoid repeated decode-lane and execution-address queries that still occur outside carried active-tail cursors.
 - Carry remaining block-transfer side-effect classes as compact decoded metadata where they unlock safe payload specialization.
 - Avoid remaining block-transfer execution walk scans outside the decoded ARM and Thumb block-transfer paths.
 - Specialize safe WRAM/ROM transfer payloads only where memory region and access ordering are proven.

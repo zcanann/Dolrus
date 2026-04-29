@@ -10,7 +10,7 @@ use emulation_gba_timers::{GBA_TIMER_COUNT, GbaTimerId, GbaTimerStepChunk};
 
 use super::arm7tdmi_block_store::GbaMachineArm7tdmiActiveBlockTailCursor;
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind};
-use super::arm7tdmi_execution::GbaMachineArm7tdmiRuntimeSafeTailInstructionStep;
+use super::arm7tdmi_execution::GbaMachineArm7tdmiActiveBlockTailInstructionStep;
 use super::arm7tdmi_irq_delivery::{
     arm7tdmi_low_power_state_wake_condition_is_met, consume_arm7tdmi_irq_entry_delay_cycles, service_pending_arm7tdmi_interrupt_request,
     service_pending_arm7tdmi_interrupt_request_if_delay_elapsed, synchronize_arm7tdmi_irq_entry_delay,
@@ -1241,15 +1241,13 @@ fn execute_arm7tdmi_instruction_budget(
                         )?;
                         break;
                     };
-                    active_block_tail_step
+                    let (instruction_step, next_tail_cursor) = active_block_tail_step.into_parts();
+                    carried_next_tail_cursor = Some(next_tail_cursor);
+                    instruction_step
                 }
                 GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, .. } => {
                     let active_block_tail_step = if prebatchable_instruction {
-                        execute_next_runtime_safe_active_block_tail_instruction(machine, cursor)?.map(|runtime_safe_tail_step| {
-                            let (instruction_step, next_tail_cursor) = runtime_safe_tail_step.into_parts();
-                            carried_next_tail_cursor = Some(next_tail_cursor);
-                            instruction_step
-                        })
+                        execute_next_runtime_safe_active_block_tail_instruction(machine, cursor)?
                     } else {
                         try_execute_next_active_block_tail_instruction(machine, cursor)?
                     };
@@ -1264,7 +1262,9 @@ fn execute_arm7tdmi_instruction_budget(
                         )?;
                         break;
                     };
-                    active_block_tail_step
+                    let (instruction_step, next_tail_cursor) = active_block_tail_step.into_parts();
+                    carried_next_tail_cursor = Some(next_tail_cursor);
+                    instruction_step
                 }
             };
             if instruction_step.cycle_count() == 0 {
@@ -1826,7 +1826,7 @@ fn next_active_block_tail_execution_source_from_carried_cursor(
 fn try_execute_next_active_block_tail_instruction(
     machine: &mut GbaMachine,
     active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-) -> Result<Option<GbaMachineArm7tdmiInstructionStep>, DolrusError> {
+) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailInstructionStep>, DolrusError> {
     if machine
         .arm7tdmi_register_file()
         .program_status_register()
@@ -1851,7 +1851,7 @@ fn try_execute_next_active_block_tail_instruction(
 fn execute_next_runtime_safe_active_block_tail_instruction(
     machine: &mut GbaMachine,
     active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-) -> Result<Option<GbaMachineArm7tdmiRuntimeSafeTailInstructionStep>, DolrusError> {
+) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailInstructionStep>, DolrusError> {
     machine.execute_next_runtime_safe_arm7tdmi_instruction_from_active_block_tail_cursor(active_block_tail_cursor)
 }
 
