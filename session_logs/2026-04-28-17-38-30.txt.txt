@@ -1,0 +1,26 @@
+Session focus:
+- Continued `docs/architecture/gba-performance-next-architecture-wins.md` GBA performance architecture work.
+- Completed the remaining ARM7TDMI runtime-safe tail milestone and started runtime-boundary source narrowing.
+
+Changes:
+- Routed single-op runtime-safe active block tails through the local runtime-safe tail loop instead of falling back to the outer single-instruction shell.
+- Added a regression proving a one-op register-only tail uses both the local tail loop counter and the register-only cached execution entry.
+- Removed the completed ARM7TDMI runtime-safe tail section from the remaining architecture roadmap so the next open item is runtime-boundary source narrowing.
+- Fixed exact runtime-boundary service so active serial transfers advance for the serviced cycle even when serial was not the boundary reason, matching the broad hardware chunk path for due-now PPU boundaries.
+- Added a regression comparing exact service to broad hardware chunk behavior for a due PPU boundary with an active normal serial transfer.
+
+Verification:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine single_runtime_safe_tail_op_uses_the_local_loop`
+- `cargo test -p emulation-gba-machine block_store_tests`
+- `cargo test -p emulation-gba-machine step::tests::`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check` passed with only CRLF conversion warnings for touched files.
+
+Commits pushed:
+- `a9a2799f Route single GBA runtime-safe tails through loop`
+- `2823bb9d Advance serial during exact GBA runtime boundaries`
+
+Next suggested work:
+- Continue runtime-boundary source narrowing with PPU-edge DMA activation. DMA summaries and activation counts are currently finalized at the public machine-step layer, so moving that work into exact-boundary service should include a small accounting design before implementation.
