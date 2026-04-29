@@ -1,0 +1,26 @@
+GBA desktop boot crash fix.
+
+Context:
+- Owner reported the GUI app crashed on booting a "2 Games in 1" GBA title after the ARM7TDMI performance work.
+- Investigated the most recent decoded-instruction hint path from the previous session.
+
+Root cause:
+- Standard step execution could reuse a decoded instruction hint even when the current instruction address had a synthetic no-BIOS IRQ-handler opcode.
+- The block-store path already rejected synthetic opcode execution, but the new hint fallback did not.
+- For the blank canonical IWRAM IRQ handler window, the hint could describe the real blank memory word instead of the synthetic no-BIOS IRQ return/thunk opcode.
+
+Fix:
+- Only consume a standard decoded-instruction hint when `synthetic_no_bios_irq_handler_opcode_bits` is absent.
+- Added a regression test that peeks a decoded hint from the blank canonical IWRAM IRQ handler window and verifies the synthetic no-BIOS IRQ opcode still executes.
+
+Verification:
+- cargo test -p emulation-gba-machine cached_decoded_hints_do_not_override_synthetic_no_bios_irq_handler_opcodes -- --nocapture
+- cargo test -p emulation-gba-machine machine_interrupt_no_bios_irq -- --nocapture
+- cargo test --workspace
+- git diff --check
+
+Commit:
+- 972599c5 Guard decoded hints from synthetic IRQ opcodes
+
+Follow-up:
+- Ask owner to retry the "2 Games in 1" GUI boot path. If it still crashes, capture the app crash report/log and bisect the remaining issue against the two previous ARM7TDMI commits.
