@@ -1,0 +1,26 @@
+Session date: 2026-04-28 20:41:33
+
+Context:
+- Continued the GBA performance architecture-wins pass after the ARM block-transfer timing facts and PPU frequency diagnostics checkpoints.
+- Current priority remained CPU-side ARM7TDMI timing/decode hot-path reduction from `docs/architecture/gba-performance-next-architecture-wins.md`.
+
+Changes:
+- Threaded active-block tail fetch facts into cached decoded instruction execution via a small execution-source wrapper.
+- Active block tail execution now carries authoritative instruction address, mode, access width, and access region into the generic cached execution fallback.
+- When those facts still match the live execution context, cached execution starts materialized instruction cycle counting and records the opcode fetch directly instead of rebuilding a current opcode fetch stream.
+- Exposed active tail cursor access-width and access-region accessors to normal emulation code rather than test-only code.
+- Updated the performance architecture doc to reflect remaining CPU timing/decode work and remove the completed PPU frequency-report step from the suggested order.
+
+Verification:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine step_budget_executes_active_block_tail_as_a_burst`
+- `cargo test -p emulation-gba-machine arm_word_loads_start_a_cached_block_and_reuse_it_after_looping_back`
+- `cargo test -p emulation-gba-machine single_runtime_safe_tail_op_uses_the_local_loop`
+- `cargo test -p emulation-gba-machine register_only_cached_tail_matches_generic_entry_runtime_state`
+- `git diff --check`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next:
+- Continue compact decoded metadata for block transfers: first/last register, writeback facts, empty-list and PC-load facts.
+- Then choose the next PPU bitmap/object-row slice from the now-exposed frequency diagnostics unless a fresh profile pulls runtime-boundary service back above CPU/PPU row work.

@@ -60,6 +60,61 @@ const THUMB_BLOCK_DATA_TRANSFER_CLASS_BITS: u16 = 0xC000;
 const THUMB_PUSH_POP_CLASS_MASK: u16 = 0xF600;
 const THUMB_PUSH_POP_CLASS_BITS: u16 = 0xB400;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct CachedDecodedInstructionExecutionSource {
+    decoded_instruction: CachedDecodedInstruction,
+    fetch_facts: Option<CachedDecodedInstructionFetchFacts>,
+}
+
+impl CachedDecodedInstructionExecutionSource {
+    const fn from_active_block_tail_cursor(active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor) -> Self {
+        Self {
+            decoded_instruction: active_block_tail_cursor.decoded_instruction(),
+            fetch_facts: Some(CachedDecodedInstructionFetchFacts {
+                instruction_address: active_block_tail_cursor.instruction_address(),
+                instruction_access_width: active_block_tail_cursor.instruction_access_width(),
+                instruction_access_region: active_block_tail_cursor.instruction_access_region(),
+                execution_mode: active_block_tail_cursor.execution_mode(),
+            }),
+        }
+    }
+
+    const fn from_consumed_active_block_tail_cursor(consumed_tail_cursor: GbaMachineArm7tdmiConsumedActiveBlockTailCursor) -> Self {
+        Self {
+            decoded_instruction: consumed_tail_cursor.decoded_instruction(),
+            fetch_facts: Some(CachedDecodedInstructionFetchFacts {
+                instruction_address: consumed_tail_cursor.instruction_address(),
+                instruction_access_width: consumed_tail_cursor.instruction_access_width(),
+                instruction_access_region: consumed_tail_cursor.instruction_access_region(),
+                execution_mode: consumed_tail_cursor.execution_mode(),
+            }),
+        }
+    }
+
+    fn fetch_facts_for(
+        self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> Option<CachedDecodedInstructionFetchFacts> {
+        let Some(fetch_facts) = self.fetch_facts else {
+            return None;
+        };
+        if fetch_facts.instruction_address == instruction_address && fetch_facts.execution_mode == execution_mode {
+            Some(fetch_facts)
+        } else {
+            None
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct CachedDecodedInstructionFetchFacts {
+    instruction_address: u32,
+    instruction_access_width: Arm7tdmiMemoryAccessWidth,
+    instruction_access_region: GbaMachineArm7tdmiAccessRegion,
+    execution_mode: ArmExecutionMode,
+}
+
 impl GbaMachine {
     fn latch_external_bios_prefetch_after_bios_control_transfer(
         &mut self,
@@ -105,7 +160,7 @@ impl GbaMachine {
     }
 
     pub(crate) fn execute_next_arm7tdmi_instruction(&mut self) -> Result<GbaMachineArm7tdmiInstructionStep, DolrusError> {
-        self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction(None)
+        self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source(None)
             .map(|(instruction_step, _)| instruction_step)
     }
 
@@ -123,7 +178,10 @@ impl GbaMachine {
                 .saturating_add(1);
         }
 
-        self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction(Some(cached_decoded_instruction))
+        let cached_decoded_instruction_source = CachedDecodedInstructionExecutionSource::from_active_block_tail_cursor(active_block_tail_cursor);
+        debug_assert_eq!(cached_decoded_instruction_source.decoded_instruction, cached_decoded_instruction);
+
+        self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source(Some(cached_decoded_instruction_source))
             .map(|(instruction_step, _)| Some(instruction_step))
     }
 
@@ -168,8 +226,10 @@ impl GbaMachine {
                 .map(|instruction_step| Some(GbaMachineArm7tdmiRuntimeSafeTailInstructionStep::new(instruction_step, next_tail_cursor)));
         }
 
-        self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction(Some(cached_decoded_instruction))
-            .map(|(instruction_step, _)| Some(GbaMachineArm7tdmiRuntimeSafeTailInstructionStep::new(instruction_step, next_tail_cursor)))
+        self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source(Some(
+            CachedDecodedInstructionExecutionSource::from_consumed_active_block_tail_cursor(consumed_tail_cursor),
+        ))
+        .map(|(instruction_step, _)| Some(GbaMachineArm7tdmiRuntimeSafeTailInstructionStep::new(instruction_step, next_tail_cursor)))
     }
 
     pub(super) fn peek_cached_arm7tdmi_decoded_instruction_for_current_execution(&mut self) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
@@ -195,9 +255,9 @@ impl GbaMachine {
         Ok(self.active_arm7tdmi_block_tail_cursor_for_execution(execution_mode, instruction_address))
     }
 
-    fn execute_next_arm7tdmi_instruction_with_cached_decoded_instruction(
+    fn execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source(
         &mut self,
-        cached_decoded_instruction_override: Option<CachedDecodedInstruction>,
+        cached_decoded_instruction_source: Option<CachedDecodedInstructionExecutionSource>,
     ) -> Result<(GbaMachineArm7tdmiInstructionStep, Option<CachedDecodedInstruction>), DolrusError> {
         let fetch_kind = if self.arm7tdmi_next_instruction_fetch_is_sequential {
             GbaMachineArm7tdmiFetchKind::Sequential
@@ -247,8 +307,8 @@ impl GbaMachine {
         let prefetched_opcode = self
             .arm7tdmi_sequential_fetch_queue
             .current_prefetched_opcode(current_execution_mode, current_instruction_address);
-        let cached_decoded_instruction = if let Some(cached_decoded_instruction_override) = cached_decoded_instruction_override {
-            Some(cached_decoded_instruction_override)
+        let cached_decoded_instruction = if let Some(cached_decoded_instruction_source) = cached_decoded_instruction_source {
+            Some(cached_decoded_instruction_source.decoded_instruction)
         } else {
             if let Some(cached_block_decoded_instruction) = self.cached_arm7tdmi_block_decoded_instruction_for_execution(
                 synthetic_no_bios_irq_handler_opcode_bits,
@@ -272,19 +332,36 @@ impl GbaMachine {
             let memory = &mut execution_context.memory_view;
             let execution_mode = register_file.program_status_register().execution_mode();
             let instruction_address = instruction_address_for_execution(register_file, execution_mode)?;
-            memory.begin_instruction_cycle_counting(fetch_kind, instruction_address, execution_mode, game_pak_prefetch_state)?;
+            let materialized_fetch_facts = cached_decoded_instruction_source.and_then(|source| source.fetch_facts_for(instruction_address, execution_mode));
+            if let Some(materialized_fetch_facts) = materialized_fetch_facts {
+                memory.begin_materialized_instruction_cycle_counting_with_fetch_facts(
+                    fetch_kind,
+                    instruction_address,
+                    materialized_fetch_facts.instruction_access_width,
+                    materialized_fetch_facts.instruction_access_region,
+                    execution_mode,
+                    game_pak_prefetch_state,
+                )?;
+            } else {
+                memory.begin_instruction_cycle_counting(fetch_kind, instruction_address, execution_mode, game_pak_prefetch_state)?;
+            }
 
             let (opcode_bits, execution_outcome, decoded_block_transfer_timing) = match execution_mode {
                 ArmExecutionMode::Arm => {
-                    let opcode_bits = memory.load_current_opcode_bits(
-                        instruction_address,
-                        execution_mode,
-                        selected_prefetched_opcode_state(
-                            synthetic_no_bios_irq_handler_opcode_bits,
-                            prefetched_opcode,
-                            cached_decoded_instruction.map(|instruction| instruction.raw_opcode_bits),
-                        ),
-                    )?;
+                    let prefetched_opcode_state = selected_prefetched_opcode_state(
+                        synthetic_no_bios_irq_handler_opcode_bits,
+                        prefetched_opcode,
+                        cached_decoded_instruction.map(|instruction| instruction.raw_opcode_bits),
+                    );
+                    let opcode_bits = if materialized_fetch_facts.is_some() {
+                        let Some(GbaMachineArm7tdmiPrefetchedOpcodeState::Materialized(opcode_bits)) = prefetched_opcode_state else {
+                            return Err(DolrusError::new("GBA ARM7TDMI materialized cached ARM fetch requires materialized opcode bits"));
+                        };
+                        memory.record_materialized_current_opcode_fetch()?;
+                        opcode_bits
+                    } else {
+                        memory.load_current_opcode_bits(instruction_address, execution_mode, prefetched_opcode_state)?
+                    };
                     let matched_cached_decoded_instruction = cached_decoded_instruction_for_opcode(cached_decoded_instruction, opcode_bits);
                     let mut wait_cycle_count = arm_instruction_register_shift_wait_cycle_count(register_file, opcode_bits).unwrap_or(0);
                     wait_cycle_count =
@@ -334,15 +411,22 @@ impl GbaMachine {
                     (opcode_bits, execution_outcome, decoded_block_transfer_timing)
                 }
                 ArmExecutionMode::Thumb => {
-                    let opcode_bits = memory.load_current_opcode_bits(
-                        instruction_address,
-                        execution_mode,
-                        selected_prefetched_opcode_state(
-                            None,
-                            prefetched_opcode,
-                            cached_decoded_instruction.map(|instruction| instruction.raw_opcode_bits),
-                        ),
-                    )?;
+                    let prefetched_opcode_state = selected_prefetched_opcode_state(
+                        None,
+                        prefetched_opcode,
+                        cached_decoded_instruction.map(|instruction| instruction.raw_opcode_bits),
+                    );
+                    let opcode_bits = if materialized_fetch_facts.is_some() {
+                        let Some(GbaMachineArm7tdmiPrefetchedOpcodeState::Materialized(opcode_bits)) = prefetched_opcode_state else {
+                            return Err(DolrusError::new(
+                                "GBA ARM7TDMI materialized cached Thumb fetch requires materialized opcode bits",
+                            ));
+                        };
+                        memory.record_materialized_current_opcode_fetch()?;
+                        opcode_bits
+                    } else {
+                        memory.load_current_opcode_bits(instruction_address, execution_mode, prefetched_opcode_state)?
+                    };
                     let matched_cached_decoded_instruction = cached_decoded_instruction_for_opcode(cached_decoded_instruction, opcode_bits);
                     let mut wait_cycle_count = thumb_instruction_register_shift_wait_cycle_count(opcode_bits as u16).unwrap_or(0);
                     wait_cycle_count = accumulate_internal_wait_cycles(

@@ -49,15 +49,15 @@ Exit criteria:
 - Remaining runtime work moves out of `service_runtime_step_cycles`, `service_instruction_runtime_boundaries`, and `advance_eventless_runtime_cycles` where the contract is proven.
 - Runtime-boundary work stops after the next high-confidence slices if instruction timing/block-transfer or PPU row work remains hotter.
 
-## 2. ARM7TDMI Timing, Decode, And Thumb Block Transfer
+## 2. ARM7TDMI Timing, Decode, And Block Transfer
 
 The latest profile shows instruction cycle counting, timing-surface lookup, decode-cache lane lookup, Thumb opcode execution, and Thumb block transfer together competing with the remaining runtime-boundary cost. This is now the next major CPU-side batch unless a fresh profile pulls runtime-boundary work back above it.
 
 Remaining work:
 
-- Reduce repeated instruction timing-surface setup for cached decoded instructions where execution region and waitstate state are already known.
+- Extend materialized fetch/timing facts beyond active block tails only where the cached opcode source is authoritative.
 - Carry remaining compact waitstate/timing facts in decoded instruction metadata where invalidation rules are clear.
-- Avoid repeated decode-lane and execution-address queries inside stable active block tails.
+- Avoid remaining repeated decode-lane and execution-address queries inside stable active block tails.
 - Carry transferred word count, first register, last register, base writeback, empty-list, and PC-load facts as compact decoded metadata.
 - Avoid remaining block-transfer execution walk scans where the decoded form is stable.
 - Specialize safe WRAM/ROM transfer payloads only where memory region and access ordering are proven.
@@ -125,8 +125,8 @@ Exit criteria:
 
 ## Suggested Next Order
 
-1. ARM7TDMI timing/decode hot-path reduction, including Thumb block-transfer decoded walk facts.
+1. ARM7TDMI timing/decode hot-path reduction, including remaining block-transfer decoded walk facts.
 2. Revisit runtime-boundary source narrowing only if fresh profiles still put it above CPU decode/timing or PPU row work.
-3. PPU display-frequency report, then bitmap/object-row work selected from diagnostics.
+3. PPU bitmap/object-row work selected from diagnostics.
 4. Session step-window widening after serial and session boundary facts are explicit.
 5. DMA diagnostics, then pending-query or burst-local view work only if measured.

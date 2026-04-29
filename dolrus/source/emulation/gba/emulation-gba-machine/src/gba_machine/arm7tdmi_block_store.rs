@@ -303,12 +303,10 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
         self.instruction_address
     }
 
-    #[cfg(test)]
     pub(super) const fn instruction_access_region(self) -> GbaMachineArm7tdmiAccessRegion {
         self.instruction_access_region
     }
 
-    #[cfg(test)]
     pub(super) const fn instruction_access_width(self) -> Arm7tdmiMemoryAccessWidth {
         self.instruction_access_width
     }
