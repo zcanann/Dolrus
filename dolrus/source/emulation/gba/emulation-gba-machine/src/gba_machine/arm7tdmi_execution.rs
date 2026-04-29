@@ -273,7 +273,7 @@ impl GbaMachine {
             let instruction_address = instruction_address_for_execution(register_file, execution_mode)?;
             memory.begin_instruction_cycle_counting(fetch_kind, instruction_address, execution_mode, game_pak_prefetch_state)?;
 
-            let (opcode_bits, execution_outcome) = match execution_mode {
+            let (opcode_bits, execution_outcome, decoded_block_transfer_timing) = match execution_mode {
                 ArmExecutionMode::Arm => {
                     let opcode_bits = memory.load_current_opcode_bits(
                         instruction_address,
@@ -325,7 +325,7 @@ impl GbaMachine {
                     if wait_cycle_count != 0 {
                         memory.record_prefetchable_wait_cycles(wait_cycle_count)?;
                     }
-                    (opcode_bits, execution_outcome)
+                    (opcode_bits, execution_outcome, None)
                 }
                 ArmExecutionMode::Thumb => {
                     let opcode_bits = memory.load_current_opcode_bits(
@@ -374,12 +374,18 @@ impl GbaMachine {
                     if wait_cycle_count != 0 {
                         memory.record_prefetchable_wait_cycles(wait_cycle_count)?;
                     }
-                    (opcode_bits, execution_outcome)
+                    let decoded_block_transfer_timing =
+                        matched_cached_decoded_instruction.and_then(|instruction| instruction.thumb_block_data_transfer_opcode.timing_correction());
+                    (opcode_bits, execution_outcome, decoded_block_transfer_timing)
                 }
             };
 
-            if let Some(block_transfer_timing) = execution_outcome.block_transfer_timing() {
-                memory.record_block_data_transfer_timing_correction(block_transfer_timing.load_operation(), block_transfer_timing.transfer_word_count())?;
+            if let Some((load_operation, transfer_word_count)) = decoded_block_transfer_timing.or_else(|| {
+                execution_outcome
+                    .block_transfer_timing()
+                    .map(|timing| (timing.load_operation(), timing.transfer_word_count()))
+            }) {
+                memory.record_block_data_transfer_timing_correction(load_operation, transfer_word_count)?;
             }
 
             if execution_outcome.requires_data_access_fetch_penalty() {

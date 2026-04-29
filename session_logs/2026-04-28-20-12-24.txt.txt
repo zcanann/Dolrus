@@ -1,0 +1,24 @@
+GBA performance architecture session checkpoint.
+
+Context:
+- Continued from the cached-tail fetch facts checkpoint in this same session.
+- Targeted the remaining ARM7TDMI timing/decode section in docs/architecture/gba-performance-next-architecture-wins.md.
+
+Changes:
+- Added cached Thumb block-transfer timing correction facts to DecodedThumbBlockDataTransferOpcode.
+- The execution path now prefers cached Thumb block-transfer load/store and transferred-word-count facts when recording block-transfer timing correction.
+- This avoids recounting the Thumb register mask from the execution outcome when the decoded form is already stable.
+- Added decode-cache coverage for the cached timing correction tuple.
+- Updated the architecture tracker so the repeated mask-scan item now names only the remaining ARM block-transfer case.
+
+Verification:
+- cargo fmt -p emulation-gba-machine
+- cargo test -p emulation-gba-machine cached_common_visible_rom_decoded_instruction_stores_handler_kinds_and_flags
+- cargo test -p emulation-gba-machine materialized_instruction_cycle_counting_matches_cached_fetch_stream_timing
+- git diff --check
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Notes:
+- Existing warning streams remain unchanged in kind: deprecated owned step helpers and older unused helpers.
+- Next likely work: either carry ARM block-transfer compact metadata, reduce active-tail execution-address/decode-lane rediscovery further, or pivot to PPU display-frequency diagnostics before row/object-cache specialization.

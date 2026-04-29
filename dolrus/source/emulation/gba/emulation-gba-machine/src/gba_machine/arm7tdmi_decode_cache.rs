@@ -278,6 +278,16 @@ impl DecodedThumbBlockDataTransferOpcode {
             self.raw_bits & Self::LOAD_SKIPS_BASE_WRITEBACK_BIT != 0,
         ))
     }
+
+    pub(super) const fn timing_correction(self) -> Option<(bool, u8)> {
+        if self.raw_bits & Self::VALID_BIT == 0 {
+            return None;
+        }
+
+        let load_operation = self.raw_bits & Self::LOAD_BIT != 0;
+        let transferred_word_count = ((self.raw_bits & Self::TRANSFERRED_WORD_COUNT_MASK) >> Self::TRANSFERRED_WORD_COUNT_SHIFT) as u8;
+        Some((load_operation, transferred_word_count))
+    }
 }
 
 const fn transferred_word_count(register_list: u16) -> u32 {
@@ -974,6 +984,12 @@ mod tests {
         assert_eq!(decoded_thumb_transfer.register_walk_plan().register_count(), 1);
         assert!(!decoded_thumb_transfer.loads_program_counter());
         assert!(!decoded_thumb_transfer.load_skips_base_writeback());
+        assert_eq!(
+            thumb_instruction
+                .thumb_block_data_transfer_opcode
+                .timing_correction(),
+            Some((false, 1))
+        );
     }
 
     #[test]
