@@ -1086,7 +1086,7 @@ fn execute_arm7tdmi_instruction_budget(
 
             if let GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, remaining_op_count } = current_instruction_source
                 && prebatchable_instruction
-                && remaining_op_count > 1
+                && remaining_op_count != 0
             {
                 let Some(next_instruction_source) = execute_runtime_safe_active_block_tail_loop(
                     machine,

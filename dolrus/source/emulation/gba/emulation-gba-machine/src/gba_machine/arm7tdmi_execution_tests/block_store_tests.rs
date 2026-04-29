@@ -190,6 +190,26 @@ fn runtime_safe_tail_count_stops_before_memory_touching_ops() {
 }
 
 #[test]
+fn single_runtime_safe_tail_op_uses_the_local_loop() {
+    let mut machine = build_arm_register_then_load_block_test_machine();
+    machine.set_execution_diagnostics_enabled(false);
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let second_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    assert_eq!(second_instruction_step.instruction_address(), SECOND_INSTRUCTION_ADDRESS);
+    assert_eq!(machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_eq!(machine.arm7tdmi_runtime_safe_active_block_loop_instruction_count(), 0);
+
+    let mut step_outcome = GbaMachineStepOutcome::default();
+    machine.step_into(4, &mut step_outcome).unwrap();
+
+    assert_eq!(machine.arm7tdmi_runtime_safe_active_block_loop_instruction_count(), 1);
+    assert_eq!(machine.arm7tdmi_register_only_cached_execution_count(), 1);
+    assert_eq!(step_outcome.executed_arm7tdmi_instruction_count(), 1);
+}
+
+#[test]
 fn arm_work_ram_machine_write_invalidates_the_active_block_cursor_before_the_next_instruction() {
     let mut machine = build_arm_work_ram_block_test_machine();
 

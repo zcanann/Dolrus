@@ -20,26 +20,7 @@ Detailed working notes live in:
 - Keep the generic interpreter and broad hardware service paths as audited fallbacks for unknown, MMIO-heavy, self-modifying, BIOS-sensitive, cross-machine-sensitive, or diagnostic-sensitive cases.
 - Reprofile after several structural slices, not after every helper tweak.
 
-## 1. ARM7TDMI Runtime-Safe Tail Execution
-
-The active-tail fast path exists, but the remaining high-value CPU work is reducing generic single-instruction shell cost for proven register-only tails.
-
-Remaining work:
-
-- Finish or deepen the local runtime-safe tail loop so multiple proven register-only decoded ops can retire before returning to the outer interpreter step loop.
-- Stop the loop at the earliest of runtime fence, available cycles, block-tail end, overrun, interrupt or IRQ entry, diagnostics requirement, or explicit slow-path exit.
-- Accumulate instruction count, active cycles, runtime cycles, and prebatch state inside the loop.
-- Flush runtime cycles once at the loop fence when the shared quiet-window proof permits it.
-- Split the generic execution shell into a smaller register-only cached-op execution entry plus the full audited generic entry.
-- Let the register-only path skip BIOS opcode synthesis, HLE SWI checks, current opcode load fallback, block-transfer overlap handling, and data-access timing setup only when decoded metadata proves they cannot apply.
-- Keep memory-touching, branch, PC-load, exception, HLE SWI, MMIO, DMA-triggering, audio-MMIO replay, and diagnostics-sensitive instructions on audited fallbacks until explicitly proven.
-
-Exit criteria:
-
-- Runtime-safe active tails pay fewer repeated instruction-entry, decode, address, mode, prefetch, and fence checks.
-- The same deterministic event timeline reaches the same hardware-visible states with and without the multi-op loop.
-
-## 2. Runtime Boundary Source Narrowing
+## 1. Runtime Boundary Source Narrowing
 
 The machine-local quiet-window proof is now established and consumed by CPU batching and runtime service. Remaining runtime work should move exact-boundary service down safely.
 
@@ -57,7 +38,7 @@ Exit criteria:
 - Exact-boundary service moves down while HBlank, VBlank, timer overflow, DMA activation, audio sample, IRQ entry, and serial transfer state match the conservative path.
 - Remaining runtime work moves out of `service_runtime_step_cycles`, `service_instruction_runtime_boundaries`, and `advance_eventless_runtime_cycles` where the contract is proven.
 
-## 3. Thumb Block Transfer And Memory Payload Specialization
+## 2. Thumb Block Transfer And Memory Payload Specialization
 
 Thumb block transfer remains worth a focused phase after active-tail execution and runtime boundaries move down.
 
@@ -74,7 +55,7 @@ Exit criteria:
 
 - Thumb block-transfer decode and payload helpers move down without changing PC load, empty-list behavior, base-in-list load writeback, alignment, memory exception, or executable-RAM invalidation behavior.
 
-## 4. PPU Row-Level Render And Publication Scale-Out
+## 3. PPU Row-Level Render And Publication Scale-Out
 
 PPU is a second-tier batch after CPU/runtime work.
 
@@ -93,7 +74,7 @@ Exit criteria:
 - Bitmap games with normal object rendering pay for object visibility once per row and avoid per-pixel planner searches where possible.
 - Desktop presentation pressure cannot become a hardware timing optimization.
 
-## 5. DMA And Memory-Map Service Cost
+## 4. DMA And Memory-Map Service Cost
 
 DMA is secondary and should be worked only from diagnostics or adjacent-code necessity.
 
@@ -111,7 +92,7 @@ Exit criteria:
 - The next DMA slice is selected from transfer shape, not profiler names alone.
 - DMA-heavy workloads pay detached-device setup once per safe real burst, not once per unit.
 
-## 6. Session Step Windows And Cross-Machine Boundaries
+## 5. Session Step Windows And Cross-Machine Boundaries
 
 The fixed linked-session step cap should become a deterministic synchronization-window scheduler after machine-local and serial/cross-machine facts are stronger.
 
@@ -132,9 +113,8 @@ Exit criteria:
 
 ## Suggested Next Order
 
-1. Runtime-safe tail loop depth and register-only cached-op entry.
-2. Exact boundary source narrowing for the next proven source combination.
-3. Thumb block-transfer decoded walk facts.
-4. PPU display-frequency report, then object-row or mode-4 work selected from diagnostics.
-5. DMA diagnostics, then pending-query or burst-local view work only if measured.
-6. Cross-machine step-window widening after serial and session boundary facts are explicit.
+1. Exact boundary source narrowing for the next proven source combination.
+2. Thumb block-transfer decoded walk facts.
+3. PPU display-frequency report, then object-row or mode-4 work selected from diagnostics.
+4. DMA diagnostics, then pending-query or burst-local view work only if measured.
+5. Cross-machine step-window widening after serial and session boundary facts are explicit.
