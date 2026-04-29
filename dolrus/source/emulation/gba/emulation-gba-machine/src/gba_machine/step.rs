@@ -1180,6 +1180,7 @@ fn execute_arm7tdmi_instruction_budget(
                 GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(cursor)
                 | GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, .. } => Some(cursor.decoded_instruction()),
             };
+            let mut cached_decoded_instruction_hint = cached_decoded_instruction;
             let current_runtime_quiet_window = batchable_instruction_runtime_quiet_window(
                 machine,
                 available_cycles,
@@ -1190,6 +1191,9 @@ fn execute_arm7tdmi_instruction_budget(
             let prebatchable_instruction = instruction_source_is_runtime_prebatchable(current_instruction_source, cached_decoded_instruction)
                 && instruction_runtime_quiet_window_allows_prebatching(current_runtime_quiet_window);
             if !prebatchable_instruction {
+                if batched_instruction_runtime_cycle_count != 0 {
+                    cached_decoded_instruction_hint = None;
+                }
                 flush_batched_instruction_runtime_cycles(
                     machine,
                     machine_step_outcome,
@@ -1225,7 +1229,9 @@ fn execute_arm7tdmi_instruction_budget(
 
             let mut carried_next_tail_cursor = None;
             let instruction_step = match current_instruction_source {
-                GbaMachineArm7tdmiInstructionExecutionSource::Standard => machine.execute_next_arm7tdmi_instruction()?,
+                GbaMachineArm7tdmiInstructionExecutionSource::Standard => {
+                    machine.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_hint(cached_decoded_instruction_hint)?
+                }
                 GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(cursor) => {
                     let Some(active_block_tail_step) = try_execute_next_active_block_tail_instruction(machine, cursor)? else {
                         // Runtime chunk flushing can surface interrupts or clear the active block cursor

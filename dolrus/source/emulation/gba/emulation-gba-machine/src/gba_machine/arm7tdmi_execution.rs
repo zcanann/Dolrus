@@ -148,7 +148,15 @@ impl GbaMachine {
     }
 
     pub(crate) fn execute_next_arm7tdmi_instruction(&mut self) -> Result<GbaMachineArm7tdmiInstructionStep, DolrusError> {
-        self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source(None)
+        self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(None, None)
+            .map(|(instruction_step, _)| instruction_step)
+    }
+
+    pub(super) fn execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_hint(
+        &mut self,
+        cached_decoded_instruction_hint: Option<CachedDecodedInstruction>,
+    ) -> Result<GbaMachineArm7tdmiInstructionStep, DolrusError> {
+        self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(None, cached_decoded_instruction_hint)
             .map(|(instruction_step, _)| instruction_step)
     }
 
@@ -171,7 +179,7 @@ impl GbaMachine {
         let cached_decoded_instruction_source = CachedDecodedInstructionExecutionSource::from_consumed_active_block_tail_cursor(consumed_tail_cursor);
         debug_assert_eq!(cached_decoded_instruction_source.decoded_instruction, cached_decoded_instruction);
 
-        self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source(Some(cached_decoded_instruction_source))
+        self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(Some(cached_decoded_instruction_source), None)
             .map(|(instruction_step, _)| Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)))
     }
 
@@ -216,9 +224,12 @@ impl GbaMachine {
                 .map(|instruction_step| Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)));
         }
 
-        self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source(Some(
-            CachedDecodedInstructionExecutionSource::from_consumed_active_block_tail_cursor(consumed_tail_cursor),
-        ))
+        self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(
+            Some(CachedDecodedInstructionExecutionSource::from_consumed_active_block_tail_cursor(
+                consumed_tail_cursor,
+            )),
+            None,
+        )
         .map(|(instruction_step, _)| Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)))
     }
 
@@ -245,9 +256,10 @@ impl GbaMachine {
         Ok(self.active_arm7tdmi_block_tail_cursor_for_execution(execution_mode, instruction_address))
     }
 
-    fn execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source(
+    fn execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(
         &mut self,
         cached_decoded_instruction_source: Option<CachedDecodedInstructionExecutionSource>,
+        cached_decoded_instruction_hint: Option<CachedDecodedInstruction>,
     ) -> Result<(GbaMachineArm7tdmiInstructionStep, Option<CachedDecodedInstruction>), DolrusError> {
         let fetch_kind = if self.arm7tdmi_next_instruction_fetch_is_sequential {
             GbaMachineArm7tdmiFetchKind::Sequential
@@ -306,6 +318,8 @@ impl GbaMachine {
                 current_instruction_address,
             )? {
                 Some(cached_block_decoded_instruction)
+            } else if let Some(cached_decoded_instruction_hint) = cached_decoded_instruction_hint {
+                Some(cached_decoded_instruction_hint)
             } else {
                 cached_decoded_instruction_for_execution(
                     self,
