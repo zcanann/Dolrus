@@ -354,13 +354,23 @@ impl GbaPpuScanlineObjectCache {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct GbaPpuScanlineObjectRowCache {
+    generation: u32,
     rows: [GbaPpuCachedResolvedObjectRow; GBA_PPU_OBJECT_COUNT],
 }
 
 impl GbaPpuScanlineObjectRowCache {
     pub(crate) const fn new() -> Self {
         Self {
+            generation: 1,
             rows: [GbaPpuCachedResolvedObjectRow::new(); GBA_PPU_OBJECT_COUNT],
+        }
+    }
+
+    pub(crate) fn begin_scanline(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        if self.generation == 0 {
+            self.rows = [GbaPpuCachedResolvedObjectRow::new(); GBA_PPU_OBJECT_COUNT];
+            self.generation = 1;
         }
     }
 
@@ -375,7 +385,8 @@ impl GbaPpuScanlineObjectRowCache {
         let source_tile_x_start = source_x & !7;
         let row_cache_entry = &mut self.rows[usize::from(cached_object.object_index)];
 
-        if row_cache_entry.source_tile_x_start != source_tile_x_start {
+        if row_cache_entry.generation != self.generation || row_cache_entry.source_tile_x_start != source_tile_x_start {
+            row_cache_entry.generation = self.generation;
             row_cache_entry.source_tile_x_start = source_tile_x_start;
             row_cache_entry.base_row = resolve_cached_object_row(memory_map, scanline_preparation, cached_object, source_tile_x_start)?;
             row_cache_entry.base_row_valid = true;
@@ -433,6 +444,7 @@ impl GbaPpuCachedObject {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaPpuCachedResolvedObjectRow {
+    generation: u32,
     source_tile_x_start: u16,
     base_row_valid: bool,
     variant_row_valid: bool,
@@ -445,6 +457,7 @@ impl GbaPpuCachedResolvedObjectRow {
         let empty_row = GbaPpuResolvedObjectTileRow::new(0, [GbaPpuColor::new(0); GBA_PPU_OBJECT_TILE_ROW_LANE_COUNT]);
 
         Self {
+            generation: 0,
             source_tile_x_start: 0,
             base_row_valid: false,
             variant_row_valid: false,
@@ -643,7 +656,7 @@ impl GbaPpuScanlinePreparation {
         object_cache: &GbaPpuScanlineObjectCache,
         workspace: &mut GbaPpuScanlineWorkspace,
     ) -> Result<(), DolrusError> {
-        let mut object_row_cache = GbaPpuScanlineObjectRowCache::new();
+        workspace.begin_frontmost_object_row_cache();
 
         for visibility_segment in visibility.segments() {
             if !visibility_segment.objects_visible() {
@@ -672,7 +685,10 @@ impl GbaPpuScanlinePreparation {
                         .ok_or_else(|| DolrusError::new("object row staging lost a valid relative x inside an overlap span"))?;
                     let source_x = cached_object_source_x(self, *cached_object, pixel, relative_x);
                     let source_tile_x = source_x / 8;
-                    let resolved_row = object_row_cache.resolved_row(memory_map, self, *cached_object, source_x, uses_variant_color)?;
+                    let resolved_row =
+                        workspace
+                            .frontmost_object_row_cache_mut()
+                            .resolved_row(memory_map, self, *cached_object, source_x, uses_variant_color)?;
                     let mut span_end_pixel = pixel + 1;
 
                     while span_end_pixel < overlap_end_pixel {
@@ -1316,6 +1332,49 @@ mod cache_equivalence_tests {
 
             assert_eq!(staged, cached, "staged object row diverged at pixel {pixel}");
         }
+    }
+
+    #[test]
+    fn staged_frontmost_object_row_cache_invalidates_between_workspace_uses() {
+        let ppu_controller = GbaPpuController::new();
+        let mut memory_map = GbaMemoryMap::new().unwrap();
+
+        memory_map
+            .with_io_register_bank_mut(|register_bank| {
+                ppu_controller.write_display_control(register_bank, 0x1040)?;
+                Ok(())
+            })
+            .unwrap();
+
+        write_object_attributes(&mut memory_map, 0, 0x1000, 0x0005, 0x0000);
+        memory_map.write_palette_entry(262, 0x001F).unwrap();
+        memory_map
+            .write_video_ram_halfword(0x0001_0000, 0x0006)
+            .unwrap();
+
+        let (scanline_preparation, visibility) = memory_map
+            .with_io_register_bank(|register_bank| {
+                let scanline_preparation = ppu_controller.prepare_scanline(register_bank)?;
+                Ok::<_, DolrusError>((scanline_preparation, scanline_preparation.resolve_visibility()))
+            })
+            .unwrap();
+        let object_cache = scanline_preparation
+            .resolve_object_cache_for_visibility(&memory_map, visibility)
+            .unwrap();
+        let mut workspace = GbaPpuScanlineWorkspace::new();
+
+        scanline_preparation
+            .build_frontmost_object_row_with_cache(&memory_map, visibility, &object_cache, &mut workspace)
+            .unwrap();
+        assert_eq!(workspace.frontmost_object_color(5), Some(GbaPpuColor::new(0x001F)));
+
+        memory_map.write_palette_entry(262, 0x03E0).unwrap();
+        workspace.clear_frontmost_object_row();
+        scanline_preparation
+            .build_frontmost_object_row_with_cache(&memory_map, visibility, &object_cache, &mut workspace)
+            .unwrap();
+
+        assert_eq!(workspace.frontmost_object_color(5), Some(GbaPpuColor::new(0x03E0)));
     }
 
     #[test]

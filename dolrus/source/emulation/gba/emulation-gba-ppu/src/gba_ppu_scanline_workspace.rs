@@ -3,7 +3,7 @@ use emulation_gba_memory::GbaMemoryMap;
 
 use crate::{
     GbaPpuColor, GbaPpuMode0ScanlineOutputPixel, GbaPpuObjectMode, GbaPpuObjectPixel, GbaPpuResolvedObjectTileRow, GbaPpuResolvedTextTileRow,
-    GbaPpuTextBackgroundPixel, GbaPpuTextBackgroundPixelCache,
+    GbaPpuScanlineObjectRowCache, GbaPpuTextBackgroundPixel, GbaPpuTextBackgroundPixelCache,
 };
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
@@ -41,6 +41,7 @@ pub(crate) struct GbaPpuScanlineWorkspace {
     mode_0_composition_kinds: [GbaPpuMode0CompositionKind; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     background_palette_colors: [GbaPpuColor; GBA_PPU_BACKGROUND_PALETTE_ENTRY_COUNT],
     object_row: GbaPpuObjectRowBuffer,
+    object_row_cache: GbaPpuScanlineObjectRowCache,
     text_background_rows: [GbaPpuTextBackgroundRowBuffer; GBA_BACKGROUND_COUNT],
     text_background_caches: [GbaPpuTextBackgroundPixelCache; GBA_BACKGROUND_COUNT],
 }
@@ -73,6 +74,7 @@ impl GbaPpuScanlineWorkspace {
             mode_0_composition_kinds: [GBA_PPU_EMPTY_MODE_0_COMPOSITION_KIND; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             background_palette_colors: [GBA_PPU_CLEAR_WORKSPACE_COLOR; GBA_PPU_BACKGROUND_PALETTE_ENTRY_COUNT],
             object_row: GbaPpuObjectRowBuffer::new(),
+            object_row_cache: GbaPpuScanlineObjectRowCache::new(),
             text_background_rows: [GbaPpuTextBackgroundRowBuffer::new(); GBA_BACKGROUND_COUNT],
             text_background_caches: [GbaPpuTextBackgroundPixelCache::new(); GBA_BACKGROUND_COUNT],
         }
@@ -209,6 +211,14 @@ impl GbaPpuScanlineWorkspace {
 
     pub(crate) fn clear_frontmost_object_row(&mut self) {
         self.object_row = GbaPpuObjectRowBuffer::new();
+    }
+
+    pub(crate) fn begin_frontmost_object_row_cache(&mut self) {
+        self.object_row_cache.begin_scanline();
+    }
+
+    pub(crate) fn frontmost_object_row_cache_mut(&mut self) -> &mut GbaPpuScanlineObjectRowCache {
+        &mut self.object_row_cache
     }
 
     pub(crate) fn record_frontmost_object_pixel(
