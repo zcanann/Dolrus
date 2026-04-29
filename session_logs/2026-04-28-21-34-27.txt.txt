@@ -1,0 +1,45 @@
+Session: 2026-04-28 21:34:27
+
+Focus:
+- Continued `docs/architecture/gba-performance-next-architecture-wins.md` against the latest benchmark priorities.
+- Advanced GBA performance architecture work across PPU object rows, direct bitmap palette handling, and a small ARM7TDMI execution fact carry-through.
+
+Completed:
+- Reused staged PPU object row cache storage:
+  - Converted `GbaPpuScanlineObjectRowCache` to generation-based invalidation.
+  - Stored the object row cache in `GbaPpuScanlineWorkspace` so staged frontmost object rows do not rebuild the full 128-entry cache every row.
+  - Added a regression test proving reused workspace cache entries do not retain stale palette/tile colors across staged row builds.
+- Skipped fully covered PPU object row spans:
+  - Added frontmost-object span coverage checks before resolving lower-priority object tile rows.
+  - Avoided row-cache and VRAM/palette resolution work when an object overlap or tile-span is already fully covered by earlier frontmost object pixels.
+- Reused workspace palette storage for direct mode-4 bitmap rows:
+  - Removed the local 256-entry palette color array from the direct mode-4 writer.
+  - Reused `GbaPpuScanlineWorkspace` palette storage and only loaded the full palette when the row has visible mode-4 bitmap pixels.
+  - Preserved object overlay and palette index zero transparency behavior.
+- Carried current ARM execution facts:
+  - Reused the current execution mode and instruction address already computed for cache lookup inside the generic ARM7TDMI execution context.
+  - Avoided an immediate duplicate execution-mode/program-counter query before instruction execution.
+- Updated `gba-performance-next-architecture-wins.md` so remaining PPU/CPU work reflects the slices completed this session.
+
+Validation:
+- `cargo test -p emulation-gba-ppu object_row_cache`
+- `cargo test -p emulation-gba-ppu staged_frontmost_object_row_cache_invalidates_between_workspace_uses`
+- `cargo test -p emulation-gba-ppu mode_4`
+- `cargo test -p emulation-gba-ppu direct_bitmap_run_writer_matches_the_resolved_mode_4_scanline_output`
+- `cargo test -p emulation-gba-ppu`
+- `cargo test -p emulation-gba-machine register_only_cached_tail_matches_generic_entry_runtime_state`
+- `cargo test -p emulation-gba-machine step_budget_executes_active_block_tail_as_a_burst`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check` (only line-ending normalization warnings)
+
+Commits pushed to `master`:
+- `56f65baa Reuse staged PPU object row cache`
+- `16db1272 Skip covered PPU object row spans`
+- `0a73d729 Reuse workspace palette for mode 4 rows`
+- `794c5d92 Carry current ARM execution facts`
+
+Next:
+- Reprofile before more PPU polish unless object-row/tile-row work remains clearly visible.
+- Continue ARM7TDMI timing/decode reductions where cache authority is clear, especially compact waitstate/timing facts and safe payload specialization.
+- Revisit runtime-boundary source narrowing only if a fresh profile puts it above CPU decode/timing or PPU row work again.
