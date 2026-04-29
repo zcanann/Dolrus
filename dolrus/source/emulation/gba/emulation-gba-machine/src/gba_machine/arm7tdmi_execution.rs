@@ -320,8 +320,9 @@ impl GbaMachine {
             let mut execution_context = self.begin_arm7tdmi_execution_context();
             let register_file = &mut *execution_context.register_file;
             let memory = &mut execution_context.memory_view;
-            let execution_mode = register_file.program_status_register().execution_mode();
-            let instruction_address = instruction_address_for_execution(register_file, execution_mode)?;
+            let execution_mode = current_execution_mode;
+            let instruction_address = current_instruction_address;
+            debug_assert_eq!(register_file.program_status_register().execution_mode(), execution_mode);
             let materialized_fetch_facts = cached_decoded_instruction_source.and_then(|source| source.fetch_facts_for(instruction_address, execution_mode));
             if let Some(materialized_fetch_facts) = materialized_fetch_facts {
                 memory.begin_materialized_instruction_cycle_counting_with_fetch_facts(
