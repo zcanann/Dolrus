@@ -677,6 +677,9 @@ impl GbaPpuScanlinePreparation {
                 if overlap_start_pixel >= overlap_end_pixel {
                     continue;
                 }
+                if workspace.frontmost_object_span_is_fully_covered(overlap_start_pixel, overlap_end_pixel) {
+                    continue;
+                }
 
                 let mut pixel = overlap_start_pixel;
 
@@ -685,10 +688,6 @@ impl GbaPpuScanlinePreparation {
                         .ok_or_else(|| DolrusError::new("object row staging lost a valid relative x inside an overlap span"))?;
                     let source_x = cached_object_source_x(self, *cached_object, pixel, relative_x);
                     let source_tile_x = source_x / 8;
-                    let resolved_row =
-                        workspace
-                            .frontmost_object_row_cache_mut()
-                            .resolved_row(memory_map, self, *cached_object, source_x, uses_variant_color)?;
                     let mut span_end_pixel = pixel + 1;
 
                     while span_end_pixel < overlap_end_pixel {
@@ -700,6 +699,15 @@ impl GbaPpuScanlinePreparation {
                         }
                         span_end_pixel += 1;
                     }
+                    if workspace.frontmost_object_span_is_fully_covered(pixel, span_end_pixel) {
+                        pixel = span_end_pixel;
+                        continue;
+                    }
+
+                    let resolved_row =
+                        workspace
+                            .frontmost_object_row_cache_mut()
+                            .resolved_row(memory_map, self, *cached_object, source_x, uses_variant_color)?;
 
                     if !cached_object.mosaic_enabled {
                         let source_local_x_start = usize::from(source_x % 8);

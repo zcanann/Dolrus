@@ -75,7 +75,7 @@ PPU scanline capture and bitmap/object row work are now a peer hotspot with the 
 Remaining work:
 
 - Choose bitmap, text, affine, or object-row work from measured frequency.
-- Continue reducing object-row planner searches and tile-row reuse cost for common object-enabled bitmap rows.
+- Continue reducing partial object-row planner searches and tile-row reuse cost for common object-enabled bitmap rows.
 - Specialize direct mode-4 row writing and palette access where row shape is simple.
 - Reuse staged object-row data across the scanline where visibility rules allow it.
 - Keep alpha, windows, object-window, mosaic, and debug query behavior on audited fallbacks until proven.

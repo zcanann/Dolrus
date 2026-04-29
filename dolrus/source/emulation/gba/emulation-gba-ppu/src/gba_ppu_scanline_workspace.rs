@@ -209,6 +209,14 @@ impl GbaPpuScanlineWorkspace {
         self.object_row.has_pixel(pixel)
     }
 
+    pub(crate) fn frontmost_object_span_is_fully_covered(
+        &self,
+        start_pixel: u16,
+        end_pixel: u16,
+    ) -> bool {
+        self.object_row.span_is_fully_covered(start_pixel, end_pixel)
+    }
+
     pub(crate) fn clear_frontmost_object_row(&mut self) {
         self.object_row = GbaPpuObjectRowBuffer::new();
     }
@@ -557,6 +565,23 @@ impl GbaPpuObjectRowBuffer {
         pixel: u16,
     ) -> bool {
         self.visible_pixels[pixel as usize]
+    }
+
+    fn span_is_fully_covered(
+        &self,
+        start_pixel: u16,
+        end_pixel: u16,
+    ) -> bool {
+        let mut pixel_index = usize::from(start_pixel);
+        let end_pixel_index = usize::from(end_pixel);
+        while pixel_index < end_pixel_index {
+            if !self.visible_pixels[pixel_index] {
+                return false;
+            }
+            pixel_index += 1;
+        }
+
+        true
     }
 
     fn record_pixel(
