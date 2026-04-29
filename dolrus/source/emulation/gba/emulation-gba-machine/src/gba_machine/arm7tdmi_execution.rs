@@ -354,9 +354,7 @@ impl GbaMachine {
                         memory.load_current_opcode_bits(instruction_address, execution_mode, prefetched_opcode_state)?
                     };
                     let matched_cached_decoded_instruction = cached_decoded_instruction_for_opcode(cached_decoded_instruction, opcode_bits);
-                    let mut wait_cycle_count = arm_instruction_register_shift_wait_cycle_count(register_file, opcode_bits).unwrap_or(0);
-                    wait_cycle_count =
-                        accumulate_internal_wait_cycles(wait_cycle_count, arm_instruction_multiply_wait_cycle_count(register_file, opcode_bits)?)?;
+                    let wait_cycle_count = arm_instruction_internal_wait_cycle_count(register_file, opcode_bits, matched_cached_decoded_instruction)?;
                     if matched_cached_decoded_instruction
                         .map(|instruction| instruction.flags.is_block_data_transfer())
                         .unwrap_or_else(|| arm_opcode_is_block_data_transfer(opcode_bits))
@@ -411,11 +409,7 @@ impl GbaMachine {
                         memory.load_current_opcode_bits(instruction_address, execution_mode, prefetched_opcode_state)?
                     };
                     let matched_cached_decoded_instruction = cached_decoded_instruction_for_opcode(cached_decoded_instruction, opcode_bits);
-                    let mut wait_cycle_count = thumb_instruction_register_shift_wait_cycle_count(opcode_bits as u16).unwrap_or(0);
-                    wait_cycle_count = accumulate_internal_wait_cycles(
-                        wait_cycle_count,
-                        thumb_instruction_multiply_wait_cycle_count(register_file, opcode_bits as u16)?,
-                    )?;
+                    let wait_cycle_count = thumb_instruction_internal_wait_cycle_count(register_file, opcode_bits as u16, matched_cached_decoded_instruction)?;
                     if matched_cached_decoded_instruction
                         .map(|instruction| instruction.flags.is_block_data_transfer())
                         .unwrap_or_else(|| thumb_opcode_is_block_data_transfer(opcode_bits as u16))
@@ -642,9 +636,7 @@ impl GbaMachine {
 
             let execution_outcome = match execution_mode {
                 ArmExecutionMode::Arm => {
-                    let mut wait_cycle_count = arm_instruction_register_shift_wait_cycle_count(register_file, opcode_bits).unwrap_or(0);
-                    wait_cycle_count =
-                        accumulate_internal_wait_cycles(wait_cycle_count, arm_instruction_multiply_wait_cycle_count(register_file, opcode_bits)?)?;
+                    let wait_cycle_count = arm_instruction_internal_wait_cycle_count(register_file, opcode_bits, Some(cached_decoded_instruction))?;
                     let execution_outcome =
                         execute_arm_opcode_with_optional_cached_decoded_instruction(register_file, memory, opcode_bits, Some(cached_decoded_instruction))?
                             .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Arm)
@@ -656,9 +648,7 @@ impl GbaMachine {
                 }
                 ArmExecutionMode::Thumb => {
                     let thumb_opcode_bits = opcode_bits as u16;
-                    let mut wait_cycle_count = thumb_instruction_register_shift_wait_cycle_count(thumb_opcode_bits).unwrap_or(0);
-                    wait_cycle_count =
-                        accumulate_internal_wait_cycles(wait_cycle_count, thumb_instruction_multiply_wait_cycle_count(register_file, thumb_opcode_bits)?)?;
+                    let wait_cycle_count = thumb_instruction_internal_wait_cycle_count(register_file, thumb_opcode_bits, Some(cached_decoded_instruction))?;
                     let execution_outcome = execute_thumb_opcode_with_optional_cached_decoded_instruction(
                         register_file,
                         memory,
@@ -888,6 +878,42 @@ fn accumulate_internal_wait_cycles(
     current_wait_cycle_count
         .checked_add(additional_wait_cycle_count)
         .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI internal wait cycle count overflowed"))
+}
+
+fn arm_instruction_internal_wait_cycle_count(
+    register_file: &ArmRegisterFile,
+    opcode_bits: u32,
+    cached_decoded_instruction: Option<CachedDecodedInstruction>,
+) -> Result<u32, DolrusError> {
+    match cached_decoded_instruction.map(|instruction| instruction.handler_kind) {
+        Some(DecodedHandlerKind::ArmDataProcessingRegister) => Ok(arm_instruction_register_shift_wait_cycle_count(register_file, opcode_bits).unwrap_or(0)),
+        Some(DecodedHandlerKind::ArmMultiply) => {
+            arm_instruction_multiply_wait_cycle_count(register_file, opcode_bits).map(|wait_cycle_count| wait_cycle_count.unwrap_or(0))
+        }
+        Some(DecodedHandlerKind::Unknown) | None => {
+            let wait_cycle_count = arm_instruction_register_shift_wait_cycle_count(register_file, opcode_bits).unwrap_or(0);
+            accumulate_internal_wait_cycles(wait_cycle_count, arm_instruction_multiply_wait_cycle_count(register_file, opcode_bits)?)
+        }
+        Some(_) => Ok(0),
+    }
+}
+
+fn thumb_instruction_internal_wait_cycle_count(
+    register_file: &ArmRegisterFile,
+    opcode_bits: u16,
+    cached_decoded_instruction: Option<CachedDecodedInstruction>,
+) -> Result<u32, DolrusError> {
+    match cached_decoded_instruction.map(|instruction| instruction.handler_kind) {
+        Some(DecodedHandlerKind::ThumbRegisterOperation) => {
+            let wait_cycle_count = thumb_instruction_register_shift_wait_cycle_count(opcode_bits).unwrap_or(0);
+            accumulate_internal_wait_cycles(wait_cycle_count, thumb_instruction_multiply_wait_cycle_count(register_file, opcode_bits)?)
+        }
+        Some(DecodedHandlerKind::Unknown) | None => {
+            let wait_cycle_count = thumb_instruction_register_shift_wait_cycle_count(opcode_bits).unwrap_or(0);
+            accumulate_internal_wait_cycles(wait_cycle_count, thumb_instruction_multiply_wait_cycle_count(register_file, opcode_bits)?)
+        }
+        Some(_) => Ok(0),
+    }
 }
 
 fn cached_decoded_instruction_for_execution(

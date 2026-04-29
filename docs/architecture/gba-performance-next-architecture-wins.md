@@ -56,7 +56,7 @@ The latest profile shows instruction cycle counting, timing-surface lookup, deco
 Remaining work:
 
 - Extend materialized fetch/timing facts beyond active block tails only where the cached opcode source is authoritative.
-- Carry remaining compact waitstate/timing facts in decoded instruction metadata where invalidation rules are clear.
+- Carry remaining compact waitstate/timing facts beyond cached internal-wait family gates where invalidation rules are clear.
 - Continue reducing repeated decode-lane and execution-address queries that still occur outside carried active-tail cursors.
 - Carry remaining block-transfer side-effect classes as compact decoded metadata where they unlock safe payload specialization.
 - Avoid remaining block-transfer execution walk scans outside the decoded ARM and Thumb block-transfer paths.
