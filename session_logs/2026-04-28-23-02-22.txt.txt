@@ -1,0 +1,24 @@
+GBA desktop stack overflow mitigation.
+
+Context:
+- Owner clarified that the "2 Games in 1" GUI boot failure was a literal `thread 'main' has overflowed its stack`, not just a normal crash.
+- Investigated recent performance-path changes and stack-heavy GBA construction/rendering state.
+
+Change:
+- Moved the reusable PPU scanline workspace behind heap storage inside `GbaPpuController`.
+- This keeps the workspace reusable for performance, but removes the large scratch slab from inline controller/machine values.
+- Added a regression guard that `GbaPpuController` stays small enough not to inline the workspace again.
+
+Measured stack-footprint impact:
+- `GbaPpuController` dropped from about 22 KB inline to 40 bytes.
+- `GbaMachine` dropped from about 30 KB inline to about 8 KB.
+
+Verification:
+- cargo test -p emulation-gba-ppu controller_keeps_scanline_workspace_out_of_inline_state -- --nocapture
+- cargo test -p emulation-gba-ppu bitmap -- --nocapture
+- cargo test --workspace
+- git diff --check
+
+Follow-up:
+- Ask owner to retry the GUI boot into the "2 Games in 1" title.
+- If the exact stack overflow persists, the next target should be the desktop launch path that still synchronously constructs a 4-GBA session on the GUI thread before handing work to the session worker.

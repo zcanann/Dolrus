@@ -13,6 +13,14 @@ use crate::{GbaPpuController, GbaPpuDisplayStatus};
 const GBA_PPU_SCANLINE_CYCLE_COUNT: u32 = 1232;
 
 #[test]
+fn controller_keeps_scanline_workspace_out_of_inline_state() {
+    assert!(
+        std::mem::size_of::<GbaPpuController>() <= 64,
+        "GbaPpuController should not inline the large reusable scanline workspace"
+    );
+}
+
+#[test]
 fn enters_hblank_after_one_visible_hdraw_interval() {
     let mut ppu_controller = GbaPpuController::new();
     let mut register_bank = GbaIoRegisterBank::new();

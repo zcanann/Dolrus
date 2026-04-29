@@ -176,7 +176,7 @@ impl GbaPpuController {
         memory_map.with_io_register_bank(|register_bank| {
             let mut scanline_workspace = self.scanline_workspace.borrow_mut();
             self.prepare_scanline(register_bank)?
-                .resolve_mode_0_scanline_output_with_workspace(memory_map, &mut scanline_workspace)
+                .resolve_mode_0_scanline_output_with_workspace(memory_map, scanline_workspace.as_mut())
         })
     }
 
@@ -204,7 +204,7 @@ impl GbaPpuController {
     ) -> Result<GbaPpuScanlineOutput, DolrusError> {
         let mut scanline_workspace = self.scanline_workspace.borrow_mut();
         self.prepare_scanline(register_bank)?
-            .resolve_scanline_output_with_workspace(memory_map, &mut scanline_workspace)
+            .resolve_scanline_output_with_workspace(memory_map, scanline_workspace.as_mut())
     }
 
     pub fn write_scanline_colors_from_register_bank(
@@ -216,7 +216,7 @@ impl GbaPpuController {
     ) -> Result<(), DolrusError> {
         let mut scanline_workspace = self.scanline_workspace.borrow_mut();
         self.prepare_scanline(register_bank)?
-            .write_scanline_colors_with_workspace(memory_map, expected_scanline, &mut scanline_workspace, destination)
+            .write_scanline_colors_with_workspace(memory_map, expected_scanline, scanline_workspace.as_mut(), destination)
     }
 
     pub fn write_bitmap_scanline_colors_and_runs_from_register_bank(
@@ -229,6 +229,6 @@ impl GbaPpuController {
     ) -> Result<(), DolrusError> {
         let mut scanline_workspace = self.scanline_workspace.borrow_mut();
         self.prepare_scanline(register_bank)?
-            .write_bitmap_scanline_colors_and_runs(memory_map, expected_scanline, &mut scanline_workspace, destination_colors, destination_runs)
+            .write_bitmap_scanline_colors_and_runs(memory_map, expected_scanline, scanline_workspace.as_mut(), destination_colors, destination_runs)
     }
 }

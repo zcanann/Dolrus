@@ -43,7 +43,7 @@ pub struct GbaPpuController {
     phase: GbaPpuHorizontalPhase,
     affine_background_2_state: GbaPpuAffineBackgroundState,
     affine_background_3_state: GbaPpuAffineBackgroundState,
-    scanline_workspace: RefCell<GbaPpuScanlineWorkspace>,
+    scanline_workspace: RefCell<Box<GbaPpuScanlineWorkspace>>,
 }
 
 impl Default for GbaPpuController {
@@ -59,7 +59,7 @@ impl GbaPpuController {
             phase: GbaPpuHorizontalPhase::HDraw,
             affine_background_2_state: GbaPpuAffineBackgroundState::new(),
             affine_background_3_state: GbaPpuAffineBackgroundState::new(),
-            scanline_workspace: RefCell::new(GbaPpuScanlineWorkspace::new()),
+            scanline_workspace: RefCell::new(Box::new(GbaPpuScanlineWorkspace::new())),
         }
     }
 
