@@ -1,0 +1,32 @@
+GBA performance architecture session.
+
+Context:
+- Continued through docs/architecture/gba-performance-next-architecture-wins.md after the latest profile showed ARM7TDMI timing/decode, runtime boundaries, and PPU row work as peer hotspots.
+- Followed the execution runbook: checked README.md, docs/architecture/dependency-rules.md, recent session logs, and current git state before changing code.
+
+Changes:
+- Added cached handler-kind gating for ARM7TDMI internal wait probes.
+  - ARM cached data-processing-register instructions now only run the register-shift wait probe.
+  - ARM cached multiply instructions now only run the multiply wait probe.
+  - Thumb cached register-operation instructions keep the combined register-shift/multiply probe.
+  - Cache misses and unknown decoded instructions keep the conservative old full probe path.
+- Added standard-step decoded instruction hints so step.rs can reuse the decode-cache peek already done for runtime batching when standard execution needs the same decoded instruction.
+  - Block-store decoded instructions still take precedence.
+  - Hints are discarded if flushing already-batched runtime cycles may service hardware before the instruction.
+- Trimmed the remaining architecture doc bullets to acknowledge cached internal-wait family gates and standard-step decoded hints.
+
+Verification:
+- cargo test -p emulation-gba-machine game_pak_prefetch -- --nocapture
+- cargo test -p emulation-gba-machine register_only_cached_tail_matches_generic_entry_runtime_state -- --nocapture
+- cargo test -p emulation-gba-machine block_store -- --nocapture
+- cargo test --workspace
+- git diff --check
+
+Commits:
+- 4a2d9847 Gate ARM7TDMI internal wait probes
+- ecd822eb Reuse standard step decoded instruction hints
+
+Remaining work:
+- Reprofile after this pair of ARM7TDMI reductions to confirm whether decode-cache lookup and internal wait helpers moved down.
+- Continue ARM7TDMI work where profiles still show timing-surface access, block-transfer payload execution, or execution-address queries.
+- If ARM7TDMI falls enough, move to the PPU bitmap/object-row work called out in the architecture doc.
