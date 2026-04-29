@@ -1,0 +1,27 @@
+GBA performance architecture checkpoint.
+
+Context:
+- Continued from the cached Thumb transfer timing facts checkpoint.
+- Targeted the ARM7TDMI timing/decode section in docs/architecture/gba-performance-next-architecture-wins.md.
+
+Changes:
+- Added compact cached ARM block-transfer timing correction facts to decoded instruction metadata.
+- Carried the ARM timing correction through active block-store slabs so cached active tails retain it.
+- The execution path now prefers cached ARM block-transfer load/store and effective word-count facts when the ARM condition succeeds.
+- Kept condition-failed ARM block transfers on the no-correction path so failed predicates do not pay block-transfer body timing.
+- Updated the architecture tracker to leave remaining work around block-transfer execution walks and payload specialization instead of timing mask counts.
+
+Verification:
+- cargo fmt -p emulation-gba-machine
+- cargo test -p emulation-gba-machine cached_common_visible_rom_decoded_instruction_stores_arm_block_transfer_timing_correction
+- cargo test -p emulation-gba-machine cached_common_visible_rom_decoded_instruction_stores_handler_kinds_and_flags
+- cargo test -p emulation-gba-machine arm_game_pak_load_multiple_uses_mgba_block_transfer_timing
+- cargo test -p emulation-gba-machine committed_block_ops_live_in_parallel_slabs
+- cargo test -p emulation-gba-machine arm_game_pak_condition_failed_load_multiple_program_counter_write_falls_through_without_loading_registers
+- git diff --check
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Notes:
+- Existing warning streams remain, mainly deprecated owned step helpers and older unused PPU/test-only helpers.
+- Next likely work: either reduce repeated timing-surface setup for cached decoded instructions or pivot to the PPU display-frequency report before row/object-cache specialization.

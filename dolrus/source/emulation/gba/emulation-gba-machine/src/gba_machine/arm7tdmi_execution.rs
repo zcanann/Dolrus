@@ -1,7 +1,8 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{
-    Arm7tdmiArmOpcodeFamily, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbOpcodeFamily, execute_decoded_arm7tdmi_thumb_block_data_transfer_opcode,
-    try_execute_arm7tdmi_arm_opcode, try_execute_arm7tdmi_arm_opcode_in_family, try_execute_arm7tdmi_thumb_opcode, try_execute_arm7tdmi_thumb_opcode_in_family,
+    Arm7tdmiArmBlockDataTransferExecutionOutcome, Arm7tdmiArmOpcodeExecutionOutcome, Arm7tdmiArmOpcodeFamily, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth,
+    Arm7tdmiThumbOpcodeFamily, execute_decoded_arm7tdmi_thumb_block_data_transfer_opcode, try_execute_arm7tdmi_arm_opcode,
+    try_execute_arm7tdmi_arm_opcode_in_family, try_execute_arm7tdmi_thumb_opcode, try_execute_arm7tdmi_thumb_opcode_in_family,
 };
 use emulation_arm_core::{
     ARM_GENERAL_REGISTER_COUNT, ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister,
@@ -325,7 +326,12 @@ impl GbaMachine {
                     if wait_cycle_count != 0 {
                         memory.record_prefetchable_wait_cycles(wait_cycle_count)?;
                     }
-                    (opcode_bits, execution_outcome, None)
+                    let decoded_block_transfer_timing = matched_cached_decoded_instruction.and_then(|instruction| {
+                        instruction
+                            .arm_block_data_transfer_timing_correction
+                            .timing_correction()
+                    });
+                    (opcode_bits, execution_outcome, decoded_block_transfer_timing)
                 }
                 ArmExecutionMode::Thumb => {
                     let opcode_bits = memory.load_current_opcode_bits(
@@ -380,6 +386,7 @@ impl GbaMachine {
                 }
             };
 
+            let decoded_block_transfer_timing = decoded_block_transfer_timing_for_execution_outcome(decoded_block_transfer_timing, &execution_outcome);
             if let Some((load_operation, transfer_word_count)) = decoded_block_transfer_timing.or_else(|| {
                 execution_outcome
                     .block_transfer_timing()
@@ -912,6 +919,22 @@ fn execute_thumb_opcode_with_optional_cached_decoded_instruction(
     };
 
     try_execute_arm7tdmi_thumb_opcode_in_family(register_file, memory, opcode_bits, opcode_family)
+}
+
+fn decoded_block_transfer_timing_for_execution_outcome(
+    decoded_block_transfer_timing: Option<(bool, u8)>,
+    execution_outcome: &GbaMachineArm7tdmiInstructionExecutionOutcome,
+) -> Option<(bool, u8)> {
+    if matches!(
+        execution_outcome,
+        GbaMachineArm7tdmiInstructionExecutionOutcome::Arm(Arm7tdmiArmOpcodeExecutionOutcome::BlockDataTransfer(
+            Arm7tdmiArmBlockDataTransferExecutionOutcome::ConditionFailed,
+        ))
+    ) {
+        return None;
+    }
+
+    decoded_block_transfer_timing
 }
 
 const fn cached_decoded_instruction_for_opcode(

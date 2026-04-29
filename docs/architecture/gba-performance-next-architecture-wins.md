@@ -59,7 +59,7 @@ Remaining work:
 - Carry remaining compact waitstate/timing facts in decoded instruction metadata where invalidation rules are clear.
 - Avoid repeated decode-lane and execution-address queries inside stable active block tails.
 - Carry transferred word count, first register, last register, base writeback, empty-list, and PC-load facts as compact decoded metadata.
-- Avoid remaining ARM block-transfer mask scans where the decoded form is stable.
+- Avoid remaining block-transfer execution walk scans where the decoded form is stable.
 - Specialize safe WRAM/ROM transfer payloads only where memory region and access ordering are proven.
 - Leave MMIO, BIOS-sensitive, cartridge side-effect, executable-memory-writing, PC-load, and unusual writeback cases on generic paths until audited.
 - Add invalidation tests before widening store-heavy cases.
