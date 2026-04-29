@@ -1,0 +1,20 @@
+Session focus:
+- Continued `gba-performance-next-architecture-wins.md` runtime-boundary source narrowing after the PPU-edge DMA checkpoint.
+- Reconciled latest benchmark priorities by finishing the timer-overflow IRQ-delay exact-boundary slice, then moving the architecture tracker toward ARM7TDMI timing/decode as the next major CPU-side batch.
+
+Changes made:
+- Taught `service_exact_runtime_boundary_cycle` to consume timer-overflow IRQ-entry delay immediately when an exact timer boundary arms an enabled timer IRQ.
+- Added per-timer handled-overflow accounting so the public step fallback skips only timer IRQ-delay work that exact service already handled, while still covering any later broad-chunk timer overflows in the same public step.
+- Preserved conservative broad hardware chunk behavior and normalized exact-only accounting in the existing exact-vs-broad simultaneous PPU/timer comparison test.
+- Added a focused exact timer boundary test covering remaining-cycle IRQ-delay consumption.
+- Cleaned `docs/architecture/gba-performance-next-architecture-wins.md` so timer plus IRQ delay is no longer listed as remaining work, and ARM7TDMI timing/decode is now the suggested next priority unless a fresh profile says otherwise.
+
+Verification:
+- `cargo test -p emulation-gba-machine step::tests::`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next suggested work:
+- Start the ARM7TDMI timing/decode hot-path slice, preferably by reducing repeated timing-surface setup or carrying compact decoded facts for stable Thumb block transfers.
+- Revisit runtime-boundary source narrowing only if fresh profiling still ranks it above CPU decode/timing or PPU row work.

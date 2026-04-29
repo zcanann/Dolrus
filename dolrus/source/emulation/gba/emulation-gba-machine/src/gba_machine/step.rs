@@ -80,7 +80,7 @@ impl GbaMachine {
         let ppu_step_outcome = ppu_runtime_step_outcome.ppu_step_outcome;
         let collect_dma_service_diagnostics = step_collection.collect_dma_service_diagnostics();
 
-        if machine_active_cycle_count != 0 && arm7tdmi_step_summary.any_timer_overflowed() {
+        if machine_active_cycle_count != 0 && arm7tdmi_step_summary.any_unhandled_timer_irq_delay_overflowed() {
             consume_post_timer_overflow_cycles_if_irq_delay_was_newly_armed(self, &arm7tdmi_step_summary)?;
         }
 
@@ -214,6 +214,7 @@ struct GbaMachineArm7tdmiStepSummary {
     ppu_runtime_step_outcome: GbaMachinePpuRuntimeStepOutcome,
     serial_step_outcome: GbaSerialStepOutcome,
     serviced_dma_transfer_count: u32,
+    timer_overflow_irq_delay_handled_counts_at_exact_boundary: [u32; GBA_TIMER_COUNT],
     timer_overflow_counts: [u32; GBA_TIMER_COUNT],
     timer_overflow_elapsed_cycle_counts: [ZeroIsNoneU32; GBA_TIMER_COUNT],
     vblank_dma_activation_count: u32,
@@ -221,10 +222,11 @@ struct GbaMachineArm7tdmiStepSummary {
 }
 
 impl GbaMachineArm7tdmiStepSummary {
-    fn any_timer_overflowed(&self) -> bool {
-        self.timer_overflow_counts
-            .iter()
-            .any(|overflow_count| *overflow_count != 0)
+    fn any_unhandled_timer_irq_delay_overflowed(&self) -> bool {
+        GbaTimerId::ALL.iter().any(|timer_id| {
+            let timer_index = timer_id.index();
+            self.timer_overflow_counts[timer_index] > self.timer_overflow_irq_delay_handled_counts_at_exact_boundary[timer_index]
+        })
     }
 
     fn record_ppu_dma_boundary_summary(
@@ -402,6 +404,13 @@ impl GbaMachineRuntimeBoundaryAccumulator {
                 chunk.active_cycle_count,
             )?;
         }
+        for timer_id in GbaTimerId::ALL {
+            let timer_index = timer_id.index();
+            arm7tdmi_step_summary.timer_overflow_irq_delay_handled_counts_at_exact_boundary[timer_index] = arm7tdmi_step_summary
+                .timer_overflow_irq_delay_handled_counts_at_exact_boundary[timer_index]
+                .checked_add(chunk.timer_overflow_irq_delay_handled_counts_at_exact_boundary[timer_index])
+                .ok_or_else(|| DolrusError::new("gba machine exact timer IRQ delay handled overflow count accumulation overflowed"))?;
+        }
         if step_collection.collect_public_timer_step_outcome() && !timer_step_chunk_is_eventless {
             step_outcome.record_timer_step_chunk_with_elapsed_cycles(
                 chunk.timer_step_chunk,
@@ -469,6 +478,7 @@ pub(super) struct GbaMachineRuntimeHardwareStep {
     ppu_dma_boundary_summary: GbaMachinePpuDmaBoundarySummary,
     ppu_runtime_step_outcome: GbaMachinePpuRuntimeStepOutcome,
     serial_step_outcome: GbaSerialStepOutcome,
+    timer_overflow_irq_delay_handled_counts_at_exact_boundary: [u32; GBA_TIMER_COUNT],
     timer_step_chunk: GbaTimerStepChunk,
 }
 
@@ -486,6 +496,7 @@ impl GbaMachineRuntimeHardwareStep {
             ppu_dma_boundary_summary: GbaMachinePpuDmaBoundarySummary::default(),
             ppu_runtime_step_outcome,
             serial_step_outcome,
+            timer_overflow_irq_delay_handled_counts_at_exact_boundary: [0; GBA_TIMER_COUNT],
             timer_step_chunk,
         }
     }
@@ -495,6 +506,14 @@ impl GbaMachineRuntimeHardwareStep {
         ppu_dma_boundary_summary: GbaMachinePpuDmaBoundarySummary,
     ) -> Self {
         self.ppu_dma_boundary_summary = ppu_dma_boundary_summary;
+        self
+    }
+
+    fn with_timer_overflow_irq_delay_handled_counts_at_exact_boundary(
+        mut self,
+        timer_overflow_irq_delay_handled_counts_at_exact_boundary: [u32; GBA_TIMER_COUNT],
+    ) -> Self {
+        self.timer_overflow_irq_delay_handled_counts_at_exact_boundary = timer_overflow_irq_delay_handled_counts_at_exact_boundary;
         self
     }
 
@@ -2252,6 +2271,11 @@ fn service_exact_runtime_boundary_cycle(
             GbaTimerStepChunk::default()
         }
     };
+    let timer_overflow_irq_delay_handled_counts_at_exact_boundary = if boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::TimerOverflow) {
+        consume_exact_timer_overflow_cycles_if_irq_delay_was_newly_armed(machine, timer_step_chunk, remaining_cycles_after_boundary)?
+    } else {
+        [0; GBA_TIMER_COUNT]
+    };
     let audio_step_chunk = {
         let register_bank = machine.memory_map.io_register_bank_mut()?;
         if timer_or_audio_boundary {
@@ -2312,7 +2336,8 @@ fn service_exact_runtime_boundary_cycle(
         ppu_runtime_step_outcome,
         serial_step_outcome,
     )
-    .with_ppu_dma_boundary_summary(ppu_dma_boundary_summary))
+    .with_ppu_dma_boundary_summary(ppu_dma_boundary_summary)
+    .with_timer_overflow_irq_delay_handled_counts_at_exact_boundary(timer_overflow_irq_delay_handled_counts_at_exact_boundary))
 }
 
 fn serviced_eventful_runtime_deadline_sources(boundary_reasons: GbaMachineRuntimeBoundaryReasonSet) -> u8 {
@@ -2838,6 +2863,42 @@ fn consume_post_non_cpu_event_cycles_if_irq_delay_was_newly_armed_by_ppu(
     }
 
     consume_post_non_cpu_event_cycles_if_irq_delay_was_newly_armed(machine, remaining_cycles_after_phase_edge)
+}
+
+fn consume_exact_timer_overflow_cycles_if_irq_delay_was_newly_armed(
+    machine: &mut GbaMachine,
+    timer_step_chunk: GbaTimerStepChunk,
+    remaining_cycles_after_boundary: u32,
+) -> Result<[u32; GBA_TIMER_COUNT], DolrusError> {
+    if !timer_step_chunk.any_overflowed() {
+        return Ok([0; GBA_TIMER_COUNT]);
+    }
+
+    let handled_timer_overflow_counts = {
+        let mut handled_timer_overflow_counts = [0; GBA_TIMER_COUNT];
+        let interrupt_enable_mask = machine.memory_map.io_register_bank()?.interrupt_enable();
+        let timer_overflow_cycle_counts = machine.runtime_scratch.runtime_timer_overflow_cycle_counts();
+        for timer_id in GbaTimerId::ALL {
+            if interrupt_enable_mask & timer_id.interrupt_kind().bit_mask() == 0 {
+                continue;
+            }
+            let overflow_post_event_cycle_counts = timer_step_chunk.overflow_post_event_cycle_counts(timer_overflow_cycle_counts, timer_id);
+            if !overflow_post_event_cycle_counts.is_empty() {
+                handled_timer_overflow_counts[timer_id.index()] = overflow_post_event_cycle_counts.len() as u32;
+            }
+        }
+
+        handled_timer_overflow_counts
+    };
+    if handled_timer_overflow_counts
+        .iter()
+        .all(|handled_timer_overflow_count| *handled_timer_overflow_count == 0)
+    {
+        return Ok([0; GBA_TIMER_COUNT]);
+    }
+
+    consume_post_non_cpu_event_cycles_if_irq_delay_was_newly_armed(machine, remaining_cycles_after_boundary)?;
+    Ok(handled_timer_overflow_counts)
 }
 
 fn consume_post_timer_overflow_cycles_if_irq_delay_was_newly_armed(
@@ -3461,6 +3522,7 @@ mod tests {
 
         let mut exact_step_without_dma_accounting = exact_step;
         exact_step_without_dma_accounting.ppu_dma_boundary_summary = super::GbaMachinePpuDmaBoundarySummary::default();
+        exact_step_without_dma_accounting.timer_overflow_irq_delay_handled_counts_at_exact_boundary = [0; super::GBA_TIMER_COUNT];
         assert_eq!(exact_step_without_dma_accounting, broad_step);
         assert_eq!(exact_step.ppu_dma_boundary_summary.hblank_trigger_count, 1);
         assert_eq!(read_timer0_count(&exact_machine), read_timer0_count(&broad_machine));
@@ -3555,6 +3617,28 @@ mod tests {
         assert_eq!(step_outcome.serviced_dma_transfer_count(), 1);
         assert_eq!(read_halfword(&machine, 0x0300_0200), 0x1111);
         assert_eq!(read_halfword(&machine, 0x0300_0202), 0);
+    }
+
+    #[test]
+    fn exact_timer_boundary_consumes_timer_irq_delay_with_remaining_cycles() {
+        let mut machine = build_timer0_overflow_irq_test_machine();
+        let next_boundary = next_eventless_runtime_boundary(&mut machine).unwrap().unwrap();
+
+        assert_eq!(next_boundary.cycle_count, 1);
+        assert!(
+            next_boundary
+                .reasons
+                .contains(GbaMachineRuntimeBoundaryReason::TimerOverflow)
+        );
+
+        let exact_step = service_exact_runtime_boundary_cycle(&mut machine, next_boundary.reasons, 3, false).unwrap();
+
+        assert_eq!(exact_step.timer_step_chunk.overflow_count(GbaTimerId::Timer0), 1);
+        assert_eq!(
+            exact_step.timer_overflow_irq_delay_handled_counts_at_exact_boundary[GbaTimerId::Timer0.index()],
+            1
+        );
+        assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(4));
     }
 
     #[test]
