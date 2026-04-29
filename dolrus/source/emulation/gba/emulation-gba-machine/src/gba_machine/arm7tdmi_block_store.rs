@@ -300,12 +300,22 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
     decoded_instruction: CachedDecodedInstruction,
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
     next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
 }
 
 impl GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
     pub(super) const fn decoded_instruction(self) -> CachedDecodedInstruction {
         self.decoded_instruction
+    }
+
+    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
+        self.execution_mode
+    }
+
+    pub(super) const fn instruction_address(self) -> u32 {
+        self.instruction_address
     }
 
     pub(super) const fn next_tail_cursor(self) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
@@ -851,6 +861,8 @@ impl GbaMachineArm7tdmiBlockStore {
 
         Some(GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
             decoded_instruction: active_block_tail_cursor.decoded_instruction,
+            execution_mode: active_block_tail_cursor.execution_mode,
+            instruction_address: active_block_tail_cursor.instruction_address,
             next_tail_cursor,
         })
     }

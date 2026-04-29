@@ -134,6 +134,8 @@ impl GbaMachine {
             return Ok(None);
         };
         let cached_decoded_instruction = consumed_tail_cursor.decoded_instruction();
+        let instruction_address = consumed_tail_cursor.instruction_address();
+        let execution_mode = consumed_tail_cursor.execution_mode();
         let next_tail_cursor = consumed_tail_cursor.next_tail_cursor();
         #[cfg(test)]
         {
@@ -153,7 +155,7 @@ impl GbaMachine {
                     .saturating_add(1);
             }
             return self
-                .execute_next_register_only_cached_arm7tdmi_instruction(cached_decoded_instruction)
+                .execute_next_register_only_cached_arm7tdmi_instruction(cached_decoded_instruction, instruction_address, execution_mode)
                 .map(|instruction_step| Some(GbaMachineArm7tdmiRuntimeSafeTailInstructionStep::new(instruction_step, next_tail_cursor)));
         }
 
@@ -519,6 +521,8 @@ impl GbaMachine {
     fn execute_next_register_only_cached_arm7tdmi_instruction(
         &mut self,
         cached_decoded_instruction: CachedDecodedInstruction,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
     ) -> Result<GbaMachineArm7tdmiInstructionStep, DolrusError> {
         let fetch_kind = if self.arm7tdmi_next_instruction_fetch_is_sequential {
             GbaMachineArm7tdmiFetchKind::Sequential
@@ -526,11 +530,6 @@ impl GbaMachine {
             GbaMachineArm7tdmiFetchKind::NonSequential
         };
         let game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
-        let execution_mode = self
-            .arm7tdmi_register_file
-            .program_status_register()
-            .execution_mode();
-        let instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, execution_mode)?;
         if fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential || self.arm7tdmi_sequential_fetch_queue.is_empty() {
             self.arm7tdmi_sequential_fetch_queue
                 .prime_prefetched_future_window(&mut self.memory_map, execution_mode, instruction_address);

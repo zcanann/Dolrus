@@ -1,0 +1,23 @@
+GBA performance architecture pass: active-tail cursor context
+
+Context:
+- Continued the ARM7TDMI timing/decode hot-path work from `docs/architecture/gba-performance-next-architecture-wins.md`.
+- The latest benchmark still showed heavy cost in active-tail execution, instruction address/mode helpers, decode/cache lookup, and timing surface setup.
+- Previous checkpoint materialized cached-tail fetch timing directly.
+
+Changes:
+- Carried the already-validated execution mode and instruction address through `GbaMachineArm7tdmiConsumedActiveBlockTailCursor`.
+- Updated the register-only cached active-tail executor to consume that cursor context instead of recomputing execution mode from CPSR and instruction address from the register file.
+- This keeps the active-tail path more data-carried and avoids repeated status/address helper work after the block-store cursor has already proven the current instruction identity.
+
+Verification:
+- `cargo test -p emulation-gba-machine arm7tdmi_execution_tests::block_store_tests::register_only_cached_tail_matches_generic_entry_runtime_state`
+- `cargo test -p emulation-gba-machine arm7tdmi_execution_tests::block_store_tests::runtime_safe_tail_uses_register_only_cached_entry_for_program_status_reads`
+- `cargo test -p emulation-gba-machine arm7tdmi_execution_tests::block_store_tests::runtime_safe_tail_uses_register_only_cached_entry_for_program_status_flag_writes`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes / next likely work:
+- Continue reducing repeated instruction timing-surface setup and decode/cache lookup overhead in the active-tail path.
+- Good next slices: carry more compact fetch/timing facts in active-tail metadata, or precompute Thumb block-transfer register-mask walk plans now that block-transfer memory addresses and active-tail instruction context are both being carried.
