@@ -1,0 +1,30 @@
+GBA performance architecture session.
+
+Read context:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-04-28-19-56-23.txt.txt
+- session_logs/2026-04-28-19-48-45.txt.txt
+- docs/architecture/gba-performance-next-architecture-wins.md
+
+Changes:
+- Carried instruction fetch access facts through active ARM7TDMI block-tail cursors.
+- Added access width and access region to active and consumed tail cursor metadata.
+- Threaded the cached tail access facts into the register-only cached execution path.
+- Split materialized instruction cycle-counting setup so hot callers can provide already-known fetch facts while the existing test/generic wrapper still derives them.
+- Extended the active-tail cursor test to assert the carried ARM/EWRAM fetch facts.
+- Cleaned the GBA performance architecture tracker by removing completed Thumb block-transfer walk-plan work and narrowing the remaining compact metadata item to remaining waitstate/timing facts.
+
+Verification:
+- cargo fmt -p emulation-gba-machine
+- cargo test -p emulation-gba-machine active_tail_cursor_view_bundles_next_op_address_mode_and_runtime_safe_count
+- cargo test -p emulation-gba-machine register_only_cached_tail_matches_generic_entry_runtime_state
+- cargo test -p emulation-gba-machine runtime_safe_tail_uses_register_only_cached_entry_for_program_status_reads
+- cargo test -p emulation-gba-machine materialized_instruction_cycle_counting_matches_cached_fetch_stream_timing
+- git diff --check
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Notes:
+- Existing warning streams remain, mostly deprecated owned step helpers and older unused PPU/test-only helpers.
+- Next likely work: continue ARM7TDMI hot-path reduction by avoiding repeated execution-address/decode-lane queries in stable active block tails, or carry remaining decoded waitstate/timing facts if invalidation rules are clear enough.

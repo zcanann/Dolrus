@@ -56,9 +56,8 @@ The latest profile shows instruction cycle counting, timing-surface lookup, deco
 Remaining work:
 
 - Reduce repeated instruction timing-surface setup for cached decoded instructions where execution region and waitstate state are already known.
-- Carry compact timing/access facts in decoded instruction or active-tail metadata where invalidation rules are clear.
+- Carry remaining compact waitstate/timing facts in decoded instruction metadata where invalidation rules are clear.
 - Avoid repeated decode-lane and execution-address queries inside stable active block tails.
-- Precompute register-mask walk plans for stable decoded Thumb block transfers.
 - Carry transferred word count, first register, last register, base writeback, empty-list, and PC-load facts as compact decoded metadata.
 - Avoid repeated mask scans where the decoded form is stable.
 - Specialize safe WRAM/ROM transfer payloads only where memory region and access ordering are proven.

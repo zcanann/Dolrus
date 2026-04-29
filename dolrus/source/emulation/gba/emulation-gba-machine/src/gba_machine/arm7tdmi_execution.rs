@@ -15,7 +15,7 @@ use super::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMa
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind, DecodedMemoryKind};
 use super::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefetchedOpcodeState;
 use super::arm7tdmi_timing::{
-    GbaMachineArm7tdmiFetchKind, arm_instruction_multiply_wait_cycle_count, arm_instruction_register_shift_wait_cycle_count,
+    GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiFetchKind, arm_instruction_multiply_wait_cycle_count, arm_instruction_register_shift_wait_cycle_count,
     thumb_instruction_multiply_wait_cycle_count, thumb_instruction_register_shift_wait_cycle_count,
 };
 use super::hle_software_interrupt::{decode_hle_arm_software_interrupt, decode_hle_thumb_software_interrupt};
@@ -135,6 +135,8 @@ impl GbaMachine {
         };
         let cached_decoded_instruction = consumed_tail_cursor.decoded_instruction();
         let instruction_address = consumed_tail_cursor.instruction_address();
+        let instruction_access_region = consumed_tail_cursor.instruction_access_region();
+        let instruction_access_width = consumed_tail_cursor.instruction_access_width();
         let execution_mode = consumed_tail_cursor.execution_mode();
         let next_tail_cursor = consumed_tail_cursor.next_tail_cursor();
         #[cfg(test)]
@@ -155,7 +157,13 @@ impl GbaMachine {
                     .saturating_add(1);
             }
             return self
-                .execute_next_register_only_cached_arm7tdmi_instruction(cached_decoded_instruction, instruction_address, execution_mode)
+                .execute_next_register_only_cached_arm7tdmi_instruction(
+                    cached_decoded_instruction,
+                    instruction_address,
+                    instruction_access_width,
+                    instruction_access_region,
+                    execution_mode,
+                )
                 .map(|instruction_step| Some(GbaMachineArm7tdmiRuntimeSafeTailInstructionStep::new(instruction_step, next_tail_cursor)));
         }
 
@@ -522,6 +530,8 @@ impl GbaMachine {
         &mut self,
         cached_decoded_instruction: CachedDecodedInstruction,
         instruction_address: u32,
+        instruction_access_width: Arm7tdmiMemoryAccessWidth,
+        instruction_access_region: GbaMachineArm7tdmiAccessRegion,
         execution_mode: ArmExecutionMode,
     ) -> Result<GbaMachineArm7tdmiInstructionStep, DolrusError> {
         let fetch_kind = if self.arm7tdmi_next_instruction_fetch_is_sequential {
@@ -540,7 +550,14 @@ impl GbaMachine {
             let mut execution_context = self.begin_arm7tdmi_execution_context();
             let register_file = &mut *execution_context.register_file;
             let memory = &mut execution_context.memory_view;
-            memory.begin_materialized_instruction_cycle_counting(fetch_kind, instruction_address, execution_mode, game_pak_prefetch_state)?;
+            memory.begin_materialized_instruction_cycle_counting_with_fetch_facts(
+                fetch_kind,
+                instruction_address,
+                instruction_access_width,
+                instruction_access_region,
+                execution_mode,
+                game_pak_prefetch_state,
+            )?;
             memory.record_materialized_current_opcode_fetch()?;
 
             let execution_outcome = match execution_mode {

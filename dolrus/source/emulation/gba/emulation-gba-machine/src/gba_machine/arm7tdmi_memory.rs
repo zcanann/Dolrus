@@ -756,10 +756,30 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn begin_materialized_instruction_cycle_counting(
         &mut self,
         fetch_kind: GbaMachineArm7tdmiFetchKind,
         instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+    ) -> Result<(), DolrusError> {
+        self.begin_materialized_instruction_cycle_counting_with_fetch_facts(
+            fetch_kind,
+            instruction_address,
+            execution_mode_access_width(execution_mode),
+            GbaMachineArm7tdmiAccessRegion::from_address(instruction_address),
+            execution_mode,
+            game_pak_prefetch_state,
+        )
+    }
+
+    pub(crate) fn begin_materialized_instruction_cycle_counting_with_fetch_facts(
+        &mut self,
+        fetch_kind: GbaMachineArm7tdmiFetchKind,
+        instruction_address: u32,
+        instruction_access_width: Arm7tdmiMemoryAccessWidth,
+        instruction_access_region: GbaMachineArm7tdmiAccessRegion,
         execution_mode: ArmExecutionMode,
         game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     ) -> Result<(), DolrusError> {
@@ -769,8 +789,8 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             fetch_kind,
             instruction_address,
             execution_mode,
-            execution_mode_access_width(execution_mode),
-            GbaMachineArm7tdmiAccessRegion::from_address(instruction_address),
+            instruction_access_width,
+            instruction_access_region,
             game_pak_prefetch_state,
             *self.arm7tdmi_timing_surface,
         ));

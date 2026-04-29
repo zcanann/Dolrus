@@ -1,6 +1,7 @@
+use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
-use super::super::{GbaMachine, arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiMachineWorkRamWriteContext};
+use super::super::{GbaMachine, arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiMachineWorkRamWriteContext, arm7tdmi_timing::GbaMachineArm7tdmiAccessRegion};
 use super::execution_test_support::{write_halfword, write_word};
 use crate::GbaMachineStepOutcome;
 
@@ -127,6 +128,8 @@ fn active_tail_cursor_view_bundles_next_op_address_mode_and_runtime_safe_count()
 
     assert_eq!(active_tail_cursor.instruction_address(), SECOND_INSTRUCTION_ADDRESS);
     assert_eq!(active_tail_cursor.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(active_tail_cursor.instruction_access_width(), Arm7tdmiMemoryAccessWidth::Word);
+    assert_eq!(active_tail_cursor.instruction_access_region(), GbaMachineArm7tdmiAccessRegion::Ewram);
     assert_eq!(active_tail_cursor.decoded_instruction().raw_opcode_bits, ARM_ADD_R1_OPCODE);
     assert_eq!(active_tail_cursor.remaining_runtime_safe_op_count(), 2);
 }

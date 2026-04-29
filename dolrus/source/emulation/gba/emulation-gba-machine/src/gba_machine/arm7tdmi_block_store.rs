@@ -14,6 +14,7 @@ use super::arm7tdmi_decode_cache::{
     CachedDecodedInstruction, DecodedHandlerKind, DecodedInstructionFlags, DecodedMemoryKind, DecodedThumbBlockDataTransferOpcode, DecodedTimingKind,
     GbaMachineArm7tdmiDecodeCache,
 };
+use super::arm7tdmi_timing::GbaMachineArm7tdmiAccessRegion;
 
 const GBA_ARM7TDMI_BLOCK_CACHE_PAGE_SIZE_BYTES: u32 = 1024;
 const GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT: u32 = 0x0001_0000;
@@ -274,6 +275,8 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailCursor {
     active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor,
     block_op_index: usize,
     decoded_instruction: CachedDecodedInstruction,
+    instruction_access_region: GbaMachineArm7tdmiAccessRegion,
+    instruction_access_width: Arm7tdmiMemoryAccessWidth,
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
     remaining_runtime_safe_op_count: u16,
@@ -292,6 +295,16 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
         self.instruction_address
     }
 
+    #[cfg(test)]
+    pub(super) const fn instruction_access_region(self) -> GbaMachineArm7tdmiAccessRegion {
+        self.instruction_access_region
+    }
+
+    #[cfg(test)]
+    pub(super) const fn instruction_access_width(self) -> Arm7tdmiMemoryAccessWidth {
+        self.instruction_access_width
+    }
+
     pub(super) const fn remaining_runtime_safe_op_count(self) -> u16 {
         self.remaining_runtime_safe_op_count
     }
@@ -300,6 +313,8 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
     decoded_instruction: CachedDecodedInstruction,
+    instruction_access_region: GbaMachineArm7tdmiAccessRegion,
+    instruction_access_width: Arm7tdmiMemoryAccessWidth,
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
     next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
@@ -316,6 +331,14 @@ impl GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
 
     pub(super) const fn instruction_address(self) -> u32 {
         self.instruction_address
+    }
+
+    pub(super) const fn instruction_access_region(self) -> GbaMachineArm7tdmiAccessRegion {
+        self.instruction_access_region
+    }
+
+    pub(super) const fn instruction_access_width(self) -> Arm7tdmiMemoryAccessWidth {
+        self.instruction_access_width
     }
 
     pub(super) const fn next_tail_cursor(self) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
@@ -845,6 +868,8 @@ impl GbaMachineArm7tdmiBlockStore {
                     },
                     block_op_index: next_block_op_index,
                     decoded_instruction: next_block_op.decoded_instruction(),
+                    instruction_access_region: GbaMachineArm7tdmiAccessRegion::from_address(next_block_op.instruction_address),
+                    instruction_access_width: instruction_access_width_for_execution_mode(header.execution_mode),
                     execution_mode: header.execution_mode,
                     instruction_address: next_block_op.instruction_address,
                     remaining_runtime_safe_op_count: self.runtime_safe_active_tail_op_count_from_header(header, next_op_offset),
@@ -861,6 +886,8 @@ impl GbaMachineArm7tdmiBlockStore {
 
         Some(GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
             decoded_instruction: active_block_tail_cursor.decoded_instruction,
+            instruction_access_region: active_block_tail_cursor.instruction_access_region,
+            instruction_access_width: active_block_tail_cursor.instruction_access_width,
             execution_mode: active_block_tail_cursor.execution_mode,
             instruction_address: active_block_tail_cursor.instruction_address,
             next_tail_cursor,
@@ -894,6 +921,8 @@ impl GbaMachineArm7tdmiBlockStore {
             active_block_cursor,
             block_op_index,
             decoded_instruction: block_op.decoded_instruction(),
+            instruction_access_region: GbaMachineArm7tdmiAccessRegion::from_address(block_op.instruction_address),
+            instruction_access_width: instruction_access_width_for_execution_mode(execution_mode),
             execution_mode,
             instruction_address,
             remaining_runtime_safe_op_count: self.runtime_safe_active_tail_op_count_from_header(header, active_block_cursor.next_op_offset),
@@ -1364,6 +1393,13 @@ const fn iwram_local_address(address: u32) -> Option<u32> {
     }
 
     Some(address.wrapping_sub(GBA_IWRAM_START_ADDRESS) % GBA_IWRAM_BYTE_COUNT)
+}
+
+const fn instruction_access_width_for_execution_mode(execution_mode: ArmExecutionMode) -> Arm7tdmiMemoryAccessWidth {
+    match execution_mode {
+        ArmExecutionMode::Arm => Arm7tdmiMemoryAccessWidth::Word,
+        ArmExecutionMode::Thumb => Arm7tdmiMemoryAccessWidth::Halfword,
+    }
 }
 
 #[cfg(test)]
