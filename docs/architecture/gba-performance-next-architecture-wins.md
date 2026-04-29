@@ -27,7 +27,7 @@ The machine-local quiet-window proof is now established and consumed by CPU batc
 Remaining work:
 
 - Continue narrowing `service_exact_runtime_boundary_cycle` by source.
-- Audit simultaneous-source cases in this order: PPU plus DMA trigger, timer plus IRQ delay, serial activity, audio sample plus timer overflow.
+- Audit simultaneous-source cases in this order: timer plus IRQ delay, serial activity, audio sample plus timer overflow.
 - Eventlessly advance unaffected timer/audio/PPU/serial state for the same cycle where this is proven equivalent.
 - Keep broad hardware chunk service as the fallback for unknown or multi-source cases until proven.
 - Keep scheduler-only quiet-window stops conservative until explicit handling exists: `IrqEntryDeadline`, `LowPowerWake`, and `AudioMmioReplayWrite`.

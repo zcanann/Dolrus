@@ -66,11 +66,15 @@ impl GbaMachine {
         step_outcome.record_audio_produced_stereo_samples(self.runtime_scratch.runtime_audio_stereo_samples())?;
         let GbaMachineArm7tdmiStepSummary {
             executed_instruction_count,
+            hblank_dma_activation_count: arm7tdmi_hblank_dma_activation_count,
+            hblank_dma_trigger_count: arm7tdmi_hblank_dma_trigger_count,
             machine_active_cycle_count,
             ppu_runtime_step_outcome,
             serial_step_outcome,
             dma_service_diagnostics: arm7tdmi_dma_service_diagnostics,
             serviced_dma_transfer_count: arm7tdmi_serviced_dma_transfer_count,
+            vblank_dma_activation_count: arm7tdmi_vblank_dma_activation_count,
+            vblank_dma_trigger_count: arm7tdmi_vblank_dma_trigger_count,
             ..
         } = arm7tdmi_step_summary;
         let ppu_step_outcome = ppu_runtime_step_outcome.ppu_step_outcome;
@@ -96,28 +100,42 @@ impl GbaMachine {
                 synchronize_arm7tdmi_irq_entry_delay(self)?;
             }
         }
-        let (hblank_dma_activation_count, hblank_dma_service_summary) = if machine_active_cycle_count == 0 {
+        let hblank_dma_trigger_count = ppu_step_outcome
+            .hblank_start_count()
+            .checked_sub(arm7tdmi_hblank_dma_trigger_count)
+            .ok_or_else(|| DolrusError::new("gba machine exact HBlank DMA trigger accounting exceeded PPU HBlank edge count"))?;
+        let (fallback_hblank_dma_activation_count, hblank_dma_service_summary) = if machine_active_cycle_count == 0 {
             (0, GbaMachineDmaServiceSummary::default())
         } else {
             request_dma_timing_and_consume_post_trigger_cycles(
                 self,
                 GbaDmaTransferTiming::HBlank,
-                ppu_step_outcome.hblank_start_count(),
+                hblank_dma_trigger_count,
                 ppu_runtime_step_outcome.first_hblank_post_edge_cycle_count,
                 collect_dma_service_diagnostics,
             )?
         };
-        let (vblank_dma_activation_count, vblank_dma_service_summary) = if machine_active_cycle_count == 0 {
+        let vblank_dma_trigger_count = ppu_step_outcome
+            .vblank_entry_count()
+            .checked_sub(arm7tdmi_vblank_dma_trigger_count)
+            .ok_or_else(|| DolrusError::new("gba machine exact VBlank DMA trigger accounting exceeded PPU VBlank edge count"))?;
+        let (fallback_vblank_dma_activation_count, vblank_dma_service_summary) = if machine_active_cycle_count == 0 {
             (0, GbaMachineDmaServiceSummary::default())
         } else {
             request_dma_timing_and_consume_post_trigger_cycles(
                 self,
                 GbaDmaTransferTiming::VBlank,
-                ppu_step_outcome.vblank_entry_count(),
+                vblank_dma_trigger_count,
                 ppu_runtime_step_outcome.first_vblank_post_edge_cycle_count,
                 collect_dma_service_diagnostics,
             )?
         };
+        let hblank_dma_activation_count = arm7tdmi_hblank_dma_activation_count
+            .checked_add(fallback_hblank_dma_activation_count)
+            .ok_or_else(|| DolrusError::new("gba machine HBlank DMA activation count overflowed"))?;
+        let vblank_dma_activation_count = arm7tdmi_vblank_dma_activation_count
+            .checked_add(fallback_vblank_dma_activation_count)
+            .ok_or_else(|| DolrusError::new("gba machine VBlank DMA activation count overflowed"))?;
         let serviced_dma_transfer_count = arm7tdmi_serviced_dma_transfer_count
             .checked_add(
                 audio_dma_request_summary
@@ -191,11 +209,15 @@ struct GbaMachineArm7tdmiStepSummary {
     executed_instruction_count: u32,
     machine_active_cycle_count: u32,
     dma_service_diagnostics: GbaMachineDmaServiceDiagnostics,
+    hblank_dma_activation_count: u32,
+    hblank_dma_trigger_count: u32,
     ppu_runtime_step_outcome: GbaMachinePpuRuntimeStepOutcome,
     serial_step_outcome: GbaSerialStepOutcome,
     serviced_dma_transfer_count: u32,
     timer_overflow_counts: [u32; GBA_TIMER_COUNT],
     timer_overflow_elapsed_cycle_counts: [ZeroIsNoneU32; GBA_TIMER_COUNT],
+    vblank_dma_activation_count: u32,
+    vblank_dma_trigger_count: u32,
 }
 
 impl GbaMachineArm7tdmiStepSummary {
@@ -203,6 +225,48 @@ impl GbaMachineArm7tdmiStepSummary {
         self.timer_overflow_counts
             .iter()
             .any(|overflow_count| *overflow_count != 0)
+    }
+
+    fn record_ppu_dma_boundary_summary(
+        &mut self,
+        ppu_dma_boundary_summary: GbaMachinePpuDmaBoundarySummary,
+        collect_dma_service_diagnostics: bool,
+    ) -> Result<(), DolrusError> {
+        self.hblank_dma_trigger_count = self
+            .hblank_dma_trigger_count
+            .checked_add(ppu_dma_boundary_summary.hblank_trigger_count)
+            .ok_or_else(|| DolrusError::new("gba machine exact HBlank DMA trigger count overflowed"))?;
+        self.hblank_dma_activation_count = self
+            .hblank_dma_activation_count
+            .checked_add(ppu_dma_boundary_summary.hblank_activation_count)
+            .ok_or_else(|| DolrusError::new("gba machine exact HBlank DMA activation count overflowed"))?;
+        self.vblank_dma_trigger_count = self
+            .vblank_dma_trigger_count
+            .checked_add(ppu_dma_boundary_summary.vblank_trigger_count)
+            .ok_or_else(|| DolrusError::new("gba machine exact VBlank DMA trigger count overflowed"))?;
+        self.vblank_dma_activation_count = self
+            .vblank_dma_activation_count
+            .checked_add(ppu_dma_boundary_summary.vblank_activation_count)
+            .ok_or_else(|| DolrusError::new("gba machine exact VBlank DMA activation count overflowed"))?;
+        self.serviced_dma_transfer_count = self
+            .serviced_dma_transfer_count
+            .checked_add(
+                ppu_dma_boundary_summary
+                    .dma_service_summary
+                    .serviced_transfer_count(),
+            )
+            .ok_or_else(|| DolrusError::new("gba machine exact PPU DMA serviced transfer count overflowed"))?;
+        if collect_dma_service_diagnostics
+            && ppu_dma_boundary_summary
+                .dma_service_summary
+                .serviced_transfer_count()
+                != 0
+        {
+            self.dma_service_diagnostics
+                .accumulate(ppu_dma_boundary_summary.dma_service_summary.diagnostics());
+        }
+
+        Ok(())
     }
 
     fn first_timer_overflow_post_event_cycle_count(
@@ -267,6 +331,25 @@ struct GbaMachineAudioDmaRequestSummary {
     activation_count: u32,
     dma_service_summary: GbaMachineDmaServiceSummary,
     first_post_trigger_cycle_count: ZeroIsNoneU32,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct GbaMachinePpuDmaBoundarySummary {
+    dma_service_summary: GbaMachineDmaServiceSummary,
+    hblank_activation_count: u32,
+    hblank_trigger_count: u32,
+    vblank_activation_count: u32,
+    vblank_trigger_count: u32,
+}
+
+impl GbaMachinePpuDmaBoundarySummary {
+    fn is_eventless(self) -> bool {
+        self.hblank_activation_count == 0
+            && self.hblank_trigger_count == 0
+            && self.vblank_activation_count == 0
+            && self.vblank_trigger_count == 0
+            && self.dma_service_summary.serviced_transfer_count() == 0
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -348,6 +431,9 @@ impl GbaMachineRuntimeBoundaryAccumulator {
                 .serial_step_outcome
                 .accumulate_with_elapsed_cycles(chunk.serial_step_outcome, active_cycle_count_before_chunk, chunk.active_cycle_count)?;
         }
+        if !chunk.ppu_dma_boundary_summary.is_eventless() {
+            arm7tdmi_step_summary.record_ppu_dma_boundary_summary(chunk.ppu_dma_boundary_summary, step_collection.collect_dma_service_diagnostics())?;
+        }
         self.record_serviced_eventless_cycles(chunk.active_cycle_count)
     }
 
@@ -380,6 +466,7 @@ impl GbaMachineRuntimeBoundaryAccumulator {
 pub(super) struct GbaMachineRuntimeHardwareStep {
     active_cycle_count: u32,
     audio_step_chunk: GbaAudioTimerStepChunk,
+    ppu_dma_boundary_summary: GbaMachinePpuDmaBoundarySummary,
     ppu_runtime_step_outcome: GbaMachinePpuRuntimeStepOutcome,
     serial_step_outcome: GbaSerialStepOutcome,
     timer_step_chunk: GbaTimerStepChunk,
@@ -396,15 +483,25 @@ impl GbaMachineRuntimeHardwareStep {
         Self {
             active_cycle_count,
             audio_step_chunk,
+            ppu_dma_boundary_summary: GbaMachinePpuDmaBoundarySummary::default(),
             ppu_runtime_step_outcome,
             serial_step_outcome,
             timer_step_chunk,
         }
     }
 
+    fn with_ppu_dma_boundary_summary(
+        mut self,
+        ppu_dma_boundary_summary: GbaMachinePpuDmaBoundarySummary,
+    ) -> Self {
+        self.ppu_dma_boundary_summary = ppu_dma_boundary_summary;
+        self
+    }
+
     fn is_eventless(&self) -> bool {
         self.timer_step_chunk.is_eventless()
             && self.audio_step_chunk.is_eventless()
+            && self.ppu_dma_boundary_summary.is_eventless()
             && self.ppu_runtime_step_outcome.is_eventless()
             && !self.serial_step_outcome.advanced_transfer()
             && !self.serial_step_outcome.transfer_ready_to_finish()
@@ -1842,7 +1939,12 @@ fn service_runtime_step_cycles(
             );
         };
         if next_boundary.cycle_count <= 1 {
-            let next_chunk = service_exact_runtime_boundary_cycle(machine, next_boundary.reasons, active_cycle_count - 1)?;
+            let next_chunk = service_exact_runtime_boundary_cycle(
+                machine,
+                next_boundary.reasons,
+                active_cycle_count - 1,
+                step_collection.collect_dma_service_diagnostics(),
+            )?;
             if step_collection.collect_runtime_boundary_diagnostics() {
                 step_outcome.record_runtime_boundary_exact_cycle();
                 record_runtime_boundary_reason_diagnostics(step_outcome, next_boundary.reasons);
@@ -1875,7 +1977,12 @@ fn service_runtime_step_cycles(
             break;
         }
 
-        let next_chunk = service_exact_runtime_boundary_cycle(machine, next_boundary.reasons, active_cycle_count - 1)?;
+        let next_chunk = service_exact_runtime_boundary_cycle(
+            machine,
+            next_boundary.reasons,
+            active_cycle_count - 1,
+            step_collection.collect_dma_service_diagnostics(),
+        )?;
         if step_collection.collect_runtime_boundary_diagnostics() {
             step_outcome.record_runtime_boundary_exact_cycle();
             record_runtime_boundary_reason_diagnostics(step_outcome, next_boundary.reasons);
@@ -2124,6 +2231,7 @@ fn service_exact_runtime_boundary_cycle(
     machine: &mut GbaMachine,
     boundary_reasons: GbaMachineRuntimeBoundaryReasonSet,
     remaining_cycles_after_boundary: u32,
+    collect_dma_service_diagnostics: bool,
 ) -> Result<GbaMachineRuntimeHardwareStep, DolrusError> {
     const BOUNDARY_SERVICE_CYCLE_COUNT: u32 = 1;
 
@@ -2162,29 +2270,11 @@ fn service_exact_runtime_boundary_cycle(
             GbaAudioTimerStepChunk::default()
         }
     };
-    let ppu_runtime_step_outcome = if boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge) {
+    let (ppu_runtime_step_outcome, ppu_dma_boundary_summary) = if boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge) {
         let irq_delay_was_inactive = machine.arm7tdmi_irq_entry_delay_remaining_cycles.is_none();
-        let mut ppu_runtime_step_outcome = step_ppu_and_capture_visible_frame(machine, BOUNDARY_SERVICE_CYCLE_COUNT)?;
+        let ppu_runtime_step_outcome = step_ppu_and_capture_visible_frame(machine, BOUNDARY_SERVICE_CYCLE_COUNT)?;
         let ppu_step_outcome = ppu_runtime_step_outcome.ppu_step_outcome;
         if remaining_cycles_after_boundary != 0 {
-            if ppu_step_outcome.hblank_start_count() != 0
-                && ppu_runtime_step_outcome
-                    .first_hblank_post_edge_cycle_count
-                    .is_none()
-            {
-                ppu_runtime_step_outcome
-                    .first_hblank_post_edge_cycle_count
-                    .set(remaining_cycles_after_boundary);
-            }
-            if ppu_step_outcome.vblank_entry_count() != 0
-                && ppu_runtime_step_outcome
-                    .first_vblank_post_edge_cycle_count
-                    .is_none()
-            {
-                ppu_runtime_step_outcome
-                    .first_vblank_post_edge_cycle_count
-                    .set(remaining_cycles_after_boundary);
-            }
             if irq_delay_was_inactive
                 && machine.arm7tdmi_irq_entry_delay_remaining_cycles.is_some()
                 && (ppu_step_outcome.hblank_start_count() != 0 || ppu_step_outcome.vblank_entry_count() != 0 || ppu_step_outcome.vcounter_match_count() != 0)
@@ -2193,12 +2283,19 @@ fn service_exact_runtime_boundary_cycle(
             }
         }
 
-        ppu_runtime_step_outcome
+        let ppu_dma_boundary_summary = request_ppu_edge_dma_at_exact_boundary(
+            machine,
+            ppu_runtime_step_outcome,
+            remaining_cycles_after_boundary,
+            collect_dma_service_diagnostics,
+        )?;
+
+        (ppu_runtime_step_outcome, ppu_dma_boundary_summary)
     } else {
         machine
             .ppu_controller
             .advance_cycles_without_phase_edge(BOUNDARY_SERVICE_CYCLE_COUNT)?;
-        GbaMachinePpuRuntimeStepOutcome::default()
+        (GbaMachinePpuRuntimeStepOutcome::default(), GbaMachinePpuDmaBoundarySummary::default())
     };
     let serial_step_outcome = {
         let register_bank = machine.memory_map.io_register_bank()?;
@@ -2214,7 +2311,8 @@ fn service_exact_runtime_boundary_cycle(
         audio_step_chunk,
         ppu_runtime_step_outcome,
         serial_step_outcome,
-    ))
+    )
+    .with_ppu_dma_boundary_summary(ppu_dma_boundary_summary))
 }
 
 fn serviced_eventful_runtime_deadline_sources(boundary_reasons: GbaMachineRuntimeBoundaryReasonSet) -> u8 {
@@ -2620,6 +2718,49 @@ fn request_dma_timing(
     }
 
     Ok((activation_count, dma_service_summary))
+}
+
+fn request_ppu_edge_dma_at_exact_boundary(
+    machine: &mut GbaMachine,
+    ppu_runtime_step_outcome: GbaMachinePpuRuntimeStepOutcome,
+    remaining_cycles_after_boundary: u32,
+    collect_dma_service_diagnostics: bool,
+) -> Result<GbaMachinePpuDmaBoundarySummary, DolrusError> {
+    let hblank_trigger_count = ppu_runtime_step_outcome.ppu_step_outcome.hblank_start_count();
+    let mut first_hblank_post_edge_cycle_count = ppu_runtime_step_outcome.first_hblank_post_edge_cycle_count;
+    if hblank_trigger_count != 0 {
+        first_hblank_post_edge_cycle_count.set_max(remaining_cycles_after_boundary);
+    }
+    let (hblank_activation_count, hblank_dma_service_summary) = request_dma_timing_and_consume_post_trigger_cycles(
+        machine,
+        GbaDmaTransferTiming::HBlank,
+        hblank_trigger_count,
+        first_hblank_post_edge_cycle_count,
+        collect_dma_service_diagnostics,
+    )?;
+    let vblank_trigger_count = ppu_runtime_step_outcome.ppu_step_outcome.vblank_entry_count();
+    let mut first_vblank_post_edge_cycle_count = ppu_runtime_step_outcome.first_vblank_post_edge_cycle_count;
+    if vblank_trigger_count != 0 {
+        first_vblank_post_edge_cycle_count.set_max(remaining_cycles_after_boundary);
+    }
+    let (vblank_activation_count, vblank_dma_service_summary) = request_dma_timing_and_consume_post_trigger_cycles(
+        machine,
+        GbaDmaTransferTiming::VBlank,
+        vblank_trigger_count,
+        first_vblank_post_edge_cycle_count,
+        collect_dma_service_diagnostics,
+    )?;
+    let mut dma_service_summary = GbaMachineDmaServiceSummary::default();
+    dma_service_summary.accumulate_with_diagnostics(hblank_dma_service_summary, collect_dma_service_diagnostics)?;
+    dma_service_summary.accumulate_with_diagnostics(vblank_dma_service_summary, collect_dma_service_diagnostics)?;
+
+    Ok(GbaMachinePpuDmaBoundarySummary {
+        dma_service_summary,
+        hblank_activation_count,
+        hblank_trigger_count,
+        vblank_activation_count,
+        vblank_trigger_count,
+    })
 }
 
 fn step_ppu_and_capture_visible_frame(
@@ -3315,10 +3456,13 @@ mod tests {
                 .reasons
                 .contains(GbaMachineRuntimeBoundaryReason::TimerOverflow)
         );
-        let exact_step = service_exact_runtime_boundary_cycle(&mut exact_machine, next_boundary.reasons, 0).unwrap();
+        let exact_step = service_exact_runtime_boundary_cycle(&mut exact_machine, next_boundary.reasons, 0, false).unwrap();
         let broad_step = step_runtime_hardware_chunk(&mut broad_machine, 1).unwrap();
 
-        assert_eq!(exact_step, broad_step);
+        let mut exact_step_without_dma_accounting = exact_step;
+        exact_step_without_dma_accounting.ppu_dma_boundary_summary = super::GbaMachinePpuDmaBoundarySummary::default();
+        assert_eq!(exact_step_without_dma_accounting, broad_step);
+        assert_eq!(exact_step.ppu_dma_boundary_summary.hblank_trigger_count, 1);
         assert_eq!(read_timer0_count(&exact_machine), read_timer0_count(&broad_machine));
         assert_eq!(
             exact_machine.ppu_controller.cycles_until_next_phase_edge(),
@@ -3371,10 +3515,13 @@ mod tests {
                 .reasons
                 .contains(GbaMachineRuntimeBoundaryReason::SerialTransfer)
         );
-        let exact_step = service_exact_runtime_boundary_cycle(&mut exact_machine, next_boundary.reasons, 0).unwrap();
+        let exact_step = service_exact_runtime_boundary_cycle(&mut exact_machine, next_boundary.reasons, 0, false).unwrap();
         let broad_step = step_runtime_hardware_chunk(&mut broad_machine, 1).unwrap();
 
-        assert_eq!(exact_step, broad_step);
+        let mut exact_step_without_dma_accounting = exact_step;
+        exact_step_without_dma_accounting.ppu_dma_boundary_summary = super::GbaMachinePpuDmaBoundarySummary::default();
+        assert_eq!(exact_step_without_dma_accounting, broad_step);
+        assert_eq!(exact_step.ppu_dma_boundary_summary.hblank_trigger_count, 1);
         assert_eq!(
             exact_machine.active_serial_transfer().unwrap(),
             Some(GbaSerialTransferRequest::Normal8 {
@@ -3384,6 +3531,30 @@ mod tests {
             })
         );
         assert_eq!(exact_machine.active_serial_transfer().unwrap(), broad_machine.active_serial_transfer().unwrap());
+    }
+
+    #[test]
+    fn due_ppu_boundary_services_hblank_dma_before_public_step_fallback() {
+        let mut machine = GbaMachine::new().unwrap();
+        write_halfword(&mut machine, 0x0200_0200, 0x1111);
+        write_halfword(&mut machine, 0x0200_0202, 0x2222);
+        configure_dma_registers(&mut machine, GbaDmaChannelId::Dma1, 0x0200_0200, 0x0300_0200, 1, 0xA200);
+        let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+        machine
+            .ppu_controller
+            .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count)
+            .unwrap();
+
+        let mut step_outcome = crate::GbaMachineStepOutcome::default();
+        machine
+            .step_into_with_collection(1, &mut step_outcome, crate::GbaMachineStepCollection::Full)
+            .unwrap();
+
+        assert_eq!(step_outcome.ppu_step_outcome().hblank_start_count(), 1);
+        assert_eq!(step_outcome.hblank_dma_activation_count(), 1);
+        assert_eq!(step_outcome.serviced_dma_transfer_count(), 1);
+        assert_eq!(read_halfword(&machine, 0x0300_0200), 0x1111);
+        assert_eq!(read_halfword(&machine, 0x0300_0202), 0);
     }
 
     #[test]
@@ -3696,6 +3867,28 @@ mod tests {
             .unwrap()
     }
 
+    fn configure_dma_registers(
+        machine: &mut GbaMachine,
+        channel_id: GbaDmaChannelId,
+        source_address: u32,
+        destination_address: u32,
+        transfer_unit_count: u16,
+        control_value: u16,
+    ) {
+        let source_register_address = GBA_IO_START_ADDRESS + u32::from(channel_id.source_register_offsets().0);
+        let destination_register_address = GBA_IO_START_ADDRESS + u32::from(channel_id.destination_register_offsets().0);
+        let count_and_control_register_address = GBA_IO_START_ADDRESS + u32::from(channel_id.transfer_unit_count_register_offset());
+        let count_and_control_value = u32::from(transfer_unit_count) | (u32::from(control_value) << 16);
+
+        machine
+            .with_arm7tdmi_memory(|memory| {
+                memory.store(source_register_address, Arm7tdmiMemoryAccessWidth::Word, source_address)?;
+                memory.store(destination_register_address, Arm7tdmiMemoryAccessWidth::Word, destination_address)?;
+                memory.store(count_and_control_register_address, Arm7tdmiMemoryAccessWidth::Word, count_and_control_value)
+            })
+            .unwrap();
+    }
+
     fn initialize_arm7tdmi_instruction_execution(
         machine: &mut GbaMachine,
         instruction_address: u32,
@@ -3704,6 +3897,25 @@ mod tests {
         machine
             .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8))
             .unwrap();
+    }
+
+    fn read_halfword(
+        machine: &GbaMachine,
+        address: u32,
+    ) -> u16 {
+        let byte_0 = machine.memory_map.read_u8(address).unwrap();
+        let byte_1 = machine.memory_map.read_u8(address + 1).unwrap();
+        u16::from_le_bytes([byte_0, byte_1])
+    }
+
+    fn write_halfword(
+        machine: &mut GbaMachine,
+        address: u32,
+        value: u16,
+    ) {
+        let [byte_0, byte_1] = value.to_le_bytes();
+        machine.memory_map.write_u8(address, byte_0).unwrap();
+        machine.memory_map.write_u8(address + 1, byte_1).unwrap();
     }
 
     fn write_word(
