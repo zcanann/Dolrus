@@ -4,15 +4,16 @@ use emulation_arm_interpreter::prepare_program_counter_for_control_transfer;
 
 use crate::Arm7tdmiMemory;
 use crate::arm7tdmi_block_data_transfer_support::{
-    ARM7TDMI_BLOCK_DATA_TRANSFER_TARGET_MASK, execute_arm7tdmi_block_data_transfer_load_words, execute_arm7tdmi_block_data_transfer_store_words,
-    execute_arm7tdmi_block_data_transfer_store_words_without_pc_adjustment, resolve_arm7tdmi_block_data_transfer_start_address_from_transferred_bytes,
-    resolve_arm7tdmi_block_data_transfer_writeback_value_from_transferred_bytes,
+    ARM7TDMI_BLOCK_DATA_TRANSFER_TARGET_MASK, execute_arm7tdmi_block_data_transfer_load_words_with_plan,
+    execute_arm7tdmi_block_data_transfer_store_words_with_plan, execute_arm7tdmi_block_data_transfer_store_words_without_pc_adjustment_with_plan,
+    resolve_arm7tdmi_block_data_transfer_start_address_from_transferred_bytes, resolve_arm7tdmi_block_data_transfer_writeback_value_from_transferred_bytes,
 };
 use crate::arm7tdmi_thumb_block_data_transfer_execution_outcome::{
     Arm7tdmiThumbBlockDataTransferBaseWriteback, Arm7tdmiThumbBlockDataTransferExecutionOutcome, Arm7tdmiThumbBlockDataTransferProgramCounterLoad,
 };
 use crate::arm7tdmi_thumb_block_data_transfer_opcode::{
-    Arm7tdmiDecodedThumbBlockDataTransferOpcode, Arm7tdmiThumbBlockDataTransferOpcode, decode_arm7tdmi_thumb_block_data_transfer_opcode,
+    Arm7tdmiDecodedThumbBlockDataTransferOpcode, Arm7tdmiThumbBlockDataTransferOpcode, Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
+    decode_arm7tdmi_thumb_block_data_transfer_opcode,
 };
 
 pub fn try_execute_arm7tdmi_thumb_block_data_transfer_opcode(
@@ -42,6 +43,7 @@ pub fn execute_decoded_arm7tdmi_thumb_block_data_transfer_opcode(
     }
 
     let transferred_bytes = decoded_block_data_transfer_opcode.transferred_bytes();
+    let register_walk_plan = decoded_block_data_transfer_opcode.register_walk_plan();
     let execution_outcome = match decoded_block_data_transfer_opcode.opcode() {
         Arm7tdmiThumbBlockDataTransferOpcode::Load {
             base_register_index,
@@ -53,6 +55,7 @@ pub fn execute_decoded_arm7tdmi_thumb_block_data_transfer_opcode(
             memory,
             base_register_index,
             register_list,
+            register_walk_plan,
             transferred_bytes,
             increment_address,
             pre_index,
@@ -69,6 +72,7 @@ pub fn execute_decoded_arm7tdmi_thumb_block_data_transfer_opcode(
             memory,
             base_register_index,
             register_list,
+            register_walk_plan,
             transferred_bytes,
             increment_address,
             pre_index,
@@ -83,6 +87,7 @@ fn execute_arm7tdmi_thumb_block_data_transfer_load(
     memory: &mut impl Arm7tdmiMemory,
     base_register_index: usize,
     register_list: u16,
+    register_walk_plan: Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
     transferred_bytes: u32,
     increment_address: bool,
     pre_index: bool,
@@ -103,7 +108,7 @@ fn execute_arm7tdmi_thumb_block_data_transfer_load(
     let start_address =
         resolve_arm7tdmi_block_data_transfer_start_address_from_transferred_bytes(base_address, transferred_bytes, increment_address, pre_index);
 
-    execute_arm7tdmi_block_data_transfer_load_words(register_file, memory, register_list, start_address)?;
+    execute_arm7tdmi_block_data_transfer_load_words_with_plan(register_file, memory, register_walk_plan, start_address)?;
 
     if let Some(base_writeback) = base_writeback {
         register_file.write_register(base_writeback.register_index, base_writeback.value)?;
@@ -133,6 +138,7 @@ fn execute_arm7tdmi_thumb_block_data_transfer_store(
     memory: &mut impl Arm7tdmiMemory,
     base_register_index: usize,
     register_list: u16,
+    register_walk_plan: Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
     transferred_bytes: u32,
     increment_address: bool,
     pre_index: bool,
@@ -143,15 +149,15 @@ fn execute_arm7tdmi_thumb_block_data_transfer_store(
         resolve_arm7tdmi_block_data_transfer_start_address_from_transferred_bytes(base_address, transferred_bytes, increment_address, pre_index);
 
     if register_list == 0 {
-        execute_arm7tdmi_block_data_transfer_store_words(
+        execute_arm7tdmi_block_data_transfer_store_words_with_plan(
             register_file,
             memory,
-            register_list,
+            register_walk_plan,
             start_address,
             resolve_arm7tdmi_thumb_block_data_transfer_store_value,
         )?;
     } else {
-        execute_arm7tdmi_block_data_transfer_store_words_without_pc_adjustment(register_file, memory, register_list, start_address)?;
+        execute_arm7tdmi_block_data_transfer_store_words_without_pc_adjustment_with_plan(register_file, memory, register_walk_plan, start_address)?;
     }
     register_file.write_register(base_writeback.register_index, base_writeback.value)?;
 

@@ -30,9 +30,71 @@ pub enum Arm7tdmiThumbBlockDataTransferOpcode {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Arm7tdmiDecodedThumbBlockDataTransferOpcode {
     opcode: Arm7tdmiThumbBlockDataTransferOpcode,
+    register_walk_plan: Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
     transferred_bytes: u32,
     loads_program_counter: bool,
     load_skips_base_writeback: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Arm7tdmiThumbBlockDataTransferRegisterWalkPlan {
+    packed_register_indices: u64,
+    register_count: u8,
+}
+
+impl Arm7tdmiThumbBlockDataTransferRegisterWalkPlan {
+    pub fn new(register_list: u16) -> Self {
+        if register_list == 0 {
+            return Self::from_single_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX);
+        }
+
+        let mut packed_register_indices = 0u64;
+        let mut register_count = 0u8;
+        let mut remaining_registers = register_list;
+        while remaining_registers != 0 {
+            let register_index = remaining_registers.trailing_zeros();
+            packed_register_indices |= u64::from(register_index) << (u32::from(register_count) * 4);
+            register_count += 1;
+            remaining_registers &= remaining_registers - 1;
+        }
+
+        Self {
+            packed_register_indices,
+            register_count,
+        }
+    }
+
+    pub const fn from_parts(
+        packed_register_indices: u64,
+        register_count: u8,
+    ) -> Self {
+        Self {
+            packed_register_indices,
+            register_count,
+        }
+    }
+
+    const fn from_single_register(register_index: usize) -> Self {
+        Self {
+            packed_register_indices: register_index as u64,
+            register_count: 1,
+        }
+    }
+
+    pub const fn packed_register_indices(self) -> u64 {
+        self.packed_register_indices
+    }
+
+    pub const fn register_count(self) -> u8 {
+        self.register_count
+    }
+
+    pub const fn register_index_at(
+        self,
+        transfer_index: u8,
+    ) -> usize {
+        ((self.packed_register_indices >> ((transfer_index as u32) * 4)) & 0x0F) as usize
+    }
 }
 
 impl Arm7tdmiDecodedThumbBlockDataTransferOpcode {
@@ -52,6 +114,7 @@ impl Arm7tdmiDecodedThumbBlockDataTransferOpcode {
 
         Self::from_decoded_parts(
             opcode,
+            Arm7tdmiThumbBlockDataTransferRegisterWalkPlan::new(register_list),
             thumb_block_data_transfer_transferred_bytes(register_list),
             load && (register_list == 0 || register_list & (1 << ARM_PROGRAM_COUNTER_REGISTER_INDEX) != 0),
             load && register_list & (1 << base_register_index) != 0,
@@ -60,12 +123,14 @@ impl Arm7tdmiDecodedThumbBlockDataTransferOpcode {
 
     pub const fn from_decoded_parts(
         opcode: Arm7tdmiThumbBlockDataTransferOpcode,
+        register_walk_plan: Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
         transferred_bytes: u32,
         loads_program_counter: bool,
         load_skips_base_writeback: bool,
     ) -> Self {
         Self {
             opcode,
+            register_walk_plan,
             transferred_bytes,
             loads_program_counter,
             load_skips_base_writeback,
@@ -74,6 +139,10 @@ impl Arm7tdmiDecodedThumbBlockDataTransferOpcode {
 
     pub const fn opcode(self) -> Arm7tdmiThumbBlockDataTransferOpcode {
         self.opcode
+    }
+
+    pub const fn register_walk_plan(self) -> Arm7tdmiThumbBlockDataTransferRegisterWalkPlan {
+        self.register_walk_plan
     }
 
     pub const fn transferred_bytes(self) -> u32 {
@@ -161,7 +230,10 @@ fn thumb_block_data_transfer_transferred_bytes(register_list: u16) -> u32 {
 mod tests {
     use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX};
 
-    use super::{Arm7tdmiDecodedThumbBlockDataTransferOpcode, Arm7tdmiThumbBlockDataTransferOpcode, decode_arm7tdmi_thumb_block_data_transfer_opcode};
+    use super::{
+        Arm7tdmiDecodedThumbBlockDataTransferOpcode, Arm7tdmiThumbBlockDataTransferOpcode, Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
+        decode_arm7tdmi_thumb_block_data_transfer_opcode,
+    };
 
     #[test]
     fn decodes_thumb_multiple_transfer_and_stack_transfer_opcodes() {
@@ -237,6 +309,10 @@ mod tests {
         });
 
         assert_eq!(decoded_push.transferred_bytes(), 12);
+        assert_eq!(
+            decoded_push.register_walk_plan(),
+            Arm7tdmiThumbBlockDataTransferRegisterWalkPlan::from_parts(0xE54, 3)
+        );
         assert!(!decoded_push.loads_program_counter());
         assert!(!decoded_push.load_skips_base_writeback());
 
@@ -248,6 +324,10 @@ mod tests {
         });
 
         assert_eq!(decoded_empty_pop.transferred_bytes(), 64);
+        assert_eq!(
+            decoded_empty_pop.register_walk_plan(),
+            Arm7tdmiThumbBlockDataTransferRegisterWalkPlan::from_parts(0xF, 1)
+        );
         assert!(decoded_empty_pop.loads_program_counter());
         assert!(!decoded_empty_pop.load_skips_base_writeback());
 
@@ -259,7 +339,22 @@ mod tests {
         });
 
         assert_eq!(decoded_load_with_base.transferred_bytes(), 8);
+        assert_eq!(
+            decoded_load_with_base.register_walk_plan(),
+            Arm7tdmiThumbBlockDataTransferRegisterWalkPlan::from_parts(0x10, 2)
+        );
         assert!(!decoded_load_with_base.loads_program_counter());
         assert!(decoded_load_with_base.load_skips_base_writeback());
+    }
+
+    #[test]
+    fn register_walk_plan_returns_registers_in_transfer_order() {
+        let register_walk_plan = Arm7tdmiThumbBlockDataTransferRegisterWalkPlan::new(0x4031);
+
+        assert_eq!(register_walk_plan.register_count(), 4);
+        assert_eq!(register_walk_plan.register_index_at(0), 0);
+        assert_eq!(register_walk_plan.register_index_at(1), 4);
+        assert_eq!(register_walk_plan.register_index_at(2), 5);
+        assert_eq!(register_walk_plan.register_index_at(3), ARM_LINK_REGISTER_INDEX);
     }
 }

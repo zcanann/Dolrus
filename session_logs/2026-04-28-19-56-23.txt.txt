@@ -1,0 +1,26 @@
+GBA performance architecture pass: decoded Thumb block-transfer walk plans
+
+Context:
+- Continued the CPU-side work from `docs/architecture/gba-performance-next-architecture-wins.md` after the active-tail cursor context checkpoint.
+- The current benchmark still calls out Thumb block-transfer execution and repeated mask scans as part of the ARM7TDMI execution hot cluster.
+
+Changes:
+- Added `Arm7tdmiThumbBlockDataTransferRegisterWalkPlan`, a compact packed register-index plan built once from a Thumb block-transfer register list.
+- Extended `Arm7tdmiDecodedThumbBlockDataTransferOpcode` to carry the precomputed walk plan along with transferred byte count, PC-load, and base-writeback facts.
+- Updated decoded Thumb block-transfer execution to iterate the cached walk plan instead of rescanning the register mask on every execution.
+- Taught the GBA decode cache's compact Thumb block-transfer payload to store and return the precomputed walk plan.
+- Removed the now-redundant Thumb store helper that scanned masks in the no-PC-adjustment path.
+
+Verification:
+- `cargo test -p emulation-arm-arm7tdmi arm7tdmi_thumb_block_data_transfer_opcode::tests::decoded_thumb_block_data_transfer_opcode_caches_shape_facts`
+- `cargo test -p emulation-arm-arm7tdmi arm7tdmi_thumb_block_data_transfer_opcode::tests::register_walk_plan_returns_registers_in_transfer_order`
+- `cargo test -p emulation-gba-machine gba_machine::arm7tdmi_decode_cache::tests::cached_common_visible_rom_decoded_instruction_stores_handler_kinds_and_flags`
+- `cargo test -p emulation-arm-arm7tdmi`
+- `cargo test -p emulation-gba-machine gba_machine::arm7tdmi_execution_tests::block_store_tests`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes / next likely work:
+- The CPU-side document still points at repeated instruction timing-surface setup and decode/cache lookup overhead as the next hot-path targets.
+- After another CPU checkpoint, revisit PPU bitmap/object scanline work if a fresh profile still shows it as a peer hotspot.

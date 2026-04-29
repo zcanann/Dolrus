@@ -1,6 +1,7 @@
 use common_errors::DolrusError;
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmRegisterFile};
 
+use crate::arm7tdmi_thumb_block_data_transfer_opcode::Arm7tdmiThumbBlockDataTransferRegisterWalkPlan;
 use crate::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 
 pub(crate) const ARM7TDMI_BLOCK_DATA_TRANSFER_PROGRAM_COUNTER_BIT: u16 = 1 << ARM_PROGRAM_COUNTER_REGISTER_INDEX;
@@ -38,6 +39,23 @@ pub(crate) fn execute_arm7tdmi_block_data_transfer_load_words(
     Ok(())
 }
 
+pub(crate) fn execute_arm7tdmi_block_data_transfer_load_words_with_plan(
+    register_file: &mut ArmRegisterFile,
+    memory: &mut impl Arm7tdmiMemory,
+    register_walk_plan: Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
+    start_address: u32,
+) -> Result<(), DolrusError> {
+    let mut transfer_address = resolve_arm7tdmi_block_data_transfer_word_address(start_address);
+    for transfer_index in 0..register_walk_plan.register_count() {
+        let register_index = register_walk_plan.register_index_at(transfer_index);
+        let loaded_value = memory.load(transfer_address, Arm7tdmiMemoryAccessWidth::Word)?;
+        register_file.write_register(register_index, loaded_value)?;
+        transfer_address = transfer_address.wrapping_add(ARM7TDMI_BLOCK_DATA_TRANSFER_WORD_BYTES);
+    }
+
+    Ok(())
+}
+
 pub(crate) fn execute_arm7tdmi_block_data_transfer_store_words(
     register_file: &ArmRegisterFile,
     memory: &mut impl Arm7tdmiMemory,
@@ -70,19 +88,38 @@ pub(crate) fn execute_arm7tdmi_block_data_transfer_store_words(
     Ok(())
 }
 
-pub(crate) fn execute_arm7tdmi_block_data_transfer_store_words_without_pc_adjustment(
+pub(crate) fn execute_arm7tdmi_block_data_transfer_store_words_with_plan(
     register_file: &ArmRegisterFile,
     memory: &mut impl Arm7tdmiMemory,
-    register_list: u16,
+    register_walk_plan: Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
+    start_address: u32,
+    resolve_store_value: impl Fn(&ArmRegisterFile, usize) -> Result<u32, DolrusError>,
+) -> Result<(), DolrusError> {
+    let mut transfer_address = resolve_arm7tdmi_block_data_transfer_word_address(start_address);
+    for transfer_index in 0..register_walk_plan.register_count() {
+        let register_index = register_walk_plan.register_index_at(transfer_index);
+        memory.store(
+            transfer_address,
+            Arm7tdmiMemoryAccessWidth::Word,
+            resolve_store_value(register_file, register_index)?,
+        )?;
+        transfer_address = transfer_address.wrapping_add(ARM7TDMI_BLOCK_DATA_TRANSFER_WORD_BYTES);
+    }
+
+    Ok(())
+}
+
+pub(crate) fn execute_arm7tdmi_block_data_transfer_store_words_without_pc_adjustment_with_plan(
+    register_file: &ArmRegisterFile,
+    memory: &mut impl Arm7tdmiMemory,
+    register_walk_plan: Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
     start_address: u32,
 ) -> Result<(), DolrusError> {
     let mut transfer_address = resolve_arm7tdmi_block_data_transfer_word_address(start_address);
-    let mut remaining_registers = register_list;
-    while remaining_registers != 0 {
-        let register_index = remaining_registers.trailing_zeros() as usize;
+    for transfer_index in 0..register_walk_plan.register_count() {
+        let register_index = register_walk_plan.register_index_at(transfer_index);
         memory.store(transfer_address, Arm7tdmiMemoryAccessWidth::Word, register_file.read_register(register_index)?)?;
         transfer_address = transfer_address.wrapping_add(ARM7TDMI_BLOCK_DATA_TRANSFER_WORD_BYTES);
-        remaining_registers &= remaining_registers - 1;
     }
 
     Ok(())

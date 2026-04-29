@@ -1,7 +1,8 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{
     Arm7tdmiArmOpcodeFamily, Arm7tdmiDecodedThumbBlockDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferOpcode,
-    Arm7tdmiThumbOpcodeFamily, classify_arm7tdmi_arm_opcode_family, classify_arm7tdmi_thumb_opcode_family, decode_arm7tdmi_thumb_block_data_transfer_opcode,
+    Arm7tdmiThumbBlockDataTransferRegisterWalkPlan, Arm7tdmiThumbOpcodeFamily, classify_arm7tdmi_arm_opcode_family, classify_arm7tdmi_thumb_opcode_family,
+    decode_arm7tdmi_thumb_block_data_transfer_opcode,
 };
 use emulation_arm_core::ArmExecutionMode;
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
@@ -163,6 +164,7 @@ pub(super) struct CachedDecodedInstruction {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct DecodedThumbBlockDataTransferOpcode {
     raw_bits: u32,
+    register_walk_plan: Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
 }
 
 impl DecodedThumbBlockDataTransferOpcode {
@@ -184,6 +186,7 @@ impl DecodedThumbBlockDataTransferOpcode {
         let Some(opcode) = opcode else {
             return Self {
                 raw_bits: Self::INVALID_RAW_BITS,
+                register_walk_plan: Arm7tdmiThumbBlockDataTransferRegisterWalkPlan::default(),
             };
         };
 
@@ -222,7 +225,10 @@ impl DecodedThumbBlockDataTransferOpcode {
             raw_bits |= Self::LOAD_SKIPS_BASE_WRITEBACK_BIT;
         }
 
-        Self { raw_bits }
+        Self {
+            raw_bits,
+            register_walk_plan: Arm7tdmiThumbBlockDataTransferRegisterWalkPlan::new(register_list),
+        }
     }
 
     fn from_cached_instruction(
@@ -266,6 +272,7 @@ impl DecodedThumbBlockDataTransferOpcode {
 
         Some(Arm7tdmiDecodedThumbBlockDataTransferOpcode::from_decoded_parts(
             opcode,
+            self.register_walk_plan,
             transferred_word_count * 4,
             self.raw_bits & Self::LOADS_PROGRAM_COUNTER_BIT != 0,
             self.raw_bits & Self::LOAD_SKIPS_BASE_WRITEBACK_BIT != 0,
@@ -958,6 +965,13 @@ mod tests {
             .decoded_opcode()
             .unwrap();
         assert_eq!(decoded_thumb_transfer.transferred_bytes(), 4);
+        assert_eq!(
+            decoded_thumb_transfer
+                .register_walk_plan()
+                .packed_register_indices(),
+            14
+        );
+        assert_eq!(decoded_thumb_transfer.register_walk_plan().register_count(), 1);
         assert!(!decoded_thumb_transfer.loads_program_counter());
         assert!(!decoded_thumb_transfer.load_skips_base_writeback());
     }
