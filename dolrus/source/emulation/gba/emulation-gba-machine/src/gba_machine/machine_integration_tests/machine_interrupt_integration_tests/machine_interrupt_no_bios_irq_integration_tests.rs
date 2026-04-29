@@ -11,6 +11,26 @@ use super::{GBA_HLE_IRQ_HANDLER_POINTER_ADDRESS, GBA_NO_BIOS_IRQ_ACKNOWLEDGE_FLA
 use crate::GbaMachine;
 
 #[test]
+fn cached_decoded_hints_do_not_override_synthetic_no_bios_irq_handler_opcodes() {
+    const CANONICAL_IWRAM_IRQ_HANDLER_ADDRESS: u32 = 0x0300_004C;
+    const ARM_OPCODE_BRANCH_EXCHANGE_LINK_REGISTER: u32 = 0xE12F_FF1E;
+
+    let mut machine = GbaMachine::new().unwrap();
+    write_word(&mut machine, GBA_HLE_IRQ_HANDLER_POINTER_ADDRESS, CANONICAL_IWRAM_IRQ_HANDLER_ADDRESS);
+    initialize_arm7tdmi_instruction_execution(&mut machine, CANONICAL_IWRAM_IRQ_HANDLER_ADDRESS);
+
+    let cached_decoded_instruction_hint = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_step = machine
+        .execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_hint(cached_decoded_instruction_hint)
+        .unwrap();
+
+    assert_eq!(instruction_step.instruction_address(), CANONICAL_IWRAM_IRQ_HANDLER_ADDRESS);
+    assert_eq!(instruction_step.opcode_bits(), ARM_OPCODE_BRANCH_EXCHANGE_LINK_REGISTER);
+}
+
+#[test]
 fn pending_irqs_without_a_loaded_bios_dispatch_through_the_hle_irq_trampoline_handler_pointer() {
     const MAINLINE_INSTRUCTION_ADDRESS: u32 = 0x0200_0100;
     const HLE_IRQ_HANDLER_ADDRESS: u32 = 0x0300_0200;

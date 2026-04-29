@@ -318,7 +318,9 @@ impl GbaMachine {
                 current_instruction_address,
             )? {
                 Some(cached_block_decoded_instruction)
-            } else if let Some(cached_decoded_instruction_hint) = cached_decoded_instruction_hint {
+            } else if synthetic_no_bios_irq_handler_opcode_bits.is_none()
+                && let Some(cached_decoded_instruction_hint) = cached_decoded_instruction_hint
+            {
                 Some(cached_decoded_instruction_hint)
             } else {
                 cached_decoded_instruction_for_execution(
