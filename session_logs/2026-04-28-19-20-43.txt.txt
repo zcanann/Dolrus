@@ -1,0 +1,18 @@
+Session focus:
+- Continued the ARM7TDMI timing/decode hot-path direction after the exact timer IRQ-delay checkpoint.
+- Took a small block-transfer helper slice aligned with the latest profile's Thumb/ARM block-transfer samples.
+
+Changes made:
+- Updated shared ARM7TDMI block-transfer load/store helper loops to align the starting transfer address once and carry the word address forward by 4 bytes per transferred register.
+- Removed repeated per-word address-index multiplication and alignment masking inside the load, generic store, and no-PC-adjustment store loops.
+- Preserved existing empty-list behavior and misaligned base writeback semantics.
+
+Verification:
+- `cargo test -p emulation-arm-arm7tdmi arm7tdmi_arm_block_data_transfer_execution::tests::aligns_block_transfer_addresses_but_preserves_misaligned_writeback_values`
+- `cargo test -p emulation-arm-arm7tdmi arm7tdmi_thumb_block_data_transfer_execution::tests::`
+- `cargo test -p emulation-arm-arm7tdmi`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next suggested work:
+- Continue the ARM7TDMI hot-path batch by reducing repeated instruction timing-surface setup for cached decoded instructions, or by carrying more compact decoded Thumb block-transfer facts where the execution helper can consume them directly.

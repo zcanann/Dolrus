@@ -25,17 +25,13 @@ pub(crate) fn execute_arm7tdmi_block_data_transfer_load_words(
         return Ok(());
     }
 
-    let mut transfer_index = 0u32;
+    let mut transfer_address = resolve_arm7tdmi_block_data_transfer_word_address(start_address);
     let mut remaining_registers = register_list;
     while remaining_registers != 0 {
         let register_index = remaining_registers.trailing_zeros() as usize;
-        let transfer_address = start_address.wrapping_add(transfer_index.wrapping_mul(ARM7TDMI_BLOCK_DATA_TRANSFER_WORD_BYTES));
-        let loaded_value = memory.load(
-            resolve_arm7tdmi_block_data_transfer_word_address(transfer_address),
-            Arm7tdmiMemoryAccessWidth::Word,
-        )?;
+        let loaded_value = memory.load(transfer_address, Arm7tdmiMemoryAccessWidth::Word)?;
         register_file.write_register(register_index, loaded_value)?;
-        transfer_index += 1;
+        transfer_address = transfer_address.wrapping_add(ARM7TDMI_BLOCK_DATA_TRANSFER_WORD_BYTES);
         remaining_registers &= remaining_registers - 1;
     }
 
@@ -58,17 +54,16 @@ pub(crate) fn execute_arm7tdmi_block_data_transfer_store_words(
         return Ok(());
     }
 
-    let mut transfer_index = 0u32;
+    let mut transfer_address = resolve_arm7tdmi_block_data_transfer_word_address(start_address);
     let mut remaining_registers = register_list;
     while remaining_registers != 0 {
         let register_index = remaining_registers.trailing_zeros() as usize;
-        let transfer_address = start_address.wrapping_add(transfer_index.wrapping_mul(ARM7TDMI_BLOCK_DATA_TRANSFER_WORD_BYTES));
         memory.store(
-            resolve_arm7tdmi_block_data_transfer_word_address(transfer_address),
+            transfer_address,
             Arm7tdmiMemoryAccessWidth::Word,
             resolve_store_value(register_file, register_index)?,
         )?;
-        transfer_index += 1;
+        transfer_address = transfer_address.wrapping_add(ARM7TDMI_BLOCK_DATA_TRANSFER_WORD_BYTES);
         remaining_registers &= remaining_registers - 1;
     }
 
@@ -81,17 +76,12 @@ pub(crate) fn execute_arm7tdmi_block_data_transfer_store_words_without_pc_adjust
     register_list: u16,
     start_address: u32,
 ) -> Result<(), DolrusError> {
-    let mut transfer_index = 0u32;
+    let mut transfer_address = resolve_arm7tdmi_block_data_transfer_word_address(start_address);
     let mut remaining_registers = register_list;
     while remaining_registers != 0 {
         let register_index = remaining_registers.trailing_zeros() as usize;
-        let transfer_address = start_address.wrapping_add(transfer_index.wrapping_mul(ARM7TDMI_BLOCK_DATA_TRANSFER_WORD_BYTES));
-        memory.store(
-            resolve_arm7tdmi_block_data_transfer_word_address(transfer_address),
-            Arm7tdmiMemoryAccessWidth::Word,
-            register_file.read_register(register_index)?,
-        )?;
-        transfer_index += 1;
+        memory.store(transfer_address, Arm7tdmiMemoryAccessWidth::Word, register_file.read_register(register_index)?)?;
+        transfer_address = transfer_address.wrapping_add(ARM7TDMI_BLOCK_DATA_TRANSFER_WORD_BYTES);
         remaining_registers &= remaining_registers - 1;
     }
 
