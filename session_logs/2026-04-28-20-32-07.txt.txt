@@ -1,0 +1,23 @@
+GBA performance architecture checkpoint.
+
+Context:
+- Continued after commit 3fa1d2a6, which cached ARM block-transfer timing facts.
+- Targeted the PPU row-level render section in docs/architecture/gba-performance-next-architecture-wins.md.
+
+Changes:
+- Tightened the app-headless boot-smoke PPU performance line into a concise display-frequency report.
+- The report now prints display sample count, dominant modes, explicit mode-4 sample count, bitmap direct hit/total samples, bitmap miss reasons, object/window/object-window/blend samples, and frame publication pressure.
+- Added a small named-counter lookup helper for stable mode-specific reporting.
+- Removed the now-completed display-frequency diagnostic exposure task from the architecture tracker.
+
+Verification:
+- cargo fmt -p app-headless
+- cargo test -p app-headless named_counter_count_returns_matching_counter_count_or_zero
+- cargo test -p app-headless top_named_counter_summary_reports_largest_nonzero_counters
+- git diff --check
+- cargo test -p app-headless
+- cargo test --workspace
+
+Notes:
+- Existing warning streams remain unchanged in kind: older unused PPU helpers and deprecated owned step helpers.
+- Next likely work: use the PPU report against fresh boot-smoke/profile data, then choose bitmap/object-row specialization from measured frequency.

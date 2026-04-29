@@ -1020,11 +1020,19 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             top_named_counter_summary(&runtime_diagnostics.runtime_boundary_span_bucket_counts, 4),
         );
         println!(
-            "  perf: ppu modes=[{}] bitmap_hit={} bitmap_miss={} bitmap_miss=[{}] publication attempted={} written={} dropped={} drops lock/missing/busy/borrowed={}/{}/{}/{}",
+            "  perf: ppu samples={} modes=[{}] mode4={} bitmap_direct={}/{} bitmap_miss=[{}] obj={} window={} obj_window={} blend={} publication attempted={} written={} dropped={} drops lock/missing/busy/borrowed={}/{}/{}/{}",
+            runtime_diagnostics.display_state_sample_count,
             top_named_counter_summary(&runtime_diagnostics.display_mode_sample_counts, 4),
+            named_counter_count(&runtime_diagnostics.display_mode_sample_counts, "4"),
             runtime_diagnostics.bitmap_direct_scanline_hit_sample_count,
-            runtime_diagnostics.bitmap_direct_scanline_miss_sample_count,
+            runtime_diagnostics
+                .bitmap_direct_scanline_hit_sample_count
+                .saturating_add(runtime_diagnostics.bitmap_direct_scanline_miss_sample_count),
             top_named_counter_summary(&runtime_diagnostics.bitmap_direct_scanline_miss_reason_sample_counts, 4),
+            runtime_diagnostics.objects_enabled_sample_count,
+            runtime_diagnostics.any_window_enabled_sample_count,
+            runtime_diagnostics.object_window_enabled_sample_count,
+            runtime_diagnostics.blend_effect_active_sample_count,
             runtime_diagnostics.frame_publication_attempted_frame_count,
             runtime_diagnostics.frame_publication_written_frame_count,
             runtime_diagnostics.frame_publication_dropped_frame_count,
@@ -1122,6 +1130,17 @@ fn top_named_counter_summary(
         .join(",")
 }
 
+fn named_counter_count(
+    counters: &[BootSmokeNamedCounter],
+    label: &str,
+) -> u64 {
+    counters
+        .iter()
+        .find(|counter| counter.label == label)
+        .map(|counter| counter.count)
+        .unwrap_or(0)
+}
+
 fn parse_u64_argument(
     raw_value: &str,
     argument_name: &str,
@@ -1180,7 +1199,7 @@ mod tests {
     use super::{
         BootSmokeNamedCounter, BootSmokeOptions, BootSmokeRuntimeDiagnostics, BootSmokeScenario, BootSmokeStatus, DEFAULT_TAP_PRESS_MILLISECONDS,
         DEFAULT_TAP_RELEASE_MILLISECONDS, GBA_RAW_WHITE_COLOR, apply_boot_smoke_rom_sampling, classify_boot_smoke_quiet_failure_bucket,
-        classify_boot_smoke_status, parse_boot_smoke_options, top_named_counter_summary,
+        classify_boot_smoke_status, named_counter_count, parse_boot_smoke_options, top_named_counter_summary,
     };
     use emulation_gba_input::GbaKey;
     use std::{path::PathBuf, time::Duration};
@@ -1354,6 +1373,23 @@ mod tests {
         }];
 
         assert_eq!(top_named_counter_summary(&counters, 4), "none");
+    }
+
+    #[test]
+    fn named_counter_count_returns_matching_counter_count_or_zero() {
+        let counters = vec![
+            BootSmokeNamedCounter {
+                label: "3".to_string(),
+                count: 7,
+            },
+            BootSmokeNamedCounter {
+                label: "4".to_string(),
+                count: 11,
+            },
+        ];
+
+        assert_eq!(named_counter_count(&counters, "4"), 11);
+        assert_eq!(named_counter_count(&counters, "5"), 0);
     }
 
     #[test]

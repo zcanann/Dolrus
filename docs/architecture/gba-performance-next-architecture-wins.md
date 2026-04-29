@@ -74,7 +74,6 @@ PPU scanline capture and bitmap/object row work are now a peer hotspot with the 
 
 Remaining work:
 
-- Run or expose a concise display-frequency diagnostic report: dominant display modes, direct-path hit rate, miss reasons, object/window/blending samples, and mode-4 frequency.
 - Choose bitmap, text, affine, or object-row work from measured frequency.
 - Reduce object cache construction cost for common object-enabled bitmap rows.
 - Specialize direct mode-4 row writing and palette access where row shape is simple.
