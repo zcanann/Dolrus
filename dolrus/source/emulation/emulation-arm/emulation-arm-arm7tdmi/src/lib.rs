@@ -31,11 +31,15 @@ mod arm7tdmi_thumb_load_store_opcode;
 mod arm7tdmi_thumb_opcode_execution;
 mod arm7tdmi_thumb_opcode_execution_outcome;
 
+pub use arm7tdmi_arm_block_data_transfer_execution::execute_decoded_arm7tdmi_arm_block_data_transfer_opcode;
 pub(crate) use arm7tdmi_arm_block_data_transfer_execution::try_execute_arm7tdmi_arm_block_data_transfer_opcode;
 pub use arm7tdmi_arm_block_data_transfer_execution_outcome::{
     Arm7tdmiArmBlockDataTransferBaseWriteback, Arm7tdmiArmBlockDataTransferExecutionOutcome, Arm7tdmiArmBlockDataTransferProgramCounterLoad,
 };
-pub use arm7tdmi_arm_block_data_transfer_opcode::{Arm7tdmiArmBlockDataTransferOpcode, decode_arm7tdmi_arm_block_data_transfer_opcode};
+pub use arm7tdmi_arm_block_data_transfer_opcode::{
+    Arm7tdmiArmBlockDataTransferOpcode, Arm7tdmiArmBlockDataTransferRegisterWalkPlan, Arm7tdmiDecodedArmBlockDataTransferOpcode,
+    decode_arm7tdmi_arm_block_data_transfer_opcode,
+};
 pub(crate) use arm7tdmi_arm_exception_execution::try_execute_arm7tdmi_arm_exception_opcode;
 pub use arm7tdmi_arm_exception_execution_outcome::Arm7tdmiArmExceptionExecutionOutcome;
 pub(crate) use arm7tdmi_arm_halfword_signed_data_transfer_execution::try_execute_arm7tdmi_arm_halfword_signed_data_transfer_opcode;

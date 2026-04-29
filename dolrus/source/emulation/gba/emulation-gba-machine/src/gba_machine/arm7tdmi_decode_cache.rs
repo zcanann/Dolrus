@@ -1,8 +1,9 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{
-    Arm7tdmiArmOpcodeFamily, Arm7tdmiDecodedThumbBlockDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferOpcode,
+    Arm7tdmiArmBlockDataTransferOpcode, Arm7tdmiArmBlockDataTransferRegisterWalkPlan, Arm7tdmiArmOpcodeFamily, Arm7tdmiDecodedArmBlockDataTransferOpcode,
+    Arm7tdmiDecodedThumbBlockDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferOpcode,
     Arm7tdmiThumbBlockDataTransferRegisterWalkPlan, Arm7tdmiThumbOpcodeFamily, classify_arm7tdmi_arm_opcode_family, classify_arm7tdmi_thumb_opcode_family,
-    decode_arm7tdmi_thumb_block_data_transfer_opcode,
+    decode_arm7tdmi_arm_block_data_transfer_opcode, decode_arm7tdmi_thumb_block_data_transfer_opcode,
 };
 use emulation_arm_core::ArmExecutionMode;
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
@@ -158,20 +159,108 @@ pub(super) struct CachedDecodedInstruction {
     pub(super) flags: DecodedInstructionFlags,
     pub(super) timing_kind: DecodedTimingKind,
     pub(super) memory_kind: DecodedMemoryKind,
-    pub(super) arm_block_data_transfer_timing_correction: DecodedArmBlockDataTransferTimingCorrection,
+    pub(super) arm_block_data_transfer_opcode: DecodedArmBlockDataTransferOpcode,
     pub(super) thumb_block_data_transfer_opcode: DecodedThumbBlockDataTransferOpcode,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(super) struct DecodedArmBlockDataTransferTimingCorrection {
-    raw_bits: u8,
+pub(super) struct DecodedArmBlockDataTransferOpcode {
+    raw_bits: u64,
+    register_walk_plan: Arm7tdmiArmBlockDataTransferRegisterWalkPlan,
 }
 
-impl DecodedArmBlockDataTransferTimingCorrection {
-    const VALID_BIT: u8 = 1;
-    const LOAD_BIT: u8 = 1 << 1;
-    const TRANSFERRED_WORD_COUNT_SHIFT: u8 = 2;
-    const TRANSFERRED_WORD_COUNT_MASK: u8 = 0x1F << Self::TRANSFERRED_WORD_COUNT_SHIFT;
+impl DecodedArmBlockDataTransferOpcode {
+    const INVALID_RAW_BITS: u64 = 0;
+    const VALID_BIT: u64 = 1;
+    const LOAD_BIT: u64 = 1 << 1;
+    const BASE_REGISTER_INDEX_SHIFT: u64 = 2;
+    const BASE_REGISTER_INDEX_MASK: u64 = 0x0F << Self::BASE_REGISTER_INDEX_SHIFT;
+    const REGISTER_LIST_SHIFT: u64 = 6;
+    const REGISTER_LIST_MASK: u64 = 0xFFFF << Self::REGISTER_LIST_SHIFT;
+    const INCREMENT_ADDRESS_BIT: u64 = 1 << 22;
+    const PRE_INDEX_BIT: u64 = 1 << 23;
+    const SPECIAL_REGISTER_BANK_BIT: u64 = 1 << 24;
+    const WRITEBACK_BIT: u64 = 1 << 25;
+    const TRANSFERRED_WORD_COUNT_SHIFT: u64 = 26;
+    const TRANSFERRED_WORD_COUNT_MASK: u64 = 0x1F << Self::TRANSFERRED_WORD_COUNT_SHIFT;
+    const LOADS_PROGRAM_COUNTER_BIT: u64 = 1 << 31;
+    const LOAD_SKIPS_BASE_WRITEBACK_BIT: u64 = 1 << 32;
+
+    fn from_decoded_opcode(opcode: Option<Arm7tdmiArmBlockDataTransferOpcode>) -> Self {
+        let Some(opcode) = opcode else {
+            return Self {
+                raw_bits: Self::INVALID_RAW_BITS,
+                register_walk_plan: Arm7tdmiArmBlockDataTransferRegisterWalkPlan::default(),
+            };
+        };
+
+        let decoded_opcode = Arm7tdmiDecodedArmBlockDataTransferOpcode::new(opcode);
+        let (load, base_register_index, register_list, increment_address, pre_index, special_register_bank, writeback) = match opcode {
+            Arm7tdmiArmBlockDataTransferOpcode::Load {
+                base_register_index,
+                register_list,
+                increment_address,
+                pre_index,
+                special_register_bank,
+                writeback,
+            } => (
+                true,
+                base_register_index,
+                register_list,
+                increment_address,
+                pre_index,
+                special_register_bank,
+                writeback,
+            ),
+            Arm7tdmiArmBlockDataTransferOpcode::Store {
+                base_register_index,
+                register_list,
+                increment_address,
+                pre_index,
+                special_register_bank,
+                writeback,
+            } => (
+                false,
+                base_register_index,
+                register_list,
+                increment_address,
+                pre_index,
+                special_register_bank,
+                writeback,
+            ),
+        };
+
+        let mut raw_bits = Self::VALID_BIT;
+        if load {
+            raw_bits |= Self::LOAD_BIT;
+        }
+        raw_bits |= ((base_register_index as u64) << Self::BASE_REGISTER_INDEX_SHIFT) & Self::BASE_REGISTER_INDEX_MASK;
+        raw_bits |= (u64::from(register_list) << Self::REGISTER_LIST_SHIFT) & Self::REGISTER_LIST_MASK;
+        if increment_address {
+            raw_bits |= Self::INCREMENT_ADDRESS_BIT;
+        }
+        if pre_index {
+            raw_bits |= Self::PRE_INDEX_BIT;
+        }
+        if special_register_bank {
+            raw_bits |= Self::SPECIAL_REGISTER_BANK_BIT;
+        }
+        if writeback {
+            raw_bits |= Self::WRITEBACK_BIT;
+        }
+        raw_bits |= (u64::from(decoded_opcode.transferred_word_count()) << Self::TRANSFERRED_WORD_COUNT_SHIFT) & Self::TRANSFERRED_WORD_COUNT_MASK;
+        if decoded_opcode.loads_program_counter() {
+            raw_bits |= Self::LOADS_PROGRAM_COUNTER_BIT;
+        }
+        if decoded_opcode.load_skips_base_writeback() {
+            raw_bits |= Self::LOAD_SKIPS_BASE_WRITEBACK_BIT;
+        }
+
+        Self {
+            raw_bits,
+            register_walk_plan: decoded_opcode.register_walk_plan(),
+        }
+    }
 
     fn from_cached_instruction(
         execution_mode: ArmExecutionMode,
@@ -182,15 +271,49 @@ impl DecodedArmBlockDataTransferTimingCorrection {
             return Self::default();
         }
 
-        let register_list = raw_opcode_bits as u16;
-        let transfer_word_count = transferred_word_count(register_list) as u8;
-        let mut raw_bits = Self::VALID_BIT;
-        if raw_opcode_bits & (1 << 20) != 0 {
-            raw_bits |= Self::LOAD_BIT;
-        }
-        raw_bits |= (transfer_word_count << Self::TRANSFERRED_WORD_COUNT_SHIFT) & Self::TRANSFERRED_WORD_COUNT_MASK;
+        Self::from_decoded_opcode(decode_arm7tdmi_arm_block_data_transfer_opcode(raw_opcode_bits))
+    }
 
-        Self { raw_bits }
+    pub(super) fn decoded_opcode(self) -> Option<Arm7tdmiDecodedArmBlockDataTransferOpcode> {
+        if self.raw_bits & Self::VALID_BIT == 0 {
+            return None;
+        }
+
+        let base_register_index = ((self.raw_bits & Self::BASE_REGISTER_INDEX_MASK) >> Self::BASE_REGISTER_INDEX_SHIFT) as usize;
+        let register_list = ((self.raw_bits & Self::REGISTER_LIST_MASK) >> Self::REGISTER_LIST_SHIFT) as u16;
+        let increment_address = self.raw_bits & Self::INCREMENT_ADDRESS_BIT != 0;
+        let pre_index = self.raw_bits & Self::PRE_INDEX_BIT != 0;
+        let special_register_bank = self.raw_bits & Self::SPECIAL_REGISTER_BANK_BIT != 0;
+        let writeback = self.raw_bits & Self::WRITEBACK_BIT != 0;
+
+        let opcode = if self.raw_bits & Self::LOAD_BIT != 0 {
+            Arm7tdmiArmBlockDataTransferOpcode::Load {
+                base_register_index,
+                register_list,
+                increment_address,
+                pre_index,
+                special_register_bank,
+                writeback,
+            }
+        } else {
+            Arm7tdmiArmBlockDataTransferOpcode::Store {
+                base_register_index,
+                register_list,
+                increment_address,
+                pre_index,
+                special_register_bank,
+                writeback,
+            }
+        };
+        let transferred_word_count = (self.raw_bits & Self::TRANSFERRED_WORD_COUNT_MASK) >> Self::TRANSFERRED_WORD_COUNT_SHIFT;
+
+        Some(Arm7tdmiDecodedArmBlockDataTransferOpcode::from_decoded_parts(
+            opcode,
+            self.register_walk_plan,
+            (transferred_word_count as u32) * 4,
+            self.raw_bits & Self::LOADS_PROGRAM_COUNTER_BIT != 0,
+            self.raw_bits & Self::LOAD_SKIPS_BASE_WRITEBACK_BIT != 0,
+        ))
     }
 
     pub(super) const fn timing_correction(self) -> Option<(bool, u8)> {
@@ -199,7 +322,7 @@ impl DecodedArmBlockDataTransferTimingCorrection {
         }
 
         let load_operation = self.raw_bits & Self::LOAD_BIT != 0;
-        let transferred_word_count = (self.raw_bits & Self::TRANSFERRED_WORD_COUNT_MASK) >> Self::TRANSFERRED_WORD_COUNT_SHIFT;
+        let transferred_word_count = ((self.raw_bits & Self::TRANSFERRED_WORD_COUNT_MASK) >> Self::TRANSFERRED_WORD_COUNT_SHIFT) as u8;
         Some((load_operation, transferred_word_count))
     }
 }
@@ -353,7 +476,7 @@ struct Arm7tdmiDecodeLane {
     flags: Vec<DecodedInstructionFlags>,
     timing_kinds: Vec<DecodedTimingKind>,
     memory_kinds: Vec<DecodedMemoryKind>,
-    arm_block_data_transfer_timing_corrections: Vec<DecodedArmBlockDataTransferTimingCorrection>,
+    arm_block_data_transfer_opcodes: Vec<DecodedArmBlockDataTransferOpcode>,
     thumb_block_data_transfer_opcodes: Vec<DecodedThumbBlockDataTransferOpcode>,
     valid_tags: Vec<u32>,
 }
@@ -383,7 +506,7 @@ impl Arm7tdmiDecodeLane {
             flags: Vec::new(),
             timing_kinds: Vec::new(),
             memory_kinds: Vec::new(),
-            arm_block_data_transfer_timing_corrections: Vec::new(),
+            arm_block_data_transfer_opcodes: Vec::new(),
             thumb_block_data_transfer_opcodes: Vec::new(),
             valid_tags: Vec::new(),
         }
@@ -399,7 +522,7 @@ impl Arm7tdmiDecodeLane {
         self.flags.clear();
         self.timing_kinds.clear();
         self.memory_kinds.clear();
-        self.arm_block_data_transfer_timing_corrections.clear();
+        self.arm_block_data_transfer_opcodes.clear();
         self.thumb_block_data_transfer_opcodes.clear();
         self.valid_tags.clear();
     }
@@ -414,7 +537,7 @@ impl Arm7tdmiDecodeLane {
         reserve_vec_min_capacity(&mut self.flags, slot_count);
         reserve_vec_min_capacity(&mut self.timing_kinds, slot_count);
         reserve_vec_min_capacity(&mut self.memory_kinds, slot_count);
-        reserve_vec_min_capacity(&mut self.arm_block_data_transfer_timing_corrections, slot_count);
+        reserve_vec_min_capacity(&mut self.arm_block_data_transfer_opcodes, slot_count);
         reserve_vec_min_capacity(&mut self.thumb_block_data_transfer_opcodes, slot_count);
         reserve_vec_min_capacity(&mut self.valid_tags, slot_count);
     }
@@ -466,7 +589,7 @@ impl Arm7tdmiDecodeLane {
             flags: self.flags[slot_index],
             timing_kind: self.timing_kinds[slot_index],
             memory_kind: self.memory_kinds[slot_index],
-            arm_block_data_transfer_timing_correction: self.arm_block_data_transfer_timing_corrections[slot_index],
+            arm_block_data_transfer_opcode: self.arm_block_data_transfer_opcodes[slot_index],
             thumb_block_data_transfer_opcode: self.thumb_block_data_transfer_opcodes[slot_index],
         }))
     }
@@ -492,8 +615,7 @@ impl Arm7tdmiDecodeLane {
             let raw_opcode_bits = build_opcode_bits_for_local_address(local_address)?;
             let handler_kind = classify_handler_kind(self.execution_mode, raw_opcode_bits)?;
             let flags = DecodedInstructionFlags::new(self.execution_mode, raw_opcode_bits, handler_kind);
-            let arm_block_data_transfer_timing_correction =
-                DecodedArmBlockDataTransferTimingCorrection::from_cached_instruction(self.execution_mode, raw_opcode_bits, handler_kind);
+            let arm_block_data_transfer_opcode = DecodedArmBlockDataTransferOpcode::from_cached_instruction(self.execution_mode, raw_opcode_bits, handler_kind);
             let thumb_block_data_transfer_opcode =
                 DecodedThumbBlockDataTransferOpcode::from_cached_instruction(self.execution_mode, raw_opcode_bits, handler_kind);
             self.raw_opcode_bits[slot_index] = raw_opcode_bits;
@@ -501,7 +623,7 @@ impl Arm7tdmiDecodeLane {
             self.flags[slot_index] = flags;
             self.timing_kinds[slot_index] = DecodedTimingKind::from_handler_kind(handler_kind);
             self.memory_kinds[slot_index] = DecodedMemoryKind::from_handler_kind(handler_kind);
-            self.arm_block_data_transfer_timing_corrections[slot_index] = arm_block_data_transfer_timing_correction;
+            self.arm_block_data_transfer_opcodes[slot_index] = arm_block_data_transfer_opcode;
             self.thumb_block_data_transfer_opcodes[slot_index] = thumb_block_data_transfer_opcode;
             self.valid_tags[slot_index] = page_generation;
         }
@@ -534,8 +656,8 @@ impl Arm7tdmiDecodeLane {
             .resize(next_slot_len, DecodedTimingKind::default());
         self.memory_kinds
             .resize(next_slot_len, DecodedMemoryKind::default());
-        self.arm_block_data_transfer_timing_corrections
-            .resize(next_slot_len, DecodedArmBlockDataTransferTimingCorrection::default());
+        self.arm_block_data_transfer_opcodes
+            .resize(next_slot_len, DecodedArmBlockDataTransferOpcode::default());
         self.thumb_block_data_transfer_opcodes
             .resize(next_slot_len, DecodedThumbBlockDataTransferOpcode::default());
         self.valid_tags.resize(next_slot_len, 0);
@@ -917,7 +1039,7 @@ impl From<Arm7tdmiThumbOpcodeFamily> for DecodedHandlerKind {
 
 #[cfg(test)]
 mod tests {
-    use emulation_arm_arm7tdmi::Arm7tdmiThumbBlockDataTransferOpcode;
+    use emulation_arm_arm7tdmi::{Arm7tdmiArmBlockDataTransferOpcode, Arm7tdmiThumbBlockDataTransferOpcode};
     use emulation_arm_core::ArmExecutionMode;
 
     use super::{
@@ -1048,7 +1170,7 @@ mod tests {
     #[test]
     fn cached_common_visible_rom_decoded_instruction_stores_arm_block_transfer_timing_correction() {
         let mut machine = GbaMachine::new().unwrap();
-        let rom_bytes = build_test_cartridge_rom_with_entry_word(0xE8B0_0006);
+        let rom_bytes = build_test_cartridge_rom_with_entry_word(0xE8B0_8006);
         machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
 
         let arm_instruction = machine
@@ -1060,11 +1182,38 @@ mod tests {
         assert!(arm_instruction.flags.is_block_data_transfer());
         assert_eq!(arm_instruction.timing_kind, DecodedTimingKind::BlockMemoryAccess);
         assert_eq!(arm_instruction.memory_kind, DecodedMemoryKind::BlockMemoryAccess);
+        let decoded_arm_transfer = arm_instruction
+            .arm_block_data_transfer_opcode
+            .decoded_opcode()
+            .unwrap();
+        assert_eq!(
+            decoded_arm_transfer.opcode(),
+            Arm7tdmiArmBlockDataTransferOpcode::Load {
+                base_register_index: 0,
+                register_list: 0x8006,
+                increment_address: true,
+                pre_index: false,
+                special_register_bank: false,
+                writeback: true,
+            }
+        );
+        assert_eq!(decoded_arm_transfer.transferred_bytes(), 12);
+        assert_eq!(
+            decoded_arm_transfer
+                .register_walk_plan()
+                .packed_register_indices(),
+            0xF21
+        );
+        assert_eq!(decoded_arm_transfer.register_walk_plan().register_count(), 3);
+        assert_eq!(decoded_arm_transfer.register_walk_plan().first_register_index(), 1);
+        assert_eq!(decoded_arm_transfer.register_walk_plan().last_register_index(), 15);
+        assert!(decoded_arm_transfer.loads_program_counter());
+        assert!(!decoded_arm_transfer.load_skips_base_writeback());
         assert_eq!(
             arm_instruction
-                .arm_block_data_transfer_timing_correction
+                .arm_block_data_transfer_opcode
                 .timing_correction(),
-            Some((true, 2))
+            Some((true, 3))
         );
     }
 

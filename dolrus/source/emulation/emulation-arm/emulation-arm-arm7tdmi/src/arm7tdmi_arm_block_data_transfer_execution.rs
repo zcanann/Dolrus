@@ -6,12 +6,14 @@ use crate::Arm7tdmiMemory;
 use crate::arm7tdmi_arm_block_data_transfer_execution_outcome::{
     Arm7tdmiArmBlockDataTransferBaseWriteback, Arm7tdmiArmBlockDataTransferExecutionOutcome, Arm7tdmiArmBlockDataTransferProgramCounterLoad,
 };
-use crate::arm7tdmi_arm_block_data_transfer_opcode::{Arm7tdmiArmBlockDataTransferOpcode, decode_arm7tdmi_arm_block_data_transfer_opcode};
+use crate::arm7tdmi_arm_block_data_transfer_opcode::{
+    Arm7tdmiArmBlockDataTransferOpcode, Arm7tdmiDecodedArmBlockDataTransferOpcode, decode_arm7tdmi_arm_block_data_transfer_opcode,
+};
 use crate::arm7tdmi_arm_load_store_support::resolve_arm7tdmi_arm_store_value;
 use crate::arm7tdmi_block_data_transfer_support::{
-    ARM7TDMI_BLOCK_DATA_TRANSFER_PROGRAM_COUNTER_BIT, ARM7TDMI_BLOCK_DATA_TRANSFER_TARGET_MASK, execute_arm7tdmi_block_data_transfer_load_words,
-    execute_arm7tdmi_block_data_transfer_store_words, resolve_arm7tdmi_block_data_transfer_start_address_from_transferred_bytes,
-    resolve_arm7tdmi_block_data_transfer_transferred_bytes, resolve_arm7tdmi_block_data_transfer_writeback_value_from_transferred_bytes,
+    ARM7TDMI_BLOCK_DATA_TRANSFER_PROGRAM_COUNTER_BIT, ARM7TDMI_BLOCK_DATA_TRANSFER_TARGET_MASK, execute_arm7tdmi_block_data_transfer_load_words_with_arm_plan,
+    execute_arm7tdmi_block_data_transfer_store_words_with_arm_plan, resolve_arm7tdmi_block_data_transfer_start_address_from_transferred_bytes,
+    resolve_arm7tdmi_block_data_transfer_writeback_value_from_transferred_bytes,
 };
 
 pub fn try_execute_arm7tdmi_arm_block_data_transfer_opcode(
@@ -23,15 +25,30 @@ pub fn try_execute_arm7tdmi_arm_block_data_transfer_opcode(
         return Ok(None);
     };
 
+    execute_decoded_arm7tdmi_arm_block_data_transfer_opcode(
+        register_file,
+        memory,
+        opcode,
+        Arm7tdmiDecodedArmBlockDataTransferOpcode::new(block_data_transfer_opcode),
+    )
+    .map(Some)
+}
+
+pub fn execute_decoded_arm7tdmi_arm_block_data_transfer_opcode(
+    register_file: &mut ArmRegisterFile,
+    memory: &mut impl Arm7tdmiMemory,
+    opcode_bits: u32,
+    decoded_block_data_transfer_opcode: Arm7tdmiDecodedArmBlockDataTransferOpcode,
+) -> Result<Arm7tdmiArmBlockDataTransferExecutionOutcome, DolrusError> {
     if register_file.program_status_register().execution_mode() != ArmExecutionMode::Arm {
         return Err(arm7tdmi_arm_block_data_transfer_execution_mode_error());
     }
 
-    if !should_execute_arm_opcode(opcode, register_file.program_status_register()) {
-        return Ok(Some(Arm7tdmiArmBlockDataTransferExecutionOutcome::ConditionFailed));
+    if !should_execute_arm_opcode(opcode_bits, register_file.program_status_register()) {
+        return Ok(Arm7tdmiArmBlockDataTransferExecutionOutcome::ConditionFailed);
     }
 
-    let execution_outcome = match block_data_transfer_opcode {
+    match decoded_block_data_transfer_opcode.opcode() {
         Arm7tdmiArmBlockDataTransferOpcode::Load {
             base_register_index,
             register_list,
@@ -42,13 +59,14 @@ pub fn try_execute_arm7tdmi_arm_block_data_transfer_opcode(
         } => execute_arm7tdmi_arm_block_data_transfer_load(
             register_file,
             memory,
+            decoded_block_data_transfer_opcode,
             base_register_index,
             register_list,
             increment_address,
             pre_index,
             special_register_bank,
             writeback,
-        )?,
+        ),
         Arm7tdmiArmBlockDataTransferOpcode::Store {
             base_register_index,
             register_list,
@@ -59,21 +77,21 @@ pub fn try_execute_arm7tdmi_arm_block_data_transfer_opcode(
         } => execute_arm7tdmi_arm_block_data_transfer_store(
             register_file,
             memory,
+            decoded_block_data_transfer_opcode,
             base_register_index,
             register_list,
             increment_address,
             pre_index,
             special_register_bank,
             writeback,
-        )?,
-    };
-
-    Ok(Some(execution_outcome))
+        ),
+    }
 }
 
 fn execute_arm7tdmi_arm_block_data_transfer_load(
     register_file: &mut ArmRegisterFile,
     memory: &mut impl Arm7tdmiMemory,
+    decoded_block_data_transfer_opcode: Arm7tdmiDecodedArmBlockDataTransferOpcode,
     base_register_index: usize,
     register_list: u16,
     increment_address: bool,
@@ -87,7 +105,7 @@ fn execute_arm7tdmi_arm_block_data_transfer_load(
     let should_restore_program_status_register =
         special_register_bank && !used_user_register_bank && current_privilege_mode.has_saved_program_status_register();
     let previous_privilege_mode = switch_to_user_register_bank_if_needed(register_file, current_privilege_mode, used_user_register_bank)?;
-    let transferred_bytes = resolve_arm7tdmi_block_data_transfer_transferred_bytes(register_list);
+    let transferred_bytes = decoded_block_data_transfer_opcode.transferred_bytes();
     let base_writeback = resolve_arm7tdmi_arm_block_data_transfer_base_writeback(
         base_register_index,
         base_address,
@@ -100,7 +118,12 @@ fn execute_arm7tdmi_arm_block_data_transfer_load(
     let start_address =
         resolve_arm7tdmi_block_data_transfer_start_address_from_transferred_bytes(base_address, transferred_bytes, increment_address, pre_index);
 
-    execute_arm7tdmi_block_data_transfer_load_words(register_file, memory, register_list, start_address)?;
+    execute_arm7tdmi_block_data_transfer_load_words_with_arm_plan(
+        register_file,
+        memory,
+        decoded_block_data_transfer_opcode.register_walk_plan(),
+        start_address,
+    )?;
 
     restore_privilege_mode_if_needed(register_file, previous_privilege_mode)?;
 
@@ -116,7 +139,7 @@ fn execute_arm7tdmi_arm_block_data_transfer_load(
         None
     };
 
-    let loaded_program_counter = if register_list == 0 || register_list & ARM7TDMI_BLOCK_DATA_TRANSFER_PROGRAM_COUNTER_BIT != 0 {
+    let loaded_program_counter = if decoded_block_data_transfer_opcode.loads_program_counter() {
         let target_execution_mode = register_file.program_status_register().execution_mode();
         let target_instruction_address = register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? & ARM7TDMI_BLOCK_DATA_TRANSFER_TARGET_MASK;
         prepare_program_counter_for_control_transfer(register_file, target_instruction_address, target_execution_mode)?;
@@ -141,6 +164,7 @@ fn execute_arm7tdmi_arm_block_data_transfer_load(
 fn execute_arm7tdmi_arm_block_data_transfer_store(
     register_file: &mut ArmRegisterFile,
     memory: &mut impl Arm7tdmiMemory,
+    decoded_block_data_transfer_opcode: Arm7tdmiDecodedArmBlockDataTransferOpcode,
     base_register_index: usize,
     register_list: u16,
     increment_address: bool,
@@ -151,7 +175,7 @@ fn execute_arm7tdmi_arm_block_data_transfer_store(
     let current_privilege_mode = register_file.program_status_register().try_privilege_mode()?;
     let base_address = register_file.read_register(base_register_index)?;
     let previous_privilege_mode = switch_to_user_register_bank_if_needed(register_file, current_privilege_mode, special_register_bank)?;
-    let transferred_bytes = resolve_arm7tdmi_block_data_transfer_transferred_bytes(register_list);
+    let transferred_bytes = decoded_block_data_transfer_opcode.transferred_bytes();
     let base_writeback = resolve_arm7tdmi_arm_block_data_transfer_base_writeback(
         base_register_index,
         base_address,
@@ -164,7 +188,13 @@ fn execute_arm7tdmi_arm_block_data_transfer_store(
     let start_address =
         resolve_arm7tdmi_block_data_transfer_start_address_from_transferred_bytes(base_address, transferred_bytes, increment_address, pre_index);
 
-    execute_arm7tdmi_block_data_transfer_store_words(register_file, memory, register_list, start_address, resolve_arm7tdmi_arm_store_value)?;
+    execute_arm7tdmi_block_data_transfer_store_words_with_arm_plan(
+        register_file,
+        memory,
+        decoded_block_data_transfer_opcode.register_walk_plan(),
+        start_address,
+        resolve_arm7tdmi_arm_store_value,
+    )?;
 
     restore_privilege_mode_if_needed(register_file, previous_privilege_mode)?;
 
