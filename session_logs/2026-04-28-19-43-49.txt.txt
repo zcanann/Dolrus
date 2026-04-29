@@ -1,0 +1,19 @@
+Session focus:
+- Continued the ARM7TDMI timing/decode hot-path plan after the block-transfer address-carry checkpoint.
+- Targeted the register-only cached active-tail path, which already has materialized decoded opcode bits but still paid the generic current-fetch-stream setup.
+
+Changes made:
+- Added a materialized instruction cycle-counting path in the GBA ARM7TDMI memory view.
+- Let register-only cached active-tail execution record the current opcode fetch directly from materialized decoded bits instead of building a cached fetch stream and re-consuming the materialized opcode.
+- Added a timing-equivalence test comparing the new materialized path with the existing cached fetch stream path.
+
+Verification:
+- `cargo test -p emulation-gba-machine arm7tdmi_memory_tests::materialized_instruction_cycle_counting_matches_cached_fetch_stream_timing`
+- `cargo test -p emulation-gba-machine arm7tdmi_execution_tests::block_store_tests::register_only_cached_tail_matches_generic_entry_runtime_state`
+- `cargo test -p emulation-gba-machine arm7tdmi_execution_tests::block_store_tests::runtime_safe_tail_uses_register_only_cached_entry_for_program_status_reads`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next suggested work:
+- Continue reducing instruction timing/decode overhead by carrying more current-instruction fetch/timing facts through active-tail metadata, or by precomputing more Thumb block-transfer register walk facts where the execution helper can consume them directly.

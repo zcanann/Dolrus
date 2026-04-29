@@ -756,6 +756,42 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         Ok(())
     }
 
+    pub(crate) fn begin_materialized_instruction_cycle_counting(
+        &mut self,
+        fetch_kind: GbaMachineArm7tdmiFetchKind,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+    ) -> Result<(), DolrusError> {
+        self.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
+        self.instruction_runtime_state.current_instruction_fetch_stream = None;
+        self.instruction_runtime_state.instruction_cycle_counter = Some(GbaMachineArm7tdmiInstructionCycleCounter::new_with_timing_surface(
+            fetch_kind,
+            instruction_address,
+            execution_mode,
+            execution_mode_access_width(execution_mode),
+            GbaMachineArm7tdmiAccessRegion::from_address(instruction_address),
+            game_pak_prefetch_state,
+            *self.arm7tdmi_timing_surface,
+        ));
+        self.instruction_runtime_state
+            .instruction_audio_mmio_replay_tracker = None;
+        Ok(())
+    }
+
+    pub(crate) fn record_materialized_current_opcode_fetch(&mut self) -> Result<(), DolrusError> {
+        let Some(instruction_cycle_counter) = self
+            .instruction_runtime_state
+            .instruction_cycle_counter
+            .as_mut()
+        else {
+            return Err(DolrusError::new(
+                "GBA ARM7TDMI materialized opcode fetch requires active instruction cycle counting",
+            ));
+        };
+        instruction_cycle_counter.record_current_instruction_fetch_with_current_timing_surface()
+    }
+
     pub(crate) fn finish_instruction_cycle_counting(&mut self) -> Result<GbaMachineArm7tdmiInstructionTimingOutcome, DolrusError> {
         self.instruction_runtime_state.current_instruction_fetch_stream = None;
         let timing_outcome = self

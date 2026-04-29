@@ -1,7 +1,7 @@
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_arm_core::ArmExecutionMode;
 
-use super::{GbaMachine, arm7tdmi_timing::GbaMachineArm7tdmiFetchKind};
+use super::{GbaMachine, arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefetchedOpcodeState, arm7tdmi_timing::GbaMachineArm7tdmiFetchKind};
 
 const GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;
 const GBA_EWRAM_START_ADDRESS: u32 = 0x0200_0000;
@@ -160,6 +160,48 @@ fn hidden_exwaitcnt_byte_stores_are_ignored_by_the_cpu_memory_view() {
             Ok(())
         })
         .unwrap();
+}
+
+#[test]
+fn materialized_instruction_cycle_counting_matches_cached_fetch_stream_timing() {
+    let mut stream_machine = GbaMachine::new().unwrap();
+    let mut materialized_machine = GbaMachine::new().unwrap();
+    let opcode_bits = 0xE1A0_0000;
+
+    let stream_timing_outcome = stream_machine
+        .with_arm7tdmi_execution_context(|_register_file, memory| {
+            memory.begin_instruction_cycle_counting(GbaMachineArm7tdmiFetchKind::NonSequential, GBA_EWRAM_START_ADDRESS, ArmExecutionMode::Arm, None)?;
+            assert_eq!(
+                memory.load_current_opcode_bits(
+                    GBA_EWRAM_START_ADDRESS,
+                    ArmExecutionMode::Arm,
+                    Some(GbaMachineArm7tdmiPrefetchedOpcodeState::Materialized(opcode_bits)),
+                )?,
+                opcode_bits
+            );
+            memory.finish_instruction_cycle_counting()
+        })
+        .unwrap();
+
+    let materialized_timing_outcome = materialized_machine
+        .with_arm7tdmi_execution_context(|_register_file, memory| {
+            memory.begin_materialized_instruction_cycle_counting(
+                GbaMachineArm7tdmiFetchKind::NonSequential,
+                GBA_EWRAM_START_ADDRESS,
+                ArmExecutionMode::Arm,
+                None,
+            )?;
+            memory.record_materialized_current_opcode_fetch()?;
+            memory.finish_instruction_cycle_counting()
+        })
+        .unwrap();
+
+    assert_eq!(materialized_timing_outcome, stream_timing_outcome);
+    assert!(
+        materialized_machine
+            .arm7tdmi_instruction_runtime_state
+            .is_idle()
+    );
 }
 
 #[test]

@@ -541,12 +541,8 @@ impl GbaMachine {
             let mut execution_context = self.begin_arm7tdmi_execution_context();
             let register_file = &mut *execution_context.register_file;
             let memory = &mut execution_context.memory_view;
-            memory.begin_instruction_cycle_counting(fetch_kind, instruction_address, execution_mode, game_pak_prefetch_state)?;
-            memory.load_current_opcode_bits(
-                instruction_address,
-                execution_mode,
-                Some(GbaMachineArm7tdmiPrefetchedOpcodeState::Materialized(opcode_bits)),
-            )?;
+            memory.begin_materialized_instruction_cycle_counting(fetch_kind, instruction_address, execution_mode, game_pak_prefetch_state)?;
+            memory.record_materialized_current_opcode_fetch()?;
 
             let execution_outcome = match execution_mode {
                 ArmExecutionMode::Arm => {
