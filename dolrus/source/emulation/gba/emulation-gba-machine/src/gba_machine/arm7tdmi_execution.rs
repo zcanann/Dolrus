@@ -8,7 +8,11 @@ use emulation_arm_core::{
     ARM_GENERAL_REGISTER_COUNT, ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister,
     ArmRegisterFile,
 };
-use emulation_arm_interpreter::{ArmExceptionKind, prepare_program_counter_for_control_transfer};
+use emulation_arm_interpreter::{
+    ArmExceptionKind, prepare_program_counter_for_control_transfer, try_execute_arm_data_processing_immediate_opcode,
+    try_execute_arm_data_processing_register_opcode, try_execute_arm_multiply_opcode, try_execute_arm_program_status_transfer_opcode,
+    try_execute_thumb_address_operation_opcode, try_execute_thumb_data_processing_opcode, try_execute_thumb_register_operation_opcode,
+};
 use emulation_gba_firmware::{GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD, GBA_FIRMWARE_HLE_IRQ_RETURN_PREFETCH_WORD};
 
 use super::GbaMachine;
@@ -106,9 +110,6 @@ struct CachedDecodedInstructionFetchFacts {
     execution_mode: ArmExecutionMode,
 }
 
-#[derive(Debug, Default)]
-struct RegisterOnlyArm7tdmiMemory;
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct RegisterOnlyCachedArm7tdmiInstructionOutcome {
     cycle_count: u32,
@@ -163,25 +164,6 @@ impl CachedDecodedInstructionFetchFacts {
             instruction_access_region: GbaMachineArm7tdmiAccessRegion::from_address(instruction_address),
             execution_mode,
         }
-    }
-}
-
-impl Arm7tdmiMemory for RegisterOnlyArm7tdmiMemory {
-    fn load(
-        &mut self,
-        address: u32,
-        access_width: Arm7tdmiMemoryAccessWidth,
-    ) -> Result<u32, DolrusError> {
-        Err(register_only_memory_access_error("load", address, access_width))
-    }
-
-    fn store(
-        &mut self,
-        address: u32,
-        access_width: Arm7tdmiMemoryAccessWidth,
-        _value: u32,
-    ) -> Result<(), DolrusError> {
-        Err(register_only_memory_access_error("store", address, access_width))
     }
 }
 
@@ -901,32 +883,21 @@ impl GbaMachine {
         timing_surface: GbaMachineArm7tdmiTimingSurface,
     ) -> Result<RegisterOnlyCachedArm7tdmiInstructionOutcome, DolrusError> {
         let opcode_bits = cached_decoded_instruction.raw_opcode_bits;
-        let mut register_only_memory = RegisterOnlyArm7tdmiMemory;
         let register_file = &mut self.arm7tdmi_register_file;
         let (wait_cycle_count, execution_outcome) = match execution_mode {
             ArmExecutionMode::Arm => {
                 let wait_cycle_count = arm_instruction_internal_wait_cycle_count(register_file, opcode_bits, Some(cached_decoded_instruction))?;
-                let execution_outcome = execute_arm_opcode_with_optional_cached_decoded_instruction(
-                    register_file,
-                    &mut register_only_memory,
-                    opcode_bits,
-                    Some(cached_decoded_instruction),
-                )?
-                .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Arm)
-                .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?;
+                let execution_outcome = execute_register_only_cached_arm_opcode(register_file, opcode_bits, cached_decoded_instruction)?
+                    .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Arm)
+                    .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?;
                 (wait_cycle_count, execution_outcome)
             }
             ArmExecutionMode::Thumb => {
                 let thumb_opcode_bits = opcode_bits as u16;
                 let wait_cycle_count = thumb_instruction_internal_wait_cycle_count(register_file, thumb_opcode_bits, Some(cached_decoded_instruction))?;
-                let execution_outcome = execute_thumb_opcode_with_optional_cached_decoded_instruction(
-                    register_file,
-                    &mut register_only_memory,
-                    thumb_opcode_bits,
-                    Some(cached_decoded_instruction),
-                )?
-                .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb)
-                .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?;
+                let execution_outcome = execute_register_only_cached_thumb_opcode(register_file, thumb_opcode_bits, cached_decoded_instruction)?
+                    .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb)
+                    .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?;
                 (wait_cycle_count, execution_outcome)
             }
         };
@@ -1069,15 +1040,44 @@ fn general_register_values_for_diagnostics(register_file: &ArmRegisterFile) -> R
     Ok(general_register_values)
 }
 
-fn register_only_memory_access_error(
-    operation: &str,
-    address: u32,
-    access_width: Arm7tdmiMemoryAccessWidth,
-) -> DolrusError {
-    DolrusError::new(format!(
-        "gba machine register-only ARM7TDMI cached execution attempted a {operation} {:?} at address 0x{address:08X}",
-        access_width
-    ))
+fn execute_register_only_cached_arm_opcode(
+    register_file: &mut ArmRegisterFile,
+    opcode_bits: u32,
+    cached_decoded_instruction: CachedDecodedInstruction,
+) -> Result<Option<Arm7tdmiArmOpcodeExecutionOutcome>, DolrusError> {
+    match cached_decoded_instruction.handler_kind {
+        DecodedHandlerKind::ArmMultiply => try_execute_arm_multiply_opcode(register_file, opcode_bits)
+            .map(|execution_outcome| execution_outcome.map(Arm7tdmiArmOpcodeExecutionOutcome::Multiply)),
+        DecodedHandlerKind::ArmProgramStatusTransfer => try_execute_arm_program_status_transfer_opcode(register_file, opcode_bits)
+            .map(|execution_outcome| execution_outcome.map(Arm7tdmiArmOpcodeExecutionOutcome::ProgramStatusTransfer)),
+        DecodedHandlerKind::ArmDataProcessingImmediate => try_execute_arm_data_processing_immediate_opcode(register_file, opcode_bits)
+            .map(|execution_outcome| execution_outcome.map(Arm7tdmiArmOpcodeExecutionOutcome::DataProcessingImmediate)),
+        DecodedHandlerKind::ArmDataProcessingRegister => try_execute_arm_data_processing_register_opcode(register_file, opcode_bits)
+            .map(|execution_outcome| execution_outcome.map(Arm7tdmiArmOpcodeExecutionOutcome::DataProcessingRegister)),
+        other_handler_kind => Err(DolrusError::new(format!(
+            "gba machine register-only ARM cached execution does not support handler kind {:?}",
+            other_handler_kind
+        ))),
+    }
+}
+
+fn execute_register_only_cached_thumb_opcode(
+    register_file: &mut ArmRegisterFile,
+    opcode_bits: u16,
+    cached_decoded_instruction: CachedDecodedInstruction,
+) -> Result<Option<emulation_arm_arm7tdmi::Arm7tdmiThumbOpcodeExecutionOutcome>, DolrusError> {
+    match cached_decoded_instruction.handler_kind {
+        DecodedHandlerKind::ThumbRegisterOperation => try_execute_thumb_register_operation_opcode(register_file, opcode_bits)
+            .map(|execution_outcome| execution_outcome.map(emulation_arm_arm7tdmi::Arm7tdmiThumbOpcodeExecutionOutcome::RegisterOperation)),
+        DecodedHandlerKind::ThumbAddressOperation => try_execute_thumb_address_operation_opcode(register_file, opcode_bits)
+            .map(|execution_outcome| execution_outcome.map(emulation_arm_arm7tdmi::Arm7tdmiThumbOpcodeExecutionOutcome::AddressOperation)),
+        DecodedHandlerKind::ThumbDataProcessing => try_execute_thumb_data_processing_opcode(register_file, opcode_bits)
+            .map(|execution_outcome| execution_outcome.map(emulation_arm_arm7tdmi::Arm7tdmiThumbOpcodeExecutionOutcome::DataProcessing)),
+        other_handler_kind => Err(DolrusError::new(format!(
+            "gba machine register-only Thumb cached execution does not support handler kind {:?}",
+            other_handler_kind
+        ))),
+    }
 }
 
 fn register_only_cached_entry_is_allowed(cached_decoded_instruction: CachedDecodedInstruction) -> bool {

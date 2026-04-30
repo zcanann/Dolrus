@@ -1,0 +1,18 @@
+Continued GBA performance architecture work on the register-only active block tail path.
+
+What changed:
+- Routed cached register-only ARM execution directly to the specific interpreter handlers for multiply, PSR transfer, data-processing immediate, and data-processing register.
+- Routed cached register-only Thumb execution directly to the specific interpreter handlers for register operation, address operation, and data processing.
+- Removed the zero-sized register-only memory guard from this fast path, since the allowed cached handler set is now executed through memoryless interpreter functions.
+
+Why:
+- The register-only block runner was still paying part of the generic optional-cached dispatch cost even after earlier timing and block-run work.
+- Keeping this path direct makes it a better foundation for denser block metadata and eventual precomputed register-only run plans.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine block_store_tests -- --nocapture`
+- `cargo test --workspace`
+
+Next:
+- Continue moving repeated per-instruction classification out of the hot loop by carrying denser register-only block/run metadata in the block store.
