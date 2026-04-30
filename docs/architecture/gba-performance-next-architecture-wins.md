@@ -4,12 +4,12 @@ This file is only the open checklist. Completed performance slices belong in ses
 
 ## 1. ARM7TDMI Execution, Timing, And Memory Hot Paths
 
-- Carry authoritative fetch facts beyond active block tails into standard cached execution when the decoded instruction source is known safe, so `begin_instruction_cycle_counting`, execution-mode lookup, instruction-address lookup, and fetch-region classification are not repeated.
+- Continue carrying authoritative fetch facts through standard cached execution beyond the current safe ROM/WRAM materialized path, especially where block-store entries can hand the execution path their address, mode, width, and region without reclassification.
 - Reduce active-tail scaffolding that is still visible after cursor carry-through: current-PC validation, next-cursor consumption, block-slot lookup, and outer-loop reclassification around runtime-safe tails.
 - Slim timing-surface access for common ROM/WRAM instructions by carrying or precomputing access region and access width where WAITCNT/prefetch invalidation rules are explicit.
 - Keep widening compact decoded timing facts past the current internal-wait family gates only where synthetic BIOS, executable RAM writes, WAITCNT changes, and prefetch-state changes cannot stale the facts.
 - Treat Thumb block transfer as a current hotspot even though decoded walk plans already exist: specialize safe WRAM/ROM load/store payload loops, writeback, and timing correction where PC-load, empty-list, base-in-list, MMIO, BIOS, cartridge side-effect, and executable-memory-writing cases stay on generic paths.
-- Continue reducing common ARM data load/store dispatch cost in the memory view and memory map: address normalization and remaining cartridge checks outside already-classified visible-ROM data loads.
+- Continue reducing common ARM data load/store dispatch cost in the memory view and memory map: remaining cartridge checks outside already-classified visible-ROM data loads are the next target now that machine-level common-region alias classification is normalized.
 - Add invalidation tests before widening any store-heavy or executable-memory-writing fast path.
 
 ## 2. Runtime Boundary And Quiet-Window Cost

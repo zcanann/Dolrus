@@ -1,0 +1,20 @@
+Continued the GBA performance checklist from the remaining hot-path architecture notes.
+
+Changes landed:
+
+- Normalized machine-level common mapped region checks for ARM7TDMI instruction fetch/data load/data store fast paths so high-nibble bus aliases stay on the common path instead of falling back.
+- Updated WRAM decode-cache and block-store invalidation helpers to recognize high-nibble EWRAM/IWRAM aliases, and tightened the decode-cache regression to write through aliased WRAM addresses.
+- Let standard cached ROM/WRAM instruction execution materialize cached opcode/fetch facts when diagnostics are disabled, avoiding repeated opcode fetch, access-width lookup, and access-region classification on the safe cached path.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to remove completed address-normalization work and narrow the remaining fetch-fact item.
+
+Verification:
+
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine cached_work_ram_decoded_instruction_tracks_iwram_and_ewram_writes -- --nocapture`
+- `cargo test -p emulation-gba-machine arm7tdmi_memory -- --nocapture`
+- `cargo test -p emulation-gba-machine arm7tdmi_decode_cache -- --nocapture`
+- `cargo test -p emulation-gba-machine block_store_tests -- --nocapture`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+All verification passed. Existing warning noise remains around deprecated owned step helpers and unused render/timing helpers.
