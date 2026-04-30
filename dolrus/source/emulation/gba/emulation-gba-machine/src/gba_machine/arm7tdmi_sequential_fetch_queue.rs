@@ -30,6 +30,20 @@ struct GbaMachineArm7tdmiPrefetchRomLoadedCache {
 }
 
 impl GbaMachineArm7tdmiPrefetchRomLoadedCache {
+    const fn from_current_prefetched_opcode(current_prefetched_opcode: GbaMachineArm7tdmiPrefetchedOpcode) -> Self {
+        if matches!(
+            current_prefetched_opcode.cached_opcode_state,
+            GbaMachineArm7tdmiPrefetchedOpcodeState::AddressOnly
+        ) && is_visible_rom_prefetch_address(current_prefetched_opcode.instruction_address)
+        {
+            return Self {
+                cartridge_rom_loaded: Some(true),
+            };
+        }
+
+        Self { cartridge_rom_loaded: None }
+    }
+
     fn cartridge_rom_loaded(
         &mut self,
         memory_map: &GbaMemoryMap,
@@ -114,7 +128,7 @@ impl GbaMachineArm7tdmiSequentialFetchQueue {
 
         let instruction_width_bytes = execution_mode.instruction_width_bytes();
         let trailing_instruction_address = instruction_address.wrapping_add(instruction_width_bytes.wrapping_mul(2));
-        let mut rom_loaded_cache = GbaMachineArm7tdmiPrefetchRomLoadedCache::default();
+        let mut rom_loaded_cache = GbaMachineArm7tdmiPrefetchRomLoadedCache::from_current_prefetched_opcode(current_prefetched_opcode);
         self.prefetched_future_opcodes[0] = self.prefetched_future_opcodes[1];
         self.prefetched_future_opcodes[1] = prefetched_opcode_for_address(memory_map, execution_mode, trailing_instruction_address, &mut rom_loaded_cache);
     }
@@ -154,11 +168,19 @@ fn prefetch_materialization_kind(
     instruction_address: u32,
     rom_loaded_cache: &mut GbaMachineArm7tdmiPrefetchRomLoadedCache,
 ) -> Option<GbaMachineArm7tdmiPrefetchMaterializationKind> {
-    match instruction_address >> 24 {
+    match instruction_region_index(instruction_address) {
         0x00 => Some(GbaMachineArm7tdmiPrefetchMaterializationKind::AddressOnly),
         0x08..=0x0C if rom_loaded_cache.cartridge_rom_loaded(memory_map)? => Some(GbaMachineArm7tdmiPrefetchMaterializationKind::VisibleRom),
         _ => Some(GbaMachineArm7tdmiPrefetchMaterializationKind::Materialized),
     }
+}
+
+const fn is_visible_rom_prefetch_address(instruction_address: u32) -> bool {
+    matches!(instruction_region_index(instruction_address), 0x08..=0x0C)
+}
+
+const fn instruction_region_index(instruction_address: u32) -> u32 {
+    instruction_address >> 24
 }
 
 #[cfg(test)]
