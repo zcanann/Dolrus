@@ -5,6 +5,7 @@ use super::{GbaMachine, arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefe
 
 const GBA_BIOS_BYTE_COUNT: usize = 0x0000_4000;
 const GBA_EWRAM_START_ADDRESS: u32 = 0x0200_0000;
+const GBA_DISPLAY_CONTROL_ADDRESS: u32 = 0x0400_0000;
 const GBA_HIDDEN_EXWAITCNT_LO_ADDRESS: u32 = 0x0400_0800;
 const GBA_HIDDEN_EXWAITCNT_HI_ADDRESS: u32 = 0x0400_0802;
 
@@ -157,6 +158,22 @@ fn hidden_exwaitcnt_byte_stores_are_ignored_by_the_cpu_memory_view() {
             let timing_outcome = memory.finish_instruction_cycle_counting()?;
 
             assert_eq!(timing_outcome.total_cycle_count(), 6);
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn data_byte_loads_preserve_bitmap_vram_upper_mirror_zero_behavior() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(0x0601_0800, Arm7tdmiMemoryAccessWidth::Halfword, 0xBEEF)?;
+            memory.store(GBA_DISPLAY_CONTROL_ADDRESS, Arm7tdmiMemoryAccessWidth::Halfword, 0x0003)?;
+
+            assert_eq!(memory.load_data_byte_value(0x0601_0800)?, 0xEF);
+            assert_eq!(memory.load_data_byte_value(0x0601_8800)?, 0x00);
             Ok(())
         })
         .unwrap();

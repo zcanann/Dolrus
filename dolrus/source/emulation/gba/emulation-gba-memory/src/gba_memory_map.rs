@@ -1523,48 +1523,51 @@ impl GbaMemoryMap {
         address: u32,
     ) -> Result<u8, DolrusError> {
         let address = normalize_bus_address(address);
-        if is_bios_address(address) {
-            return self.firmware()?.read_u8(address);
-        }
-        if let Some(cartridge_local_address) = translate_game_pak_cartridge_local_address(address) {
-            return self.cartridge()?.read_u8(cartridge_local_address);
-        }
-        if is_io_address(address) {
-            let Some(local_address) = io_local_address_in_addressable_window(address, 1)? else {
-                return Ok(0);
-            };
-            let register_bank = self.io_register_bank()?;
-            return Ok(register_bank.read_local_byte_fast(local_address as u16));
-        }
-        if is_ewram_address(address) {
-            return self
+        match address >> 24 {
+            0x00 => {
+                if is_bios_address(address) {
+                    return self.firmware()?.read_u8(address);
+                }
+                self.mapped_bus.read_u8(address)
+            }
+            0x02 => self
                 .ewram()?
-                .read_u8(mirrored_local_address_with_mask(address, GBA_EWRAM_START_ADDRESS, GBA_EWRAM_LOCAL_MASK));
-        }
-        if is_iwram_address(address) {
-            return self
+                .read_u8(mirrored_local_address_with_mask(address, GBA_EWRAM_START_ADDRESS, GBA_EWRAM_LOCAL_MASK)),
+            0x03 => self
                 .iwram()?
-                .read_u8(mirrored_local_address_with_mask(address, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_LOCAL_MASK));
-        }
-        if is_palette_ram_address(address) {
-            return self.palette_ram()?.read_u8(mirrored_local_address_with_mask(
+                .read_u8(mirrored_local_address_with_mask(address, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_LOCAL_MASK)),
+            0x04 => {
+                let Some(local_address) = io_local_address_in_addressable_window(address, 1)? else {
+                    return Ok(0);
+                };
+                let register_bank = self.io_register_bank()?;
+                Ok(register_bank.read_local_byte_fast(local_address as u16))
+            }
+            0x05 => self.palette_ram()?.read_u8(mirrored_local_address_with_mask(
                 address,
                 GBA_PALETTE_RAM_START_ADDRESS,
                 GBA_PALETTE_RAM_LOCAL_MASK,
-            ));
-        }
-        if is_vram_address(address) {
-            return self
-                .video_ram()?
-                .read_u8(mirrored_local_address(address, GBA_VRAM_START_ADDRESS, GBA_VRAM_LOCAL_WINDOW_MASK + 1));
-        }
-        if is_oam_address(address) {
-            return self
-                .object_attribute_memory()?
-                .read_u8(mirrored_local_address_with_mask(address, GBA_OAM_START_ADDRESS, GBA_OAM_LOCAL_MASK));
-        }
+            )),
+            0x06 => {
+                if self.vram_reads_as_zero(address)? {
+                    return Ok(0);
+                }
 
-        self.mapped_bus.read_u8(address)
+                self.video_ram()?
+                    .read_u8(mirrored_local_address(address, GBA_VRAM_START_ADDRESS, GBA_VRAM_LOCAL_WINDOW_MASK + 1))
+            }
+            0x07 => self
+                .object_attribute_memory()?
+                .read_u8(mirrored_local_address_with_mask(address, GBA_OAM_START_ADDRESS, GBA_OAM_LOCAL_MASK)),
+            0x08..=0x0E => {
+                if let Some(cartridge_local_address) = translate_game_pak_cartridge_local_address(address) {
+                    return self.cartridge()?.read_u8(cartridge_local_address);
+                }
+
+                self.mapped_bus.read_u8(address)
+            }
+            _ => self.mapped_bus.read_u8(address),
+        }
     }
 
     fn read_mapped_halfword_aligned_fast(
