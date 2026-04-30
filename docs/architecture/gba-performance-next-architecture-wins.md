@@ -16,7 +16,7 @@ This file is only the open checklist. Completed performance slices belong in ses
 
 - Audit simultaneous exact-boundary cases that still need the broad path, especially serial plus PPU edge and audio sample plus timer overflow.
 - Reduce repeated quiet-window and scheduler-boundary recombination in `service_runtime_step_cycles`, `service_instruction_runtime_boundaries`, `machine_local_runtime_quiet_window`, and `next_non_low_power_scheduler_runtime_boundary`.
-- Collapse eventless timer/audio/PPU work where the source is disabled, unarmed, or already known not to produce an event before the current cycle batch.
+- Continue collapsing eventless runtime work: timers now carry a direct-running mask and audio runtime paths use owned master-enable state, so remaining work is mostly PPU phase work, source-specific no-op windows, and broader quiet-window recombination.
 - Keep `IrqEntryDeadline`, `LowPowerWake`, and `AudioMmioReplayWrite` conservative until they have explicit source-specific handling.
 
 ## 3. PPU Scanline And Frame Publication Cost

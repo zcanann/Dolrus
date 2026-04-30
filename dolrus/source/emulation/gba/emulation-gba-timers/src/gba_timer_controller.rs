@@ -12,6 +12,7 @@ const GBA_TIMER_OVERFLOW_MODULUS: u32 = 0x1_0000;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct GbaTimerController {
+    active_direct_timer_mask: u8,
     channels: [GbaTimerChannelState; GBA_TIMER_COUNT],
     step_overflow_post_event_cycle_count_scratch: ScratchVec<u32>,
 }
@@ -76,6 +77,7 @@ impl GbaTimerController {
 
         channel_state.control = next_control;
         let reload_value = channel_state.reload_value;
+        self.set_active_direct_timer(timer_id, next_control.enabled() && !next_control.effective_count_up(timer_id));
 
         if !previous_control.enabled() && next_control.enabled() {
             self.write_counter(register_bank, timer_id, reload_value)?;
@@ -135,13 +137,19 @@ impl GbaTimerController {
     }
 
     pub fn cycles_until_next_eventless_boundary(&self) -> Option<u32> {
+        if self.active_direct_timer_mask == 0 {
+            return None;
+        }
+
         let mut next_boundary_cycle_count: Option<u32> = None;
 
         for timer_index in 0..GBA_TIMER_COUNT {
-            let timer_id = GbaTimerId::ALL[timer_index];
-            let Some(cycles_until_overflow) = self.cycles_until_next_direct_overflow(timer_id) else {
+            if self.active_direct_timer_mask & timer_mask_for_index(timer_index) == 0 {
                 continue;
-            };
+            }
+
+            let timer_id = GbaTimerId::ALL[timer_index];
+            let cycles_until_overflow = self.cycles_until_next_active_direct_overflow(timer_id);
 
             next_boundary_cycle_count = Some(match next_boundary_cycle_count {
                 Some(current_boundary_cycle_count) => current_boundary_cycle_count.min(cycles_until_overflow),
@@ -161,14 +169,17 @@ impl GbaTimerController {
             return Ok(());
         }
 
+        if self.active_direct_timer_mask == 0 {
+            return Ok(());
+        }
+
         let mut advanced_timer_mask = 0u8;
         for timer_index in 0..GBA_TIMER_COUNT {
-            let timer_id = GbaTimerId::ALL[timer_index];
-            let timer_control = self.channels[timer_index].control;
-            if !timer_control.enabled() || timer_control.effective_count_up(timer_id) {
+            if self.active_direct_timer_mask & timer_mask_for_index(timer_index) == 0 {
                 continue;
             }
 
+            let timer_control = self.channels[timer_index].control;
             let prescaler_divider = timer_control.prescaler_divider();
             let channel_state = &mut self.channels[timer_index];
             channel_state.prescaler_cycle_remainder += elapsed_cycles;
@@ -394,20 +405,32 @@ impl GbaTimerController {
         Ok(())
     }
 
-    fn cycles_until_next_direct_overflow(
+    fn set_active_direct_timer(
+        &mut self,
+        timer_id: GbaTimerId,
+        active: bool,
+    ) {
+        let timer_mask = timer_mask_for_index(timer_id.index());
+        if active {
+            self.active_direct_timer_mask |= timer_mask;
+        } else {
+            self.active_direct_timer_mask &= !timer_mask;
+        }
+    }
+
+    fn cycles_until_next_active_direct_overflow(
         &self,
         timer_id: GbaTimerId,
-    ) -> Option<u32> {
-        let timer_control = self.read_control(timer_id);
-        if !timer_control.enabled() || timer_control.effective_count_up(timer_id) {
-            return None;
-        }
-
+    ) -> u32 {
         let channel_state = &self.channels[timer_id.index()];
-        let prescaler_divider = timer_control.prescaler_divider();
+        let prescaler_divider = channel_state.control.prescaler_divider();
         let timer_ticks_until_overflow = GBA_TIMER_OVERFLOW_MODULUS - u32::from(channel_state.counter_value);
-        Some((prescaler_divider - channel_state.prescaler_cycle_remainder) + (timer_ticks_until_overflow - 1) * prescaler_divider)
+        (prescaler_divider - channel_state.prescaler_cycle_remainder) + (timer_ticks_until_overflow - 1) * prescaler_divider
     }
+}
+
+const fn timer_mask_for_index(timer_index: usize) -> u8 {
+    1u8 << timer_index
 }
 
 fn remaining_cycles_after_timer_tick_count(

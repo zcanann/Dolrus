@@ -45,7 +45,7 @@ impl GbaAudioController {
         &self,
         register_bank: &GbaIoRegisterBank,
     ) -> Result<GbaAudioStereoSample, DolrusError> {
-        if !self.read_enable_control(register_bank)?.master_enabled() {
+        if !self.master_audio_enabled() {
             return Ok(GbaAudioStereoSample::default());
         }
 
@@ -80,7 +80,7 @@ impl GbaAudioController {
         register_bank: &GbaIoRegisterBank,
         timer_step_outcome: &GbaTimerStepOutcome,
     ) -> Result<GbaAudioTimerStepOutcome, DolrusError> {
-        if !self.read_enable_control(register_bank)?.master_enabled() {
+        if !self.master_audio_enabled() {
             return Ok(GbaAudioTimerStepOutcome::default());
         }
 
@@ -147,7 +147,7 @@ impl GbaAudioController {
             return Ok(GbaAudioTimerStepChunk::new(direct_sound_summaries, produced_stereo_sample_span));
         }
 
-        let enable_control = self.read_enable_control(register_bank)?;
+        let master_audio_enabled = self.master_audio_enabled();
         let direct_sound_control = self.read_direct_sound_control(register_bank)?;
         let bias_control = self.read_bias_control(register_bank)?;
         let sample_interval_cycle_count = bias_control.sample_interval_cycle_count();
@@ -161,7 +161,7 @@ impl GbaAudioController {
 
         while remaining_cycles != 0 {
             let cycles_until_next_output_sample = cycles_until_next_output_sample(self.sample_frame_phase_cycles, sample_interval_cycle_count);
-            let cycles_until_next_direct_sound_overflow = if enable_control.master_enabled() {
+            let cycles_until_next_direct_sound_overflow = if master_audio_enabled {
                 next_direct_sound_overflow_cycle_offset(
                     direct_sound_timer_ids,
                     &direct_sound_overflow_indices,
@@ -184,7 +184,7 @@ impl GbaAudioController {
             elapsed_step_cycles += step_cycles;
             remaining_cycles -= step_cycles;
 
-            if enable_control.master_enabled() {
+            if master_audio_enabled {
                 while let Some((channel_id, overflow_index, cycle_offset)) = next_direct_sound_overflow_event(
                     direct_sound_timer_ids,
                     &direct_sound_overflow_indices,
@@ -220,7 +220,7 @@ impl GbaAudioController {
         register_bank: &mut GbaIoRegisterBank,
         elapsed_cycles: u32,
     ) -> Result<(), DolrusError> {
-        if elapsed_cycles == 0 || !self.read_enable_control(register_bank)?.master_enabled() {
+        if elapsed_cycles == 0 || !self.master_audio_enabled() {
             return Ok(());
         }
 
@@ -275,6 +275,10 @@ impl GbaAudioController {
         }
 
         Ok(())
+    }
+
+    fn master_audio_enabled(&self) -> bool {
+        self.enable_control.master_enabled()
     }
 
     fn advance_sample_frame_phase(
