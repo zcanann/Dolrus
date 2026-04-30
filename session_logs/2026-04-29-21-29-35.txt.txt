@@ -1,0 +1,23 @@
+Session focus:
+- Continued the GBA architecture-wins implementation work around register-only cached active block runs.
+- Kept pushing facts out of the hot path and into cached block/run metadata instead of adding new per-op allocation or transient containers.
+
+Changes:
+- Added a compact ARM7TDMI instruction fetch timing plan that carries precomputed timing table indexes.
+- Routed register-only active block run ops through that timing plan instead of recomputing fetch access region/width indexes per instruction.
+- Added plan-indexed timing-surface helpers for instruction fetch cycle counts and waitstate counts.
+- Extended the timing plan to carry immutable execution-mode facts used by register-only prefetch accounting: instruction fetch halfword count and instruction width in bytes.
+- Let Game Pak prefetch state consume cached halfwords by precomputed instruction width, avoiding another execution-mode width lookup in the register-only timing path.
+- Removed a now-unused register-only single-instruction access-width parameter.
+
+Validation:
+- `cargo test -p emulation-gba-machine block_store_tests -- --nocapture`
+- `cargo test --workspace`
+
+Commits:
+- `24b857ee` Plan register-only fetch timing lookups
+- Follow-up commit pending: carry execution-mode fetch facts in the timing plan.
+
+Next:
+- Continue widening the active-block run metadata so register-only bursts can avoid more per-op execution-mode dispatch and timing classification.
+- The next likely slice is to split or specialize ARM vs Thumb register-only run execution so the burst loop does not branch on mode for every instruction.

@@ -30,13 +30,21 @@ impl GbaMachineArm7tdmiGamePakPrefetchState {
         execution_mode: ArmExecutionMode,
         consumed_halfword_count: u8,
     ) -> Option<Self> {
+        self.consume_prefetched_halfwords_with_instruction_width(execution_mode.instruction_width_bytes(), consumed_halfword_count)
+    }
+
+    pub(super) const fn consume_prefetched_halfwords_with_instruction_width(
+        self,
+        instruction_width_bytes: u32,
+        consumed_halfword_count: u8,
+    ) -> Option<Self> {
         if consumed_halfword_count >= self.prefetched_halfword_count {
             return None;
         }
 
         Some(Self::new(
             self.next_instruction_address
-                .wrapping_add(execution_mode.instruction_width_bytes()),
+                .wrapping_add(instruction_width_bytes),
             self.prefetched_halfword_count - consumed_halfword_count,
         ))
     }

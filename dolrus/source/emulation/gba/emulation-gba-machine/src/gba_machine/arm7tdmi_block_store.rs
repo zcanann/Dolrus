@@ -390,7 +390,7 @@ impl GbaMachineArm7tdmiActiveBlockTailRunOp {
             handler_kind: block_op.handler_kind,
             instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan::new(
                 GbaMachineArm7tdmiAccessRegion::from_address(block_op.instruction_address),
-                instruction_access_width_for_execution_mode(execution_mode),
+                execution_mode,
             ),
             execution_mode,
             instruction_address: block_op.instruction_address,

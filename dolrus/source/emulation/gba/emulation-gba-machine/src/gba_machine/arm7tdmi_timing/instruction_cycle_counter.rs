@@ -54,7 +54,6 @@ impl GbaMachineArm7tdmiInstructionTimingOutcome {
 pub(crate) fn register_only_materialized_instruction_timing_outcome(
     fetch_kind: GbaMachineArm7tdmiFetchKind,
     instruction_address: u32,
-    execution_mode: ArmExecutionMode,
     instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
     game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     timing_surface: GbaMachineArm7tdmiTimingSurface,
@@ -75,7 +74,6 @@ pub(crate) fn register_only_materialized_instruction_timing_outcome(
     let prefetched_fetch_cycle_credit = consume_register_only_prefetched_fetch_cycle_credit(
         fetch_kind,
         instruction_address,
-        execution_mode,
         instruction_fetch_timing_plan,
         timing_surface,
         &mut next_game_pak_prefetch_state,
@@ -96,8 +94,8 @@ pub(crate) fn register_only_materialized_instruction_timing_outcome(
             .ok_or_else(|| DolrusError::new("GBA ARM7TDMI instruction cycle count overflowed"))?;
         record_register_only_game_pak_prefetch_overlap_from_wait_cycles(
             instruction_address,
-            execution_mode,
             instruction_fetch_timing_plan.access_region(),
+            instruction_fetch_timing_plan.instruction_width_bytes(),
             timing_surface,
             wait_cycle_count,
             can_convert_nonsequential_fetch_to_sequential,
@@ -134,7 +132,6 @@ pub(crate) struct GbaMachineArm7tdmiInstructionCycleCounter {
 fn consume_register_only_prefetched_fetch_cycle_credit(
     fetch_kind: GbaMachineArm7tdmiFetchKind,
     instruction_address: u32,
-    execution_mode: ArmExecutionMode,
     instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
     timing_surface: GbaMachineArm7tdmiTimingSurface,
     game_pak_prefetch_state: &mut Option<GbaMachineArm7tdmiGamePakPrefetchState>,
@@ -163,18 +160,18 @@ fn consume_register_only_prefetched_fetch_cycle_credit(
 
     let consumed_halfword_count = current_game_pak_prefetch_state
         .prefetched_halfword_count()
-        .min(instruction_fetch_halfword_count(execution_mode));
-    let prefetched_fetch_cycle_credit =
-        register_only_prefetched_fetch_cycle_credit(instruction_fetch_timing_plan, execution_mode, timing_surface, consumed_halfword_count);
-    *game_pak_prefetch_state = current_game_pak_prefetch_state.consume_prefetched_halfwords(execution_mode, consumed_halfword_count);
+        .min(instruction_fetch_timing_plan.instruction_fetch_halfword_count());
+    let prefetched_fetch_cycle_credit = register_only_prefetched_fetch_cycle_credit(instruction_fetch_timing_plan, timing_surface, consumed_halfword_count);
+    *game_pak_prefetch_state = current_game_pak_prefetch_state
+        .consume_prefetched_halfwords_with_instruction_width(instruction_fetch_timing_plan.instruction_width_bytes(), consumed_halfword_count);
 
     prefetched_fetch_cycle_credit
 }
 
 fn record_register_only_game_pak_prefetch_overlap_from_wait_cycles(
     instruction_address: u32,
-    execution_mode: ArmExecutionMode,
     instruction_access_region: GbaMachineArm7tdmiAccessRegion,
+    instruction_width_bytes: u32,
     timing_surface: GbaMachineArm7tdmiTimingSurface,
     overlap_cycle_count: u32,
     can_convert_nonsequential_fetch_to_sequential: bool,
@@ -197,7 +194,7 @@ fn record_register_only_game_pak_prefetch_overlap_from_wait_cycles(
         }
     }
 
-    let next_instruction_address = instruction_address.wrapping_add(execution_mode.instruction_width_bytes());
+    let next_instruction_address = instruction_address.wrapping_add(instruction_width_bytes);
     let current_prefetched_halfword_count = match game_pak_prefetch_state {
         Some(current_game_pak_prefetch_state) if current_game_pak_prefetch_state.matches(next_instruction_address) => {
             current_game_pak_prefetch_state.prefetched_halfword_count()
@@ -236,7 +233,6 @@ fn record_register_only_game_pak_prefetch_overlap_from_wait_cycles(
 
 fn register_only_prefetched_fetch_cycle_credit(
     instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
-    execution_mode: ArmExecutionMode,
     timing_surface: GbaMachineArm7tdmiTimingSurface,
     consumed_halfword_count: u8,
 ) -> u32 {
@@ -246,7 +242,7 @@ fn register_only_prefetched_fetch_cycle_credit(
 
     let full_waitstate_cycle_count =
         timing_surface.instruction_fetch_waitstate_cycle_count_for_plan(instruction_fetch_timing_plan, GbaMachineArm7tdmiAccessKind::Sequential);
-    if consumed_halfword_count >= instruction_fetch_halfword_count(execution_mode) {
+    if consumed_halfword_count >= instruction_fetch_timing_plan.instruction_fetch_halfword_count() {
         return full_waitstate_cycle_count;
     }
 

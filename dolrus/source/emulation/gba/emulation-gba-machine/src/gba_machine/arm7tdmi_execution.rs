@@ -270,7 +270,6 @@ impl GbaMachine {
         let cached_decoded_instruction = consumed_tail_cursor.decoded_instruction();
         let instruction_address = consumed_tail_cursor.instruction_address();
         let instruction_access_region = consumed_tail_cursor.instruction_access_region();
-        let instruction_access_width = consumed_tail_cursor.instruction_access_width();
         let execution_mode = consumed_tail_cursor.execution_mode();
         let next_tail_cursor = consumed_tail_cursor.next_tail_cursor();
         #[cfg(test)]
@@ -294,7 +293,6 @@ impl GbaMachine {
                 .execute_next_register_only_cached_arm7tdmi_instruction(
                     cached_decoded_instruction,
                     instruction_address,
-                    instruction_access_width,
                     instruction_access_region,
                     execution_mode,
                     true,
@@ -836,7 +834,6 @@ impl GbaMachine {
         &mut self,
         cached_decoded_instruction: CachedDecodedInstruction,
         instruction_address: u32,
-        instruction_access_width: Arm7tdmiMemoryAccessWidth,
         instruction_access_region: GbaMachineArm7tdmiAccessRegion,
         execution_mode: ArmExecutionMode,
         maintain_sequential_fetch_queue: bool,
@@ -861,7 +858,7 @@ impl GbaMachine {
             cached_decoded_instruction.raw_opcode_bits,
             cached_decoded_instruction.handler_kind,
             instruction_address,
-            GbaMachineArm7tdmiInstructionFetchTimingPlan::new(instruction_access_region, instruction_access_width),
+            GbaMachineArm7tdmiInstructionFetchTimingPlan::new(instruction_access_region, execution_mode),
             execution_mode,
             fetch_kind,
             game_pak_prefetch_state,
@@ -918,7 +915,6 @@ impl GbaMachine {
         let timing_outcome = register_only_materialized_instruction_timing_outcome(
             fetch_kind,
             instruction_address,
-            execution_mode,
             instruction_fetch_timing_plan,
             game_pak_prefetch_state,
             timing_surface,

@@ -83,17 +83,22 @@ impl GbaMachineArm7tdmiInstructionFetchCycleCounts {
 pub(crate) struct GbaMachineArm7tdmiInstructionFetchTimingPlan {
     access_region: GbaMachineArm7tdmiAccessRegion,
     access_region_index: usize,
+    instruction_fetch_halfword_count: u8,
+    instruction_width_bytes: u32,
     access_width_index: usize,
 }
 
 impl GbaMachineArm7tdmiInstructionFetchTimingPlan {
     pub(crate) const fn new(
         access_region: GbaMachineArm7tdmiAccessRegion,
-        access_width: Arm7tdmiMemoryAccessWidth,
+        execution_mode: ArmExecutionMode,
     ) -> Self {
+        let access_width = instruction_fetch_access_width(execution_mode);
         Self {
             access_region,
             access_region_index: access_region_index(access_region),
+            instruction_fetch_halfword_count: instruction_fetch_halfword_count(execution_mode),
+            instruction_width_bytes: execution_mode.instruction_width_bytes(),
             access_width_index: access_width_index(access_width),
         }
     }
@@ -102,11 +107,22 @@ impl GbaMachineArm7tdmiInstructionFetchTimingPlan {
         self.access_region
     }
 
+    pub(crate) const fn instruction_fetch_halfword_count(self) -> u8 {
+        self.instruction_fetch_halfword_count
+    }
+
+    pub(crate) const fn instruction_width_bytes(self) -> u32 {
+        self.instruction_width_bytes
+    }
+
     pub(crate) const fn with_access_width(
         self,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Self {
-        Self::new(self.access_region, access_width)
+        Self {
+            access_width_index: access_width_index(access_width),
+            ..self
+        }
     }
 }
 
