@@ -1349,7 +1349,7 @@ fn block_op_execution_mode_change_candidate(block_op: DecodedBlockOp) -> bool {
 }
 
 const fn ewram_local_address(address: u32) -> Option<u32> {
-    if (address >> 24) != (GBA_EWRAM_START_ADDRESS >> 24) {
+    if ((address >> 24) & 0xF) != (GBA_EWRAM_START_ADDRESS >> 24) {
         return None;
     }
 
@@ -1357,7 +1357,7 @@ const fn ewram_local_address(address: u32) -> Option<u32> {
 }
 
 const fn iwram_local_address(address: u32) -> Option<u32> {
-    if (address >> 24) != (GBA_IWRAM_START_ADDRESS >> 24) {
+    if ((address >> 24) & 0xF) != (GBA_IWRAM_START_ADDRESS >> 24) {
         return None;
     }
 

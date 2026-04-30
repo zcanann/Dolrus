@@ -39,6 +39,7 @@ use super::{
 };
 
 const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
+const GBA_BUS_ADDRESS_MASK: u32 = 0x0FFF_FFFF;
 const GBA_NO_BIOS_IRQ_HANDLER_ENTRY_ADDRESS: u32 = 0x0300_004C;
 const GBA_NO_BIOS_IRQ_HANDLER_POINTER_ADDRESS: u32 = 0x03FF_FFFC;
 const GBA_NO_BIOS_IRQ_HANDLER_WINDOW_WORD_COUNT: u32 = 8;
@@ -188,7 +189,7 @@ impl GbaMachineArm7tdmiCurrentInstructionFetchStream {
         let access_region = GbaMachineArm7tdmiAccessRegion::from_address(instruction_address);
         let kind = if is_bios_address(instruction_address) {
             GbaMachineArm7tdmiCurrentInstructionFetchStreamKind::Bios
-        } else if matches!(instruction_address >> 24, 0x02 | 0x03 | 0x05 | 0x06 | 0x07) {
+        } else if is_common_mapped_region_address(instruction_address) {
             GbaMachineArm7tdmiCurrentInstructionFetchStreamKind::CommonMapped
         } else if let Some(cartridge_local_address) = memory_map.common_visible_rom_local_address(instruction_address)? {
             GbaMachineArm7tdmiCurrentInstructionFetchStreamKind::CommonVisibleRom { cartridge_local_address }
@@ -1385,7 +1386,7 @@ const fn execution_mode_access_width(execution_mode: ArmExecutionMode) -> Arm7td
 }
 
 const fn is_bios_address(address: u32) -> bool {
-    address <= GBA_BIOS_END_ADDRESS
+    normalized_bus_address(address) <= GBA_BIOS_END_ADDRESS
 }
 
 fn classify_data_load_access_kind(
@@ -1405,7 +1406,7 @@ fn classify_data_load_access_kind(
     }
 
     if data_load_supports_common_direct_access(address, access_width) {
-        if matches!(address >> 24, 0x02 | 0x03 | 0x05 | 0x06 | 0x07) {
+        if is_common_mapped_region_address(address) {
             return Ok(GbaMachineArm7tdmiDataLoadAccessKind::CommonMapped);
         }
 
@@ -1424,11 +1425,23 @@ const fn classify_data_store_access_kind(
     address: u32,
     access_width: Arm7tdmiMemoryAccessWidth,
 ) -> GbaMachineArm7tdmiDataStoreAccessKind {
-    if data_store_supports_common_direct_access(address, access_width) && matches!(address >> 24, 0x02 | 0x03 | 0x05 | 0x06 | 0x07) {
+    if data_store_supports_common_direct_access(address, access_width) && is_common_mapped_region_address(address) {
         return GbaMachineArm7tdmiDataStoreAccessKind::CommonMapped;
     }
 
     GbaMachineArm7tdmiDataStoreAccessKind::Fallback
+}
+
+const fn normalized_bus_address(address: u32) -> u32 {
+    address & GBA_BUS_ADDRESS_MASK
+}
+
+const fn normalized_region_index(address: u32) -> u32 {
+    (address >> 24) & 0xF
+}
+
+const fn is_common_mapped_region_address(address: u32) -> bool {
+    matches!(normalized_region_index(address), 0x02 | 0x03 | 0x05 | 0x06 | 0x07)
 }
 
 const fn data_load_supports_common_direct_access(

@@ -883,7 +883,7 @@ impl GbaMachine {
 }
 
 const fn ewram_local_address(address: u32) -> Option<u32> {
-    if (address >> 24) != (GBA_EWRAM_START_ADDRESS >> 24) {
+    if ((address >> 24) & 0xF) != (GBA_EWRAM_START_ADDRESS >> 24) {
         return None;
     }
 
@@ -891,7 +891,7 @@ const fn ewram_local_address(address: u32) -> Option<u32> {
 }
 
 const fn iwram_local_address(address: u32) -> Option<u32> {
-    if (address >> 24) != (GBA_IWRAM_START_ADDRESS >> 24) {
+    if ((address >> 24) & 0xF) != (GBA_IWRAM_START_ADDRESS >> 24) {
         return None;
     }
 
@@ -1365,10 +1365,10 @@ mod tests {
         assert_eq!(ewram_thumb_instruction.handler_kind, DecodedHandlerKind::ThumbBlockDataTransfer);
 
         machine
-            .with_arm7tdmi_memory(|memory| memory.store_word_value(0x0300_0000, 0xE1A0_0000))
-            .unwrap();
-        machine
-            .load_multiboot_payload_bytes(&0x46C0_B500u32.to_le_bytes())
+            .with_arm7tdmi_memory(|memory| {
+                memory.store_word_value(0x1300_0000, 0xE1A0_0000)?;
+                memory.store_halfword_value(0x1200_00C0, 0x46C0)
+            })
             .unwrap();
 
         let updated_iwram_arm_instruction = machine
@@ -1382,7 +1382,6 @@ mod tests {
 
         assert_eq!(updated_iwram_arm_instruction.raw_opcode_bits, 0xE1A0_0000);
         assert_eq!(updated_iwram_arm_instruction.handler_kind, DecodedHandlerKind::ArmDataProcessingRegister);
-        assert_eq!(updated_ewram_thumb_instruction.raw_opcode_bits, 0x0000_B500);
-        assert_eq!(updated_ewram_thumb_instruction.handler_kind, DecodedHandlerKind::ThumbBlockDataTransfer);
+        assert_eq!(updated_ewram_thumb_instruction.raw_opcode_bits, 0x0000_46C0);
     }
 }
