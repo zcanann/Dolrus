@@ -1,0 +1,22 @@
+GBA performance architecture checkpoint.
+
+Context:
+- Continued Phase 1 of "Make Blocks The Normal CPU Path" after preclassifying register-only wait facts.
+- The target was reducing active-tail run scaffolding rather than chasing another isolated helper microgain.
+
+Changes:
+- Added a run-only register-only instruction outcome that carries only cycle count, Game Pak prefetch state, and instruction address.
+- Updated ARM and Thumb register-only active-tail run helpers to return the thinner run outcome instead of the full fallback instruction outcome.
+- Removed generic `GbaMachineArm7tdmiInstructionExecutionOutcome` wrapping from the run helper path; the run path now checks the mode-native execution outcome for PC writes and drops it immediately.
+- Left the single-instruction cached fallback on the richer outcome path so diagnostics and normal instruction stepping keep their existing data.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to remove completed Phase 1 language and point the next slice at handler-family run splitting.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine block_store_tests -- --nocapture
+- cargo test -p emulation-gba-machine register_only -- --nocapture
+- cargo test --workspace
+
+Next:
+- Split register-only active-tail runs by handler family inside ARM and Thumb so repeated runs stop matching `DecodedHandlerKind` per op.
+- After that, reprofile before widening Phase 2 into memory-touching block plans.

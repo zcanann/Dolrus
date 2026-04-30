@@ -8,9 +8,9 @@ Goal: cached ROM/WRAM code should run as compact block plans with one setup, dir
 
 ### Phase 1: Split Register-Only Block Runs By Shape
 
-- Build separate ARM and Thumb register-only run paths so the run loop does not branch on execution mode per op.
-- Store block-run entries in compact SoA/plan form that can be sliced directly, avoiding per-run `Option` scratch arrays and repeated `DecodedBlockOpSlab::block_op` lookups.
-- Carry preclassified handler/timing facts needed by the run loop; keep full decoded instructions only for fallback, diagnostics, and invalidation-sensitive exits.
+- Split register-only runs by handler family inside ARM and Thumb, so the hot loop stops matching `DecodedHandlerKind` per op.
+- Keep shrinking the run-only outcome path: carry only cycles, prefetch state, address, and conservative exit status through the repeated loop.
+- Finish compact SoA/plan access for run entries; keep full decoded instructions only for fallback, diagnostics, and invalidation-sensitive exits.
 - Keep exits conservative for PC writes, control transfer, MMIO, BIOS-visible access, WAITCNT/prefetch changes, executable RAM writes, IRQ/DMA deadlines, diagnostics, or faults.
 
 ### Phase 2: Widen Beyond Register-Only Ops
