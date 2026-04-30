@@ -12,7 +12,10 @@ use emulation_arm_interpreter::{ArmExceptionKind, prepare_program_counter_for_co
 use emulation_gba_firmware::{GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD, GBA_FIRMWARE_HLE_IRQ_RETURN_PREFETCH_WORD};
 
 use super::GbaMachine;
-use super::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiConsumedActiveBlockTailCursor};
+use super::arm7tdmi_block_store::{
+    GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT, GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailRunOp,
+    GbaMachineArm7tdmiConsumedActiveBlockTailCursor,
+};
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind, DecodedMemoryKind};
 use super::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefetchedOpcodeState;
 use super::arm7tdmi_timing::{
@@ -101,6 +104,39 @@ struct CachedDecodedInstructionFetchFacts {
     instruction_access_width: Arm7tdmiMemoryAccessWidth,
     instruction_access_region: GbaMachineArm7tdmiAccessRegion,
     execution_mode: ArmExecutionMode,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiActiveBlockTailRunStep {
+    cycle_count: u32,
+    executed_instruction_count: u32,
+    next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+}
+
+impl GbaMachineArm7tdmiActiveBlockTailRunStep {
+    const fn new(
+        cycle_count: u32,
+        executed_instruction_count: u32,
+        next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    ) -> Self {
+        Self {
+            cycle_count,
+            executed_instruction_count,
+            next_tail_cursor,
+        }
+    }
+
+    pub(super) const fn cycle_count(&self) -> u32 {
+        self.cycle_count
+    }
+
+    pub(super) const fn executed_instruction_count(&self) -> u32 {
+        self.executed_instruction_count
+    }
+
+    pub(super) const fn next_tail_cursor(&self) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
+        self.next_tail_cursor
+    }
 }
 
 impl CachedDecodedInstructionFetchFacts {
@@ -245,6 +281,79 @@ impl GbaMachine {
             None,
         )
         .map(|(instruction_step, _)| Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)))
+    }
+
+    pub(super) fn execute_register_only_cached_arm7tdmi_active_block_tail_run(
+        &mut self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        max_cycle_count: u32,
+        max_op_count: u16,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        if max_cycle_count == 0 || max_op_count == 0 || self.execution_diagnostics_enabled() {
+            return Ok(None);
+        }
+
+        let execution_mode = self
+            .arm7tdmi_register_file
+            .program_status_register()
+            .execution_mode();
+        let instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, execution_mode)?;
+        if active_block_tail_cursor.execution_mode() != execution_mode || active_block_tail_cursor.instruction_address() != instruction_address {
+            self.clear_active_arm7tdmi_block_cursor();
+            return Ok(None);
+        }
+
+        let mut run_ops = [None; GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT];
+        let Some(run) = self.peek_active_arm7tdmi_block_tail_run(active_block_tail_cursor, max_op_count, &mut run_ops, register_only_cached_entry_is_allowed)
+        else {
+            return Ok(None);
+        };
+
+        let mut executed_instruction_count = 0u32;
+        let mut total_cycle_count = 0u32;
+        for run_op in run_ops.iter().take(run.op_count()).copied().flatten() {
+            let instruction_step = self.execute_register_only_cached_arm7tdmi_instruction_from_run_op(run_op)?;
+            if instruction_step.cycle_count() == 0 {
+                return Err(DolrusError::new(
+                    "gba machine ARM7TDMI timing recorded a zero-cycle register-only block-run instruction",
+                ));
+            }
+            if instruction_step.audio_mmio_replay_plan().is_some() || instruction_step.writes_program_counter() {
+                return Err(DolrusError::new(
+                    "gba machine register-only active-tail block run produced a hardware-visible exit",
+                ));
+            }
+
+            total_cycle_count = total_cycle_count
+                .checked_add(instruction_step.cycle_count())
+                .ok_or_else(|| DolrusError::new("gba machine register-only active-tail block run cycle count overflowed"))?;
+            executed_instruction_count = executed_instruction_count
+                .checked_add(1)
+                .ok_or_else(|| DolrusError::new("gba machine register-only active-tail block run instruction count overflowed"))?;
+            if total_cycle_count >= max_cycle_count {
+                break;
+            }
+        }
+
+        let Some(next_tail_cursor) = self.advance_active_arm7tdmi_block_tail_cursor_after_run(active_block_tail_cursor, executed_instruction_count as usize)
+        else {
+            return Ok(None);
+        };
+        #[cfg(test)]
+        {
+            self.arm7tdmi_register_only_cached_block_run_count = self
+                .arm7tdmi_register_only_cached_block_run_count
+                .saturating_add(1);
+            self.arm7tdmi_register_only_cached_block_run_instruction_count = self
+                .arm7tdmi_register_only_cached_block_run_instruction_count
+                .saturating_add(executed_instruction_count);
+        }
+
+        Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
+            total_cycle_count,
+            executed_instruction_count,
+            next_tail_cursor,
+        )))
     }
 
     pub(super) fn peek_cached_arm7tdmi_decoded_instruction_for_current_execution(&mut self) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
@@ -741,6 +850,32 @@ impl GbaMachine {
         Ok(instruction_step)
     }
 
+    fn execute_register_only_cached_arm7tdmi_instruction_from_run_op(
+        &mut self,
+        run_op: GbaMachineArm7tdmiActiveBlockTailRunOp,
+    ) -> Result<GbaMachineArm7tdmiInstructionStep, DolrusError> {
+        #[cfg(test)]
+        {
+            self.arm7tdmi_active_block_burst_execution_count = self
+                .arm7tdmi_active_block_burst_execution_count
+                .saturating_add(1);
+            self.arm7tdmi_runtime_safe_active_block_fast_execution_count = self
+                .arm7tdmi_runtime_safe_active_block_fast_execution_count
+                .saturating_add(1);
+            self.arm7tdmi_register_only_cached_execution_count = self
+                .arm7tdmi_register_only_cached_execution_count
+                .saturating_add(1);
+        }
+
+        self.execute_next_register_only_cached_arm7tdmi_instruction(
+            run_op.decoded_instruction(),
+            run_op.instruction_address(),
+            run_op.instruction_access_width(),
+            run_op.instruction_access_region(),
+            run_op.execution_mode(),
+        )
+    }
+
     fn consume_active_arm7tdmi_block_tail_cursor_with_next_for_current_execution(
         &mut self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
@@ -781,6 +916,16 @@ impl GbaMachine {
     #[cfg(test)]
     pub(crate) const fn arm7tdmi_runtime_safe_active_block_active_cycle_flush_count(&self) -> u32 {
         self.arm7tdmi_runtime_safe_active_block_active_cycle_flush_count
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn arm7tdmi_register_only_cached_block_run_count(&self) -> u32 {
+        self.arm7tdmi_register_only_cached_block_run_count
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn arm7tdmi_register_only_cached_block_run_instruction_count(&self) -> u32 {
+        self.arm7tdmi_register_only_cached_block_run_instruction_count
     }
 }
 

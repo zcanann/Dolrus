@@ -1675,8 +1675,151 @@ fn execute_runtime_safe_active_block_tail_loop(
     mut active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     mut remaining_op_count: u16,
 ) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
-    let mut batched_active_cycle_count = 0;
+    let mut batched_active_cycle_count = 0u32;
     loop {
+        let runtime_safe_run_cycle_budget = batched_instruction_runtime_deadline_cycle_count
+            .saturating_sub(*batched_instruction_runtime_cycle_count)
+            .min(*available_cycles);
+        if let Some(runtime_safe_tail_run_step) =
+            machine.execute_register_only_cached_arm7tdmi_active_block_tail_run(active_block_tail_cursor, runtime_safe_run_cycle_budget, remaining_op_count)?
+        {
+            let run_cycle_count = runtime_safe_tail_run_step.cycle_count();
+            if run_cycle_count == 0 {
+                return Err(DolrusError::new("gba machine ARM7TDMI timing recorded a zero-cycle runtime-safe tail run"));
+            }
+            #[cfg(test)]
+            {
+                machine.arm7tdmi_runtime_safe_active_block_loop_instruction_count = machine
+                    .arm7tdmi_runtime_safe_active_block_loop_instruction_count
+                    .saturating_add(runtime_safe_tail_run_step.executed_instruction_count());
+            }
+            arm7tdmi_step_summary.executed_instruction_count = arm7tdmi_step_summary
+                .executed_instruction_count
+                .checked_add(runtime_safe_tail_run_step.executed_instruction_count())
+                .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI instruction count overflowed during runtime-safe tail run"))?;
+
+            let consumed_run_cycle_count = run_cycle_count.min(*available_cycles);
+            batched_active_cycle_count = batched_active_cycle_count
+                .checked_add(consumed_run_cycle_count)
+                .ok_or_else(|| DolrusError::new("gba machine runtime-safe tail active cycle count overflowed"))?;
+            let run_fits_batch = run_cycle_count <= *available_cycles
+                && instruction_runtime_batch_fits_within_deadline(
+                    *batched_instruction_runtime_cycle_count,
+                    run_cycle_count,
+                    batched_instruction_runtime_deadline_cycle_count,
+                )?;
+            if run_fits_batch {
+                *batched_instruction_runtime_cycle_count = batched_instruction_runtime_cycle_count
+                    .checked_add(run_cycle_count)
+                    .ok_or_else(|| DolrusError::new("gba machine batched runtime-safe tail run cycle count overflowed"))?;
+            } else {
+                flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
+                flush_batched_instruction_runtime_cycles(
+                    machine,
+                    machine_step_outcome,
+                    arm7tdmi_step_summary,
+                    runtime_boundary_accumulator,
+                    batched_instruction_runtime_cycle_count,
+                    step_collection,
+                )?;
+                service_runtime_step_cycles(
+                    machine,
+                    machine_step_outcome,
+                    arm7tdmi_step_summary,
+                    runtime_boundary_accumulator,
+                    consumed_run_cycle_count,
+                    step_collection,
+                )?;
+            }
+
+            if run_cycle_count > *available_cycles {
+                machine.arm7tdmi_cycle_overrun = run_cycle_count - *available_cycles;
+                *available_cycles = 0;
+                flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
+                flush_batched_instruction_runtime_cycles(
+                    machine,
+                    machine_step_outcome,
+                    arm7tdmi_step_summary,
+                    runtime_boundary_accumulator,
+                    batched_instruction_runtime_cycle_count,
+                    step_collection,
+                )?;
+                return Ok(None);
+            }
+
+            *available_cycles -= run_cycle_count;
+            let executed_run_op_count = u16::try_from(runtime_safe_tail_run_step.executed_instruction_count())
+                .map_err(|_| DolrusError::new("gba machine runtime-safe tail run instruction count exceeded tail op range"))?;
+            remaining_op_count = remaining_op_count.saturating_sub(executed_run_op_count);
+            if !run_fits_batch {
+                return next_active_block_tail_execution_source_from_carried_cursor(
+                    machine,
+                    runtime_safe_tail_run_step.next_tail_cursor(),
+                    machine_step_outcome,
+                    arm7tdmi_step_summary,
+                    runtime_boundary_accumulator,
+                    batched_instruction_runtime_cycle_count,
+                    step_collection,
+                );
+            }
+            if *batched_instruction_runtime_cycle_count != 0 && *batched_instruction_runtime_cycle_count == batched_instruction_runtime_deadline_cycle_count {
+                flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
+                flush_batched_instruction_runtime_cycles(
+                    machine,
+                    machine_step_outcome,
+                    arm7tdmi_step_summary,
+                    runtime_boundary_accumulator,
+                    batched_instruction_runtime_cycle_count,
+                    step_collection,
+                )?;
+                if *available_cycles == 0 {
+                    return Ok(None);
+                }
+                return next_active_block_tail_execution_source_from_carried_cursor(
+                    machine,
+                    runtime_safe_tail_run_step.next_tail_cursor(),
+                    machine_step_outcome,
+                    arm7tdmi_step_summary,
+                    runtime_boundary_accumulator,
+                    batched_instruction_runtime_cycle_count,
+                    step_collection,
+                );
+            }
+
+            if *available_cycles == 0 {
+                flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
+                flush_batched_instruction_runtime_cycles(
+                    machine,
+                    machine_step_outcome,
+                    arm7tdmi_step_summary,
+                    runtime_boundary_accumulator,
+                    batched_instruction_runtime_cycle_count,
+                    step_collection,
+                )?;
+                return Ok(None);
+            }
+
+            let Some(next_cursor) = runtime_safe_tail_run_step.next_tail_cursor() else {
+                flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
+                flush_batched_instruction_runtime_cycles(
+                    machine,
+                    machine_step_outcome,
+                    arm7tdmi_step_summary,
+                    runtime_boundary_accumulator,
+                    batched_instruction_runtime_cycle_count,
+                    step_collection,
+                )?;
+                return Ok(None);
+            };
+            if remaining_op_count == 0 {
+                flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
+                return Ok(Some(active_block_tail_execution_source_from_cursor(next_cursor)));
+            }
+
+            active_block_tail_cursor = next_cursor;
+            continue;
+        }
+
         let Some(runtime_safe_tail_step) = execute_next_runtime_safe_active_block_tail_instruction(machine, active_block_tail_cursor)? else {
             flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
             flush_batched_instruction_runtime_cycles(

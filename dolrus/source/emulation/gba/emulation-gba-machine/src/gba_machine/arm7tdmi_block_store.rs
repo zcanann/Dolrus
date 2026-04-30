@@ -18,7 +18,7 @@ use super::arm7tdmi_timing::GbaMachineArm7tdmiAccessRegion;
 
 const GBA_ARM7TDMI_BLOCK_CACHE_PAGE_SIZE_BYTES: u32 = 1024;
 const GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT: u32 = 0x0001_0000;
-const GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT: usize = 16;
+pub(super) const GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT: usize = 16;
 const GBA_ARM7TDMI_NO_BLOCK_OP_OFFSET: u16 = u16::MAX;
 const GBA_EWRAM_BYTE_COUNT: u32 = 0x0004_0000;
 const GBA_EWRAM_START_ADDRESS: u32 = 0x0200_0000;
@@ -324,6 +324,61 @@ pub(super) struct GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
     next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiActiveBlockTailRunOp {
+    decoded_instruction: CachedDecodedInstruction,
+    instruction_access_region: GbaMachineArm7tdmiAccessRegion,
+    instruction_access_width: Arm7tdmiMemoryAccessWidth,
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+}
+
+impl GbaMachineArm7tdmiActiveBlockTailRunOp {
+    fn from_block_op(
+        block_op: DecodedBlockOp,
+        execution_mode: ArmExecutionMode,
+    ) -> Self {
+        Self {
+            decoded_instruction: block_op.decoded_instruction(),
+            instruction_access_region: GbaMachineArm7tdmiAccessRegion::from_address(block_op.instruction_address),
+            instruction_access_width: instruction_access_width_for_execution_mode(execution_mode),
+            execution_mode,
+            instruction_address: block_op.instruction_address,
+        }
+    }
+
+    pub(super) const fn decoded_instruction(self) -> CachedDecodedInstruction {
+        self.decoded_instruction
+    }
+
+    pub(super) const fn instruction_access_region(self) -> GbaMachineArm7tdmiAccessRegion {
+        self.instruction_access_region
+    }
+
+    pub(super) const fn instruction_access_width(self) -> Arm7tdmiMemoryAccessWidth {
+        self.instruction_access_width
+    }
+
+    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
+        self.execution_mode
+    }
+
+    pub(super) const fn instruction_address(self) -> u32 {
+        self.instruction_address
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiActiveBlockTailRun {
+    op_count: usize,
+}
+
+impl GbaMachineArm7tdmiActiveBlockTailRun {
+    pub(super) const fn op_count(self) -> usize {
+        self.op_count
+    }
 }
 
 impl GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
@@ -871,6 +926,99 @@ impl GbaMachineArm7tdmiBlockStore {
         })
     }
 
+    fn peek_active_block_tail_run(
+        &self,
+        active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        max_op_count: u16,
+        run_ops: &mut [Option<GbaMachineArm7tdmiActiveBlockTailRunOp>],
+        mut op_is_allowed: impl FnMut(CachedDecodedInstruction) -> bool,
+    ) -> Option<GbaMachineArm7tdmiActiveBlockTailRun> {
+        if active_block_cursor != active_block_tail_cursor.active_block_cursor || run_ops.is_empty() || max_op_count == 0 {
+            return None;
+        }
+        if !active_block_cursor.is_active() || !self.headers.is_valid_handle(active_block_cursor.header_handle) {
+            return None;
+        }
+
+        let header = self.headers.get(active_block_cursor.header_handle);
+        if header.execution_mode != active_block_tail_cursor.execution_mode || active_block_cursor.next_op_offset >= header.op_count {
+            return None;
+        }
+
+        let max_run_op_count = usize::from(max_op_count).min(run_ops.len());
+        let mut run_op_count = 0usize;
+        let mut candidate_op_offset = active_block_cursor.next_op_offset;
+        let mut candidate_block_op_index = active_block_tail_cursor.block_op_index;
+        while candidate_op_offset < header.op_count && run_op_count < max_run_op_count {
+            let block_op = self.ops.block_op(candidate_block_op_index)?;
+            if run_op_count == 0 && block_op.instruction_address != active_block_tail_cursor.instruction_address {
+                return None;
+            }
+            let decoded_instruction = block_op.decoded_instruction();
+            if block_op_requires_runtime_fence(block_op) || !op_is_allowed(decoded_instruction) {
+                break;
+            }
+
+            run_ops[run_op_count] = Some(GbaMachineArm7tdmiActiveBlockTailRunOp::from_block_op(block_op, header.execution_mode));
+            run_op_count = run_op_count.saturating_add(1);
+            candidate_op_offset = candidate_op_offset.saturating_add(1);
+            candidate_block_op_index = candidate_block_op_index.saturating_add(1);
+        }
+
+        if run_op_count == 0 {
+            return None;
+        }
+
+        Some(GbaMachineArm7tdmiActiveBlockTailRun { op_count: run_op_count })
+    }
+
+    fn advance_active_block_tail_cursor_after_run(
+        &self,
+        active_block_cursor: &mut GbaMachineArm7tdmiActiveBlockCursor,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        executed_op_count: usize,
+    ) -> Option<Option<GbaMachineArm7tdmiActiveBlockTailCursor>> {
+        if executed_op_count == 0 || *active_block_cursor != active_block_tail_cursor.active_block_cursor {
+            return None;
+        }
+        if !active_block_cursor.is_active() || !self.headers.is_valid_handle(active_block_cursor.header_handle) {
+            *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
+            return None;
+        }
+
+        let header = self.headers.get(active_block_cursor.header_handle);
+        if header.execution_mode != active_block_tail_cursor.execution_mode || active_block_cursor.next_op_offset >= header.op_count {
+            *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
+            return None;
+        }
+
+        let executed_op_count = u16::try_from(executed_op_count).ok()?;
+        let next_op_offset = active_block_cursor
+            .next_op_offset
+            .checked_add(executed_op_count)?;
+        if next_op_offset >= header.op_count {
+            *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
+            return Some(None);
+        }
+
+        active_block_cursor.next_op_offset = next_op_offset;
+        let next_block_op_index = active_block_tail_cursor
+            .block_op_index
+            .checked_add(usize::from(executed_op_count))?;
+        let next_block_op = self.ops.block_op(next_block_op_index)?;
+        Some(Some(GbaMachineArm7tdmiActiveBlockTailCursor {
+            active_block_cursor: *active_block_cursor,
+            block_op_index: next_block_op_index,
+            decoded_instruction: next_block_op.decoded_instruction(),
+            instruction_access_region: GbaMachineArm7tdmiAccessRegion::from_address(next_block_op.instruction_address),
+            instruction_access_width: instruction_access_width_for_execution_mode(header.execution_mode),
+            execution_mode: header.execution_mode,
+            instruction_address: next_block_op.instruction_address,
+            remaining_runtime_safe_op_count: self.runtime_safe_active_tail_op_count_from_header(header, next_op_offset),
+        }))
+    }
+
     fn active_block_tail_cursor(
         &self,
         active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor,
@@ -1059,6 +1207,31 @@ impl GbaMachine {
     ) -> Option<GbaMachineArm7tdmiConsumedActiveBlockTailCursor> {
         self.arm7tdmi_block_store
             .consume_active_block_tail_cursor_with_next(&mut self.arm7tdmi_active_block_cursor, active_block_tail_cursor)
+    }
+
+    pub(super) fn peek_active_arm7tdmi_block_tail_run(
+        &self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        max_op_count: u16,
+        run_ops: &mut [Option<GbaMachineArm7tdmiActiveBlockTailRunOp>],
+        op_is_allowed: impl FnMut(CachedDecodedInstruction) -> bool,
+    ) -> Option<GbaMachineArm7tdmiActiveBlockTailRun> {
+        self.arm7tdmi_block_store.peek_active_block_tail_run(
+            self.arm7tdmi_active_block_cursor,
+            active_block_tail_cursor,
+            max_op_count,
+            run_ops,
+            op_is_allowed,
+        )
+    }
+
+    pub(super) fn advance_active_arm7tdmi_block_tail_cursor_after_run(
+        &mut self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        executed_op_count: usize,
+    ) -> Option<Option<GbaMachineArm7tdmiActiveBlockTailCursor>> {
+        self.arm7tdmi_block_store
+            .advance_active_block_tail_cursor_after_run(&mut self.arm7tdmi_active_block_cursor, active_block_tail_cursor, executed_op_count)
     }
 
     pub(super) fn active_arm7tdmi_block_tail_cursor_for_execution(
