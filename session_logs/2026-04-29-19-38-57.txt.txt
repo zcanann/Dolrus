@@ -1,0 +1,29 @@
+Session: GBA architectural performance wins continuation
+
+Focus:
+- Continued the remaining GBA performance architecture checklist against the supplied CPU profile.
+- Favored small structural hot-path reductions that preserve the no-allocation runtime direction.
+
+Changes:
+- Cached the set of direct-running GBA timers in `GbaTimerController`.
+  Disabled timers and count-up-only timers now avoid repeated four-channel scans during eventless boundary queries and quiet-window timer advancement.
+- Switched hot audio runtime paths to use the controller-owned master-enable bit directly.
+  Visible SOUNDCNT_X status synthesis is still used for MMIO reads, but eventless stepping, sample mixing gates, and direct-sound overflow handling no longer rebuild visible enable status just to ask whether master audio is enabled.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` so the timer/audio part of the eventless-runtime bullet now describes only the remaining work.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-timers`
+- `cargo test -p emulation-gba-audio`
+- `cargo test -p emulation-gba-machine runtime -- --nocapture`
+- `cargo test --workspace`
+
+Commits:
+- `57f0d25c Make GBA visible ROM classification infallible`
+- `2808f041 Reuse classified GBA data access timing facts`
+- `f191c3d9 Cache quiet runtime timer and audio state`
+
+Next likely slices:
+- Consider avoiding mapped-bus cartridge handle lookups on common ROM read hot paths without breaking cartridge hardware/save/EEPROM side-effect routing.
+- Continue reducing timing-surface data-access table indexing by carrying compact access facts where the caller already classified region and width.
+- Reprofile before broad PPU or DMA copy-elimination work so the remaining external/native samples are attributed to concrete callers.
