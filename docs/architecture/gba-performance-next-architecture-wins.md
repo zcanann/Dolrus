@@ -15,7 +15,7 @@ Goal: cached ROM/WRAM code should run as compact block plans with one setup, dir
 
 ### Phase 2: Widen Beyond Register-Only Ops
 
-- Add block-safe plans for the common Thumb load/store and block-data-transfer paths that still touch only direct ROM/WRAM-safe surfaces.
+- Use the block memory-plan lane to execute common Thumb load/store and block-data-transfer shapes only when the runtime address proves a direct ROM/WRAM-safe surface.
 - Keep MMIO, save memory, GPIO/RTC/EEPROM, BIOS visibility, VRAM/OAM/palette quirks, and executable-memory writes on the generic path until each has a specific contract.
 - Stop rebuilding `GbaMachineArm7tdmiInstructionCycleCounter` for safe block-plan ops; use compact timing facts and materialize full timing only on exits.
 - Invalidate block plans on WAITCNT, prefetch-sensitive transitions, executable RAM writes, and mapping changes.

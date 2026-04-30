@@ -1,9 +1,9 @@
 use common_errors::DolrusError;
 use common_types::{Arena, ArenaHandle, ScratchVec};
 use emulation_arm_arm7tdmi::{
-    Arm7tdmiArmHalfwordSignedDataTransferOpcode, Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbLoadStoreOpcode,
-    Arm7tdmiThumbLoadStoreOperation, decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode,
-    decode_arm7tdmi_thumb_load_store_opcode,
+    Arm7tdmiArmHalfwordSignedDataTransferOffset, Arm7tdmiArmHalfwordSignedDataTransferOpcode, Arm7tdmiArmSingleDataTransferOffset,
+    Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation,
+    decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
 use emulation_arm_core::ArmExecutionMode;
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
@@ -238,12 +238,41 @@ impl GbaMachineArm7tdmiRegisterOnlyInternalWaitKind {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum GbaMachineArm7tdmiBlockMemoryPlanKind {
+    #[default]
+    None,
+    ArmSingleLoadImmediate,
+    ArmSingleLoadRegisterOffset,
+    ArmHalfwordSignedLoadImmediate,
+    ArmHalfwordSignedLoadRegisterOffset,
+    ThumbLiteralLoad,
+    ThumbLoadImmediateOffset,
+    ThumbLoadRegisterOffset,
+    ArmBlockDataTransfer,
+    ThumbBlockDataTransfer,
+}
+
+impl GbaMachineArm7tdmiBlockMemoryPlanKind {
+    fn from_block_op(block_op: DecodedBlockOp) -> Self {
+        match block_op.handler_kind {
+            DecodedHandlerKind::ArmSingleDataTransfer => arm_single_data_transfer_memory_plan_kind(block_op.raw_opcode_bits),
+            DecodedHandlerKind::ArmHalfwordSignedDataTransfer => arm_halfword_signed_data_transfer_memory_plan_kind(block_op.raw_opcode_bits),
+            DecodedHandlerKind::ThumbLoadStore => thumb_load_store_memory_plan_kind(block_op.raw_opcode_bits as u16),
+            DecodedHandlerKind::ArmBlockDataTransfer => Self::ArmBlockDataTransfer,
+            DecodedHandlerKind::ThumbBlockDataTransfer => Self::ThumbBlockDataTransfer,
+            _ => Self::None,
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 struct DecodedBlockOpSlab {
     instruction_addresses: Vec<u32>,
     raw_opcode_bits: Vec<u32>,
     handler_kinds: Vec<DecodedHandlerKind>,
     register_only_internal_wait_kinds: Vec<GbaMachineArm7tdmiRegisterOnlyInternalWaitKind>,
+    memory_plan_kinds: Vec<GbaMachineArm7tdmiBlockMemoryPlanKind>,
     instruction_fetch_timing_plans: Vec<GbaMachineArm7tdmiInstructionFetchTimingPlan>,
     flags: Vec<DecodedInstructionFlags>,
     timing_kinds: Vec<DecodedTimingKind>,
@@ -266,6 +295,7 @@ impl DecodedBlockOpSlab {
         reserve_vec_min_capacity(&mut self.raw_opcode_bits, min_capacity);
         reserve_vec_min_capacity(&mut self.handler_kinds, min_capacity);
         reserve_vec_min_capacity(&mut self.register_only_internal_wait_kinds, min_capacity);
+        reserve_vec_min_capacity(&mut self.memory_plan_kinds, min_capacity);
         reserve_vec_min_capacity(&mut self.instruction_fetch_timing_plans, min_capacity);
         reserve_vec_min_capacity(&mut self.flags, min_capacity);
         reserve_vec_min_capacity(&mut self.timing_kinds, min_capacity);
@@ -280,6 +310,7 @@ impl DecodedBlockOpSlab {
         block_op: DecodedBlockOp,
         instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
         register_only_internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+        memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
         register_only_run_op_count: u16,
     ) {
         self.instruction_addresses.push(block_op.instruction_address);
@@ -287,6 +318,7 @@ impl DecodedBlockOpSlab {
         self.handler_kinds.push(block_op.handler_kind);
         self.register_only_internal_wait_kinds
             .push(register_only_internal_wait_kind);
+        self.memory_plan_kinds.push(memory_plan_kind);
         self.instruction_fetch_timing_plans
             .push(instruction_fetch_timing_plan);
         self.flags.push(block_op.flags);
@@ -331,10 +363,12 @@ impl DecodedBlockOpSlab {
             let instruction_fetch_timing_plan =
                 GbaMachineArm7tdmiInstructionFetchTimingPlan::new(GbaMachineArm7tdmiAccessRegion::from_address(block_op.instruction_address), execution_mode);
             let register_only_internal_wait_kind = GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::from_block_op(block_op);
+            let memory_plan_kind = GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op(block_op);
             self.push(
                 block_op,
                 instruction_fetch_timing_plan,
                 register_only_internal_wait_kind,
+                memory_plan_kind,
                 register_only_run_op_counts[block_op_offset],
             );
         }
@@ -382,6 +416,13 @@ impl DecodedBlockOpSlab {
         self.handler_kinds.get(index).copied()
     }
 
+    fn memory_plan_kind(
+        &self,
+        index: usize,
+    ) -> Option<GbaMachineArm7tdmiBlockMemoryPlanKind> {
+        self.memory_plan_kinds.get(index).copied()
+    }
+
     #[cfg(test)]
     fn capacity(&self) -> usize {
         self.instruction_addresses.capacity()
@@ -409,6 +450,7 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailCursor {
     instruction_access_width: Arm7tdmiMemoryAccessWidth,
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
+    memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
     remaining_runtime_safe_op_count: u16,
     remaining_register_only_run_op_count: u16,
 }
@@ -424,6 +466,11 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
 
     pub(super) const fn instruction_address(self) -> u32 {
         self.instruction_address
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn memory_plan_kind(self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
+        self.memory_plan_kind
     }
 
     pub(super) const fn instruction_access_region(self) -> GbaMachineArm7tdmiAccessRegion {
@@ -1043,6 +1090,10 @@ impl GbaMachineArm7tdmiBlockStore {
                     instruction_access_width: instruction_access_width_for_execution_mode(header.execution_mode),
                     execution_mode: header.execution_mode,
                     instruction_address: next_block_op.instruction_address,
+                    memory_plan_kind: self
+                        .ops
+                        .memory_plan_kind(next_block_op_index)
+                        .unwrap_or_default(),
                     remaining_runtime_safe_op_count: self.runtime_safe_active_tail_op_count_from_header(header, next_op_offset),
                     remaining_register_only_run_op_count: self
                         .ops
@@ -1164,6 +1215,10 @@ impl GbaMachineArm7tdmiBlockStore {
             instruction_access_width: instruction_access_width_for_execution_mode(header.execution_mode),
             execution_mode: header.execution_mode,
             instruction_address: next_block_op.instruction_address,
+            memory_plan_kind: self
+                .ops
+                .memory_plan_kind(next_block_op_index)
+                .unwrap_or_default(),
             remaining_runtime_safe_op_count: self.runtime_safe_active_tail_op_count_from_header(header, next_op_offset),
             remaining_register_only_run_op_count: self
                 .ops
@@ -1203,6 +1258,7 @@ impl GbaMachineArm7tdmiBlockStore {
             instruction_access_width: instruction_access_width_for_execution_mode(execution_mode),
             execution_mode,
             instruction_address,
+            memory_plan_kind: self.ops.memory_plan_kind(block_op_index).unwrap_or_default(),
             remaining_runtime_safe_op_count: self.runtime_safe_active_tail_op_count_from_header(header, active_block_cursor.next_op_offset),
             remaining_register_only_run_op_count: self.ops.register_only_run_op_count(block_op_index).unwrap_or(0),
         })
@@ -1619,6 +1675,16 @@ fn is_arm_single_data_transfer_load_candidate(raw_opcode_bits: u32) -> bool {
     )
 }
 
+fn arm_single_data_transfer_memory_plan_kind(raw_opcode_bits: u32) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
+    match decode_arm7tdmi_arm_single_data_transfer_opcode(raw_opcode_bits) {
+        Some(Arm7tdmiArmSingleDataTransferOpcode::Load { offset, .. }) => match offset {
+            Arm7tdmiArmSingleDataTransferOffset::Immediate(_) => GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate,
+            Arm7tdmiArmSingleDataTransferOffset::Register(_) => GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset,
+        },
+        _ => GbaMachineArm7tdmiBlockMemoryPlanKind::None,
+    }
+}
+
 fn is_arm_halfword_signed_data_transfer_load_candidate(raw_opcode_bits: u32) -> bool {
     matches!(
         decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(raw_opcode_bits),
@@ -1630,6 +1696,20 @@ fn is_arm_halfword_signed_data_transfer_load_candidate(raw_opcode_bits: u32) -> 
     )
 }
 
+fn arm_halfword_signed_data_transfer_memory_plan_kind(raw_opcode_bits: u32) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
+    match decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(raw_opcode_bits) {
+        Some(
+            Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadHalfword { offset, .. }
+            | Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedByte { offset, .. }
+            | Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedHalfword { offset, .. },
+        ) => match offset {
+            Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(_) => GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate,
+            Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(_) => GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset,
+        },
+        _ => GbaMachineArm7tdmiBlockMemoryPlanKind::None,
+    }
+}
+
 fn is_thumb_load_store_load_candidate(raw_opcode_bits: u16) -> bool {
     match decode_arm7tdmi_thumb_load_store_opcode(raw_opcode_bits) {
         Some(Arm7tdmiThumbLoadStoreOpcode::LiteralLoad { .. }) => true,
@@ -1637,6 +1717,19 @@ fn is_thumb_load_store_load_candidate(raw_opcode_bits: u16) -> bool {
             thumb_load_store_operation_is_load(operation)
         }
         None => false,
+    }
+}
+
+fn thumb_load_store_memory_plan_kind(raw_opcode_bits: u16) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
+    match decode_arm7tdmi_thumb_load_store_opcode(raw_opcode_bits) {
+        Some(Arm7tdmiThumbLoadStoreOpcode::LiteralLoad { .. }) => GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad,
+        Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset { operation, .. }) if thumb_load_store_operation_is_load(operation) => {
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
+        }
+        Some(Arm7tdmiThumbLoadStoreOpcode::RegisterOffset { operation, .. }) if thumb_load_store_operation_is_load(operation) => {
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset
+        }
+        _ => GbaMachineArm7tdmiBlockMemoryPlanKind::None,
     }
 }
 
@@ -1795,8 +1888,8 @@ mod tests {
     use super::{
         Arm7tdmiBlockExitKind, CachedDecodedInstruction, DecodedArmBlockDataTransferOpcode, DecodedBlockOp, DecodedHandlerKind, DecodedInstructionFlags,
         DecodedMemoryKind, DecodedThumbBlockDataTransferOpcode, DecodedTimingKind, GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT, GBA_EWRAM_BYTE_COUNT,
-        GBA_IWRAM_BYTE_COUNT, GbaMachine, GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiBlockStore, GbaMachineArm7tdmiInstructionFetchTimingPlan,
-        GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+        GBA_IWRAM_BYTE_COUNT, GbaMachine, GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiBlockMemoryPlanKind, GbaMachineArm7tdmiBlockStore,
+        GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
     };
 
     fn build_test_cartridge_rom() -> Vec<u8> {
@@ -1914,6 +2007,7 @@ mod tests {
         assert_eq!(block_store.ops.raw_opcode_bits.len(), 2);
         assert_eq!(block_store.ops.handler_kinds.len(), 2);
         assert_eq!(block_store.ops.register_only_internal_wait_kinds.len(), 2);
+        assert_eq!(block_store.ops.memory_plan_kinds.len(), 2);
         assert_eq!(block_store.ops.instruction_fetch_timing_plans.len(), 2);
         assert_eq!(block_store.ops.flags.len(), 2);
         assert_eq!(block_store.ops.timing_kinds.len(), 2);
@@ -1933,6 +2027,8 @@ mod tests {
             block_store.ops.register_only_internal_wait_kinds[1],
             GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::None
         );
+        assert_eq!(block_store.ops.memory_plan_kinds[0], GbaMachineArm7tdmiBlockMemoryPlanKind::None);
+        assert_eq!(block_store.ops.memory_plan_kinds[1], GbaMachineArm7tdmiBlockMemoryPlanKind::None);
         assert_eq!(
             block_store.ops.instruction_fetch_timing_plans[0],
             GbaMachineArm7tdmiInstructionFetchTimingPlan::new(GbaMachineArm7tdmiAccessRegion::Ewram, ArmExecutionMode::Arm)
@@ -2008,6 +2104,53 @@ mod tests {
         assert_eq!(
             GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::from_block_op(block_op(0xE280_0001, DecodedHandlerKind::ArmDataProcessingImmediate)),
             GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::None
+        );
+    }
+
+    #[test]
+    fn memory_plan_kinds_preclassify_load_shapes_without_allocating_side_plans() {
+        let block_op = |raw_opcode_bits, handler_kind| DecodedBlockOp {
+            raw_opcode_bits,
+            handler_kind,
+            flags: DecodedInstructionFlags::default(),
+            timing_kind: DecodedTimingKind::Ordinary,
+            memory_kind: DecodedMemoryKind::SingleMemoryAccess,
+            arm_block_data_transfer_opcode: DecodedArmBlockDataTransferOpcode::default(),
+            thumb_block_data_transfer_opcode: DecodedThumbBlockDataTransferOpcode::default(),
+            instruction_address: 0x0800_0000,
+        };
+
+        assert_eq!(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op(block_op(0xE590_1000, DecodedHandlerKind::ArmSingleDataTransfer)),
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op(block_op(0xE792_1003, DecodedHandlerKind::ArmSingleDataTransfer)),
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op(block_op(0xE1D0_10F0, DecodedHandlerKind::ArmHalfwordSignedDataTransfer)),
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op(block_op(0xE195_60D7, DecodedHandlerKind::ArmHalfwordSignedDataTransfer)),
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op(block_op(0x4902, DecodedHandlerKind::ThumbLoadStore)),
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op(block_op(0x69D1, DecodedHandlerKind::ThumbLoadStore)),
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op(block_op(0x58D1, DecodedHandlerKind::ThumbLoadStore)),
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op(block_op(0x6051, DecodedHandlerKind::ThumbLoadStore)),
+            GbaMachineArm7tdmiBlockMemoryPlanKind::None
         );
     }
 }

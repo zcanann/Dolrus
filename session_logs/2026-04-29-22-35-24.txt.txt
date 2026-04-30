@@ -1,0 +1,22 @@
+GBA performance architecture checkpoint.
+
+Context:
+- Continued after pushing register-only run-level handler dispatch.
+- Next architecture-doc item was Phase 2 widening beyond register-only ops without adding hot-path allocation or unsafe broad memory assumptions.
+
+Changes:
+- Added a compact memory-plan kind lane to the ARM7TDMI block op slab.
+- Preclassified block memory shapes for ARM single loads, ARM halfword/signed loads, Thumb literal/immediate/register loads, and ARM/Thumb block transfers.
+- Reserved the new lane with the rest of the block slab storage so memory-plan metadata lives in the shared block cache instead of per-attempt side allocations.
+- Exposed the memory-plan kind on active tail cursors for tests and future direct-safe memory execution.
+- Updated the architecture doc to point the next Phase 2 work at using the new lane only when runtime addresses prove direct ROM/WRAM-safe surfaces.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine memory_plan_kinds -- --nocapture
+- cargo test -p emulation-gba-machine block_store_tests -- --nocapture
+- cargo test --workspace
+
+Next:
+- Add a runtime address proof for the first direct-safe memory-plan shape, likely Thumb literal/immediate loads or ARM immediate loads.
+- Keep MMIO/save/GPIO/RTC/EEPROM/BIOS/VRAM/OAM/palette and executable-memory writes on the generic path until each has a specific safe contract.
