@@ -103,6 +103,20 @@ struct CachedDecodedInstructionFetchFacts {
     execution_mode: ArmExecutionMode,
 }
 
+impl CachedDecodedInstructionFetchFacts {
+    const fn for_cached_standard_execution(
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> Self {
+        Self {
+            instruction_address,
+            instruction_access_width: access_width_for_execution_mode(execution_mode),
+            instruction_access_region: GbaMachineArm7tdmiAccessRegion::from_address(instruction_address),
+            execution_mode,
+        }
+    }
+}
+
 impl GbaMachine {
     fn latch_external_bios_prefetch_after_bios_control_transfer(
         &mut self,
@@ -339,7 +353,17 @@ impl GbaMachine {
             let execution_mode = current_execution_mode;
             let instruction_address = current_instruction_address;
             debug_assert_eq!(register_file.program_status_register().execution_mode(), execution_mode);
-            let materialized_fetch_facts = cached_decoded_instruction_source.and_then(|source| source.fetch_facts_for(instruction_address, execution_mode));
+            let materialized_fetch_facts = cached_decoded_instruction_source
+                .and_then(|source| source.fetch_facts_for(instruction_address, execution_mode))
+                .or_else(|| {
+                    standard_cached_instruction_fetch_facts(
+                        cached_decoded_instruction,
+                        synthetic_no_bios_irq_handler_opcode_bits,
+                        diagnostics_enabled,
+                        instruction_address,
+                        execution_mode,
+                    )
+                });
             if let Some(materialized_fetch_facts) = materialized_fetch_facts {
                 memory.begin_materialized_instruction_cycle_counting_with_fetch_facts(
                     fetch_kind,
@@ -944,6 +968,27 @@ fn cached_decoded_instruction_for_execution(
     }
 
     machine.cached_arm7tdmi_decoded_instruction_for_execution_address(instruction_address, execution_mode)
+}
+
+fn standard_cached_instruction_fetch_facts(
+    cached_decoded_instruction: Option<CachedDecodedInstruction>,
+    synthetic_no_bios_irq_handler_opcode_bits: Option<u32>,
+    diagnostics_enabled: bool,
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+) -> Option<CachedDecodedInstructionFetchFacts> {
+    if diagnostics_enabled
+        || synthetic_no_bios_irq_handler_opcode_bits.is_some()
+        || cached_decoded_instruction.is_none()
+        || is_bios_address(instruction_address)
+    {
+        return None;
+    }
+
+    Some(CachedDecodedInstructionFetchFacts::for_cached_standard_execution(
+        instruction_address,
+        execution_mode,
+    ))
 }
 
 fn selected_prefetched_opcode_state(
