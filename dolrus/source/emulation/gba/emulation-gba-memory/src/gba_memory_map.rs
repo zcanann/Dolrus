@@ -1638,53 +1638,57 @@ impl GbaMemoryMap {
         aligned_address: u32,
     ) -> Result<u32, DolrusError> {
         let aligned_address = normalize_bus_address(aligned_address);
-        if is_unmapped_low_memory_address(aligned_address) {
-            return Ok(0);
-        }
-        if is_vram_address(aligned_address) && self.vram_reads_as_zero(aligned_address)? {
-            return Ok(0);
-        }
-        if is_bios_address(aligned_address) {
-            return Ok(u32::from_le_bytes([
-                self.firmware()?.read_u8(aligned_address)?,
-                self.firmware()?.read_u8(aligned_address + 1)?,
-                self.firmware()?.read_u8(aligned_address + 2)?,
-                self.firmware()?.read_u8(aligned_address + 3)?,
-            ]));
-        }
-        if let Some(cartridge_local_address) = translate_game_pak_cartridge_local_address(aligned_address) {
-            return self.cartridge()?.read_rom_word_aligned(cartridge_local_address);
-        }
-        if is_ewram_address(aligned_address) {
-            return self
+        match aligned_address >> 24 {
+            0x00 => {
+                if is_bios_address(aligned_address) {
+                    return Ok(u32::from_le_bytes([
+                        self.firmware()?.read_u8(aligned_address)?,
+                        self.firmware()?.read_u8(aligned_address + 1)?,
+                        self.firmware()?.read_u8(aligned_address + 2)?,
+                        self.firmware()?.read_u8(aligned_address + 3)?,
+                    ]));
+                }
+                Ok(0)
+            }
+            0x01 => Ok(0),
+            0x02 => self
                 .ewram()?
-                .read_local_word_aligned(mirrored_local_address_with_mask(aligned_address, GBA_EWRAM_START_ADDRESS, GBA_EWRAM_LOCAL_MASK));
-        }
-        if is_iwram_address(aligned_address) {
-            return self
+                .read_local_word_aligned(mirrored_local_address_with_mask(aligned_address, GBA_EWRAM_START_ADDRESS, GBA_EWRAM_LOCAL_MASK)),
+            0x03 => self
                 .iwram()?
-                .read_local_word_aligned(mirrored_local_address_with_mask(aligned_address, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_LOCAL_MASK));
-        }
-        if is_palette_ram_address(aligned_address) {
-            return self
+                .read_local_word_aligned(mirrored_local_address_with_mask(aligned_address, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_LOCAL_MASK)),
+            0x05 => self
                 .palette_ram()?
                 .read_local_word_aligned(mirrored_local_address_with_mask(
                     aligned_address,
                     GBA_PALETTE_RAM_START_ADDRESS,
                     GBA_PALETTE_RAM_LOCAL_MASK,
-                ));
-        }
-        if is_vram_address(aligned_address) {
-            return self
-                .video_ram()?
-                .read_local_word_aligned(mirrored_local_address(aligned_address, GBA_VRAM_START_ADDRESS, GBA_VRAM_LOCAL_WINDOW_MASK + 1));
-        }
-        if is_oam_address(aligned_address) {
-            return self
+                )),
+            0x06 => {
+                if self.vram_reads_as_zero(aligned_address)? {
+                    return Ok(0);
+                }
+                self.video_ram()?
+                    .read_local_word_aligned(mirrored_local_address(aligned_address, GBA_VRAM_START_ADDRESS, GBA_VRAM_LOCAL_WINDOW_MASK + 1))
+            }
+            0x07 => self
                 .object_attribute_memory()?
-                .read_local_word_aligned(mirrored_local_address_with_mask(aligned_address, GBA_OAM_START_ADDRESS, GBA_OAM_LOCAL_MASK));
-        }
+                .read_local_word_aligned(mirrored_local_address_with_mask(aligned_address, GBA_OAM_START_ADDRESS, GBA_OAM_LOCAL_MASK)),
+            0x08..=0x0E => {
+                if let Some(cartridge_local_address) = translate_game_pak_cartridge_local_address(aligned_address) {
+                    return self.cartridge()?.read_rom_word_aligned(cartridge_local_address);
+                }
 
+                self.read_mapped_word_from_halfwords(aligned_address)
+            }
+            _ => self.read_mapped_word_from_halfwords(aligned_address),
+        }
+    }
+
+    fn read_mapped_word_from_halfwords(
+        &self,
+        aligned_address: u32,
+    ) -> Result<u32, DolrusError> {
         let lower_halfword = self.read_mapped_halfword_aligned_fast(aligned_address)?;
         let upper_halfword = self.read_mapped_halfword_aligned_fast(aligned_address + 2)?;
         Ok(u32::from_le_bytes([
