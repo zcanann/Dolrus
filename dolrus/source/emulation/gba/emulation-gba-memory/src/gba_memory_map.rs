@@ -79,6 +79,7 @@ pub struct GbaMemoryMap {
     vram_handle: BusDeviceHandle,
     oam_handle: BusDeviceHandle,
     cartridge_handle: BusDeviceHandle,
+    cartridge_rom_loaded: bool,
 }
 
 impl GbaMemoryMap {
@@ -169,6 +170,7 @@ impl GbaMemoryMap {
             vram_handle,
             oam_handle,
             cartridge_handle,
+            cartridge_rom_loaded: false,
         })
     }
 
@@ -194,27 +196,28 @@ impl GbaMemoryMap {
         &mut self,
         rom_bytes: &[u8],
     ) -> Result<(), DolrusError> {
-        let cartridge = self.cartridge_mut()?;
-
-        cartridge.load_rom_bytes(rom_bytes)
+        self.cartridge_mut()?.load_rom_bytes(rom_bytes)?;
+        self.cartridge_rom_loaded = true;
+        Ok(())
     }
 
     pub fn load_cartridge_rom_plan(
         &mut self,
         rom_load_plan: &GbaCartridgeRomLoadPlan,
     ) -> Result<(), DolrusError> {
-        let cartridge = self.cartridge_mut()?;
-
-        cartridge.load_rom_plan(rom_load_plan)
+        self.cartridge_mut()?.load_rom_plan(rom_load_plan)?;
+        self.cartridge_rom_loaded = true;
+        Ok(())
     }
 
     pub fn replace_cartridge_rom_bytes_preserving_hardware_state_for_testing(
         &mut self,
         rom_bytes: &[u8],
     ) -> Result<(), DolrusError> {
-        let cartridge = self.cartridge_mut()?;
-
-        cartridge.replace_rom_bytes_preserving_hardware_state_for_testing(rom_bytes)
+        self.cartridge_mut()?
+            .replace_rom_bytes_preserving_hardware_state_for_testing(rom_bytes)?;
+        self.cartridge_rom_loaded = true;
+        Ok(())
     }
 
     pub fn latch_hle_software_interrupt_bios_prefetch_word(&mut self) -> Result<(), DolrusError> {
@@ -397,7 +400,7 @@ impl GbaMemoryMap {
     }
 
     pub fn cartridge_rom_loaded(&self) -> Result<bool, DolrusError> {
-        Ok(self.cartridge()?.rom_loaded())
+        Ok(self.cartridge_rom_loaded)
     }
 
     pub fn common_visible_rom_local_address(
@@ -443,29 +446,29 @@ impl GbaMemoryMap {
     }
 
     pub fn cartridge_pristine_rom_byte_count(&self) -> Result<Option<usize>, DolrusError> {
-        let cartridge = self.cartridge()?;
-        if !cartridge.rom_loaded() {
+        if !self.cartridge_rom_loaded {
             return Ok(None);
         }
 
+        let cartridge = self.cartridge()?;
         Ok(Some(cartridge.pristine_rom_byte_count()))
     }
 
     pub fn cartridge_visible_rom_byte_count(&self) -> Result<Option<usize>, DolrusError> {
-        let cartridge = self.cartridge()?;
-        if !cartridge.rom_loaded() {
+        if !self.cartridge_rom_loaded {
             return Ok(None);
         }
 
+        let cartridge = self.cartridge()?;
         Ok(Some(cartridge.visible_rom_byte_count()))
     }
 
     pub fn cartridge_loaded_save_byte_count(&self) -> Result<Option<usize>, DolrusError> {
-        let cartridge = self.cartridge()?;
-        if !cartridge.rom_loaded() {
+        if !self.cartridge_rom_loaded {
             return Ok(None);
         }
 
+        let cartridge = self.cartridge()?;
         Ok(cartridge.loaded_save_byte_count())
     }
 

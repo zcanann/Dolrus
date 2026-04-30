@@ -9,7 +9,7 @@ This file is only the open checklist. Completed performance slices belong in ses
 - Slim timing-surface access for common ROM/WRAM instructions by carrying or precomputing access region and access width where WAITCNT/prefetch invalidation rules are explicit.
 - Keep widening compact decoded timing facts past the current internal-wait family gates only where synthetic BIOS, executable RAM writes, WAITCNT changes, and prefetch-state changes cannot stale the facts.
 - Treat Thumb block transfer as a current hotspot even though decoded walk plans already exist: specialize safe WRAM/ROM load/store payload loops, writeback, and timing correction where PC-load, empty-list, base-in-list, MMIO, BIOS, cartridge side-effect, and executable-memory-writing cases stay on generic paths.
-- Continue reducing common ARM data load/store dispatch cost in the memory view and memory map: remaining cartridge checks outside already-classified visible-ROM data loads are the next target now that machine-level common-region alias classification is normalized.
+- Finish the remaining cartridge-probe reduction in common ARM data load/store paths by reusing already-classified visible-ROM facts through the memory view and memory map.
 - Add invalidation tests before widening any store-heavy or executable-memory-writing fast path.
 
 ## 2. Runtime Boundary And Quiet-Window Cost
