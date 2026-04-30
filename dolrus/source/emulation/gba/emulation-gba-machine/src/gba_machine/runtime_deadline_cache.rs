@@ -448,11 +448,9 @@ impl GbaMachine {
             GbaMachineRuntimeDeadlineSource::Ppu => Some(self.ppu_controller.cycles_until_next_phase_edge()),
             GbaMachineRuntimeDeadlineSource::Audio => Some(self.audio_controller.cycles_until_next_eventless_boundary()),
             GbaMachineRuntimeDeadlineSource::Timer => self.timer_controller.cycles_until_next_eventless_boundary(),
-            GbaMachineRuntimeDeadlineSource::Serial => {
-                let register_bank = self.memory_map.io_register_bank()?;
-                self.serial_controller
-                    .cycles_until_next_eventless_boundary(register_bank)?
-            }
+            GbaMachineRuntimeDeadlineSource::Serial => self
+                .serial_controller
+                .cycles_until_next_eventless_boundary_from_local_state(),
             GbaMachineRuntimeDeadlineSource::IrqDelay => self.arm7tdmi_irq_entry_delay_remaining_cycles,
             GbaMachineRuntimeDeadlineSource::AudioMmioReplay => self.arm7tdmi_audio_mmio_replay_overrun.as_ref().map(|_| 0),
         };

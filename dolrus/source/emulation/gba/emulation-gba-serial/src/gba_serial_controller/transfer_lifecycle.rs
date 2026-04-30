@@ -5,30 +5,34 @@ use emulation_gba_io::{
     GBA_IO_REGISTER_SIOMULTI1_OFFSET, GBA_IO_REGISTER_SIOMULTI2_OFFSET, GBA_IO_REGISTER_SIOMULTI3_OFFSET, GbaIoRegisterBank,
 };
 
-use crate::{GbaSerialControl, GbaSerialMode, GbaSerialStepOutcome, GbaSerialTransferCompletion, GbaSerialTransferRequest};
+use crate::{GbaSerialControl, GbaSerialMode, GbaSerialStepOutcome, GbaSerialTransferCompletion};
 
 use super::{GBA_SERIAL_CLOCK_SIGNAL_MASK, GbaSerialController, serial_words::write_serial_word};
 
 impl GbaSerialController {
     pub fn can_step_eventlessly(
         &self,
-        register_bank: &GbaIoRegisterBank,
+        _register_bank: &GbaIoRegisterBank,
     ) -> Result<bool, DolrusError> {
         Ok(self
-            .cycles_until_next_eventless_boundary(register_bank)?
+            .cycles_until_next_eventless_boundary_from_local_state()
             .is_none())
     }
 
     pub fn cycles_until_next_eventless_boundary(
         &self,
-        register_bank: &GbaIoRegisterBank,
+        _register_bank: &GbaIoRegisterBank,
     ) -> Result<Option<u32>, DolrusError> {
-        Ok(match self.active_transfer(register_bank)? {
-            Some(GbaSerialTransferRequest::Normal8 { remaining_cycle_count, .. } | GbaSerialTransferRequest::Normal32 { remaining_cycle_count, .. }) => {
-                Some(u32::from(remaining_cycle_count != 0))
-            }
-            _ => None,
-        })
+        Ok(self.cycles_until_next_eventless_boundary_from_local_state())
+    }
+
+    pub fn cycles_until_next_eventless_boundary_from_local_state(&self) -> Option<u32> {
+        if !matches!(self.current_mode, GbaSerialMode::Normal8 | GbaSerialMode::Normal32) {
+            return None;
+        }
+
+        self.remaining_transfer_cycle_count
+            .map(|remaining_cycle_count| u32::from(remaining_cycle_count != 0))
     }
 
     pub fn advance_transfer_cycles(
