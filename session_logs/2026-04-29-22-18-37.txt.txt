@@ -1,0 +1,22 @@
+GBA performance architecture checkpoint.
+
+Context:
+- Continued Phase 1 of "Make Blocks The Normal CPU Path" after slimming register-only run outcomes.
+- The next target was handler-family run shape: avoid treating mixed handler kinds as one generic register-only run.
+
+Changes:
+- Register-only run counts now stop when `DecodedHandlerKind` changes, in addition to existing execution-mode and runtime-safety boundaries.
+- Active-tail run descriptors now carry the run handler kind once.
+- Active-tail run ops no longer carry or read handler kind from the slab per op; the execution loop uses the run-level handler fact.
+- Added a direct block-store test proving mixed register-only handler families split into separate run counts.
+- Updated the architecture doc so the remaining Phase 1 task is one-match-per-run dispatch for those handler-family runs.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine register_only_run_counts_stop_at_handler_family_changes -- --nocapture
+- cargo test -p emulation-gba-machine block_store_tests -- --nocapture
+- cargo test --workspace
+
+Next:
+- Replace the per-op `execute_register_only_cached_*_opcode` handler-kind match with run-level dispatch into ARM/Thumb handler-family loops.
+- Reprofile after that before widening Phase 2 into safe memory-touching block plans.

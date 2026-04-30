@@ -419,6 +419,7 @@ impl GbaMachine {
         let mut total_cycle_count = 0u32;
         let mut last_instruction_address = None;
         let execution_mode = if THUMB { ArmExecutionMode::Thumb } else { ArmExecutionMode::Arm };
+        let handler_kind = run.handler_kind();
 
         for run_op_offset in 0..run.op_count() {
             let Some(run_op) = self.active_arm7tdmi_block_tail_run_op(run, run_op_offset) else {
@@ -440,7 +441,7 @@ impl GbaMachine {
             let instruction_outcome = if THUMB {
                 self.execute_register_only_cached_thumb_run_instruction_outcome(
                     run_op.raw_opcode_bits() as u16,
-                    run_op.handler_kind(),
+                    handler_kind,
                     run_op.register_only_internal_wait_kind(),
                     run_op.instruction_address(),
                     run_op.instruction_fetch_timing_plan(),
@@ -451,7 +452,7 @@ impl GbaMachine {
             } else {
                 self.execute_register_only_cached_arm_run_instruction_outcome(
                     run_op.raw_opcode_bits(),
-                    run_op.handler_kind(),
+                    handler_kind,
                     run_op.register_only_internal_wait_kind(),
                     run_op.instruction_address(),
                     run_op.instruction_fetch_timing_plan(),

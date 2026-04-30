@@ -309,13 +309,22 @@ impl DecodedBlockOpSlab {
         self.reserve_min_capacity(next_len);
         let mut register_only_run_op_counts = [0u16; GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT];
         let mut next_register_only_break_op_offset = block_ops.len();
+        let mut next_register_only_handler_kind = None;
         for block_op_offset in (0..block_ops.len()).rev() {
-            if block_op_is_register_only_run_candidate_for_execution_mode(block_ops[block_op_offset], execution_mode) {
-                register_only_run_op_counts[block_op_offset] =
-                    u16::try_from(next_register_only_break_op_offset.saturating_sub(block_op_offset)).unwrap_or(u16::MAX);
-            } else {
+            let block_op = block_ops[block_op_offset];
+            if !block_op_is_register_only_run_candidate_for_execution_mode(block_op, execution_mode) {
                 next_register_only_break_op_offset = block_op_offset;
+                next_register_only_handler_kind = None;
+                continue;
             }
+
+            if next_register_only_handler_kind != Some(block_op.handler_kind) {
+                next_register_only_break_op_offset = block_op_offset.saturating_add(1);
+                next_register_only_handler_kind = Some(block_op.handler_kind);
+            }
+
+            register_only_run_op_counts[block_op_offset] =
+                u16::try_from(next_register_only_break_op_offset.saturating_sub(block_op_offset)).unwrap_or(u16::MAX);
         }
 
         for (block_op_offset, &block_op) in block_ops.iter().enumerate() {
@@ -353,7 +362,6 @@ impl DecodedBlockOpSlab {
     ) -> Option<GbaMachineArm7tdmiActiveBlockTailRunOp> {
         Some(GbaMachineArm7tdmiActiveBlockTailRunOp::from_slab_parts(
             *self.raw_opcode_bits.get(index)?,
-            *self.handler_kinds.get(index)?,
             *self.register_only_internal_wait_kinds.get(index)?,
             *self.instruction_fetch_timing_plans.get(index)?,
             *self.instruction_addresses.get(index)?,
@@ -365,6 +373,13 @@ impl DecodedBlockOpSlab {
         index: usize,
     ) -> Option<u16> {
         self.register_only_run_op_counts.get(index).copied()
+    }
+
+    fn handler_kind(
+        &self,
+        index: usize,
+    ) -> Option<DecodedHandlerKind> {
+        self.handler_kinds.get(index).copied()
     }
 
     #[cfg(test)]
@@ -441,7 +456,6 @@ pub(super) struct GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiActiveBlockTailRunOp {
     raw_opcode_bits: u32,
-    handler_kind: DecodedHandlerKind,
     register_only_internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
     instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
     instruction_address: u32,
@@ -450,14 +464,12 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailRunOp {
 impl GbaMachineArm7tdmiActiveBlockTailRunOp {
     fn from_slab_parts(
         raw_opcode_bits: u32,
-        handler_kind: DecodedHandlerKind,
         register_only_internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
         instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
         instruction_address: u32,
     ) -> Self {
         Self {
             raw_opcode_bits,
-            handler_kind,
             register_only_internal_wait_kind,
             instruction_fetch_timing_plan,
             instruction_address,
@@ -466,10 +478,6 @@ impl GbaMachineArm7tdmiActiveBlockTailRunOp {
 
     pub(super) const fn raw_opcode_bits(self) -> u32 {
         self.raw_opcode_bits
-    }
-
-    pub(super) const fn handler_kind(self) -> DecodedHandlerKind {
-        self.handler_kind
     }
 
     pub(super) const fn register_only_internal_wait_kind(self) -> GbaMachineArm7tdmiRegisterOnlyInternalWaitKind {
@@ -490,6 +498,7 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailRun {
     first_block_op_index: usize,
     op_count: usize,
     execution_mode: ArmExecutionMode,
+    handler_kind: DecodedHandlerKind,
 }
 
 impl GbaMachineArm7tdmiActiveBlockTailRun {
@@ -503,6 +512,10 @@ impl GbaMachineArm7tdmiActiveBlockTailRun {
 
     pub(super) const fn execution_mode(self) -> ArmExecutionMode {
         self.execution_mode
+    }
+
+    pub(super) const fn handler_kind(self) -> DecodedHandlerKind {
+        self.handler_kind
     }
 }
 
@@ -1092,6 +1105,7 @@ impl GbaMachineArm7tdmiBlockStore {
         if first_run_op.instruction_address != active_block_tail_cursor.instruction_address {
             return None;
         }
+        let first_run_handler_kind = self.ops.handler_kind(active_block_tail_cursor.block_op_index)?;
 
         let final_block_op_index = active_block_tail_cursor
             .block_op_index
@@ -1104,6 +1118,7 @@ impl GbaMachineArm7tdmiBlockStore {
             first_block_op_index: active_block_tail_cursor.block_op_index,
             op_count: max_run_op_count,
             execution_mode: header.execution_mode,
+            handler_kind: first_run_handler_kind,
         })
     }
 
@@ -1928,6 +1943,37 @@ mod tests {
         );
         assert_eq!(block_store.ops.register_only_run_op_counts[0], 2);
         assert_eq!(block_store.ops.register_only_run_op_counts[1], 1);
+    }
+
+    #[test]
+    fn register_only_run_counts_stop_at_handler_family_changes() {
+        let mut block_store = GbaMachineArm7tdmiBlockStore::new();
+        let block_op = |instruction_address, raw_opcode_bits, handler_kind| {
+            DecodedBlockOp::from_decoded_instruction(
+                instruction_address,
+                CachedDecodedInstruction {
+                    raw_opcode_bits,
+                    handler_kind,
+                    flags: DecodedInstructionFlags::default(),
+                    timing_kind: DecodedTimingKind::Ordinary,
+                    memory_kind: DecodedMemoryKind::RegisterOnly,
+                    arm_block_data_transfer_opcode: DecodedArmBlockDataTransferOpcode::default(),
+                    thumb_block_data_transfer_opcode: DecodedThumbBlockDataTransferOpcode::default(),
+                },
+            )
+        };
+
+        block_store.push_builder_op(block_op(0x0200_0000, 0xE280_0001, DecodedHandlerKind::ArmDataProcessingImmediate));
+        block_store.push_builder_op(block_op(0x0200_0004, 0xE081_1002, DecodedHandlerKind::ArmDataProcessingRegister));
+        block_store.push_builder_op(block_op(0x0200_0008, 0xE082_2003, DecodedHandlerKind::ArmDataProcessingRegister));
+
+        block_store
+            .commit_builder_block(0x0200_0000, ArmExecutionMode::Arm, 1, Arm7tdmiBlockExitKind::ConservativeBoundary)
+            .unwrap();
+
+        assert_eq!(block_store.ops.register_only_run_op_counts[0], 1);
+        assert_eq!(block_store.ops.register_only_run_op_counts[1], 2);
+        assert_eq!(block_store.ops.register_only_run_op_counts[2], 1);
     }
 
     #[test]
