@@ -63,7 +63,7 @@ impl GbaMemoryMap {
     }
 }
 
-fn touches_joybus_receive_register_window(
+pub(super) fn touches_joybus_receive_register_window(
     aligned_address: u32,
     byte_count: u32,
 ) -> bool {

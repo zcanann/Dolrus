@@ -16,7 +16,7 @@ use self::addressing::{
     is_unmapped_low_memory_address, is_vram_address, normalize_bus_address, object_attribute_address, offset_address,
     translate_game_pak_cartridge_local_address, video_ram_address,
 };
-use self::joybus_status::touches_joybus_transmit_register_window;
+use self::joybus_status::{touches_joybus_receive_register_window, touches_joybus_transmit_register_window};
 use crate::gba_detached_memory::GbaDetachedMemory;
 use crate::gba_dma_memory_view::GbaDmaMemoryView;
 use crate::gba_memory_device::GbaMemoryDevice;
@@ -1159,8 +1159,7 @@ impl GbaMemoryMap {
             return Ok(eeprom_value);
         }
         if is_io_address(aligned_address) {
-            let loaded_bytes = self.load_aligned_bytes(aligned_address, 2)?;
-            return Ok(u16::from_le_bytes([loaded_bytes[0], loaded_bytes[1]]));
+            return self.load_io_halfword_aligned(aligned_address);
         }
         self.read_mapped_halfword_aligned_fast(aligned_address)
     }
@@ -1171,9 +1170,47 @@ impl GbaMemoryMap {
     ) -> Result<u32, DolrusError> {
         let aligned_address = normalize_bus_address(aligned_address);
         if is_io_address(aligned_address) {
-            return Ok(u32::from_le_bytes(self.load_aligned_bytes(aligned_address, 4)?));
+            return self.load_io_word_aligned(aligned_address);
         }
         self.read_mapped_word_aligned_fast(aligned_address)
+    }
+
+    fn load_io_halfword_aligned(
+        &mut self,
+        aligned_address: u32,
+    ) -> Result<u16, DolrusError> {
+        if touches_joybus_receive_register_window(aligned_address, 2) {
+            let loaded_bytes = self.load_aligned_bytes(aligned_address, 2)?;
+            return Ok(u16::from_le_bytes([loaded_bytes[0], loaded_bytes[1]]));
+        }
+
+        let Some(local_address) = io_local_address_in_addressable_window(aligned_address, 2)? else {
+            return Ok(0);
+        };
+        let register_bank = self.io_register_bank()?;
+        Ok(register_bank.read_local_halfword_fast(local_address as u16))
+    }
+
+    fn load_io_word_aligned(
+        &mut self,
+        aligned_address: u32,
+    ) -> Result<u32, DolrusError> {
+        if touches_joybus_receive_register_window(aligned_address, 4) {
+            return Ok(u32::from_le_bytes(self.load_aligned_bytes(aligned_address, 4)?));
+        }
+
+        let Some(local_address) = io_local_address_in_addressable_window(aligned_address, 4)? else {
+            return Ok(0);
+        };
+        let register_bank = self.io_register_bank()?;
+        let lower_halfword = register_bank.read_local_halfword_fast(local_address as u16);
+        let upper_halfword = register_bank.read_local_halfword_fast((local_address + 2) as u16);
+        Ok(u32::from_le_bytes([
+            lower_halfword as u8,
+            (lower_halfword >> 8) as u8,
+            upper_halfword as u8,
+            (upper_halfword >> 8) as u8,
+        ]))
     }
 
     fn store_halfword_aligned(
