@@ -1,0 +1,20 @@
+Session focus:
+- Updated the GBA performance architecture wins doc against the latest profile.
+
+Profile read:
+- The register-only active-tail runner now appears as a distinct hot path, but only at about 7% total CPU.
+- Generic cached instruction execution is still the biggest CPU path at roughly 44%.
+- Runtime boundary service remains prominent: `service_runtime_step_cycles`, instruction boundary service, exact boundary service, quiet-window checks, and linked-session stepping are still high.
+- PPU bitmap/object scanline work is visible, but it should wait until CPU block execution and runtime budget batching shrink.
+
+Doc changes:
+- Removed the completed "prove a minimal block runner" framing.
+- Reframed the next CPU work as making block plans the normal path, starting with ARM/Thumb-specific register-only runs and compact sliced plan storage.
+- Kept the second major track focused on block-owned runtime budgets and exact boundary servicing.
+- Added a defer note for PPU scanline work and reaffirmed the no-JIT direction.
+
+Validation:
+- Not run; documentation-only change.
+
+Next:
+- Implement the next Phase 1 CPU slice: split register-only block runs by ARM/Thumb shape and remove the per-run scratch array / repeated slab lookup pattern.
