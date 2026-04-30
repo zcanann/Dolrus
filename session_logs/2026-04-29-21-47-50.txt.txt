@@ -1,0 +1,21 @@
+GBA performance architecture checkpoint.
+
+Context:
+- Continued the "Make Blocks The Normal CPU Path" work from docs/architecture/gba-performance-next-architecture-wins.md.
+- Latest profile still showed the CPU dominated by step_into_with_collection / execute_arm7tdmi_instruction_budget, with register-only active block tail runs now visible but still paying block-op reconstruction and mixed ARM/Thumb dispatch costs.
+
+Changes:
+- Reworked active block tail run lookup so it returns a compact run descriptor: first block-op index, op count, and execution mode.
+- Removed the per-run stack Option scratch array used to materialize register-only run ops before execution.
+- Added direct SoA-backed register-only run op access from the decoded block slab, avoiding DecodedBlockOp reconstruction on the hot run path.
+- Split register-only cached instruction execution into explicit ARM and Thumb helpers.
+- Added a const-generic register-only block-run core that dispatches once per run by execution mode, then executes the run without per-instruction execution-mode matching.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine block_store_tests -- --nocapture
+- cargo test --workspace
+
+Next:
+- Continue Phase 1 by carrying more preclassified handler/timing facts in the block-run representation so the hot loop can avoid rebuilding fetch timing plans and consulting handler metadata per instruction.
+- Re-profile before moving to the next architectural phase, because this slice should reduce block-op slab and mixed-dispatch overhead but will not remove the larger per-instruction timing/accounting costs by itself.

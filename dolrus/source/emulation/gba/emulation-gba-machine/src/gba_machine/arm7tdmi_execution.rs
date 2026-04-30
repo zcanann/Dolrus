@@ -16,9 +16,7 @@ use emulation_arm_interpreter::{
 use emulation_gba_firmware::{GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD, GBA_FIRMWARE_HLE_IRQ_RETURN_PREFETCH_WORD};
 
 use super::GbaMachine;
-use super::arm7tdmi_block_store::{
-    GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT, GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiConsumedActiveBlockTailCursor,
-};
+use super::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiConsumedActiveBlockTailCursor};
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind, DecodedMemoryKind};
 use super::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefetchedOpcodeState;
 use super::arm7tdmi_timing::{
@@ -118,6 +116,15 @@ struct RegisterOnlyCachedArm7tdmiInstructionOutcome {
     game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     instruction_address: u32,
     opcode_bits: u32,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct RegisterOnlyCachedArm7tdmiBlockRunOutcome {
+    executed_instruction_count: u32,
+    game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+    last_instruction_address: u32,
+    last_execution_mode: ArmExecutionMode,
+    total_cycle_count: u32,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -329,9 +336,8 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let mut run_ops = [None; GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT];
         let register_only_max_op_count = max_op_count.min(active_block_tail_cursor.remaining_register_only_run_op_count());
-        let Some(run) = self.peek_active_arm7tdmi_block_tail_run(active_block_tail_cursor, register_only_max_op_count, &mut run_ops) else {
+        let Some(run) = self.peek_active_arm7tdmi_block_tail_run(active_block_tail_cursor, register_only_max_op_count) else {
             return Ok(None);
         };
 
@@ -340,17 +346,75 @@ impl GbaMachine {
         }
         self.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
         let timing_surface = self.arm7tdmi_timing_surface;
-        let mut fetch_kind = if self.arm7tdmi_next_instruction_fetch_is_sequential {
+        let fetch_kind = if self.arm7tdmi_next_instruction_fetch_is_sequential {
             GbaMachineArm7tdmiFetchKind::Sequential
         } else {
             GbaMachineArm7tdmiFetchKind::NonSequential
         };
-        let mut game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
+        let game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
+        let run_outcome = match run.execution_mode() {
+            ArmExecutionMode::Arm => self.execute_register_only_cached_active_block_tail_run_core::<false>(
+                run,
+                max_cycle_count,
+                fetch_kind,
+                game_pak_prefetch_state,
+                timing_surface,
+            )?,
+            ArmExecutionMode::Thumb => {
+                self.execute_register_only_cached_active_block_tail_run_core::<true>(run, max_cycle_count, fetch_kind, game_pak_prefetch_state, timing_surface)?
+            }
+        };
+
+        self.arm7tdmi_game_pak_prefetch_state = run_outcome.game_pak_prefetch_state;
+        self.arm7tdmi_next_instruction_fetch_is_sequential = true;
+        self.arm7tdmi_sequential_fetch_queue
+            .prime_prefetched_future_window(&mut self.memory_map, run_outcome.last_execution_mode, run_outcome.last_instruction_address);
+        #[cfg(test)]
+        {
+            self.arm7tdmi_register_only_cached_block_run_fetch_queue_refresh_count = self
+                .arm7tdmi_register_only_cached_block_run_fetch_queue_refresh_count
+                .saturating_add(1);
+        }
+
+        let Some(next_tail_cursor) =
+            self.advance_active_arm7tdmi_block_tail_cursor_after_run(active_block_tail_cursor, run_outcome.executed_instruction_count as usize)
+        else {
+            return Ok(None);
+        };
+        #[cfg(test)]
+        {
+            self.arm7tdmi_register_only_cached_block_run_count = self
+                .arm7tdmi_register_only_cached_block_run_count
+                .saturating_add(1);
+            self.arm7tdmi_register_only_cached_block_run_instruction_count = self
+                .arm7tdmi_register_only_cached_block_run_instruction_count
+                .saturating_add(run_outcome.executed_instruction_count);
+        }
+
+        Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
+            run_outcome.total_cycle_count,
+            run_outcome.executed_instruction_count,
+            next_tail_cursor,
+        )))
+    }
+
+    fn execute_register_only_cached_active_block_tail_run_core<const THUMB: bool>(
+        &mut self,
+        run: super::arm7tdmi_block_store::GbaMachineArm7tdmiActiveBlockTailRun,
+        max_cycle_count: u32,
+        mut fetch_kind: GbaMachineArm7tdmiFetchKind,
+        mut game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+        timing_surface: GbaMachineArm7tdmiTimingSurface,
+    ) -> Result<RegisterOnlyCachedArm7tdmiBlockRunOutcome, DolrusError> {
         let mut executed_instruction_count = 0u32;
         let mut total_cycle_count = 0u32;
         let mut last_instruction_address = None;
-        let mut last_execution_mode = None;
-        for run_op in run_ops.iter().take(run.op_count()).copied().flatten() {
+        let execution_mode = if THUMB { ArmExecutionMode::Thumb } else { ArmExecutionMode::Arm };
+
+        for run_op_offset in 0..run.op_count() {
+            let Some(run_op) = self.active_arm7tdmi_block_tail_run_op(run, run_op_offset) else {
+                return Err(DolrusError::new("gba machine register-only active-tail run op disappeared before execution"));
+            };
             #[cfg(test)]
             {
                 self.arm7tdmi_active_block_burst_execution_count = self
@@ -363,16 +427,28 @@ impl GbaMachine {
                     .arm7tdmi_register_only_cached_execution_count
                     .saturating_add(1);
             }
-            let instruction_outcome = self.execute_register_only_cached_arm7tdmi_instruction_outcome(
-                run_op.raw_opcode_bits(),
-                run_op.handler_kind(),
-                run_op.instruction_address(),
-                run_op.instruction_fetch_timing_plan(),
-                run_op.execution_mode(),
-                fetch_kind,
-                game_pak_prefetch_state,
-                timing_surface,
-            )?;
+
+            let instruction_outcome = if THUMB {
+                self.execute_register_only_cached_thumb_instruction_outcome(
+                    run_op.raw_opcode_bits() as u16,
+                    run_op.handler_kind(),
+                    run_op.instruction_address(),
+                    run_op.instruction_fetch_timing_plan(),
+                    fetch_kind,
+                    game_pak_prefetch_state,
+                    timing_surface,
+                )?
+            } else {
+                self.execute_register_only_cached_arm_instruction_outcome(
+                    run_op.raw_opcode_bits(),
+                    run_op.handler_kind(),
+                    run_op.instruction_address(),
+                    run_op.instruction_fetch_timing_plan(),
+                    fetch_kind,
+                    game_pak_prefetch_state,
+                    timing_surface,
+                )?
+            };
             if instruction_outcome.cycle_count == 0 {
                 return Err(DolrusError::new(
                     "gba machine ARM7TDMI timing recorded a zero-cycle register-only block-run instruction",
@@ -386,47 +462,24 @@ impl GbaMachine {
                 .checked_add(1)
                 .ok_or_else(|| DolrusError::new("gba machine register-only active-tail block run instruction count overflowed"))?;
             last_instruction_address = Some(instruction_outcome.instruction_address);
-            last_execution_mode = Some(instruction_outcome.execution_mode);
             game_pak_prefetch_state = instruction_outcome.game_pak_prefetch_state;
             fetch_kind = GbaMachineArm7tdmiFetchKind::Sequential;
             if total_cycle_count >= max_cycle_count {
                 break;
             }
         }
-        if executed_instruction_count != 0 {
-            self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
-            self.arm7tdmi_next_instruction_fetch_is_sequential = true;
-        }
-        if let (Some(last_instruction_address), Some(last_execution_mode)) = (last_instruction_address, last_execution_mode) {
-            self.arm7tdmi_sequential_fetch_queue
-                .prime_prefetched_future_window(&mut self.memory_map, last_execution_mode, last_instruction_address);
-            #[cfg(test)]
-            {
-                self.arm7tdmi_register_only_cached_block_run_fetch_queue_refresh_count = self
-                    .arm7tdmi_register_only_cached_block_run_fetch_queue_refresh_count
-                    .saturating_add(1);
-            }
-        }
 
-        let Some(next_tail_cursor) = self.advance_active_arm7tdmi_block_tail_cursor_after_run(active_block_tail_cursor, executed_instruction_count as usize)
-        else {
-            return Ok(None);
+        let Some(last_instruction_address) = last_instruction_address else {
+            return Err(DolrusError::new("gba machine register-only active-tail run executed no instructions"));
         };
-        #[cfg(test)]
-        {
-            self.arm7tdmi_register_only_cached_block_run_count = self
-                .arm7tdmi_register_only_cached_block_run_count
-                .saturating_add(1);
-            self.arm7tdmi_register_only_cached_block_run_instruction_count = self
-                .arm7tdmi_register_only_cached_block_run_instruction_count
-                .saturating_add(executed_instruction_count);
-        }
 
-        Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
-            total_cycle_count,
+        Ok(RegisterOnlyCachedArm7tdmiBlockRunOutcome {
             executed_instruction_count,
-            next_tail_cursor,
-        )))
+            game_pak_prefetch_state,
+            last_instruction_address,
+            last_execution_mode: execution_mode,
+            total_cycle_count,
+        })
     }
 
     pub(super) fn peek_cached_arm7tdmi_decoded_instruction_for_current_execution(&mut self) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
@@ -887,48 +940,88 @@ impl GbaMachine {
         game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
         timing_surface: GbaMachineArm7tdmiTimingSurface,
     ) -> Result<RegisterOnlyCachedArm7tdmiInstructionOutcome, DolrusError> {
-        let register_file = &mut self.arm7tdmi_register_file;
-        let (wait_cycle_count, execution_outcome) = match execution_mode {
-            ArmExecutionMode::Arm => {
-                let wait_cycle_count = arm_instruction_internal_wait_cycle_count(register_file, opcode_bits, Some(handler_kind))?;
-                let execution_outcome = execute_register_only_cached_arm_opcode(register_file, opcode_bits, handler_kind)?
-                    .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Arm)
-                    .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?;
-                (wait_cycle_count, execution_outcome)
-            }
-            ArmExecutionMode::Thumb => {
-                let thumb_opcode_bits = opcode_bits as u16;
-                let wait_cycle_count = thumb_instruction_internal_wait_cycle_count(register_file, thumb_opcode_bits, Some(handler_kind))?;
-                let execution_outcome = execute_register_only_cached_thumb_opcode(register_file, thumb_opcode_bits, handler_kind)?
-                    .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb)
-                    .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?;
-                (wait_cycle_count, execution_outcome)
-            }
-        };
-
-        if execution_outcome.writes_program_counter() {
-            return Err(DolrusError::new(
-                "gba machine register-only cached ARM7TDMI execution unexpectedly wrote the program counter",
-            ));
+        match execution_mode {
+            ArmExecutionMode::Arm => self.execute_register_only_cached_arm_instruction_outcome(
+                opcode_bits,
+                handler_kind,
+                instruction_address,
+                instruction_fetch_timing_plan,
+                fetch_kind,
+                game_pak_prefetch_state,
+                timing_surface,
+            ),
+            ArmExecutionMode::Thumb => self.execute_register_only_cached_thumb_instruction_outcome(
+                opcode_bits as u16,
+                handler_kind,
+                instruction_address,
+                instruction_fetch_timing_plan,
+                fetch_kind,
+                game_pak_prefetch_state,
+                timing_surface,
+            ),
         }
-        advance_program_counter_for_sequential_execution(register_file, execution_mode)?;
-        let timing_outcome = register_only_materialized_instruction_timing_outcome(
-            fetch_kind,
+    }
+
+    fn execute_register_only_cached_arm_instruction_outcome(
+        &mut self,
+        opcode_bits: u32,
+        handler_kind: DecodedHandlerKind,
+        instruction_address: u32,
+        instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+        fetch_kind: GbaMachineArm7tdmiFetchKind,
+        game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+        timing_surface: GbaMachineArm7tdmiTimingSurface,
+    ) -> Result<RegisterOnlyCachedArm7tdmiInstructionOutcome, DolrusError> {
+        let execution_mode = ArmExecutionMode::Arm;
+        let register_file = &mut self.arm7tdmi_register_file;
+        let wait_cycle_count = arm_instruction_internal_wait_cycle_count(register_file, opcode_bits, Some(handler_kind))?;
+        let execution_outcome = execute_register_only_cached_arm_opcode(register_file, opcode_bits, handler_kind)?
+            .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Arm)
+            .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?;
+
+        finish_register_only_cached_arm7tdmi_instruction_outcome(
+            register_file,
+            opcode_bits,
             instruction_address,
             instruction_fetch_timing_plan,
+            execution_mode,
+            fetch_kind,
             game_pak_prefetch_state,
             timing_surface,
             wait_cycle_count,
-        )?;
-
-        Ok(RegisterOnlyCachedArm7tdmiInstructionOutcome {
-            cycle_count: timing_outcome.total_cycle_count(),
             execution_outcome,
-            execution_mode,
-            game_pak_prefetch_state: timing_outcome.game_pak_prefetch_state(),
+        )
+    }
+
+    fn execute_register_only_cached_thumb_instruction_outcome(
+        &mut self,
+        opcode_bits: u16,
+        handler_kind: DecodedHandlerKind,
+        instruction_address: u32,
+        instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+        fetch_kind: GbaMachineArm7tdmiFetchKind,
+        game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+        timing_surface: GbaMachineArm7tdmiTimingSurface,
+    ) -> Result<RegisterOnlyCachedArm7tdmiInstructionOutcome, DolrusError> {
+        let execution_mode = ArmExecutionMode::Thumb;
+        let register_file = &mut self.arm7tdmi_register_file;
+        let wait_cycle_count = thumb_instruction_internal_wait_cycle_count(register_file, opcode_bits, Some(handler_kind))?;
+        let execution_outcome = execute_register_only_cached_thumb_opcode(register_file, opcode_bits, handler_kind)?
+            .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb)
+            .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, u32::from(opcode_bits)))?;
+
+        finish_register_only_cached_arm7tdmi_instruction_outcome(
+            register_file,
+            u32::from(opcode_bits),
             instruction_address,
-            opcode_bits,
-        })
+            instruction_fetch_timing_plan,
+            execution_mode,
+            fetch_kind,
+            game_pak_prefetch_state,
+            timing_surface,
+            wait_cycle_count,
+            execution_outcome,
+        )
     }
 
     fn refresh_arm7tdmi_timing_surface_from_register_bank_if_needed(&mut self) -> Result<(), DolrusError> {
@@ -999,6 +1092,43 @@ impl GbaMachine {
     pub(crate) const fn arm7tdmi_register_only_cached_block_run_fetch_queue_refresh_count(&self) -> u32 {
         self.arm7tdmi_register_only_cached_block_run_fetch_queue_refresh_count
     }
+}
+
+fn finish_register_only_cached_arm7tdmi_instruction_outcome(
+    register_file: &mut ArmRegisterFile,
+    opcode_bits: u32,
+    instruction_address: u32,
+    instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+    execution_mode: ArmExecutionMode,
+    fetch_kind: GbaMachineArm7tdmiFetchKind,
+    game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+    timing_surface: GbaMachineArm7tdmiTimingSurface,
+    wait_cycle_count: u32,
+    execution_outcome: GbaMachineArm7tdmiInstructionExecutionOutcome,
+) -> Result<RegisterOnlyCachedArm7tdmiInstructionOutcome, DolrusError> {
+    if execution_outcome.writes_program_counter() {
+        return Err(DolrusError::new(
+            "gba machine register-only cached ARM7TDMI execution unexpectedly wrote the program counter",
+        ));
+    }
+    advance_program_counter_for_sequential_execution(register_file, execution_mode)?;
+    let timing_outcome = register_only_materialized_instruction_timing_outcome(
+        fetch_kind,
+        instruction_address,
+        instruction_fetch_timing_plan,
+        game_pak_prefetch_state,
+        timing_surface,
+        wait_cycle_count,
+    )?;
+
+    Ok(RegisterOnlyCachedArm7tdmiInstructionOutcome {
+        cycle_count: timing_outcome.total_cycle_count(),
+        execution_outcome,
+        execution_mode,
+        game_pak_prefetch_state: timing_outcome.game_pak_prefetch_state(),
+        instruction_address,
+        opcode_bits,
+    })
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

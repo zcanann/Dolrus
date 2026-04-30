@@ -293,6 +293,19 @@ impl DecodedBlockOpSlab {
         })
     }
 
+    fn register_only_run_op(
+        &self,
+        index: usize,
+        execution_mode: ArmExecutionMode,
+    ) -> Option<GbaMachineArm7tdmiActiveBlockTailRunOp> {
+        GbaMachineArm7tdmiActiveBlockTailRunOp::from_slab_parts(
+            *self.raw_opcode_bits.get(index)?,
+            *self.handler_kinds.get(index)?,
+            *self.instruction_addresses.get(index)?,
+            execution_mode,
+        )
+    }
+
     fn register_only_run_op_count(
         &self,
         index: usize,
@@ -376,25 +389,29 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailRunOp {
     raw_opcode_bits: u32,
     handler_kind: DecodedHandlerKind,
     instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
-    execution_mode: ArmExecutionMode,
     instruction_address: u32,
 }
 
 impl GbaMachineArm7tdmiActiveBlockTailRunOp {
-    fn from_block_op(
-        block_op: DecodedBlockOp,
+    fn from_slab_parts(
+        raw_opcode_bits: u32,
+        handler_kind: DecodedHandlerKind,
+        instruction_address: u32,
         execution_mode: ArmExecutionMode,
-    ) -> Self {
-        Self {
-            raw_opcode_bits: block_op.raw_opcode_bits,
-            handler_kind: block_op.handler_kind,
+    ) -> Option<Self> {
+        if !register_only_handler_kind_allowed_for_execution_mode(handler_kind, execution_mode) {
+            return None;
+        }
+
+        Some(Self {
+            raw_opcode_bits,
+            handler_kind,
             instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan::new(
-                GbaMachineArm7tdmiAccessRegion::from_address(block_op.instruction_address),
+                GbaMachineArm7tdmiAccessRegion::from_address(instruction_address),
                 execution_mode,
             ),
-            execution_mode,
-            instruction_address: block_op.instruction_address,
-        }
+            instruction_address,
+        })
     }
 
     pub(super) const fn raw_opcode_bits(self) -> u32 {
@@ -409,10 +426,6 @@ impl GbaMachineArm7tdmiActiveBlockTailRunOp {
         self.instruction_fetch_timing_plan
     }
 
-    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
-        self.execution_mode
-    }
-
     pub(super) const fn instruction_address(self) -> u32 {
         self.instruction_address
     }
@@ -420,12 +433,22 @@ impl GbaMachineArm7tdmiActiveBlockTailRunOp {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiActiveBlockTailRun {
+    first_block_op_index: usize,
     op_count: usize,
+    execution_mode: ArmExecutionMode,
 }
 
 impl GbaMachineArm7tdmiActiveBlockTailRun {
+    pub(super) const fn first_block_op_index(self) -> usize {
+        self.first_block_op_index
+    }
+
     pub(super) const fn op_count(self) -> usize {
         self.op_count
+    }
+
+    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
+        self.execution_mode
     }
 }
 
@@ -983,9 +1006,8 @@ impl GbaMachineArm7tdmiBlockStore {
         active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         max_op_count: u16,
-        run_ops: &mut [Option<GbaMachineArm7tdmiActiveBlockTailRunOp>],
     ) -> Option<GbaMachineArm7tdmiActiveBlockTailRun> {
-        if active_block_cursor != active_block_tail_cursor.active_block_cursor || run_ops.is_empty() || max_op_count == 0 {
+        if active_block_cursor != active_block_tail_cursor.active_block_cursor || max_op_count == 0 {
             return None;
         }
         if !active_block_cursor.is_active() || !self.headers.is_valid_handle(active_block_cursor.header_handle) {
@@ -997,33 +1019,37 @@ impl GbaMachineArm7tdmiBlockStore {
             return None;
         }
 
-        let max_run_op_count = usize::from(max_op_count)
-            .min(run_ops.len())
-            .min(usize::from(active_block_tail_cursor.remaining_register_only_run_op_count));
+        let max_run_op_count = usize::from(max_op_count).min(usize::from(active_block_tail_cursor.remaining_register_only_run_op_count));
         if max_run_op_count == 0 {
             return None;
         }
 
-        let mut run_op_count = 0usize;
-        let mut candidate_op_offset = active_block_cursor.next_op_offset;
-        let mut candidate_block_op_index = active_block_tail_cursor.block_op_index;
-        while candidate_op_offset < header.op_count && run_op_count < max_run_op_count {
-            let block_op = self.ops.block_op(candidate_block_op_index)?;
-            if run_op_count == 0 && block_op.instruction_address != active_block_tail_cursor.instruction_address {
-                return None;
-            }
-
-            run_ops[run_op_count] = Some(GbaMachineArm7tdmiActiveBlockTailRunOp::from_block_op(block_op, header.execution_mode));
-            run_op_count = run_op_count.saturating_add(1);
-            candidate_op_offset = candidate_op_offset.saturating_add(1);
-            candidate_block_op_index = candidate_block_op_index.saturating_add(1);
-        }
-
-        if run_op_count == 0 {
+        let final_op_offset = active_block_cursor
+            .next_op_offset
+            .checked_add(u16::try_from(max_run_op_count).ok()?)?;
+        if final_op_offset > header.op_count {
             return None;
         }
 
-        Some(GbaMachineArm7tdmiActiveBlockTailRun { op_count: run_op_count })
+        let first_run_op = self
+            .ops
+            .register_only_run_op(active_block_tail_cursor.block_op_index, header.execution_mode)?;
+        if first_run_op.instruction_address != active_block_tail_cursor.instruction_address {
+            return None;
+        }
+
+        let final_block_op_index = active_block_tail_cursor
+            .block_op_index
+            .checked_add(max_run_op_count.saturating_sub(1))?;
+        if final_block_op_index >= self.ops.len() {
+            return None;
+        }
+
+        Some(GbaMachineArm7tdmiActiveBlockTailRun {
+            first_block_op_index: active_block_tail_cursor.block_op_index,
+            op_count: max_run_op_count,
+            execution_mode: header.execution_mode,
+        })
     }
 
     fn advance_active_block_tail_cursor_after_run(
@@ -1271,10 +1297,23 @@ impl GbaMachine {
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         max_op_count: u16,
-        run_ops: &mut [Option<GbaMachineArm7tdmiActiveBlockTailRunOp>],
     ) -> Option<GbaMachineArm7tdmiActiveBlockTailRun> {
         self.arm7tdmi_block_store
-            .peek_active_block_tail_run(self.arm7tdmi_active_block_cursor, active_block_tail_cursor, max_op_count, run_ops)
+            .peek_active_block_tail_run(self.arm7tdmi_active_block_cursor, active_block_tail_cursor, max_op_count)
+    }
+
+    pub(super) fn active_arm7tdmi_block_tail_run_op(
+        &self,
+        run: GbaMachineArm7tdmiActiveBlockTailRun,
+        run_op_offset: usize,
+    ) -> Option<GbaMachineArm7tdmiActiveBlockTailRunOp> {
+        if run_op_offset >= run.op_count() {
+            return None;
+        }
+
+        self.arm7tdmi_block_store
+            .ops
+            .register_only_run_op(run.first_block_op_index().checked_add(run_op_offset)?, run.execution_mode())
     }
 
     pub(super) fn advance_active_arm7tdmi_block_tail_cursor_after_run(
@@ -1575,6 +1614,25 @@ fn block_op_is_register_only_run_candidate(block_op: DecodedBlockOp) -> bool {
             | DecodedHandlerKind::ThumbDataProcessing
     ) && (block_op.handler_kind != DecodedHandlerKind::ArmProgramStatusTransfer
         || arm_program_status_transfer_register_only_run_candidate(block_op.raw_opcode_bits))
+}
+
+const fn register_only_handler_kind_allowed_for_execution_mode(
+    handler_kind: DecodedHandlerKind,
+    execution_mode: ArmExecutionMode,
+) -> bool {
+    match execution_mode {
+        ArmExecutionMode::Arm => matches!(
+            handler_kind,
+            DecodedHandlerKind::ArmMultiply
+                | DecodedHandlerKind::ArmProgramStatusTransfer
+                | DecodedHandlerKind::ArmDataProcessingImmediate
+                | DecodedHandlerKind::ArmDataProcessingRegister
+        ),
+        ArmExecutionMode::Thumb => matches!(
+            handler_kind,
+            DecodedHandlerKind::ThumbRegisterOperation | DecodedHandlerKind::ThumbAddressOperation | DecodedHandlerKind::ThumbDataProcessing
+        ),
+    }
 }
 
 fn block_op_execution_mode_change_candidate(block_op: DecodedBlockOp) -> bool {
