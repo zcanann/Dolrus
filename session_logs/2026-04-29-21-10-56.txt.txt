@@ -1,0 +1,18 @@
+Continued GBA performance architecture work on lean register-only block-run plan entries.
+
+What changed:
+- Changed register-only active-tail run ops to carry raw opcode bits plus decoded handler kind instead of a reconstructed `CachedDecodedInstruction`.
+- Updated the register-only execution core to accept raw opcode bits and handler kind directly.
+- Updated internal wait-cycle helpers to use handler kind directly on the fast path while preserving generic cached-instruction callers.
+
+Why:
+- This continues moving the hot block-run path from instruction-shaped objects toward compact execution-plan data.
+- It removes another per-op reconstruction step from register-only block runs.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine block_store_tests -- --nocapture`
+- `cargo test --workspace`
+
+Next:
+- The next larger slice is to precompute more timing/fetch facts into the block op slab so register-only runs do less per-op timing classification.

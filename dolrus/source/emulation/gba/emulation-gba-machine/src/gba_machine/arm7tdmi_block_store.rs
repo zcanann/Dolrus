@@ -373,7 +373,8 @@ pub(super) struct GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiActiveBlockTailRunOp {
-    decoded_instruction: CachedDecodedInstruction,
+    raw_opcode_bits: u32,
+    handler_kind: DecodedHandlerKind,
     instruction_access_region: GbaMachineArm7tdmiAccessRegion,
     instruction_access_width: Arm7tdmiMemoryAccessWidth,
     execution_mode: ArmExecutionMode,
@@ -386,7 +387,8 @@ impl GbaMachineArm7tdmiActiveBlockTailRunOp {
         execution_mode: ArmExecutionMode,
     ) -> Self {
         Self {
-            decoded_instruction: block_op.decoded_instruction(),
+            raw_opcode_bits: block_op.raw_opcode_bits,
+            handler_kind: block_op.handler_kind,
             instruction_access_region: GbaMachineArm7tdmiAccessRegion::from_address(block_op.instruction_address),
             instruction_access_width: instruction_access_width_for_execution_mode(execution_mode),
             execution_mode,
@@ -394,8 +396,12 @@ impl GbaMachineArm7tdmiActiveBlockTailRunOp {
         }
     }
 
-    pub(super) const fn decoded_instruction(self) -> CachedDecodedInstruction {
-        self.decoded_instruction
+    pub(super) const fn raw_opcode_bits(self) -> u32 {
+        self.raw_opcode_bits
+    }
+
+    pub(super) const fn handler_kind(self) -> DecodedHandlerKind {
+        self.handler_kind
     }
 
     pub(super) const fn instruction_access_region(self) -> GbaMachineArm7tdmiAccessRegion {

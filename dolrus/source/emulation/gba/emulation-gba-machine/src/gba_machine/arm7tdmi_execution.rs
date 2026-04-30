@@ -366,7 +366,8 @@ impl GbaMachine {
                     .saturating_add(1);
             }
             let instruction_outcome = self.execute_register_only_cached_arm7tdmi_instruction_outcome(
-                run_op.decoded_instruction(),
+                run_op.raw_opcode_bits(),
+                run_op.handler_kind(),
                 run_op.instruction_address(),
                 run_op.instruction_access_width(),
                 run_op.instruction_access_region(),
@@ -578,7 +579,11 @@ impl GbaMachine {
                         memory.load_current_opcode_bits(instruction_address, execution_mode, prefetched_opcode_state)?
                     };
                     let matched_cached_decoded_instruction = cached_decoded_instruction_for_opcode(cached_decoded_instruction, opcode_bits);
-                    let wait_cycle_count = arm_instruction_internal_wait_cycle_count(register_file, opcode_bits, matched_cached_decoded_instruction)?;
+                    let wait_cycle_count = arm_instruction_internal_wait_cycle_count(
+                        register_file,
+                        opcode_bits,
+                        matched_cached_decoded_instruction.map(|instruction| instruction.handler_kind),
+                    )?;
                     if matched_cached_decoded_instruction
                         .map(|instruction| instruction.flags.is_block_data_transfer())
                         .unwrap_or_else(|| arm_opcode_is_block_data_transfer(opcode_bits))
@@ -633,7 +638,11 @@ impl GbaMachine {
                         memory.load_current_opcode_bits(instruction_address, execution_mode, prefetched_opcode_state)?
                     };
                     let matched_cached_decoded_instruction = cached_decoded_instruction_for_opcode(cached_decoded_instruction, opcode_bits);
-                    let wait_cycle_count = thumb_instruction_internal_wait_cycle_count(register_file, opcode_bits as u16, matched_cached_decoded_instruction)?;
+                    let wait_cycle_count = thumb_instruction_internal_wait_cycle_count(
+                        register_file,
+                        opcode_bits as u16,
+                        matched_cached_decoded_instruction.map(|instruction| instruction.handler_kind),
+                    )?;
                     if matched_cached_decoded_instruction
                         .map(|instruction| instruction.flags.is_block_data_transfer())
                         .unwrap_or_else(|| thumb_opcode_is_block_data_transfer(opcode_bits as u16))
@@ -850,7 +859,8 @@ impl GbaMachine {
         let timing_surface = self.arm7tdmi_timing_surface;
 
         let instruction_outcome = self.execute_register_only_cached_arm7tdmi_instruction_outcome(
-            cached_decoded_instruction,
+            cached_decoded_instruction.raw_opcode_bits,
+            cached_decoded_instruction.handler_kind,
             instruction_address,
             instruction_access_width,
             instruction_access_region,
@@ -873,7 +883,8 @@ impl GbaMachine {
 
     fn execute_register_only_cached_arm7tdmi_instruction_outcome(
         &mut self,
-        cached_decoded_instruction: CachedDecodedInstruction,
+        opcode_bits: u32,
+        handler_kind: DecodedHandlerKind,
         instruction_address: u32,
         instruction_access_width: Arm7tdmiMemoryAccessWidth,
         instruction_access_region: GbaMachineArm7tdmiAccessRegion,
@@ -882,20 +893,19 @@ impl GbaMachine {
         game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
         timing_surface: GbaMachineArm7tdmiTimingSurface,
     ) -> Result<RegisterOnlyCachedArm7tdmiInstructionOutcome, DolrusError> {
-        let opcode_bits = cached_decoded_instruction.raw_opcode_bits;
         let register_file = &mut self.arm7tdmi_register_file;
         let (wait_cycle_count, execution_outcome) = match execution_mode {
             ArmExecutionMode::Arm => {
-                let wait_cycle_count = arm_instruction_internal_wait_cycle_count(register_file, opcode_bits, Some(cached_decoded_instruction))?;
-                let execution_outcome = execute_register_only_cached_arm_opcode(register_file, opcode_bits, cached_decoded_instruction)?
+                let wait_cycle_count = arm_instruction_internal_wait_cycle_count(register_file, opcode_bits, Some(handler_kind))?;
+                let execution_outcome = execute_register_only_cached_arm_opcode(register_file, opcode_bits, handler_kind)?
                     .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Arm)
                     .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?;
                 (wait_cycle_count, execution_outcome)
             }
             ArmExecutionMode::Thumb => {
                 let thumb_opcode_bits = opcode_bits as u16;
-                let wait_cycle_count = thumb_instruction_internal_wait_cycle_count(register_file, thumb_opcode_bits, Some(cached_decoded_instruction))?;
-                let execution_outcome = execute_register_only_cached_thumb_opcode(register_file, thumb_opcode_bits, cached_decoded_instruction)?
+                let wait_cycle_count = thumb_instruction_internal_wait_cycle_count(register_file, thumb_opcode_bits, Some(handler_kind))?;
+                let execution_outcome = execute_register_only_cached_thumb_opcode(register_file, thumb_opcode_bits, handler_kind)?
                     .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb)
                     .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?;
                 (wait_cycle_count, execution_outcome)
@@ -1043,9 +1053,9 @@ fn general_register_values_for_diagnostics(register_file: &ArmRegisterFile) -> R
 fn execute_register_only_cached_arm_opcode(
     register_file: &mut ArmRegisterFile,
     opcode_bits: u32,
-    cached_decoded_instruction: CachedDecodedInstruction,
+    handler_kind: DecodedHandlerKind,
 ) -> Result<Option<Arm7tdmiArmOpcodeExecutionOutcome>, DolrusError> {
-    match cached_decoded_instruction.handler_kind {
+    match handler_kind {
         DecodedHandlerKind::ArmMultiply => try_execute_arm_multiply_opcode(register_file, opcode_bits)
             .map(|execution_outcome| execution_outcome.map(Arm7tdmiArmOpcodeExecutionOutcome::Multiply)),
         DecodedHandlerKind::ArmProgramStatusTransfer => try_execute_arm_program_status_transfer_opcode(register_file, opcode_bits)
@@ -1064,9 +1074,9 @@ fn execute_register_only_cached_arm_opcode(
 fn execute_register_only_cached_thumb_opcode(
     register_file: &mut ArmRegisterFile,
     opcode_bits: u16,
-    cached_decoded_instruction: CachedDecodedInstruction,
+    handler_kind: DecodedHandlerKind,
 ) -> Result<Option<emulation_arm_arm7tdmi::Arm7tdmiThumbOpcodeExecutionOutcome>, DolrusError> {
-    match cached_decoded_instruction.handler_kind {
+    match handler_kind {
         DecodedHandlerKind::ThumbRegisterOperation => try_execute_thumb_register_operation_opcode(register_file, opcode_bits)
             .map(|execution_outcome| execution_outcome.map(emulation_arm_arm7tdmi::Arm7tdmiThumbOpcodeExecutionOutcome::RegisterOperation)),
         DecodedHandlerKind::ThumbAddressOperation => try_execute_thumb_address_operation_opcode(register_file, opcode_bits)
@@ -1183,9 +1193,9 @@ fn accumulate_internal_wait_cycles(
 fn arm_instruction_internal_wait_cycle_count(
     register_file: &ArmRegisterFile,
     opcode_bits: u32,
-    cached_decoded_instruction: Option<CachedDecodedInstruction>,
+    decoded_handler_kind: Option<DecodedHandlerKind>,
 ) -> Result<u32, DolrusError> {
-    match cached_decoded_instruction.map(|instruction| instruction.handler_kind) {
+    match decoded_handler_kind {
         Some(DecodedHandlerKind::ArmDataProcessingRegister) => Ok(arm_instruction_register_shift_wait_cycle_count(register_file, opcode_bits).unwrap_or(0)),
         Some(DecodedHandlerKind::ArmMultiply) => {
             arm_instruction_multiply_wait_cycle_count(register_file, opcode_bits).map(|wait_cycle_count| wait_cycle_count.unwrap_or(0))
@@ -1201,9 +1211,9 @@ fn arm_instruction_internal_wait_cycle_count(
 fn thumb_instruction_internal_wait_cycle_count(
     register_file: &ArmRegisterFile,
     opcode_bits: u16,
-    cached_decoded_instruction: Option<CachedDecodedInstruction>,
+    decoded_handler_kind: Option<DecodedHandlerKind>,
 ) -> Result<u32, DolrusError> {
-    match cached_decoded_instruction.map(|instruction| instruction.handler_kind) {
+    match decoded_handler_kind {
         Some(DecodedHandlerKind::ThumbRegisterOperation) => {
             let wait_cycle_count = thumb_instruction_register_shift_wait_cycle_count(opcode_bits).unwrap_or(0);
             accumulate_internal_wait_cycles(wait_cycle_count, thumb_instruction_multiply_wait_cycle_count(register_file, opcode_bits)?)
