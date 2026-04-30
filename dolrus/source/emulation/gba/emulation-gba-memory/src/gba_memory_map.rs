@@ -399,38 +399,38 @@ impl GbaMemoryMap {
         Ok(self.firmware()?.bios_image_kind())
     }
 
-    pub fn cartridge_rom_loaded(&self) -> Result<bool, DolrusError> {
-        Ok(self.cartridge_rom_loaded)
+    pub const fn cartridge_rom_loaded(&self) -> bool {
+        self.cartridge_rom_loaded
     }
 
     pub fn common_visible_rom_local_address(
         &self,
         address: u32,
-    ) -> Result<Option<u32>, DolrusError> {
+    ) -> Option<u32> {
         let address = normalize_bus_address(address);
-        if !matches!(address >> 24, 0x08..=0x0C) || !self.cartridge_rom_loaded()? {
-            return Ok(None);
+        if !matches!(address >> 24, 0x08..=0x0C) || !self.cartridge_rom_loaded {
+            return None;
         }
 
-        Ok(translate_game_pak_cartridge_local_address(address))
+        translate_game_pak_cartridge_local_address(address)
     }
 
     pub fn opcode_prefetch_requires_materialized_bits(
         &self,
         instruction_address: u32,
-    ) -> Result<bool, DolrusError> {
+    ) -> bool {
         let instruction_address = normalize_bus_address(instruction_address);
         if is_bios_address(instruction_address) {
-            return Ok(false);
+            return false;
         }
         if is_game_pak_save_address(instruction_address) || is_game_pak_rom2_ex_address(instruction_address) {
-            return Ok(true);
+            return true;
         }
         if translate_game_pak_cartridge_local_address(instruction_address).is_some() {
-            return Ok(!self.cartridge_rom_loaded()?);
+            return !self.cartridge_rom_loaded;
         }
 
-        Ok(true)
+        true
     }
 
     pub fn cartridge_header(&self) -> Result<Option<GbaCartridgeHeader>, DolrusError> {
@@ -632,7 +632,7 @@ impl GbaMemoryMap {
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<u32, DolrusError> {
         let address = normalize_bus_address(address);
-        let Some(cartridge_local_address) = self.common_visible_rom_local_address(address)? else {
+        let Some(cartridge_local_address) = self.common_visible_rom_local_address(address) else {
             return Err(DolrusError::new(format!(
                 "gba common visible ROM address 0x{address:08X} does not map into the Game Pak ROM window"
             )));

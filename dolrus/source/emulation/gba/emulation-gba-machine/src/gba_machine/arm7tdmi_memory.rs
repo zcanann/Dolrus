@@ -184,25 +184,25 @@ impl GbaMachineArm7tdmiCurrentInstructionFetchStream {
         memory_map: &GbaMemoryMap,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
-    ) -> Result<Self, DolrusError> {
+    ) -> Self {
         let access_width = execution_mode_access_width(execution_mode);
         let access_region = GbaMachineArm7tdmiAccessRegion::from_address(instruction_address);
         let kind = if is_bios_address(instruction_address) {
             GbaMachineArm7tdmiCurrentInstructionFetchStreamKind::Bios
         } else if is_common_mapped_region_address(instruction_address) {
             GbaMachineArm7tdmiCurrentInstructionFetchStreamKind::CommonMapped
-        } else if let Some(cartridge_local_address) = memory_map.common_visible_rom_local_address(instruction_address)? {
+        } else if let Some(cartridge_local_address) = memory_map.common_visible_rom_local_address(instruction_address) {
             GbaMachineArm7tdmiCurrentInstructionFetchStreamKind::CommonVisibleRom { cartridge_local_address }
         } else {
             GbaMachineArm7tdmiCurrentInstructionFetchStreamKind::Fallback
         };
 
-        Ok(Self {
+        Self {
             access_width,
             access_region,
             kind,
             instruction_address,
-        })
+        }
     }
 
     fn matches(
@@ -278,9 +278,9 @@ impl GbaMachineArm7tdmiDataLoadAccess {
         memory_view: &GbaMachineArm7tdmiMemoryView<'_>,
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
-    ) -> Result<Self, DolrusError> {
-        let kind = classify_data_load_access_kind(memory_view, address, access_width)?;
-        Ok(Self { access_width, address, kind })
+    ) -> Self {
+        let kind = classify_data_load_access_kind(memory_view, address, access_width);
+        Self { access_width, address, kind }
     }
 
     fn load_value(
@@ -405,7 +405,7 @@ impl Arm7tdmiMemory for GbaMachineArm7tdmiMemoryView<'_> {
         &mut self,
         address: u32,
     ) -> Result<u32, DolrusError> {
-        let data_load_access = GbaMachineArm7tdmiDataLoadAccess::classify(self, address, Arm7tdmiMemoryAccessWidth::Byte)?;
+        let data_load_access = GbaMachineArm7tdmiDataLoadAccess::classify(self, address, Arm7tdmiMemoryAccessWidth::Byte);
         let loaded_value = data_load_access.load_value(self)?;
         self.finish_data_load(data_load_access, loaded_value)?;
         Ok(loaded_value)
@@ -436,7 +436,7 @@ impl Arm7tdmiMemory for GbaMachineArm7tdmiMemoryView<'_> {
         &mut self,
         address: u32,
     ) -> Result<u32, DolrusError> {
-        let data_load_access = GbaMachineArm7tdmiDataLoadAccess::classify(self, address, Arm7tdmiMemoryAccessWidth::Halfword)?;
+        let data_load_access = GbaMachineArm7tdmiDataLoadAccess::classify(self, address, Arm7tdmiMemoryAccessWidth::Halfword);
         let loaded_value = data_load_access.load_value(self)?;
         self.finish_data_load(data_load_access, loaded_value)?;
         Ok(loaded_value)
@@ -471,7 +471,7 @@ impl Arm7tdmiMemory for GbaMachineArm7tdmiMemoryView<'_> {
             if let Some(synthetic_no_bios_irq_handler_value) = self.synthetic_no_bios_irq_handler_data_load(address, Arm7tdmiMemoryAccessWidth::Word)? {
                 synthetic_no_bios_irq_handler_value
             } else {
-                let data_load_access = GbaMachineArm7tdmiDataLoadAccess::classify(self, address, Arm7tdmiMemoryAccessWidth::Word)?;
+                let data_load_access = GbaMachineArm7tdmiDataLoadAccess::classify(self, address, Arm7tdmiMemoryAccessWidth::Word);
                 let loaded_value = data_load_access.load_value(self)?;
                 self.finish_data_load(data_load_access, loaded_value)?;
                 return Ok(loaded_value);
@@ -741,7 +741,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     ) -> Result<(), DolrusError> {
         self.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
-        let current_instruction_fetch_stream = GbaMachineArm7tdmiCurrentInstructionFetchStream::build(&self.memory_map, instruction_address, execution_mode)?;
+        let current_instruction_fetch_stream = GbaMachineArm7tdmiCurrentInstructionFetchStream::build(&self.memory_map, instruction_address, execution_mode);
         self.instruction_runtime_state.current_instruction_fetch_stream = Some(current_instruction_fetch_stream);
         self.instruction_runtime_state.instruction_cycle_counter = Some(GbaMachineArm7tdmiInstructionCycleCounter::new_with_timing_surface(
             fetch_kind,
@@ -1393,32 +1393,29 @@ fn classify_data_load_access_kind(
     memory_view: &GbaMachineArm7tdmiMemoryView<'_>,
     address: u32,
     access_width: Arm7tdmiMemoryAccessWidth,
-) -> Result<GbaMachineArm7tdmiDataLoadAccessKind, DolrusError> {
+) -> GbaMachineArm7tdmiDataLoadAccessKind {
     if memory_view
         .instruction_runtime_state
         .current_instruction_address()
         .is_some()
         && is_bios_address(address)
     {
-        return Ok(GbaMachineArm7tdmiDataLoadAccessKind::Bios {
+        return GbaMachineArm7tdmiDataLoadAccessKind::Bios {
             current_instruction_executes_in_bios: memory_view.current_instruction_executes_in_bios(),
-        });
+        };
     }
 
     if data_load_supports_common_direct_access(address, access_width) {
         if is_common_mapped_region_address(address) {
-            return Ok(GbaMachineArm7tdmiDataLoadAccessKind::CommonMapped);
+            return GbaMachineArm7tdmiDataLoadAccessKind::CommonMapped;
         }
 
-        if let Some(cartridge_local_address) = memory_view
-            .memory_map
-            .common_visible_rom_local_address(address)?
-        {
-            return Ok(GbaMachineArm7tdmiDataLoadAccessKind::CommonVisibleRom { cartridge_local_address });
+        if let Some(cartridge_local_address) = memory_view.memory_map.common_visible_rom_local_address(address) {
+            return GbaMachineArm7tdmiDataLoadAccessKind::CommonVisibleRom { cartridge_local_address };
         }
     }
 
-    Ok(GbaMachineArm7tdmiDataLoadAccessKind::Fallback)
+    GbaMachineArm7tdmiDataLoadAccessKind::Fallback
 }
 
 const fn classify_data_store_access_kind(

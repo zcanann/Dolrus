@@ -1167,7 +1167,7 @@ fn arm7tdmi_block_lane_selector_for_execution_address(
     instruction_address: u32,
     execution_mode: ArmExecutionMode,
 ) -> Result<Option<(Arm7tdmiBlockLaneSelector, u32)>, DolrusError> {
-    if let Some(cartridge_local_address) = memory_map.common_visible_rom_local_address(instruction_address)? {
+    if let Some(cartridge_local_address) = memory_map.common_visible_rom_local_address(instruction_address) {
         let lane_selector = match execution_mode {
             ArmExecutionMode::Arm => Arm7tdmiBlockLaneSelector::ArmRom,
             ArmExecutionMode::Thumb => Arm7tdmiBlockLaneSelector::ThumbRom,

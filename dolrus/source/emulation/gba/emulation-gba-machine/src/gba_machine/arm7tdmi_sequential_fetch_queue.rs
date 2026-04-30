@@ -47,12 +47,15 @@ impl GbaMachineArm7tdmiPrefetchRomLoadedCache {
     fn cartridge_rom_loaded(
         &mut self,
         memory_map: &GbaMemoryMap,
-    ) -> Option<bool> {
-        if self.cartridge_rom_loaded.is_none() {
-            self.cartridge_rom_loaded = Some(memory_map.cartridge_rom_loaded().ok()?);
+    ) -> bool {
+        match self.cartridge_rom_loaded {
+            Some(cartridge_rom_loaded) => cartridge_rom_loaded,
+            None => {
+                let cartridge_rom_loaded = memory_map.cartridge_rom_loaded();
+                self.cartridge_rom_loaded = Some(cartridge_rom_loaded);
+                cartridge_rom_loaded
+            }
         }
-
-        self.cartridge_rom_loaded
     }
 }
 
@@ -140,7 +143,7 @@ fn prefetched_opcode_for_address(
     instruction_address: u32,
     rom_loaded_cache: &mut GbaMachineArm7tdmiPrefetchRomLoadedCache,
 ) -> Option<GbaMachineArm7tdmiPrefetchedOpcode> {
-    let cached_opcode_state = match prefetch_materialization_kind(memory_map, instruction_address, rom_loaded_cache)? {
+    let cached_opcode_state = match prefetch_materialization_kind(memory_map, instruction_address, rom_loaded_cache) {
         GbaMachineArm7tdmiPrefetchMaterializationKind::AddressOnly => GbaMachineArm7tdmiPrefetchedOpcodeState::AddressOnly,
         GbaMachineArm7tdmiPrefetchMaterializationKind::Materialized => {
             let access_width = match execution_mode {
@@ -167,11 +170,11 @@ fn prefetch_materialization_kind(
     memory_map: &GbaMemoryMap,
     instruction_address: u32,
     rom_loaded_cache: &mut GbaMachineArm7tdmiPrefetchRomLoadedCache,
-) -> Option<GbaMachineArm7tdmiPrefetchMaterializationKind> {
+) -> GbaMachineArm7tdmiPrefetchMaterializationKind {
     match instruction_region_index(instruction_address) {
-        0x00 => Some(GbaMachineArm7tdmiPrefetchMaterializationKind::AddressOnly),
-        0x08..=0x0C if rom_loaded_cache.cartridge_rom_loaded(memory_map)? => Some(GbaMachineArm7tdmiPrefetchMaterializationKind::VisibleRom),
-        _ => Some(GbaMachineArm7tdmiPrefetchMaterializationKind::Materialized),
+        0x00 => GbaMachineArm7tdmiPrefetchMaterializationKind::AddressOnly,
+        0x08..=0x0C if rom_loaded_cache.cartridge_rom_loaded(memory_map) => GbaMachineArm7tdmiPrefetchMaterializationKind::VisibleRom,
+        _ => GbaMachineArm7tdmiPrefetchMaterializationKind::Materialized,
     }
 }
 

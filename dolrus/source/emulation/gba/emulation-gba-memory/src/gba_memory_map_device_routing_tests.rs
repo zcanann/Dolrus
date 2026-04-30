@@ -52,7 +52,7 @@ fn reports_loaded_bios_and_cartridge_presence() {
     bios_bytes[0x0000..0x0004].copy_from_slice(&GBA_OFFICIAL_BIOS_CHECKSUM.to_le_bytes());
 
     assert!(!memory_map.bios_loaded().unwrap());
-    assert!(!memory_map.cartridge_rom_loaded().unwrap());
+    assert!(!memory_map.cartridge_rom_loaded());
 
     memory_map.load_bios_bytes(&bios_bytes).unwrap();
     memory_map
@@ -60,7 +60,7 @@ fn reports_loaded_bios_and_cartridge_presence() {
         .unwrap();
 
     assert!(memory_map.bios_loaded().unwrap());
-    assert!(memory_map.cartridge_rom_loaded().unwrap());
+    assert!(memory_map.cartridge_rom_loaded());
 }
 
 #[test]

@@ -25,7 +25,7 @@ impl GbaMachine {
             return Ok(Some(GbaMachineBootPath::Bios));
         }
 
-        if self.memory_map.cartridge_rom_loaded()? {
+        if self.memory_map.cartridge_rom_loaded() {
             return Ok(Some(GbaMachineBootPath::SkipBios));
         }
 
@@ -49,7 +49,7 @@ impl GbaMachine {
             return Ok(GbaMachineBootPath::Bios);
         }
 
-        if self.memory_map.cartridge_rom_loaded()? {
+        if self.memory_map.cartridge_rom_loaded() {
             self.initialize_skip_bios_boot_state()?;
             return Ok(GbaMachineBootPath::SkipBios);
         }

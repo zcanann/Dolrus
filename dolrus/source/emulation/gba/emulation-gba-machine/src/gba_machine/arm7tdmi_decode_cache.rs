@@ -810,7 +810,7 @@ impl GbaMachineArm7tdmiDecodeCache {
             ArmExecutionMode::Arm => Arm7tdmiMemoryAccessWidth::Word,
             ArmExecutionMode::Thumb => Arm7tdmiMemoryAccessWidth::Halfword,
         };
-        if let Some(cartridge_local_address) = memory_map.common_visible_rom_local_address(instruction_address)? {
+        if let Some(cartridge_local_address) = memory_map.common_visible_rom_local_address(instruction_address) {
             let decode_lane = match execution_mode {
                 ArmExecutionMode::Arm => &mut self.arm_rom,
                 ArmExecutionMode::Thumb => &mut self.thumb_rom,
