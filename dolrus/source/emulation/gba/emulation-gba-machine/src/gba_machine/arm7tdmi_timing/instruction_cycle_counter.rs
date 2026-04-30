@@ -51,6 +51,74 @@ impl GbaMachineArm7tdmiInstructionTimingOutcome {
     }
 }
 
+pub(crate) fn register_only_materialized_instruction_timing_outcome(
+    fetch_kind: GbaMachineArm7tdmiFetchKind,
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    instruction_access_width: Arm7tdmiMemoryAccessWidth,
+    instruction_access_region: GbaMachineArm7tdmiAccessRegion,
+    game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+    timing_surface: GbaMachineArm7tdmiTimingSurface,
+    wait_cycle_count: u32,
+) -> Result<GbaMachineArm7tdmiInstructionTimingOutcome, DolrusError> {
+    let fetch_access_kind = match fetch_kind {
+        GbaMachineArm7tdmiFetchKind::NonSequential => GbaMachineArm7tdmiAccessKind::NonSequential,
+        GbaMachineArm7tdmiFetchKind::Sequential => GbaMachineArm7tdmiAccessKind::Sequential,
+    };
+    let nonsequential_fetch_cycle_count = instruction_fetch_access_cycle_count_for_region(
+        timing_surface,
+        instruction_access_region,
+        instruction_access_width,
+        GbaMachineArm7tdmiAccessKind::NonSequential,
+    );
+    let sequential_fetch_cycle_count = instruction_fetch_access_cycle_count_for_region(
+        timing_surface,
+        instruction_access_region,
+        instruction_access_width,
+        GbaMachineArm7tdmiAccessKind::Sequential,
+    );
+    let current_fetch_cycle_count = match fetch_access_kind {
+        GbaMachineArm7tdmiAccessKind::NonSequential => nonsequential_fetch_cycle_count,
+        GbaMachineArm7tdmiAccessKind::Sequential => sequential_fetch_cycle_count,
+    };
+    let mut next_game_pak_prefetch_state = game_pak_prefetch_state;
+    let prefetched_fetch_cycle_credit = consume_register_only_prefetched_fetch_cycle_credit(
+        fetch_kind,
+        instruction_address,
+        execution_mode,
+        instruction_access_width,
+        instruction_access_region,
+        timing_surface,
+        &mut next_game_pak_prefetch_state,
+    );
+    let mut total_cycle_count = current_fetch_cycle_count
+        .checked_sub(prefetched_fetch_cycle_credit)
+        .ok_or_else(|| DolrusError::new("GBA ARM7TDMI prefetched fetch credit exceeded the fetch cycle count"))?;
+    let can_convert_nonsequential_fetch_to_sequential = prefetched_fetch_cycle_credit == 0
+        && fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential
+        && instruction_access_region.game_pak_waitstate_slot().is_some();
+
+    if wait_cycle_count != 0 {
+        total_cycle_count = total_cycle_count
+            .checked_add(wait_cycle_count)
+            .ok_or_else(|| DolrusError::new("GBA ARM7TDMI instruction cycle count overflowed"))?;
+        record_register_only_game_pak_prefetch_overlap_from_wait_cycles(
+            instruction_address,
+            execution_mode,
+            instruction_access_region,
+            timing_surface,
+            wait_cycle_count,
+            can_convert_nonsequential_fetch_to_sequential,
+            nonsequential_fetch_cycle_count,
+            sequential_fetch_cycle_count,
+            &mut total_cycle_count,
+            &mut next_game_pak_prefetch_state,
+        )?;
+    }
+
+    Ok(GbaMachineArm7tdmiInstructionTimingOutcome::new(total_cycle_count, next_game_pak_prefetch_state))
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct GbaMachineArm7tdmiInstructionCycleCounter {
     block_transfer_prefetch_overlap_buffering: bool,
@@ -69,6 +137,142 @@ pub(crate) struct GbaMachineArm7tdmiInstructionCycleCounter {
     previous_data_access: Option<GbaMachineArm7tdmiRecordedAccess>,
     timing_surface: GbaMachineArm7tdmiTimingSurface,
     total_cycle_count: u32,
+}
+
+fn consume_register_only_prefetched_fetch_cycle_credit(
+    fetch_kind: GbaMachineArm7tdmiFetchKind,
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    instruction_access_width: Arm7tdmiMemoryAccessWidth,
+    instruction_access_region: GbaMachineArm7tdmiAccessRegion,
+    timing_surface: GbaMachineArm7tdmiTimingSurface,
+    game_pak_prefetch_state: &mut Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+) -> u32 {
+    if fetch_kind != GbaMachineArm7tdmiFetchKind::Sequential || !timing_surface.game_pak_prefetch_enabled() {
+        *game_pak_prefetch_state = None;
+        return 0;
+    }
+
+    if instruction_access_region.game_pak_waitstate_slot().is_none() {
+        *game_pak_prefetch_state = None;
+        return 0;
+    }
+
+    let Some(current_game_pak_prefetch_state) = *game_pak_prefetch_state else {
+        return 0;
+    };
+    if !current_game_pak_prefetch_state.matches(instruction_address) {
+        *game_pak_prefetch_state = None;
+        return 0;
+    }
+
+    let consumed_halfword_count = current_game_pak_prefetch_state
+        .prefetched_halfword_count()
+        .min(instruction_fetch_halfword_count(execution_mode));
+    let prefetched_fetch_cycle_credit = register_only_prefetched_fetch_cycle_credit(
+        instruction_access_width,
+        instruction_access_region,
+        execution_mode,
+        timing_surface,
+        consumed_halfword_count,
+    );
+    *game_pak_prefetch_state = current_game_pak_prefetch_state.consume_prefetched_halfwords(execution_mode, consumed_halfword_count);
+
+    prefetched_fetch_cycle_credit
+}
+
+fn record_register_only_game_pak_prefetch_overlap_from_wait_cycles(
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    instruction_access_region: GbaMachineArm7tdmiAccessRegion,
+    timing_surface: GbaMachineArm7tdmiTimingSurface,
+    overlap_cycle_count: u32,
+    can_convert_nonsequential_fetch_to_sequential: bool,
+    nonsequential_fetch_cycle_count: u32,
+    sequential_fetch_cycle_count: u32,
+    total_cycle_count: &mut u32,
+    game_pak_prefetch_state: &mut Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+) -> Result<(), DolrusError> {
+    if !timing_surface.waitstate_control().game_pak_prefetch_enabled() || instruction_access_region.game_pak_waitstate_slot().is_none() {
+        *game_pak_prefetch_state = None;
+        return Ok(());
+    }
+
+    if can_convert_nonsequential_fetch_to_sequential {
+        let current_fetch_conversion_credit = nonsequential_fetch_cycle_count.saturating_sub(sequential_fetch_cycle_count);
+        if current_fetch_conversion_credit != 0 {
+            *total_cycle_count = total_cycle_count
+                .checked_sub(current_fetch_conversion_credit)
+                .ok_or_else(|| DolrusError::new("GBA ARM7TDMI instruction cycle count underflowed while applying Game Pak prefetch overlap"))?;
+        }
+    }
+
+    let next_instruction_address = instruction_address.wrapping_add(execution_mode.instruction_width_bytes());
+    let current_prefetched_halfword_count = match game_pak_prefetch_state {
+        Some(current_game_pak_prefetch_state) if current_game_pak_prefetch_state.matches(next_instruction_address) => {
+            current_game_pak_prefetch_state.prefetched_halfword_count()
+        }
+        _ => 0,
+    };
+    let remaining_prefetch_capacity_halfword_count = game_pak_prefetch_capacity_halfword_count().saturating_sub(current_prefetched_halfword_count);
+    if remaining_prefetch_capacity_halfword_count == 0 {
+        return Ok(());
+    }
+
+    let first_additional_prefetched_halfword_address =
+        next_instruction_address.wrapping_add(u32::from(current_prefetched_halfword_count) * Arm7tdmiMemoryAccessWidth::Halfword.byte_count());
+    let overlap_progress = prefetch_overlap_progress(
+        timing_surface,
+        GbaMachineArm7tdmiAccessRegion::from_address(first_additional_prefetched_halfword_address),
+        first_additional_prefetched_halfword_address,
+        overlap_cycle_count,
+        remaining_prefetch_capacity_halfword_count,
+    )?;
+    let additional_overlap_cycle_count = overlap_progress
+        .required_overlap_cycle_count
+        .saturating_sub(overlap_cycle_count);
+    if additional_overlap_cycle_count != 0 {
+        *total_cycle_count = total_cycle_count
+            .checked_add(additional_overlap_cycle_count)
+            .ok_or_else(|| DolrusError::new("GBA ARM7TDMI instruction cycle count overflowed"))?;
+    }
+    let prefetched_halfword_count = current_prefetched_halfword_count
+        .saturating_add(overlap_progress.additional_prefetched_halfword_count)
+        .min(game_pak_prefetch_capacity_halfword_count());
+    *game_pak_prefetch_state = Some(GbaMachineArm7tdmiGamePakPrefetchState::new(next_instruction_address, prefetched_halfword_count));
+
+    Ok(())
+}
+
+fn register_only_prefetched_fetch_cycle_credit(
+    instruction_access_width: Arm7tdmiMemoryAccessWidth,
+    instruction_access_region: GbaMachineArm7tdmiAccessRegion,
+    execution_mode: ArmExecutionMode,
+    timing_surface: GbaMachineArm7tdmiTimingSurface,
+    consumed_halfword_count: u8,
+) -> u32 {
+    if consumed_halfword_count == 0 {
+        return 0;
+    }
+
+    let full_waitstate_cycle_count = instruction_fetch_waitstate_cycle_count_for_region(
+        timing_surface,
+        instruction_access_region,
+        instruction_access_width,
+        GbaMachineArm7tdmiAccessKind::Sequential,
+    );
+    if consumed_halfword_count >= instruction_fetch_halfword_count(execution_mode) {
+        return full_waitstate_cycle_count;
+    }
+
+    let sequential_halfword_waitstate_cycle_count = instruction_fetch_waitstate_cycle_count_for_region(
+        timing_surface,
+        instruction_access_region,
+        Arm7tdmiMemoryAccessWidth::Halfword,
+        GbaMachineArm7tdmiAccessKind::Sequential,
+    );
+
+    full_waitstate_cycle_count.saturating_sub(sequential_halfword_waitstate_cycle_count)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

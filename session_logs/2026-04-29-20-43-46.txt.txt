@@ -1,0 +1,14 @@
+Session summary:
+- Continued the GBA performance architecture work from the refocused architecture-wins doc.
+- Replaced the cached register-only ARM7TDMI executor's full GBA memory/timing execution context with a lightweight register-only path.
+- Added a direct materialized-instruction timing helper for register-only cached ops, including instruction fetch, Game Pak prefetch credit, and internal-wait prefetch overlap handling.
+- Added a zero-state register-only ARM7TDMI memory guard that errors if any supposedly register-only cached op attempts a load or store, keeping the fast path honest.
+- Cached register-only active-tail block runs still use stack storage and one fetch-queue refresh per run, but now avoid constructing the broad machine memory view for each safe op.
+
+Validation:
+- cargo test -p emulation-gba-machine block_store_tests -- --nocapture
+- cargo test --workspace
+
+Notes:
+- This advances Phase 2 by removing the biggest per-op context construction cost from register-only cached block-tail execution.
+- The next architectural win is to move cycle aggregation even higher: compute timing across the whole register-only run and advance PC/prefetch state once for the run rather than returning per-instruction steps internally.
