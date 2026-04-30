@@ -301,9 +301,9 @@ impl GbaPpuScanlinePreparation {
         let layer_plan = self.resolve_layer_plan();
         let compositing_plan = layer_plan.resolve_compositing_plan();
         let backdrop_plan = compositing_plan.resolve_backdrop_plan(memory_map.read_palette_entry(0)?);
-        let object_cache = self.resolve_object_cache_for_visibility(memory_map, layer_plan.visibility())?;
+        self.resolve_object_cache_for_visibility_into(memory_map, layer_plan.visibility(), workspace.object_cache_mut())?;
         workspace.begin_frontmost_object_row_cache();
-        let object_row_cache = workspace.frontmost_object_row_cache_mut();
+        let (object_cache, object_row_cache) = workspace.object_cache_and_row_cache_mut();
 
         for pixel in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
             destination[pixel as usize] = resolve_affine_scanline_output_pixel(
@@ -312,7 +312,7 @@ impl GbaPpuScanlinePreparation {
                 layer_plan,
                 compositing_plan,
                 backdrop_plan,
-                &object_cache,
+                object_cache,
                 object_row_cache,
                 pixel,
             )?

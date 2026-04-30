@@ -324,11 +324,15 @@ pub(crate) struct GbaPpuScanlineObjectCache {
 }
 
 impl GbaPpuScanlineObjectCache {
-    const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Self {
             objects: [GbaPpuCachedObject::empty(); GBA_PPU_OBJECT_COUNT],
             object_count: 0,
         }
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.object_count = 0;
     }
 
     fn push(
@@ -546,11 +550,23 @@ impl GbaPpuScanlinePreparation {
         memory_map: &GbaMemoryMap,
         visibility: GbaPpuScanlineVisibility,
     ) -> Result<GbaPpuScanlineObjectCache, DolrusError> {
+        let mut object_cache = GbaPpuScanlineObjectCache::new();
+        self.resolve_object_cache_for_visibility_into(memory_map, visibility, &mut object_cache)?;
+        Ok(object_cache)
+    }
+
+    pub(crate) fn resolve_object_cache_for_visibility_into(
+        self,
+        memory_map: &GbaMemoryMap,
+        visibility: GbaPpuScanlineVisibility,
+        object_cache: &mut GbaPpuScanlineObjectCache,
+    ) -> Result<(), DolrusError> {
+        object_cache.clear();
         if !self.object_rendering_enabled() || !visibility.any_objects_visible() {
-            return Ok(GbaPpuScanlineObjectCache::new());
+            return Ok(());
         }
 
-        self.resolve_object_cache_with_visibility(memory_map, visibility)
+        self.resolve_object_cache_with_visibility_into(memory_map, visibility, object_cache)
     }
 
     pub(crate) fn resolve_object_cache(
@@ -575,12 +591,13 @@ impl GbaPpuScanlinePreparation {
         Ok(object_cache)
     }
 
-    fn resolve_object_cache_with_visibility(
+    fn resolve_object_cache_with_visibility_into(
         self,
         memory_map: &GbaMemoryMap,
         visibility: GbaPpuScanlineVisibility,
-    ) -> Result<GbaPpuScanlineObjectCache, DolrusError> {
-        let mut object_cache = GbaPpuScanlineObjectCache::new();
+        object_cache: &mut GbaPpuScanlineObjectCache,
+    ) -> Result<(), DolrusError> {
+        object_cache.clear();
 
         for object_index in 0..GBA_PPU_OBJECT_COUNT as u8 {
             let Some(cached_object) = cache_object_for_scanline_fast_with_visibility(self, memory_map, visibility, object_index)? else {
@@ -591,7 +608,7 @@ impl GbaPpuScanlinePreparation {
         }
         object_cache.sort_by_priority_and_index();
 
-        Ok(object_cache)
+        Ok(())
     }
 
     pub fn resolve_object_pixel(

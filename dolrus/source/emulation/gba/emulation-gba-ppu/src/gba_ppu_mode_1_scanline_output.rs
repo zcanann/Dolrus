@@ -402,9 +402,9 @@ impl GbaPpuScanlinePreparation {
         let layer_plan = self.resolve_layer_plan();
         let compositing_plan = layer_plan.resolve_compositing_plan();
         let backdrop_plan = compositing_plan.resolve_backdrop_plan(memory_map.read_palette_entry(0)?);
-        let object_cache = self.resolve_object_cache_for_visibility(memory_map, layer_plan.visibility())?;
+        self.resolve_object_cache_for_visibility_into(memory_map, layer_plan.visibility(), workspace.object_cache_mut())?;
         workspace.begin_object_and_text_background_caches();
-        let (object_row_cache, text_background_caches) = workspace.object_and_text_background_caches_mut();
+        let (object_cache, object_row_cache, text_background_caches) = workspace.object_cache_and_text_background_caches_mut();
         let compositing_segments = compositing_plan.segments();
         let backdrop_segments = backdrop_plan.segments();
         let mut compositing_segment_index = 0;
@@ -451,7 +451,7 @@ impl GbaPpuScanlinePreparation {
                     layer_plan,
                     compositing_segment,
                     backdrop_segment,
-                    &object_cache,
+                    object_cache,
                     object_row_cache,
                     text_background_caches,
                     pixel,

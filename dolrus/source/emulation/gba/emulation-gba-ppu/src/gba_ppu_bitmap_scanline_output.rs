@@ -439,9 +439,9 @@ impl GbaPpuScanlinePreparation {
             return Ok(());
         }
 
-        let object_cache = self.resolve_object_cache_for_visibility(memory_map, layer_plan.visibility())?;
+        self.resolve_object_cache_for_visibility_into(memory_map, layer_plan.visibility(), workspace.object_cache_mut())?;
         workspace.begin_frontmost_object_row_cache();
-        let object_row_cache = workspace.frontmost_object_row_cache_mut();
+        let (object_cache, object_row_cache) = workspace.object_cache_and_row_cache_mut();
         let mut active_run_start = 0u16;
         let mut active_run_color = GbaPpuColor::new(0);
         let compositing_segments = compositing_plan.segments();
@@ -466,7 +466,7 @@ impl GbaPpuScanlinePreparation {
                     layer_plan,
                     compositing_segment,
                     backdrop_segment,
-                    &object_cache,
+                    object_cache,
                     object_row_cache,
                     &bitmap_background_pixels,
                     pixel,

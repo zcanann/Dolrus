@@ -3,7 +3,7 @@ use emulation_gba_memory::GbaMemoryMap;
 
 use crate::{
     GbaPpuColor, GbaPpuMode0ScanlineOutputPixel, GbaPpuObjectMode, GbaPpuObjectPixel, GbaPpuResolvedObjectTileRow, GbaPpuResolvedTextTileRow,
-    GbaPpuScanlineObjectRowCache, GbaPpuTextBackgroundPixel, GbaPpuTextBackgroundPixelCache,
+    GbaPpuScanlineObjectCache, GbaPpuScanlineObjectRowCache, GbaPpuTextBackgroundPixel, GbaPpuTextBackgroundPixelCache,
 };
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
@@ -43,6 +43,7 @@ pub(crate) struct GbaPpuScanlineWorkspace {
     bitmap_raw_colors: [u16; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     bitmap_palette_indices: [u8; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     bitmap_pixels_visible: [bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    object_cache: GbaPpuScanlineObjectCache,
     object_row: GbaPpuObjectRowBuffer,
     object_row_cache: GbaPpuScanlineObjectRowCache,
     text_background_rows: [GbaPpuTextBackgroundRowBuffer; GBA_BACKGROUND_COUNT],
@@ -79,6 +80,7 @@ impl GbaPpuScanlineWorkspace {
             bitmap_raw_colors: [0; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             bitmap_palette_indices: [0; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             bitmap_pixels_visible: [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            object_cache: GbaPpuScanlineObjectCache::new(),
             object_row: GbaPpuObjectRowBuffer::new(),
             object_row_cache: GbaPpuScanlineObjectRowCache::new(),
             text_background_rows: [GbaPpuTextBackgroundRowBuffer::new(); GBA_BACKGROUND_COUNT],
@@ -108,6 +110,7 @@ impl GbaPpuScanlineWorkspace {
         self.bitmap_raw_colors = [0; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.bitmap_palette_indices = [0; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.bitmap_pixels_visible = [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+        self.object_cache.clear();
         self.object_row = GbaPpuObjectRowBuffer::new();
         self.text_background_rows = [GbaPpuTextBackgroundRowBuffer::new(); GBA_BACKGROUND_COUNT];
         self.text_background_caches = [GbaPpuTextBackgroundPixelCache::new(); GBA_BACKGROUND_COUNT];
@@ -262,8 +265,16 @@ impl GbaPpuScanlineWorkspace {
         self.object_row_cache.begin_scanline();
     }
 
+    pub(crate) fn object_cache_mut(&mut self) -> &mut GbaPpuScanlineObjectCache {
+        &mut self.object_cache
+    }
+
     pub(crate) fn frontmost_object_row_cache_mut(&mut self) -> &mut GbaPpuScanlineObjectRowCache {
         &mut self.object_row_cache
+    }
+
+    pub(crate) fn object_cache_and_row_cache_mut(&mut self) -> (&GbaPpuScanlineObjectCache, &mut GbaPpuScanlineObjectRowCache) {
+        (&self.object_cache, &mut self.object_row_cache)
     }
 
     pub(crate) fn begin_object_and_text_background_caches(&mut self) {
@@ -271,10 +282,14 @@ impl GbaPpuScanlineWorkspace {
         self.text_background_caches = [GbaPpuTextBackgroundPixelCache::new(); GBA_BACKGROUND_COUNT];
     }
 
-    pub(crate) fn object_and_text_background_caches_mut(
+    pub(crate) fn object_cache_and_text_background_caches_mut(
         &mut self
-    ) -> (&mut GbaPpuScanlineObjectRowCache, &mut [GbaPpuTextBackgroundPixelCache; GBA_BACKGROUND_COUNT]) {
-        (&mut self.object_row_cache, &mut self.text_background_caches)
+    ) -> (
+        &GbaPpuScanlineObjectCache,
+        &mut GbaPpuScanlineObjectRowCache,
+        &mut [GbaPpuTextBackgroundPixelCache; GBA_BACKGROUND_COUNT],
+    ) {
+        (&self.object_cache, &mut self.object_row_cache, &mut self.text_background_caches)
     }
 
     pub(crate) fn record_frontmost_object_pixel(
