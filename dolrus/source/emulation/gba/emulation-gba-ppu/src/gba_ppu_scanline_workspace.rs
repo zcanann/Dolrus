@@ -266,6 +266,17 @@ impl GbaPpuScanlineWorkspace {
         &mut self.object_row_cache
     }
 
+    pub(crate) fn begin_object_and_text_background_caches(&mut self) {
+        self.object_row_cache.begin_scanline();
+        self.text_background_caches = [GbaPpuTextBackgroundPixelCache::new(); GBA_BACKGROUND_COUNT];
+    }
+
+    pub(crate) fn object_and_text_background_caches_mut(
+        &mut self
+    ) -> (&mut GbaPpuScanlineObjectRowCache, &mut [GbaPpuTextBackgroundPixelCache; GBA_BACKGROUND_COUNT]) {
+        (&mut self.object_row_cache, &mut self.text_background_caches)
+    }
+
     pub(crate) fn record_frontmost_object_pixel(
         &mut self,
         pixel: u16,

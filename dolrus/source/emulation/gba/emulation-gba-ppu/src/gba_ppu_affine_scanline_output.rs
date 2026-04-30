@@ -4,8 +4,8 @@ use emulation_gba_memory::GbaMemoryMap;
 
 use crate::{
     GbaPpuAffineBackgroundPixel, GbaPpuColor, GbaPpuObjectPixel, GbaPpuScanlineBackdropPlan, GbaPpuScanlineCompositingCandidate, GbaPpuScanlineCompositingPlan,
-    GbaPpuScanlineLayerPlan, GbaPpuScanlineObjectCache, GbaPpuScanlinePreparation, alpha_effect_is_active, object_pixel_can_alpha_blend,
-    object_pixel_is_frontmost_over_candidate,
+    GbaPpuScanlineLayerPlan, GbaPpuScanlineObjectCache, GbaPpuScanlinePreparation, GbaPpuScanlineWorkspace, alpha_effect_is_active,
+    object_pixel_can_alpha_blend, object_pixel_is_frontmost_over_candidate,
 };
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
@@ -273,6 +273,53 @@ impl GbaPpuScanlinePreparation {
             pixels,
             colors,
         }))
+    }
+
+    pub(crate) fn write_affine_scanline_colors_with_workspace(
+        self,
+        memory_map: &GbaMemoryMap,
+        expected_scanline: u16,
+        workspace: &mut GbaPpuScanlineWorkspace,
+        destination: &mut [GbaPpuColor],
+    ) -> Result<(), DolrusError> {
+        if self.display_control().display_mode() != 2 {
+            return Err(DolrusError::new("affine color writer requires display mode 2"));
+        }
+        if self.scanline() != expected_scanline {
+            return Err(DolrusError::new(format!(
+                "gba affine color write expected scanline {expected_scanline} but resolved scanline {}",
+                self.scanline()
+            )));
+        }
+        debug_assert_eq!(destination.len(), GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT);
+
+        if self.display_control().forced_blank() {
+            destination.fill(GBA_PPU_FORCED_BLANK_COLOR);
+            return Ok(());
+        }
+
+        let layer_plan = self.resolve_layer_plan();
+        let compositing_plan = layer_plan.resolve_compositing_plan();
+        let backdrop_plan = compositing_plan.resolve_backdrop_plan(memory_map.read_palette_entry(0)?);
+        let object_cache = self.resolve_object_cache_for_visibility(memory_map, layer_plan.visibility())?;
+        workspace.begin_frontmost_object_row_cache();
+        let object_row_cache = workspace.frontmost_object_row_cache_mut();
+
+        for pixel in 0..GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
+            destination[pixel as usize] = resolve_affine_scanline_output_pixel(
+                self,
+                memory_map,
+                layer_plan,
+                compositing_plan,
+                backdrop_plan,
+                &object_cache,
+                object_row_cache,
+                pixel,
+            )?
+            .color();
+        }
+
+        Ok(())
     }
 }
 

@@ -4,8 +4,8 @@ use emulation_gba_memory::GbaMemoryMap;
 
 use crate::{
     GbaPpuAffineBackgroundPixel, GbaPpuColor, GbaPpuObjectPixel, GbaPpuScanlineBackdropSegment, GbaPpuScanlineCompositingCandidate,
-    GbaPpuScanlineCompositingSegment, GbaPpuScanlineLayerPlan, GbaPpuScanlineObjectCache, GbaPpuScanlinePreparation, GbaPpuTextBackgroundPixel,
-    GbaPpuTextBackgroundPixelCache, alpha_effect_is_active, object_pixel_can_alpha_blend, object_pixel_is_frontmost_over_candidate,
+    GbaPpuScanlineCompositingSegment, GbaPpuScanlineLayerPlan, GbaPpuScanlineObjectCache, GbaPpuScanlinePreparation, GbaPpuScanlineWorkspace,
+    GbaPpuTextBackgroundPixel, GbaPpuTextBackgroundPixelCache, alpha_effect_is_active, object_pixel_can_alpha_blend, object_pixel_is_frontmost_over_candidate,
 };
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
@@ -374,6 +374,101 @@ impl GbaPpuScanlinePreparation {
             pixels,
             colors,
         }))
+    }
+
+    pub(crate) fn write_mode_1_scanline_colors_with_workspace(
+        self,
+        memory_map: &GbaMemoryMap,
+        expected_scanline: u16,
+        workspace: &mut GbaPpuScanlineWorkspace,
+        destination: &mut [GbaPpuColor],
+    ) -> Result<(), DolrusError> {
+        if self.display_control().display_mode() != 1 {
+            return Err(DolrusError::new("mode 1 color writer requires display mode 1"));
+        }
+        if self.scanline() != expected_scanline {
+            return Err(DolrusError::new(format!(
+                "gba mode 1 color write expected scanline {expected_scanline} but resolved scanline {}",
+                self.scanline()
+            )));
+        }
+        debug_assert_eq!(destination.len(), GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT);
+
+        if self.display_control().forced_blank() {
+            destination.fill(GBA_PPU_FORCED_BLANK_COLOR);
+            return Ok(());
+        }
+
+        let layer_plan = self.resolve_layer_plan();
+        let compositing_plan = layer_plan.resolve_compositing_plan();
+        let backdrop_plan = compositing_plan.resolve_backdrop_plan(memory_map.read_palette_entry(0)?);
+        let object_cache = self.resolve_object_cache_for_visibility(memory_map, layer_plan.visibility())?;
+        workspace.begin_object_and_text_background_caches();
+        let (object_row_cache, text_background_caches) = workspace.object_and_text_background_caches_mut();
+        let compositing_segments = compositing_plan.segments();
+        let backdrop_segments = backdrop_plan.segments();
+        let mut compositing_segment_index = 0;
+        let mut backdrop_segment_index = 0;
+        let mut pixel = 0;
+
+        while pixel < GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16 {
+            let compositing_segment = compositing_segments
+                .get(compositing_segment_index)
+                .copied()
+                .ok_or_else(|| DolrusError::new(format!("mode 1 scanline color write could not find a compositing segment for pixel {pixel}")))?;
+            if pixel < compositing_segment.start_pixel() || pixel >= compositing_segment.end_pixel() {
+                return Err(DolrusError::new(format!(
+                    "mode 1 scanline color write found an invalid compositing segment range {}..{} for pixel {pixel}",
+                    compositing_segment.start_pixel(),
+                    compositing_segment.end_pixel()
+                )));
+            }
+            let backdrop_segment = backdrop_segments
+                .get(backdrop_segment_index)
+                .copied()
+                .ok_or_else(|| DolrusError::new(format!("mode 1 scanline color write could not find a backdrop segment for pixel {pixel}")))?;
+            if pixel < backdrop_segment.start_pixel() || pixel >= backdrop_segment.end_pixel() {
+                return Err(DolrusError::new(format!(
+                    "mode 1 scanline color write found an invalid backdrop segment range {}..{} for pixel {pixel}",
+                    backdrop_segment.start_pixel(),
+                    backdrop_segment.end_pixel()
+                )));
+            }
+
+            let span_end_pixel = compositing_segment
+                .end_pixel()
+                .min(backdrop_segment.end_pixel());
+            if span_end_pixel <= pixel {
+                return Err(DolrusError::new(format!(
+                    "mode 1 scanline color write found a non-advancing segment span at pixel {pixel}"
+                )));
+            }
+
+            while pixel < span_end_pixel {
+                destination[pixel as usize] = resolve_mode_1_scanline_output_pixel(
+                    self,
+                    memory_map,
+                    layer_plan,
+                    compositing_segment,
+                    backdrop_segment,
+                    &object_cache,
+                    object_row_cache,
+                    text_background_caches,
+                    pixel,
+                )?
+                .color();
+                pixel += 1;
+            }
+
+            if pixel == compositing_segment.end_pixel() {
+                compositing_segment_index += 1;
+            }
+            if pixel == backdrop_segment.end_pixel() {
+                backdrop_segment_index += 1;
+            }
+        }
+
+        Ok(())
     }
 }
 
