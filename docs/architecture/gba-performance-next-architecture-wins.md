@@ -9,12 +9,11 @@ This file is only the open checklist. Completed performance slices belong in ses
 - Slim timing-surface access for common ROM/WRAM instructions by carrying or precomputing access region, access width, access source, and access kind indexes where WAITCNT/prefetch invalidation rules are explicit.
 - Keep widening compact decoded timing facts past the current internal-wait family gates only where synthetic BIOS, executable RAM writes, WAITCNT changes, and prefetch-state changes cannot stale the facts.
 - Treat Thumb block transfer as a current hotspot even though decoded walk plans already exist: specialize safe WRAM/ROM load/store payload loops, writeback, and timing correction where PC-load, empty-list, base-in-list, MMIO, BIOS, cartridge side-effect, and executable-memory-writing cases stay on generic paths.
-- Continue reducing common ARM data load/store dispatch cost in the memory view and memory map: common mapped load/store, address normalization, mapped halfword/word reads, and remaining cartridge checks outside already-classified visible-ROM data loads.
+- Continue reducing common ARM data load/store dispatch cost in the memory view and memory map: byte reads, IO fallback paths, address normalization, and remaining cartridge checks outside already-classified visible-ROM data loads.
 - Add invalidation tests before widening any store-heavy or executable-memory-writing fast path.
 
 ## 2. Runtime Boundary And Quiet-Window Cost
 
-- Finish source-specific serial exact-boundary handling for actual serial-transfer boundaries.
 - Audit simultaneous exact-boundary cases that still need the broad path, especially serial plus PPU edge and audio sample plus timer overflow.
 - Reduce repeated quiet-window and scheduler-boundary recombination in `service_runtime_step_cycles`, `service_instruction_runtime_boundaries`, `machine_local_runtime_quiet_window`, and `next_non_low_power_scheduler_runtime_boundary`.
 - Collapse eventless timer/audio/PPU work where the source is disabled, unarmed, or already known not to produce an event before the current cycle batch.

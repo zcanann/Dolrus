@@ -1,0 +1,20 @@
+Continued the GBA performance follow-up work from `docs/architecture/gba-performance-next-architecture-wins.md`, focusing on hot-path churn from the attached profile.
+
+Changes landed:
+
+- Moved GBA serial runtime stepping onto controller-local transfer state so broad runtime chunks and exact serial boundaries no longer consult serial IO for active transfer countdown state.
+- Moved serial eventless boundary/deadline queries onto the same local transfer state and routed the runtime deadline cache through that path.
+- Reworked `GbaMemoryMap::read_mapped_word_aligned_fast` to dispatch once by normalized memory region instead of walking repeated address classifiers.
+- Reworked common mapped data stores to dispatch once by region, use mask-based local addresses for power-of-two regions, and write repeated palette/VRAM byte stores as a single local halfword after the existing policy check.
+- Updated the performance checklist to remove the completed serial exact-boundary item and tighten the remaining memory-map item around byte reads, IO fallback, address normalization, and residual cartridge checks.
+
+Verification:
+
+- `cargo fmt`
+- `cargo test -p emulation-gba-serial transfer -- --nocapture`
+- `cargo test -p emulation-gba-machine exact_service -- --nocapture`
+- `cargo test -p emulation-gba-memory`
+- `cargo test -p emulation-gba-machine arm7tdmi_memory -- --nocapture`
+- `cargo test --workspace`
+
+All verification passed. Existing warning noise remains around deprecated owned step helpers and currently-unused PPU mode-0 render-context code.
