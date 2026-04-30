@@ -208,6 +208,7 @@ struct DecodedBlockOpSlab {
     instruction_addresses: Vec<u32>,
     raw_opcode_bits: Vec<u32>,
     handler_kinds: Vec<DecodedHandlerKind>,
+    instruction_fetch_timing_plans: Vec<GbaMachineArm7tdmiInstructionFetchTimingPlan>,
     flags: Vec<DecodedInstructionFlags>,
     timing_kinds: Vec<DecodedTimingKind>,
     memory_kinds: Vec<DecodedMemoryKind>,
@@ -228,6 +229,7 @@ impl DecodedBlockOpSlab {
         reserve_vec_min_capacity(&mut self.instruction_addresses, min_capacity);
         reserve_vec_min_capacity(&mut self.raw_opcode_bits, min_capacity);
         reserve_vec_min_capacity(&mut self.handler_kinds, min_capacity);
+        reserve_vec_min_capacity(&mut self.instruction_fetch_timing_plans, min_capacity);
         reserve_vec_min_capacity(&mut self.flags, min_capacity);
         reserve_vec_min_capacity(&mut self.timing_kinds, min_capacity);
         reserve_vec_min_capacity(&mut self.memory_kinds, min_capacity);
@@ -239,11 +241,14 @@ impl DecodedBlockOpSlab {
     fn push(
         &mut self,
         block_op: DecodedBlockOp,
+        instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
         register_only_run_op_count: u16,
     ) {
         self.instruction_addresses.push(block_op.instruction_address);
         self.raw_opcode_bits.push(block_op.raw_opcode_bits);
         self.handler_kinds.push(block_op.handler_kind);
+        self.instruction_fetch_timing_plans
+            .push(instruction_fetch_timing_plan);
         self.flags.push(block_op.flags);
         self.timing_kinds.push(block_op.timing_kind);
         self.memory_kinds.push(block_op.memory_kind);
@@ -258,13 +263,14 @@ impl DecodedBlockOpSlab {
     fn extend_from_slice(
         &mut self,
         block_ops: &[DecodedBlockOp],
+        execution_mode: ArmExecutionMode,
     ) {
         let next_len = self.len().saturating_add(block_ops.len());
         self.reserve_min_capacity(next_len);
         let mut register_only_run_op_counts = [0u16; GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT];
         let mut next_register_only_break_op_offset = block_ops.len();
         for block_op_offset in (0..block_ops.len()).rev() {
-            if block_op_is_register_only_run_candidate(block_ops[block_op_offset]) {
+            if block_op_is_register_only_run_candidate_for_execution_mode(block_ops[block_op_offset], execution_mode) {
                 register_only_run_op_counts[block_op_offset] =
                     u16::try_from(next_register_only_break_op_offset.saturating_sub(block_op_offset)).unwrap_or(u16::MAX);
             } else {
@@ -273,7 +279,9 @@ impl DecodedBlockOpSlab {
         }
 
         for (block_op_offset, &block_op) in block_ops.iter().enumerate() {
-            self.push(block_op, register_only_run_op_counts[block_op_offset]);
+            let instruction_fetch_timing_plan =
+                GbaMachineArm7tdmiInstructionFetchTimingPlan::new(GbaMachineArm7tdmiAccessRegion::from_address(block_op.instruction_address), execution_mode);
+            self.push(block_op, instruction_fetch_timing_plan, register_only_run_op_counts[block_op_offset]);
         }
     }
 
@@ -296,14 +304,13 @@ impl DecodedBlockOpSlab {
     fn register_only_run_op(
         &self,
         index: usize,
-        execution_mode: ArmExecutionMode,
     ) -> Option<GbaMachineArm7tdmiActiveBlockTailRunOp> {
-        GbaMachineArm7tdmiActiveBlockTailRunOp::from_slab_parts(
+        Some(GbaMachineArm7tdmiActiveBlockTailRunOp::from_slab_parts(
             *self.raw_opcode_bits.get(index)?,
             *self.handler_kinds.get(index)?,
+            *self.instruction_fetch_timing_plans.get(index)?,
             *self.instruction_addresses.get(index)?,
-            execution_mode,
-        )
+        ))
     }
 
     fn register_only_run_op_count(
@@ -396,22 +403,15 @@ impl GbaMachineArm7tdmiActiveBlockTailRunOp {
     fn from_slab_parts(
         raw_opcode_bits: u32,
         handler_kind: DecodedHandlerKind,
+        instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
         instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-    ) -> Option<Self> {
-        if !register_only_handler_kind_allowed_for_execution_mode(handler_kind, execution_mode) {
-            return None;
-        }
-
-        Some(Self {
+    ) -> Self {
+        Self {
             raw_opcode_bits,
             handler_kind,
-            instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan::new(
-                GbaMachineArm7tdmiAccessRegion::from_address(instruction_address),
-                execution_mode,
-            ),
+            instruction_fetch_timing_plan,
             instruction_address,
-        })
+        }
     }
 
     pub(super) const fn raw_opcode_bits(self) -> u32 {
@@ -859,7 +859,8 @@ impl GbaMachineArm7tdmiBlockStore {
         let first_op_index = u32::try_from(self.ops.len()).map_err(|_| DolrusError::new("ARM7TDMI block cache op storage index overflowed"))?;
         let op_count = u16::try_from(self.builder_ops.len()).map_err(|_| DolrusError::new("ARM7TDMI block cache op count overflowed"))?;
         let prefix_metadata = DecodedBlockPrefixMetadata::from_ops(self.builder_ops.as_slice())?;
-        self.ops.extend_from_slice(self.builder_ops.as_slice());
+        self.ops
+            .extend_from_slice(self.builder_ops.as_slice(), execution_mode);
         self.builder_ops.reset();
         self.cached_block_count = self.cached_block_count.saturating_add(1);
 
@@ -1033,7 +1034,7 @@ impl GbaMachineArm7tdmiBlockStore {
 
         let first_run_op = self
             .ops
-            .register_only_run_op(active_block_tail_cursor.block_op_index, header.execution_mode)?;
+            .register_only_run_op(active_block_tail_cursor.block_op_index)?;
         if first_run_op.instruction_address != active_block_tail_cursor.instruction_address {
             return None;
         }
@@ -1313,7 +1314,7 @@ impl GbaMachine {
 
         self.arm7tdmi_block_store
             .ops
-            .register_only_run_op(run.first_block_op_index().checked_add(run_op_offset)?, run.execution_mode())
+            .register_only_run_op(run.first_block_op_index().checked_add(run_op_offset)?)
     }
 
     pub(super) fn advance_active_arm7tdmi_block_tail_cursor_after_run(
@@ -1616,6 +1617,13 @@ fn block_op_is_register_only_run_candidate(block_op: DecodedBlockOp) -> bool {
         || arm_program_status_transfer_register_only_run_candidate(block_op.raw_opcode_bits))
 }
 
+fn block_op_is_register_only_run_candidate_for_execution_mode(
+    block_op: DecodedBlockOp,
+    execution_mode: ArmExecutionMode,
+) -> bool {
+    block_op_is_register_only_run_candidate(block_op) && register_only_handler_kind_allowed_for_execution_mode(block_op.handler_kind, execution_mode)
+}
+
 const fn register_only_handler_kind_allowed_for_execution_mode(
     handler_kind: DecodedHandlerKind,
     execution_mode: ArmExecutionMode,
@@ -1693,7 +1701,7 @@ mod tests {
     use super::{
         Arm7tdmiBlockExitKind, CachedDecodedInstruction, DecodedArmBlockDataTransferOpcode, DecodedBlockOp, DecodedHandlerKind, DecodedInstructionFlags,
         DecodedMemoryKind, DecodedThumbBlockDataTransferOpcode, DecodedTimingKind, GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT, GBA_EWRAM_BYTE_COUNT,
-        GBA_IWRAM_BYTE_COUNT, GbaMachine, GbaMachineArm7tdmiBlockStore,
+        GBA_IWRAM_BYTE_COUNT, GbaMachine, GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiBlockStore, GbaMachineArm7tdmiInstructionFetchTimingPlan,
     };
 
     fn build_test_cartridge_rom() -> Vec<u8> {
@@ -1810,6 +1818,7 @@ mod tests {
         assert_eq!(block_store.ops.instruction_addresses.len(), 2);
         assert_eq!(block_store.ops.raw_opcode_bits.len(), 2);
         assert_eq!(block_store.ops.handler_kinds.len(), 2);
+        assert_eq!(block_store.ops.instruction_fetch_timing_plans.len(), 2);
         assert_eq!(block_store.ops.flags.len(), 2);
         assert_eq!(block_store.ops.timing_kinds.len(), 2);
         assert_eq!(block_store.ops.memory_kinds.len(), 2);
@@ -1820,6 +1829,14 @@ mod tests {
         assert_eq!(block_store.ops.instruction_addresses[1], 0x0200_0004);
         assert_eq!(block_store.ops.raw_opcode_bits[0], 0xE280_0001);
         assert_eq!(block_store.ops.raw_opcode_bits[1], 0xE281_1001);
+        assert_eq!(
+            block_store.ops.instruction_fetch_timing_plans[0],
+            GbaMachineArm7tdmiInstructionFetchTimingPlan::new(GbaMachineArm7tdmiAccessRegion::Ewram, ArmExecutionMode::Arm)
+        );
+        assert_eq!(
+            block_store.ops.instruction_fetch_timing_plans[1],
+            GbaMachineArm7tdmiInstructionFetchTimingPlan::new(GbaMachineArm7tdmiAccessRegion::Ewram, ArmExecutionMode::Arm)
+        );
         assert_eq!(block_store.ops.register_only_run_op_counts[0], 2);
         assert_eq!(block_store.ops.register_only_run_op_counts[1], 1);
     }

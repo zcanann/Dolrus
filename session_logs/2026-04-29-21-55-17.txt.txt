@@ -1,0 +1,21 @@
+GBA performance architecture checkpoint.
+
+Context:
+- Continued Phase 1 of "Make Blocks The Normal CPU Path" after the register-only run descriptor split.
+- The next target was hoisting small derived facts into global block storage rather than rebuilding them in the hot run loop.
+
+Changes:
+- Added per-op instruction fetch timing plans to the decoded block op slab.
+- Built those timing plans once at block commit time from instruction address plus block execution mode.
+- Updated register-only run ops to read the prebuilt timing plan directly from the slab instead of reconstructing it for every run execution.
+- Made register-only run count construction execution-mode-aware, so the run accessor no longer revalidates handler kind against ARM/Thumb mode in the hot loop.
+- Extended the block slab storage test to cover the new timing-plan vector.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine block_store_tests -- --nocapture
+- cargo test --workspace
+
+Next:
+- Continue hoisting compact run facts where they remove repeated decode/timing decisions without adding per-run allocation.
+- Good next candidate: preclassify internal wait behavior for register-only handlers, so the run executor can skip a generic handler-kind wait dispatch for zero-wait and known-variable-wait shapes.
