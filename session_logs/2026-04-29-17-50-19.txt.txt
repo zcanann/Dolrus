@@ -1,0 +1,31 @@
+Session: GBA performance hot-path scratch and exact-boundary pass
+
+Context:
+- Continued from the GBA performance remaining-work document after cross-referencing it with the latest desktop profile.
+- Repo owner emphasized keeping allocations and scratch construction out of hot paths, preferring reusable global/container-owned workspace storage over sharded per-call scratch.
+
+Changes:
+- Distilled docs/architecture/gba-performance-next-architecture-wins.md to only remaining work.
+- Hoisted direct bitmap scanline scratch into the heap-backed GbaPpuScanlineWorkspace:
+  - raw mode 3/5 color rows
+  - mode 4 palette-index rows
+  - direct bitmap visibility masks for object overlay
+- Reused the workspace object-row cache in the bitmap alpha/color-effect scanline path instead of constructing a fresh cache for that path.
+- Added eventless local serial countdown advancement for normal 8-bit/32-bit transfers when an exact runtime boundary is not a serial-transfer boundary.
+- Used that serial eventless advance in service_exact_runtime_boundary_cycle so non-serial exact boundaries do not emit serial step outcomes or re-read serial IO state unnecessarily.
+- Updated the exact-boundary serial/PPU test to assert that non-serial exact service advances serial state eventlessly while matching the broad hardware chunk state.
+
+Verification:
+- cargo test -p emulation-gba-ppu bitmap -- --nocapture
+- cargo test -p emulation-gba-ppu object_row_cache -- --nocapture
+- cargo test -p emulation-gba-machine exact_service_eventlessly_advances_active_serial_transfer_during_due_ppu_boundary_cycle -- --nocapture
+- cargo test -p emulation-gba-serial transfer -- --nocapture
+- cargo test -p emulation-gba-ppu
+- cargo test -p emulation-gba-machine
+- cargo test -p emulation-gba-serial
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- All tests passed. git diff --check only reported the existing Windows line-ending normalization warnings for the touched files.
+- Next good measured slices are ARM7TDMI timing/memory hot paths and object-row visibility/cache work. Reprofile before broad copy-elimination; the profile still needs better caller attribution for vcruntime140.dll and memcpy samples.

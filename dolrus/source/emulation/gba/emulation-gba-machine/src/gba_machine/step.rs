@@ -2327,12 +2327,7 @@ fn service_exact_runtime_boundary_cycle(
             .advance_cycles_without_phase_edge(BOUNDARY_SERVICE_CYCLE_COUNT)?;
         (GbaMachinePpuRuntimeStepOutcome::default(), GbaMachinePpuDmaBoundarySummary::default())
     };
-    let serial_step_outcome = {
-        let register_bank = machine.memory_map.io_register_bank()?;
-        machine
-            .serial_controller
-            .step_local_transfer_cycles(register_bank, BOUNDARY_SERVICE_CYCLE_COUNT)?
-    };
+    let serial_step_outcome = service_serial_at_exact_runtime_boundary(machine, boundary_reasons, BOUNDARY_SERVICE_CYCLE_COUNT)?;
     machine.consume_exact_runtime_boundary_cycle(serviced_eventful_runtime_deadline_sources(boundary_reasons));
 
     Ok(GbaMachineRuntimeHardwareStep::new(
@@ -2344,6 +2339,25 @@ fn service_exact_runtime_boundary_cycle(
     )
     .with_ppu_dma_boundary_summary(ppu_dma_boundary_summary)
     .with_timer_overflow_irq_delay_handled_counts_at_exact_boundary(timer_overflow_irq_delay_handled_counts_at_exact_boundary))
+}
+
+fn service_serial_at_exact_runtime_boundary(
+    machine: &mut GbaMachine,
+    boundary_reasons: GbaMachineRuntimeBoundaryReasonSet,
+    boundary_service_cycle_count: u32,
+) -> Result<GbaSerialStepOutcome, DolrusError> {
+    if !boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::SerialTransfer)
+        && machine
+            .serial_controller
+            .advance_local_transfer_cycles_eventlessly(boundary_service_cycle_count)
+    {
+        return Ok(GbaSerialStepOutcome::default());
+    }
+
+    let register_bank = machine.memory_map.io_register_bank()?;
+    machine
+        .serial_controller
+        .step_local_transfer_cycles(register_bank, boundary_service_cycle_count)
 }
 
 fn serviced_eventful_runtime_deadline_sources(boundary_reasons: GbaMachineRuntimeBoundaryReasonSet) -> u8 {
@@ -2958,7 +2972,7 @@ mod tests {
         GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET,
         GBA_IO_REGISTER_WAITCNT_OFFSET,
     };
-    use emulation_gba_serial::GbaSerialTransferRequest;
+    use emulation_gba_serial::{GbaSerialStepOutcome, GbaSerialTransferRequest};
     use emulation_gba_timers::GbaTimerId;
 
     use super::super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState, dma_service::GbaMachineDmaServiceSummary};
@@ -3551,7 +3565,7 @@ mod tests {
     }
 
     #[test]
-    fn exact_service_advances_active_serial_transfer_during_due_ppu_boundary_cycle() {
+    fn exact_service_eventlessly_advances_active_serial_transfer_during_due_ppu_boundary_cycle() {
         let mut exact_machine = GbaMachine::new().unwrap();
         let mut broad_machine = GbaMachine::new().unwrap();
         exact_machine.write_serial_mode_control(0x0000).unwrap();
@@ -3586,9 +3600,11 @@ mod tests {
         let exact_step = service_exact_runtime_boundary_cycle(&mut exact_machine, next_boundary.reasons, 0, false).unwrap();
         let broad_step = step_runtime_hardware_chunk(&mut broad_machine, 1).unwrap();
 
-        let mut exact_step_without_dma_accounting = exact_step;
-        exact_step_without_dma_accounting.ppu_dma_boundary_summary = super::GbaMachinePpuDmaBoundarySummary::default();
-        assert_eq!(exact_step_without_dma_accounting, broad_step);
+        assert_eq!(exact_step.active_cycle_count, broad_step.active_cycle_count);
+        assert_eq!(exact_step.timer_step_chunk, broad_step.timer_step_chunk);
+        assert_eq!(exact_step.audio_step_chunk, broad_step.audio_step_chunk);
+        assert_eq!(exact_step.ppu_runtime_step_outcome, broad_step.ppu_runtime_step_outcome);
+        assert_eq!(exact_step.serial_step_outcome, GbaSerialStepOutcome::default());
         assert_eq!(exact_step.ppu_dma_boundary_summary.hblank_trigger_count, 1);
         assert_eq!(
             exact_machine.active_serial_transfer().unwrap(),

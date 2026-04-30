@@ -52,6 +52,27 @@ impl GbaSerialController {
         false
     }
 
+    pub fn advance_local_transfer_cycles_eventlessly(
+        &mut self,
+        elapsed_cycles: u32,
+    ) -> bool {
+        if !matches!(self.current_mode, GbaSerialMode::Normal8 | GbaSerialMode::Normal32) {
+            return true;
+        }
+        let Some(remaining_transfer_cycle_count) = self.remaining_transfer_cycle_count else {
+            return true;
+        };
+        if elapsed_cycles == 0 {
+            return true;
+        }
+        if remaining_transfer_cycle_count <= elapsed_cycles {
+            return false;
+        }
+
+        self.remaining_transfer_cycle_count = Some(remaining_transfer_cycle_count - elapsed_cycles);
+        true
+    }
+
     pub fn step_local_transfer_cycles(
         &mut self,
         register_bank: &GbaIoRegisterBank,

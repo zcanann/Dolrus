@@ -40,6 +40,9 @@ pub(crate) struct GbaPpuScanlineWorkspace {
     mode_0_background_alpha_uses_backdrop: [bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     mode_0_composition_kinds: [GbaPpuMode0CompositionKind; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     background_palette_colors: [GbaPpuColor; GBA_PPU_BACKGROUND_PALETTE_ENTRY_COUNT],
+    bitmap_raw_colors: [u16; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    bitmap_palette_indices: [u8; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+    bitmap_pixels_visible: [bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
     object_row: GbaPpuObjectRowBuffer,
     object_row_cache: GbaPpuScanlineObjectRowCache,
     text_background_rows: [GbaPpuTextBackgroundRowBuffer; GBA_BACKGROUND_COUNT],
@@ -73,6 +76,9 @@ impl GbaPpuScanlineWorkspace {
             mode_0_background_alpha_uses_backdrop: [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             mode_0_composition_kinds: [GBA_PPU_EMPTY_MODE_0_COMPOSITION_KIND; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             background_palette_colors: [GBA_PPU_CLEAR_WORKSPACE_COLOR; GBA_PPU_BACKGROUND_PALETTE_ENTRY_COUNT],
+            bitmap_raw_colors: [0; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            bitmap_palette_indices: [0; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
+            bitmap_pixels_visible: [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT],
             object_row: GbaPpuObjectRowBuffer::new(),
             object_row_cache: GbaPpuScanlineObjectRowCache::new(),
             text_background_rows: [GbaPpuTextBackgroundRowBuffer::new(); GBA_BACKGROUND_COUNT],
@@ -99,6 +105,9 @@ impl GbaPpuScanlineWorkspace {
         self.mode_0_background_alpha_uses_backdrop = [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.mode_0_composition_kinds = [GBA_PPU_EMPTY_MODE_0_COMPOSITION_KIND; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.background_palette_colors = [GBA_PPU_CLEAR_WORKSPACE_COLOR; GBA_PPU_BACKGROUND_PALETTE_ENTRY_COUNT];
+        self.bitmap_raw_colors = [0; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+        self.bitmap_palette_indices = [0; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+        self.bitmap_pixels_visible = [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
         self.object_row = GbaPpuObjectRowBuffer::new();
         self.text_background_rows = [GbaPpuTextBackgroundRowBuffer::new(); GBA_BACKGROUND_COUNT];
         self.text_background_caches = [GbaPpuTextBackgroundPixelCache::new(); GBA_BACKGROUND_COUNT];
@@ -122,6 +131,30 @@ impl GbaPpuScanlineWorkspace {
 
     pub(crate) fn background_palette_colors(&self) -> &[GbaPpuColor; GBA_PPU_BACKGROUND_PALETTE_ENTRY_COUNT] {
         &self.background_palette_colors
+    }
+
+    pub(crate) fn bitmap_raw_colors_mut(&mut self) -> &mut [u16; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT] {
+        &mut self.bitmap_raw_colors
+    }
+
+    pub(crate) fn bitmap_palette_indices_mut(&mut self) -> &mut [u8; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT] {
+        &mut self.bitmap_palette_indices
+    }
+
+    pub(crate) fn bitmap_palette_indices(&self) -> &[u8; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT] {
+        &self.bitmap_palette_indices
+    }
+
+    pub(crate) fn clear_bitmap_pixels_visible(&mut self) {
+        self.bitmap_pixels_visible = [false; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT];
+    }
+
+    pub(crate) fn bitmap_pixels_visible_mut(&mut self) -> &mut [bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT] {
+        &mut self.bitmap_pixels_visible
+    }
+
+    pub(crate) fn bitmap_pixels_visible(&self) -> &[bool; GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT] {
+        &self.bitmap_pixels_visible
     }
 
     pub(crate) fn text_background_cache_and_palette_colors(
