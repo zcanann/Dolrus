@@ -8,6 +8,7 @@ const GBA_ARM7TDMI_PREFETCHED_FUTURE_OPCODE_COUNT: usize = 2;
 enum GbaMachineArm7tdmiPrefetchMaterializationKind {
     AddressOnly,
     Materialized,
+    VisibleRom,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -21,6 +22,24 @@ struct GbaMachineArm7tdmiPrefetchedOpcode {
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
     cached_opcode_state: GbaMachineArm7tdmiPrefetchedOpcodeState,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct GbaMachineArm7tdmiPrefetchRomLoadedCache {
+    cartridge_rom_loaded: Option<bool>,
+}
+
+impl GbaMachineArm7tdmiPrefetchRomLoadedCache {
+    fn cartridge_rom_loaded(
+        &mut self,
+        memory_map: &GbaMemoryMap,
+    ) -> Option<bool> {
+        if self.cartridge_rom_loaded.is_none() {
+            self.cartridge_rom_loaded = Some(memory_map.cartridge_rom_loaded().ok()?);
+        }
+
+        self.cartridge_rom_loaded
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -55,16 +74,13 @@ impl GbaMachineArm7tdmiSequentialFetchQueue {
         execution_mode: ArmExecutionMode,
         instruction_address: u32,
     ) {
-        let Some(cartridge_rom_loaded) = memory_map.cartridge_rom_loaded().ok() else {
-            self.clear();
-            return;
-        };
         let instruction_width_bytes = execution_mode.instruction_width_bytes();
         let next_instruction_address = instruction_address.wrapping_add(instruction_width_bytes);
         let trailing_instruction_address = next_instruction_address.wrapping_add(instruction_width_bytes);
+        let mut rom_loaded_cache = GbaMachineArm7tdmiPrefetchRomLoadedCache::default();
         self.prefetched_future_opcodes = [
-            prefetched_opcode_for_address(memory_map, execution_mode, next_instruction_address, cartridge_rom_loaded),
-            prefetched_opcode_for_address(memory_map, execution_mode, trailing_instruction_address, cartridge_rom_loaded),
+            prefetched_opcode_for_address(memory_map, execution_mode, next_instruction_address, &mut rom_loaded_cache),
+            prefetched_opcode_for_address(memory_map, execution_mode, trailing_instruction_address, &mut rom_loaded_cache),
         ];
     }
 
@@ -96,14 +112,11 @@ impl GbaMachineArm7tdmiSequentialFetchQueue {
             return;
         }
 
-        let Some(cartridge_rom_loaded) = memory_map.cartridge_rom_loaded().ok() else {
-            self.clear();
-            return;
-        };
         let instruction_width_bytes = execution_mode.instruction_width_bytes();
         let trailing_instruction_address = instruction_address.wrapping_add(instruction_width_bytes.wrapping_mul(2));
+        let mut rom_loaded_cache = GbaMachineArm7tdmiPrefetchRomLoadedCache::default();
         self.prefetched_future_opcodes[0] = self.prefetched_future_opcodes[1];
-        self.prefetched_future_opcodes[1] = prefetched_opcode_for_address(memory_map, execution_mode, trailing_instruction_address, cartridge_rom_loaded);
+        self.prefetched_future_opcodes[1] = prefetched_opcode_for_address(memory_map, execution_mode, trailing_instruction_address, &mut rom_loaded_cache);
     }
 }
 
@@ -111,9 +124,9 @@ fn prefetched_opcode_for_address(
     memory_map: &mut GbaMemoryMap,
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
-    cartridge_rom_loaded: bool,
+    rom_loaded_cache: &mut GbaMachineArm7tdmiPrefetchRomLoadedCache,
 ) -> Option<GbaMachineArm7tdmiPrefetchedOpcode> {
-    let cached_opcode_state = match prefetch_materialization_kind(instruction_address, cartridge_rom_loaded) {
+    let cached_opcode_state = match prefetch_materialization_kind(memory_map, instruction_address, rom_loaded_cache)? {
         GbaMachineArm7tdmiPrefetchMaterializationKind::AddressOnly => GbaMachineArm7tdmiPrefetchedOpcodeState::AddressOnly,
         GbaMachineArm7tdmiPrefetchMaterializationKind::Materialized => {
             let access_width = match execution_mode {
@@ -126,6 +139,7 @@ fn prefetched_opcode_for_address(
                     .ok()?,
             )
         }
+        GbaMachineArm7tdmiPrefetchMaterializationKind::VisibleRom => GbaMachineArm7tdmiPrefetchedOpcodeState::AddressOnly,
     };
 
     Some(GbaMachineArm7tdmiPrefetchedOpcode {
@@ -135,14 +149,15 @@ fn prefetched_opcode_for_address(
     })
 }
 
-const fn prefetch_materialization_kind(
+fn prefetch_materialization_kind(
+    memory_map: &GbaMemoryMap,
     instruction_address: u32,
-    cartridge_rom_loaded: bool,
-) -> GbaMachineArm7tdmiPrefetchMaterializationKind {
+    rom_loaded_cache: &mut GbaMachineArm7tdmiPrefetchRomLoadedCache,
+) -> Option<GbaMachineArm7tdmiPrefetchMaterializationKind> {
     match instruction_address >> 24 {
-        0x00 => GbaMachineArm7tdmiPrefetchMaterializationKind::AddressOnly,
-        0x08..=0x0C if cartridge_rom_loaded => GbaMachineArm7tdmiPrefetchMaterializationKind::AddressOnly,
-        _ => GbaMachineArm7tdmiPrefetchMaterializationKind::Materialized,
+        0x00 => Some(GbaMachineArm7tdmiPrefetchMaterializationKind::AddressOnly),
+        0x08..=0x0C if rom_loaded_cache.cartridge_rom_loaded(memory_map)? => Some(GbaMachineArm7tdmiPrefetchMaterializationKind::VisibleRom),
+        _ => Some(GbaMachineArm7tdmiPrefetchMaterializationKind::Materialized),
     }
 }
 
