@@ -109,7 +109,7 @@ struct GbaMachineArm7tdmiDataLoadAccess {
 enum GbaMachineArm7tdmiDataLoadAccessKind {
     Bios { current_instruction_executes_in_bios: bool },
     CommonMapped,
-    CommonVisibleRom,
+    CommonVisibleRom { cartridge_local_address: u32 },
     Fallback,
 }
 
@@ -295,9 +295,9 @@ impl GbaMachineArm7tdmiDataLoadAccess {
             GbaMachineArm7tdmiDataLoadAccessKind::CommonMapped => memory_view
                 .memory_map
                 .load_common_mapped_value(self.address, self.access_width),
-            GbaMachineArm7tdmiDataLoadAccessKind::CommonVisibleRom => memory_view
+            GbaMachineArm7tdmiDataLoadAccessKind::CommonVisibleRom { cartridge_local_address } => memory_view
                 .memory_map
-                .load_common_visible_rom_value(self.address, self.access_width),
+                .load_common_visible_rom_value_for_local_address(cartridge_local_address, self.access_width),
             GbaMachineArm7tdmiDataLoadAccessKind::Fallback => match self.access_width {
                 Arm7tdmiMemoryAccessWidth::Byte => memory_view.memory_map.load_byte_value(self.address),
                 Arm7tdmiMemoryAccessWidth::Halfword => memory_view.memory_map.load_halfword_value(self.address),
@@ -1409,8 +1409,11 @@ fn classify_data_load_access_kind(
             return Ok(GbaMachineArm7tdmiDataLoadAccessKind::CommonMapped);
         }
 
-        if matches!(address >> 24, 0x08..=0x0C) && memory_view.memory_map.cartridge_rom_loaded()? {
-            return Ok(GbaMachineArm7tdmiDataLoadAccessKind::CommonVisibleRom);
+        if let Some(cartridge_local_address) = memory_view
+            .memory_map
+            .common_visible_rom_local_address(address)?
+        {
+            return Ok(GbaMachineArm7tdmiDataLoadAccessKind::CommonVisibleRom { cartridge_local_address });
         }
     }
 
