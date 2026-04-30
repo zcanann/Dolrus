@@ -1,0 +1,23 @@
+Session: GBA performance architecture wins continuation
+
+Focus:
+- Continued the remaining work in docs/architecture/gba-performance-next-architecture-wins.md against the latest CPU profile.
+- Targeted hot cartridge/prefetch probes and kept allocations out of the execution path.
+
+Changes:
+- Avoided non-ROM cartridge-loaded probes in the GBA ARM7TDMI sequential prefetch queue. Non-ROM prefetch materialization now classifies by address first and only asks the cartridge-loaded predicate for visible ROM windows.
+- Reused visible-ROM AddressOnly prefetch state as a steady loaded-ROM fact when advancing the sequential fetch queue, avoiding repeated cartridge-loaded checks during normal ROM execution streams.
+- Hoisted the stable cartridge ROM-loaded predicate into GbaMemoryMap and updates it on ROM load/replace operations, keeping common visible-ROM classifiers from routing through the cartridge device just to answer a boolean.
+- Updated the GBA performance remaining-work doc so the cartridge-probe follow-up now points at the still-open data load/store visible-ROM fact carrying work.
+
+Verification:
+- cargo test -p emulation-gba-machine arm7tdmi_sequential_fetch_queue -- --nocapture
+- cargo test -p emulation-gba-machine arm7tdmi_memory -- --nocapture
+- cargo test -p emulation-gba-machine
+- cargo test -p emulation-gba-memory
+- cargo test --workspace
+
+Commits:
+- 3f6c67b5 Avoid non-ROM GBA prefetch cartridge probes
+- 1d2bff18 Reuse loaded ROM prefetch state
+- 8e4e399f Cache GBA cartridge ROM loaded state
