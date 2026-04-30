@@ -1,0 +1,21 @@
+Continued the GBA performance checklist after the serial and mapped word/store slices.
+
+Changes landed:
+
+- Reworked mapped byte reads to dispatch once by normalized memory region, matching the recent halfword/word region routing.
+- Preserved bitmap-mode VRAM upper-mirror zero behavior inside the common mapped CPU data-byte path and added a machine memory-view regression test for it.
+- Added direct non-JoyBus IO halfword/word load helpers so ordinary MMIO reads no longer assemble through `load_aligned_bytes` and repeated byte reads. JoyBus receive reads still use the clearing path.
+- Specialized instruction-fetch timing lookup to avoid routing fetch timing through the generic access-source table path and converted hot access kind/source indexes to explicit repr-backed table indexes.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to remove the completed byte-read, non-JoyBus IO fallback, and access source/kind timing-index items from the remaining checklist.
+
+Verification:
+
+- `cargo fmt`
+- `cargo test -p emulation-gba-memory`
+- `cargo test -p emulation-gba-memory mmio -- --nocapture`
+- `cargo test -p emulation-gba-memory joybus -- --nocapture`
+- `cargo test -p emulation-gba-machine arm7tdmi_memory -- --nocapture`
+- `cargo test -p emulation-gba-machine arm7tdmi_timing -- --nocapture`
+- `cargo test --workspace`
+
+All verification passed. Existing warning noise remains around deprecated owned step helpers and unused PPU mode-0 render-context code.
