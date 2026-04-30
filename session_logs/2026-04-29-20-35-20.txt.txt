@@ -1,0 +1,12 @@
+Session summary:
+- Continued the GBA performance architecture work from the refocused architecture-wins doc.
+- Reduced per-op sequential fetch queue maintenance inside register-only active-tail block runs.
+- Register-only block runs now execute materialized cached ops without advancing the sequential fetch queue per instruction, then refresh the future fetch window once at the final executed instruction.
+- Added a test-only counter proving fetch queue refreshes happen once per block run while existing generic-vs-cached runtime state equality tests still pass.
+
+Validation:
+- cargo test -p emulation-gba-machine block_store_tests -- --nocapture
+- cargo test --workspace
+
+Notes:
+- This is a small Phase 2-shaped checkpoint. The full remaining win is still to compute register-only fetch/timing cycles directly from cached block facts instead of constructing the full instruction timing context for every safe op.

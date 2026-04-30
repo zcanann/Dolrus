@@ -270,6 +270,7 @@ impl GbaMachine {
                     instruction_access_width,
                     instruction_access_region,
                     execution_mode,
+                    true,
                 )
                 .map(|instruction_step| Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)));
         }
@@ -311,8 +312,10 @@ impl GbaMachine {
 
         let mut executed_instruction_count = 0u32;
         let mut total_cycle_count = 0u32;
+        let mut last_instruction_address = None;
+        let mut last_execution_mode = None;
         for run_op in run_ops.iter().take(run.op_count()).copied().flatten() {
-            let instruction_step = self.execute_register_only_cached_arm7tdmi_instruction_from_run_op(run_op)?;
+            let instruction_step = self.execute_register_only_cached_arm7tdmi_instruction_from_run_op(run_op, false)?;
             if instruction_step.cycle_count() == 0 {
                 return Err(DolrusError::new(
                     "gba machine ARM7TDMI timing recorded a zero-cycle register-only block-run instruction",
@@ -330,8 +333,20 @@ impl GbaMachine {
             executed_instruction_count = executed_instruction_count
                 .checked_add(1)
                 .ok_or_else(|| DolrusError::new("gba machine register-only active-tail block run instruction count overflowed"))?;
+            last_instruction_address = Some(instruction_step.instruction_address());
+            last_execution_mode = Some(instruction_step.execution_mode());
             if total_cycle_count >= max_cycle_count {
                 break;
+            }
+        }
+        if let (Some(last_instruction_address), Some(last_execution_mode)) = (last_instruction_address, last_execution_mode) {
+            self.arm7tdmi_sequential_fetch_queue
+                .prime_prefetched_future_window(&mut self.memory_map, last_execution_mode, last_instruction_address);
+            #[cfg(test)]
+            {
+                self.arm7tdmi_register_only_cached_block_run_fetch_queue_refresh_count = self
+                    .arm7tdmi_register_only_cached_block_run_fetch_queue_refresh_count
+                    .saturating_add(1);
             }
         }
 
@@ -756,6 +771,7 @@ impl GbaMachine {
         instruction_access_width: Arm7tdmiMemoryAccessWidth,
         instruction_access_region: GbaMachineArm7tdmiAccessRegion,
         execution_mode: ArmExecutionMode,
+        maintain_sequential_fetch_queue: bool,
     ) -> Result<GbaMachineArm7tdmiInstructionStep, DolrusError> {
         let fetch_kind = if self.arm7tdmi_next_instruction_fetch_is_sequential {
             GbaMachineArm7tdmiFetchKind::Sequential
@@ -763,7 +779,7 @@ impl GbaMachine {
             GbaMachineArm7tdmiFetchKind::NonSequential
         };
         let game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
-        if fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential || self.arm7tdmi_sequential_fetch_queue.is_empty() {
+        if maintain_sequential_fetch_queue && (fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential || self.arm7tdmi_sequential_fetch_queue.is_empty()) {
             self.arm7tdmi_sequential_fetch_queue
                 .prime_prefetched_future_window(&mut self.memory_map, execution_mode, instruction_address);
         }
@@ -842,7 +858,7 @@ impl GbaMachine {
             self.clear_active_arm7tdmi_block_cursor();
             self.latch_external_bios_prefetch_after_bios_control_transfer(instruction_step.instruction_address())?;
             self.arm7tdmi_sequential_fetch_queue.clear();
-        } else {
+        } else if maintain_sequential_fetch_queue {
             self.arm7tdmi_sequential_fetch_queue
                 .advance_after_sequential_execution(&mut self.memory_map, instruction_step.execution_mode(), instruction_step.instruction_address());
         }
@@ -853,6 +869,7 @@ impl GbaMachine {
     fn execute_register_only_cached_arm7tdmi_instruction_from_run_op(
         &mut self,
         run_op: GbaMachineArm7tdmiActiveBlockTailRunOp,
+        maintain_sequential_fetch_queue: bool,
     ) -> Result<GbaMachineArm7tdmiInstructionStep, DolrusError> {
         #[cfg(test)]
         {
@@ -873,6 +890,7 @@ impl GbaMachine {
             run_op.instruction_access_width(),
             run_op.instruction_access_region(),
             run_op.execution_mode(),
+            maintain_sequential_fetch_queue,
         )
     }
 
@@ -926,6 +944,11 @@ impl GbaMachine {
     #[cfg(test)]
     pub(crate) const fn arm7tdmi_register_only_cached_block_run_instruction_count(&self) -> u32 {
         self.arm7tdmi_register_only_cached_block_run_instruction_count
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn arm7tdmi_register_only_cached_block_run_fetch_queue_refresh_count(&self) -> u32 {
+        self.arm7tdmi_register_only_cached_block_run_fetch_queue_refresh_count
     }
 }
 

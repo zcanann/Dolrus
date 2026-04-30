@@ -205,6 +205,7 @@ fn single_runtime_safe_tail_op_uses_the_local_loop() {
     assert_eq!(machine.arm7tdmi_runtime_safe_active_block_loop_instruction_count(), 0);
     assert_eq!(machine.arm7tdmi_runtime_safe_active_block_active_cycle_flush_count(), 0);
     assert_eq!(machine.arm7tdmi_register_only_cached_block_run_count(), 0);
+    assert_eq!(machine.arm7tdmi_register_only_cached_block_run_fetch_queue_refresh_count(), 0);
 
     let mut step_outcome = GbaMachineStepOutcome::default();
     machine.step_into(4, &mut step_outcome).unwrap();
@@ -213,6 +214,7 @@ fn single_runtime_safe_tail_op_uses_the_local_loop() {
     assert_eq!(machine.arm7tdmi_runtime_safe_active_block_active_cycle_flush_count(), 1);
     assert_eq!(machine.arm7tdmi_register_only_cached_block_run_count(), 1);
     assert_eq!(machine.arm7tdmi_register_only_cached_block_run_instruction_count(), 1);
+    assert_eq!(machine.arm7tdmi_register_only_cached_block_run_fetch_queue_refresh_count(), 1);
     assert_eq!(machine.arm7tdmi_register_only_cached_execution_count(), 1);
     assert_eq!(step_outcome.executed_arm7tdmi_instruction_count(), 1);
 }
@@ -260,6 +262,7 @@ fn step_budget_executes_active_block_tail_as_a_burst() {
     assert_eq!(machine.arm7tdmi_runtime_safe_active_block_active_cycle_flush_count(), 0);
     assert_eq!(machine.arm7tdmi_register_only_cached_block_run_count(), 0);
     assert_eq!(machine.arm7tdmi_register_only_cached_block_run_instruction_count(), 0);
+    assert_eq!(machine.arm7tdmi_register_only_cached_block_run_fetch_queue_refresh_count(), 0);
 
     let mut step_outcome = GbaMachineStepOutcome::default();
     machine.step_into(64, &mut step_outcome).unwrap();
@@ -293,6 +296,10 @@ fn step_budget_executes_active_block_tail_as_a_burst() {
         "expected a multi-instruction register-only block run, saw run_count={} and run_instruction_count={}",
         machine.arm7tdmi_register_only_cached_block_run_count(),
         machine.arm7tdmi_register_only_cached_block_run_instruction_count()
+    );
+    assert_eq!(
+        machine.arm7tdmi_register_only_cached_block_run_fetch_queue_refresh_count(),
+        machine.arm7tdmi_register_only_cached_block_run_count()
     );
     assert!(
         machine.arm7tdmi_register_only_cached_execution_count() >= 1,

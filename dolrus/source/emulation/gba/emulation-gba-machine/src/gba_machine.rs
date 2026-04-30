@@ -88,6 +88,8 @@ pub struct GbaMachine {
     arm7tdmi_register_only_cached_block_run_count: u32,
     #[cfg(test)]
     arm7tdmi_register_only_cached_block_run_instruction_count: u32,
+    #[cfg(test)]
+    arm7tdmi_register_only_cached_block_run_fetch_queue_refresh_count: u32,
     arm7tdmi_cycle_overrun: u32,
     arm7tdmi_execution_enabled: bool,
     arm7tdmi_irq_entry_delay_remaining_cycles: Option<u32>,
@@ -202,6 +204,8 @@ impl GbaMachine {
             arm7tdmi_register_only_cached_block_run_count: 0,
             #[cfg(test)]
             arm7tdmi_register_only_cached_block_run_instruction_count: 0,
+            #[cfg(test)]
+            arm7tdmi_register_only_cached_block_run_fetch_queue_refresh_count: 0,
             arm7tdmi_cycle_overrun: 0,
             arm7tdmi_execution_enabled: false,
             arm7tdmi_irq_entry_delay_remaining_cycles: None,
