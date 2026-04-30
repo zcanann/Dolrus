@@ -1,0 +1,13 @@
+Session summary:
+- Continued the GBA performance architecture work after checkpoint bb967aaf.
+- Split cached register-only execution into a lean core outcome and a single-instruction wrapper.
+- Updated register-only active-tail block runs to call the lean core directly instead of the wrapper, so a run refreshes the ARM7TDMI timing surface once and carries Game Pak prefetch state locally across all executed ops.
+- The run loop now avoids constructing full instruction step objects internally; it only accumulates cycles, records the final instruction for the single fetch-queue refresh, and commits prefetch/fetch-kind state once after the run.
+
+Validation:
+- cargo test -p emulation-gba-machine block_store_tests -- --nocapture
+- cargo test --workspace
+
+Notes:
+- This is another Phase 2 checkpoint: the block runner is now less instruction-shaped internally.
+- The next larger win would be compiling cached register-only block metadata into a denser per-block execution plan so the run loop does not repeatedly re-read decoded instruction fields and dispatch through the generic opcode-family functions for every op.
