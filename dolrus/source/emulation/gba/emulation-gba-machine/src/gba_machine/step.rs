@@ -2233,12 +2233,9 @@ fn step_runtime_hardware_chunk(
         (timer_step_chunk, audio_step_chunk)
     };
     let ppu_runtime_step_outcome = step_ppu_and_capture_visible_frame(machine, active_cycle_count)?;
-    let serial_step_outcome = {
-        let register_bank = machine.memory_map.io_register_bank()?;
-        machine
-            .serial_controller
-            .step_local_transfer_cycles(register_bank, active_cycle_count)?
-    };
+    let serial_step_outcome = machine
+        .serial_controller
+        .step_local_transfer_cycles_from_local_state(active_cycle_count);
 
     let runtime_hardware_step = GbaMachineRuntimeHardwareStep::new(
         active_cycle_count,
@@ -2354,10 +2351,9 @@ fn service_serial_at_exact_runtime_boundary(
         return Ok(GbaSerialStepOutcome::default());
     }
 
-    let register_bank = machine.memory_map.io_register_bank()?;
-    machine
+    Ok(machine
         .serial_controller
-        .step_local_transfer_cycles(register_bank, boundary_service_cycle_count)
+        .step_local_transfer_cycles_from_local_state(boundary_service_cycle_count))
 }
 
 fn serviced_eventful_runtime_deadline_sources(boundary_reasons: GbaMachineRuntimeBoundaryReasonSet) -> u8 {

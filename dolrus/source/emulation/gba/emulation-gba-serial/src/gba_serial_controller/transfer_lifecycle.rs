@@ -75,29 +75,34 @@ impl GbaSerialController {
 
     pub fn step_local_transfer_cycles(
         &mut self,
-        register_bank: &GbaIoRegisterBank,
+        _register_bank: &GbaIoRegisterBank,
         elapsed_cycles: u32,
     ) -> Result<GbaSerialStepOutcome, DolrusError> {
-        let Some(active_transfer) = self.active_transfer(register_bank)? else {
-            return Ok(GbaSerialStepOutcome::default());
-        };
+        Ok(self.step_local_transfer_cycles_from_local_state(elapsed_cycles))
+    }
 
-        match active_transfer {
-            GbaSerialTransferRequest::Multiplayer { .. } => Ok(GbaSerialStepOutcome::default()),
-            GbaSerialTransferRequest::Normal8 { remaining_cycle_count, .. } | GbaSerialTransferRequest::Normal32 { remaining_cycle_count, .. } => {
-                let mut step_outcome = GbaSerialStepOutcome::default();
-                if remaining_cycle_count == 0 || elapsed_cycles == 0 {
-                    return Ok(step_outcome);
-                }
-
-                step_outcome.record_advanced_transfer();
-                if self.advance_transfer_cycles(elapsed_cycles) {
-                    step_outcome.record_transfer_ready_to_finish(elapsed_cycles - remaining_cycle_count);
-                }
-
-                Ok(step_outcome)
-            }
+    pub fn step_local_transfer_cycles_from_local_state(
+        &mut self,
+        elapsed_cycles: u32,
+    ) -> GbaSerialStepOutcome {
+        if !matches!(self.current_mode, GbaSerialMode::Normal8 | GbaSerialMode::Normal32) {
+            return GbaSerialStepOutcome::default();
         }
+
+        let Some(remaining_cycle_count) = self.remaining_transfer_cycle_count else {
+            return GbaSerialStepOutcome::default();
+        };
+        let mut step_outcome = GbaSerialStepOutcome::default();
+        if remaining_cycle_count == 0 || elapsed_cycles == 0 {
+            return step_outcome;
+        }
+
+        step_outcome.record_advanced_transfer();
+        if self.advance_transfer_cycles(elapsed_cycles) {
+            step_outcome.record_transfer_ready_to_finish(elapsed_cycles - remaining_cycle_count);
+        }
+
+        step_outcome
     }
 
     pub fn activate_secondary_multiplayer_transfer(
