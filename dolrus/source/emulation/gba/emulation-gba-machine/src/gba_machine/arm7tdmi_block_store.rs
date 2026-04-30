@@ -14,7 +14,7 @@ use super::arm7tdmi_decode_cache::{
     CachedDecodedInstruction, DecodedArmBlockDataTransferOpcode, DecodedHandlerKind, DecodedInstructionFlags, DecodedMemoryKind,
     DecodedThumbBlockDataTransferOpcode, DecodedTimingKind, GbaMachineArm7tdmiDecodeCache,
 };
-use super::arm7tdmi_timing::GbaMachineArm7tdmiAccessRegion;
+use super::arm7tdmi_timing::{GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiInstructionFetchTimingPlan};
 
 const GBA_ARM7TDMI_BLOCK_CACHE_PAGE_SIZE_BYTES: u32 = 1024;
 const GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT: u32 = 0x0001_0000;
@@ -375,8 +375,7 @@ pub(super) struct GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
 pub(super) struct GbaMachineArm7tdmiActiveBlockTailRunOp {
     raw_opcode_bits: u32,
     handler_kind: DecodedHandlerKind,
-    instruction_access_region: GbaMachineArm7tdmiAccessRegion,
-    instruction_access_width: Arm7tdmiMemoryAccessWidth,
+    instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
 }
@@ -389,8 +388,10 @@ impl GbaMachineArm7tdmiActiveBlockTailRunOp {
         Self {
             raw_opcode_bits: block_op.raw_opcode_bits,
             handler_kind: block_op.handler_kind,
-            instruction_access_region: GbaMachineArm7tdmiAccessRegion::from_address(block_op.instruction_address),
-            instruction_access_width: instruction_access_width_for_execution_mode(execution_mode),
+            instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan::new(
+                GbaMachineArm7tdmiAccessRegion::from_address(block_op.instruction_address),
+                instruction_access_width_for_execution_mode(execution_mode),
+            ),
             execution_mode,
             instruction_address: block_op.instruction_address,
         }
@@ -404,12 +405,8 @@ impl GbaMachineArm7tdmiActiveBlockTailRunOp {
         self.handler_kind
     }
 
-    pub(super) const fn instruction_access_region(self) -> GbaMachineArm7tdmiAccessRegion {
-        self.instruction_access_region
-    }
-
-    pub(super) const fn instruction_access_width(self) -> Arm7tdmiMemoryAccessWidth {
-        self.instruction_access_width
+    pub(super) const fn instruction_fetch_timing_plan(self) -> GbaMachineArm7tdmiInstructionFetchTimingPlan {
+        self.instruction_fetch_timing_plan
     }
 
     pub(super) const fn execution_mode(self) -> ArmExecutionMode {

@@ -63,6 +63,53 @@ pub(crate) struct GbaMachineArm7tdmiTimingSurface {
     waitstate_control: GbaWaitstateControl,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct GbaMachineArm7tdmiInstructionFetchCycleCounts {
+    nonsequential: u32,
+    sequential: u32,
+}
+
+impl GbaMachineArm7tdmiInstructionFetchCycleCounts {
+    pub(crate) const fn nonsequential(self) -> u32 {
+        self.nonsequential
+    }
+
+    pub(crate) const fn sequential(self) -> u32 {
+        self.sequential
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct GbaMachineArm7tdmiInstructionFetchTimingPlan {
+    access_region: GbaMachineArm7tdmiAccessRegion,
+    access_region_index: usize,
+    access_width_index: usize,
+}
+
+impl GbaMachineArm7tdmiInstructionFetchTimingPlan {
+    pub(crate) const fn new(
+        access_region: GbaMachineArm7tdmiAccessRegion,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Self {
+        Self {
+            access_region,
+            access_region_index: access_region_index(access_region),
+            access_width_index: access_width_index(access_width),
+        }
+    }
+
+    pub(crate) const fn access_region(self) -> GbaMachineArm7tdmiAccessRegion {
+        self.access_region
+    }
+
+    pub(crate) const fn with_access_width(
+        self,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Self {
+        Self::new(self.access_region, access_width)
+    }
+}
+
 impl GbaMachineArm7tdmiTimingSurface {
     pub(crate) fn from_register_bank(register_bank: &GbaIoRegisterBank) -> Self {
         let ewram_halfword_waitstate_cycles = register_bank.ewram_halfword_waitstate_cycles();
@@ -113,6 +160,26 @@ impl GbaMachineArm7tdmiTimingSurface {
     ) -> u32 {
         self.access_cycle_counts[GbaMachineArm7tdmiAccessSource::InstructionFetch as usize][access_region_index(access_region)]
             [access_width_index(access_width)][access_kind_index(access_kind)] as u32
+    }
+
+    pub(crate) fn instruction_fetch_cycle_counts(
+        self,
+        timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+    ) -> GbaMachineArm7tdmiInstructionFetchCycleCounts {
+        let access_cycle_counts = self.access_cycle_counts[GbaMachineArm7tdmiAccessSource::InstructionFetch as usize][timing_plan.access_region_index]
+            [timing_plan.access_width_index];
+        GbaMachineArm7tdmiInstructionFetchCycleCounts {
+            nonsequential: access_cycle_counts[GbaMachineArm7tdmiAccessKind::NonSequential as usize] as u32,
+            sequential: access_cycle_counts[GbaMachineArm7tdmiAccessKind::Sequential as usize] as u32,
+        }
+    }
+
+    pub(crate) fn instruction_fetch_waitstate_cycle_count_for_plan(
+        self,
+        timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+        access_kind: GbaMachineArm7tdmiAccessKind,
+    ) -> u32 {
+        self.instruction_fetch_waitstate_cycle_counts[timing_plan.access_region_index][timing_plan.access_width_index][access_kind_index(access_kind)] as u32
     }
 }
 

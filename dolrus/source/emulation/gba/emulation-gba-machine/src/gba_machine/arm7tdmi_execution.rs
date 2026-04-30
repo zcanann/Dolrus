@@ -22,9 +22,9 @@ use super::arm7tdmi_block_store::{
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind, DecodedMemoryKind};
 use super::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefetchedOpcodeState;
 use super::arm7tdmi_timing::{
-    GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiGamePakPrefetchState, GbaMachineArm7tdmiTimingSurface,
-    arm_instruction_multiply_wait_cycle_count, arm_instruction_register_shift_wait_cycle_count, register_only_materialized_instruction_timing_outcome,
-    thumb_instruction_multiply_wait_cycle_count, thumb_instruction_register_shift_wait_cycle_count,
+    GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiGamePakPrefetchState, GbaMachineArm7tdmiInstructionFetchTimingPlan,
+    GbaMachineArm7tdmiTimingSurface, arm_instruction_multiply_wait_cycle_count, arm_instruction_register_shift_wait_cycle_count,
+    register_only_materialized_instruction_timing_outcome, thumb_instruction_multiply_wait_cycle_count, thumb_instruction_register_shift_wait_cycle_count,
 };
 use super::hle_software_interrupt::{decode_hle_arm_software_interrupt, decode_hle_thumb_software_interrupt};
 use crate::gba_machine_arm7tdmi_instruction_step::{GbaMachineArm7tdmiInstructionExecutionOutcome, GbaMachineArm7tdmiInstructionStep};
@@ -369,8 +369,7 @@ impl GbaMachine {
                 run_op.raw_opcode_bits(),
                 run_op.handler_kind(),
                 run_op.instruction_address(),
-                run_op.instruction_access_width(),
-                run_op.instruction_access_region(),
+                run_op.instruction_fetch_timing_plan(),
                 run_op.execution_mode(),
                 fetch_kind,
                 game_pak_prefetch_state,
@@ -862,8 +861,7 @@ impl GbaMachine {
             cached_decoded_instruction.raw_opcode_bits,
             cached_decoded_instruction.handler_kind,
             instruction_address,
-            instruction_access_width,
-            instruction_access_region,
+            GbaMachineArm7tdmiInstructionFetchTimingPlan::new(instruction_access_region, instruction_access_width),
             execution_mode,
             fetch_kind,
             game_pak_prefetch_state,
@@ -886,8 +884,7 @@ impl GbaMachine {
         opcode_bits: u32,
         handler_kind: DecodedHandlerKind,
         instruction_address: u32,
-        instruction_access_width: Arm7tdmiMemoryAccessWidth,
-        instruction_access_region: GbaMachineArm7tdmiAccessRegion,
+        instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
         execution_mode: ArmExecutionMode,
         fetch_kind: GbaMachineArm7tdmiFetchKind,
         game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
@@ -922,8 +919,7 @@ impl GbaMachine {
             fetch_kind,
             instruction_address,
             execution_mode,
-            instruction_access_width,
-            instruction_access_region,
+            instruction_fetch_timing_plan,
             game_pak_prefetch_state,
             timing_surface,
             wait_cycle_count,
