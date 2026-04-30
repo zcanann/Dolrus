@@ -6,11 +6,11 @@ This is the active short list. The latest profile shows the register-only block 
 
 Goal: cached ROM/WRAM code should run as compact block plans with one setup, direct per-op data, and a single accumulated timing result. The current register-only active-tail runner is the seed, not the destination.
 
-### Phase 1: Split Register-Only Block Runs By Shape
+### Phase 1: Finish Register-Only Block Runs
 
-- Dispatch register-only handler-family runs once per run, so the hot loop stops matching `DecodedHandlerKind` per op.
-- Keep shrinking the run-only outcome path: carry only cycles, prefetch state, address, and conservative exit status through the repeated loop.
-- Finish compact SoA/plan access for run entries; keep full decoded instructions only for fallback, diagnostics, and invalidation-sensitive exits.
+- Reprofile handler-family active-tail runs before adding more Phase 1 slices.
+- If generic opcode execution still dominates, preclassify the next proven sub-shape inside the hot handler family rather than reopening broad dispatch.
+- Keep full decoded instructions only for fallback, diagnostics, and invalidation-sensitive exits.
 - Keep exits conservative for PC writes, control transfer, MMIO, BIOS-visible access, WAITCNT/prefetch changes, executable RAM writes, IRQ/DMA deadlines, diagnostics, or faults.
 
 ### Phase 2: Widen Beyond Register-Only Ops

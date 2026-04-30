@@ -1,0 +1,22 @@
+GBA performance architecture checkpoint.
+
+Context:
+- Continued Phase 1 after handler-family run splitting.
+- Target was removing per-op DecodedHandlerKind matching from active-tail register-only runs.
+
+Changes:
+- Added ARM/Thumb run-level dispatch that selects the handler-family executor once per active-tail run.
+- Reworked the shared active-tail run loop to take a mode/executor closure, preserving accumulated cycles, prefetch state, and last-instruction address behavior.
+- Replaced run-path calls through execute_register_only_cached_*_opcode with direct family executors for ARM multiply, ARM PSR transfer, ARM data-processing immediate/register, Thumb register operation, Thumb address operation, and Thumb data processing.
+- Kept the generic cached opcode matchers on the single-instruction fallback path.
+- Updated the architecture doc to mark handler-family dispatch complete and point next work at reprofile/sub-shape preclassification if still needed.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine block_store_tests -- --nocapture
+- cargo test -p emulation-gba-machine register_only -- --nocapture
+- cargo test --workspace
+
+Next:
+- Reprofile before adding another Phase 1 slice.
+- If generic opcode execution remains hot inside a handler family, preclassify only that proven sub-shape; otherwise begin Phase 2 safe memory-touching block plans.

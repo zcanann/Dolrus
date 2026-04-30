@@ -1,8 +1,9 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{
     Arm7tdmiArmBlockDataTransferExecutionOutcome, Arm7tdmiArmOpcodeExecutionOutcome, Arm7tdmiArmOpcodeFamily, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth,
-    Arm7tdmiThumbOpcodeFamily, execute_decoded_arm7tdmi_arm_block_data_transfer_opcode, execute_decoded_arm7tdmi_thumb_block_data_transfer_opcode,
-    try_execute_arm7tdmi_arm_opcode, try_execute_arm7tdmi_arm_opcode_in_family, try_execute_arm7tdmi_thumb_opcode, try_execute_arm7tdmi_thumb_opcode_in_family,
+    Arm7tdmiThumbOpcodeExecutionOutcome, Arm7tdmiThumbOpcodeFamily, execute_decoded_arm7tdmi_arm_block_data_transfer_opcode,
+    execute_decoded_arm7tdmi_thumb_block_data_transfer_opcode, try_execute_arm7tdmi_arm_opcode, try_execute_arm7tdmi_arm_opcode_in_family,
+    try_execute_arm7tdmi_thumb_opcode, try_execute_arm7tdmi_thumb_opcode_in_family,
 };
 use emulation_arm_core::{
     ARM_GENERAL_REGISTER_COUNT, ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister,
@@ -17,7 +18,8 @@ use emulation_gba_firmware::{GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD, GBA_FIR
 
 use super::GbaMachine;
 use super::arm7tdmi_block_store::{
-    GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiConsumedActiveBlockTailCursor, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+    GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailRunOp, GbaMachineArm7tdmiConsumedActiveBlockTailCursor,
+    GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
 };
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind, DecodedMemoryKind};
 use super::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefetchedOpcodeState;
@@ -362,15 +364,11 @@ impl GbaMachine {
         };
         let game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
         let run_outcome = match run.execution_mode() {
-            ArmExecutionMode::Arm => self.execute_register_only_cached_active_block_tail_run_core::<false>(
-                run,
-                max_cycle_count,
-                fetch_kind,
-                game_pak_prefetch_state,
-                timing_surface,
-            )?,
+            ArmExecutionMode::Arm => {
+                self.execute_register_only_cached_active_block_tail_arm_run_core(run, max_cycle_count, fetch_kind, game_pak_prefetch_state, timing_surface)?
+            }
             ArmExecutionMode::Thumb => {
-                self.execute_register_only_cached_active_block_tail_run_core::<true>(run, max_cycle_count, fetch_kind, game_pak_prefetch_state, timing_surface)?
+                self.execute_register_only_cached_active_block_tail_thumb_run_core(run, max_cycle_count, fetch_kind, game_pak_prefetch_state, timing_surface)?
             }
         };
 
@@ -407,19 +405,221 @@ impl GbaMachine {
         )))
     }
 
-    fn execute_register_only_cached_active_block_tail_run_core<const THUMB: bool>(
+    fn execute_register_only_cached_active_block_tail_arm_run_core(
+        &mut self,
+        run: super::arm7tdmi_block_store::GbaMachineArm7tdmiActiveBlockTailRun,
+        max_cycle_count: u32,
+        fetch_kind: GbaMachineArm7tdmiFetchKind,
+        game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+        timing_surface: GbaMachineArm7tdmiTimingSurface,
+    ) -> Result<RegisterOnlyCachedArm7tdmiBlockRunOutcome, DolrusError> {
+        match run.handler_kind() {
+            DecodedHandlerKind::ArmMultiply => self.execute_register_only_cached_active_block_tail_run_core(
+                run,
+                max_cycle_count,
+                fetch_kind,
+                game_pak_prefetch_state,
+                timing_surface,
+                ArmExecutionMode::Arm,
+                |machine, run_op, fetch_kind, game_pak_prefetch_state, timing_surface| {
+                    machine.execute_register_only_cached_arm_run_instruction_outcome_with_executor(
+                        run_op.raw_opcode_bits(),
+                        run_op.register_only_internal_wait_kind(),
+                        run_op.instruction_address(),
+                        run_op.instruction_fetch_timing_plan(),
+                        fetch_kind,
+                        game_pak_prefetch_state,
+                        timing_surface,
+                        |register_file, opcode_bits| {
+                            try_execute_arm_multiply_opcode(register_file, opcode_bits)
+                                .map(|execution_outcome| execution_outcome.map(Arm7tdmiArmOpcodeExecutionOutcome::Multiply))
+                        },
+                    )
+                },
+            ),
+            DecodedHandlerKind::ArmProgramStatusTransfer => self.execute_register_only_cached_active_block_tail_run_core(
+                run,
+                max_cycle_count,
+                fetch_kind,
+                game_pak_prefetch_state,
+                timing_surface,
+                ArmExecutionMode::Arm,
+                |machine, run_op, fetch_kind, game_pak_prefetch_state, timing_surface| {
+                    machine.execute_register_only_cached_arm_run_instruction_outcome_with_executor(
+                        run_op.raw_opcode_bits(),
+                        run_op.register_only_internal_wait_kind(),
+                        run_op.instruction_address(),
+                        run_op.instruction_fetch_timing_plan(),
+                        fetch_kind,
+                        game_pak_prefetch_state,
+                        timing_surface,
+                        |register_file, opcode_bits| {
+                            try_execute_arm_program_status_transfer_opcode(register_file, opcode_bits)
+                                .map(|execution_outcome| execution_outcome.map(Arm7tdmiArmOpcodeExecutionOutcome::ProgramStatusTransfer))
+                        },
+                    )
+                },
+            ),
+            DecodedHandlerKind::ArmDataProcessingImmediate => self.execute_register_only_cached_active_block_tail_run_core(
+                run,
+                max_cycle_count,
+                fetch_kind,
+                game_pak_prefetch_state,
+                timing_surface,
+                ArmExecutionMode::Arm,
+                |machine, run_op, fetch_kind, game_pak_prefetch_state, timing_surface| {
+                    machine.execute_register_only_cached_arm_run_instruction_outcome_with_executor(
+                        run_op.raw_opcode_bits(),
+                        run_op.register_only_internal_wait_kind(),
+                        run_op.instruction_address(),
+                        run_op.instruction_fetch_timing_plan(),
+                        fetch_kind,
+                        game_pak_prefetch_state,
+                        timing_surface,
+                        |register_file, opcode_bits| {
+                            try_execute_arm_data_processing_immediate_opcode(register_file, opcode_bits)
+                                .map(|execution_outcome| execution_outcome.map(Arm7tdmiArmOpcodeExecutionOutcome::DataProcessingImmediate))
+                        },
+                    )
+                },
+            ),
+            DecodedHandlerKind::ArmDataProcessingRegister => self.execute_register_only_cached_active_block_tail_run_core(
+                run,
+                max_cycle_count,
+                fetch_kind,
+                game_pak_prefetch_state,
+                timing_surface,
+                ArmExecutionMode::Arm,
+                |machine, run_op, fetch_kind, game_pak_prefetch_state, timing_surface| {
+                    machine.execute_register_only_cached_arm_run_instruction_outcome_with_executor(
+                        run_op.raw_opcode_bits(),
+                        run_op.register_only_internal_wait_kind(),
+                        run_op.instruction_address(),
+                        run_op.instruction_fetch_timing_plan(),
+                        fetch_kind,
+                        game_pak_prefetch_state,
+                        timing_surface,
+                        |register_file, opcode_bits| {
+                            try_execute_arm_data_processing_register_opcode(register_file, opcode_bits)
+                                .map(|execution_outcome| execution_outcome.map(Arm7tdmiArmOpcodeExecutionOutcome::DataProcessingRegister))
+                        },
+                    )
+                },
+            ),
+            other_handler_kind => Err(DolrusError::new(format!(
+                "gba machine register-only active-tail ARM run does not support handler kind {:?}",
+                other_handler_kind
+            ))),
+        }
+    }
+
+    fn execute_register_only_cached_active_block_tail_thumb_run_core(
+        &mut self,
+        run: super::arm7tdmi_block_store::GbaMachineArm7tdmiActiveBlockTailRun,
+        max_cycle_count: u32,
+        fetch_kind: GbaMachineArm7tdmiFetchKind,
+        game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+        timing_surface: GbaMachineArm7tdmiTimingSurface,
+    ) -> Result<RegisterOnlyCachedArm7tdmiBlockRunOutcome, DolrusError> {
+        match run.handler_kind() {
+            DecodedHandlerKind::ThumbRegisterOperation => self.execute_register_only_cached_active_block_tail_run_core(
+                run,
+                max_cycle_count,
+                fetch_kind,
+                game_pak_prefetch_state,
+                timing_surface,
+                ArmExecutionMode::Thumb,
+                |machine, run_op, fetch_kind, game_pak_prefetch_state, timing_surface| {
+                    machine.execute_register_only_cached_thumb_run_instruction_outcome_with_executor(
+                        run_op.raw_opcode_bits() as u16,
+                        run_op.register_only_internal_wait_kind(),
+                        run_op.instruction_address(),
+                        run_op.instruction_fetch_timing_plan(),
+                        fetch_kind,
+                        game_pak_prefetch_state,
+                        timing_surface,
+                        |register_file, opcode_bits| {
+                            try_execute_thumb_register_operation_opcode(register_file, opcode_bits)
+                                .map(|execution_outcome| execution_outcome.map(Arm7tdmiThumbOpcodeExecutionOutcome::RegisterOperation))
+                        },
+                    )
+                },
+            ),
+            DecodedHandlerKind::ThumbAddressOperation => self.execute_register_only_cached_active_block_tail_run_core(
+                run,
+                max_cycle_count,
+                fetch_kind,
+                game_pak_prefetch_state,
+                timing_surface,
+                ArmExecutionMode::Thumb,
+                |machine, run_op, fetch_kind, game_pak_prefetch_state, timing_surface| {
+                    machine.execute_register_only_cached_thumb_run_instruction_outcome_with_executor(
+                        run_op.raw_opcode_bits() as u16,
+                        run_op.register_only_internal_wait_kind(),
+                        run_op.instruction_address(),
+                        run_op.instruction_fetch_timing_plan(),
+                        fetch_kind,
+                        game_pak_prefetch_state,
+                        timing_surface,
+                        |register_file, opcode_bits| {
+                            try_execute_thumb_address_operation_opcode(register_file, opcode_bits)
+                                .map(|execution_outcome| execution_outcome.map(Arm7tdmiThumbOpcodeExecutionOutcome::AddressOperation))
+                        },
+                    )
+                },
+            ),
+            DecodedHandlerKind::ThumbDataProcessing => self.execute_register_only_cached_active_block_tail_run_core(
+                run,
+                max_cycle_count,
+                fetch_kind,
+                game_pak_prefetch_state,
+                timing_surface,
+                ArmExecutionMode::Thumb,
+                |machine, run_op, fetch_kind, game_pak_prefetch_state, timing_surface| {
+                    machine.execute_register_only_cached_thumb_run_instruction_outcome_with_executor(
+                        run_op.raw_opcode_bits() as u16,
+                        run_op.register_only_internal_wait_kind(),
+                        run_op.instruction_address(),
+                        run_op.instruction_fetch_timing_plan(),
+                        fetch_kind,
+                        game_pak_prefetch_state,
+                        timing_surface,
+                        |register_file, opcode_bits| {
+                            try_execute_thumb_data_processing_opcode(register_file, opcode_bits)
+                                .map(|execution_outcome| execution_outcome.map(Arm7tdmiThumbOpcodeExecutionOutcome::DataProcessing))
+                        },
+                    )
+                },
+            ),
+            other_handler_kind => Err(DolrusError::new(format!(
+                "gba machine register-only active-tail Thumb run does not support handler kind {:?}",
+                other_handler_kind
+            ))),
+        }
+    }
+
+    fn execute_register_only_cached_active_block_tail_run_core<ExecuteRunOp>(
         &mut self,
         run: super::arm7tdmi_block_store::GbaMachineArm7tdmiActiveBlockTailRun,
         max_cycle_count: u32,
         mut fetch_kind: GbaMachineArm7tdmiFetchKind,
         mut game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
         timing_surface: GbaMachineArm7tdmiTimingSurface,
-    ) -> Result<RegisterOnlyCachedArm7tdmiBlockRunOutcome, DolrusError> {
+        execution_mode: ArmExecutionMode,
+        mut execute_run_op: ExecuteRunOp,
+    ) -> Result<RegisterOnlyCachedArm7tdmiBlockRunOutcome, DolrusError>
+    where
+        ExecuteRunOp: FnMut(
+            &mut Self,
+            GbaMachineArm7tdmiActiveBlockTailRunOp,
+            GbaMachineArm7tdmiFetchKind,
+            Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+            GbaMachineArm7tdmiTimingSurface,
+        ) -> Result<RegisterOnlyCachedArm7tdmiRunInstructionOutcome, DolrusError>,
+    {
         let mut executed_instruction_count = 0u32;
         let mut total_cycle_count = 0u32;
         let mut last_instruction_address = None;
-        let execution_mode = if THUMB { ArmExecutionMode::Thumb } else { ArmExecutionMode::Arm };
-        let handler_kind = run.handler_kind();
 
         for run_op_offset in 0..run.op_count() {
             let Some(run_op) = self.active_arm7tdmi_block_tail_run_op(run, run_op_offset) else {
@@ -438,29 +638,7 @@ impl GbaMachine {
                     .saturating_add(1);
             }
 
-            let instruction_outcome = if THUMB {
-                self.execute_register_only_cached_thumb_run_instruction_outcome(
-                    run_op.raw_opcode_bits() as u16,
-                    handler_kind,
-                    run_op.register_only_internal_wait_kind(),
-                    run_op.instruction_address(),
-                    run_op.instruction_fetch_timing_plan(),
-                    fetch_kind,
-                    game_pak_prefetch_state,
-                    timing_surface,
-                )?
-            } else {
-                self.execute_register_only_cached_arm_run_instruction_outcome(
-                    run_op.raw_opcode_bits(),
-                    handler_kind,
-                    run_op.register_only_internal_wait_kind(),
-                    run_op.instruction_address(),
-                    run_op.instruction_fetch_timing_plan(),
-                    fetch_kind,
-                    game_pak_prefetch_state,
-                    timing_surface,
-                )?
-            };
+            let instruction_outcome = execute_run_op(self, run_op, fetch_kind, game_pak_prefetch_state, timing_surface)?;
             if instruction_outcome.cycle_count == 0 {
                 return Err(DolrusError::new(
                     "gba machine ARM7TDMI timing recorded a zero-cycle register-only block-run instruction",
@@ -1005,22 +1183,25 @@ impl GbaMachine {
         )
     }
 
-    fn execute_register_only_cached_arm_run_instruction_outcome(
+    fn execute_register_only_cached_arm_run_instruction_outcome_with_executor<ExecuteOpcode>(
         &mut self,
         opcode_bits: u32,
-        handler_kind: DecodedHandlerKind,
         internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
         instruction_address: u32,
         instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
         fetch_kind: GbaMachineArm7tdmiFetchKind,
         game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
         timing_surface: GbaMachineArm7tdmiTimingSurface,
-    ) -> Result<RegisterOnlyCachedArm7tdmiRunInstructionOutcome, DolrusError> {
+        mut execute_opcode: ExecuteOpcode,
+    ) -> Result<RegisterOnlyCachedArm7tdmiRunInstructionOutcome, DolrusError>
+    where
+        ExecuteOpcode: FnMut(&mut ArmRegisterFile, u32) -> Result<Option<Arm7tdmiArmOpcodeExecutionOutcome>, DolrusError>,
+    {
         let execution_mode = ArmExecutionMode::Arm;
         let register_file = &mut self.arm7tdmi_register_file;
         let wait_cycle_count = register_only_internal_wait_cycle_count(register_file, opcode_bits, internal_wait_kind)?;
-        let execution_outcome = execute_register_only_cached_arm_opcode(register_file, opcode_bits, handler_kind)?
-            .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?;
+        let execution_outcome =
+            execute_opcode(register_file, opcode_bits)?.ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?;
         let execution_writes_program_counter = execution_outcome.writes_program_counter();
 
         finish_register_only_cached_arm7tdmi_run_instruction_outcome(
@@ -1067,22 +1248,25 @@ impl GbaMachine {
         )
     }
 
-    fn execute_register_only_cached_thumb_run_instruction_outcome(
+    fn execute_register_only_cached_thumb_run_instruction_outcome_with_executor<ExecuteOpcode>(
         &mut self,
         opcode_bits: u16,
-        handler_kind: DecodedHandlerKind,
         internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
         instruction_address: u32,
         instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
         fetch_kind: GbaMachineArm7tdmiFetchKind,
         game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
         timing_surface: GbaMachineArm7tdmiTimingSurface,
-    ) -> Result<RegisterOnlyCachedArm7tdmiRunInstructionOutcome, DolrusError> {
+        mut execute_opcode: ExecuteOpcode,
+    ) -> Result<RegisterOnlyCachedArm7tdmiRunInstructionOutcome, DolrusError>
+    where
+        ExecuteOpcode: FnMut(&mut ArmRegisterFile, u16) -> Result<Option<Arm7tdmiThumbOpcodeExecutionOutcome>, DolrusError>,
+    {
         let execution_mode = ArmExecutionMode::Thumb;
         let register_file = &mut self.arm7tdmi_register_file;
         let wait_cycle_count = register_only_internal_wait_cycle_count(register_file, u32::from(opcode_bits), internal_wait_kind)?;
-        let execution_outcome = execute_register_only_cached_thumb_opcode(register_file, opcode_bits, handler_kind)?
-            .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, u32::from(opcode_bits)))?;
+        let execution_outcome =
+            execute_opcode(register_file, opcode_bits)?.ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, u32::from(opcode_bits)))?;
         let execution_writes_program_counter = execution_outcome.writes_program_counter();
 
         finish_register_only_cached_arm7tdmi_run_instruction_outcome(
