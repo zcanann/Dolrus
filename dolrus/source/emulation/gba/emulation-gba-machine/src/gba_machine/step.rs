@@ -1623,6 +1623,26 @@ fn flush_batched_instruction_runtime_cycles(
     Ok(())
 }
 
+fn flush_runtime_safe_active_block_tail_active_cycles(
+    machine: &mut GbaMachine,
+    arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
+    batched_active_cycle_count: &mut u32,
+) -> Result<(), DolrusError> {
+    if *batched_active_cycle_count == 0 {
+        return Ok(());
+    }
+
+    consume_machine_active_cycles(machine, arm7tdmi_step_summary, *batched_active_cycle_count)?;
+    #[cfg(test)]
+    {
+        machine.arm7tdmi_runtime_safe_active_block_active_cycle_flush_count = machine
+            .arm7tdmi_runtime_safe_active_block_active_cycle_flush_count
+            .saturating_add(1);
+    }
+    *batched_active_cycle_count = 0;
+    Ok(())
+}
+
 fn record_low_power_or_idle_machine_cycles(
     step_outcome: &mut GbaMachineArm7tdmiStepSummary,
     machine: &GbaMachine,
@@ -1655,8 +1675,10 @@ fn execute_runtime_safe_active_block_tail_loop(
     mut active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     mut remaining_op_count: u16,
 ) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
+    let mut batched_active_cycle_count = 0;
     loop {
         let Some(runtime_safe_tail_step) = execute_next_runtime_safe_active_block_tail_instruction(machine, active_block_tail_cursor)? else {
+            flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
             flush_batched_instruction_runtime_cycles(
                 machine,
                 machine_step_outcome,
@@ -1692,7 +1714,9 @@ fn execute_runtime_safe_active_block_tail_loop(
         }
 
         let consumed_instruction_cycle_count = instruction_step.cycle_count().min(*available_cycles);
-        consume_machine_active_cycles(machine, arm7tdmi_step_summary, consumed_instruction_cycle_count)?;
+        batched_active_cycle_count = batched_active_cycle_count
+            .checked_add(consumed_instruction_cycle_count)
+            .ok_or_else(|| DolrusError::new("gba machine runtime-safe tail active cycle count overflowed"))?;
         if instruction_runtime_batch_fits_within_deadline(
             *batched_instruction_runtime_cycle_count,
             instruction_step.cycle_count(),
@@ -1703,6 +1727,7 @@ fn execute_runtime_safe_active_block_tail_loop(
                 .checked_add(instruction_step.cycle_count())
                 .ok_or_else(|| DolrusError::new("gba machine batched runtime-safe tail cycle count overflowed"))?;
         } else {
+            flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
             flush_batched_instruction_runtime_cycles(
                 machine,
                 machine_step_outcome,
@@ -1726,6 +1751,7 @@ fn execute_runtime_safe_active_block_tail_loop(
         if instruction_completes_no_bios_irq_handler_return(&instruction_step) {
             machine.no_bios_irq_handler_active = false;
             if !machine.complete_pending_no_bios_intr_wait_after_irq_handler_return()? {
+                flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
                 flush_batched_instruction_runtime_cycles(
                     machine,
                     machine_step_outcome,
@@ -1741,6 +1767,7 @@ fn execute_runtime_safe_active_block_tail_loop(
         if instruction_step.cycle_count() > *available_cycles {
             machine.arm7tdmi_cycle_overrun = instruction_step.cycle_count() - *available_cycles;
             *available_cycles = 0;
+            flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
             flush_batched_instruction_runtime_cycles(
                 machine,
                 machine_step_outcome,
@@ -1754,6 +1781,7 @@ fn execute_runtime_safe_active_block_tail_loop(
 
         *available_cycles -= instruction_step.cycle_count();
         if *batched_instruction_runtime_cycle_count != 0 && *batched_instruction_runtime_cycle_count == batched_instruction_runtime_deadline_cycle_count {
+            flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
             flush_batched_instruction_runtime_cycles(
                 machine,
                 machine_step_outcome,
@@ -1766,6 +1794,7 @@ fn execute_runtime_safe_active_block_tail_loop(
         }
 
         if *available_cycles == 0 {
+            flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
             flush_batched_instruction_runtime_cycles(
                 machine,
                 machine_step_outcome,
@@ -1780,6 +1809,7 @@ fn execute_runtime_safe_active_block_tail_loop(
         remaining_op_count = remaining_op_count.saturating_sub(1);
         if remaining_op_count > 0 {
             let Some(next_cursor) = next_tail_cursor else {
+                flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
                 flush_batched_instruction_runtime_cycles(
                     machine,
                     machine_step_outcome,
@@ -1794,6 +1824,7 @@ fn execute_runtime_safe_active_block_tail_loop(
             continue;
         }
 
+        flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
         return next_active_block_tail_execution_source_from_carried_cursor(
             machine,
             next_tail_cursor,

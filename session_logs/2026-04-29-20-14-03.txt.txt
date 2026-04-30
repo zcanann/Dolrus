@@ -1,0 +1,12 @@
+Session summary:
+- Continued the GBA performance architecture work from the refocused architecture-wins doc.
+- Implemented the first block-budget stepping chunk: runtime-safe active block tails now batch machine active cycle consumption across the tail loop instead of calling the active-cycle path once per instruction.
+- Preserved ordering by flushing batched active cycles before servicing runtime boundary cycles or leaving the tail loop.
+- Added a test-only active-cycle flush counter and assertions proving multi-instruction runtime-safe tails flush active cycles fewer times than looped instructions.
+
+Validation:
+- cargo test -p emulation-gba-machine block_store_tests -- --nocapture
+- cargo test --workspace
+
+Notes:
+- This is still not the full block ARM7TDMI runner. The next architectural step is to move more of the per-op cursor/fetch/timing scaffolding behind a block-level runner so register-only tail ops can execute from a decoded block slice with one accumulated outcome.
