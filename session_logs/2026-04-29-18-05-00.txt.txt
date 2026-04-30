@@ -1,0 +1,30 @@
+Session: Continued GBA performance architecture cleanup
+
+Context:
+- Continued executing the distilled GBA performance remaining-work document.
+- Kept the owner preference in focus: move scratch and large temporary structures into controller/workspace-owned containers instead of rebuilding them on hot paths.
+
+Changes:
+- Added direct Mode 1 and Mode 2 scanline color writers for the visible-frame capture path.
+  - These write directly into the caller-owned scanline buffer.
+  - They avoid constructing full scanline output pixel/color arrays just to copy colors.
+  - They reuse the controller-owned GbaPpuScanlineWorkspace caches.
+- Added reusable object-cache storage to GbaPpuScanlineWorkspace.
+  - Mode 1 direct color writing, Mode 2 direct color writing, and bitmap alpha/color-effect run writing now fill and read the workspace object cache.
+  - The existing by-value object-cache APIs remain for inspection and compatibility paths.
+- Carried the cartridge-local address in the classified common visible-ROM data-load path.
+  - This removes a repeated visible-ROM local-address and cartridge-loaded check after data-load classification has already proven the common ROM path.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md so the remaining checklist reflects the completed PPU cache reuse and visible-ROM data-load locality work.
+
+Verification:
+- cargo test -p emulation-gba-ppu direct_scanline_color_writer_matches -- --nocapture
+- cargo test -p emulation-gba-ppu
+- cargo test -p emulation-gba-machine arm7tdmi_memory -- --nocapture
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- All tests passed.
+- git diff --check reported only normal Windows LF/CRLF normalization warnings for touched files.
+- Existing warning noise remains from deprecated test helpers and dead-code-only test surfaces.
+- Next high-value slices remain mode-0/frontmost-object object-cache reuse, broader object-row span staging, and ARM7TDMI timing/index fact carry-through where WAITCNT/prefetch invalidation is explicit.

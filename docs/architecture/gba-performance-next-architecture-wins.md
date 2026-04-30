@@ -9,7 +9,7 @@ This file is only the open checklist. Completed performance slices belong in ses
 - Slim timing-surface access for common ROM/WRAM instructions by carrying or precomputing access region, access width, access source, and access kind indexes where WAITCNT/prefetch invalidation rules are explicit.
 - Keep widening compact decoded timing facts past the current internal-wait family gates only where synthetic BIOS, executable RAM writes, WAITCNT changes, and prefetch-state changes cannot stale the facts.
 - Treat Thumb block transfer as a current hotspot even though decoded walk plans already exist: specialize safe WRAM/ROM load/store payload loops, writeback, and timing correction where PC-load, empty-list, base-in-list, MMIO, BIOS, cartridge side-effect, and executable-memory-writing cases stay on generic paths.
-- Reduce common ARM data load/store dispatch cost in the memory view and memory map: common mapped value load/store, visible ROM local-address lookup, cartridge-loaded checks, address normalization, and mapped halfword/word reads.
+- Continue reducing common ARM data load/store dispatch cost in the memory view and memory map: common mapped load/store, address normalization, mapped halfword/word reads, and remaining cartridge checks outside already-classified visible-ROM data loads.
 - Add invalidation tests before widening any store-heavy or executable-memory-writing fast path.
 
 ## 2. Runtime Boundary And Quiet-Window Cost
@@ -22,8 +22,8 @@ This file is only the open checklist. Completed performance slices belong in ses
 
 ## 3. PPU Scanline And Frame Publication Cost
 
-- Profile and then attack the current object-row path: `resolve_object_cache_for_visibility`, object attribute header reads, object visibility sorting, and cached row reuse.
-- Extend frontmost object-row staging beyond the no-alpha bitmap path where visibility, alpha, windows, mosaic, and object-window rules allow it.
+- Profile and then attack the current object-row path: object attribute header reads, object visibility sorting, mode-0/frontmost-row object-cache reuse, and cached row reuse.
+- Extend frontmost object-row staging beyond the no-alpha bitmap path where visibility, alpha, windows, mosaic, and object-window rules allow it; bitmap alpha and mode-1/mode-2 color writers now reuse workspace row/object caches, but more span-level staging remains.
 - Reduce bitmap scanline per-pixel planner work in object-enabled rows by turning more spans into run or mask operations.
 - Continue direct mode-3/mode-4/mode-5 row paths only where fresh diagnostics show palette, VRAM copy, object overlay, or run-construction cost still dominating.
 - Resolve the unsymbolicated `vcruntime140.dll` and `memcpy` profile samples to callers before doing broad copy-elimination work; likely suspects are scanline/frame publication, palette/VRAM copies, and audio/output buffers.
