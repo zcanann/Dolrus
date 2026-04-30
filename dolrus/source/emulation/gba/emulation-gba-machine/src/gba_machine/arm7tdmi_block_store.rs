@@ -36,6 +36,17 @@ const ARM_PROGRAM_STATUS_TRANSFER_WRITE_IMMEDIATE_CLASS_BITS: u32 = 0x0320_0000;
 const ARM_PROGRAM_STATUS_TRANSFER_SAVED_STATUS_REGISTER_BIT: u32 = 1 << 22;
 const ARM_PROGRAM_STATUS_TRANSFER_CONTROL_FIELD_BIT: u32 = 1 << 16;
 const ARM_PROGRAM_STATUS_TRANSFER_FLAGS_FIELD_BIT: u32 = 1 << 19;
+const ARM_DATA_PROCESSING_REGISTER_CLASS_MASK: u32 = 0x0E00_0000;
+const ARM_DATA_PROCESSING_REGISTER_CLASS_BITS: u32 = 0x0000_0000;
+const ARM_DATA_PROCESSING_OPERATION_CODE_MASK: u32 = 0x01E0_0000;
+const ARM_DATA_PROCESSING_SET_FLAGS_BIT: u32 = 1 << 20;
+const ARM_SHIFT_BY_REGISTER_BIT: u32 = 1 << 4;
+const ARM_REGISTER_SHIFT_RESERVED_BIT: u32 = 1 << 7;
+const THUMB_REGISTER_ALU_CLASS_MASK: u16 = 0xFC00;
+const THUMB_REGISTER_ALU_CLASS_BITS: u16 = 0x4000;
+const THUMB_REGISTER_ALU_OPERATION_MASK: u16 = 0x03C0;
+const THUMB_MULTIPLY_CLASS_MASK: u16 = 0xFFC0;
+const THUMB_MULTIPLY_CLASS_BITS: u16 = 0x4340;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) enum Arm7tdmiBlockExitKind {
@@ -203,11 +214,36 @@ impl DecodedBlockOp {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum GbaMachineArm7tdmiRegisterOnlyInternalWaitKind {
+    #[default]
+    None,
+    ArmRegisterShift,
+    ArmMultiply,
+    ThumbRegisterShift,
+    ThumbMultiply,
+}
+
+impl GbaMachineArm7tdmiRegisterOnlyInternalWaitKind {
+    const fn from_block_op(block_op: DecodedBlockOp) -> Self {
+        match block_op.handler_kind {
+            DecodedHandlerKind::ArmDataProcessingRegister if arm_opcode_has_register_shift_wait_shape(block_op.raw_opcode_bits) => Self::ArmRegisterShift,
+            DecodedHandlerKind::ArmMultiply => Self::ArmMultiply,
+            DecodedHandlerKind::ThumbRegisterOperation if thumb_opcode_has_register_shift_wait_shape(block_op.raw_opcode_bits as u16) => {
+                Self::ThumbRegisterShift
+            }
+            DecodedHandlerKind::ThumbRegisterOperation if thumb_opcode_has_multiply_wait_shape(block_op.raw_opcode_bits as u16) => Self::ThumbMultiply,
+            _ => Self::None,
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 struct DecodedBlockOpSlab {
     instruction_addresses: Vec<u32>,
     raw_opcode_bits: Vec<u32>,
     handler_kinds: Vec<DecodedHandlerKind>,
+    register_only_internal_wait_kinds: Vec<GbaMachineArm7tdmiRegisterOnlyInternalWaitKind>,
     instruction_fetch_timing_plans: Vec<GbaMachineArm7tdmiInstructionFetchTimingPlan>,
     flags: Vec<DecodedInstructionFlags>,
     timing_kinds: Vec<DecodedTimingKind>,
@@ -229,6 +265,7 @@ impl DecodedBlockOpSlab {
         reserve_vec_min_capacity(&mut self.instruction_addresses, min_capacity);
         reserve_vec_min_capacity(&mut self.raw_opcode_bits, min_capacity);
         reserve_vec_min_capacity(&mut self.handler_kinds, min_capacity);
+        reserve_vec_min_capacity(&mut self.register_only_internal_wait_kinds, min_capacity);
         reserve_vec_min_capacity(&mut self.instruction_fetch_timing_plans, min_capacity);
         reserve_vec_min_capacity(&mut self.flags, min_capacity);
         reserve_vec_min_capacity(&mut self.timing_kinds, min_capacity);
@@ -242,11 +279,14 @@ impl DecodedBlockOpSlab {
         &mut self,
         block_op: DecodedBlockOp,
         instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+        register_only_internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
         register_only_run_op_count: u16,
     ) {
         self.instruction_addresses.push(block_op.instruction_address);
         self.raw_opcode_bits.push(block_op.raw_opcode_bits);
         self.handler_kinds.push(block_op.handler_kind);
+        self.register_only_internal_wait_kinds
+            .push(register_only_internal_wait_kind);
         self.instruction_fetch_timing_plans
             .push(instruction_fetch_timing_plan);
         self.flags.push(block_op.flags);
@@ -281,7 +321,13 @@ impl DecodedBlockOpSlab {
         for (block_op_offset, &block_op) in block_ops.iter().enumerate() {
             let instruction_fetch_timing_plan =
                 GbaMachineArm7tdmiInstructionFetchTimingPlan::new(GbaMachineArm7tdmiAccessRegion::from_address(block_op.instruction_address), execution_mode);
-            self.push(block_op, instruction_fetch_timing_plan, register_only_run_op_counts[block_op_offset]);
+            let register_only_internal_wait_kind = GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::from_block_op(block_op);
+            self.push(
+                block_op,
+                instruction_fetch_timing_plan,
+                register_only_internal_wait_kind,
+                register_only_run_op_counts[block_op_offset],
+            );
         }
     }
 
@@ -308,6 +354,7 @@ impl DecodedBlockOpSlab {
         Some(GbaMachineArm7tdmiActiveBlockTailRunOp::from_slab_parts(
             *self.raw_opcode_bits.get(index)?,
             *self.handler_kinds.get(index)?,
+            *self.register_only_internal_wait_kinds.get(index)?,
             *self.instruction_fetch_timing_plans.get(index)?,
             *self.instruction_addresses.get(index)?,
         ))
@@ -395,6 +442,7 @@ pub(super) struct GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
 pub(super) struct GbaMachineArm7tdmiActiveBlockTailRunOp {
     raw_opcode_bits: u32,
     handler_kind: DecodedHandlerKind,
+    register_only_internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
     instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
     instruction_address: u32,
 }
@@ -403,12 +451,14 @@ impl GbaMachineArm7tdmiActiveBlockTailRunOp {
     fn from_slab_parts(
         raw_opcode_bits: u32,
         handler_kind: DecodedHandlerKind,
+        register_only_internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
         instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
         instruction_address: u32,
     ) -> Self {
         Self {
             raw_opcode_bits,
             handler_kind,
+            register_only_internal_wait_kind,
             instruction_fetch_timing_plan,
             instruction_address,
         }
@@ -420,6 +470,10 @@ impl GbaMachineArm7tdmiActiveBlockTailRunOp {
 
     pub(super) const fn handler_kind(self) -> DecodedHandlerKind {
         self.handler_kind
+    }
+
+    pub(super) const fn register_only_internal_wait_kind(self) -> GbaMachineArm7tdmiRegisterOnlyInternalWaitKind {
+        self.register_only_internal_wait_kind
     }
 
     pub(super) const fn instruction_fetch_timing_plan(self) -> GbaMachineArm7tdmiInstructionFetchTimingPlan {
@@ -1624,6 +1678,31 @@ fn block_op_is_register_only_run_candidate_for_execution_mode(
     block_op_is_register_only_run_candidate(block_op) && register_only_handler_kind_allowed_for_execution_mode(block_op.handler_kind, execution_mode)
 }
 
+const fn arm_opcode_has_register_shift_wait_shape(opcode_bits: u32) -> bool {
+    if opcode_bits & ARM_DATA_PROCESSING_REGISTER_CLASS_MASK != ARM_DATA_PROCESSING_REGISTER_CLASS_BITS
+        || opcode_bits & ARM_SHIFT_BY_REGISTER_BIT == 0
+        || opcode_bits & ARM_REGISTER_SHIFT_RESERVED_BIT != 0
+    {
+        return false;
+    }
+
+    let operation_code = ((opcode_bits & ARM_DATA_PROCESSING_OPERATION_CODE_MASK) >> 21) as u8;
+    if matches!(operation_code, 0x0..=0x7 | 0xC..=0xF) {
+        return true;
+    }
+
+    matches!(operation_code, 0x8..=0xB) && opcode_bits & ARM_DATA_PROCESSING_SET_FLAGS_BIT != 0
+}
+
+const fn thumb_opcode_has_register_shift_wait_shape(opcode_bits: u16) -> bool {
+    opcode_bits & THUMB_REGISTER_ALU_CLASS_MASK == THUMB_REGISTER_ALU_CLASS_BITS
+        && matches!(((opcode_bits & THUMB_REGISTER_ALU_OPERATION_MASK) >> 6) as u8, 0x2..=0x4 | 0x7)
+}
+
+const fn thumb_opcode_has_multiply_wait_shape(opcode_bits: u16) -> bool {
+    opcode_bits & THUMB_MULTIPLY_CLASS_MASK == THUMB_MULTIPLY_CLASS_BITS
+}
+
 const fn register_only_handler_kind_allowed_for_execution_mode(
     handler_kind: DecodedHandlerKind,
     execution_mode: ArmExecutionMode,
@@ -1702,6 +1781,7 @@ mod tests {
         Arm7tdmiBlockExitKind, CachedDecodedInstruction, DecodedArmBlockDataTransferOpcode, DecodedBlockOp, DecodedHandlerKind, DecodedInstructionFlags,
         DecodedMemoryKind, DecodedThumbBlockDataTransferOpcode, DecodedTimingKind, GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT, GBA_EWRAM_BYTE_COUNT,
         GBA_IWRAM_BYTE_COUNT, GbaMachine, GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiBlockStore, GbaMachineArm7tdmiInstructionFetchTimingPlan,
+        GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
     };
 
     fn build_test_cartridge_rom() -> Vec<u8> {
@@ -1818,6 +1898,7 @@ mod tests {
         assert_eq!(block_store.ops.instruction_addresses.len(), 2);
         assert_eq!(block_store.ops.raw_opcode_bits.len(), 2);
         assert_eq!(block_store.ops.handler_kinds.len(), 2);
+        assert_eq!(block_store.ops.register_only_internal_wait_kinds.len(), 2);
         assert_eq!(block_store.ops.instruction_fetch_timing_plans.len(), 2);
         assert_eq!(block_store.ops.flags.len(), 2);
         assert_eq!(block_store.ops.timing_kinds.len(), 2);
@@ -1830,6 +1911,14 @@ mod tests {
         assert_eq!(block_store.ops.raw_opcode_bits[0], 0xE280_0001);
         assert_eq!(block_store.ops.raw_opcode_bits[1], 0xE281_1001);
         assert_eq!(
+            block_store.ops.register_only_internal_wait_kinds[0],
+            GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::None
+        );
+        assert_eq!(
+            block_store.ops.register_only_internal_wait_kinds[1],
+            GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::None
+        );
+        assert_eq!(
             block_store.ops.instruction_fetch_timing_plans[0],
             GbaMachineArm7tdmiInstructionFetchTimingPlan::new(GbaMachineArm7tdmiAccessRegion::Ewram, ArmExecutionMode::Arm)
         );
@@ -1839,5 +1928,40 @@ mod tests {
         );
         assert_eq!(block_store.ops.register_only_run_op_counts[0], 2);
         assert_eq!(block_store.ops.register_only_run_op_counts[1], 1);
+    }
+
+    #[test]
+    fn register_only_internal_wait_kinds_preclassify_opcode_shapes() {
+        let block_op = |raw_opcode_bits, handler_kind| DecodedBlockOp {
+            raw_opcode_bits,
+            handler_kind,
+            flags: DecodedInstructionFlags::default(),
+            timing_kind: DecodedTimingKind::Ordinary,
+            memory_kind: DecodedMemoryKind::RegisterOnly,
+            arm_block_data_transfer_opcode: DecodedArmBlockDataTransferOpcode::default(),
+            thumb_block_data_transfer_opcode: DecodedThumbBlockDataTransferOpcode::default(),
+            instruction_address: 0x0800_0000,
+        };
+
+        assert_eq!(
+            GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::from_block_op(block_op(0xE1A0_1210, DecodedHandlerKind::ArmDataProcessingRegister)),
+            GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::ArmRegisterShift
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::from_block_op(block_op(0xE001_0392, DecodedHandlerKind::ArmMultiply)),
+            GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::ArmMultiply
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::from_block_op(block_op(0x4091, DecodedHandlerKind::ThumbRegisterOperation)),
+            GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::ThumbRegisterShift
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::from_block_op(block_op(0x4351, DecodedHandlerKind::ThumbRegisterOperation)),
+            GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::ThumbMultiply
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::from_block_op(block_op(0xE280_0001, DecodedHandlerKind::ArmDataProcessingImmediate)),
+            GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::None
+        );
     }
 }

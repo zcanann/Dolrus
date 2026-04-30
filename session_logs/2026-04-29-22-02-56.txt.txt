@@ -1,0 +1,24 @@
+GBA performance architecture checkpoint.
+
+Context:
+- Continued Phase 1 of "Make Blocks The Normal CPU Path" with the same ZII/global-slab direction.
+- Previous checkpoint hoisted fetch timing plans into decoded block storage. This checkpoint hoists register-only internal wait shape facts.
+
+Changes:
+- Added `GbaMachineArm7tdmiRegisterOnlyInternalWaitKind` as a compact per-op block-slab fact.
+- Preclassified register-only wait shape at block commit time: none, ARM register shift, ARM multiply, Thumb register shift, or Thumb multiply.
+- Stored those wait kinds in the decoded block op slab alongside opcode bits, handler kind, and fetch timing plan.
+- Threaded the wait kind through active block tail run ops.
+- Updated the register-only active-tail run executor to use the preclassified wait recipe instead of re-matching handler kind to rediscover wait behavior per instruction.
+- Left the single-instruction fallback on the generic wait helpers.
+- Added a direct unit test for wait-kind preclassification plus updated slab storage assertions.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine register_only_internal_wait_kinds_preclassify_opcode_shapes -- --nocapture
+- cargo test -p emulation-gba-machine block_store_tests -- --nocapture
+- cargo test --workspace
+
+Next:
+- Continue reducing hot register-only run scaffolding. Good next target is consolidating ARM/Thumb register-only execution outcome helpers so the run loop carries a smaller op payload and the zero-wait path can avoid more helper layering.
+- After one or two more Phase 1 slices, reprofile before widening to memory-touching block plans.

@@ -16,7 +16,9 @@ use emulation_arm_interpreter::{
 use emulation_gba_firmware::{GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD, GBA_FIRMWARE_HLE_IRQ_RETURN_PREFETCH_WORD};
 
 use super::GbaMachine;
-use super::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiConsumedActiveBlockTailCursor};
+use super::arm7tdmi_block_store::{
+    GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiConsumedActiveBlockTailCursor, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+};
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind, DecodedMemoryKind};
 use super::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefetchedOpcodeState;
 use super::arm7tdmi_timing::{
@@ -429,9 +431,10 @@ impl GbaMachine {
             }
 
             let instruction_outcome = if THUMB {
-                self.execute_register_only_cached_thumb_instruction_outcome(
+                self.execute_register_only_cached_thumb_instruction_outcome_with_wait_kind(
                     run_op.raw_opcode_bits() as u16,
                     run_op.handler_kind(),
+                    run_op.register_only_internal_wait_kind(),
                     run_op.instruction_address(),
                     run_op.instruction_fetch_timing_plan(),
                     fetch_kind,
@@ -439,9 +442,10 @@ impl GbaMachine {
                     timing_surface,
                 )?
             } else {
-                self.execute_register_only_cached_arm_instruction_outcome(
+                self.execute_register_only_cached_arm_instruction_outcome_with_wait_kind(
                     run_op.raw_opcode_bits(),
                     run_op.handler_kind(),
+                    run_op.register_only_internal_wait_kind(),
                     run_op.instruction_address(),
                     run_op.instruction_fetch_timing_plan(),
                     fetch_kind,
@@ -993,6 +997,38 @@ impl GbaMachine {
         )
     }
 
+    fn execute_register_only_cached_arm_instruction_outcome_with_wait_kind(
+        &mut self,
+        opcode_bits: u32,
+        handler_kind: DecodedHandlerKind,
+        internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+        instruction_address: u32,
+        instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+        fetch_kind: GbaMachineArm7tdmiFetchKind,
+        game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+        timing_surface: GbaMachineArm7tdmiTimingSurface,
+    ) -> Result<RegisterOnlyCachedArm7tdmiInstructionOutcome, DolrusError> {
+        let execution_mode = ArmExecutionMode::Arm;
+        let register_file = &mut self.arm7tdmi_register_file;
+        let wait_cycle_count = register_only_internal_wait_cycle_count(register_file, opcode_bits, internal_wait_kind)?;
+        let execution_outcome = execute_register_only_cached_arm_opcode(register_file, opcode_bits, handler_kind)?
+            .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Arm)
+            .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, opcode_bits))?;
+
+        finish_register_only_cached_arm7tdmi_instruction_outcome(
+            register_file,
+            opcode_bits,
+            instruction_address,
+            instruction_fetch_timing_plan,
+            execution_mode,
+            fetch_kind,
+            game_pak_prefetch_state,
+            timing_surface,
+            wait_cycle_count,
+            execution_outcome,
+        )
+    }
+
     fn execute_register_only_cached_thumb_instruction_outcome(
         &mut self,
         opcode_bits: u16,
@@ -1006,6 +1042,38 @@ impl GbaMachine {
         let execution_mode = ArmExecutionMode::Thumb;
         let register_file = &mut self.arm7tdmi_register_file;
         let wait_cycle_count = thumb_instruction_internal_wait_cycle_count(register_file, opcode_bits, Some(handler_kind))?;
+        let execution_outcome = execute_register_only_cached_thumb_opcode(register_file, opcode_bits, handler_kind)?
+            .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb)
+            .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, u32::from(opcode_bits)))?;
+
+        finish_register_only_cached_arm7tdmi_instruction_outcome(
+            register_file,
+            u32::from(opcode_bits),
+            instruction_address,
+            instruction_fetch_timing_plan,
+            execution_mode,
+            fetch_kind,
+            game_pak_prefetch_state,
+            timing_surface,
+            wait_cycle_count,
+            execution_outcome,
+        )
+    }
+
+    fn execute_register_only_cached_thumb_instruction_outcome_with_wait_kind(
+        &mut self,
+        opcode_bits: u16,
+        handler_kind: DecodedHandlerKind,
+        internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+        instruction_address: u32,
+        instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+        fetch_kind: GbaMachineArm7tdmiFetchKind,
+        game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+        timing_surface: GbaMachineArm7tdmiTimingSurface,
+    ) -> Result<RegisterOnlyCachedArm7tdmiInstructionOutcome, DolrusError> {
+        let execution_mode = ArmExecutionMode::Thumb;
+        let register_file = &mut self.arm7tdmi_register_file;
+        let wait_cycle_count = register_only_internal_wait_cycle_count(register_file, u32::from(opcode_bits), internal_wait_kind)?;
         let execution_outcome = execute_register_only_cached_thumb_opcode(register_file, opcode_bits, handler_kind)?
             .map(GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb)
             .ok_or_else(|| unsupported_opcode_error(execution_mode, instruction_address, u32::from(opcode_bits)))?;
@@ -1310,6 +1378,28 @@ fn accumulate_internal_wait_cycles(
     current_wait_cycle_count
         .checked_add(additional_wait_cycle_count)
         .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI internal wait cycle count overflowed"))
+}
+
+fn register_only_internal_wait_cycle_count(
+    register_file: &ArmRegisterFile,
+    opcode_bits: u32,
+    internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+) -> Result<u32, DolrusError> {
+    match internal_wait_kind {
+        GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::None => Ok(0),
+        GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::ArmRegisterShift => {
+            Ok(arm_instruction_register_shift_wait_cycle_count(register_file, opcode_bits).unwrap_or(0))
+        }
+        GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::ArmMultiply => {
+            arm_instruction_multiply_wait_cycle_count(register_file, opcode_bits).map(|wait_cycle_count| wait_cycle_count.unwrap_or(0))
+        }
+        GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::ThumbRegisterShift => {
+            Ok(thumb_instruction_register_shift_wait_cycle_count(opcode_bits as u16).unwrap_or(0))
+        }
+        GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::ThumbMultiply => {
+            thumb_instruction_multiply_wait_cycle_count(register_file, opcode_bits as u16).map(|wait_cycle_count| wait_cycle_count.unwrap_or(0))
+        }
+    }
 }
 
 fn arm_instruction_internal_wait_cycle_count(
