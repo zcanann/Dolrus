@@ -8,16 +8,18 @@ const ACCESS_SOURCE_COUNT: usize = 3;
 const ACCESS_WIDTH_COUNT: usize = 3;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
 pub(crate) enum GbaMachineArm7tdmiAccessKind {
-    NonSequential,
-    Sequential,
+    NonSequential = 0,
+    Sequential = 1,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
 pub(crate) enum GbaMachineArm7tdmiAccessSource {
-    InstructionFetch,
-    DataLoad,
-    DataStore,
+    InstructionFetch = 0,
+    DataLoad = 1,
+    DataStore = 2,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -102,6 +104,16 @@ impl GbaMachineArm7tdmiTimingSurface {
         self.instruction_fetch_waitstate_cycle_counts[access_region_index(access_region)][access_width_index(access_width)][access_kind_index(access_kind)]
             as u32
     }
+
+    fn instruction_fetch_access_cycle_count(
+        self,
+        access_region: GbaMachineArm7tdmiAccessRegion,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        access_kind: GbaMachineArm7tdmiAccessKind,
+    ) -> u32 {
+        self.access_cycle_counts[GbaMachineArm7tdmiAccessSource::InstructionFetch as usize][access_region_index(access_region)]
+            [access_width_index(access_width)][access_kind_index(access_kind)] as u32
+    }
 }
 
 pub(crate) fn access_cycle_count(
@@ -169,13 +181,7 @@ pub(super) fn instruction_fetch_access_cycle_count_for_region(
     access_width: Arm7tdmiMemoryAccessWidth,
     access_kind: GbaMachineArm7tdmiAccessKind,
 ) -> u32 {
-    access_cycle_count_for_region(
-        timing_surface,
-        access_region,
-        access_width,
-        GbaMachineArm7tdmiAccessSource::InstructionFetch,
-        access_kind,
-    )
+    timing_surface.instruction_fetch_access_cycle_count(access_region, access_width, access_kind)
 }
 
 pub(super) fn instruction_fetch_access_cycle_count_for_register_bank(
@@ -339,10 +345,7 @@ fn waitstate_cycle_count_for_region_parts(
 }
 
 const fn access_kind_index(access_kind: GbaMachineArm7tdmiAccessKind) -> usize {
-    match access_kind {
-        GbaMachineArm7tdmiAccessKind::NonSequential => 0,
-        GbaMachineArm7tdmiAccessKind::Sequential => 1,
-    }
+    access_kind as usize
 }
 
 const fn access_kind_for_index(index: usize) -> GbaMachineArm7tdmiAccessKind {
@@ -379,11 +382,7 @@ const fn access_region_for_index(index: usize) -> GbaMachineArm7tdmiAccessRegion
 }
 
 const fn access_source_index(access_source: GbaMachineArm7tdmiAccessSource) -> usize {
-    match access_source {
-        GbaMachineArm7tdmiAccessSource::InstructionFetch => 0,
-        GbaMachineArm7tdmiAccessSource::DataLoad => 1,
-        GbaMachineArm7tdmiAccessSource::DataStore => 2,
-    }
+    access_source as usize
 }
 
 const fn access_source_for_index(index: usize) -> GbaMachineArm7tdmiAccessSource {
