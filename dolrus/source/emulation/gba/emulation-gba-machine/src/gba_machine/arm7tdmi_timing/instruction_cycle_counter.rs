@@ -502,7 +502,7 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
     ) -> Result<GbaMachineArm7tdmiDataAccessTimingRecord, DolrusError> {
         let recorded_access = GbaMachineArm7tdmiRecordedAccess::new(address, access_width);
         let access_kind = match self.previous_data_access {
-            Some(previous_data_access) if previous_data_access.is_sequential_continuation(address, access_width) => GbaMachineArm7tdmiAccessKind::Sequential,
+            Some(previous_data_access) if previous_data_access.is_sequential_continuation_of(recorded_access) => GbaMachineArm7tdmiAccessKind::Sequential,
             _ => GbaMachineArm7tdmiAccessKind::NonSequential,
         };
         let access_cycle_count = access_cycle_count_for_region(self.timing_surface, recorded_access.access_region(), access_width, access_source, access_kind);
