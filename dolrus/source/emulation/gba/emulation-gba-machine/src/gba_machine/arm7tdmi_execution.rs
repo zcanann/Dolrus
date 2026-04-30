@@ -332,8 +332,8 @@ impl GbaMachine {
         }
 
         let mut run_ops = [None; GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT];
-        let Some(run) = self.peek_active_arm7tdmi_block_tail_run(active_block_tail_cursor, max_op_count, &mut run_ops, register_only_cached_entry_is_allowed)
-        else {
+        let register_only_max_op_count = max_op_count.min(active_block_tail_cursor.remaining_register_only_run_op_count());
+        let Some(run) = self.peek_active_arm7tdmi_block_tail_run(active_block_tail_cursor, register_only_max_op_count, &mut run_ops) else {
             return Ok(None);
         };
 

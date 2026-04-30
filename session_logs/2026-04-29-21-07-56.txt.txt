@@ -1,0 +1,19 @@
+Continued GBA performance architecture work on block-owned register-only run metadata.
+
+What changed:
+- Added a register-only run-length column to the ARM7TDMI decoded block op slab.
+- Computed each op's register-only run length when committing a block, so the hot active-tail runner does not rescan handler eligibility while walking the run.
+- Carried the precomputed register-only run budget on active tail cursors.
+- Kept the existing runtime-safe tail budget separate so memory-touching ops and other fences still use the conservative path.
+
+Why:
+- The register-only active-tail loop was still rechecking flags, memory kind, and handler kind per op.
+- This moves more block execution planning into the block store, which is the direction needed for larger block-threaded interpreter wins.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine block_store_tests -- --nocapture`
+- `cargo test --workspace`
+
+Next:
+- Continue densifying block-run metadata so execution can use plan entries directly instead of reconstructing `CachedDecodedInstruction` shapes from slab columns during each run.

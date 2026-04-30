@@ -84,6 +84,7 @@ fn register_only_block_prefix_metadata_reports_no_runtime_fence() {
     assert_eq!(prefix_metadata.first_memory_touch_op_offset(), None);
     assert_eq!(prefix_metadata.first_program_counter_write_op_offset(), None);
     assert_eq!(prefix_metadata.first_execution_mode_change_op_offset(), None);
+    assert_eq!(prefix_metadata.first_register_only_run_break_op_offset(), None);
     assert_eq!(prefix_metadata.first_slow_path_op_offset(), None);
 }
 
@@ -101,6 +102,7 @@ fn load_block_prefix_metadata_reports_first_memory_runtime_fence() {
     assert_eq!(prefix_metadata.first_memory_touch_op_offset(), Some(0));
     assert_eq!(prefix_metadata.first_program_counter_write_op_offset(), None);
     assert_eq!(prefix_metadata.first_execution_mode_change_op_offset(), None);
+    assert_eq!(prefix_metadata.first_register_only_run_break_op_offset(), Some(0));
     assert_eq!(prefix_metadata.first_slow_path_op_offset(), None);
 }
 
@@ -132,6 +134,7 @@ fn active_tail_cursor_view_bundles_next_op_address_mode_and_runtime_safe_count()
     assert_eq!(active_tail_cursor.instruction_access_region(), GbaMachineArm7tdmiAccessRegion::Ewram);
     assert_eq!(active_tail_cursor.decoded_instruction().raw_opcode_bits, ARM_ADD_R1_OPCODE);
     assert_eq!(active_tail_cursor.remaining_runtime_safe_op_count(), 2);
+    assert_eq!(active_tail_cursor.remaining_register_only_run_op_count(), 2);
 }
 
 #[test]
