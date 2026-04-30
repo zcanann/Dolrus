@@ -1,0 +1,15 @@
+Session: GBA performance architecture doc reset
+
+Focus:
+- Reoriented `docs/architecture/gba-performance-next-architecture-wins.md` away from minor helper-level optimization work.
+- Narrowed the plan to the two architecture tracks most likely to change performance by large factors without introducing JIT.
+
+Changes:
+- Replaced the long remaining-work checklist with a short plan centered on:
+  - running ARM7TDMI cached ROM/WRAM as blocks/superblocks instead of one instruction at a time;
+  - stepping runtime hardware by a block-owned cycle budget instead of repeatedly re-entering boundary service around individual instructions.
+- Kept direct memory surfaces, timing facts, Thumb transfer specialization, and linked-session widening as subphases of those two tracks rather than separate distraction lists.
+- Added explicit guardrails: no JIT plan, no presentation-driven hardware timing skips, invalidation tests before wider block-safe execution, and reprofile only after a full phase lands.
+
+Verification:
+- Not run; documentation-only change.

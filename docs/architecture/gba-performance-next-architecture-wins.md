@@ -1,50 +1,64 @@
-# GBA Performance Remaining Work
+# GBA Performance Architecture Wins
 
-This file is only the open checklist. Completed performance slices belong in session logs.
+This is the short list. Do not spend more sessions shaving helper costs until these tracks are moving.
 
-## 1. ARM7TDMI Execution, Timing, And Memory Hot Paths
+## 1. Run ARM7TDMI Blocks, Not Instructions
 
-- Continue carrying authoritative fetch facts through standard cached execution beyond the current safe ROM/WRAM materialized path, especially where block-store entries can hand the execution path their address, mode, width, and region without reclassification.
-- Reduce active-tail scaffolding that is still visible after cursor carry-through: current-PC validation, next-cursor consumption, block-slot lookup, and outer-loop reclassification around runtime-safe tails.
-- Slim timing-surface access for common ROM/WRAM instructions by carrying or precomputing access region and access width where WAITCNT/prefetch invalidation rules are explicit.
-- Keep widening compact decoded timing facts past the current internal-wait family gates only where synthetic BIOS, executable RAM writes, WAITCNT changes, and prefetch-state changes cannot stale the facts.
-- Treat Thumb block transfer as a current hotspot even though decoded walk plans already exist: specialize safe WRAM/ROM load/store payload loops, writeback, and timing correction where PC-load, empty-list, base-in-list, MMIO, BIOS, cartridge side-effect, and executable-memory-writing cases stay on generic paths.
-- Finish the remaining cartridge-probe reduction in common ARM data load/store paths by reusing already-classified visible-ROM facts through the memory view and memory map.
-- Add invalidation tests before widening any store-heavy or executable-memory-writing fast path.
+Goal: cached ROM/WRAM code should execute as a compact block/superblock with one setup, one runtime budget, and one timing summary. The generic interpreter remains the exit path for uncommon or hardware-sensitive cases.
 
-## 2. Runtime Boundary And Quiet-Window Cost
+### Phase 1: Prove A Minimal Block Runner
 
-- Audit simultaneous exact-boundary cases that still need the broad path, especially serial plus PPU edge and audio sample plus timer overflow.
-- Reduce repeated quiet-window and scheduler-boundary recombination in `service_runtime_step_cycles`, `service_instruction_runtime_boundaries`, `machine_local_runtime_quiet_window`, and `next_non_low_power_scheduler_runtime_boundary`.
-- Continue collapsing eventless runtime work: timers now carry a direct-running mask and audio runtime paths use owned master-enable state, so remaining work is mostly PPU phase work, source-specific no-op windows, and broader quiet-window recombination.
-- Keep `IrqEntryDeadline`, `LowPowerWake`, and `AudioMmioReplayWrite` conservative until they have explicit source-specific handling.
+- Add a block execution entry that runs the existing decoded block slab directly for a bounded number of safe ops.
+- Keep exits conservative: branch/control transfer, PC load, MMIO, BIOS-visible access, WAITCNT/prefetch change, executable RAM write, IRQ deadline, DMA boundary, diagnostics, or fault.
+- Accumulate instruction count, cycles, prefetch state, and active PC cursor once for the block.
+- Preserve current single-instruction execution as the correctness oracle and fallback.
 
-## 3. PPU Scanline And Frame Publication Cost
+### Phase 2: Move Timing And Fetch Facts Into The Block
 
-- Profile and then attack the current object-row path: object attribute header reads, object visibility sorting, mode-0/frontmost-row object-cache reuse, and cached row reuse.
-- Extend frontmost object-row staging beyond the no-alpha bitmap path where visibility, alpha, windows, mosaic, and object-window rules allow it; bitmap alpha and mode-1/mode-2 color writers now reuse workspace row/object caches, but more span-level staging remains.
-- Reduce bitmap scanline per-pixel planner work in object-enabled rows by turning more spans into run or mask operations.
-- Continue direct mode-3/mode-4/mode-5 row paths only where fresh diagnostics show palette, VRAM copy, object overlay, or run-construction cost still dominating.
-- Resolve the unsymbolicated `vcruntime140.dll` and `memcpy` profile samples to callers before doing broad copy-elimination work; likely suspects are scanline/frame publication, palette/VRAM copies, and audio/output buffers.
-- Keep desktop frame dropping/publication changes host-only: never use presentation pressure to skip hardware-visible PPU timing.
+- Store per-op fetch width, fetch region, execution mode, sequential/nonsequential fetch shape, and common timing class in the block entry.
+- Stop rebuilding `GbaMachineArm7tdmiInstructionCycleCounter` for every safe cached instruction.
+- Compute common ROM/WRAM timing from compact facts and only materialize the full timing surface for exits or mutable timing state.
+- Invalidate block timing facts on WAITCNT, prefetch-state-sensitive transitions, executable RAM writes, and ROM/BIOS mapping changes.
 
-## 4. DMA And Memory-Map Service Cost
+### Phase 3: Give Blocks Direct Memory Surfaces
 
-- Use diagnostics to decide whether DMA cost is repeated pending probes, short real transfers, long stable bursts, or detached memory-map setup.
-- If pending probes dominate, add a narrower pending-state query before servicing.
-- If real payload work dominates, prototype burst-local memory views only for long same-channel stable-region transfers.
-- Preserve exact MMIO ordering, IO side effects, memory aliasing, interrupt timing, and audio replay behavior.
+- For safe WRAM/ROM paths, pass direct region surfaces into the block runner: base slice plus mask/local address, not the generic memory map.
+- Keep MMIO, save memory, GPIO/RTC/EEPROM, BIOS visibility, VRAM/OAM/palette quirks, and executable-memory writes on the generic path until each has a specific block-safe contract.
+- Specialize Thumb load/store and block-transfer loops only after the direct surfaces exist.
 
-## 5. Linked-Session Step Windows
+### Done When
 
-- Turn the existing step-window policy into a real quiet-window widening path; `live_desktop` still uses the conservative `4096` cap for both normal and quiet windows.
-- Expose a conservative "guest cannot start cross-machine work before cycle X" query covering serial, JoyBus, topology changes, TAS/device events, diagnostics, and deterministic host-publication requirements.
-- Contract immediately for active serial/JoyBus, pending TAS/device/debug observations, diagnostics, faults, or any machine that cannot prove a quiet cross-machine window.
-- Test guest-started serial transfers landing on the same emulated cycle across different allowed step windows.
-- Keep independent GBA machines independent: no mirroring state, outputs, faults, stalls, or repeated ROM execution across devices.
+- The hot profile stops being dominated by `execute_next_*instruction*`, active-tail scaffolding, per-instruction timing setup, decode-cache lookup, and generic memory-map reads for safe ROM/WRAM code.
 
-## 6. Profiling Hygiene
+## 2. Step Runtime Hardware By Block Budget
 
-- Reprofile after landing several structural slices, not after every helper tweak.
-- Record whether the next profile was debug or release, one GBA or four linked GBAs, GUI or headless, and which ROM/input scenario produced it.
-- Keep call stacks for external/native samples deep enough to attribute `vcruntime140.dll`, `ntdll`, `memcpy`, audio backend, and windowing samples to Dolrus callers.
+Goal: runtime scheduling should answer "how many cycles can this machine run before a real hardware boundary?" once, then let the block runner consume that budget. Boundary service should happen at actual deadlines, not around every instruction.
+
+### Phase 1: Make The Runtime Budget Query Block-Owned
+
+- Expose one conservative query that returns the next eventful runtime deadline for CPU execution: PPU edge, timer overflow, audio sample, serial transfer, IRQ entry, low-power wake, audio MMIO replay, and host-required observation.
+- Cache the answer for the block attempt and consume it as block cycles advance.
+- Contract immediately to the generic path for diagnostics, pending DMA/service work, active serial/JoyBus, low-power state, audio replay, or uncertain invalidation.
+
+### Phase 2: Let Blocks Stop Exactly At Boundaries
+
+- Allow the block runner to stop before the next runtime deadline without re-entering `service_runtime_step_cycles` per instruction.
+- Service exact boundaries once when the block budget reaches zero.
+- Keep simultaneous boundary cases conservative until each combined case has a regression test.
+
+### Phase 3: Widen Linked-Session Windows
+
+- Lift the desktop linked-session cap only when every machine proves a cross-machine quiet window.
+- Independent GBAs should run independently until serial/JoyBus/topology/TAS/debug/publication requirements force synchronization.
+- Test that guest-started serial transfers land on the same emulated cycle under different allowed step windows.
+
+### Done When
+
+- The hot profile stops being dominated by `service_runtime_step_cycles`, `service_instruction_runtime_boundaries`, `machine_local_runtime_quiet_window`, exact-boundary service, and linked-session stepping while independent machines are just executing ROM/WRAM code.
+
+## Guardrails
+
+- No JIT plan. The target is a block-threaded interpreter with direct safe surfaces.
+- Do not skip hardware-visible PPU/audio/timer/DMA timing for presentation speed.
+- Add invalidation tests before widening block-safe execution.
+- Reprofile only after a full phase lands.
