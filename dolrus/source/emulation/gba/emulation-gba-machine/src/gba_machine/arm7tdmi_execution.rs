@@ -342,6 +342,7 @@ impl GbaMachine {
         if !matches!(
             direct_safe_plan.memory_plan_kind(),
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate
+                | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset
                 | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
                 | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
                 | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset
@@ -359,7 +360,9 @@ impl GbaMachine {
         let execution_mode = consumed_tail_cursor.execution_mode();
         let next_tail_cursor = consumed_tail_cursor.next_tail_cursor();
         let expected_execution_mode = match direct_safe_plan.memory_plan_kind() {
-            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate => ArmExecutionMode::Arm,
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset => {
+                ArmExecutionMode::Arm
+            }
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => ArmExecutionMode::Thumb,

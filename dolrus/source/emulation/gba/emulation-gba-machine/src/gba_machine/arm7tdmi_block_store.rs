@@ -1785,6 +1785,9 @@ fn block_op_can_attempt_direct_safe_runtime_memory_plan(block_op: DecodedBlockOp
         GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate => {
             arm_single_immediate_load_word_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits)
         }
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset => {
+            arm_single_register_offset_load_word_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits)
+        }
         GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad => true,
         GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset => thumb_load_word_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16),
         GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => thumb_load_word_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16),
@@ -1801,6 +1804,20 @@ fn arm_single_immediate_load_word_can_attempt_direct_safe_memory_plan(raw_opcode
             pre_index: true,
             writeback: false,
             offset: Arm7tdmiArmSingleDataTransferOffset::Immediate(_),
+            ..
+        }) if destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+    )
+}
+
+fn arm_single_register_offset_load_word_can_attempt_direct_safe_memory_plan(raw_opcode_bits: u32) -> bool {
+    matches!(
+        decode_arm7tdmi_arm_single_data_transfer_opcode(raw_opcode_bits),
+        Some(Arm7tdmiArmSingleDataTransferOpcode::Load {
+            destination_register_index,
+            access_width: Arm7tdmiMemoryAccessWidth::Word,
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmSingleDataTransferOffset::Register(_),
             ..
         }) if destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
     )

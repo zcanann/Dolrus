@@ -1,0 +1,24 @@
+Session: 2026-04-30 21:32:26
+
+Context:
+- Continued the GBA performance architecture-wins lane after direct-safe ARM immediate word loads landed.
+- Read README.md, docs/architecture/dependency-rules.md, docs/architecture/gba-performance-next-architecture-wins.md, and the two newest session logs.
+- Picked the next concrete task from the active doc: extend the direct-safe memory-plan lane to ARM single-data-transfer register-offset word loads.
+
+Changed:
+- Added direct-safe proof for ARM single-data-transfer register-offset word loads.
+- The proof evaluates the existing decoded shifted-register operand through the ARM interpreter helper, then accepts only condition-passing, pre-indexed, no-writeback word loads with non-PC destinations and aligned EWRAM/IWRAM/common-ROM surfaces.
+- Exposed that ARM register-offset shape through the runtime-safe active-tail memory-plan slot.
+- Let the direct-safe executor accept the ARM register-offset plan kind alongside the ARM immediate and Thumb direct-safe word-load plan kinds.
+- Added regression coverage for ARM register-offset proof, unaligned fallback, condition-failed fallback, and direct-safe-vs-generic runtime-visible state.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md to mark the register-offset slice as landed and move the next target to block-owned runtime-boundary budget batching.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine arm_register_offset_load`
+- `cargo test -p emulation-gba-machine direct_safe_arm_register_offset`
+- `cargo test -p emulation-gba-machine arm7tdmi_execution_tests::block_store_tests`
+- `cargo test --workspace`
+
+Next:
+- Start the block-owned runtime-boundary budget slice for proven active-tail bursts, so quiet safe ROM/WRAM block work can consume a CPU window without re-entering boundary scaffolding around every instruction.

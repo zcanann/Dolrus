@@ -22,7 +22,8 @@ Goal: cached ROM/WRAM code should run as compact block plans with one setup, dir
 - Direct-safe Thumb immediate-offset word loads now share the same proof and execution lane when the live base register plus immediate offset resolves to an aligned EWRAM/IWRAM/common ROM word surface. Unaligned addresses and non-word load variants remain on the generic path.
 - Direct-safe Thumb register-offset word loads now share the same proof and execution lane when the live base register plus live offset register resolve to an aligned EWRAM/IWRAM/common ROM word surface. Unaligned addresses and non-word load variants remain on the generic path.
 - Direct-safe ARM single-data-transfer immediate word loads now share the same proof and execution lane when the condition passes and the pre-indexed no-writeback runtime address resolves to an aligned EWRAM/IWRAM/common ROM word surface. Condition-failed, writeback, PC-destination, unaligned, byte, register-offset, and special-region cases remain on the generic path.
-- Next: extend the direct-safe memory-plan lane to ARM single-data-transfer register-offset word loads whose runtime address can prove a ROM/WRAM-safe surface.
+- Direct-safe ARM single-data-transfer register-offset word loads now share the same proof and execution lane when the condition passes and the pre-indexed no-writeback shifted-register runtime address resolves to an aligned EWRAM/IWRAM/common ROM word surface. Condition-failed, writeback, PC-destination, unaligned, byte, immediate-halfword/signed, block-transfer, and special-region cases remain on the generic path.
+- Next: start the block-owned runtime-boundary budget slice for proven active-tail bursts so safe ROM/WRAM block work can consume a quiet CPU window without re-entering boundary scaffolding around every instruction.
 - Invalidate block plans on WAITCNT, prefetch-sensitive transitions, executable RAM writes, and mapping changes.
 
 ### Done When
