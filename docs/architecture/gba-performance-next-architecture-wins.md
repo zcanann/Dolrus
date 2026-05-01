@@ -36,20 +36,46 @@ Remaining measurement refinements should be driven by actual counter gaps, espec
 
 Done enough to proceed when a diagnostic run can distinguish missing opcode coverage, memory-region proof failure, block cursor/cache overhead, or runtime-boundary fallback. Use those numbers to choose the first Priority 2 slice rather than adding more boundary proof helpers.
 
-Latest sampled counter read (`Mario & Luigi - Superstar Saga`, 5s idle, after Thumb block-transfer shape counters) says direct-safe memory-plan execution was about 155k instructions, generic `thumb_load_store` was about 85k instructions, and generic `thumb_block_data_transfer` was about 15k instructions. The Thumb load/store miss buckets are still almost entirely unsupported regions, led by MMIO `0x4`, ROM `0x8`, and `0xd`, with only about 100 unsupported signed-operation misses. Treat this as evidence that more direct-safe WRAM load/store lanes are not the next win.
+Latest sampled counter read (`Mario & Luigi - Superstar Saga`, 5s idle, after the first Thumb POP direct-safe lane) says direct-safe memory-plan execution was about 188k instructions, generic `thumb_load_store` was about 107k instructions, and generic `thumb_block_data_transfer` was about 11.5k instructions. The direct-safe Thumb block-transfer miss bucket is now empty, which means the attempted `pop_no_pc` cases are either proven safe and executed directly or conservatively kept out of active-tail execution before the direct-safe executor is asked.
 
-The first Thumb block-transfer shape read says the hot generic block-transfer shapes are `pop_no_pc` at about 8.4k, `push_lr` at about 4.2k, `store_multiple_no_pc` at about 1.2k, and `load_multiple_writeback_no_pc` at about 1.2k over the 5s idle smoke. Direct-safe block-transfer miss shapes remain empty because block transfers are not yet attempted by the direct-safe memory-plan executor.
+The current hot generic Thumb block-transfer shapes are `push_lr` at about 5.3k, `store_multiple_no_pc` at about 2.4k, `load_multiple_writeback_no_pc` at about 2.3k, and residual `pop_no_pc` at about 1.5k over the 5s idle smoke. Treat this as evidence that the next measured win is store-side Thumb block transfer, not more EWRAM/IWRAM single load/store variants.
 
-## Priority 2: Cover Hot Thumb Memory Families
+## Priority 2: Cover Hot Thumb Block Transfers
 
-Goal: make the block runner cover the workload that is actually hot instead of adding more narrow single-load variants.
+Goal: make the block runner cover the hot stack/data movement shapes that were still falling back through generic Thumb block-data-transfer dispatch.
+
+Current Thumb block-transfer state:
+
+- Direct-safe `pop_no_pc` for aligned EWRAM/IWRAM stack loads is in place.
+- The `pop_no_pc` lane keeps writeback and register-list ordering exact, rejects unaligned stack bases, rejects PC-in-list/empty-list/base-in-list cases, and leaves special regions on the generic path.
+- Compact accumulated timing for direct-safe block loads is in place.
+- Thumb block-transfer shape counters are in the boot-smoke text and JSON output for generic dispatch, register-only run misses, and direct-safe plan misses.
+
+Next target Thumb block transfer:
+
+- Add a direct-safe `push_lr` lane for aligned EWRAM/IWRAM stack stores.
+- Keep store-side executable WRAM invalidation exact: invalidate each written word span or a proven compact range, and stop carrying the active-tail cursor after the store.
+- Preserve stack-pointer writeback, descending push start address, LR inclusion, and register-list ordering exactly.
+- Keep BIOS, MMIO, save memory, GPIO/RTC/EEPROM, VRAM/OAM/palette, unaligned addresses, PC-in-list/empty-list edge cases, and unsupported stack regions on the generic path.
+- Reuse compact accumulated timing for block stores rather than rebuilding the generic instruction cycle counter per transferred word.
+
+After `push_lr`, widen only if the smoke/profile still shows the family hot:
+
+- Add `store_multiple_no_pc` for aligned EWRAM/IWRAM store-multiple.
+- Add `load_multiple_writeback_no_pc` for aligned EWRAM/IWRAM load-multiple without PC.
+- Keep load-with-base-in-list, PC-in-list, empty-list, special-region, and unaligned cases generic until each has a focused contract.
+
+Done when `execute_thumb_opcode_with_optional_cached_decoded_instruction` and Thumb block-data-transfer helpers fall substantially in steady-state profiles for ROMs dominated by WRAM stack and data movement.
+
+## Priority 3: Keep Thumb Load/Store Coverage Profile-Led
+
+Goal: avoid adding more narrow single-load variants unless the counters show they cover real remaining workload.
 
 Current Thumb load/store state:
 
 - Direct-safe store lanes for aligned Thumb immediate-offset and register-offset word stores to EWRAM/IWRAM are in place.
 - Direct-safe load lanes for aligned Thumb immediate-offset and register-offset byte, halfword, and word loads to EWRAM/IWRAM are in place.
 - Direct-safe store lanes for aligned Thumb immediate-offset and register-offset byte and halfword stores to EWRAM/IWRAM are in place.
-- Thumb load/store shape counters are in the boot-smoke text and JSON output for generic dispatch, register-only run misses, and direct-safe plan misses.
 - Executable WRAM direct-safe stores invalidate affected block plans and stop the carried active-tail cursor before another cached execution can observe stale code.
 
 Next target Thumb load/store:
@@ -59,17 +85,9 @@ Next target Thumb load/store:
 - Add signed byte/halfword load lanes only if counters show they are hot outside the current sample; the current sample only saw about 203 unsupported-operation direct-safe misses.
 - Preserve all special-region and unaligned behavior on the generic path.
 
-Second target Thumb block data transfer:
+Done when new captures show a specific Thumb load/store shape/region pair is hot enough to justify another direct-safe lane, or when the existing unsupported-region misses are intentionally left generic.
 
-- Add a block-plan lane for common Thumb push/pop and load/store-multiple shapes when the base address proves an aligned direct EWRAM/IWRAM surface.
-- Start with `pop_no_pc` and `push_lr`, then widen to `store_multiple_no_pc` and `load_multiple_writeback_no_pc` if the first lane pays off.
-- Keep writeback, stack-pointer updates, and register-list ordering exact.
-- Keep BIOS, MMIO, save memory, GPIO/RTC/EEPROM, VRAM/OAM/palette, unaligned addresses, executable RAM writes, and PC-in-list cases on the generic path until each has a specific contract.
-- Use compact accumulated timing facts instead of rebuilding the generic instruction cycle counter for every transferred word.
-
-Done when `execute_thumb_opcode_with_optional_cached_decoded_instruction`, Thumb block-data-transfer helpers, and Thumb load/store helpers fall substantially in steady-state profiles for ROMs dominated by WRAM stack and data movement.
-
-## Priority 3: Keep Block Cursors Hot
+## Priority 4: Keep Block Cursors Hot
 
 Goal: pay block lookup and decode-cache costs once per run, not once per instruction-shaped step.
 
@@ -85,7 +103,7 @@ Tasks:
 
 Done when active-tail cursor lookup, block slot lookup, decoded op slab lookup, and cached decoded instruction lookup stop being visible costs during safe ROM/WRAM block runs.
 
-## Priority 4: Rework Runtime Boundaries After Coverage Improves
+## Priority 5: Rework Runtime Boundaries After Coverage Improves
 
 Goal: ask once how many CPU cycles are safe before a hardware/runtime boundary, let the block consume that budget, then service the boundary once.
 
@@ -101,7 +119,7 @@ Next runtime work:
 
 Done when `service_runtime_step_cycles`, `service_instruction_runtime_boundaries`, `service_exact_runtime_boundary_cycle`, `machine_local_runtime_quiet_window`, and scheduler-only fallback counts fall during quiet ROM/WRAM execution.
 
-## Priority 5: Widen Linked-Session Windows
+## Priority 6: Widen Linked-Session Windows
 
 Goal: stop forcing independent GBAs through unnecessarily small cross-machine step windows.
 
@@ -114,7 +132,7 @@ Tasks:
 
 Done when linked-session stepping stops appearing as a major contributor for sessions with no active cable-visible transfer.
 
-## Priority 6: Optimize PPU Scanline Work
+## Priority 7: Optimize PPU Scanline Work
 
 Goal: improve visible-frame cost after CPU/runtime pressure stops dominating.
 

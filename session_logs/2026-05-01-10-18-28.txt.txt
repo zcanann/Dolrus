@@ -1,0 +1,33 @@
+Session: 2026-05-01 10:18:28
+
+Runbook: EXECUTION RUNBOOK
+
+Summary:
+- Continued the GBA performance architecture plan from the latest logs and performance doc.
+- Added the first direct-safe Thumb block-data-transfer lane: aligned EWRAM/IWRAM `pop_no_pc`.
+- Updated the architecture-wins doc so completed `pop_no_pc` work is baseline and the next measured task is `push_lr`.
+
+Implementation:
+- Marked safe Thumb `POP` without PC as a conservative block candidate and direct-safe memory-plan candidate.
+- Added a direct-safe Thumb block-transfer executor path for `POP {rlist}` without PC, restricted to aligned SP-backed EWRAM/IWRAM loads.
+- Preserved generic fallback for unaligned stack bases, PC-in-list, empty lists, base-in-list writeback skip cases, and unsupported/special memory regions.
+- Added compact accumulated timing for direct-safe block loads using the existing block-transfer body timing formula.
+- Added regression coverage for aligned direct-safe POP and unaligned fallback.
+
+Smoke data:
+- Command: `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 5 --scenario idle --allow-visual-failures --json-out "..\captures\boot-smoke-after-thumb-pop-direct-safe.json"`
+- Result: `VisibleProgress`, 99 frames, 17 unique nonblank frames, final visible frame complete.
+- ARM7TDMI counters: `direct_safe=188107`, `generic=554316`, `thumb_block_shapes=[push_lr=5302,store_multiple_no_pc=2372,load_multiple_writeback_no_pc=2340,pop_no_pc=1497]`.
+- Direct-safe Thumb block-transfer miss shapes are now `[none]`; remaining register-only miss bucket still reports `pop_no_pc=9275`, which is expected because this family is handled by the direct-safe memory lane rather than register-only execution.
+- Removed the generated JSON report after reading the results.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_pop -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb -- --nocapture`
+- `cargo test --workspace`
+
+Next recommended task:
+- Add the direct-safe `push_lr` Thumb block-transfer store lane for aligned EWRAM/IWRAM stack stores.
+- Preserve store invalidation carefully: invalidate executable WRAM writes and stop carrying the active-tail cursor after the direct-safe store.
+- After `push_lr`, re-smoke and only then decide whether to widen to `store_multiple_no_pc` and `load_multiple_writeback_no_pc`.

@@ -2,10 +2,11 @@ use common_errors::DolrusError;
 use common_types::{Arena, ArenaHandle, ScratchVec};
 use emulation_arm_arm7tdmi::{
     Arm7tdmiArmHalfwordSignedDataTransferOffset, Arm7tdmiArmHalfwordSignedDataTransferOpcode, Arm7tdmiArmSingleDataTransferOffset,
-    Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation,
-    decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
+    Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferOpcode, Arm7tdmiThumbLoadStoreOpcode,
+    Arm7tdmiThumbLoadStoreOperation, decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode,
+    decode_arm7tdmi_thumb_block_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
-use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
+use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
 use emulation_gba_memory::GbaMemoryMap;
 
@@ -1681,6 +1682,7 @@ fn is_conservative_block_candidate(decoded_instruction: CachedDecodedInstruction
         DecodedHandlerKind::ArmSingleDataTransfer => is_arm_single_data_transfer_load_candidate(decoded_instruction.raw_opcode_bits),
         DecodedHandlerKind::ArmHalfwordSignedDataTransfer => is_arm_halfword_signed_data_transfer_load_candidate(decoded_instruction.raw_opcode_bits),
         DecodedHandlerKind::ThumbLoadStore => is_thumb_load_store_block_candidate(decoded_instruction.raw_opcode_bits as u16),
+        DecodedHandlerKind::ThumbBlockDataTransfer => thumb_block_data_transfer_can_attempt_direct_safe_memory_plan(decoded_instruction.raw_opcode_bits as u16),
         _ => false,
     }
 }
@@ -1812,6 +1814,9 @@ fn block_op_can_attempt_direct_safe_runtime_memory_plan(block_op: DecodedBlockOp
         GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => thumb_load_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16),
         GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset => thumb_store_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16),
         GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset => thumb_store_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16),
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbBlockDataTransfer => {
+            thumb_block_data_transfer_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16)
+        }
         _ => false,
     }
 }
@@ -1867,6 +1872,18 @@ fn thumb_store_can_attempt_direct_safe_memory_plan(raw_opcode_bits: u16) -> bool
             operation: Arm7tdmiThumbLoadStoreOperation::StoreWord | Arm7tdmiThumbLoadStoreOperation::StoreByte | Arm7tdmiThumbLoadStoreOperation::StoreHalfword,
             ..
         })
+    )
+}
+
+fn thumb_block_data_transfer_can_attempt_direct_safe_memory_plan(raw_opcode_bits: u16) -> bool {
+    matches!(
+        decode_arm7tdmi_thumb_block_data_transfer_opcode(raw_opcode_bits),
+        Some(Arm7tdmiThumbBlockDataTransferOpcode::Load {
+            base_register_index: ARM_STACK_POINTER_REGISTER_INDEX,
+            register_list,
+            increment_address: true,
+            pre_index: false,
+        }) if register_list != 0 && register_list & (1 << ARM_PROGRAM_COUNTER_REGISTER_INDEX) == 0
     )
 }
 
