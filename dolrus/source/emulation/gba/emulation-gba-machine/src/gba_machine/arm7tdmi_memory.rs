@@ -344,6 +344,18 @@ impl Drop for GbaMachineArm7tdmiExecutionContext<'_> {
 }
 
 impl GbaMachine {
+    pub(super) fn invalidate_arm7tdmi_decode_cache_for_work_ram_write(
+        &mut self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) {
+        self.arm7tdmi_active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
+        self.arm7tdmi_block_store
+            .invalidate_work_ram_write(address, access_width);
+        self.arm7tdmi_decode_cache
+            .invalidate_work_ram_write(address, access_width);
+    }
+
     #[cfg(test)]
     pub(crate) fn with_arm7tdmi_memory<ResultValue>(
         &mut self,
@@ -1206,7 +1218,7 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
             .record_data_store(execution_mode, instruction_address, access_width, address, value);
     }
 
-    fn invalidate_arm7tdmi_decode_cache_for_work_ram_write(
+    pub(super) fn invalidate_arm7tdmi_decode_cache_for_work_ram_write(
         &mut self,
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,

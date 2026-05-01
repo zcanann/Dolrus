@@ -40,13 +40,16 @@ Latest sampled counter read (`Mario & Luigi - Superstar Saga`, 5s idle) says `th
 
 Goal: make the block runner cover the workload that is actually hot instead of adding more narrow single-load variants.
 
-First target Thumb load/store:
+Current Thumb load/store state:
 
-- Add direct-safe store lanes for aligned Thumb immediate-offset and register-offset word stores to EWRAM/IWRAM.
+- Direct-safe store lanes for aligned Thumb immediate-offset and register-offset word stores to EWRAM/IWRAM are in place.
+- Executable WRAM direct-safe stores invalidate affected block plans and stop the carried active-tail cursor before another cached execution can observe stale code.
+
+Next target Thumb load/store:
+
 - Add plan/miss sub-buckets for Thumb load/store operation shape if the first store slice does not move the `thumb_load_store` miss count enough.
 - Add load/store halfword and byte lanes only after word stores prove worthwhile in counters.
 - Preserve all special-region and unaligned behavior on the generic path.
-- Make executable RAM stores invalidate affected block plans before another cached execution can observe stale code.
 
 Second target Thumb block data transfer:
 

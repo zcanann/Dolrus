@@ -31,6 +31,12 @@ pub enum GbaMemoryMapDirectSafeLoadSurface {
     Rom { cartridge_local_address: u32 },
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMemoryMapDirectSafeStoreSurface {
+    Ewram { local_address: u32 },
+    Iwram { local_address: u32 },
+}
+
 const GBA_BIOS_START_ADDRESS: u32 = 0x0000_0000;
 const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
 
@@ -452,6 +458,22 @@ impl GbaMemoryMap {
         }
     }
 
+    pub fn direct_safe_word_store_surface(
+        &self,
+        address: u32,
+    ) -> Option<GbaMemoryMapDirectSafeStoreSurface> {
+        let aligned_address = Arm7tdmiMemoryAccessWidth::Word.aligned_address(normalize_bus_address(address));
+        match aligned_address >> 24 {
+            0x02 => Some(GbaMemoryMapDirectSafeStoreSurface::Ewram {
+                local_address: mirrored_local_address_with_mask(aligned_address, GBA_EWRAM_START_ADDRESS, GBA_EWRAM_LOCAL_MASK),
+            }),
+            0x03 => Some(GbaMemoryMapDirectSafeStoreSurface::Iwram {
+                local_address: mirrored_local_address_with_mask(aligned_address, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_LOCAL_MASK),
+            }),
+            _ => None,
+        }
+    }
+
     pub fn load_direct_safe_word(
         &self,
         surface: GbaMemoryMapDirectSafeLoadSurface,
@@ -463,6 +485,17 @@ impl GbaMemoryMap {
                 .cartridge()?
                 .read_common_case_rom_word_aligned(cartridge_local_address)
                 .ok_or_else(|| DolrusError::new("GBA memory map direct-safe ROM word surface was no longer readable")),
+        }
+    }
+
+    pub fn store_direct_safe_word(
+        &mut self,
+        surface: GbaMemoryMapDirectSafeStoreSurface,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        match surface {
+            GbaMemoryMapDirectSafeStoreSurface::Ewram { local_address } => self.ewram_mut()?.write_local_word_aligned(local_address, value),
+            GbaMemoryMapDirectSafeStoreSurface::Iwram { local_address } => self.iwram_mut()?.write_local_word_aligned(local_address, value),
         }
     }
 

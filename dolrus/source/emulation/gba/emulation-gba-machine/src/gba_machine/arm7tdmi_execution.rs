@@ -26,8 +26,8 @@ use super::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefetchedOpcodeSt
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiGamePakPrefetchState, GbaMachineArm7tdmiInstructionFetchTimingPlan,
     GbaMachineArm7tdmiTimingSurface, arm_instruction_multiply_wait_cycle_count, arm_instruction_register_shift_wait_cycle_count,
-    direct_safe_load_materialized_instruction_timing_outcome, register_only_materialized_instruction_timing_outcome,
-    thumb_instruction_multiply_wait_cycle_count, thumb_instruction_register_shift_wait_cycle_count,
+    direct_safe_load_materialized_instruction_timing_outcome, direct_safe_store_materialized_instruction_timing_outcome,
+    register_only_materialized_instruction_timing_outcome, thumb_instruction_multiply_wait_cycle_count, thumb_instruction_register_shift_wait_cycle_count,
 };
 use super::hle_software_interrupt::{decode_hle_arm_software_interrupt, decode_hle_thumb_software_interrupt};
 use crate::gba_machine_arm7tdmi_instruction_step::{GbaMachineArm7tdmiInstructionExecutionOutcome, GbaMachineArm7tdmiInstructionStep};
@@ -360,6 +360,8 @@ impl GbaMachine {
                 | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
                 | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
                 | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset
+                | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset
+                | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset
         ) {
             self.arm7tdmi_performance_counters
                 .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::DirectSafeMemoryPlanUnsupported);
@@ -383,7 +385,9 @@ impl GbaMachine {
             }
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => ArmExecutionMode::Thumb,
+            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset
+            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset
+            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset => ArmExecutionMode::Thumb,
             _ => return Ok(None),
         };
         if execution_mode != expected_execution_mode {
@@ -424,23 +428,77 @@ impl GbaMachine {
         self.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
         let timing_surface = self.arm7tdmi_timing_surface;
 
-        let loaded_value = self
-            .memory_map
-            .load_direct_safe_word(direct_safe_plan.surface())?;
-        self.arm7tdmi_register_file
-            .write_register(destination_register_index, loaded_value)?;
-        advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
+        let (timing_outcome, execution_outcome, next_tail_cursor) = match direct_safe_plan.memory_plan_kind() {
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate
+            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset
+            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
+            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
+            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => {
+                let load_surface = direct_safe_plan
+                    .load_surface()
+                    .ok_or_else(|| DolrusError::new("gba machine direct-safe load plan had no load surface"))?;
+                let loaded_value = self.memory_map.load_direct_safe_word(load_surface)?;
+                self.arm7tdmi_register_file
+                    .write_register(destination_register_index, loaded_value)?;
+                advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
 
-        let timing_outcome = direct_safe_load_materialized_instruction_timing_outcome(
-            fetch_kind,
-            instruction_address,
-            GbaMachineArm7tdmiInstructionFetchTimingPlan::new(instruction_access_region, execution_mode),
-            instruction_access_width,
-            direct_safe_plan.address(),
-            direct_safe_plan.access_width(),
-            game_pak_prefetch_state,
-            timing_surface,
-        )?;
+                let timing_outcome = direct_safe_load_materialized_instruction_timing_outcome(
+                    fetch_kind,
+                    instruction_address,
+                    GbaMachineArm7tdmiInstructionFetchTimingPlan::new(instruction_access_region, execution_mode),
+                    instruction_access_width,
+                    direct_safe_plan.address(),
+                    direct_safe_plan.access_width(),
+                    game_pak_prefetch_state,
+                    timing_surface,
+                )?;
+                let execution_outcome = match execution_mode {
+                    ArmExecutionMode::Arm => GbaMachineArm7tdmiInstructionExecutionOutcome::Arm(Arm7tdmiArmOpcodeExecutionOutcome::SingleDataTransfer(
+                        Arm7tdmiArmLoadStoreExecutionOutcome::LoadRegister {
+                            register_index: destination_register_index,
+                            value: loaded_value,
+                        },
+                    )),
+                    ArmExecutionMode::Thumb => GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb(Arm7tdmiThumbOpcodeExecutionOutcome::LoadStore(
+                        Arm7tdmiThumbLoadStoreExecutionOutcome::LoadRegister {
+                            register_index: destination_register_index,
+                            value: loaded_value,
+                        },
+                    )),
+                };
+
+                (timing_outcome, execution_outcome, next_tail_cursor)
+            }
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset => {
+                let store_surface = direct_safe_plan
+                    .store_surface()
+                    .ok_or_else(|| DolrusError::new("gba machine direct-safe store plan had no store surface"))?;
+                let stored_value = self
+                    .arm7tdmi_register_file
+                    .read_register(destination_register_index)?;
+                self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(direct_safe_plan.address(), direct_safe_plan.access_width());
+                self.memory_map
+                    .store_direct_safe_word(store_surface, stored_value)?;
+                advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
+
+                let timing_outcome = direct_safe_store_materialized_instruction_timing_outcome(
+                    fetch_kind,
+                    instruction_address,
+                    GbaMachineArm7tdmiInstructionFetchTimingPlan::new(instruction_access_region, execution_mode),
+                    instruction_access_width,
+                    direct_safe_plan.address(),
+                    direct_safe_plan.access_width(),
+                    game_pak_prefetch_state,
+                    timing_surface,
+                )?;
+                let execution_outcome = GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb(Arm7tdmiThumbOpcodeExecutionOutcome::LoadStore(
+                    Arm7tdmiThumbLoadStoreExecutionOutcome::Store,
+                ));
+
+                (timing_outcome, execution_outcome, None)
+            }
+            _ => return Ok(None),
+        };
 
         self.arm7tdmi_game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
@@ -452,20 +510,7 @@ impl GbaMachine {
             execution_mode,
             instruction_address,
             opcode_bits,
-            match execution_mode {
-                ArmExecutionMode::Arm => GbaMachineArm7tdmiInstructionExecutionOutcome::Arm(Arm7tdmiArmOpcodeExecutionOutcome::SingleDataTransfer(
-                    Arm7tdmiArmLoadStoreExecutionOutcome::LoadRegister {
-                        register_index: destination_register_index,
-                        value: loaded_value,
-                    },
-                )),
-                ArmExecutionMode::Thumb => GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb(Arm7tdmiThumbOpcodeExecutionOutcome::LoadStore(
-                    Arm7tdmiThumbLoadStoreExecutionOutcome::LoadRegister {
-                        register_index: destination_register_index,
-                        value: loaded_value,
-                    },
-                )),
-            },
+            execution_outcome,
             None,
         );
         Ok(Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)))

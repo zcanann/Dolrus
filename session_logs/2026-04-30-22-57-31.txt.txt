@@ -1,0 +1,21 @@
+Continued the GBA performance architecture plan from the current `gba-performance-next-architecture-wins.md` Priority 2 Thumb load/store target.
+
+Implemented direct-safe Thumb word-store coverage:
+
+- Added WRAM-only direct-safe word-store surfaces in `emulation-gba-memory`, parallel to the existing direct-safe load surfaces but limited to EWRAM/IWRAM.
+- Added Thumb immediate-offset and register-offset `StoreWord` memory plan kinds.
+- Allowed those store shapes to be conservative block candidates and direct-safe runtime memory-plan candidates.
+- Extended direct-safe block memory-plan proof to produce store surfaces for aligned EWRAM/IWRAM Thumb word stores.
+- Added direct-safe store execution in the active-tail memory-plan path.
+- Added compact direct-safe store timing that uses `DataStore` access timing instead of the load timing source.
+- Added a `GbaMachine` cache invalidation helper for direct-safe executable-WRAM stores, and made direct-safe stores stop carrying the active-tail cursor after invalidation so stale block metadata is not reused.
+- Updated block-store and execution tests for store plan preclassification, proof, store execution, and generic/direct machine state equivalence.
+
+Updated `docs/architecture/gba-performance-next-architecture-wins.md` to mark aligned Thumb word stores and executable-WRAM invalidation as completed, leaving operation-shape miss buckets and byte/halfword lanes as the next Thumb load/store work.
+
+Verification:
+
+- `cargo test -p emulation-gba-machine direct_safe_thumb -- --nocapture`
+- `cargo test -p emulation-gba-machine memory_plan -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`

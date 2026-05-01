@@ -16,4 +16,4 @@ mod gba_memory_map_test_support;
 mod gba_memory_map_unmapped_low_memory_tests;
 
 pub use gba_detached_memory::GbaDetachedMemory;
-pub use gba_memory_map::{GbaMemoryMap, GbaMemoryMapDirectSafeLoadSurface};
+pub use gba_memory_map::{GbaMemoryMap, GbaMemoryMapDirectSafeLoadSurface, GbaMemoryMapDirectSafeStoreSurface};

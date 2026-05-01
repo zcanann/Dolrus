@@ -5,7 +5,7 @@ use emulation_arm_arm7tdmi::{
 };
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_arm_interpreter::{evaluate_arm_shifted_register_operand, should_execute_arm_opcode};
-use emulation_gba_memory::GbaMemoryMapDirectSafeLoadSurface;
+use emulation_gba_memory::{GbaMemoryMapDirectSafeLoadSurface, GbaMemoryMapDirectSafeStoreSurface};
 
 use super::GbaMachine;
 use super::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiBlockMemoryPlanKind};
@@ -18,11 +18,17 @@ pub(super) struct GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
     address: u32,
     access_width: Arm7tdmiMemoryAccessWidth,
     destination_register_index: usize,
-    surface: GbaMemoryMapDirectSafeLoadSurface,
+    surface: GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface {
+    Load(GbaMemoryMapDirectSafeLoadSurface),
+    Store(GbaMemoryMapDirectSafeStoreSurface),
 }
 
 impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
-    const fn new(
+    const fn new_load(
         memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
@@ -34,7 +40,23 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
             address,
             access_width,
             destination_register_index,
-            surface,
+            surface: GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(surface),
+        }
+    }
+
+    const fn new_store(
+        memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        destination_register_index: usize,
+        surface: GbaMemoryMapDirectSafeStoreSurface,
+    ) -> Self {
+        Self {
+            memory_plan_kind,
+            address,
+            access_width,
+            destination_register_index,
+            surface: GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(surface),
         }
     }
 
@@ -54,8 +76,18 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
         self.destination_register_index
     }
 
-    pub(super) const fn surface(self) -> GbaMemoryMapDirectSafeLoadSurface {
-        self.surface
+    pub(super) const fn load_surface(self) -> Option<GbaMemoryMapDirectSafeLoadSurface> {
+        match self.surface {
+            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(surface) => Some(surface),
+            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(_) => None,
+        }
+    }
+
+    pub(super) const fn store_surface(self) -> Option<GbaMemoryMapDirectSafeStoreSurface> {
+        match self.surface {
+            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(_) => None,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(surface) => Some(surface),
+        }
     }
 }
 
@@ -81,6 +113,12 @@ impl GbaMachine {
             }
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => {
                 self.prove_direct_safe_thumb_register_offset_load_block_memory_plan(active_block_tail_cursor)
+            }
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset => {
+                self.prove_direct_safe_thumb_immediate_offset_store_block_memory_plan(active_block_tail_cursor)
+            }
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset => {
+                self.prove_direct_safe_thumb_register_offset_store_block_memory_plan(active_block_tail_cursor)
             }
             _ => Ok(None),
         }
@@ -126,7 +164,7 @@ impl GbaMachine {
             return Ok(None);
         };
 
-        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new(
+        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_load(
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate,
             load_address,
             Arm7tdmiMemoryAccessWidth::Word,
@@ -176,7 +214,7 @@ impl GbaMachine {
             return Ok(None);
         };
 
-        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new(
+        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_load(
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset,
             load_address,
             Arm7tdmiMemoryAccessWidth::Word,
@@ -205,7 +243,7 @@ impl GbaMachine {
             return Ok(None);
         };
 
-        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new(
+        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_load(
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad,
             Arm7tdmiMemoryAccessWidth::Word.aligned_address(load_address),
             Arm7tdmiMemoryAccessWidth::Word,
@@ -238,7 +276,7 @@ impl GbaMachine {
             return Ok(None);
         };
 
-        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new(
+        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_load(
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset,
             load_address,
             Arm7tdmiMemoryAccessWidth::Word,
@@ -274,9 +312,78 @@ impl GbaMachine {
             return Ok(None);
         };
 
-        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new(
+        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_load(
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset,
             load_address,
+            Arm7tdmiMemoryAccessWidth::Word,
+            data_register_index,
+            surface,
+        )))
+    }
+
+    fn prove_direct_safe_thumb_immediate_offset_store_block_memory_plan(
+        &self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
+        let Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset {
+            base_register_index,
+            data_register_index,
+            immediate_offset,
+            operation: Arm7tdmiThumbLoadStoreOperation::StoreWord,
+        }) = decode_arm7tdmi_thumb_load_store_opcode(active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16)
+        else {
+            return Ok(None);
+        };
+
+        let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
+        let store_address = base_address.wrapping_add(immediate_offset);
+        if store_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(store_address) {
+            return Ok(None);
+        }
+
+        let Some(surface) = self.memory_map.direct_safe_word_store_surface(store_address) else {
+            return Ok(None);
+        };
+
+        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_store(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset,
+            store_address,
+            Arm7tdmiMemoryAccessWidth::Word,
+            data_register_index,
+            surface,
+        )))
+    }
+
+    fn prove_direct_safe_thumb_register_offset_store_block_memory_plan(
+        &self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
+        let Some(Arm7tdmiThumbLoadStoreOpcode::RegisterOffset {
+            base_register_index,
+            offset_register_index,
+            data_register_index,
+            operation: Arm7tdmiThumbLoadStoreOperation::StoreWord,
+        }) = decode_arm7tdmi_thumb_load_store_opcode(active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16)
+        else {
+            return Ok(None);
+        };
+
+        let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
+        let offset_value = self
+            .arm7tdmi_register_file
+            .read_register(offset_register_index)?;
+        let store_address = base_address.wrapping_add(offset_value);
+        if store_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(store_address) {
+            return Ok(None);
+        }
+
+        let Some(surface) = self.memory_map.direct_safe_word_store_surface(store_address) else {
+            return Ok(None);
+        };
+
+        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_store(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset,
+            store_address,
             Arm7tdmiMemoryAccessWidth::Word,
             data_register_index,
             surface,
