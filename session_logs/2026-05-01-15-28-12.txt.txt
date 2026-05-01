@@ -1,0 +1,24 @@
+Session: architecture wins doc pruning
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-01-15-20-56.txt.txt
+- session_logs/2026-05-01-15-15-57.txt.txt
+- docs/architecture/gba-performance-next-architecture-wins.md
+
+Changes:
+- Pruned completed runtime-boundary cleanup work from active task lists.
+- Pruned completed Thumb push_no_lr direct-safe work from active task lists.
+- Marked those completed slices as current baseline instead of future work.
+- Reordered Priority 1 around a fresh desktop reprofile after commits cacb6ba7, 7385aa3c, and 54418b9a.
+- Refocused Priority 2 on carrying block-owned runtime deadlines across more active-tail exits and cursor transitions.
+- Refocused Priority 3 on explaining residual Thumb block-transfer misses after push_no_lr coverage.
+
+Validation:
+- git diff --check
+- Docs-only change; cargo test was not run.
+
+Next:
+- Capture a comparable post-cleanup desktop CPU profile.
+- Use live_reconcile and boundary-function deltas to decide whether runtime-generation invalidation or block-owned runtime deadlines should be executed next.

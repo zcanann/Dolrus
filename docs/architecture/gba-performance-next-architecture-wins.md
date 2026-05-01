@@ -4,27 +4,21 @@ This is the active short list for the next GBA performance sessions. It is profi
 
 ## Current Profile Read
 
-Latest desktop profile (`app-desktop`, PID 14872, 2026-05-01) says the current architecture is correct enough to keep building on, but the recent safety work has not paid for itself yet. We are on track conceptually, but not on throughput.
+Latest desktop profile (`app-desktop`, PID 14872, 2026-05-01) was captured before the most recent runtime-boundary cleanup and `push_no_lr` direct-safe lane. It still says the current architecture is correct enough to keep building on, but throughput is not where it needs to be.
 
-Compared with the previous desktop profile:
+Desktop profile findings that still matter:
 
 - Generic cached ARM7TDMI execution remains the largest bucket at about 42% total CPU. The direct-safe and register-only lanes are helping, but they still do not cover enough execution to make generic cached dispatch stop dominating.
 - Runtime-boundary work got hotter, not colder. `service_runtime_step_cycles_with_proven_quiet_window` rose to about 16%, `service_runtime_step_cycles` to about 13%, `service_recorded_exact_runtime_boundary_cycle` to about 8.5%, `service_exact_runtime_boundary_cycle` to about 8.1%, `machine_local_runtime_quiet_window` to about 8.8%, and `next_non_low_power_scheduler_runtime_boundary` to about 7.5%.
-- This confirms the backfire: broad live PPU/audio/timer/serial rechecks restored correctness, but they are now being paid repeatedly in the instruction hot loop. The next win is to replace those broad rechecks with versioned fact invalidation, not to add another ad hoc proof helper.
-- Thumb block-data-transfer is still hot: generic Thumb opcode execution is about 10%, the decoded Thumb block-transfer executor is about 5.7%, block-transfer store is about 2.9%, and block-transfer load is about 2.1%. The existing POP/PUSH/STM/LDM direct-safe lanes are useful but not enough.
+- Broad live PPU/audio/timer/serial rechecks were the suspected backfire, but the latest boot-smoke counters show `live_reconcile=0` for Mario & Luigi idle after duplicate fresh-source reconciliation was removed. Reprofile desktop before investing deeply in runtime source-generation invalidation.
+- Thumb block-data-transfer is still hot: generic Thumb opcode execution is about 10%, the decoded Thumb block-transfer executor is about 5.7%, block-transfer store is about 2.9%, and block-transfer load is about 2.1%. `push_no_lr` direct-safe coverage landed after this capture, so the next profile should verify whether residual block-transfer heat is mostly unsupported regions and edge cases.
 - PPU/frame capture is now visible enough to keep on the board: visible scanline capture is about 7%, bitmap scanline output is about 5.9%, and object visibility caching is about 2.6%. Do not start here while CPU/runtime dominates, but it is no longer invisible.
 - Linked-session orchestration is also visible in desktop captures: `run_linked_session_worker` is about 24.8% and `step_machines_into_outcomes` about 24%. If the capture has no cable-visible serial transfer, cross-machine windows are likely still too small.
 - Host shell/startup costs are not the current issue. The desktop/UI path is below the emulator hot loop and should not distract from GBA machine/runtime work.
 
-Latest comparable boot-smoke counter read (`Mario & Luigi - Superstar Saga`, idle, 2026-05-01, after proven exact-boundary prefix recheck and named region diagnostics) completed 5s with 293 visible frame updates. Generic cached dispatch was about 1.56M instructions, register-only active-tail execution about 1.67M, and direct-safe memory execution about 482k. Runtime-boundary pressure remained high: about 3.19M quiet-window queries, 1.38M generic runtime flushes, 523k exact runtime cycles, and 69.0k failed eventless attempts. Top direct-safe miss regions were `io`, `game_pak_wait0`, `ewram`, `save_or_gpio`, and `iwram`.
+Latest comparable boot-smoke counter read (`Mario & Luigi - Superstar Saga`, idle, 2026-05-01, after standard batch proof reuse and `push_no_lr` direct-safe coverage) completed 5s with visible progress. Generic cached dispatch stayed around 1.56M instructions, register-only active-tail execution stayed around 1.67M, and direct-safe memory execution rose to about 487k. Runtime-boundary pressure improved but remains high: about 2.96M quiet-window queries, 1.16M generic runtime flushes, 522k exact runtime cycles, and 68k failed eventless attempts. Top direct-safe miss regions remain `io`, `game_pak_wait0`, `ewram`, `save_or_gpio`, and `iwram`.
 
-Newest implementation slice: fresh eventful/scheduler boundary construction no longer performs a second live PPU/audio/timer/serial reconciliation after asking those same sources directly. Cached boundary uses still keep the live reconciliation safety net. Boot-smoke diagnostics now report `live_reconcile` plus per-source buckets (`ppu`, `audio`, `timer`, `serial`), so the next smoke/profile can tell whether remaining cached-boundary churn is real invalidation pressure or just stale proof plumbing.
-
-Post-slice boot smoke (`Mario & Luigi - Superstar Saga`, idle, 5s, 2026-05-01) stayed visible-progress stable with 294 visible frame updates. It reported `live_reconcile=0`, which means this scenario was paying duplicate fresh-source checks rather than cached-boundary correction. The next desktop profile should tell whether this removes the `record_live_eventful_runtime_boundary_source_candidates` backfire in the heavier capture path.
-
-Follow-up slice: standard runtime-batched instruction flushes now carry their already-proven quiet window into runtime service, matching the runtime-safe active-tail path. A comparable 5s Mario & Luigi idle smoke stayed visible-progress stable with 296 visible frame updates. Generic runtime flushes fell from about 1.38M to about 1.16M, quiet-window queries fell from about 3.19M to about 2.97M, and proven runtime flushes rose from about 565k to about 789k. This is a real step toward block-owned runtime deadlines, but exact runtime boundary cycles still sit around 522k and remain a priority.
-
-Thumb block-transfer follow-up: aligned `push_no_lr` now shares the direct-safe stack-store lane with `push_lr`. A comparable 5s Mario & Luigi idle smoke stayed visible-progress stable with 295 visible frame updates, direct-safe memory-plan execution rose from about 482k to about 487k, and `push_no_lr` dropped out of the top generic Thumb block-transfer shapes. It still appears in register-only miss counters because it is memory-writing, but that miss can now fall through to direct-safe block-transfer execution.
+Recent completed work is now baseline: duplicate fresh-source live reconciliation is gone, standard runtime-batched flushes reuse their proven quiet window, boot-smoke reports live-reconciliation source buckets, and aligned `push_no_lr` shares the direct-safe Thumb stack-store lane.
 
 ## Direction: Region Fact Execution Model
 
@@ -55,27 +49,25 @@ Current baseline:
 - Fresh eventful/scheduler runtime-boundary construction avoids duplicate live source reconciliation.
 - Cached runtime-boundary reconciliation has named performance counters by live source.
 - Standard runtime-batched instruction flushes now reuse their current proven quiet window instead of forcing an immediate generic runtime-boundary re-query.
+- Aligned Thumb `push_no_lr` and `push_lr` stack stores share direct-safe block-transfer execution.
 
 Keep special regions conservative by default. BIOS, MMIO, save memory, GPIO/RTC/EEPROM, palette, VRAM, OAM, open-bus-like behavior, and uncertain cartridge areas should not grant broad safe-region flags until each has focused contracts.
 
-## Priority 1: Replace Broad Runtime Rechecks With Versioned Facts
+## Priority 1: Reprofile Runtime Boundary Costs
 
-Goal: keep the correctness restored by live boundary reconciliation without paying full PPU/audio/timer/serial queries on every hot-loop proof use.
+Goal: get a new desktop profile after the runtime-boundary cleanup slices so we do not optimize the stale pre-cleanup profile.
 
-Why first: the latest desktop profile shows runtime-boundary functions regressed into the main bottleneck cluster. More opcode lanes will not pay off if every run still bounces through broad live deadline reconciliation.
+Why first: boot smoke improved materially, but only the desktop profile can show whether `service_runtime_step_cycles`, quiet-window lookup, and exact-boundary service improved in the heavier app path.
 
 Tasks:
 
-- Add generation/freshness state for runtime-boundary facts, parallel to memory-region proof generations.
-- Identify which writes/state transitions actually invalidate PPU phase, frame-publication, audio, timer, serial/link, IRQ-entry, low-power, DMA, and audio-MMIO replay deadlines.
-- Reprofile desktop with this slice before building more runtime-generation machinery; if `live_reconcile` stays near zero but boundary functions remain hot, prioritize block-owned deadlines over source-generation invalidation.
-- If desktop `live_reconcile` is nonzero, use the top source bucket to choose the first generation owner instead of guessing.
-- Replace cached-boundary live candidate recording and live re-query paths with cheap generation checks where the invalidation source is known.
-- Keep the current live recheck fallback for unknown or simultaneous boundary cases until each has focused regression coverage.
-- Split exact eventful-boundary service from scheduler-only deadlines so a scheduler-only proof can be rejected or consumed without recomputing unrelated PPU/audio/timer candidates.
-- Add stale runtime-fact rejection counters once generation tokens exist; keep them distinct from the current live-reconciliation counters.
+- Capture a new comparable desktop CPU profile after commits `cacb6ba7`, `7385aa3c`, and `54418b9a`.
+- Check whether `live_reconcile` remains near zero in desktop-like execution.
+- If `live_reconcile` is nonzero, use the top source bucket to choose the first runtime-generation owner.
+- If `live_reconcile` is near zero and boundary functions remain hot, skip broad generation scaffolding for now and continue block-owned deadline work.
+- Compare `service_runtime_step_cycles`, `service_runtime_step_cycles_with_proven_quiet_window`, `machine_local_runtime_quiet_window`, exact-boundary service, generic runtime flushes, and quiet-window queries against the last desktop profile.
 
-Done when `machine_local_runtime_quiet_window`, `batchable_instruction_runtime_quiet_window`, `next_non_low_power_scheduler_runtime_boundary`, cached-boundary live reconciliation, and exact-boundary service fall in a comparable desktop profile without losing boot-smoke stability.
+Done when the doc has a post-cleanup desktop read and the next implementation priority is chosen from current data rather than the stale pre-cleanup capture.
 
 ## Priority 2: Carry One Block-Owned Runtime Deadline
 
@@ -87,16 +79,16 @@ Tasks:
 
 - Cache one conservative CPU execution deadline for a block attempt, covering PPU edges, timers, audio, serial/link, IRQ entry, low-power wake, DMA, audio MMIO replay, frame publication, and host observation.
 - Store the deadline as a proof token with source generations, not as an unchecked cycle count.
-- Extend the carried proven quiet-window model beyond standard runtime batching so active-tail runs can keep one block-owned runtime deadline across more exits and cursor transitions.
+- Extend the carried proven quiet-window model beyond the standard runtime-batched path so active-tail runs keep one block-owned runtime deadline across more exits and cursor transitions.
 - Let IRQ-entry and audio-MMIO replay deadlines stop active-tail bursts without a fresh broad runtime-boundary query.
 - Service scheduler-only deadlines on conservative existing paths until each has focused tests.
 - Fall back immediately for diagnostics, active serial/JoyBus, pending DMA/service work, low-power state, audio replay, uncertain invalidation, or simultaneous boundaries that lack regression coverage.
 
 Done when `service_runtime_step_cycles_with_proven_quiet_window`, `service_runtime_step_cycles`, `service_instruction_runtime_boundaries`, `service_exact_runtime_boundary_cycle`, and exact-boundary cycle counts fall during quiet ROM/WRAM execution.
 
-## Priority 3: Explain Residual Hot Thumb Block Transfers
+## Priority 3: Explain Residual Thumb Block-Transfer Misses
 
-Goal: make the block runner cover the hot stack/data movement shapes that are still falling back through generic Thumb block-data-transfer dispatch.
+Goal: decide whether remaining Thumb block-transfer heat is worth more lanes or should stay generic because it is region/edge-case limited.
 
 Already baseline:
 
@@ -108,10 +100,10 @@ Already baseline:
 - Compact accumulated timing for direct-safe block loads and stores.
 - Thumb block-transfer shape counters in boot-smoke text and JSON output.
 
-Next tasks:
+Tasks:
 
-- Reprofile or inspect counters to explain why the desktop profile still spends about 5.7% in decoded Thumb block-transfer execution.
-- Distinguish residual generic cases by shape plus region: unsupported special regions, `io`, `game_pak_wait0`, `save_or_gpio`, unaligned bases, PC-in-list, empty-list, base-in-list writeback skip, or cases that never reach active-tail direct-safe planning.
+- Inspect post-`push_no_lr` counters to explain residual direct-safe misses, currently mostly `store_multiple_no_pc` and `load_multiple_writeback_no_pc`.
+- Distinguish misses by shape plus region: unsupported special regions, `io`, `game_pak_wait0`, `save_or_gpio`, unaligned bases, PC-in-list, empty-list, base-in-list writeback skip, or cases that never reach active-tail direct-safe planning.
 - If the hot misses are ordinary `game_pak_wait0` ROM reads with safe timing, add a focused region-fact contract before adding a lane.
 - If the hot misses are edge cases, leave them generic and move to runtime/PPU work.
 
