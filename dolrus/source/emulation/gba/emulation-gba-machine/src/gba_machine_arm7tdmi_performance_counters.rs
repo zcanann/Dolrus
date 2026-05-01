@@ -9,6 +9,7 @@ pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ACCESS_WIDTH_COUNT: 
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT: usize = 16;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT: usize = 7;
 pub const GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT: usize = 18;
+pub const GBA_MACHINE_ARM7TDMI_RUNTIME_BOUNDARY_LIVE_RECONCILE_SOURCE_COUNT: usize = 4;
 pub const GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_COUNT: usize = 11;
 pub const GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT: usize = 18;
 
@@ -32,6 +33,36 @@ pub enum GbaMachineArm7tdmiPerformanceHandlerKind {
     ThumbBlockDataTransfer,
     ThumbBranch,
     ThumbException,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource {
+    Ppu,
+    Audio,
+    Timer,
+    Serial,
+}
+
+impl GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource {
+    pub const ALL: [Self; GBA_MACHINE_ARM7TDMI_RUNTIME_BOUNDARY_LIVE_RECONCILE_SOURCE_COUNT] = [Self::Ppu, Self::Audio, Self::Timer, Self::Serial];
+
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Ppu => 0,
+            Self::Audio => 1,
+            Self::Timer => 2,
+            Self::Serial => 3,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Ppu => "ppu",
+            Self::Audio => "audio",
+            Self::Timer => "timer",
+            Self::Serial => "serial",
+        }
+    }
 }
 
 impl GbaMachineArm7tdmiPerformanceHandlerKind {
@@ -506,6 +537,8 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     generic_runtime_flush_count: u64,
     exact_runtime_boundary_cycle_count: u64,
     scheduler_only_runtime_boundary_count: u64,
+    runtime_boundary_live_reconcile_count: u64,
+    runtime_boundary_live_reconcile_source_counts: [u64; GBA_MACHINE_ARM7TDMI_RUNTIME_BOUNDARY_LIVE_RECONCILE_SOURCE_COUNT],
     decode_cache_lookup_count: u64,
     decode_cache_hit_count: u64,
     block_cache_lookup_count: u64,
@@ -582,6 +615,14 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn scheduler_only_runtime_boundary_count(self) -> u64 {
         self.scheduler_only_runtime_boundary_count
+    }
+
+    pub const fn runtime_boundary_live_reconcile_count(self) -> u64 {
+        self.runtime_boundary_live_reconcile_count
+    }
+
+    pub const fn runtime_boundary_live_reconcile_source_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_RUNTIME_BOUNDARY_LIVE_RECONCILE_SOURCE_COUNT] {
+        self.runtime_boundary_live_reconcile_source_counts
     }
 
     pub const fn decode_cache_lookup_count(self) -> u64 {
@@ -809,6 +850,19 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     pub(crate) fn record_scheduler_only_runtime_boundary(&mut self) {
         if self.enabled {
             self.scheduler_only_runtime_boundary_count = self.scheduler_only_runtime_boundary_count.saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_runtime_boundary_live_reconcile(
+        &mut self,
+        source: GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource,
+    ) {
+        if self.enabled {
+            self.runtime_boundary_live_reconcile_count = self.runtime_boundary_live_reconcile_count.saturating_add(1);
+            let source_index = source.index();
+            self.runtime_boundary_live_reconcile_source_counts[source_index] =
+                self.runtime_boundary_live_reconcile_source_counts[source_index].saturating_add(1);
         }
     }
 

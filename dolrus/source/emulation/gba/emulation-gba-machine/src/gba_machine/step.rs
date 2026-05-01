@@ -24,7 +24,7 @@ use super::dma_service::GbaMachineDmaServiceSummary;
 use super::runtime_deadline_cache::GbaMachineRuntimeDeadlineSource;
 use super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState};
 use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionStep;
-use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiBlockFallbackReason;
+use crate::gba_machine_arm7tdmi_performance_counters::{GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource};
 use crate::{
     GbaMachineDmaServiceDiagnostics, GbaMachineDmaServiceTrigger, GbaMachineRuntimeBoundaryDiagnosticReason, GbaMachineStepCollection, GbaMachineStepOutcome,
 };
@@ -933,33 +933,77 @@ fn record_runtime_boundary_source_bitmask_candidate(
     }
 }
 
+fn record_live_runtime_boundary_source_candidate(
+    machine: &mut GbaMachine,
+    next_boundary: &mut Option<(GbaMachineRuntimeBoundary, u8)>,
+    cycle_count: Option<u32>,
+    reason: GbaMachineRuntimeBoundaryReason,
+    source: GbaMachineRuntimeDeadlineSource,
+) {
+    let Some(candidate_cycle_count) = cycle_count else {
+        return;
+    };
+    let reconciles_boundary = match next_boundary {
+        Some((next_boundary, _)) if candidate_cycle_count > next_boundary.cycle_count => false,
+        Some((next_boundary, source_bitmask)) if candidate_cycle_count == next_boundary.cycle_count => *source_bitmask & source.bitmask() == 0,
+        _ => true,
+    };
+
+    record_runtime_boundary_source_candidate(next_boundary, Some(candidate_cycle_count), reason, source);
+    if reconciles_boundary {
+        if let Some(reconcile_source) = runtime_boundary_live_reconcile_source(source) {
+            machine
+                .arm7tdmi_performance_counters
+                .record_runtime_boundary_live_reconcile(reconcile_source);
+        }
+    }
+}
+
+const fn runtime_boundary_live_reconcile_source(source: GbaMachineRuntimeDeadlineSource) -> Option<GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource> {
+    match source {
+        GbaMachineRuntimeDeadlineSource::Ppu => Some(GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource::Ppu),
+        GbaMachineRuntimeDeadlineSource::Audio => Some(GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource::Audio),
+        GbaMachineRuntimeDeadlineSource::Timer => Some(GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource::Timer),
+        GbaMachineRuntimeDeadlineSource::Serial => Some(GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource::Serial),
+        GbaMachineRuntimeDeadlineSource::IrqDelay | GbaMachineRuntimeDeadlineSource::AudioMmioReplay => None,
+    }
+}
+
 fn record_live_eventful_runtime_boundary_source_candidates(
-    machine: &GbaMachine,
+    machine: &mut GbaMachine,
     next_boundary: &mut Option<(GbaMachineRuntimeBoundary, u8)>,
 ) {
-    record_runtime_boundary_source_candidate(
+    let ppu_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+    record_live_runtime_boundary_source_candidate(
+        machine,
         next_boundary,
-        Some(machine.ppu_controller.cycles_until_next_phase_edge()),
+        Some(ppu_cycle_count),
         GbaMachineRuntimeBoundaryReason::PpuPhaseEdge,
         GbaMachineRuntimeDeadlineSource::Ppu,
     );
-    record_runtime_boundary_source_candidate(
+    let audio_cycle_count = machine.audio_controller.cycles_until_next_eventless_boundary();
+    record_live_runtime_boundary_source_candidate(
+        machine,
         next_boundary,
-        Some(machine.audio_controller.cycles_until_next_eventless_boundary()),
+        Some(audio_cycle_count),
         GbaMachineRuntimeBoundaryReason::AudioSample,
         GbaMachineRuntimeDeadlineSource::Audio,
     );
-    record_runtime_boundary_source_candidate(
+    let timer_cycle_count = machine.timer_controller.cycles_until_next_eventless_boundary();
+    record_live_runtime_boundary_source_candidate(
+        machine,
         next_boundary,
-        machine.timer_controller.cycles_until_next_eventless_boundary(),
+        timer_cycle_count,
         GbaMachineRuntimeBoundaryReason::TimerOverflow,
         GbaMachineRuntimeDeadlineSource::Timer,
     );
-    record_runtime_boundary_source_candidate(
+    let serial_cycle_count = machine
+        .serial_controller
+        .cycles_until_next_eventless_boundary_from_local_state();
+    record_live_runtime_boundary_source_candidate(
+        machine,
         next_boundary,
-        machine
-            .serial_controller
-            .cycles_until_next_eventless_boundary_from_local_state(),
+        serial_cycle_count,
         GbaMachineRuntimeBoundaryReason::SerialTransfer,
         GbaMachineRuntimeDeadlineSource::Serial,
     );
@@ -1091,7 +1135,6 @@ fn eventful_runtime_boundary_and_sources(machine: &mut GbaMachine) -> Result<Opt
         GbaMachineRuntimeBoundaryReason::SerialTransfer,
         GbaMachineRuntimeDeadlineSource::Serial,
     );
-    record_live_eventful_runtime_boundary_source_candidates(machine, &mut next_boundary_and_sources);
 
     machine.set_cached_eventful_runtime_boundary(
         next_boundary_and_sources
@@ -1137,7 +1180,6 @@ fn next_non_low_power_scheduler_runtime_boundary(machine: &mut GbaMachine) -> Re
         GbaMachineRuntimeBoundaryReason::AudioMmioReplayWrite,
         GbaMachineRuntimeDeadlineSource::AudioMmioReplay,
     );
-    record_live_eventful_runtime_boundary_source_candidates(machine, &mut next_boundary_and_sources);
 
     machine.set_cached_non_low_power_scheduler_runtime_boundary(
         next_boundary_and_sources
@@ -3537,7 +3579,7 @@ mod tests {
         service_exact_runtime_boundary_cycle, service_instruction_runtime_boundaries, service_runtime_step_cycles,
         service_runtime_step_cycles_with_proven_quiet_window, step_runtime_hardware_chunk, try_advance_runtime_eventlessly,
     };
-    use crate::GbaMachineRuntimeBoundaryDiagnosticReason;
+    use crate::{GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource, GbaMachineRuntimeBoundaryDiagnosticReason};
 
     const AUDIO_CONTROL_HALFWORD_STORE_OPCODE: u32 = 0xE1C0_10B0;
     const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
@@ -3726,6 +3768,23 @@ mod tests {
     }
 
     #[test]
+    fn fresh_eventful_runtime_boundary_does_not_record_live_reconciliation() {
+        let mut machine = GbaMachine::new().unwrap();
+        machine.set_arm7tdmi_performance_counters_enabled(true);
+        machine.reset_arm7tdmi_performance_counters();
+
+        let next_boundary = next_eventless_runtime_boundary(&mut machine).unwrap();
+
+        assert!(next_boundary.is_some());
+        assert_eq!(
+            machine
+                .arm7tdmi_performance_counters()
+                .runtime_boundary_live_reconcile_count(),
+            0
+        );
+    }
+
+    #[test]
     fn eventless_runtime_advance_cycle_count_uses_positive_cached_boundary() {
         let mut machine = GbaMachine::new().unwrap();
         let ppu_source_bitmask = GbaMachineRuntimeDeadlineSource::Ppu.bitmask();
@@ -3769,6 +3828,30 @@ mod tests {
                 .contains(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge)
         );
         assert_eq!(machine.cached_eventful_runtime_boundary(), Some(Some((6, ppu_source_bitmask))));
+    }
+
+    #[test]
+    fn stale_cached_eventful_runtime_boundary_records_live_reconciliation_source() {
+        let mut machine = GbaMachine::new().unwrap();
+        let ppu_source_bitmask = GbaMachineRuntimeDeadlineSource::Ppu.bitmask();
+        let ppu_advance_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge() - 6;
+        machine
+            .ppu_controller
+            .advance_cycles_without_phase_edge(ppu_advance_cycle_count)
+            .unwrap();
+        machine.set_cached_eventful_runtime_boundary(Some((20, ppu_source_bitmask)));
+        machine.set_arm7tdmi_performance_counters_enabled(true);
+        machine.reset_arm7tdmi_performance_counters();
+
+        let next_boundary = next_eventless_runtime_boundary(&mut machine).unwrap().unwrap();
+        let performance_counters = machine.arm7tdmi_performance_counters();
+
+        assert_eq!(next_boundary.cycle_count, 6);
+        assert_eq!(performance_counters.runtime_boundary_live_reconcile_count(), 1);
+        assert_eq!(
+            performance_counters.runtime_boundary_live_reconcile_source_counts()[GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource::Ppu.index()],
+            1
+        );
     }
 
     #[test]

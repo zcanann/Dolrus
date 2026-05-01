@@ -18,6 +18,10 @@ Compared with the previous desktop profile:
 
 Latest comparable boot-smoke counter read (`Mario & Luigi - Superstar Saga`, idle, 2026-05-01, after proven exact-boundary prefix recheck and named region diagnostics) completed 5s with 293 visible frame updates. Generic cached dispatch was about 1.56M instructions, register-only active-tail execution about 1.67M, and direct-safe memory execution about 482k. Runtime-boundary pressure remained high: about 3.19M quiet-window queries, 1.38M generic runtime flushes, 523k exact runtime cycles, and 69.0k failed eventless attempts. Top direct-safe miss regions were `io`, `game_pak_wait0`, `ewram`, `save_or_gpio`, and `iwram`.
 
+Newest implementation slice: fresh eventful/scheduler boundary construction no longer performs a second live PPU/audio/timer/serial reconciliation after asking those same sources directly. Cached boundary uses still keep the live reconciliation safety net. Boot-smoke diagnostics now report `live_reconcile` plus per-source buckets (`ppu`, `audio`, `timer`, `serial`), so the next smoke/profile can tell whether remaining cached-boundary churn is real invalidation pressure or just stale proof plumbing.
+
+Post-slice boot smoke (`Mario & Luigi - Superstar Saga`, idle, 5s, 2026-05-01) stayed visible-progress stable with 294 visible frame updates. It reported `live_reconcile=0`, which means this scenario was paying duplicate fresh-source checks rather than cached-boundary correction. The next desktop profile should tell whether this removes the `record_live_eventful_runtime_boundary_source_candidates` backfire in the heavier capture path.
+
 ## Direction: Region Fact Execution Model
 
 Goal: converge direct-safe execution, block reuse, runtime-boundary proofs, and memory/timing invalidation into one region-fact model.
@@ -44,6 +48,8 @@ Current baseline:
 - Cached blocks carry execution-region proof with lane-local address range, page generation, and per-block fetch flags.
 - Direct-safe memory proof tokens carry region fact flags, WRAM code-generation stamps, and waitstate timing generation IDs.
 - Direct-safe single-memory plans validate carried proof tokens at the execution boundary before consuming an active-tail cursor.
+- Fresh eventful/scheduler runtime-boundary construction avoids duplicate live source reconciliation.
+- Cached runtime-boundary reconciliation has named performance counters by live source.
 
 Keep special regions conservative by default. BIOS, MMIO, save memory, GPIO/RTC/EEPROM, palette, VRAM, OAM, open-bus-like behavior, and uncertain cartridge areas should not grant broad safe-region flags until each has focused contracts.
 
@@ -57,12 +63,14 @@ Tasks:
 
 - Add generation/freshness state for runtime-boundary facts, parallel to memory-region proof generations.
 - Identify which writes/state transitions actually invalidate PPU phase, frame-publication, audio, timer, serial/link, IRQ-entry, low-power, DMA, and audio-MMIO replay deadlines.
-- Replace broad live candidate recording and live re-query paths with cheap generation checks where the invalidation source is known.
+- Reprofile desktop with this slice before building more runtime-generation machinery; if `live_reconcile` stays near zero but boundary functions remain hot, prioritize block-owned deadlines over source-generation invalidation.
+- If desktop `live_reconcile` is nonzero, use the top source bucket to choose the first generation owner instead of guessing.
+- Replace cached-boundary live candidate recording and live re-query paths with cheap generation checks where the invalidation source is known.
 - Keep the current live recheck fallback for unknown or simultaneous boundary cases until each has focused regression coverage.
 - Split exact eventful-boundary service from scheduler-only deadlines so a scheduler-only proof can be rejected or consumed without recomputing unrelated PPU/audio/timer candidates.
-- Add counters for stale runtime-fact rejection by source so the next smoke can tell whether timer, audio, PPU, serial, or IRQ state is causing churn.
+- Add stale runtime-fact rejection counters once generation tokens exist; keep them distinct from the current live-reconciliation counters.
 
-Done when `machine_local_runtime_quiet_window`, `batchable_instruction_runtime_quiet_window`, `next_non_low_power_scheduler_runtime_boundary`, `eventful_runtime_boundary_and_sources`, and `record_live_eventful_runtime_boundary_source_candidates` fall in a comparable desktop profile without losing boot-smoke stability.
+Done when `machine_local_runtime_quiet_window`, `batchable_instruction_runtime_quiet_window`, `next_non_low_power_scheduler_runtime_boundary`, cached-boundary live reconciliation, and exact-boundary service fall in a comparable desktop profile without losing boot-smoke stability.
 
 ## Priority 2: Carry One Block-Owned Runtime Deadline
 
