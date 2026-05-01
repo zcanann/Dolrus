@@ -9,6 +9,7 @@ use emulation_gba_memory::{GbaMemoryMapDirectSafeLoadSurface, GbaMemoryMapDirect
 
 use super::GbaMachine;
 use super::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiBlockMemoryPlanKind};
+use super::arm7tdmi_execution_region_facts::{GbaMachineDirectSafeLoadProof, GbaMachineDirectSafeStoreProof};
 
 const THUMB_LITERAL_LOAD_BASE_ADDRESS_MASK: u32 = 0xFFFF_FFFC;
 
@@ -23,40 +24,44 @@ pub(super) struct GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface {
-    Load(GbaMemoryMapDirectSafeLoadSurface),
-    Store(GbaMemoryMapDirectSafeStoreSurface),
+    Load(GbaMachineDirectSafeLoadProof),
+    Store(GbaMachineDirectSafeStoreProof),
 }
 
 impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
-    const fn new_load(
+    fn new_load(
         memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
         destination_register_index: usize,
-        surface: GbaMemoryMapDirectSafeLoadSurface,
+        proof: GbaMachineDirectSafeLoadProof,
     ) -> Self {
+        debug_assert_eq!(proof.address(), address);
+        debug_assert_eq!(proof.access_width(), access_width);
         Self {
             memory_plan_kind,
             address,
             access_width,
             destination_register_index,
-            surface: GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(surface),
+            surface: GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(proof),
         }
     }
 
-    const fn new_store(
+    fn new_store(
         memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
         destination_register_index: usize,
-        surface: GbaMemoryMapDirectSafeStoreSurface,
+        proof: GbaMachineDirectSafeStoreProof,
     ) -> Self {
+        debug_assert_eq!(proof.address(), address);
+        debug_assert_eq!(proof.access_width(), access_width);
         Self {
             memory_plan_kind,
             address,
             access_width,
             destination_register_index,
-            surface: GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(surface),
+            surface: GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(proof),
         }
     }
 
@@ -78,7 +83,7 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
 
     pub(super) const fn load_surface(self) -> Option<GbaMemoryMapDirectSafeLoadSurface> {
         match self.surface {
-            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(surface) => Some(surface),
+            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(proof) => Some(proof.load_surface()),
             GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(_) => None,
         }
     }
@@ -86,7 +91,7 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
     pub(super) const fn store_surface(self) -> Option<GbaMemoryMapDirectSafeStoreSurface> {
         match self.surface {
             GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(_) => None,
-            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(surface) => Some(surface),
+            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(proof) => Some(proof.store_surface()),
         }
     }
 }
@@ -160,7 +165,7 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let Some(surface) = self.memory_map.direct_safe_word_load_surface(load_address)? else {
+        let Some(proof) = self.prove_direct_safe_load_region(load_address, Arm7tdmiMemoryAccessWidth::Word)? else {
             return Ok(None);
         };
 
@@ -169,7 +174,7 @@ impl GbaMachine {
             load_address,
             Arm7tdmiMemoryAccessWidth::Word,
             destination_register_index,
-            surface,
+            proof,
         )))
     }
 
@@ -210,7 +215,7 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let Some(surface) = self.memory_map.direct_safe_word_load_surface(load_address)? else {
+        let Some(proof) = self.prove_direct_safe_load_region(load_address, Arm7tdmiMemoryAccessWidth::Word)? else {
             return Ok(None);
         };
 
@@ -219,7 +224,7 @@ impl GbaMachine {
             load_address,
             Arm7tdmiMemoryAccessWidth::Word,
             destination_register_index,
-            surface,
+            proof,
         )))
     }
 
@@ -239,7 +244,7 @@ impl GbaMachine {
             .arm7tdmi_register_file
             .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
         let load_address = (program_counter_value & THUMB_LITERAL_LOAD_BASE_ADDRESS_MASK).wrapping_add(immediate_offset);
-        let Some(surface) = self.memory_map.direct_safe_word_load_surface(load_address)? else {
+        let Some(proof) = self.prove_direct_safe_load_region(load_address, Arm7tdmiMemoryAccessWidth::Word)? else {
             return Ok(None);
         };
 
@@ -248,7 +253,7 @@ impl GbaMachine {
             Arm7tdmiMemoryAccessWidth::Word.aligned_address(load_address),
             Arm7tdmiMemoryAccessWidth::Word,
             destination_register_index,
-            surface,
+            proof,
         )))
     }
 
@@ -278,10 +283,7 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let Some(surface) = self
-            .memory_map
-            .direct_safe_load_surface(load_address, access_width)?
-        else {
+        let Some(proof) = self.prove_direct_safe_load_region(load_address, access_width)? else {
             return Ok(None);
         };
 
@@ -290,7 +292,7 @@ impl GbaMachine {
             load_address,
             access_width,
             data_register_index,
-            surface,
+            proof,
         )))
     }
 
@@ -323,10 +325,7 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let Some(surface) = self
-            .memory_map
-            .direct_safe_load_surface(load_address, access_width)?
-        else {
+        let Some(proof) = self.prove_direct_safe_load_region(load_address, access_width)? else {
             return Ok(None);
         };
 
@@ -335,7 +334,7 @@ impl GbaMachine {
             load_address,
             access_width,
             data_register_index,
-            surface,
+            proof,
         )))
     }
 
@@ -365,10 +364,7 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let Some(surface) = self
-            .memory_map
-            .direct_safe_store_surface(store_address, access_width)
-        else {
+        let Some(proof) = self.prove_direct_safe_store_region(store_address, access_width) else {
             return Ok(None);
         };
 
@@ -377,7 +373,7 @@ impl GbaMachine {
             store_address,
             access_width,
             data_register_index,
-            surface,
+            proof,
         )))
     }
 
@@ -410,10 +406,7 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let Some(surface) = self
-            .memory_map
-            .direct_safe_store_surface(store_address, access_width)
-        else {
+        let Some(proof) = self.prove_direct_safe_store_region(store_address, access_width) else {
             return Ok(None);
         };
 
@@ -422,7 +415,7 @@ impl GbaMachine {
             store_address,
             access_width,
             data_register_index,
-            surface,
+            proof,
         )))
     }
 

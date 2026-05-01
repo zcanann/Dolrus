@@ -1,0 +1,21 @@
+Session: GBA region fact execution migration slice
+
+Context:
+- Continued from the architecture-wins direction that compares Dolrus' fast execution model to a normalized region plus richer state model.
+- Targeted a conservative first migration step rather than a broad rewrite: existing direct-safe lanes should ask a machine-level proof layer for memory facts before future work adds stale-proof generation rejection.
+
+Changes:
+- Added `arm7tdmi_execution_region_facts.rs` with typed direct-safe load/store proof tokens and region kinds for EWRAM, IWRAM, and ROM.
+- Routed direct-safe ARM/Thumb single memory block plans through `prove_direct_safe_load_region` / `prove_direct_safe_store_region`.
+- Changed direct-safe block memory plans to store proof tokens instead of raw memory-map surfaces while preserving the current executor/test-facing surface accessors.
+- Replaced the duplicated Thumb block-transfer WRAM-only load/store helpers with the same proof layer, including a WRAM-only load proof filter and store proof invalidation metadata.
+- Routed direct-safe memory-plan miss diagnostics through the proof helpers so the plan and diagnostic paths agree on what counts as a safe region.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to mark the first proof-token migration slice as in place and identify generation IDs/stale-proof rejection as the next architecture slice.
+
+Verification:
+- `cargo test -p emulation-gba-machine direct_safe_thumb -- --nocapture`
+- `cargo test --workspace`
+
+Next:
+- Add cheap region generation IDs to direct-safe proof tokens and block plans, then bump/reject them on executable WRAM writes, WAITCNT/prefetch changes, cartridge mapping/state changes, and timing-affecting MMIO writes.
+- After generation rejection exists, continue the measured Priority 2 lane: direct-safe `load_multiple_writeback_no_pc`.

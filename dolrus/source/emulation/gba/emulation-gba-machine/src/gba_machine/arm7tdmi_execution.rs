@@ -17,7 +17,6 @@ use emulation_arm_interpreter::{
     try_execute_thumb_address_operation_opcode, try_execute_thumb_data_processing_opcode, try_execute_thumb_register_operation_opcode,
 };
 use emulation_gba_firmware::{GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD, GBA_FIRMWARE_HLE_IRQ_RETURN_PREFETCH_WORD};
-use emulation_gba_memory::{GbaMemoryMapDirectSafeLoadSurface, GbaMemoryMapDirectSafeStoreSurface};
 
 use super::GbaMachine;
 use super::arm7tdmi_block_store::{
@@ -651,10 +650,12 @@ impl GbaMachine {
                 for transfer_index in 0..block_transfer_plan.register_walk_plan.register_count() {
                     let transfer_address = checked_thumb_block_transfer_word_address(block_transfer_plan.start_address, transfer_index)
                         .ok_or_else(|| DolrusError::new("gba machine direct-safe Thumb block-transfer address overflowed after proof"))?;
-                    let load_surface = self
-                        .direct_safe_wram_word_load_surface(transfer_address)?
+                    let load_proof = self
+                        .prove_direct_safe_work_ram_load_region(transfer_address, Arm7tdmiMemoryAccessWidth::Word)?
                         .ok_or_else(|| DolrusError::new("gba machine direct-safe Thumb block-transfer load surface was no longer available"))?;
-                    let loaded_value = self.memory_map.load_direct_safe_word(load_surface)?;
+                    let loaded_value = self
+                        .memory_map
+                        .load_direct_safe_word(load_proof.load_surface())?;
                     let register_index = block_transfer_plan
                         .register_walk_plan
                         .register_index_at(transfer_index);
@@ -689,16 +690,18 @@ impl GbaMachine {
                 for transfer_index in 0..block_transfer_plan.register_walk_plan.register_count() {
                     let transfer_address = checked_thumb_block_transfer_word_address(block_transfer_plan.start_address, transfer_index)
                         .ok_or_else(|| DolrusError::new("gba machine direct-safe Thumb block-transfer address overflowed after proof"))?;
-                    let store_surface = self
-                        .direct_safe_wram_word_store_surface(transfer_address)
+                    let store_proof = self
+                        .prove_direct_safe_store_region(transfer_address, Arm7tdmiMemoryAccessWidth::Word)
                         .ok_or_else(|| DolrusError::new("gba machine direct-safe Thumb block-transfer store surface was no longer available"))?;
                     let register_index = block_transfer_plan
                         .register_walk_plan
                         .register_index_at(transfer_index);
                     let stored_value = self.arm7tdmi_register_file.read_register(register_index)?;
-                    self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(transfer_address, Arm7tdmiMemoryAccessWidth::Word);
+                    if store_proof.invalidates_code_on_write() {
+                        self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(store_proof.address(), store_proof.access_width());
+                    }
                     self.memory_map
-                        .store_direct_safe_word(store_surface, stored_value)?;
+                        .store_direct_safe_word(store_proof.store_surface(), stored_value)?;
                 }
                 self.arm7tdmi_register_file
                     .write_register(block_transfer_plan.base_writeback.register_index, block_transfer_plan.base_writeback.value)?;
@@ -781,7 +784,7 @@ impl GbaMachine {
                 return Ok(None);
             };
             if self
-                .direct_safe_wram_word_load_surface(transfer_address)?
+                .prove_direct_safe_work_ram_load_region(transfer_address, Arm7tdmiMemoryAccessWidth::Word)?
                 .is_none()
             {
                 return Ok(None);
@@ -843,7 +846,7 @@ impl GbaMachine {
                 return Ok(None);
             };
             if self
-                .direct_safe_wram_word_store_surface(transfer_address)
+                .prove_direct_safe_store_region(transfer_address, Arm7tdmiMemoryAccessWidth::Word)
                 .is_none()
             {
                 return Ok(None);
@@ -902,7 +905,7 @@ impl GbaMachine {
                 return Ok(None);
             };
             if self
-                .direct_safe_wram_word_store_surface(transfer_address)
+                .prove_direct_safe_store_region(transfer_address, Arm7tdmiMemoryAccessWidth::Word)
                 .is_none()
             {
                 return Ok(None);
@@ -920,26 +923,6 @@ impl GbaMachine {
             start_address: base_address,
             transfer_word_count: register_walk_plan.register_count(),
         }))
-    }
-
-    fn direct_safe_wram_word_load_surface(
-        &self,
-        address: u32,
-    ) -> Result<Option<GbaMemoryMapDirectSafeLoadSurface>, DolrusError> {
-        let Some(surface) = self.memory_map.direct_safe_word_load_surface(address)? else {
-            return Ok(None);
-        };
-        match surface {
-            GbaMemoryMapDirectSafeLoadSurface::Ewram { .. } | GbaMemoryMapDirectSafeLoadSurface::Iwram { .. } => Ok(Some(surface)),
-            GbaMemoryMapDirectSafeLoadSurface::Rom { .. } => Ok(None),
-        }
-    }
-
-    fn direct_safe_wram_word_store_surface(
-        &self,
-        address: u32,
-    ) -> Option<GbaMemoryMapDirectSafeStoreSurface> {
-        self.memory_map.direct_safe_word_store_surface(address)
     }
 
     fn direct_safe_thumb_block_tail_cursor_matches_current_execution(
@@ -1153,8 +1136,7 @@ impl GbaMachine {
 
         if store {
             if self
-                .memory_map
-                .direct_safe_store_surface(address, access_width)
+                .prove_direct_safe_store_region(address, access_width)
                 .is_some()
             {
                 Ok(GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::Unknown)
@@ -1172,8 +1154,7 @@ impl GbaMachine {
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, DolrusError> {
         if self
-            .memory_map
-            .direct_safe_load_surface(address, access_width)?
+            .prove_direct_safe_load_region(address, access_width)?
             .is_some()
         {
             return Ok(GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::Unknown);

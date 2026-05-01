@@ -60,8 +60,9 @@ This does not mean regions execute themselves. A fast block still needs three si
 
 Near-term use:
 
-- Keep landing the measured direct-safe opcode lanes, but avoid duplicating more region logic than necessary.
-- When the next direct-safe lane repeats address-region proof or invalidation code for the third time, extract a small `GbaExecutionRegionMap` or equivalent helper that returns typed proof tokens for fetch/load/store.
+- Keep landing the measured direct-safe opcode lanes through the machine-level region proof helpers, rather than calling raw memory-map direct-safe surfaces from each opcode lane.
+- The first migration slice is in place: direct-safe load/store plans now store typed proof tokens, single Thumb/ARM memory plans ask one helper for proof, and Thumb block-transfer lanes use the same WRAM-only proof filter for load/store surfaces.
+- Next architecture slice: attach cheap generation IDs to proof tokens and block plans so executable WRAM writes, WAITCNT/prefetch changes, cartridge state changes, and timing-affecting MMIO writes can reject stale facts without re-scanning broad block state.
 - Keep special regions conservative by default. BIOS, MMIO, save memory, GPIO/RTC/EEPROM, palette, VRAM, OAM, open-bus-like behavior, and uncertain cartridge areas should not grant broad safe-region flags until each has focused contracts.
 - Prefer generation invalidation over deep per-block scanning when a write or timing change can make a whole region class stale.
 

@@ -3,6 +3,7 @@ mod arm7tdmi_block_store;
 mod arm7tdmi_decode_cache;
 mod arm7tdmi_execution;
 mod arm7tdmi_execution_diagnostics;
+mod arm7tdmi_execution_region_facts;
 mod arm7tdmi_irq_delivery;
 mod arm7tdmi_low_power_state;
 mod arm7tdmi_memory;
