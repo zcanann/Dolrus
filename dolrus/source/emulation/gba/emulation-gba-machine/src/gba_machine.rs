@@ -86,6 +86,8 @@ pub struct GbaMachine {
     #[cfg(test)]
     arm7tdmi_runtime_safe_active_block_active_cycle_flush_count: u32,
     #[cfg(test)]
+    arm7tdmi_runtime_safe_active_block_proven_runtime_flush_count: u32,
+    #[cfg(test)]
     arm7tdmi_register_only_cached_block_run_count: u32,
     #[cfg(test)]
     arm7tdmi_register_only_cached_block_run_instruction_count: u32,
@@ -203,6 +205,8 @@ impl GbaMachine {
             arm7tdmi_runtime_safe_active_block_loop_instruction_count: 0,
             #[cfg(test)]
             arm7tdmi_runtime_safe_active_block_active_cycle_flush_count: 0,
+            #[cfg(test)]
+            arm7tdmi_runtime_safe_active_block_proven_runtime_flush_count: 0,
             #[cfg(test)]
             arm7tdmi_register_only_cached_block_run_count: 0,
             #[cfg(test)]

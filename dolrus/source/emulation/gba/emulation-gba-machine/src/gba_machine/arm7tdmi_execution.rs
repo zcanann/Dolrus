@@ -1461,6 +1461,11 @@ impl GbaMachine {
     }
 
     #[cfg(test)]
+    pub(crate) const fn arm7tdmi_runtime_safe_active_block_proven_runtime_flush_count(&self) -> u32 {
+        self.arm7tdmi_runtime_safe_active_block_proven_runtime_flush_count
+    }
+
+    #[cfg(test)]
     pub(crate) const fn arm7tdmi_register_only_cached_block_run_count(&self) -> u32 {
         self.arm7tdmi_register_only_cached_block_run_count
     }

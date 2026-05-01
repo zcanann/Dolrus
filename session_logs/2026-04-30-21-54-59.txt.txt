@@ -1,0 +1,24 @@
+Session: 2026-04-30 21:54:59
+
+Context:
+- Continued from the GBA performance architecture wins plan after direct-safe ARM register-offset word loads.
+- Read README.md, docs/architecture/dependency-rules.md, and the two latest session logs before choosing the next task.
+- Selected the block-owned runtime-boundary budget slice because runtime-safe active-tail bursts were still re-entering runtime quiet-window discovery at flush time.
+
+Changed:
+- Threaded the current block-owned local runtime quiet-window proof into runtime-safe active-tail runtime flushes.
+- Added a proof-aware batched runtime flush path that can advance eventless runtime cycles without asking for a second runtime-boundary query when the flushed cycle span remains inside the carried proof.
+- Made the carried proof consumable so repeated flushes decrement the remaining proven budget and fall back to the normal runtime service path before stale proof state can overrun PPU or other hardware boundaries.
+- Kept exact-boundary and exhausted/uncertain proof cases on the existing generic runtime service path.
+- Added a test-only counter and assertion proving the active-tail burst test uses the carried-proof runtime flush path.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md to record the landed proof-reuse step and identify the next boundary-stop task.
+
+Validation:
+- cargo test -p emulation-gba-machine step_budget_executes_active_block_tail_as_a_burst
+- cargo test -p emulation-gba-machine --lib
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Let the active-tail loop stop just before a proven runtime boundary and service the exact boundary once when the block budget reaches zero.
+- Keep simultaneous boundary cases conservative until they have focused regression coverage.
