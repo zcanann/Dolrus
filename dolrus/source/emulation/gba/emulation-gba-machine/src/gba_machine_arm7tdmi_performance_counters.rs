@@ -1,5 +1,8 @@
+use emulation_arm_arm7tdmi::{Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation, decode_arm7tdmi_thumb_load_store_opcode};
+
 pub const GBA_MACHINE_ARM7TDMI_BLOCK_FALLBACK_REASON_COUNT: usize = 9;
 pub const GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT: usize = 18;
+pub const GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT: usize = 18;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GbaMachineArm7tdmiPerformanceHandlerKind {
@@ -93,6 +96,132 @@ impl GbaMachineArm7tdmiPerformanceHandlerKind {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiThumbLoadStoreShape {
+    Unknown,
+    LiteralLoadWord,
+    ImmediateLoadWord,
+    ImmediateLoadByte,
+    ImmediateLoadHalfword,
+    ImmediateLoadSignedByte,
+    ImmediateLoadSignedHalfword,
+    ImmediateStoreWord,
+    ImmediateStoreByte,
+    ImmediateStoreHalfword,
+    RegisterLoadWord,
+    RegisterLoadByte,
+    RegisterLoadHalfword,
+    RegisterLoadSignedByte,
+    RegisterLoadSignedHalfword,
+    RegisterStoreWord,
+    RegisterStoreByte,
+    RegisterStoreHalfword,
+}
+
+impl GbaMachineArm7tdmiThumbLoadStoreShape {
+    pub const ALL: [Self; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT] = [
+        Self::Unknown,
+        Self::LiteralLoadWord,
+        Self::ImmediateLoadWord,
+        Self::ImmediateLoadByte,
+        Self::ImmediateLoadHalfword,
+        Self::ImmediateLoadSignedByte,
+        Self::ImmediateLoadSignedHalfword,
+        Self::ImmediateStoreWord,
+        Self::ImmediateStoreByte,
+        Self::ImmediateStoreHalfword,
+        Self::RegisterLoadWord,
+        Self::RegisterLoadByte,
+        Self::RegisterLoadHalfword,
+        Self::RegisterLoadSignedByte,
+        Self::RegisterLoadSignedHalfword,
+        Self::RegisterStoreWord,
+        Self::RegisterStoreByte,
+        Self::RegisterStoreHalfword,
+    ];
+
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Unknown => 0,
+            Self::LiteralLoadWord => 1,
+            Self::ImmediateLoadWord => 2,
+            Self::ImmediateLoadByte => 3,
+            Self::ImmediateLoadHalfword => 4,
+            Self::ImmediateLoadSignedByte => 5,
+            Self::ImmediateLoadSignedHalfword => 6,
+            Self::ImmediateStoreWord => 7,
+            Self::ImmediateStoreByte => 8,
+            Self::ImmediateStoreHalfword => 9,
+            Self::RegisterLoadWord => 10,
+            Self::RegisterLoadByte => 11,
+            Self::RegisterLoadHalfword => 12,
+            Self::RegisterLoadSignedByte => 13,
+            Self::RegisterLoadSignedHalfword => 14,
+            Self::RegisterStoreWord => 15,
+            Self::RegisterStoreByte => 16,
+            Self::RegisterStoreHalfword => 17,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::LiteralLoadWord => "literal_load_word",
+            Self::ImmediateLoadWord => "immediate_load_word",
+            Self::ImmediateLoadByte => "immediate_load_byte",
+            Self::ImmediateLoadHalfword => "immediate_load_halfword",
+            Self::ImmediateLoadSignedByte => "immediate_load_signed_byte",
+            Self::ImmediateLoadSignedHalfword => "immediate_load_signed_halfword",
+            Self::ImmediateStoreWord => "immediate_store_word",
+            Self::ImmediateStoreByte => "immediate_store_byte",
+            Self::ImmediateStoreHalfword => "immediate_store_halfword",
+            Self::RegisterLoadWord => "register_load_word",
+            Self::RegisterLoadByte => "register_load_byte",
+            Self::RegisterLoadHalfword => "register_load_halfword",
+            Self::RegisterLoadSignedByte => "register_load_signed_byte",
+            Self::RegisterLoadSignedHalfword => "register_load_signed_halfword",
+            Self::RegisterStoreWord => "register_store_word",
+            Self::RegisterStoreByte => "register_store_byte",
+            Self::RegisterStoreHalfword => "register_store_halfword",
+        }
+    }
+
+    pub fn from_opcode_bits(raw_opcode_bits: u16) -> Self {
+        match decode_arm7tdmi_thumb_load_store_opcode(raw_opcode_bits) {
+            Some(Arm7tdmiThumbLoadStoreOpcode::LiteralLoad { .. }) => Self::LiteralLoadWord,
+            Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset { operation, .. }) => Self::from_immediate_operation(operation),
+            Some(Arm7tdmiThumbLoadStoreOpcode::RegisterOffset { operation, .. }) => Self::from_register_operation(operation),
+            None => Self::Unknown,
+        }
+    }
+
+    const fn from_immediate_operation(operation: Arm7tdmiThumbLoadStoreOperation) -> Self {
+        match operation {
+            Arm7tdmiThumbLoadStoreOperation::LoadWord => Self::ImmediateLoadWord,
+            Arm7tdmiThumbLoadStoreOperation::LoadByte => Self::ImmediateLoadByte,
+            Arm7tdmiThumbLoadStoreOperation::LoadHalfword => Self::ImmediateLoadHalfword,
+            Arm7tdmiThumbLoadStoreOperation::LoadSignedByte => Self::ImmediateLoadSignedByte,
+            Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword => Self::ImmediateLoadSignedHalfword,
+            Arm7tdmiThumbLoadStoreOperation::StoreWord => Self::ImmediateStoreWord,
+            Arm7tdmiThumbLoadStoreOperation::StoreByte => Self::ImmediateStoreByte,
+            Arm7tdmiThumbLoadStoreOperation::StoreHalfword => Self::ImmediateStoreHalfword,
+        }
+    }
+
+    const fn from_register_operation(operation: Arm7tdmiThumbLoadStoreOperation) -> Self {
+        match operation {
+            Arm7tdmiThumbLoadStoreOperation::LoadWord => Self::RegisterLoadWord,
+            Arm7tdmiThumbLoadStoreOperation::LoadByte => Self::RegisterLoadByte,
+            Arm7tdmiThumbLoadStoreOperation::LoadHalfword => Self::RegisterLoadHalfword,
+            Arm7tdmiThumbLoadStoreOperation::LoadSignedByte => Self::RegisterLoadSignedByte,
+            Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword => Self::RegisterLoadSignedHalfword,
+            Arm7tdmiThumbLoadStoreOperation::StoreWord => Self::RegisterStoreWord,
+            Arm7tdmiThumbLoadStoreOperation::StoreByte => Self::RegisterStoreByte,
+            Arm7tdmiThumbLoadStoreOperation::StoreHalfword => Self::RegisterStoreHalfword,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GbaMachineArm7tdmiBlockFallbackReason {
     DiagnosticsEnabled,
     RuntimeBudgetEmpty,
@@ -173,6 +302,9 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     generic_cached_dispatch_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
     direct_safe_memory_plan_missing_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
     register_only_run_unavailable_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
+    generic_cached_dispatch_thumb_load_store_shape_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT],
+    direct_safe_memory_plan_missing_thumb_load_store_shape_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT],
+    register_only_run_unavailable_thumb_load_store_shape_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT],
 }
 
 impl GbaMachineArm7tdmiPerformanceCounters {
@@ -279,6 +411,18 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         self.register_only_run_unavailable_handler_counts
     }
 
+    pub const fn generic_cached_dispatch_thumb_load_store_shape_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT] {
+        self.generic_cached_dispatch_thumb_load_store_shape_counts
+    }
+
+    pub const fn direct_safe_memory_plan_missing_thumb_load_store_shape_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT] {
+        self.direct_safe_memory_plan_missing_thumb_load_store_shape_counts
+    }
+
+    pub const fn register_only_run_unavailable_thumb_load_store_shape_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT] {
+        self.register_only_run_unavailable_thumb_load_store_shape_counts
+    }
+
     pub(crate) fn set_enabled(
         &mut self,
         enabled: bool,
@@ -306,6 +450,18 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         if self.enabled {
             let handler_index = handler_kind.index();
             self.generic_cached_dispatch_handler_counts[handler_index] = self.generic_cached_dispatch_handler_counts[handler_index].saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_generic_cached_dispatch_thumb_load_store_shape(
+        &mut self,
+        raw_opcode_bits: u16,
+    ) {
+        if self.enabled {
+            let shape_index = GbaMachineArm7tdmiThumbLoadStoreShape::from_opcode_bits(raw_opcode_bits).index();
+            self.generic_cached_dispatch_thumb_load_store_shape_counts[shape_index] =
+                self.generic_cached_dispatch_thumb_load_store_shape_counts[shape_index].saturating_add(1);
         }
     }
 
@@ -459,6 +615,18 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     }
 
     #[inline]
+    pub(crate) fn record_direct_safe_memory_plan_missing_thumb_load_store_shape(
+        &mut self,
+        raw_opcode_bits: u16,
+    ) {
+        if self.enabled {
+            let shape_index = GbaMachineArm7tdmiThumbLoadStoreShape::from_opcode_bits(raw_opcode_bits).index();
+            self.direct_safe_memory_plan_missing_thumb_load_store_shape_counts[shape_index] =
+                self.direct_safe_memory_plan_missing_thumb_load_store_shape_counts[shape_index].saturating_add(1);
+        }
+    }
+
+    #[inline]
     pub(crate) fn record_register_only_run_unavailable_handler(
         &mut self,
         handler_kind: GbaMachineArm7tdmiPerformanceHandlerKind,
@@ -468,5 +636,66 @@ impl GbaMachineArm7tdmiPerformanceCounters {
             self.register_only_run_unavailable_handler_counts[handler_index] =
                 self.register_only_run_unavailable_handler_counts[handler_index].saturating_add(1);
         }
+    }
+
+    #[inline]
+    pub(crate) fn record_register_only_run_unavailable_thumb_load_store_shape(
+        &mut self,
+        raw_opcode_bits: u16,
+    ) {
+        if self.enabled {
+            let shape_index = GbaMachineArm7tdmiThumbLoadStoreShape::from_opcode_bits(raw_opcode_bits).index();
+            self.register_only_run_unavailable_thumb_load_store_shape_counts[shape_index] =
+                self.register_only_run_unavailable_thumb_load_store_shape_counts[shape_index].saturating_add(1);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{GbaMachineArm7tdmiPerformanceCounters, GbaMachineArm7tdmiThumbLoadStoreShape};
+
+    #[test]
+    fn thumb_load_store_shape_classifies_load_store_opcode_shapes() {
+        assert_eq!(
+            GbaMachineArm7tdmiThumbLoadStoreShape::from_opcode_bits(0x4902),
+            GbaMachineArm7tdmiThumbLoadStoreShape::LiteralLoadWord
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiThumbLoadStoreShape::from_opcode_bits(0x69D1),
+            GbaMachineArm7tdmiThumbLoadStoreShape::ImmediateLoadWord
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiThumbLoadStoreShape::from_opcode_bits(0x6051),
+            GbaMachineArm7tdmiThumbLoadStoreShape::ImmediateStoreWord
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiThumbLoadStoreShape::from_opcode_bits(0x58D1),
+            GbaMachineArm7tdmiThumbLoadStoreShape::RegisterLoadWord
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiThumbLoadStoreShape::from_opcode_bits(0x50D1),
+            GbaMachineArm7tdmiThumbLoadStoreShape::RegisterStoreWord
+        );
+    }
+
+    #[test]
+    fn thumb_load_store_shape_counters_reset_while_preserving_enabled_flag() {
+        let mut counters = GbaMachineArm7tdmiPerformanceCounters::default();
+        counters.set_enabled(true);
+        counters.record_direct_safe_memory_plan_missing_thumb_load_store_shape(0x69D1);
+
+        assert_eq!(
+            counters.direct_safe_memory_plan_missing_thumb_load_store_shape_counts()[GbaMachineArm7tdmiThumbLoadStoreShape::ImmediateLoadWord.index()],
+            1
+        );
+
+        counters.reset_counts();
+
+        assert!(counters.enabled());
+        assert_eq!(
+            counters.direct_safe_memory_plan_missing_thumb_load_store_shape_counts()[GbaMachineArm7tdmiThumbLoadStoreShape::ImmediateLoadWord.index()],
+            0
+        );
     }
 }

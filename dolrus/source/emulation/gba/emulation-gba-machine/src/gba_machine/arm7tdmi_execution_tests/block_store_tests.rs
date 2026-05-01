@@ -35,7 +35,11 @@ const ARM_MRS_R1_CPSR_OPCODE: u32 = 0xE10F_1000;
 const ARM_MSR_CPSR_FLAGS_IMMEDIATE_OPCODE: u32 = 0xE328_F480;
 const THUMB_HIGH_REGISTER_NOP_OPCODE: u16 = 0x46C0;
 const THUMB_LDR_R1_R2_IMMEDIATE_OPCODE: u16 = 0x6851;
+const THUMB_LDRB_R1_R2_IMMEDIATE_OPCODE: u16 = 0x79D1;
+const THUMB_LDRH_R1_R2_IMMEDIATE_OPCODE: u16 = 0x89D1;
 const THUMB_LDR_R1_R2_R3_REGISTER_OFFSET_OPCODE: u16 = 0x58D1;
+const THUMB_LDRB_R1_R2_R3_REGISTER_OFFSET_OPCODE: u16 = 0x5CD1;
+const THUMB_LDRH_R1_R2_R3_REGISTER_OFFSET_OPCODE: u16 = 0x5AD1;
 const THUMB_STR_R1_R2_IMMEDIATE_OPCODE: u16 = 0x6051;
 const THUMB_STR_R1_R2_R3_REGISTER_OFFSET_OPCODE: u16 = 0x50D1;
 const THUMB_LDR_R1_LITERAL_EWRAM_OPCODE: u16 = 0x493F;
@@ -273,8 +277,80 @@ fn thumb_immediate_load_memory_plan_proves_direct_safe_ewram_word_surface() {
 }
 
 #[test]
+fn thumb_immediate_byte_load_memory_plan_proves_direct_safe_ewram_byte_surface() {
+    let mut machine =
+        build_thumb_register_then_immediate_ewram_load_block_test_machine_with_opcode(THUMB_LDRB_R1_R2_IMMEDIATE_OPCODE, THUMB_DATA_ADDRESS - 7, 0x2468_ACE0);
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), THUMB_FIRST_INSTRUCTION_ADDRESS);
+    let direct_safe_plan = machine
+        .prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution()
+        .unwrap()
+        .expect("expected the Thumb immediate-offset byte load to prove a direct-safe EWRAM byte surface");
+
+    assert_eq!(
+        direct_safe_plan.memory_plan_kind(),
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
+    );
+    assert_eq!(direct_safe_plan.access_width(), Arm7tdmiMemoryAccessWidth::Byte);
+    assert_eq!(direct_safe_plan.address(), THUMB_DATA_ADDRESS);
+    assert_eq!(direct_safe_plan.destination_register_index(), 1);
+    assert_eq!(
+        direct_safe_plan.load_surface(),
+        Some(GbaMemoryMapDirectSafeLoadSurface::Ewram {
+            local_address: THUMB_DATA_ADDRESS - 0x0200_0000,
+        })
+    );
+}
+
+#[test]
+fn thumb_immediate_halfword_load_memory_plan_proves_direct_safe_ewram_halfword_surface() {
+    let mut machine =
+        build_thumb_register_then_immediate_ewram_load_block_test_machine_with_opcode(THUMB_LDRH_R1_R2_IMMEDIATE_OPCODE, THUMB_DATA_ADDRESS - 14, 0x2468_ACE0);
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), THUMB_FIRST_INSTRUCTION_ADDRESS);
+    let direct_safe_plan = machine
+        .prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution()
+        .unwrap()
+        .expect("expected the Thumb immediate-offset halfword load to prove a direct-safe EWRAM halfword surface");
+
+    assert_eq!(
+        direct_safe_plan.memory_plan_kind(),
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
+    );
+    assert_eq!(direct_safe_plan.access_width(), Arm7tdmiMemoryAccessWidth::Halfword);
+    assert_eq!(direct_safe_plan.address(), THUMB_DATA_ADDRESS);
+    assert_eq!(direct_safe_plan.destination_register_index(), 1);
+    assert_eq!(
+        direct_safe_plan.load_surface(),
+        Some(GbaMemoryMapDirectSafeLoadSurface::Ewram {
+            local_address: THUMB_DATA_ADDRESS - 0x0200_0000,
+        })
+    );
+}
+
+#[test]
 fn thumb_immediate_load_memory_plan_rejects_unaligned_word_address() {
     let mut machine = build_thumb_register_then_immediate_ewram_load_block_test_machine(THUMB_DATA_ADDRESS - 3);
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), THUMB_FIRST_INSTRUCTION_ADDRESS);
+    assert!(
+        machine
+            .prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution()
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn thumb_immediate_halfword_load_memory_plan_rejects_unaligned_halfword_address() {
+    let mut machine =
+        build_thumb_register_then_immediate_ewram_load_block_test_machine_with_opcode(THUMB_LDRH_R1_R2_IMMEDIATE_OPCODE, THUMB_DATA_ADDRESS - 13, 0x2468_ACE0);
 
     let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 
@@ -304,6 +380,70 @@ fn thumb_register_offset_load_memory_plan_proves_direct_safe_ewram_word_surface(
         GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset
     );
     assert_eq!(direct_safe_plan.access_width(), Arm7tdmiMemoryAccessWidth::Word);
+    assert_eq!(direct_safe_plan.address(), THUMB_DATA_ADDRESS);
+    assert_eq!(direct_safe_plan.destination_register_index(), 1);
+    assert_eq!(
+        direct_safe_plan.load_surface(),
+        Some(GbaMemoryMapDirectSafeLoadSurface::Ewram {
+            local_address: THUMB_DATA_ADDRESS - 0x0200_0000,
+        })
+    );
+}
+
+#[test]
+fn thumb_register_offset_byte_load_memory_plan_proves_direct_safe_ewram_byte_surface() {
+    let mut machine = build_thumb_register_then_register_offset_ewram_load_block_test_machine_with_opcode(
+        THUMB_LDRB_R1_R2_R3_REGISTER_OFFSET_OPCODE,
+        THUMB_DATA_ADDRESS - 9,
+        9,
+        0xA5A5_2468,
+    );
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), THUMB_FIRST_INSTRUCTION_ADDRESS);
+    let direct_safe_plan = machine
+        .prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution()
+        .unwrap()
+        .expect("expected the Thumb register-offset byte load to prove a direct-safe EWRAM byte surface");
+
+    assert_eq!(
+        direct_safe_plan.memory_plan_kind(),
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset
+    );
+    assert_eq!(direct_safe_plan.access_width(), Arm7tdmiMemoryAccessWidth::Byte);
+    assert_eq!(direct_safe_plan.address(), THUMB_DATA_ADDRESS);
+    assert_eq!(direct_safe_plan.destination_register_index(), 1);
+    assert_eq!(
+        direct_safe_plan.load_surface(),
+        Some(GbaMemoryMapDirectSafeLoadSurface::Ewram {
+            local_address: THUMB_DATA_ADDRESS - 0x0200_0000,
+        })
+    );
+}
+
+#[test]
+fn thumb_register_offset_halfword_load_memory_plan_proves_direct_safe_ewram_halfword_surface() {
+    let mut machine = build_thumb_register_then_register_offset_ewram_load_block_test_machine_with_opcode(
+        THUMB_LDRH_R1_R2_R3_REGISTER_OFFSET_OPCODE,
+        THUMB_DATA_ADDRESS - 10,
+        10,
+        0xA5A5_2468,
+    );
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), THUMB_FIRST_INSTRUCTION_ADDRESS);
+    let direct_safe_plan = machine
+        .prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution()
+        .unwrap()
+        .expect("expected the Thumb register-offset halfword load to prove a direct-safe EWRAM halfword surface");
+
+    assert_eq!(
+        direct_safe_plan.memory_plan_kind(),
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset
+    );
+    assert_eq!(direct_safe_plan.access_width(), Arm7tdmiMemoryAccessWidth::Halfword);
     assert_eq!(direct_safe_plan.address(), THUMB_DATA_ADDRESS);
     assert_eq!(direct_safe_plan.destination_register_index(), 1);
     assert_eq!(
@@ -1019,6 +1159,66 @@ fn direct_safe_thumb_register_offset_load_tail_matches_generic_entry_runtime_sta
 }
 
 #[test]
+fn direct_safe_thumb_immediate_byte_load_tail_matches_generic_entry_runtime_state() {
+    assert_direct_safe_thumb_load_tail_matches_generic_entry_runtime_state(
+        build_thumb_register_then_immediate_ewram_load_block_test_machine_with_opcode(THUMB_LDRB_R1_R2_IMMEDIATE_OPCODE, THUMB_DATA_ADDRESS - 7, 0x2468_ACE0),
+        build_thumb_register_then_immediate_ewram_load_block_test_machine_with_opcode(THUMB_LDRB_R1_R2_IMMEDIATE_OPCODE, THUMB_DATA_ADDRESS - 7, 0x2468_ACE0),
+        0xE0,
+        "expected the direct-safe machine to execute at least one immediate-offset byte load through the direct path",
+    );
+}
+
+#[test]
+fn direct_safe_thumb_immediate_halfword_load_tail_matches_generic_entry_runtime_state() {
+    assert_direct_safe_thumb_load_tail_matches_generic_entry_runtime_state(
+        build_thumb_register_then_immediate_ewram_load_block_test_machine_with_opcode(THUMB_LDRH_R1_R2_IMMEDIATE_OPCODE, THUMB_DATA_ADDRESS - 14, 0x2468_ACE0),
+        build_thumb_register_then_immediate_ewram_load_block_test_machine_with_opcode(THUMB_LDRH_R1_R2_IMMEDIATE_OPCODE, THUMB_DATA_ADDRESS - 14, 0x2468_ACE0),
+        0xACE0,
+        "expected the direct-safe machine to execute at least one immediate-offset halfword load through the direct path",
+    );
+}
+
+#[test]
+fn direct_safe_thumb_register_offset_byte_load_tail_matches_generic_entry_runtime_state() {
+    assert_direct_safe_thumb_load_tail_matches_generic_entry_runtime_state(
+        build_thumb_register_then_register_offset_ewram_load_block_test_machine_with_opcode(
+            THUMB_LDRB_R1_R2_R3_REGISTER_OFFSET_OPCODE,
+            THUMB_DATA_ADDRESS - 9,
+            9,
+            0xA5A5_2468,
+        ),
+        build_thumb_register_then_register_offset_ewram_load_block_test_machine_with_opcode(
+            THUMB_LDRB_R1_R2_R3_REGISTER_OFFSET_OPCODE,
+            THUMB_DATA_ADDRESS - 9,
+            9,
+            0xA5A5_2468,
+        ),
+        0x68,
+        "expected the direct-safe machine to execute at least one register-offset byte load through the direct path",
+    );
+}
+
+#[test]
+fn direct_safe_thumb_register_offset_halfword_load_tail_matches_generic_entry_runtime_state() {
+    assert_direct_safe_thumb_load_tail_matches_generic_entry_runtime_state(
+        build_thumb_register_then_register_offset_ewram_load_block_test_machine_with_opcode(
+            THUMB_LDRH_R1_R2_R3_REGISTER_OFFSET_OPCODE,
+            THUMB_DATA_ADDRESS - 10,
+            10,
+            0xA5A5_2468,
+        ),
+        build_thumb_register_then_register_offset_ewram_load_block_test_machine_with_opcode(
+            THUMB_LDRH_R1_R2_R3_REGISTER_OFFSET_OPCODE,
+            THUMB_DATA_ADDRESS - 10,
+            10,
+            0xA5A5_2468,
+        ),
+        0x2468,
+        "expected the direct-safe machine to execute at least one register-offset halfword load through the direct path",
+    );
+}
+
+#[test]
 fn direct_safe_thumb_immediate_store_tail_matches_generic_entry_runtime_state() {
     let mut generic_machine = build_thumb_register_then_immediate_ewram_store_block_test_machine(THUMB_DATA_ADDRESS - 4);
     let mut direct_machine = build_thumb_register_then_immediate_ewram_store_block_test_machine(THUMB_DATA_ADDRESS - 4);
@@ -1469,6 +1669,45 @@ fn assert_runtime_visible_machine_state_matches(
     assert_eq!(actual_machine.no_bios_irq_handler_active, expected_machine.no_bios_irq_handler_active);
 }
 
+fn assert_direct_safe_thumb_load_tail_matches_generic_entry_runtime_state(
+    mut generic_machine: GbaMachine,
+    mut direct_machine: GbaMachine,
+    expected_loaded_value: u32,
+    direct_path_message: &str,
+) {
+    direct_machine.set_execution_diagnostics_enabled(false);
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+
+    let mut generic_step_outcome = GbaMachineStepOutcome::default();
+    let mut direct_step_outcome = GbaMachineStepOutcome::default();
+    generic_machine
+        .step_into(64, &mut generic_step_outcome)
+        .unwrap();
+    direct_machine.step_into(64, &mut direct_step_outcome).unwrap();
+
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count() >= 1, "{direct_path_message}");
+    assert_eq!(
+        direct_machine
+            .arm7tdmi_register_file()
+            .read_register(1)
+            .unwrap(),
+        expected_loaded_value
+    );
+    assert_eq!(
+        generic_step_outcome.executed_arm7tdmi_instruction_count(),
+        direct_step_outcome.executed_arm7tdmi_instruction_count()
+    );
+    assert_runtime_visible_machine_state_matches(&generic_machine, &direct_machine);
+}
+
 fn build_arm_work_ram_block_test_machine() -> GbaMachine {
     let mut machine = GbaMachine::new().unwrap();
     write_word(&mut machine, FIRST_INSTRUCTION_ADDRESS, ARM_ADD_R0_OPCODE);
@@ -1548,12 +1787,20 @@ fn build_thumb_register_then_literal_ewram_load_block_test_machine() -> GbaMachi
 }
 
 fn build_thumb_register_then_immediate_ewram_load_block_test_machine(base_register_value: u32) -> GbaMachine {
+    build_thumb_register_then_immediate_ewram_load_block_test_machine_with_opcode(THUMB_LDR_R1_R2_IMMEDIATE_OPCODE, base_register_value, 0x2468_ACE0)
+}
+
+fn build_thumb_register_then_immediate_ewram_load_block_test_machine_with_opcode(
+    load_opcode: u16,
+    base_register_value: u32,
+    data_value: u32,
+) -> GbaMachine {
     let mut machine = GbaMachine::new().unwrap();
     write_halfword(&mut machine, THUMB_FIRST_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
-    write_halfword(&mut machine, THUMB_SECOND_INSTRUCTION_ADDRESS, THUMB_LDR_R1_R2_IMMEDIATE_OPCODE);
+    write_halfword(&mut machine, THUMB_SECOND_INSTRUCTION_ADDRESS, load_opcode);
     write_halfword(&mut machine, THUMB_THIRD_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
     write_halfword(&mut machine, THUMB_BRANCH_INSTRUCTION_ADDRESS, THUMB_BRANCH_TO_BLOCK_START_OPCODE);
-    write_word(&mut machine, THUMB_DATA_ADDRESS, 0x2468_ACE0);
+    write_word(&mut machine, THUMB_DATA_ADDRESS, data_value);
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
             let mut program_status_register = register_file.program_status_register();
@@ -1573,12 +1820,26 @@ fn build_thumb_register_then_register_offset_ewram_load_block_test_machine(
     base_register_value: u32,
     offset_register_value: u32,
 ) -> GbaMachine {
+    build_thumb_register_then_register_offset_ewram_load_block_test_machine_with_opcode(
+        THUMB_LDR_R1_R2_R3_REGISTER_OFFSET_OPCODE,
+        base_register_value,
+        offset_register_value,
+        0xA5A5_2468,
+    )
+}
+
+fn build_thumb_register_then_register_offset_ewram_load_block_test_machine_with_opcode(
+    load_opcode: u16,
+    base_register_value: u32,
+    offset_register_value: u32,
+    data_value: u32,
+) -> GbaMachine {
     let mut machine = GbaMachine::new().unwrap();
     write_halfword(&mut machine, THUMB_FIRST_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
-    write_halfword(&mut machine, THUMB_SECOND_INSTRUCTION_ADDRESS, THUMB_LDR_R1_R2_R3_REGISTER_OFFSET_OPCODE);
+    write_halfword(&mut machine, THUMB_SECOND_INSTRUCTION_ADDRESS, load_opcode);
     write_halfword(&mut machine, THUMB_THIRD_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
     write_halfword(&mut machine, THUMB_BRANCH_INSTRUCTION_ADDRESS, THUMB_BRANCH_TO_BLOCK_START_OPCODE);
-    write_word(&mut machine, THUMB_DATA_ADDRESS, 0xA5A5_2468);
+    write_word(&mut machine, THUMB_DATA_ADDRESS, data_value);
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
             let mut program_status_register = register_file.program_status_register();

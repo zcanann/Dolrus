@@ -16,8 +16,9 @@ mod gba_machine_visible_frame;
 pub use emulation_gba_cartridge::{GbaCartridgeEepromCommandState, GbaCartridgeEepromState};
 pub use gba_machine::GbaMachine;
 pub use gba_machine_arm7tdmi_performance_counters::{
-    GBA_MACHINE_ARM7TDMI_BLOCK_FALLBACK_REASON_COUNT, GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT, GbaMachineArm7tdmiBlockFallbackReason,
-    GbaMachineArm7tdmiPerformanceCounters, GbaMachineArm7tdmiPerformanceHandlerKind,
+    GBA_MACHINE_ARM7TDMI_BLOCK_FALLBACK_REASON_COUNT, GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT, GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT,
+    GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiPerformanceCounters, GbaMachineArm7tdmiPerformanceHandlerKind,
+    GbaMachineArm7tdmiThumbLoadStoreShape,
 };
 pub use gba_machine_boot_path::GbaMachineBootPath;
 pub use gba_machine_cartridge_hardware_state::GbaMachineCartridgeHardwareState;

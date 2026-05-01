@@ -1803,8 +1803,8 @@ fn block_op_can_attempt_direct_safe_runtime_memory_plan(block_op: DecodedBlockOp
             arm_single_register_offset_load_word_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits)
         }
         GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad => true,
-        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset => thumb_load_word_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16),
-        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => thumb_load_word_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16),
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset => thumb_load_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16),
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => thumb_load_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16),
         GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset => {
             thumb_store_word_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16)
         }
@@ -1843,14 +1843,14 @@ fn arm_single_register_offset_load_word_can_attempt_direct_safe_memory_plan(raw_
     )
 }
 
-fn thumb_load_word_can_attempt_direct_safe_memory_plan(raw_opcode_bits: u16) -> bool {
+fn thumb_load_can_attempt_direct_safe_memory_plan(raw_opcode_bits: u16) -> bool {
     matches!(
         decode_arm7tdmi_thumb_load_store_opcode(raw_opcode_bits),
         Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset {
-            operation: Arm7tdmiThumbLoadStoreOperation::LoadWord,
+            operation: Arm7tdmiThumbLoadStoreOperation::LoadWord | Arm7tdmiThumbLoadStoreOperation::LoadByte | Arm7tdmiThumbLoadStoreOperation::LoadHalfword,
             ..
         }) | Some(Arm7tdmiThumbLoadStoreOpcode::RegisterOffset {
-            operation: Arm7tdmiThumbLoadStoreOperation::LoadWord,
+            operation: Arm7tdmiThumbLoadStoreOperation::LoadWord | Arm7tdmiThumbLoadStoreOperation::LoadByte | Arm7tdmiThumbLoadStoreOperation::LoadHalfword,
             ..
         })
     )

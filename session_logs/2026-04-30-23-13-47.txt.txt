@@ -1,0 +1,25 @@
+Session summary:
+- Continued the GBA performance plan from the latest architecture-wins doc and recent logs.
+- Added Thumb load/store operation-shape counters for generic cached dispatch, register-only miss, and direct-safe plan miss paths.
+- Exposed the new shape counters through `gba-boot-smoke` text and JSON diagnostics.
+- Extended direct-safe Thumb load lanes from word-only to aligned byte, halfword, and word loads for immediate-offset and register-offset EWRAM/IWRAM surfaces.
+- Generalized direct-safe memory-map load surfaces/read helpers to carry access width while keeping ROM byte loads and special regions on the generic path.
+- Added focused memory-plan and execution parity coverage for Thumb immediate/register byte and halfword loads.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to remove finished load tasks, record the new counter evidence, and prioritize byte/halfword Thumb stores plus remaining miss bucketing next.
+
+Perf notes:
+- Before the byte/halfword load slice, the shape run showed `generic_handlers=[thumb_load_store=218284,...]`, `direct_safe=63187`, and direct-safe Thumb load/store misses led by immediate byte/halfword loads.
+- After the byte/halfword load slice, the 5s Mario & Luigi idle smoke showed `generic=551551`, `generic_handlers=[thumb_branch=133218,thumb_load_store=127432,thumb_data_processing=118450,...]`, `direct_safe=154044`, and remaining generic Thumb load/store shapes led by `immediate_store_halfword=56296`.
+- Remaining direct-safe Thumb load/store misses still include supported byte/halfword load shapes, so the next executor session should add region/access-width miss buckets before guessing which unsupported region is responsible.
+
+Verification:
+- `cargo test -p emulation-gba-machine direct_safe_thumb -- --nocapture`
+- `cargo test -p emulation-gba-machine thumb_load_store_shape -- --nocapture`
+- `cargo test -p app-headless top_named_counter_summary_reports_largest_nonzero_counters -- --nocapture`
+- `cargo test -p emulation-gba-machine memory_plan -- --nocapture`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 5 --scenario idle --allow-visual-failures --json-out "..\captures\boot-smoke-after-thumb-byte-halfword-loads.json"`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next recommended task:
+- Add direct-safe aligned Thumb byte/halfword store lanes for immediate-offset and register-offset EWRAM/IWRAM, starting with halfword stores because they are the largest remaining generic Thumb load/store shape in the current sample.

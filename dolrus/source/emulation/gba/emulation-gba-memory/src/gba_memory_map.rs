@@ -432,7 +432,15 @@ impl GbaMemoryMap {
         &self,
         address: u32,
     ) -> Result<Option<GbaMemoryMapDirectSafeLoadSurface>, DolrusError> {
-        let aligned_address = Arm7tdmiMemoryAccessWidth::Word.aligned_address(normalize_bus_address(address));
+        self.direct_safe_load_surface(address, Arm7tdmiMemoryAccessWidth::Word)
+    }
+
+    pub fn direct_safe_load_surface(
+        &self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Result<Option<GbaMemoryMapDirectSafeLoadSurface>, DolrusError> {
+        let aligned_address = access_width.aligned_address(normalize_bus_address(address));
         match aligned_address >> 24 {
             0x02 => Ok(Some(GbaMemoryMapDirectSafeLoadSurface::Ewram {
                 local_address: mirrored_local_address_with_mask(aligned_address, GBA_EWRAM_START_ADDRESS, GBA_EWRAM_LOCAL_MASK),
@@ -441,15 +449,32 @@ impl GbaMemoryMap {
                 local_address: mirrored_local_address_with_mask(aligned_address, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_LOCAL_MASK),
             })),
             0x08..=0x0C => {
+                if access_width == Arm7tdmiMemoryAccessWidth::Byte {
+                    return Ok(None);
+                }
                 let Some(cartridge_local_address) = self.common_visible_rom_local_address(aligned_address) else {
                     return Ok(None);
                 };
-                if self
-                    .cartridge()?
-                    .read_common_case_rom_word_aligned(cartridge_local_address)
-                    .is_none()
-                {
-                    return Ok(None);
+                match access_width {
+                    Arm7tdmiMemoryAccessWidth::Word => {
+                        if self
+                            .cartridge()?
+                            .read_common_case_rom_word_aligned(cartridge_local_address)
+                            .is_none()
+                        {
+                            return Ok(None);
+                        }
+                    }
+                    Arm7tdmiMemoryAccessWidth::Halfword => {
+                        if self
+                            .cartridge()?
+                            .read_common_case_rom_halfword_aligned(cartridge_local_address)
+                            .is_none()
+                        {
+                            return Ok(None);
+                        }
+                    }
+                    Arm7tdmiMemoryAccessWidth::Byte => return Ok(None),
                 }
 
                 Ok(Some(GbaMemoryMapDirectSafeLoadSurface::Rom { cartridge_local_address }))
@@ -478,13 +503,37 @@ impl GbaMemoryMap {
         &self,
         surface: GbaMemoryMapDirectSafeLoadSurface,
     ) -> Result<u32, DolrusError> {
+        self.load_direct_safe_value(surface, Arm7tdmiMemoryAccessWidth::Word)
+    }
+
+    pub fn load_direct_safe_value(
+        &self,
+        surface: GbaMemoryMapDirectSafeLoadSurface,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Result<u32, DolrusError> {
         match surface {
-            GbaMemoryMapDirectSafeLoadSurface::Ewram { local_address } => self.ewram()?.read_local_word_aligned(local_address),
-            GbaMemoryMapDirectSafeLoadSurface::Iwram { local_address } => self.iwram()?.read_local_word_aligned(local_address),
-            GbaMemoryMapDirectSafeLoadSurface::Rom { cartridge_local_address } => self
-                .cartridge()?
-                .read_common_case_rom_word_aligned(cartridge_local_address)
-                .ok_or_else(|| DolrusError::new("GBA memory map direct-safe ROM word surface was no longer readable")),
+            GbaMemoryMapDirectSafeLoadSurface::Ewram { local_address } => match access_width {
+                Arm7tdmiMemoryAccessWidth::Word => self.ewram()?.read_local_word_aligned(local_address),
+                Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(self.ewram()?.read_local_halfword_aligned(local_address)?)),
+                Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(self.ewram()?.read_u8(local_address)?)),
+            },
+            GbaMemoryMapDirectSafeLoadSurface::Iwram { local_address } => match access_width {
+                Arm7tdmiMemoryAccessWidth::Word => self.iwram()?.read_local_word_aligned(local_address),
+                Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(self.iwram()?.read_local_halfword_aligned(local_address)?)),
+                Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(self.iwram()?.read_u8(local_address)?)),
+            },
+            GbaMemoryMapDirectSafeLoadSurface::Rom { cartridge_local_address } => match access_width {
+                Arm7tdmiMemoryAccessWidth::Word => self
+                    .cartridge()?
+                    .read_common_case_rom_word_aligned(cartridge_local_address)
+                    .ok_or_else(|| DolrusError::new("GBA memory map direct-safe ROM word surface was no longer readable")),
+                Arm7tdmiMemoryAccessWidth::Halfword => self
+                    .cartridge()?
+                    .read_common_case_rom_halfword_aligned(cartridge_local_address)
+                    .map(u32::from)
+                    .ok_or_else(|| DolrusError::new("GBA memory map direct-safe ROM halfword surface was no longer readable")),
+                Arm7tdmiMemoryAccessWidth::Byte => Err(DolrusError::new("GBA memory map direct-safe ROM byte surface is unsupported")),
+            },
         }
     }
 

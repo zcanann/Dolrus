@@ -351,6 +351,10 @@ impl GbaMachine {
                 .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::DirectSafeMemoryPlanMissing);
             self.arm7tdmi_performance_counters
                 .record_direct_safe_memory_plan_missing_handler(performance_handler_kind(active_block_tail_cursor.decoded_instruction().handler_kind));
+            if active_block_tail_cursor.decoded_instruction().handler_kind == DecodedHandlerKind::ThumbLoadStore {
+                self.arm7tdmi_performance_counters
+                    .record_direct_safe_memory_plan_missing_thumb_load_store_shape(active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16);
+            }
             return Ok(None);
         };
         if !matches!(
@@ -437,7 +441,9 @@ impl GbaMachine {
                 let load_surface = direct_safe_plan
                     .load_surface()
                     .ok_or_else(|| DolrusError::new("gba machine direct-safe load plan had no load surface"))?;
-                let loaded_value = self.memory_map.load_direct_safe_word(load_surface)?;
+                let loaded_value = self
+                    .memory_map
+                    .load_direct_safe_value(load_surface, direct_safe_plan.access_width())?;
                 self.arm7tdmi_register_file
                     .write_register(destination_register_index, loaded_value)?;
                 advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
@@ -551,6 +557,10 @@ impl GbaMachine {
                 .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::RegisterOnlyRunUnavailable);
             self.arm7tdmi_performance_counters
                 .record_register_only_run_unavailable_handler(performance_handler_kind(active_block_tail_cursor.decoded_instruction().handler_kind));
+            if active_block_tail_cursor.decoded_instruction().handler_kind == DecodedHandlerKind::ThumbLoadStore {
+                self.arm7tdmi_performance_counters
+                    .record_register_only_run_unavailable_thumb_load_store_shape(active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16);
+            }
             return Ok(None);
         };
 
@@ -1284,6 +1294,10 @@ impl GbaMachine {
         if let Some(cached_decoded_instruction) = cached_decoded_instruction {
             self.arm7tdmi_performance_counters
                 .record_generic_cached_dispatch_handler(performance_handler_kind(cached_decoded_instruction.handler_kind));
+            if cached_decoded_instruction.handler_kind == DecodedHandlerKind::ThumbLoadStore {
+                self.arm7tdmi_performance_counters
+                    .record_generic_cached_dispatch_thumb_load_store_shape(cached_decoded_instruction.raw_opcode_bits as u16);
+            }
         }
         Ok((instruction_step, cached_decoded_instruction))
     }

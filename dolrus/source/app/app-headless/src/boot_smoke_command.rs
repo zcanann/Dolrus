@@ -1,7 +1,7 @@
 use crate::boot_smoke_frame_analysis::{BootSmokeFrameFingerprint, fingerprint_visible_frame};
 use anyhow::{Context, Result, bail};
 use emulation_gba_input::GbaKey;
-use emulation_gba_machine::{GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiPerformanceHandlerKind};
+use emulation_gba_machine::{GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiPerformanceHandlerKind, GbaMachineArm7tdmiThumbLoadStoreShape};
 use runtime_gba_session::{RuntimeGbaLinkedSession, RuntimeGbaLinkedSessionDiagnosticsSnapshot};
 use serde::Serialize;
 use std::{
@@ -212,6 +212,9 @@ pub struct BootSmokeRuntimeDiagnostics {
     arm7tdmi_generic_cached_dispatch_handler_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_direct_safe_memory_plan_missing_handler_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_register_only_run_unavailable_handler_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_generic_cached_dispatch_thumb_load_store_shape_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_direct_safe_memory_plan_missing_thumb_load_store_shape_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_register_only_run_unavailable_thumb_load_store_shape_counts: Vec<BootSmokeNamedCounter>,
     sampled_instruction_address_count: u64,
     unique_sampled_instruction_address_count: usize,
     repeated_instruction_address_streak: u64,
@@ -277,6 +280,7 @@ impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagno
         let arm7tdmi_performance_counters = snapshot.arm7tdmi_performance_counters();
         let arm7tdmi_fallback_reason_labels = GbaMachineArm7tdmiBlockFallbackReason::ALL.map(GbaMachineArm7tdmiBlockFallbackReason::label);
         let arm7tdmi_performance_handler_labels = GbaMachineArm7tdmiPerformanceHandlerKind::ALL.map(GbaMachineArm7tdmiPerformanceHandlerKind::label);
+        let arm7tdmi_thumb_load_store_shape_labels = GbaMachineArm7tdmiThumbLoadStoreShape::ALL.map(GbaMachineArm7tdmiThumbLoadStoreShape::label);
         Self {
             step_chunk_count: snapshot.step_chunk_count(),
             executed_arm7tdmi_instruction_count: snapshot.executed_arm7tdmi_instruction_count(),
@@ -376,6 +380,18 @@ impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagno
             arm7tdmi_register_only_run_unavailable_handler_counts: named_counter_vec(
                 &arm7tdmi_performance_handler_labels,
                 &arm7tdmi_performance_counters.register_only_run_unavailable_handler_counts(),
+            ),
+            arm7tdmi_generic_cached_dispatch_thumb_load_store_shape_counts: named_counter_vec(
+                &arm7tdmi_thumb_load_store_shape_labels,
+                &arm7tdmi_performance_counters.generic_cached_dispatch_thumb_load_store_shape_counts(),
+            ),
+            arm7tdmi_direct_safe_memory_plan_missing_thumb_load_store_shape_counts: named_counter_vec(
+                &arm7tdmi_thumb_load_store_shape_labels,
+                &arm7tdmi_performance_counters.direct_safe_memory_plan_missing_thumb_load_store_shape_counts(),
+            ),
+            arm7tdmi_register_only_run_unavailable_thumb_load_store_shape_counts: named_counter_vec(
+                &arm7tdmi_thumb_load_store_shape_labels,
+                &arm7tdmi_performance_counters.register_only_run_unavailable_thumb_load_store_shape_counts(),
             ),
             sampled_instruction_address_count: snapshot.sampled_instruction_address_count(),
             unique_sampled_instruction_address_count: snapshot.unique_sampled_instruction_address_count(),
@@ -1082,18 +1098,21 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             top_named_counter_summary(&runtime_diagnostics.runtime_boundary_span_bucket_counts, 4),
         );
         println!(
-            "  perf: arm7tdmi_counters={} generic={} generic_handlers=[{}] active_tail_generic={} runtime_safe_generic={} register_only={} register_only_runs={}/{} register_only_miss_handlers=[{}] direct_safe={} direct_safe_missing_handlers=[{}] quiet_queries={} proven_flushes={}/{} generic_runtime={} exact_runtime={} scheduler_only={} decode_cache={}/{} block_cache={}/{} tail_cursor={}/{} fallbacks=[{}]",
+            "  perf: arm7tdmi_counters={} generic={} generic_handlers=[{}] thumb_load_store_shapes=[{}] active_tail_generic={} runtime_safe_generic={} register_only={} register_only_runs={}/{} register_only_miss_handlers=[{}] register_only_tls_miss_shapes=[{}] direct_safe={} direct_safe_missing_handlers=[{}] direct_safe_tls_missing_shapes=[{}] quiet_queries={} proven_flushes={}/{} generic_runtime={} exact_runtime={} scheduler_only={} decode_cache={}/{} block_cache={}/{} tail_cursor={}/{} fallbacks=[{}]",
             runtime_diagnostics.arm7tdmi_performance_counters_enabled,
             runtime_diagnostics.arm7tdmi_generic_cached_dispatch_instruction_count,
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_generic_cached_dispatch_handler_counts, 4),
+            top_named_counter_summary(&runtime_diagnostics.arm7tdmi_generic_cached_dispatch_thumb_load_store_shape_counts, 4),
             runtime_diagnostics.arm7tdmi_active_block_tail_generic_instruction_count,
             runtime_diagnostics.arm7tdmi_runtime_safe_active_block_tail_generic_instruction_count,
             runtime_diagnostics.arm7tdmi_register_only_cached_instruction_count,
             runtime_diagnostics.arm7tdmi_register_only_cached_block_run_count,
             runtime_diagnostics.arm7tdmi_register_only_cached_block_run_instruction_count,
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_register_only_run_unavailable_handler_counts, 4),
+            top_named_counter_summary(&runtime_diagnostics.arm7tdmi_register_only_run_unavailable_thumb_load_store_shape_counts, 4),
             runtime_diagnostics.arm7tdmi_direct_safe_memory_plan_instruction_count,
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_direct_safe_memory_plan_missing_handler_counts, 4),
+            top_named_counter_summary(&runtime_diagnostics.arm7tdmi_direct_safe_memory_plan_missing_thumb_load_store_shape_counts, 4),
             runtime_diagnostics.arm7tdmi_runtime_quiet_window_query_count,
             runtime_diagnostics.arm7tdmi_proven_eventless_runtime_flush_count,
             runtime_diagnostics.arm7tdmi_proven_exact_boundary_runtime_flush_count,
