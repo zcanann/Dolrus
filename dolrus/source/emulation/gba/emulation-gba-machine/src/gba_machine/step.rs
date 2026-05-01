@@ -2657,11 +2657,15 @@ fn service_exact_runtime_boundary_cycle(
 ) -> Result<GbaMachineRuntimeHardwareStep, DolrusError> {
     const BOUNDARY_SERVICE_CYCLE_COUNT: u32 = 1;
 
-    let timer_or_audio_boundary =
-        boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::TimerOverflow) || boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::AudioSample);
+    let timer_boundary = boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::TimerOverflow)
+        || machine
+            .timer_controller
+            .cycles_until_next_eventless_boundary()
+            .is_some_and(|cycle_count| cycle_count <= BOUNDARY_SERVICE_CYCLE_COUNT);
+    let timer_or_audio_boundary = timer_boundary || boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::AudioSample);
     let timer_step_chunk = {
         let register_bank = machine.memory_map.io_register_bank_mut()?;
-        if boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::TimerOverflow) {
+        if timer_boundary {
             machine.timer_controller.step_into_scratch(
                 register_bank,
                 BOUNDARY_SERVICE_CYCLE_COUNT,
@@ -2674,7 +2678,7 @@ fn service_exact_runtime_boundary_cycle(
             GbaTimerStepChunk::default()
         }
     };
-    let timer_overflow_irq_delay_handled_counts_at_exact_boundary = if boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::TimerOverflow) {
+    let timer_overflow_irq_delay_handled_counts_at_exact_boundary = if timer_boundary {
         consume_exact_timer_overflow_cycles_if_irq_delay_was_newly_armed(machine, timer_step_chunk, remaining_cycles_after_boundary)?
     } else {
         [0; GBA_TIMER_COUNT]
@@ -2896,8 +2900,19 @@ fn resolve_cached_eventless_runtime_advance_cycle_count(
     if ppu_cycle_count == 1 {
         return Ok(None);
     }
+    let timer_cycle_count = machine.timer_controller.cycles_until_next_eventless_boundary();
+    if timer_cycle_count == Some(0) {
+        publish_due_runtime_boundary_caches(machine, GbaMachineRuntimeDeadlineSource::Timer.bitmask())?;
+        return Ok(None);
+    }
+    if timer_cycle_count == Some(1) {
+        return Ok(None);
+    }
+    let current_cycle_count = cycle_count
+        .min(ppu_cycle_count)
+        .min(timer_cycle_count.unwrap_or(u32::MAX));
 
-    Ok(Some(active_cycle_count.min(cycle_count.min(ppu_cycle_count) - 1)))
+    Ok(Some(active_cycle_count.min(current_cycle_count - 1)))
 }
 
 fn advance_eventless_runtime_cycles(
@@ -3382,12 +3397,12 @@ mod tests {
 
     use super::super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState, dma_service::GbaMachineDmaServiceSummary};
     use super::{
-        GbaMachineRuntimeBoundary, GbaMachineRuntimeBoundaryAccumulator, GbaMachineRuntimeBoundaryReason, GbaMachineRuntimeDeadlineSource,
-        exact_eventless_runtime_boundary_is_due, instruction_audio_mmio_replay_is_allowed, low_power_wake_cycles_until_next_runtime_boundary,
-        machine_local_runtime_quiet_window, next_eventless_runtime_boundary, next_scheduler_runtime_boundary, record_runtime_boundary_candidate,
-        resolve_eventless_runtime_advance_cycle_count, runtime_boundary_candidate, service_exact_runtime_boundary_cycle,
-        service_instruction_runtime_boundaries, service_runtime_step_cycles, service_runtime_step_cycles_with_proven_quiet_window, step_runtime_hardware_chunk,
-        try_advance_runtime_eventlessly,
+        GbaMachineRuntimeBoundary, GbaMachineRuntimeBoundaryAccumulator, GbaMachineRuntimeBoundaryReason, GbaMachineRuntimeBoundaryReasonSet,
+        GbaMachineRuntimeDeadlineSource, exact_eventless_runtime_boundary_is_due, instruction_audio_mmio_replay_is_allowed,
+        low_power_wake_cycles_until_next_runtime_boundary, machine_local_runtime_quiet_window, next_eventless_runtime_boundary,
+        next_scheduler_runtime_boundary, record_runtime_boundary_candidate, resolve_eventless_runtime_advance_cycle_count, runtime_boundary_candidate,
+        service_exact_runtime_boundary_cycle, service_instruction_runtime_boundaries, service_runtime_step_cycles,
+        service_runtime_step_cycles_with_proven_quiet_window, step_runtime_hardware_chunk, try_advance_runtime_eventlessly,
     };
     use crate::GbaMachineRuntimeBoundaryDiagnosticReason;
 
@@ -3602,6 +3617,22 @@ mod tests {
     }
 
     #[test]
+    fn eventless_runtime_advance_cycle_count_clamps_stale_cached_boundary_to_timer_overflow() {
+        let mut machine = GbaMachine::new().unwrap();
+        let ppu_source_bitmask = GbaMachineRuntimeDeadlineSource::Ppu.bitmask();
+        machine
+            .timer_controller
+            .write_reload(GbaTimerId::Timer0, 0xFFFE);
+        machine
+            .timer_controller
+            .write_control(machine.memory_map.io_register_bank_mut().unwrap(), GbaTimerId::Timer0, 0x0080)
+            .unwrap();
+        machine.set_cached_eventful_runtime_boundary(Some((20, ppu_source_bitmask)));
+
+        assert_eq!(resolve_eventless_runtime_advance_cycle_count(&mut machine, 20).unwrap(), Some(1));
+    }
+
+    #[test]
     fn eventless_runtime_advance_cycle_count_publishes_due_cached_boundary() {
         let mut machine = GbaMachine::new().unwrap();
         let timer_source_bitmask = GbaMachineRuntimeDeadlineSource::Timer.bitmask();
@@ -3610,6 +3641,24 @@ mod tests {
         assert_eq!(resolve_eventless_runtime_advance_cycle_count(&mut machine, 20).unwrap(), None);
         assert_eq!(machine.cached_eventful_runtime_boundary(), Some(Some((0, timer_source_bitmask))));
         assert_eq!(machine.cached_non_low_power_scheduler_runtime_boundary(), Some(Some((0, timer_source_bitmask))));
+    }
+
+    #[test]
+    fn exact_boundary_service_handles_live_timer_overflow_even_when_cached_reasons_omit_timer() {
+        let mut machine = GbaMachine::new().unwrap();
+        machine
+            .timer_controller
+            .write_reload(GbaTimerId::Timer0, 0xFFFF);
+        machine
+            .timer_controller
+            .write_control(machine.memory_map.io_register_bank_mut().unwrap(), GbaTimerId::Timer0, 0x0080)
+            .unwrap();
+        let mut boundary_reasons = GbaMachineRuntimeBoundaryReasonSet::default();
+        boundary_reasons.insert(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge);
+
+        let exact_step = service_exact_runtime_boundary_cycle(&mut machine, boundary_reasons, 0, false).unwrap();
+
+        assert_eq!(exact_step.timer_step_chunk.overflow_count(GbaTimerId::Timer0), 1);
     }
 
     #[test]

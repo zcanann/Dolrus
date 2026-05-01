@@ -9,7 +9,9 @@ use emulation_gba_memory::{GbaMemoryMapDirectSafeLoadSurface, GbaMemoryMapDirect
 
 use super::GbaMachine;
 use super::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiBlockMemoryPlanKind};
-use super::arm7tdmi_execution_region_facts::{GbaMachineDirectSafeLoadProof, GbaMachineDirectSafeRegionFacts, GbaMachineDirectSafeStoreProof};
+#[cfg(test)]
+use super::arm7tdmi_execution_region_facts::GbaMachineDirectSafeRegionFacts;
+use super::arm7tdmi_execution_region_facts::{GbaMachineDirectSafeLoadProof, GbaMachineDirectSafeStoreProof};
 
 const THUMB_LITERAL_LOAD_BASE_ADDRESS_MASK: u32 = 0xFFFF_FFFC;
 
@@ -100,6 +102,16 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
         match self.surface {
             GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(_) => None,
             GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(proof) => Some(proof.store_surface()),
+        }
+    }
+
+    pub(super) fn proof_is_current(
+        self,
+        machine: &GbaMachine,
+    ) -> Result<bool, DolrusError> {
+        match self.surface {
+            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(proof) => machine.direct_safe_load_proof_is_current(proof),
+            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(proof) => machine.direct_safe_store_proof_is_current(proof),
         }
     }
 

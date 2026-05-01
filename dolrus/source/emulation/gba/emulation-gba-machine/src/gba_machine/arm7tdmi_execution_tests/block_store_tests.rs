@@ -576,6 +576,59 @@ fn direct_safe_ewram_load_proof_rejects_stale_waitstate_timing_generation() {
 }
 
 #[test]
+fn direct_safe_rom_load_proof_rejects_stale_waitstate_timing_generation() {
+    let mut machine = build_thumb_rom_register_then_literal_load_block_test_machine();
+
+    let proof = machine
+        .prove_direct_safe_load_region(THUMB_ROM_LITERAL_DATA_ADDRESS, Arm7tdmiMemoryAccessWidth::Word)
+        .unwrap()
+        .expect("expected direct-safe ROM load proof");
+
+    assert!(machine.direct_safe_load_proof_is_current(proof).unwrap());
+
+    write_halfword(&mut machine, 0x0400_0000 + u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0x4014);
+
+    assert!(!machine.direct_safe_load_proof_is_current(proof).unwrap());
+}
+
+#[test]
+fn direct_safe_iwram_load_proof_survives_waitstate_timing_generation_change() {
+    let mut machine = GbaMachine::new().unwrap();
+    let iwram_data_address = 0x0300_1000;
+    write_word(&mut machine, iwram_data_address, 0x1234_5678);
+
+    let proof = machine
+        .prove_direct_safe_load_region(iwram_data_address, Arm7tdmiMemoryAccessWidth::Word)
+        .unwrap()
+        .expect("expected direct-safe IWRAM load proof");
+
+    assert!(machine.direct_safe_load_proof_is_current(proof).unwrap());
+
+    write_halfword(&mut machine, 0x0400_0000 + u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0x4014);
+
+    assert!(machine.direct_safe_load_proof_is_current(proof).unwrap());
+}
+
+#[test]
+fn direct_safe_block_memory_plan_rejects_stale_carried_rom_load_proof() {
+    let mut machine = build_thumb_rom_register_then_literal_load_block_test_machine();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), THUMB_ROM_FIRST_INSTRUCTION_ADDRESS);
+    let direct_safe_plan = machine
+        .prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution()
+        .unwrap()
+        .expect("expected Thumb literal ROM load to prove a direct-safe memory plan");
+
+    assert!(direct_safe_plan.proof_is_current(&machine).unwrap());
+
+    write_halfword(&mut machine, 0x0400_0000 + u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0x4014);
+
+    assert!(!direct_safe_plan.proof_is_current(&machine).unwrap());
+}
+
+#[test]
 fn direct_safe_ewram_store_proof_rejects_stale_work_ram_code_generation() {
     let mut machine = build_thumb_register_then_immediate_ewram_store_block_test_machine(THUMB_DATA_ADDRESS - 4);
 

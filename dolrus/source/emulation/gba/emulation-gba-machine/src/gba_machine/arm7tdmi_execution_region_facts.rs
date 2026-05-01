@@ -85,6 +85,7 @@ impl GbaMachineDirectSafeLoadProof {
         self.region_kind
     }
 
+    #[cfg(test)]
     pub(super) const fn facts(self) -> GbaMachineDirectSafeRegionFacts {
         self.facts
     }
@@ -118,6 +119,7 @@ impl GbaMachineDirectSafeStoreProof {
         self.access_width
     }
 
+    #[cfg(test)]
     pub(super) const fn facts(self) -> GbaMachineDirectSafeRegionFacts {
         self.facts
     }

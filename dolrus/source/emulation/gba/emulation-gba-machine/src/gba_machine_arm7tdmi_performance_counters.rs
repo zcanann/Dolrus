@@ -4,7 +4,7 @@ use emulation_arm_arm7tdmi::{
 };
 use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX};
 
-pub const GBA_MACHINE_ARM7TDMI_BLOCK_FALLBACK_REASON_COUNT: usize = 9;
+pub const GBA_MACHINE_ARM7TDMI_BLOCK_FALLBACK_REASON_COUNT: usize = 10;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ACCESS_WIDTH_COUNT: usize = 4;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT: usize = 16;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT: usize = 7;
@@ -440,6 +440,7 @@ pub enum GbaMachineArm7tdmiBlockFallbackReason {
     LowPowerOrIrq,
     DirectSafeMemoryPlanMissing,
     DirectSafeMemoryPlanUnsupported,
+    DirectSafeMemoryPlanStale,
     RegisterOnlyRunUnavailable,
     RuntimeBoundaryDeadline,
 }
@@ -453,6 +454,7 @@ impl GbaMachineArm7tdmiBlockFallbackReason {
         Self::LowPowerOrIrq,
         Self::DirectSafeMemoryPlanMissing,
         Self::DirectSafeMemoryPlanUnsupported,
+        Self::DirectSafeMemoryPlanStale,
         Self::RegisterOnlyRunUnavailable,
         Self::RuntimeBoundaryDeadline,
     ];
@@ -466,8 +468,9 @@ impl GbaMachineArm7tdmiBlockFallbackReason {
             Self::LowPowerOrIrq => 4,
             Self::DirectSafeMemoryPlanMissing => 5,
             Self::DirectSafeMemoryPlanUnsupported => 6,
-            Self::RegisterOnlyRunUnavailable => 7,
-            Self::RuntimeBoundaryDeadline => 8,
+            Self::DirectSafeMemoryPlanStale => 7,
+            Self::RegisterOnlyRunUnavailable => 8,
+            Self::RuntimeBoundaryDeadline => 9,
         }
     }
 
@@ -480,6 +483,7 @@ impl GbaMachineArm7tdmiBlockFallbackReason {
             Self::LowPowerOrIrq => "low_power_or_irq",
             Self::DirectSafeMemoryPlanMissing => "direct_safe_memory_plan_missing",
             Self::DirectSafeMemoryPlanUnsupported => "direct_safe_memory_plan_unsupported",
+            Self::DirectSafeMemoryPlanStale => "direct_safe_memory_plan_stale",
             Self::RegisterOnlyRunUnavailable => "register_only_run_unavailable",
             Self::RuntimeBoundaryDeadline => "runtime_boundary_deadline",
         }

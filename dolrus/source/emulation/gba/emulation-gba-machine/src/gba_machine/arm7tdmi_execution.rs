@@ -420,6 +420,11 @@ impl GbaMachine {
                 .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::DirectSafeMemoryPlanUnsupported);
             return Ok(None);
         }
+        if !direct_safe_plan.proof_is_current(self)? {
+            self.arm7tdmi_performance_counters
+                .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::DirectSafeMemoryPlanStale);
+            return Ok(None);
+        }
 
         let Some(consumed_tail_cursor) = self.consume_active_arm7tdmi_block_tail_cursor_with_next_for_current_execution(active_block_tail_cursor)? else {
             self.arm7tdmi_performance_counters

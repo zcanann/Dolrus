@@ -40,6 +40,8 @@ Latest sampled counter read (`Mario & Luigi - Superstar Saga`, 5s idle, after th
 
 The current generic Thumb block-transfer shape counters still show `push_lr` at about 5.2k, `store_multiple_no_pc` at about 2.4k, `load_multiple_writeback_no_pc` at about 2.4k, and residual `pop_no_pc` at about 1.5k over the 5s idle smoke. Since the active-tail `store_multiple_no_pc` miss bucket fell to about 2 after the direct-safe lane, treat `load_multiple_writeback_no_pc` as the next measured block-transfer win.
 
+Latest attempted current release smoke (`Mario & Luigi - Superstar Saga`, idle, 2026-05-01, after LDMIA and proof-freshness work) advanced to 155 visible frames but still exited as a worker error before completing 5s: `GBA PPU eventless stepping cannot advance 14 cycles when the next phase edge is only 12 cycles away`. The partial counters show generic cached dispatch around 869k, register-only around 1.10M, direct-safe around 273k, generic Thumb load/store around 155k, and generic Thumb block-transfer still led by `push_lr` around 7.5k plus `pop_no_pc` around 2.7k. Treat this as a runtime-window correctness blocker, not a clean performance sample.
+
 ## Direction: Region Fact Execution Model
 
 Goal: converge the current ad hoc direct-safe surfaces into a region-backed proof model, similar in spirit to Squalr's separation between a plain address range and a richer region carrying collected state. For Dolrus, the richer object should carry execution facts rather than snapshot bytes.
@@ -65,7 +67,8 @@ Near-term use:
 - Cached blocks now carry an explicit execution-region proof with lane-local address range, page generation, and per-block fetch flags. Cursor activation and continuation reject stale region proofs against current lane generations instead of trusting only the lookup slot tag.
 - Continue extending this stable-region model rather than splitting region lists for ordinary self-modifying writes. WRAM writes should invalidate overlapping page/span generations and force re-proof from the next PC; only genuinely irregular/dynamic memory maps should need range-list style lookup.
 - Direct-safe memory proof tokens now carry region fact flags, WRAM code-generation stamps, and waitstate timing generation IDs. Existing single-memory plans expose these facts in tests, and direct-safe stores continue using the proof token to decide executable-WRAM invalidation.
-- Next architecture slice: make block/direct-safe plan reuse validate those carried memory facts against current waitstate/prefetch and cartridge timing state before execution, so WAITCNT, cartridge-state, and timing-affecting MMIO changes can reject stale facts without re-scanning broad block state.
+- Direct-safe single-memory plans now validate carried proof tokens at the execution boundary before consuming an active-tail cursor. Stale proof fallbacks have their own counter bucket, ROM/EWRAM proofs reject WAITCNT timing-generation changes, and IWRAM proofs avoid over-invalidating on unrelated waitstate churn.
+- Next architecture slice: extend the same stale-proof validation contract to any cached multi-op/direct-safe plan reuse point as those plans start carrying memory facts across instructions, so WAITCNT, cartridge-state, timing-affecting MMIO changes, and executable-WRAM writes can reject stale facts without re-scanning broad block state.
 - Keep special regions conservative by default. BIOS, MMIO, save memory, GPIO/RTC/EEPROM, palette, VRAM, OAM, open-bus-like behavior, and uncertain cartridge areas should not grant broad safe-region flags until each has focused contracts.
 - Prefer generation invalidation over deep per-block scanning when a write or timing change can make a whole region class stale.
 
@@ -144,6 +147,7 @@ Do not keep adding proof helpers before the counters show that block execution i
 
 Next runtime work:
 
+- Fix stale PPU eventless-window use in the cached boundary path. The timer stale-window case is now clamped at cached eventless advance and exact-boundary service, but the latest Mario & Luigi smoke still found a PPU phase-edge stale window during eventless runtime advance.
 - Carry scheduler-only deadline proofs through the block budget so IRQ-entry and audio-MMIO replay deadlines can stop active-tail bursts without a fresh runtime-boundary query.
 - Keep the follow-up service for scheduler-only deadlines on existing conservative paths until each has focused tests.
 - Cache one conservative CPU execution deadline for the block attempt, covering PPU edges, timers, audio, serial/link, IRQ entry, low-power wake, DMA, audio MMIO replay, frame publication, and host observation.

@@ -1,0 +1,41 @@
+Session: 2026-05-01 12:44:35
+
+Runbook context:
+- Continued from the direct-safe region proof-token checkpoints and re-read README.md, dependency rules, the latest two session logs, and the active GBA performance architecture-wins doc.
+- Chosen capability: GBA performance/stability architecture. The work keeps the region-fact execution model honest and makes the next measurement attempt less likely to be derailed by stale runtime windows.
+
+Changes:
+- Added plan-level freshness validation for direct-safe single-memory plans.
+  - `GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::proof_is_current` delegates to the carried load/store proof-token validation.
+  - Direct-safe single-memory execution now checks the carried proof before consuming the active-tail cursor.
+  - Added a dedicated `direct_safe_memory_plan_stale` fallback counter bucket.
+- Expanded stale-proof coverage.
+  - ROM and EWRAM load proofs reject WAITCNT timing-generation changes.
+  - IWRAM load proofs survive unrelated waitstate timing-generation churn.
+  - A direct-safe block memory plan rejects stale carried ROM load facts.
+- Tightened stale timer runtime-window handling discovered during the fresh smoke attempt.
+  - Cached eventless runtime advance now clamps against the live timer overflow boundary.
+  - Exact-boundary service handles a live one-cycle timer overflow even when the cached boundary reasons omit the timer.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md`.
+  - Marked single-memory plan proof validation as done.
+  - Recorded the attempted current Mario & Luigi release smoke and the remaining stale PPU eventless-window blocker.
+
+Measurement:
+- Ran a release `gba-boot-smoke` attempt:
+  - ROM: `game_library/gba/Mario & Luigi - Superstar Saga (USA).gba`
+  - Scenario: idle
+  - JSON: `captures/gba-boot-smoke-mario-luigi-2026-05-01-region-proof.json`
+- The run advanced to 155 visible frames and produced useful partial counters, but still failed before 5s with:
+  - `GBA PPU eventless stepping cannot advance 14 cycles when the next phase edge is only 12 cycles away`
+- This is not a clean comparable performance sample. Treat stale PPU eventless-window handling as the next runtime correctness blocker before trusting new perf numbers.
+
+Validation:
+- `cargo test -p emulation-gba-machine direct_safe_ -- --nocapture`
+- `cargo test -p emulation-gba-machine eventless_runtime_advance_cycle_count -- --nocapture`
+- `cargo test -p emulation-gba-machine exact_boundary_service_handles_live_timer_overflow -- --nocapture`
+- `cargo test --workspace`
+
+Next recommended work:
+- Fix stale PPU phase-edge handling in cached/eventless runtime advance, mirroring the timer clamps landed here.
+- Re-run the same release Mario & Luigi 5s idle smoke after that fix and replace the partial counter read with a clean sample.
+- Only after a clean sample, decide whether the next opcode lane should target residual Thumb block transfer, a measured ROM load/store region, or runtime-boundary amortization.
