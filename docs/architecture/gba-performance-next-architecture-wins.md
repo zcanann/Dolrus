@@ -4,7 +4,7 @@ This is the active short list for the next GBA performance sessions. It is profi
 
 ## Current Profile Read
 
-Latest desktop profile (`app-desktop`, PID 14872, 2026-05-01) was captured before the most recent runtime-boundary cleanup and `push_no_lr` direct-safe lane. It still says the current architecture is correct enough to keep building on, but throughput is not where it needs to be.
+Latest desktop profile (`app-desktop`, PID 14872, 2026-05-01) was captured before the most recent runtime-boundary cleanup and `push_no_lr` direct-safe lane. It still says the current architecture is correct enough to keep building on, but throughput is not where it needs to be. A fresh repo-local sampling profile could not be captured from this environment because the available Windows sampler requires admin privileges, so the current post-cleanup read below uses the existing boot-smoke performance counters until a new external desktop profile is available.
 
 Desktop profile findings that still matter:
 
@@ -16,9 +16,9 @@ Desktop profile findings that still matter:
 - Linked-session orchestration is also visible in desktop captures: `run_linked_session_worker` is about 24.8% and `step_machines_into_outcomes` about 24%. If the capture has no cable-visible serial transfer, cross-machine windows are likely still too small.
 - Host shell/startup costs are not the current issue. The desktop/UI path is below the emulator hot loop and should not distract from GBA machine/runtime work.
 
-Latest comparable boot-smoke counter read (`Mario & Luigi - Superstar Saga`, idle, 2026-05-01, after standard batch proof reuse and `push_no_lr` direct-safe coverage) completed 5s with visible progress. Generic cached dispatch stayed around 1.56M instructions, register-only active-tail execution stayed around 1.67M, and direct-safe memory execution rose to about 487k. Runtime-boundary pressure improved but remains high: about 2.96M quiet-window queries, 1.16M generic runtime flushes, 522k exact runtime cycles, and 68k failed eventless attempts. Top direct-safe miss regions remain `io`, `game_pak_wait0`, `ewram`, `save_or_gpio`, and `iwram`.
+Latest comparable boot-smoke counter read (`Mario & Luigi - Superstar Saga`, idle, 2026-05-01, after page-scoped active-cursor preservation for WRAM writes) completed 5s with visible progress. Generic cached dispatch fell to about 1.36M instructions, register-only active-tail execution rose to about 1.76M, and direct-safe memory execution rose to about 592k. Runtime-boundary pressure improved but remains high: about 2.65M quiet-window queries, 1.05M generic runtime flushes, 522k exact runtime cycles, and 67k failed eventless attempts. `live_reconcile` remained 0, so the next runtime work should continue block-owned deadline carry rather than broad runtime source-generation scaffolding. Top direct-safe miss regions remain `game_pak_wait0`, `io`, `ewram`, and `save_or_gpio`.
 
-Recent completed work is now baseline: duplicate fresh-source live reconciliation is gone, standard runtime-batched flushes reuse their proven quiet window, boot-smoke reports live-reconciliation source buckets, and aligned `push_no_lr` shares the direct-safe Thumb stack-store lane.
+Recent completed work is now baseline: duplicate fresh-source live reconciliation is gone, standard runtime-batched flushes reuse their proven quiet window, boot-smoke reports live-reconciliation source buckets, aligned `push_no_lr` shares the direct-safe Thumb stack-store lane, and WRAM code invalidation preserves the active block cursor when the touched page does not stale the current execution proof.
 
 ## Direction: Region Fact Execution Model
 
@@ -50,6 +50,7 @@ Current baseline:
 - Cached runtime-boundary reconciliation has named performance counters by live source.
 - Standard runtime-batched instruction flushes now reuse their current proven quiet window instead of forcing an immediate generic runtime-boundary re-query.
 - Aligned Thumb `push_no_lr` and `push_lr` stack stores share direct-safe block-transfer execution.
+- WRAM writes invalidate only the touched code pages and clear the active block cursor only when the current block's execution proof goes stale. Direct-safe store lanes can carry their next tail cursor across unrelated-page WRAM writes.
 
 Keep special regions conservative by default. BIOS, MMIO, save memory, GPIO/RTC/EEPROM, palette, VRAM, OAM, open-bus-like behavior, and uncertain cartridge areas should not grant broad safe-region flags until each has focused contracts.
 
@@ -57,17 +58,15 @@ Keep special regions conservative by default. BIOS, MMIO, save memory, GPIO/RTC/
 
 Goal: get a new desktop profile after the runtime-boundary cleanup slices so we do not optimize the stale pre-cleanup profile.
 
-Why first: boot smoke improved materially, but only the desktop profile can show whether `service_runtime_step_cycles`, quiet-window lookup, and exact-boundary service improved in the heavier app path.
+Status: partially satisfied by the post-cleanup boot-smoke counter read. Capture a true desktop CPU profile when an external sampler is available, but do not block the next implementation slice on it because live reconciliation stayed zero and runtime-boundary pressure remains high.
 
-Tasks:
+Remaining tasks:
 
 - Capture a new comparable desktop CPU profile after commits `cacb6ba7`, `7385aa3c`, and `54418b9a`.
 - Check whether `live_reconcile` remains near zero in desktop-like execution.
-- If `live_reconcile` is nonzero, use the top source bucket to choose the first runtime-generation owner.
-- If `live_reconcile` is near zero and boundary functions remain hot, skip broad generation scaffolding for now and continue block-owned deadline work.
 - Compare `service_runtime_step_cycles`, `service_runtime_step_cycles_with_proven_quiet_window`, `machine_local_runtime_quiet_window`, exact-boundary service, generic runtime flushes, and quiet-window queries against the last desktop profile.
 
-Done when the doc has a post-cleanup desktop read and the next implementation priority is chosen from current data rather than the stale pre-cleanup capture.
+Decision from current data: continue Priority 2 block-owned deadline work. If a future desktop profile shows nonzero `live_reconcile`, use the top source bucket to choose the first runtime-generation owner.
 
 ## Priority 2: Carry One Block-Owned Runtime Deadline
 
@@ -79,7 +78,7 @@ Tasks:
 
 - Cache one conservative CPU execution deadline for a block attempt, covering PPU edges, timers, audio, serial/link, IRQ entry, low-power wake, DMA, audio MMIO replay, frame publication, and host observation.
 - Store the deadline as a proof token with source generations, not as an unchecked cycle count.
-- Extend the carried proven quiet-window model beyond the standard runtime-batched path so active-tail runs keep one block-owned runtime deadline across more exits and cursor transitions.
+- Extend the carried proven quiet-window model beyond the standard runtime-batched path so active-tail runs keep one block-owned runtime deadline across more exits and cursor transitions. First slice landed: unrelated-page WRAM writes preserve the active cursor and direct-safe store lanes can continue from their carried tail cursor when the current execution proof survives.
 - Let IRQ-entry and audio-MMIO replay deadlines stop active-tail bursts without a fresh broad runtime-boundary query.
 - Service scheduler-only deadlines on conservative existing paths until each has focused tests.
 - Fall back immediately for diagnostics, active serial/JoyBus, pending DMA/service work, low-power state, audio replay, uncertain invalidation, or simultaneous boundaries that lack regression coverage.

@@ -1026,6 +1026,34 @@ fn arm_work_ram_machine_write_invalidates_the_active_block_cursor_before_the_nex
 }
 
 #[test]
+fn arm_work_ram_machine_write_to_unrelated_page_preserves_the_active_block_cursor() {
+    let mut machine = build_arm_work_ram_block_test_machine();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    assert_eq!(machine.cached_arm7tdmi_block_count(), 1);
+    assert!(machine.arm7tdmi_has_active_block_cursor());
+
+    machine
+        .store_machine_work_ram_value(
+            GbaMachineArm7tdmiMachineWorkRamWriteContext::NoBiosIrqScratchWordsClear,
+            ARM_DATA_ADDRESS,
+            emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth::Word,
+            0x1234_5678,
+        )
+        .unwrap();
+
+    assert!(machine.arm7tdmi_has_active_block_cursor());
+
+    let second_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(second_instruction_step.instruction_address(), SECOND_INSTRUCTION_ADDRESS);
+    assert_eq!(second_instruction_step.opcode_bits(), ARM_ADD_R1_OPCODE);
+    assert!(machine.arm7tdmi_has_active_block_cursor());
+}
+
+#[test]
 fn step_budget_executes_active_block_tail_as_a_burst() {
     let mut machine = build_arm_work_ram_block_test_machine();
     machine.set_execution_diagnostics_enabled(false);

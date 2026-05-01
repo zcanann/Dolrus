@@ -1145,6 +1145,18 @@ impl GbaMachineArm7tdmiBlockStore {
         }
     }
 
+    pub(super) fn invalidate_work_ram_write_and_preserve_current_active_cursor(
+        &mut self,
+        active_block_cursor: &mut GbaMachineArm7tdmiActiveBlockCursor,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) {
+        self.invalidate_work_ram_write(address, access_width);
+        if !self.active_block_cursor_is_current(*active_block_cursor) {
+            *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
+        }
+    }
+
     fn reset_builder(&mut self) {
         self.builder_ops.reset();
     }
@@ -1200,6 +1212,21 @@ impl GbaMachineArm7tdmiBlockStore {
         proof: Arm7tdmiBlockExecutionRegionProof,
     ) -> bool {
         self.page_generation(proof.lane_selector(), proof.local_start_address()) == Some(proof.generation_stamp())
+    }
+
+    fn active_block_cursor_is_current(
+        &self,
+        active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor,
+    ) -> bool {
+        if !active_block_cursor.is_active() {
+            return true;
+        }
+        if !self.headers.is_valid_handle(active_block_cursor.header_handle) {
+            return false;
+        }
+
+        let header = self.headers.get(active_block_cursor.header_handle);
+        active_block_cursor.next_op_offset < header.op_count && self.execution_region_proof_is_current(header.execution_region_proof)
     }
 
     fn begin_block_cursor(
@@ -1631,9 +1658,8 @@ impl GbaMachine {
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) {
-        self.arm7tdmi_active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
         self.arm7tdmi_block_store
-            .invalidate_work_ram_write(address, access_width);
+            .invalidate_work_ram_write_and_preserve_current_active_cursor(&mut self.arm7tdmi_active_block_cursor, address, access_width);
     }
 
     pub(super) fn clear_active_arm7tdmi_block_cursor(&mut self) {
@@ -1788,6 +1814,10 @@ impl GbaMachine {
     #[cfg(test)]
     pub(crate) fn cached_arm7tdmi_block_count(&self) -> usize {
         self.arm7tdmi_block_store.cached_block_count()
+    }
+
+    pub(super) fn active_arm7tdmi_block_cursor_is_active(&self) -> bool {
+        self.arm7tdmi_active_block_cursor.is_active()
     }
 
     #[cfg(test)]

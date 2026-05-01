@@ -1,0 +1,40 @@
+Session: architecture wins cursor-preservation slice.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-01-15-28-12.txt.txt
+- session_logs/2026-05-01-15-20-56.txt.txt
+- docs/architecture/gba-performance-next-architecture-wins.md
+- Recent commits b3b2b952 and 54418b9a
+
+Chosen task:
+- Continued the active GBA performance architecture wins roadmap.
+- Priority 1 asked for a fresh desktop CPU profile, but `cargo flamegraph` could not sample in this environment because the Windows sampler required admin privileges.
+- Used the existing repo-local boot-smoke performance counters as the comparable post-cleanup signal and chose Priority 2 block-owned deadline/cursor work because `live_reconcile` stayed zero while runtime-boundary and cursor costs remained high.
+
+Changes:
+- WRAM code invalidation now bumps the touched block/decode cache pages but preserves the active block cursor when the current block execution proof remains valid.
+- Direct-safe single-store and Thumb block-transfer store lanes now carry their next tail cursor when the WRAM write did not stale the current active block proof.
+- Added a regression proving unrelated-page WRAM writes preserve the active block cursor, while the existing same-page code-write invalidation test still clears it.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md with the post-cleanup counter read and the Priority 2 decision.
+
+Measurements:
+- Baseline post-cleanup Mario & Luigi idle smoke: VisibleProgress, generic cached dispatch about 1.56M, direct-safe about 487k, quiet-window queries about 2.96M, generic runtime flushes about 1.16M, exact runtime about 522k, live_reconcile=0.
+- After this slice: VisibleProgress, generic cached dispatch about 1.36M, direct-safe about 592k, quiet-window queries about 2.65M, generic runtime flushes about 1.05M, exact runtime about 522k, live_reconcile=0.
+- Captures written:
+  - captures/gba-boot-smoke-mario-luigi-2026-05-01-post-cleanup-counters.json
+  - captures/gba-boot-smoke-mario-luigi-2026-05-01-active-cursor-preserve.json
+
+Validation:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine active_block_cursor -- --nocapture
+- cargo test -p emulation-gba-machine direct_safe_thumb_push -- --nocapture
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 5 --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-01-post-cleanup-counters.json"
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 5 --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-01-active-cursor-preserve.json"
+- git diff --check
+- cargo test --workspace
+
+Next:
+- Continue Priority 2 by making IRQ-entry and audio-MMIO replay deadlines stop active-tail bursts through the carried proof path without a fresh broad runtime-boundary query.
+- Exact runtime-boundary cycles are still flat around 522k in the 5s smoke, so the next slice needs to reduce exact-boundary service frequency or cost rather than adding more direct-safe memory lanes immediately.

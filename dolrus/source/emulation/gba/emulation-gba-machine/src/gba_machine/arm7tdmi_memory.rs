@@ -349,9 +349,8 @@ impl GbaMachine {
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) {
-        self.arm7tdmi_active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
         self.arm7tdmi_block_store
-            .invalidate_work_ram_write(address, access_width);
+            .invalidate_work_ram_write_and_preserve_current_active_cursor(&mut self.arm7tdmi_active_block_cursor, address, access_width);
         self.arm7tdmi_decode_cache
             .invalidate_work_ram_write(address, access_width);
     }
@@ -1223,9 +1222,8 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) {
-        *self.arm7tdmi_active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
         self.arm7tdmi_block_store
-            .invalidate_work_ram_write(address, access_width);
+            .invalidate_work_ram_write_and_preserve_current_active_cursor(self.arm7tdmi_active_block_cursor, address, access_width);
         self.arm7tdmi_decode_cache
             .invalidate_work_ram_write(address, access_width);
     }

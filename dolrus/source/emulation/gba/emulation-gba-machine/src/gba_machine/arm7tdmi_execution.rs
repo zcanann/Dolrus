@@ -540,6 +540,11 @@ impl GbaMachine {
                 self.memory_map
                     .store_direct_safe_value(store_surface, direct_safe_plan.access_width(), stored_value)?;
                 advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
+                let next_tail_cursor = if self.active_arm7tdmi_block_cursor_is_active() {
+                    next_tail_cursor
+                } else {
+                    None
+                };
 
                 let timing_outcome = direct_safe_store_materialized_instruction_timing_outcome(
                     fetch_kind,
@@ -555,7 +560,7 @@ impl GbaMachine {
                     Arm7tdmiThumbLoadStoreExecutionOutcome::Store,
                 ));
 
-                (timing_outcome, execution_outcome, None)
+                (timing_outcome, execution_outcome, next_tail_cursor)
             }
             _ => return Ok(None),
         };
@@ -715,6 +720,11 @@ impl GbaMachine {
                 self.arm7tdmi_register_file
                     .write_register(block_transfer_plan.base_writeback.register_index, block_transfer_plan.base_writeback.value)?;
                 advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
+                let next_tail_cursor = if self.active_arm7tdmi_block_cursor_is_active() {
+                    next_tail_cursor
+                } else {
+                    None
+                };
 
                 let timing_outcome = direct_safe_store_block_transfer_materialized_instruction_timing_outcome(
                     fetch_kind,
@@ -733,7 +743,7 @@ impl GbaMachine {
                     },
                 ));
 
-                (timing_outcome, execution_outcome, None)
+                (timing_outcome, execution_outcome, next_tail_cursor)
             }
         };
         self.arm7tdmi_game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
