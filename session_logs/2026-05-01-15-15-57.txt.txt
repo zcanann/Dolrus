@@ -1,0 +1,33 @@
+Session: standard runtime batches reuse proven quiet windows
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-01-14-53-36.txt.txt
+- session_logs/2026-05-01-14-33-27.txt.txt
+- docs/architecture/gba-performance-next-architecture-wins.md
+
+Changes:
+- Threaded the already-computed `GbaMachineLocalQuietWindowProof` through standard runtime-batched instruction flush exits in the ARM7TDMI instruction budget loop.
+- Left the intentionally generic flush helper in place for callers that truly do not own a proof.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md to mark standard runtime-batch proof reuse as baseline and shift Priority 2 toward carrying one deadline across more active-tail exits.
+- Captured a new Mario & Luigi idle boot smoke at captures/gba-boot-smoke-mario-luigi-2026-05-01-proven-standard-batches.json.
+
+Findings:
+- The post-slice Mario & Luigi idle smoke remained VisibleProgress for 5 seconds with 296 visible frame updates.
+- Generic runtime flushes fell from about 1.38M to about 1.16M compared with the prior live-reconcile-counters smoke.
+- Runtime quiet-window queries fell from about 3.19M to about 2.97M.
+- Proven runtime flushes rose from about 565k to about 789k, which is the intended direction: runtime service is consuming carried proof instead of immediately re-querying.
+- Exact runtime boundary cycles stayed around 522k, so block-owned deadline work still needs to reduce exact-boundary service frequency or cost.
+
+Validation:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine proven_quiet_window -- --nocapture
+- cargo test -p app-headless
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 5 --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-01-proven-standard-batches.json"
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Continue Priority 2 by carrying the proven runtime deadline across more active-tail cursor transitions and by identifying why exact runtime boundary cycles remain high.
+- If a new desktop CPU profile is available, compare whether `service_runtime_step_cycles` and quiet-window lookup fell in the heavier app-desktop run.

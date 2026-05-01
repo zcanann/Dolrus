@@ -22,6 +22,8 @@ Newest implementation slice: fresh eventful/scheduler boundary construction no l
 
 Post-slice boot smoke (`Mario & Luigi - Superstar Saga`, idle, 5s, 2026-05-01) stayed visible-progress stable with 294 visible frame updates. It reported `live_reconcile=0`, which means this scenario was paying duplicate fresh-source checks rather than cached-boundary correction. The next desktop profile should tell whether this removes the `record_live_eventful_runtime_boundary_source_candidates` backfire in the heavier capture path.
 
+Follow-up slice: standard runtime-batched instruction flushes now carry their already-proven quiet window into runtime service, matching the runtime-safe active-tail path. A comparable 5s Mario & Luigi idle smoke stayed visible-progress stable with 296 visible frame updates. Generic runtime flushes fell from about 1.38M to about 1.16M, quiet-window queries fell from about 3.19M to about 2.97M, and proven runtime flushes rose from about 565k to about 789k. This is a real step toward block-owned runtime deadlines, but exact runtime boundary cycles still sit around 522k and remain a priority.
+
 ## Direction: Region Fact Execution Model
 
 Goal: converge direct-safe execution, block reuse, runtime-boundary proofs, and memory/timing invalidation into one region-fact model.
@@ -50,6 +52,7 @@ Current baseline:
 - Direct-safe single-memory plans validate carried proof tokens at the execution boundary before consuming an active-tail cursor.
 - Fresh eventful/scheduler runtime-boundary construction avoids duplicate live source reconciliation.
 - Cached runtime-boundary reconciliation has named performance counters by live source.
+- Standard runtime-batched instruction flushes now reuse their current proven quiet window instead of forcing an immediate generic runtime-boundary re-query.
 
 Keep special regions conservative by default. BIOS, MMIO, save memory, GPIO/RTC/EEPROM, palette, VRAM, OAM, open-bus-like behavior, and uncertain cartridge areas should not grant broad safe-region flags until each has focused contracts.
 
@@ -82,7 +85,7 @@ Tasks:
 
 - Cache one conservative CPU execution deadline for a block attempt, covering PPU edges, timers, audio, serial/link, IRQ entry, low-power wake, DMA, audio MMIO replay, frame publication, and host observation.
 - Store the deadline as a proof token with source generations, not as an unchecked cycle count.
-- Decrement the block-owned deadline as compact timing accumulates.
+- Extend the carried proven quiet-window model beyond standard runtime batching so active-tail runs can keep one block-owned runtime deadline across more exits and cursor transitions.
 - Let IRQ-entry and audio-MMIO replay deadlines stop active-tail bursts without a fresh broad runtime-boundary query.
 - Service scheduler-only deadlines on conservative existing paths until each has focused tests.
 - Fall back immediately for diagnostics, active serial/JoyBus, pending DMA/service work, low-power state, audio replay, uncertain invalidation, or simultaneous boundaries that lack regression coverage.
