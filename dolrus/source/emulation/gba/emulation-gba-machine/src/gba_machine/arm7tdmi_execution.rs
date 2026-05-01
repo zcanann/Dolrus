@@ -594,7 +594,7 @@ impl GbaMachine {
             self.prove_direct_safe_thumb_load_multiple_writeback_no_program_counter_block_transfer(active_block_tail_cursor)?
         {
             block_transfer_plan
-        } else if let Some(block_transfer_plan) = self.prove_direct_safe_thumb_push_link_register_block_transfer(active_block_tail_cursor)? {
+        } else if let Some(block_transfer_plan) = self.prove_direct_safe_thumb_push_block_transfer(active_block_tail_cursor)? {
             block_transfer_plan
         } else if let Some(block_transfer_plan) = self.prove_direct_safe_thumb_store_multiple_no_program_counter_block_transfer(active_block_tail_cursor)? {
             block_transfer_plan
@@ -813,7 +813,7 @@ impl GbaMachine {
         }))
     }
 
-    fn prove_direct_safe_thumb_push_link_register_block_transfer(
+    fn prove_direct_safe_thumb_push_block_transfer(
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan>, DolrusError> {
@@ -837,7 +837,7 @@ impl GbaMachine {
         else {
             return Ok(None);
         };
-        if register_list == 0 || register_list & (1 << ARM_LINK_REGISTER_INDEX) == 0 {
+        if register_list == 0 {
             return Ok(None);
         }
 

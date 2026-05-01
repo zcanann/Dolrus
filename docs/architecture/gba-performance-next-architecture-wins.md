@@ -24,6 +24,8 @@ Post-slice boot smoke (`Mario & Luigi - Superstar Saga`, idle, 5s, 2026-05-01) s
 
 Follow-up slice: standard runtime-batched instruction flushes now carry their already-proven quiet window into runtime service, matching the runtime-safe active-tail path. A comparable 5s Mario & Luigi idle smoke stayed visible-progress stable with 296 visible frame updates. Generic runtime flushes fell from about 1.38M to about 1.16M, quiet-window queries fell from about 3.19M to about 2.97M, and proven runtime flushes rose from about 565k to about 789k. This is a real step toward block-owned runtime deadlines, but exact runtime boundary cycles still sit around 522k and remain a priority.
 
+Thumb block-transfer follow-up: aligned `push_no_lr` now shares the direct-safe stack-store lane with `push_lr`. A comparable 5s Mario & Luigi idle smoke stayed visible-progress stable with 295 visible frame updates, direct-safe memory-plan execution rose from about 482k to about 487k, and `push_no_lr` dropped out of the top generic Thumb block-transfer shapes. It still appears in register-only miss counters because it is memory-writing, but that miss can now fall through to direct-safe block-transfer execution.
+
 ## Direction: Region Fact Execution Model
 
 Goal: converge direct-safe execution, block reuse, runtime-boundary proofs, and memory/timing invalidation into one region-fact model.
@@ -99,6 +101,7 @@ Goal: make the block runner cover the hot stack/data movement shapes that are st
 Already baseline:
 
 - Direct-safe `pop_no_pc` for aligned EWRAM/IWRAM stack loads.
+- Direct-safe `push_no_lr` for aligned EWRAM/IWRAM stack stores.
 - Direct-safe `push_lr` for aligned EWRAM/IWRAM stack stores.
 - Direct-safe `store_multiple_no_pc` for aligned EWRAM/IWRAM store-multiple.
 - Direct-safe `load_multiple_writeback_no_pc` for aligned EWRAM/IWRAM load-multiple without PC.

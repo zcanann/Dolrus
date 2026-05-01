@@ -1,0 +1,32 @@
+Session: direct-safe Thumb PUSH without LR
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-01-14-53-36.txt.txt
+- session_logs/2026-05-01-14-33-27.txt.txt
+- docs/architecture/gba-performance-next-architecture-wins.md
+
+Changes:
+- Widened the direct-safe Thumb PUSH stack-store proof to accept aligned PUSH without LR, not only PUSH with LR.
+- Widened block planning so `push_no_lr` can attempt the direct-safe Thumb block-transfer memory plan.
+- Added a generic-vs-direct regression test for aligned `push_no_lr` stack stores.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md to mark `push_no_lr` as baseline direct-safe coverage.
+- Captured a new Mario & Luigi idle boot smoke at captures/gba-boot-smoke-mario-luigi-2026-05-01-push-no-lr-direct-safe.json.
+
+Findings:
+- The post-slice Mario & Luigi idle smoke remained VisibleProgress for 5 seconds with 295 visible frame updates.
+- Direct-safe memory-plan execution rose from about 482k to about 487k.
+- `push_no_lr` dropped out of the top generic Thumb block-transfer shape list.
+- `push_no_lr` still appears in register-only miss counters, which is expected because it writes memory; those misses can now fall through to direct-safe block-transfer execution.
+
+Validation:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine direct_safe_thumb_push -- --nocapture
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 5 --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-01-push-no-lr-direct-safe.json"
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Residual Thumb block-transfer direct-safe misses are still mostly `store_multiple_no_pc` and `load_multiple_writeback_no_pc`; inspect region/shape coupling before adding more lanes.
+- Runtime exact-boundary servicing remains hot and still needs the next Priority 2 pass.

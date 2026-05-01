@@ -52,6 +52,7 @@ const THUMB_STRH_R1_R2_R3_REGISTER_OFFSET_OPCODE: u16 = 0x52D1;
 const THUMB_LDR_R1_LITERAL_EWRAM_OPCODE: u16 = 0x493F;
 const THUMB_LDR_R1_LITERAL_MAX_OFFSET_OPCODE: u16 = 0x49FF;
 const THUMB_POP_R0_R1_OPCODE: u16 = 0xBC03;
+const THUMB_PUSH_R0_R1_OPCODE: u16 = 0xB403;
 const THUMB_PUSH_R0_R1_LR_OPCODE: u16 = 0xB503;
 const THUMB_LDMIA_R2_R0_R1_OPCODE: u16 = 0xCA03;
 const THUMB_LDMIA_R0_R0_R1_OPCODE: u16 = 0xC803;
@@ -1640,6 +1641,59 @@ fn direct_safe_thumb_load_multiple_writeback_no_program_counter_rejects_base_in_
 }
 
 #[test]
+fn direct_safe_thumb_push_no_link_register_tail_matches_generic_entry_runtime_state() {
+    let mut generic_machine = build_thumb_register_then_push_no_link_register_block_test_machine(THUMB_STACK_DATA_ADDRESS);
+    let mut direct_machine = build_thumb_register_then_push_no_link_register_block_test_machine(THUMB_STACK_DATA_ADDRESS);
+    direct_machine.set_execution_diagnostics_enabled(false);
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+
+    let mut generic_step_outcome = GbaMachineStepOutcome::default();
+    let mut direct_step_outcome = GbaMachineStepOutcome::default();
+    generic_machine.step_into(8, &mut generic_step_outcome).unwrap();
+    direct_machine.step_into(8, &mut direct_step_outcome).unwrap();
+
+    let pushed_stack_address = THUMB_STACK_DATA_ADDRESS - 8;
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert!(
+        direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count() >= 1,
+        "expected the direct-safe machine to execute the Thumb PUSH without LR through the direct path"
+    );
+    assert_eq!(
+        direct_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+            .unwrap(),
+        pushed_stack_address
+    );
+    assert_eq!(
+        direct_machine
+            .memory_map
+            .read_word(pushed_stack_address)
+            .unwrap(),
+        THUMB_STACK_FIRST_VALUE
+    );
+    assert_eq!(
+        direct_machine
+            .memory_map
+            .read_word(pushed_stack_address + 4)
+            .unwrap(),
+        THUMB_STACK_SECOND_VALUE
+    );
+    assert_eq!(
+        generic_step_outcome.executed_arm7tdmi_instruction_count(),
+        direct_step_outcome.executed_arm7tdmi_instruction_count()
+    );
+    assert_runtime_visible_machine_state_matches(&generic_machine, &direct_machine);
+}
+
+#[test]
 fn direct_safe_thumb_push_link_register_tail_matches_generic_entry_runtime_state() {
     let mut generic_machine = build_thumb_register_then_push_link_register_block_test_machine(THUMB_STACK_DATA_ADDRESS);
     let mut direct_machine = build_thumb_register_then_push_link_register_block_test_machine(THUMB_STACK_DATA_ADDRESS);
@@ -2583,9 +2637,20 @@ fn build_thumb_register_then_pop_no_program_counter_block_test_machine(stack_poi
 }
 
 fn build_thumb_register_then_push_link_register_block_test_machine(stack_pointer_value: u32) -> GbaMachine {
+    build_thumb_register_then_push_block_test_machine_with_opcode(stack_pointer_value, THUMB_PUSH_R0_R1_LR_OPCODE)
+}
+
+fn build_thumb_register_then_push_no_link_register_block_test_machine(stack_pointer_value: u32) -> GbaMachine {
+    build_thumb_register_then_push_block_test_machine_with_opcode(stack_pointer_value, THUMB_PUSH_R0_R1_OPCODE)
+}
+
+fn build_thumb_register_then_push_block_test_machine_with_opcode(
+    stack_pointer_value: u32,
+    opcode: u16,
+) -> GbaMachine {
     let mut machine = GbaMachine::new().unwrap();
     write_halfword(&mut machine, THUMB_FIRST_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
-    write_halfword(&mut machine, THUMB_SECOND_INSTRUCTION_ADDRESS, THUMB_PUSH_R0_R1_LR_OPCODE);
+    write_halfword(&mut machine, THUMB_SECOND_INSTRUCTION_ADDRESS, opcode);
     write_halfword(&mut machine, THUMB_THIRD_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
     write_halfword(&mut machine, THUMB_BRANCH_INSTRUCTION_ADDRESS, THUMB_BRANCH_TO_BLOCK_START_OPCODE);
     machine
