@@ -1,0 +1,21 @@
+Session: 2026-04-30 22:13:16
+
+Context:
+- Responded to the owner profile showing recent GBA performance work is not paying off enough yet.
+- Read README.md, docs/architecture/dependency-rules.md, the two newest session logs, recent commits, and the current GBA performance architecture wins document.
+- Chose a documentation reset rather than more runtime-boundary implementation because the profile shows generic cached Thumb execution and Thumb memory families are still hotter than the newly landed proof paths.
+
+Changed:
+- Rewrote docs/architecture/gba-performance-next-architecture-wins.md as a profile-led priority queue.
+- Removed completed direct-safe word-load and active-tail proof slices from the active task list.
+- Added the current profile read so future sessions can distinguish hot work from completed history.
+- Reordered next work around measurable block hit rate, hot Thumb block-data-transfer/load-store coverage, block cursor/decode-cache overhead, runtime-boundary batching after coverage improves, linked-session windows, and later PPU scanline optimization.
+- Demoted additional exact-boundary proof polishing and narrow ARM load variants until counters prove they are worthwhile.
+
+Validation:
+- git diff --check
+- Rust tests not run because this session changed docs/session-log text only.
+
+Next:
+- Implement Priority 1 from the refreshed architecture wins doc: add cheap debug/profile counters for generic cached dispatch, active-tail/block execution, direct-safe memory lanes, fallback reasons, runtime-boundary proof/generic flushes, and decode/block cursor lookup counts.
+- Use those counters to choose between Thumb block data transfer, Thumb store lanes, block cursor carrying, and runtime-boundary proof work instead of continuing by guesswork.

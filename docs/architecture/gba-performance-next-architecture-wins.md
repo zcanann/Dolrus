@@ -1,66 +1,119 @@
 # GBA Performance Architecture Wins
 
-This is the active short list. The latest profile shows the register-only block runner is working, but it is still too narrow: generic cached instruction execution remains the largest cost, and runtime boundary servicing still behaves too much like per-instruction scaffolding.
+This is the active short list for the next GBA performance sessions. It is profile-led, not history-led: completed direct-safe word-load and active-tail runtime proof slices are now baseline behavior, not active tasks.
 
-## 1. Make Blocks The Normal CPU Path
+The latest desktop profile says the recent optimizations are too narrow to pay for their scaffolding yet. Generic cached Thumb execution remains the dominant CPU path, runtime-boundary servicing is still visible around active-tail runs, and the hottest memory operations are Thumb load/store plus Thumb block data transfer rather than the already-landed single word-load shapes.
 
-Goal: cached ROM/WRAM code should run as compact block plans with one setup, direct per-op data, and a single accumulated timing result. The current register-only active-tail runner is the seed, not the destination.
+## Current Profile Read
 
-### Phase 1: Finish Register-Only Block Runs
+Treat these as the ordering signal until a newer comparable release-profile capture replaces it:
 
-- Reprofile handler-family active-tail runs before adding more Phase 1 slices.
-- If generic opcode execution still dominates, preclassify the next proven sub-shape inside the hot handler family rather than reopening broad dispatch.
-- Keep full decoded instructions only for fallback, diagnostics, and invalidation-sensitive exits.
-- Keep exits conservative for PC writes, control transfer, MMIO, BIOS-visible access, WAITCNT/prefetch changes, executable RAM writes, IRQ/DMA deadlines, diagnostics, or faults.
+- Generic cached instruction execution is still the largest bucket.
+- Thumb generic execution, Thumb load/store, and Thumb block data transfer are the hottest opcode families.
+- Active-tail/block execution is working, but it does not cover enough instructions to make the generic dispatch path stop dominating.
+- Runtime quiet-window queries and exact-boundary servicing are still too hot for quiet ROM/WRAM execution.
+- PPU scanline capture is visible, but CPU dispatch and runtime-boundary pressure should shrink first so scanline work is not optimized against a moving bottleneck.
+- Startup, ROM feature detection, and host shell entries can appear in desktop captures; use steady-state captures when deciding emulator-core priority.
 
-### Phase 2: Widen Beyond Register-Only Ops
+## Priority 1: Make Block Hit Rate Measurable
 
-- Use the block memory-plan lane to execute common Thumb load/store and block-data-transfer shapes only when the runtime address proves a direct ROM/WRAM-safe surface.
-- First proof and execution slice is in place for Thumb literal word loads: live PC plus cached memory-plan metadata can prove direct EWRAM/IWRAM/common ROM surfaces, and the runtime-safe active-tail loop now executes proven loads through a direct word-load surface. IO, save, GPIO/RTC/EEPROM, BIOS, VRAM/OAM/palette, and other special regions remain unproven and hand back to the generic active-tail path.
-- Keep MMIO, save memory, GPIO/RTC/EEPROM, BIOS visibility, VRAM/OAM/palette quirks, and executable-memory writes on the generic path until each has a specific contract.
-- The direct-safe Thumb literal load path now uses compact fetch/data/fetch-penalty timing facts instead of rebuilding `GbaMachineArm7tdmiInstructionCycleCounter`; the generic counter remains for fallback and special exits.
-- Direct-safe Thumb immediate-offset word loads now share the same proof and execution lane when the live base register plus immediate offset resolves to an aligned EWRAM/IWRAM/common ROM word surface. Unaligned addresses and non-word load variants remain on the generic path.
-- Direct-safe Thumb register-offset word loads now share the same proof and execution lane when the live base register plus live offset register resolve to an aligned EWRAM/IWRAM/common ROM word surface. Unaligned addresses and non-word load variants remain on the generic path.
-- Direct-safe ARM single-data-transfer immediate word loads now share the same proof and execution lane when the condition passes and the pre-indexed no-writeback runtime address resolves to an aligned EWRAM/IWRAM/common ROM word surface. Condition-failed, writeback, PC-destination, unaligned, byte, register-offset, and special-region cases remain on the generic path.
-- Direct-safe ARM single-data-transfer register-offset word loads now share the same proof and execution lane when the condition passes and the pre-indexed no-writeback shifted-register runtime address resolves to an aligned EWRAM/IWRAM/common ROM word surface. Condition-failed, writeback, PC-destination, unaligned, byte, immediate-halfword/signed, block-transfer, and special-region cases remain on the generic path.
-- Runtime-safe active-tail runtime flushes now carry the block-owned quiet-window proof into runtime servicing and skip the second runtime-boundary query when the flushed cycle span is strictly inside that proven window. Exact-boundary and uncertain spans remain on the generic runtime service path.
-- Runtime-safe active-tail runtime flushes can now consume the eventless prefix and service a proven eventful exact boundary directly from the carried quiet-window proof when the block budget lands exactly on a PPU/audio/timer/serial edge. Scheduler-only deadlines still use the generic runtime service path.
-- Next: carry scheduler-only deadline proofs through the block budget so IRQ-entry and audio-MMIO replay deadlines can end active-tail bursts without a fresh runtime-boundary query, while still handing their follow-up service to the existing conservative paths.
-- Invalidate block plans on WAITCNT, prefetch-sensitive transitions, executable RAM writes, and mapping changes.
+Goal: stop guessing which block optimizations are paying for themselves.
 
-### Done When
+Add cheap debug/profile counters around the hot CPU paths:
 
-- `execute_next_*instruction*`, `execute_thumb_opcode_with_optional_cached_decoded_instruction`, active-tail scaffolding, decode-cache lookup, and generic memory-map reads stop dominating safe ROM/WRAM execution.
+- Instructions executed through generic cached dispatch.
+- Instructions executed through register-only active-tail runs.
+- Instructions executed through direct-safe memory-operation block lanes.
+- Active-tail fallback reasons, grouped by opcode family, special memory region, timing uncertainty, PC/control-flow exit, executable-memory write, WAITCNT/prefetch invalidation, DMA/IRQ/runtime deadline, diagnostics, and fault.
+- Runtime quiet-window query count, proven eventless flush count, proven exact-boundary flush count, generic runtime flush count, and scheduler-only fallback count.
+- Decode-cache lookup count and active-tail cursor lookup count per block attempt.
 
-## 2. Let Runtime Boundaries Consume Block Budgets
+Done when a single GBA run can report whether the next bottleneck is missing opcode coverage, memory-region proof failure, block cursor overhead, or runtime-boundary fallback.
 
-Goal: ask once how many CPU cycles are safe before a real hardware boundary, let a block consume that budget, then service the boundary once.
+## Priority 2: Cover Hot Thumb Memory Families
 
-### Phase 1: Make The Budget Query Block-Owned
+Goal: make the block runner cover the workload that is actually hot instead of adding more narrow single-load variants.
 
-- Expose one conservative CPU execution deadline covering PPU edges, timers, audio, serial/link, IRQ entry, low-power wake, DMA, audio MMIO replay, frame publication, and host observation.
-- Cache that deadline for the block attempt and decrement it as block cycles accumulate.
-- Fall back immediately for diagnostics, active serial/JoyBus, pending DMA/service work, low-power state, audio replay, or uncertain invalidation.
+First target Thumb block data transfer:
 
-### Phase 2: Stop Exactly At Boundaries
+- Add a block-plan lane for common Thumb push/pop and load/store-multiple shapes when the base address proves an aligned direct EWRAM/IWRAM surface.
+- Start with no-PC-list and no-control-transfer forms.
+- Keep writeback, stack-pointer updates, and register-list ordering exact.
+- Keep BIOS, MMIO, save memory, GPIO/RTC/EEPROM, VRAM/OAM/palette, unaligned addresses, executable RAM writes, and PC-in-list cases on the generic path until each has a specific contract.
+- Use compact accumulated timing facts instead of rebuilding the generic instruction cycle counter for every transferred word.
 
-- Allow block execution to stop before the next runtime deadline without re-entering `service_runtime_step_cycles` and `service_instruction_runtime_boundaries` around every instruction.
-- Service exact boundaries once when the block budget reaches zero.
-- Keep simultaneous boundary cases conservative until covered by regression tests.
+Second target Thumb load/store stores:
 
-### Phase 3: Widen Linked-Session Windows
+- Add direct-safe store lanes for aligned Thumb immediate-offset and register-offset word stores to EWRAM/IWRAM.
+- Add load/store halfword and byte lanes only after word stores prove worthwhile in counters.
+- Preserve all special-region and unaligned behavior on the generic path.
+- Make executable RAM stores invalidate affected block plans before another cached execution can observe stale code.
+
+Done when `execute_thumb_opcode_with_optional_cached_decoded_instruction`, Thumb block-data-transfer helpers, and Thumb load/store helpers fall substantially in steady-state profiles for ROMs dominated by WRAM stack and data movement.
+
+## Priority 3: Keep Block Cursors Hot
+
+Goal: pay block lookup and decode-cache costs once per run, not once per instruction-shaped step.
+
+Current profiles still show active block cursor, block slot state, decoded block op slab, and cached decoded instruction lookup costs. The block runner should carry enough cursor state to avoid re-asking the block store for every safe tail instruction.
+
+Tasks:
+
+- Carry a block-owned cursor through active-tail execution and advance it locally until an exit condition invalidates the run.
+- Keep compact decoded op metadata next to the block tail cursor for direct-safe lanes.
+- Avoid reconstructing cached instruction fetch facts when the block plan already owns equivalent compact timing data.
+- Keep full decoded instruction lookup for fallback, diagnostics, invalidation-sensitive exits, and uncommon op families.
+- Add regression coverage for cursor invalidation after executable RAM writes, WAITCNT/prefetch changes, and control-flow exits.
+
+Done when active-tail cursor lookup, block slot lookup, decoded op slab lookup, and cached decoded instruction lookup stop being visible costs during safe ROM/WRAM block runs.
+
+## Priority 4: Rework Runtime Boundaries After Coverage Improves
+
+Goal: ask once how many CPU cycles are safe before a hardware/runtime boundary, let the block consume that budget, then service the boundary once.
+
+Do not keep adding proof helpers before the counters show that block execution is covering enough instructions to amortize them.
+
+Next runtime work:
+
+- Carry scheduler-only deadline proofs through the block budget so IRQ-entry and audio-MMIO replay deadlines can stop active-tail bursts without a fresh runtime-boundary query.
+- Keep the follow-up service for scheduler-only deadlines on existing conservative paths until each has focused tests.
+- Cache one conservative CPU execution deadline for the block attempt, covering PPU edges, timers, audio, serial/link, IRQ entry, low-power wake, DMA, audio MMIO replay, frame publication, and host observation.
+- Decrement the block-owned deadline as compact timing accumulates.
+- Fall back immediately for diagnostics, active serial/JoyBus, pending DMA/service work, low-power state, audio replay, uncertain invalidation, or simultaneous boundaries that lack regression coverage.
+
+Done when `service_runtime_step_cycles`, `service_instruction_runtime_boundaries`, `service_exact_runtime_boundary_cycle`, `machine_local_runtime_quiet_window`, and scheduler-only fallback counts fall during quiet ROM/WRAM execution.
+
+## Priority 5: Widen Linked-Session Windows
+
+Goal: stop forcing independent GBAs through unnecessarily small cross-machine step windows.
+
+Tasks:
 
 - Let independent GBAs run independently until serial/JoyBus/topology/TAS/debug/publication requirements force synchronization.
 - Lift linked-session caps only after every machine proves a cross-machine quiet window.
 - Test that guest-started serial transfers land on the same emulated cycle under different allowed step windows.
+- Keep host publication cadence deterministic and bounded so desktop output still updates predictably.
 
-### Done When
+Done when linked-session stepping stops appearing as a major contributor for sessions with no active cable-visible transfer.
 
-- `service_runtime_step_cycles`, `service_instruction_runtime_boundaries`, `service_exact_runtime_boundary_cycle`, `machine_local_runtime_quiet_window`, and linked-session stepping no longer dominate while machines are executing quiet ROM/WRAM code.
+## Priority 6: Optimize PPU Scanline Work
 
-## Defer Until These Land
+Goal: improve visible-frame cost after CPU/runtime pressure stops dominating.
 
-- PPU bitmap/object scanline work is now visible in profiles, but it is not the next order-of-magnitude lever until CPU block execution and runtime boundary batching shrink.
+The profile now shows bitmap/object scanline work and visible scanline capture. Keep this behind CPU block coverage unless a newer capture shows PPU has become the top steady-state bottleneck.
+
+Likely targets:
+
+- Avoid recomputing object visibility caches when OAM and relevant display registers are unchanged for the scanline span.
+- Split bitmap-mode and tiled-mode fast paths so each avoids irrelevant per-scanline setup.
+- Keep capture/publication copies bounded and avoid extra frame-buffer copies in desktop presentation.
+
+Done when PPU scanline capture remains the largest remaining bottleneck after generic CPU dispatch and runtime-boundary costs have fallen.
+
+## Defer
+
 - Do not start a JIT plan. The target remains a block-threaded interpreter with direct safe surfaces.
 - Do not skip hardware-visible PPU/audio/timer/DMA timing for presentation speed.
-- Reprofile after a complete phase, not after each helper-level cleanup.
+- Do not add more narrow direct-safe ARM load variants until counters show they are hot.
+- Do not continue polishing exact-boundary proof helpers without hit-rate evidence.
+- Reprofile after a complete priority slice, not after each helper-level cleanup.
