@@ -29,6 +29,28 @@ fn split_step_budgets_preserve_halfword_sound1_restart_audio_replay_timing() {
 }
 
 #[test]
+fn split_step_audio_replay_overrun_uses_replay_local_runtime_segments_without_requery() {
+    let (instruction_cycle_count, first_write_cycle_offset) = probe_instruction_audio_mmio_replay_timing(build_sound1_restart_halfword_store_test_machine);
+    let first_step_cycle_count = first_write_cycle_offset - 1;
+    let second_step_cycle_count = instruction_cycle_count - first_step_cycle_count;
+    let mut machine = build_sound1_restart_halfword_store_test_machine();
+
+    let first_step_outcome = machine.step(first_step_cycle_count).unwrap();
+    assert_eq!(first_step_outcome.executed_arm7tdmi_instruction_count(), 1);
+    assert!(machine.arm7tdmi_audio_mmio_replay_overrun.is_some());
+
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+    let second_step_outcome = machine.step(second_step_cycle_count).unwrap();
+
+    let performance_counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(second_step_outcome.executed_arm7tdmi_instruction_count(), 0);
+    assert_eq!(performance_counters.runtime_quiet_window_query_count(), 0);
+    assert_eq!(performance_counters.generic_runtime_flush_count(), 0);
+    assert!(performance_counters.proven_eventless_runtime_flush_count() >= 1);
+}
+
+#[test]
 fn split_step_budgets_preserve_byte_sound1_restart_audio_replay_timing() {
     assert_split_step_budgets_preserve_sound1_restart_audio_replay_timing(build_sound1_restart_byte_store_test_machine);
 }

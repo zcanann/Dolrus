@@ -3231,7 +3231,7 @@ fn step_instruction_audio_mmio_replay_slice(
             .cycle_offset()
             .checked_sub(elapsed_step_cycles)
             .ok_or_else(|| DolrusError::new("gba machine audio MMIO replay cycle offset underflowed"))?;
-        service_runtime_step_cycles(
+        service_instruction_audio_mmio_replay_runtime_segment(
             machine,
             step_outcome,
             arm7tdmi_step_summary,
@@ -3256,13 +3256,37 @@ fn step_instruction_audio_mmio_replay_slice(
     let post_write_cycle_count = ending_cycle_offset
         .checked_sub(elapsed_step_cycles)
         .ok_or_else(|| DolrusError::new("gba machine audio MMIO replay post-write cycle count underflowed"))?;
-    service_runtime_step_cycles(
+    service_instruction_audio_mmio_replay_runtime_segment(
         machine,
         step_outcome,
         arm7tdmi_step_summary,
         runtime_boundary_accumulator,
         post_write_cycle_count,
         step_collection,
+    )
+}
+
+fn service_instruction_audio_mmio_replay_runtime_segment(
+    machine: &mut GbaMachine,
+    step_outcome: &mut GbaMachineStepOutcome,
+    arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
+    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
+    active_cycle_count: u32,
+    step_collection: GbaMachineStepCollection,
+) -> Result<(), DolrusError> {
+    if active_cycle_count == 0 {
+        return Ok(());
+    }
+
+    let mut replay_segment_quiet_window = GbaMachineLocalQuietWindowProof::capped_by_request(active_cycle_count);
+    service_runtime_step_cycles_with_proven_quiet_window(
+        machine,
+        step_outcome,
+        arm7tdmi_step_summary,
+        runtime_boundary_accumulator,
+        active_cycle_count,
+        step_collection,
+        Some(&mut replay_segment_quiet_window),
     )
 }
 

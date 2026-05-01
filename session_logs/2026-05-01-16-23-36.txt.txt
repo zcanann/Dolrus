@@ -1,0 +1,37 @@
+Session: audio-MMIO replay runtime proof slice
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-01-16-15-48.txt.txt
+- session_logs/2026-05-01-16-05-46.txt.txt
+- docs/architecture/gba-performance-next-architecture-wins.md
+
+Decision:
+- Continued the architecture wins roadmap from Priority 2, focusing on the pending real audio-MMIO replay overrun regression for the carried scheduler proof path.
+- Chose the smallest owner-meaningful enabling task: keep split-step audio-MMIO replay continuation runtime segments on the proven-window path when the segment itself is eventless, then lock it with a real replay overrun test.
+
+Changes:
+- Added replay-local runtime segment servicing for instruction audio-MMIO replay continuations.
+- The pre-write and post-write replay slices now use service_runtime_step_cycles_with_proven_quiet_window with a request-capped local quiet-window proof instead of forcing the broader runtime quiet-window query path for each segment.
+- Added split_step_audio_replay_overrun_uses_replay_local_runtime_segments_without_requery, which creates a real sound restart audio-MMIO replay overrun, resumes it with counters enabled, and verifies:
+  - no broad runtime quiet-window query
+  - no generic runtime flush
+  - at least one proven eventless runtime flush
+- Updated docs/architecture/gba-performance-next-architecture-wins.md to mark the real split-step audio-MMIO replay overrun regression as landed and to describe replay-local runtime segments.
+
+Validation:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine split_step_audio_replay_overrun_uses_replay_local_runtime_segments_without_requery -- --nocapture
+- cargo test -p emulation-gba-machine machine_audio_timed_replay -- --nocapture
+- cargo test -p emulation-gba-machine proven_quiet_window -- --nocapture
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- The workspace test run passed with existing deprecation and dead-code warnings.
+- git diff --check passed, with only Git's normal LF/CRLF warnings for touched files on this Windows checkout.
+
+Next:
+- Continue Priority 2 by looking for remaining exact-boundary or generic-runtime flushes in active-tail/scheduler stop paths that can be proven locally without broad runtime-boundary re-queries.
+- Good candidates are conservative boundary continuations around instruction tail exits, active-tail cursor transitions, and simultaneous-boundary exclusions that currently lack focused coverage.
