@@ -1,0 +1,30 @@
+Session: Direct-safe Thumb literal load active-tail execution
+
+Context read:
+- README.md delivery priorities, dependency rules, recent session logs, and docs/architecture/gba-performance-next-architecture-wins.md.
+- Continued from the previous direct-safe block memory-plan proof for Thumb literal word loads.
+
+Changed:
+- Added GbaMemoryMap::load_direct_safe_word for proven EWRAM/IWRAM/common ROM word surfaces.
+- Exposed direct-safe block memory-plan fields to the machine executor.
+- Added a direct-safe active-tail execution path for proven Thumb literal word loads:
+  - proves the current active-tail cursor at runtime,
+  - reads directly from the proven memory surface,
+  - writes the destination register,
+  - advances Thumb PC and fetch queue state,
+  - records exact fetch/data/fetch-penalty timing with the existing cycle counter,
+  - preserves diagnostics by falling back whenever execution diagnostics are enabled.
+- Let the runtime-safe active-tail loop expose one Thumb literal load fence op for runtime proof, then hand back to normal ActiveBlockTail execution if proof fails. This avoids the previous infinite re-entry hazard for unproven memory-plan ops.
+- Added test coverage showing the direct-safe Thumb literal load path matches generic runtime-visible state while actually taking the direct path.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md to mark the first proof+execution slice as landed.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine arm7tdmi_execution_tests::block_store_tests
+- cargo test --workspace
+
+Notes:
+- Full GbaMachineStepOutcome is not identical between generic and direct machines for this test because the direct path batches runtime-boundary diagnostics differently. The test compares executed instruction count and runtime-visible machine state instead.
+
+Next:
+- Stop rebuilding GbaMachineArm7tdmiInstructionCycleCounter for the direct-safe Thumb literal load path. Replace it with compact fetch/data/fetch-penalty timing facts, while keeping the generic counter for fallback and special exits.

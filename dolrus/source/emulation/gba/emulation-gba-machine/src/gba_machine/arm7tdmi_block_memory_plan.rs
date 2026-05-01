@@ -31,23 +31,19 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) const fn memory_plan_kind(self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
+    pub(super) const fn memory_plan_kind(self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
         self.memory_plan_kind
     }
 
-    #[cfg(test)]
-    pub(crate) const fn address(self) -> u32 {
+    pub(super) const fn address(self) -> u32 {
         self.address
     }
 
-    #[cfg(test)]
-    pub(crate) const fn access_width(self) -> Arm7tdmiMemoryAccessWidth {
+    pub(super) const fn access_width(self) -> Arm7tdmiMemoryAccessWidth {
         self.access_width
     }
 
-    #[cfg(test)]
-    pub(crate) const fn surface(self) -> GbaMemoryMapDirectSafeLoadSurface {
+    pub(super) const fn surface(self) -> GbaMemoryMapDirectSafeLoadSurface {
         self.surface
     }
 }

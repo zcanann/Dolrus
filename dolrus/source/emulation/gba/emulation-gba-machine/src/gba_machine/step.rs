@@ -8,7 +8,7 @@ use emulation_gba_ppu::GbaPpuStepOutcome;
 use emulation_gba_serial::GbaSerialStepOutcome;
 use emulation_gba_timers::{GBA_TIMER_COUNT, GbaTimerId, GbaTimerStepChunk};
 
-use super::arm7tdmi_block_store::GbaMachineArm7tdmiActiveBlockTailCursor;
+use super::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiBlockMemoryPlanKind};
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind};
 use super::arm7tdmi_execution::GbaMachineArm7tdmiActiveBlockTailInstructionStep;
 use super::arm7tdmi_irq_delivery::{
@@ -1820,7 +1820,19 @@ fn execute_runtime_safe_active_block_tail_loop(
             continue;
         }
 
-        let Some(runtime_safe_tail_step) = execute_next_runtime_safe_active_block_tail_instruction(machine, active_block_tail_cursor)? else {
+        let runtime_safe_tail_step = if active_block_tail_cursor.memory_plan_kind() != GbaMachineArm7tdmiBlockMemoryPlanKind::None {
+            match machine.execute_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor)? {
+                Some(direct_safe_step) => Some(direct_safe_step),
+                None => {
+                    flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
+                    return Ok(Some(GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(active_block_tail_cursor)));
+                }
+            }
+        } else {
+            execute_next_runtime_safe_active_block_tail_instruction(machine, active_block_tail_cursor)?
+        };
+
+        let Some(runtime_safe_tail_step) = runtime_safe_tail_step else {
             flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
             flush_batched_instruction_runtime_cycles(
                 machine,

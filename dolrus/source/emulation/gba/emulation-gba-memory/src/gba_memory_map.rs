@@ -452,6 +452,20 @@ impl GbaMemoryMap {
         }
     }
 
+    pub fn load_direct_safe_word(
+        &self,
+        surface: GbaMemoryMapDirectSafeLoadSurface,
+    ) -> Result<u32, DolrusError> {
+        match surface {
+            GbaMemoryMapDirectSafeLoadSurface::Ewram { local_address } => self.ewram()?.read_local_word_aligned(local_address),
+            GbaMemoryMapDirectSafeLoadSurface::Iwram { local_address } => self.iwram()?.read_local_word_aligned(local_address),
+            GbaMemoryMapDirectSafeLoadSurface::Rom { cartridge_local_address } => self
+                .cartridge()?
+                .read_common_case_rom_word_aligned(cartridge_local_address)
+                .ok_or_else(|| DolrusError::new("GBA memory map direct-safe ROM word surface was no longer readable")),
+        }
+    }
+
     pub fn opcode_prefetch_requires_materialized_bits(
         &self,
         instruction_address: u32,

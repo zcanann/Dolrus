@@ -16,9 +16,9 @@ Goal: cached ROM/WRAM code should run as compact block plans with one setup, dir
 ### Phase 2: Widen Beyond Register-Only Ops
 
 - Use the block memory-plan lane to execute common Thumb load/store and block-data-transfer shapes only when the runtime address proves a direct ROM/WRAM-safe surface.
-- First proof slice is in place for Thumb literal word loads: live PC plus cached memory-plan metadata can now prove direct EWRAM/IWRAM/common ROM surfaces, while IO, save, GPIO/RTC/EEPROM, BIOS, VRAM/OAM/palette, and other special regions remain unproven and stay on the generic path.
+- First proof and execution slice is in place for Thumb literal word loads: live PC plus cached memory-plan metadata can prove direct EWRAM/IWRAM/common ROM surfaces, and the runtime-safe active-tail loop now executes proven loads through a direct word-load surface. IO, save, GPIO/RTC/EEPROM, BIOS, VRAM/OAM/palette, and other special regions remain unproven and hand back to the generic active-tail path.
 - Keep MMIO, save memory, GPIO/RTC/EEPROM, BIOS visibility, VRAM/OAM/palette quirks, and executable-memory writes on the generic path until each has a specific contract.
-- Stop rebuilding `GbaMachineArm7tdmiInstructionCycleCounter` for safe block-plan ops; use compact timing facts and materialize full timing only on exits.
+- Next: stop rebuilding `GbaMachineArm7tdmiInstructionCycleCounter` for the direct-safe Thumb literal load path; use compact fetch/data/fetch-penalty timing facts and materialize full timing only on fallback or exits.
 - Invalidate block plans on WAITCNT, prefetch-sensitive transitions, executable RAM writes, and mapping changes.
 
 ### Done When

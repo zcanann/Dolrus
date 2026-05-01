@@ -1272,8 +1272,20 @@ impl GbaMachineArm7tdmiBlockStore {
             .prefix_metadata
             .first_runtime_fence_op_offset
             .min(header.op_count);
-        if next_op_offset <= first_runtime_fence_op_offset {
+        if next_op_offset < first_runtime_fence_op_offset {
             return first_runtime_fence_op_offset.saturating_sub(next_op_offset);
+        }
+        if next_op_offset == first_runtime_fence_op_offset {
+            let Some(block_op_index) = usize::try_from(header.first_op_index)
+                .ok()
+                .and_then(|first_op_index| first_op_index.checked_add(next_op_offset as usize))
+            else {
+                return 0;
+            };
+            return self
+                .ops
+                .block_op(block_op_index)
+                .is_some_and(block_op_can_attempt_direct_safe_runtime_memory_plan) as u16;
         }
 
         let mut safe_op_count = 1u16;
@@ -1758,6 +1770,14 @@ fn block_op_requires_runtime_fence(block_op: DecodedBlockOp) -> bool {
         || block_op.flags.hle_software_interrupt_candidate()
         || block_op.flags.slow_path_required()
         || block_op.memory_kind != DecodedMemoryKind::RegisterOnly
+}
+
+fn block_op_can_attempt_direct_safe_runtime_memory_plan(block_op: DecodedBlockOp) -> bool {
+    !block_op.flags.writes_program_counter_candidate()
+        && !block_op.flags.control_transfer_candidate()
+        && !block_op.flags.hle_software_interrupt_candidate()
+        && !block_op.flags.slow_path_required()
+        && GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op(block_op) == GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
 }
 
 fn block_op_is_register_only_run_candidate(block_op: DecodedBlockOp) -> bool {
