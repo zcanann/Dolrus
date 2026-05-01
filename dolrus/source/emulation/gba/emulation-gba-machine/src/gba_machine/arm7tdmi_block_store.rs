@@ -654,6 +654,34 @@ pub(super) struct Arm7tdmiBlockExecutionRegionFlags {
     waitstate_sensitive: bool,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Arm7tdmiWorkRamCodeGenerationStamp {
+    arm_generation: u32,
+    thumb_generation: u32,
+}
+
+impl Arm7tdmiWorkRamCodeGenerationStamp {
+    const fn new(
+        arm_generation: u32,
+        thumb_generation: u32,
+    ) -> Self {
+        Self {
+            arm_generation,
+            thumb_generation,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn arm_generation(self) -> u32 {
+        self.arm_generation
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn thumb_generation(self) -> u32 {
+        self.thumb_generation
+    }
+}
+
 impl Arm7tdmiBlockExecutionRegionProof {
     fn new(
         lane_selector: Arm7tdmiBlockLaneSelector,
@@ -1067,6 +1095,27 @@ impl GbaMachineArm7tdmiBlockStore {
         local_address: u32,
     ) -> Option<u32> {
         self.lane(lane_selector).page_end_local_address(local_address)
+    }
+
+    pub(super) fn work_ram_code_generation_stamp(
+        &self,
+        address: u32,
+    ) -> Option<Arm7tdmiWorkRamCodeGenerationStamp> {
+        if let Some(ewram_local_address) = ewram_local_address(address) {
+            return Some(Arm7tdmiWorkRamCodeGenerationStamp::new(
+                self.arm_ewram.page_generation(ewram_local_address)?,
+                self.thumb_ewram.page_generation(ewram_local_address)?,
+            ));
+        }
+
+        if let Some(iwram_local_address) = iwram_local_address(address) {
+            return Some(Arm7tdmiWorkRamCodeGenerationStamp::new(
+                self.arm_iwram.page_generation(iwram_local_address)?,
+                self.thumb_iwram.page_generation(iwram_local_address)?,
+            ));
+        }
+
+        None
     }
 
     fn reset_rom_lanes(&mut self) {
@@ -2067,6 +2116,12 @@ fn thumb_block_data_transfer_can_attempt_direct_safe_memory_plan(raw_opcode_bits
             increment_address: true,
             pre_index: false,
         }) => register_list != 0 && register_list & (1 << ARM_PROGRAM_COUNTER_REGISTER_INDEX) == 0,
+        Some(Arm7tdmiThumbBlockDataTransferOpcode::Load {
+            base_register_index,
+            register_list,
+            increment_address: true,
+            pre_index: false,
+        }) => register_list != 0 && register_list & (1 << ARM_PROGRAM_COUNTER_REGISTER_INDEX) == 0 && register_list & (1 << base_register_index) == 0,
         Some(Arm7tdmiThumbBlockDataTransferOpcode::Store {
             base_register_index: ARM_STACK_POINTER_REGISTER_INDEX,
             register_list,

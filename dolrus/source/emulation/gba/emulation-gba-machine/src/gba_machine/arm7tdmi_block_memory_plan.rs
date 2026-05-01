@@ -9,7 +9,7 @@ use emulation_gba_memory::{GbaMemoryMapDirectSafeLoadSurface, GbaMemoryMapDirect
 
 use super::GbaMachine;
 use super::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiBlockMemoryPlanKind};
-use super::arm7tdmi_execution_region_facts::{GbaMachineDirectSafeLoadProof, GbaMachineDirectSafeStoreProof};
+use super::arm7tdmi_execution_region_facts::{GbaMachineDirectSafeLoadProof, GbaMachineDirectSafeRegionFacts, GbaMachineDirectSafeStoreProof};
 
 const THUMB_LITERAL_LOAD_BASE_ADDRESS_MASK: u32 = 0xFFFF_FFFC;
 
@@ -88,10 +88,26 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
         }
     }
 
+    #[cfg(test)]
+    pub(super) const fn load_region_facts(self) -> Option<GbaMachineDirectSafeRegionFacts> {
+        match self.surface {
+            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(proof) => Some(proof.facts()),
+            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(_) => None,
+        }
+    }
+
     pub(super) const fn store_surface(self) -> Option<GbaMemoryMapDirectSafeStoreSurface> {
         match self.surface {
             GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(_) => None,
             GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(proof) => Some(proof.store_surface()),
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) const fn store_region_facts(self) -> Option<GbaMachineDirectSafeRegionFacts> {
+        match self.surface {
+            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(_) => None,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(proof) => Some(proof.facts()),
         }
     }
 }
@@ -364,7 +380,7 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let Some(proof) = self.prove_direct_safe_store_region(store_address, access_width) else {
+        let Some(proof) = self.prove_direct_safe_store_region(store_address, access_width)? else {
             return Ok(None);
         };
 
@@ -406,7 +422,7 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let Some(proof) = self.prove_direct_safe_store_region(store_address, access_width) else {
+        let Some(proof) = self.prove_direct_safe_store_region(store_address, access_width)? else {
             return Ok(None);
         };
 

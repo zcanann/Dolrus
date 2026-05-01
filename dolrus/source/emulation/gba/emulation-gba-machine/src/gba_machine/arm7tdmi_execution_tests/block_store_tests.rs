@@ -52,6 +52,8 @@ const THUMB_LDR_R1_LITERAL_EWRAM_OPCODE: u16 = 0x493F;
 const THUMB_LDR_R1_LITERAL_MAX_OFFSET_OPCODE: u16 = 0x49FF;
 const THUMB_POP_R0_R1_OPCODE: u16 = 0xBC03;
 const THUMB_PUSH_R0_R1_LR_OPCODE: u16 = 0xB503;
+const THUMB_LDMIA_R2_R0_R1_OPCODE: u16 = 0xCA03;
+const THUMB_LDMIA_R0_R0_R1_OPCODE: u16 = 0xC803;
 const THUMB_STMIA_R2_R0_R1_OPCODE: u16 = 0xC203;
 const THUMB_BRANCH_TO_BLOCK_START_OPCODE: u16 = 0xE7FB;
 const THUMB_LITERAL_EWRAM_DATA_ADDRESS: u32 = 0x0200_0200;
@@ -236,6 +238,23 @@ fn thumb_literal_load_memory_plan_proves_direct_safe_ewram_word_surface() {
             local_address: THUMB_LITERAL_EWRAM_DATA_ADDRESS - 0x0200_0000,
         })
     );
+
+    let region_facts = direct_safe_plan
+        .load_region_facts()
+        .expect("expected EWRAM literal load proof to carry region facts");
+    let region_flags = region_facts.flags();
+    assert!(region_flags.direct_read());
+    assert!(region_flags.side_effect_free_read());
+    assert!(!region_flags.direct_write());
+    assert!(!region_flags.side_effect_free_write());
+    assert!(!region_flags.invalidates_code_on_write());
+    assert!(region_flags.timing_sensitive());
+    let code_generation_stamp = region_facts
+        .code_generation_stamp()
+        .expect("expected work RAM proof to carry code generation facts");
+    assert_eq!(code_generation_stamp.arm_generation(), 1);
+    assert_eq!(code_generation_stamp.thumb_generation(), 1);
+    assert_eq!(region_facts.timing_generation(), 0);
 }
 
 #[test]
@@ -260,6 +279,19 @@ fn thumb_literal_load_memory_plan_proves_direct_safe_rom_word_surface() {
             cartridge_local_address: THUMB_ROM_LITERAL_DATA_ADDRESS - 0x0800_0000,
         })
     );
+
+    let region_facts = direct_safe_plan
+        .load_region_facts()
+        .expect("expected ROM literal load proof to carry region facts");
+    let region_flags = region_facts.flags();
+    assert!(region_flags.direct_read());
+    assert!(region_flags.side_effect_free_read());
+    assert!(!region_flags.direct_write());
+    assert!(!region_flags.side_effect_free_write());
+    assert!(!region_flags.invalidates_code_on_write());
+    assert!(region_flags.timing_sensitive());
+    assert!(region_facts.code_generation_stamp().is_none());
+    assert_eq!(region_facts.timing_generation(), 0);
 }
 
 #[test]
@@ -507,6 +539,23 @@ fn thumb_immediate_store_memory_plan_proves_direct_safe_ewram_word_surface() {
             local_address: THUMB_DATA_ADDRESS - 0x0200_0000,
         })
     );
+
+    let region_facts = direct_safe_plan
+        .store_region_facts()
+        .expect("expected EWRAM immediate store proof to carry region facts");
+    let region_flags = region_facts.flags();
+    assert!(!region_flags.direct_read());
+    assert!(!region_flags.side_effect_free_read());
+    assert!(region_flags.direct_write());
+    assert!(region_flags.side_effect_free_write());
+    assert!(region_flags.invalidates_code_on_write());
+    assert!(region_flags.timing_sensitive());
+    let code_generation_stamp = region_facts
+        .code_generation_stamp()
+        .expect("expected work RAM proof to carry code generation facts");
+    assert_eq!(code_generation_stamp.arm_generation(), 1);
+    assert_eq!(code_generation_stamp.thumb_generation(), 1);
+    assert_eq!(region_facts.timing_generation(), 0);
 }
 
 #[test]
@@ -1385,6 +1434,111 @@ fn direct_safe_thumb_pop_no_program_counter_rejects_unaligned_stack_base() {
 
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+
+    let mut generic_step_outcome = GbaMachineStepOutcome::default();
+    let mut direct_step_outcome = GbaMachineStepOutcome::default();
+    generic_machine.step_into(8, &mut generic_step_outcome).unwrap();
+    direct_machine.step_into(8, &mut direct_step_outcome).unwrap();
+
+    assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(
+        generic_step_outcome.executed_arm7tdmi_instruction_count(),
+        direct_step_outcome.executed_arm7tdmi_instruction_count()
+    );
+    assert_runtime_visible_machine_state_matches(&generic_machine, &direct_machine);
+}
+
+#[test]
+fn direct_safe_thumb_load_multiple_writeback_no_program_counter_tail_matches_generic_entry_runtime_state() {
+    let mut generic_machine = build_thumb_register_then_load_multiple_writeback_no_program_counter_block_test_machine(THUMB_DATA_ADDRESS);
+    let mut direct_machine = build_thumb_register_then_load_multiple_writeback_no_program_counter_block_test_machine(THUMB_DATA_ADDRESS);
+    direct_machine.set_execution_diagnostics_enabled(false);
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+
+    let mut generic_step_outcome = GbaMachineStepOutcome::default();
+    let mut direct_step_outcome = GbaMachineStepOutcome::default();
+    generic_machine.step_into(8, &mut generic_step_outcome).unwrap();
+    direct_machine.step_into(8, &mut direct_step_outcome).unwrap();
+
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert!(
+        direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count() >= 1,
+        "expected the direct-safe machine to execute the Thumb load-multiple with writeback through the direct path"
+    );
+    assert_eq!(
+        direct_machine
+            .arm7tdmi_register_file()
+            .read_register(0)
+            .unwrap(),
+        THUMB_STACK_FIRST_VALUE
+    );
+    assert_eq!(
+        direct_machine
+            .arm7tdmi_register_file()
+            .read_register(1)
+            .unwrap(),
+        THUMB_STACK_SECOND_VALUE
+    );
+    assert_eq!(
+        direct_machine
+            .arm7tdmi_register_file()
+            .read_register(2)
+            .unwrap(),
+        THUMB_DATA_ADDRESS + 8
+    );
+    assert_eq!(
+        generic_step_outcome.executed_arm7tdmi_instruction_count(),
+        direct_step_outcome.executed_arm7tdmi_instruction_count()
+    );
+    assert_runtime_visible_machine_state_matches(&generic_machine, &direct_machine);
+}
+
+#[test]
+fn direct_safe_thumb_load_multiple_writeback_no_program_counter_rejects_unaligned_base() {
+    let unaligned_data_address = THUMB_DATA_ADDRESS + 1;
+    let mut generic_machine = build_thumb_register_then_load_multiple_writeback_no_program_counter_block_test_machine(unaligned_data_address);
+    let mut direct_machine = build_thumb_register_then_load_multiple_writeback_no_program_counter_block_test_machine(unaligned_data_address);
+    direct_machine.set_execution_diagnostics_enabled(false);
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
+    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+
+    let mut generic_step_outcome = GbaMachineStepOutcome::default();
+    let mut direct_step_outcome = GbaMachineStepOutcome::default();
+    generic_machine.step_into(8, &mut generic_step_outcome).unwrap();
+    direct_machine.step_into(8, &mut direct_step_outcome).unwrap();
+
+    assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(
+        generic_step_outcome.executed_arm7tdmi_instruction_count(),
+        direct_step_outcome.executed_arm7tdmi_instruction_count()
+    );
+    assert_runtime_visible_machine_state_matches(&generic_machine, &direct_machine);
+}
+
+#[test]
+fn direct_safe_thumb_load_multiple_writeback_no_program_counter_rejects_base_in_register_list() {
+    let mut generic_machine =
+        build_thumb_register_then_load_multiple_block_test_machine_with_opcode_and_base_register(THUMB_LDMIA_R0_R0_R1_OPCODE, 0, THUMB_DATA_ADDRESS);
+    let mut direct_machine =
+        build_thumb_register_then_load_multiple_block_test_machine_with_opcode_and_base_register(THUMB_LDMIA_R0_R0_R1_OPCODE, 0, THUMB_DATA_ADDRESS);
+    direct_machine.set_execution_diagnostics_enabled(false);
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
+    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 0);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -2357,6 +2511,43 @@ fn build_thumb_register_then_push_link_register_block_test_machine(stack_pointer
             register_file.write_register(1, THUMB_STACK_SECOND_VALUE)?;
             register_file.write_register(ARM_LINK_REGISTER_INDEX, THUMB_STACK_LINK_VALUE)?;
             register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, stack_pointer_value)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_thumb_register_then_load_multiple_writeback_no_program_counter_block_test_machine(base_register_value: u32) -> GbaMachine {
+    build_thumb_register_then_load_multiple_block_test_machine_with_opcode_and_base_register(THUMB_LDMIA_R2_R0_R1_OPCODE, 2, base_register_value)
+}
+
+fn build_thumb_register_then_load_multiple_block_test_machine_with_opcode_and_base_register(
+    opcode: u16,
+    base_register_index: usize,
+    base_register_value: u32,
+) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, THUMB_FIRST_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    write_halfword(&mut machine, THUMB_SECOND_INSTRUCTION_ADDRESS, opcode);
+    write_halfword(&mut machine, THUMB_THIRD_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    write_halfword(&mut machine, THUMB_BRANCH_INSTRUCTION_ADDRESS, THUMB_BRANCH_TO_BLOCK_START_OPCODE);
+    let aligned_base_register_value = Arm7tdmiMemoryAccessWidth::Word.aligned_address(base_register_value);
+    write_word(&mut machine, aligned_base_register_value, THUMB_STACK_FIRST_VALUE);
+    write_word(
+        &mut machine,
+        aligned_base_register_value.wrapping_add(Arm7tdmiMemoryAccessWidth::Word.byte_count()),
+        THUMB_STACK_SECOND_VALUE,
+    );
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(0, 0)?;
+            register_file.write_register(1, 0)?;
+            register_file.write_register(base_register_index, base_register_value)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
         })
         .unwrap();

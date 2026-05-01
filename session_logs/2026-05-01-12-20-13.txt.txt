@@ -1,0 +1,28 @@
+Session: 2026-05-01 12:20:13
+
+Runbook context:
+- Continued the GBA performance architecture-wins plan from the recent cached-region-proof and direct-safe proof-token sessions.
+- Kept the work profile-led: finish the region-fact proof-token slice, then land the measured Thumb block-transfer load-multiple win.
+
+Changes:
+- Added direct-safe memory region facts to load/store proof tokens.
+  - Proofs now carry direct-read/write, side-effect-free read/write, executable-WRAM invalidation, timing-sensitivity, WRAM code-generation stamps, and waitstate timing generation.
+  - Single memory plans expose these facts under tests so the carried proof shape is exercised instead of being passive metadata.
+  - Direct-safe store invalidation now reads the invalidates-code flag from the proof facts.
+- Added WRAM code-generation stamp lookup from the ARM7TDMI block store for direct-safe memory proofs.
+- Added direct-safe Thumb `load_multiple_writeback_no_pc`.
+  - Handles aligned EWRAM/IWRAM LDMIA without PC and without base-in-register-list writeback skip.
+  - Preserves increment-after address order, register-list order, base writeback, and compact accumulated block-load timing.
+  - Leaves unaligned, base-in-list, PC-in-list, empty-list, and special-region cases on the generic path.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md`.
+  - Marked `load_multiple_writeback_no_pc` as completed.
+  - Reframed the next block-transfer step as a fresh profile/counter read before widening further.
+  - Reframed the next region-fact step as validating carried proof facts against current waitstate/prefetch/cartridge timing state.
+
+Validation:
+- `cargo test -p emulation-gba-machine direct_safe_thumb -- --nocapture`
+- `cargo test --workspace`
+
+Next recommended work:
+- Run a comparable release-profile or boot-smoke counter capture to see whether Thumb block-data-transfer is still hot after POP/PUSH/STMIA/LDMIA coverage.
+- Implement stale-proof validation for carried direct-safe memory facts against WAITCNT/prefetch and cartridge timing generation before widening more opcode lanes.

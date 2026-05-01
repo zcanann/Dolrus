@@ -64,7 +64,8 @@ Near-term use:
 - The first migration slice is in place: direct-safe load/store plans now store typed proof tokens, single Thumb/ARM memory plans ask one helper for proof, and Thumb block-transfer lanes use the same WRAM-only proof filter for load/store surfaces.
 - Cached blocks now carry an explicit execution-region proof with lane-local address range, page generation, and per-block fetch flags. Cursor activation and continuation reject stale region proofs against current lane generations instead of trusting only the lookup slot tag.
 - Continue extending this stable-region model rather than splitting region lists for ordinary self-modifying writes. WRAM writes should invalidate overlapping page/span generations and force re-proof from the next PC; only genuinely irregular/dynamic memory maps should need range-list style lookup.
-- Next architecture slice: attach the same cheap generation/proof shape to direct-safe memory proof tokens and timing-sensitive ROM facts so WAITCNT/prefetch changes, cartridge state changes, and timing-affecting MMIO writes can reject stale facts without re-scanning broad block state.
+- Direct-safe memory proof tokens now carry region fact flags, WRAM code-generation stamps, and waitstate timing generation IDs. Existing single-memory plans expose these facts in tests, and direct-safe stores continue using the proof token to decide executable-WRAM invalidation.
+- Next architecture slice: make block/direct-safe plan reuse validate those carried memory facts against current waitstate/prefetch and cartridge timing state before execution, so WAITCNT, cartridge-state, and timing-affecting MMIO changes can reject stale facts without re-scanning broad block state.
 - Keep special regions conservative by default. BIOS, MMIO, save memory, GPIO/RTC/EEPROM, palette, VRAM, OAM, open-bus-like behavior, and uncertain cartridge areas should not grant broad safe-region flags until each has focused contracts.
 - Prefer generation invalidation over deep per-block scanning when a write or timing change can make a whole region class stale.
 
@@ -82,15 +83,16 @@ Current Thumb block-transfer state:
 - The `push_lr` lane preserves descending stack start address, stack-pointer writeback, LR inclusion, register-list ordering, per-word executable WRAM invalidation, and stops carrying the active-tail cursor after a store.
 - Direct-safe `store_multiple_no_pc` for aligned EWRAM/IWRAM store-multiple is in place.
 - The `store_multiple_no_pc` lane preserves increment-after start address, base writeback, register-list ordering, per-word executable WRAM invalidation, and stops carrying the active-tail cursor after a store.
+- Direct-safe `load_multiple_writeback_no_pc` for aligned EWRAM/IWRAM load-multiple without PC is in place.
+- The `load_multiple_writeback_no_pc` lane preserves base writeback, increment-after address sequencing, register-list ordering, rejects unaligned bases and base-in-list writeback-skip cases, and leaves special regions on the generic path.
 - Compact accumulated timing for direct-safe block loads and stores is in place.
 - Thumb block-transfer shape counters are in the boot-smoke text and JSON output for generic dispatch, register-only run misses, and direct-safe plan misses.
 
 Next target Thumb block transfer:
 
-- Add direct-safe `load_multiple_writeback_no_pc` for aligned EWRAM/IWRAM load-multiple without PC.
-- Preserve base writeback, increment-after address sequencing, and register-list ordering exactly.
-- Keep BIOS, MMIO, save memory, GPIO/RTC/EEPROM, VRAM/OAM/palette, unaligned addresses, PC-in-list/empty-list edge cases, and unsupported base regions on the generic path.
-- Reuse compact accumulated timing for block loads rather than rebuilding the generic instruction cycle counter per transferred word.
+- Take a new comparable release-profile or boot-smoke counter run before adding another block-transfer lane.
+- If Thumb block-data-transfer is still hot, first explain the residual `pop_no_pc` generic dispatch cases that do not reach the direct-safe executor; otherwise leave POP/PUSH/STMIA/LDMIA coverage alone.
+- Keep BIOS, MMIO, save memory, GPIO/RTC/EEPROM, VRAM/OAM/palette, unaligned addresses, PC-in-list/empty-list/base-in-list edge cases, and unsupported base regions on the generic path.
 
 After `load_multiple_writeback_no_pc`, widen only if the smoke/profile still shows the family hot:
 
