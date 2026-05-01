@@ -49,6 +49,7 @@ Current baseline:
 - Fresh eventful/scheduler runtime-boundary construction avoids duplicate live source reconciliation.
 - Cached runtime-boundary reconciliation has named performance counters by live source.
 - Standard runtime-batched instruction flushes now reuse their current proven quiet window instead of forcing an immediate generic runtime-boundary re-query.
+- Carried quiet-window proofs can now service isolated IRQ-entry and audio-MMIO-replay scheduler stops as hardware-eventless advances without a fresh broad quiet-window query; low-power wake remains on the generic path.
 - Aligned Thumb `push_no_lr` and `push_lr` stack stores share direct-safe block-transfer execution.
 - WRAM writes invalidate only the touched code pages and clear the active block cursor only when the current block's execution proof goes stale. Direct-safe store lanes can carry their next tail cursor across unrelated-page WRAM writes.
 
@@ -79,7 +80,7 @@ Tasks:
 - Cache one conservative CPU execution deadline for a block attempt, covering PPU edges, timers, audio, serial/link, IRQ entry, low-power wake, DMA, audio MMIO replay, frame publication, and host observation.
 - Store the deadline as a proof token with source generations, not as an unchecked cycle count.
 - Extend the carried proven quiet-window model beyond the standard runtime-batched path so active-tail runs keep one block-owned runtime deadline across more exits and cursor transitions. First slice landed: unrelated-page WRAM writes preserve the active cursor and direct-safe store lanes can continue from their carried tail cursor when the current execution proof survives.
-- Let IRQ-entry and audio-MMIO replay deadlines stop active-tail bursts without a fresh broad runtime-boundary query.
+- Let IRQ-entry and audio-MMIO replay deadlines stop active-tail bursts without a fresh broad runtime-boundary query. First slice landed for the carried proof classifier, with focused IRQ-entry coverage and low-power exclusion coverage; a real audio-MMIO replay overrun regression is still useful.
 - Service scheduler-only deadlines on conservative existing paths until each has focused tests.
 - Fall back immediately for diagnostics, active serial/JoyBus, pending DMA/service work, low-power state, audio replay, uncertain invalidation, or simultaneous boundaries that lack regression coverage.
 

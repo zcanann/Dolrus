@@ -1,0 +1,38 @@
+Session: carried scheduler deadline proof slice.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-01-16-05-46.txt.txt
+- session_logs/2026-05-01-15-28-12.txt.txt
+- docs/architecture/gba-performance-next-architecture-wins.md
+- Recent commits through b44fdb46
+
+Chosen task:
+- Continued Priority 2 from the GBA performance architecture wins roadmap.
+- The previous session left IRQ-entry and audio-MMIO replay scheduler deadlines as the next active-tail proof-carry slice.
+- The owner said no external perf was necessary, so this session used focused counters/tests rather than trying to capture a desktop sampler profile.
+
+Changes:
+- Quiet-window proofs now treat isolated IRQ-entry and audio-MMIO-replay scheduler stops as carriable hardware-eventless runtime advances when the proof reaches the exact active-cycle deadline.
+- Low-power wake remains excluded from that carried scheduler path and still falls back to the generic runtime-boundary query path.
+- Added a regression proving an IRQ-entry deadline can be serviced from a carried proof with zero fresh quiet-window queries and zero generic runtime flushes.
+- Added a regression proving low-power wake proofs do not take the new carried scheduler path.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md to record the slice as current baseline and leave a follow-up for a real audio-MMIO replay overrun regression.
+
+Measurements:
+- Focused IRQ proof regression observed runtime_quiet_window_query_count=0, generic_runtime_flush_count=0, proven_eventless_runtime_flush_count=1 after the proof was built.
+- Low-power exclusion regression observed proven_eventless_runtime_flush_count=0, generic_runtime_flush_count=1, runtime_quiet_window_query_count=1.
+- No external perf capture was attempted per owner direction.
+
+Validation:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine proven_quiet_window_services_irq_entry_deadline_without_requery -- --nocapture
+- cargo test -p emulation-gba-machine proven_quiet_window_keeps_low_power_wake_on_generic_path -- --nocapture
+- cargo test -p emulation-gba-machine proven_quiet_window -- --nocapture
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Add a focused real audio-MMIO replay overrun regression for the same carried scheduler proof path.
+- Continue Priority 2 by reducing remaining exact-boundary and generic runtime-boundary service costs during quiet ROM/WRAM execution.

@@ -718,6 +718,11 @@ impl GbaMachineRuntimeBoundaryReasonSet {
         self.bitmask & (Self::IRQ_ENTRY_DEADLINE_BIT | Self::LOW_POWER_WAKE_BIT | Self::AUDIO_MMIO_REPLAY_WRITE_BIT) != 0
             && !self.contains_eventful_runtime_boundary()
     }
+
+    const fn contains_carriable_scheduler_only_runtime_boundary(self) -> bool {
+        self.bitmask & (Self::IRQ_ENTRY_DEADLINE_BIT | Self::AUDIO_MMIO_REPLAY_WRITE_BIT) != 0
+            && self.bitmask & !(Self::IRQ_ENTRY_DEADLINE_BIT | Self::AUDIO_MMIO_REPLAY_WRITE_BIT) == 0
+    }
 }
 
 impl GbaMachineRuntimeBoundaryReason {
@@ -803,7 +808,10 @@ impl GbaMachineLocalQuietWindowProof {
         }
 
         match self.stopping_reasons {
-            Some(_) => self.cycle_count > active_cycle_count,
+            Some(stopping_reasons) => {
+                self.cycle_count > active_cycle_count
+                    || (self.cycle_count == active_cycle_count && stopping_reasons.contains_carriable_scheduler_only_runtime_boundary())
+            }
             None => self.cycle_count >= active_cycle_count,
         }
     }
@@ -3583,10 +3591,10 @@ mod tests {
     use super::super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState, dma_service::GbaMachineDmaServiceSummary};
     use super::{
         GbaMachineLocalQuietWindowProof, GbaMachineRuntimeBoundary, GbaMachineRuntimeBoundaryAccumulator, GbaMachineRuntimeBoundaryReason,
-        GbaMachineRuntimeBoundaryReasonSet, GbaMachineRuntimeDeadlineSource, exact_eventless_runtime_boundary_is_due, instruction_audio_mmio_replay_is_allowed,
-        low_power_wake_cycles_until_next_runtime_boundary, machine_local_runtime_quiet_window, next_eventless_runtime_boundary,
-        next_scheduler_runtime_boundary, record_runtime_boundary_candidate, resolve_eventless_runtime_advance_cycle_count, runtime_boundary_candidate,
-        service_exact_runtime_boundary_cycle, service_instruction_runtime_boundaries, service_runtime_step_cycles,
+        GbaMachineRuntimeBoundaryReasonSet, GbaMachineRuntimeDeadlineSource, consume_machine_active_cycles, exact_eventless_runtime_boundary_is_due,
+        instruction_audio_mmio_replay_is_allowed, low_power_wake_cycles_until_next_runtime_boundary, machine_local_runtime_quiet_window,
+        next_eventless_runtime_boundary, next_scheduler_runtime_boundary, record_runtime_boundary_candidate, resolve_eventless_runtime_advance_cycle_count,
+        runtime_boundary_candidate, service_exact_runtime_boundary_cycle, service_instruction_runtime_boundaries, service_runtime_step_cycles,
         service_runtime_step_cycles_with_proven_quiet_window, step_runtime_hardware_chunk, try_advance_runtime_eventlessly,
     };
     use crate::{GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource, GbaMachineRuntimeBoundaryDiagnosticReason};
@@ -4200,6 +4208,66 @@ mod tests {
         runtime_boundary_accumulator
             .finalize(&mut arm7tdmi_step_summary, &mut machine_step_outcome)
             .unwrap();
+    }
+
+    #[test]
+    fn proven_quiet_window_services_irq_entry_deadline_without_requery() {
+        let mut machine = GbaMachine::new().unwrap();
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(3);
+        let mut proven_quiet_window = machine_local_runtime_quiet_window(&mut machine, 3).unwrap();
+        let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+        let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+        let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+
+        machine.set_arm7tdmi_performance_counters_enabled(true);
+        machine.reset_arm7tdmi_performance_counters();
+        consume_machine_active_cycles(&mut machine, &mut arm7tdmi_step_summary, 3).unwrap();
+        service_runtime_step_cycles_with_proven_quiet_window(
+            &mut machine,
+            &mut machine_step_outcome,
+            &mut arm7tdmi_step_summary,
+            &mut runtime_boundary_accumulator,
+            3,
+            crate::GbaMachineStepCollection::Full,
+            Some(&mut proven_quiet_window),
+        )
+        .unwrap();
+
+        let performance_counters = machine.arm7tdmi_performance_counters();
+        assert_eq!(performance_counters.runtime_quiet_window_query_count(), 0);
+        assert_eq!(performance_counters.generic_runtime_flush_count(), 0);
+        assert_eq!(performance_counters.proven_eventless_runtime_flush_count(), 1);
+        assert_eq!(proven_quiet_window.cycle_count(), 0);
+        assert_eq!(runtime_boundary_accumulator.recorded_active_cycle_count, 3);
+        assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(0));
+    }
+
+    #[test]
+    fn proven_quiet_window_keeps_low_power_wake_on_generic_path() {
+        let mut machine = GbaMachine::new().unwrap();
+        let mut proven_quiet_window =
+            GbaMachineLocalQuietWindowProof::stopped_by_boundary(GbaMachineRuntimeBoundary::new(3, GbaMachineRuntimeBoundaryReason::LowPowerWake));
+        let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+        let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+        let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+
+        machine.set_arm7tdmi_performance_counters_enabled(true);
+        machine.reset_arm7tdmi_performance_counters();
+        service_runtime_step_cycles_with_proven_quiet_window(
+            &mut machine,
+            &mut machine_step_outcome,
+            &mut arm7tdmi_step_summary,
+            &mut runtime_boundary_accumulator,
+            3,
+            crate::GbaMachineStepCollection::Full,
+            Some(&mut proven_quiet_window),
+        )
+        .unwrap();
+
+        let performance_counters = machine.arm7tdmi_performance_counters();
+        assert_eq!(performance_counters.proven_eventless_runtime_flush_count(), 0);
+        assert_eq!(performance_counters.generic_runtime_flush_count(), 1);
+        assert_eq!(performance_counters.runtime_quiet_window_query_count(), 1);
     }
 
     #[test]
