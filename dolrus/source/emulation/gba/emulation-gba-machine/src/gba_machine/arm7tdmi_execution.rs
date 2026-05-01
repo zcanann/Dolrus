@@ -588,6 +588,8 @@ impl GbaMachine {
             block_transfer_plan
         } else if let Some(block_transfer_plan) = self.prove_direct_safe_thumb_push_link_register_block_transfer(active_block_tail_cursor)? {
             block_transfer_plan
+        } else if let Some(block_transfer_plan) = self.prove_direct_safe_thumb_store_multiple_no_program_counter_block_transfer(active_block_tail_cursor)? {
+            block_transfer_plan
         } else {
             self.arm7tdmi_performance_counters
                 .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::DirectSafeMemoryPlanMissing);
@@ -857,6 +859,65 @@ impl GbaMachine {
             register_list,
             register_walk_plan,
             start_address,
+            transfer_word_count: register_walk_plan.register_count(),
+        }))
+    }
+
+    fn prove_direct_safe_thumb_store_multiple_no_program_counter_block_transfer(
+        &self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan>, DolrusError> {
+        if !self.direct_safe_thumb_block_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
+            return Ok(None);
+        }
+
+        let Some(decoded_block_data_transfer_opcode) = active_block_tail_cursor
+            .decoded_instruction()
+            .thumb_block_data_transfer_opcode
+            .decoded_opcode()
+        else {
+            return Ok(None);
+        };
+        let Arm7tdmiThumbBlockDataTransferOpcode::Store {
+            base_register_index,
+            register_list,
+            increment_address: true,
+            pre_index: false,
+        } = decoded_block_data_transfer_opcode.opcode()
+        else {
+            return Ok(None);
+        };
+        if register_list == 0 {
+            return Ok(None);
+        }
+
+        let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
+        if base_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(base_address) {
+            return Ok(None);
+        }
+
+        let register_walk_plan = decoded_block_data_transfer_opcode.register_walk_plan();
+        for transfer_index in 0..register_walk_plan.register_count() {
+            let Some(transfer_address) = checked_thumb_block_transfer_word_address(base_address, transfer_index) else {
+                return Ok(None);
+            };
+            if self
+                .direct_safe_wram_word_store_surface(transfer_address)
+                .is_none()
+            {
+                return Ok(None);
+            }
+        }
+
+        Ok(Some(GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
+            base_writeback: Arm7tdmiThumbBlockDataTransferBaseWriteback {
+                register_index: base_register_index,
+                value: base_address.wrapping_add(decoded_block_data_transfer_opcode.transferred_bytes()),
+            },
+            operation: GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation::Store,
+            register_list,
+            register_walk_plan,
+            start_address: base_address,
             transfer_word_count: register_walk_plan.register_count(),
         }))
     }

@@ -1876,23 +1876,27 @@ fn thumb_store_can_attempt_direct_safe_memory_plan(raw_opcode_bits: u16) -> bool
 }
 
 fn thumb_block_data_transfer_can_attempt_direct_safe_memory_plan(raw_opcode_bits: u16) -> bool {
-    matches!(
-        decode_arm7tdmi_thumb_block_data_transfer_opcode(raw_opcode_bits),
+    match decode_arm7tdmi_thumb_block_data_transfer_opcode(raw_opcode_bits) {
         Some(Arm7tdmiThumbBlockDataTransferOpcode::Load {
             base_register_index: ARM_STACK_POINTER_REGISTER_INDEX,
             register_list,
             increment_address: true,
             pre_index: false,
-        }) if register_list != 0 && register_list & (1 << ARM_PROGRAM_COUNTER_REGISTER_INDEX) == 0
-    ) || matches!(
-        decode_arm7tdmi_thumb_block_data_transfer_opcode(raw_opcode_bits),
+        }) => register_list != 0 && register_list & (1 << ARM_PROGRAM_COUNTER_REGISTER_INDEX) == 0,
         Some(Arm7tdmiThumbBlockDataTransferOpcode::Store {
             base_register_index: ARM_STACK_POINTER_REGISTER_INDEX,
             register_list,
             increment_address: false,
             pre_index: true,
-        }) if register_list != 0 && register_list & (1 << ARM_LINK_REGISTER_INDEX) != 0
-    )
+        }) => register_list != 0 && register_list & (1 << ARM_LINK_REGISTER_INDEX) != 0,
+        Some(Arm7tdmiThumbBlockDataTransferOpcode::Store {
+            register_list,
+            increment_address: true,
+            pre_index: false,
+            ..
+        }) => register_list != 0,
+        _ => false,
+    }
 }
 
 fn block_op_is_register_only_run_candidate(block_op: DecodedBlockOp) -> bool {

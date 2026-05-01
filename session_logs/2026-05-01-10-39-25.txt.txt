@@ -1,0 +1,34 @@
+Session: 2026-05-01 10:39:25
+
+Runbook:
+- Continued the execution runbook from the GBA performance architecture plan.
+- Followed the next active Priority 2 slice: direct-safe Thumb `store_multiple_no_pc`.
+
+Changes:
+- Added a direct-safe Thumb `store_multiple_no_pc` proof for non-empty increment-after store-multiple opcodes.
+- The new lane is restricted to aligned EWRAM/IWRAM direct-safe store surfaces and leaves unaligned or unsupported regions on the generic path.
+- Reused the existing direct-safe block store executor path, preserving register-list ordering, base writeback, per-word executable WRAM invalidation, and cursor stop after stores.
+- Updated Thumb block-transfer candidate detection to include non-empty increment-after store-multiple opcodes without re-decoding the same opcode multiple times.
+- Added focused tests for aligned direct-safe store-multiple matching generic runtime state and unaligned base fallback.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to mark `store_multiple_no_pc` complete and promote `load_multiple_writeback_no_pc` as the next block-transfer target.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_store_multiple -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb -- --nocapture`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 5 --scenario idle --allow-visual-failures --json-out "..\captures\boot-smoke-after-thumb-store-multiple-direct-safe.json"`
+- `cargo test --workspace`
+- `git diff --check`
+
+Smoke counters:
+- Status: EndedOnSolidWhiteFrame with visible frames; quiet bucket `ended-quiet-after-visible-progress`.
+- `direct_safe=190444`
+- `generic_handlers`: `thumb_load_store=109260`
+- `thumb_block_shapes`: `push_lr=5245`, `store_multiple_no_pc=2397`, `load_multiple_writeback_no_pc=2367`, `pop_no_pc=1517`
+- `register_only_tbdt_miss_shapes`: `pop_no_pc=9315`, `push_lr=86`, `store_multiple_no_pc=2`
+- `direct_safe_tbdt_missing_shapes=[none]`
+- `fallbacks`: `direct_safe_memory_plan_missing=45831`
+
+Notes:
+- The targeted active-tail `store_multiple_no_pc` miss bucket is effectively drained in this sample, while generic shape counters still report generic dispatch outside this direct-safe attempt path.
+- Next recommended slice: direct-safe Thumb `load_multiple_writeback_no_pc` for aligned EWRAM/IWRAM load-multiple without PC, keeping base-in-list, PC-in-list, empty-list, unaligned, and special-region cases generic until they get focused contracts.
