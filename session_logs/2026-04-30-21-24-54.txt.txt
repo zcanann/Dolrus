@@ -1,0 +1,24 @@
+Session: 2026-04-30 21:24:54
+
+Context:
+- Continued the GBA performance architecture-wins lane after direct-safe Thumb immediate/register word loads landed.
+- Read the runbook-required README, dependency rules, and latest logs before continuing.
+- Picked the next concrete owner-visible architecture win from docs/architecture/gba-performance-next-architecture-wins.md: extend the direct-safe memory-plan lane to the smallest ARM single-data-transfer word load shape.
+
+Changed:
+- Added direct-safe proof for ARM single-data-transfer immediate word loads.
+- The proof only accepts condition-passing, pre-indexed, no-writeback immediate `LDR` word forms, rejects PC destinations, rejects unaligned runtime addresses, and requires a direct-safe EWRAM/IWRAM/common-ROM word surface.
+- Allowed cached block ops for that ARM shape to expose a direct-safe runtime memory-plan attempt.
+- Extended direct-safe memory-plan execution to emit ARM single-data-transfer load outcomes as well as the existing Thumb load outcomes.
+- Added block-store tests for proving the ARM immediate-load surface, rejecting unaligned loads, rejecting condition-failed opcodes, and matching direct-safe runtime state against generic execution.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md to mark ARM immediate word loads as landed and name ARM register-offset word loads as the next direct-safe expansion.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine arm_immediate_load`
+- `cargo test -p emulation-gba-machine direct_safe_arm_immediate`
+- `cargo test -p emulation-gba-machine arm7tdmi_execution_tests::block_store_tests`
+- `cargo test --workspace`
+
+Next:
+- Extend the direct-safe memory-plan lane to ARM single-data-transfer register-offset word loads once the live base plus live offset register can prove an aligned ROM/WRAM-safe word surface.

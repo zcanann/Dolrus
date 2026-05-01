@@ -5,7 +5,7 @@ use emulation_arm_arm7tdmi::{
     Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation,
     decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
-use emulation_arm_core::ArmExecutionMode;
+use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
 use emulation_gba_memory::GbaMemoryMap;
 
@@ -1782,11 +1782,28 @@ fn block_op_can_attempt_direct_safe_runtime_memory_plan(block_op: DecodedBlockOp
     }
 
     match GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op(block_op) {
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate => {
+            arm_single_immediate_load_word_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits)
+        }
         GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad => true,
         GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset => thumb_load_word_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16),
         GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => thumb_load_word_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16),
         _ => false,
     }
+}
+
+fn arm_single_immediate_load_word_can_attempt_direct_safe_memory_plan(raw_opcode_bits: u32) -> bool {
+    matches!(
+        decode_arm7tdmi_arm_single_data_transfer_opcode(raw_opcode_bits),
+        Some(Arm7tdmiArmSingleDataTransferOpcode::Load {
+            destination_register_index,
+            access_width: Arm7tdmiMemoryAccessWidth::Word,
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmSingleDataTransferOffset::Immediate(_),
+            ..
+        }) if destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+    )
 }
 
 fn thumb_load_word_can_attempt_direct_safe_memory_plan(raw_opcode_bits: u16) -> bool {

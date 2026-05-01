@@ -1,8 +1,10 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{
-    Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation, decode_arm7tdmi_thumb_load_store_opcode,
+    Arm7tdmiArmSingleDataTransferOffset, Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbLoadStoreOpcode,
+    Arm7tdmiThumbLoadStoreOperation, decode_arm7tdmi_arm_single_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
+use emulation_arm_interpreter::should_execute_arm_opcode;
 use emulation_gba_memory::GbaMemoryMapDirectSafeLoadSurface;
 
 use super::GbaMachine;
@@ -67,6 +69,9 @@ impl GbaMachine {
         }
 
         match active_block_tail_cursor.memory_plan_kind() {
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate => {
+                self.prove_direct_safe_arm_single_immediate_load_block_memory_plan(active_block_tail_cursor)
+            }
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad => self.prove_direct_safe_thumb_literal_load_block_memory_plan(active_block_tail_cursor),
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset => {
                 self.prove_direct_safe_thumb_immediate_offset_load_block_memory_plan(active_block_tail_cursor)
@@ -76,6 +81,55 @@ impl GbaMachine {
             }
             _ => Ok(None),
         }
+    }
+
+    fn prove_direct_safe_arm_single_immediate_load_block_memory_plan(
+        &self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
+        let opcode_bits = active_block_tail_cursor.decoded_instruction().raw_opcode_bits;
+        if !should_execute_arm_opcode(opcode_bits, self.arm7tdmi_register_file.program_status_register()) {
+            return Ok(None);
+        }
+
+        let Some(Arm7tdmiArmSingleDataTransferOpcode::Load {
+            base_register_index,
+            destination_register_index,
+            access_width: Arm7tdmiMemoryAccessWidth::Word,
+            add_offset,
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmSingleDataTransferOffset::Immediate(immediate_offset),
+        }) = decode_arm7tdmi_arm_single_data_transfer_opcode(opcode_bits)
+        else {
+            return Ok(None);
+        };
+
+        if destination_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX {
+            return Ok(None);
+        }
+
+        let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
+        let load_address = if add_offset {
+            base_address.wrapping_add(immediate_offset)
+        } else {
+            base_address.wrapping_sub(immediate_offset)
+        };
+        if load_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(load_address) {
+            return Ok(None);
+        }
+
+        let Some(surface) = self.memory_map.direct_safe_word_load_surface(load_address)? else {
+            return Ok(None);
+        };
+
+        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate,
+            load_address,
+            Arm7tdmiMemoryAccessWidth::Word,
+            destination_register_index,
+            surface,
+        )))
     }
 
     fn prove_direct_safe_thumb_literal_load_block_memory_plan(

@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{
-    Arm7tdmiArmBlockDataTransferExecutionOutcome, Arm7tdmiArmOpcodeExecutionOutcome, Arm7tdmiArmOpcodeFamily, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth,
-    Arm7tdmiThumbLoadStoreExecutionOutcome, Arm7tdmiThumbOpcodeExecutionOutcome, Arm7tdmiThumbOpcodeFamily,
+    Arm7tdmiArmBlockDataTransferExecutionOutcome, Arm7tdmiArmLoadStoreExecutionOutcome, Arm7tdmiArmOpcodeExecutionOutcome, Arm7tdmiArmOpcodeFamily,
+    Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbLoadStoreExecutionOutcome, Arm7tdmiThumbOpcodeExecutionOutcome, Arm7tdmiThumbOpcodeFamily,
     execute_decoded_arm7tdmi_arm_block_data_transfer_opcode, execute_decoded_arm7tdmi_thumb_block_data_transfer_opcode, try_execute_arm7tdmi_arm_opcode,
     try_execute_arm7tdmi_arm_opcode_in_family, try_execute_arm7tdmi_thumb_opcode, try_execute_arm7tdmi_thumb_opcode_in_family,
 };
@@ -341,7 +341,8 @@ impl GbaMachine {
         };
         if !matches!(
             direct_safe_plan.memory_plan_kind(),
-            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate
+                | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
                 | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
                 | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset
         ) {
@@ -357,11 +358,18 @@ impl GbaMachine {
         let instruction_access_width = consumed_tail_cursor.instruction_access_width();
         let execution_mode = consumed_tail_cursor.execution_mode();
         let next_tail_cursor = consumed_tail_cursor.next_tail_cursor();
-        if execution_mode != ArmExecutionMode::Thumb {
-            return Err(DolrusError::new("gba machine direct-safe memory plan expected Thumb execution mode"));
+        let expected_execution_mode = match direct_safe_plan.memory_plan_kind() {
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate => ArmExecutionMode::Arm,
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
+            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
+            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => ArmExecutionMode::Thumb,
+            _ => return Ok(None),
+        };
+        if execution_mode != expected_execution_mode {
+            return Err(DolrusError::new("gba machine direct-safe memory plan execution mode mismatch"));
         }
 
-        let opcode_bits = cached_decoded_instruction.raw_opcode_bits as u16;
+        let opcode_bits = cached_decoded_instruction.raw_opcode_bits;
         let destination_register_index = direct_safe_plan.destination_register_index();
 
         #[cfg(test)]
@@ -420,13 +428,21 @@ impl GbaMachine {
             timing_outcome.total_cycle_count(),
             execution_mode,
             instruction_address,
-            u32::from(opcode_bits),
-            GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb(Arm7tdmiThumbOpcodeExecutionOutcome::LoadStore(
-                Arm7tdmiThumbLoadStoreExecutionOutcome::LoadRegister {
-                    register_index: destination_register_index,
-                    value: loaded_value,
-                },
-            )),
+            opcode_bits,
+            match execution_mode {
+                ArmExecutionMode::Arm => GbaMachineArm7tdmiInstructionExecutionOutcome::Arm(Arm7tdmiArmOpcodeExecutionOutcome::SingleDataTransfer(
+                    Arm7tdmiArmLoadStoreExecutionOutcome::LoadRegister {
+                        register_index: destination_register_index,
+                        value: loaded_value,
+                    },
+                )),
+                ArmExecutionMode::Thumb => GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb(Arm7tdmiThumbOpcodeExecutionOutcome::LoadStore(
+                    Arm7tdmiThumbLoadStoreExecutionOutcome::LoadRegister {
+                        register_index: destination_register_index,
+                        value: loaded_value,
+                    },
+                )),
+            },
             None,
         );
         Ok(Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)))
