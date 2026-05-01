@@ -40,7 +40,7 @@ Latest sampled counter read (`Mario & Luigi - Superstar Saga`, 5s idle, after th
 
 The current generic Thumb block-transfer shape counters still show `push_lr` at about 5.2k, `store_multiple_no_pc` at about 2.4k, `load_multiple_writeback_no_pc` at about 2.4k, and residual `pop_no_pc` at about 1.5k over the 5s idle smoke. Since the active-tail `store_multiple_no_pc` miss bucket fell to about 2 after the direct-safe lane, treat `load_multiple_writeback_no_pc` as the next measured block-transfer win.
 
-Latest attempted current release smoke (`Mario & Luigi - Superstar Saga`, idle, 2026-05-01, after LDMIA and proof-freshness work) advanced to 155 visible frames but still exited as a worker error before completing 5s: `GBA PPU eventless stepping cannot advance 14 cycles when the next phase edge is only 12 cycles away`. The partial counters show generic cached dispatch around 869k, register-only around 1.10M, direct-safe around 273k, generic Thumb load/store around 155k, and generic Thumb block-transfer still led by `push_lr` around 7.5k plus `pop_no_pc` around 2.7k. Treat this as a runtime-window correctness blocker, not a clean performance sample.
+Latest current release smoke (`Mario & Luigi - Superstar Saga`, idle, 2026-05-01, after live boundary reconciliation) completed 5s with 288 visible frames. Generic cached dispatch is still about 1.56M instructions, register-only active-tail execution about 1.67M, and direct-safe memory execution about 480k. Runtime-boundary pressure is still high: about 3.19M quiet-window queries, 1.38M generic runtime flushes, 520k exact runtime cycles, and 68.9k failed eventless attempts. Generic Thumb load/store remains about 266k, and generic Thumb block-transfer is still led by `push_lr` around 13.0k, `pop_no_pc` around 5.6k, `push_no_lr` around 5.4k, and `store_multiple_no_pc` around 5.1k. Treat the sample as comparable for ordering, but remember the live-clamp safety checks intentionally add some runtime-query overhead until the stale cache sources are tightened.
 
 ## Direction: Region Fact Execution Model
 
@@ -147,7 +147,7 @@ Do not keep adding proof helpers before the counters show that block execution i
 
 Next runtime work:
 
-- Fix stale PPU eventless-window use in the cached boundary path. The timer stale-window case is now clamped at cached eventless advance and exact-boundary service, but the latest Mario & Luigi smoke still found a PPU phase-edge stale window during eventless runtime advance.
+- Replace the broad live eventful-source reconciliation checks with narrower invalidation once the missed mutation paths are known. Cached eventful/scheduler boundaries, exact-boundary service, and carried quiet-window proofs now recheck live PPU/audio/timer/serial state before eventless stepping; this restored smoke stability but increases quiet-window/query pressure.
 - Carry scheduler-only deadline proofs through the block budget so IRQ-entry and audio-MMIO replay deadlines can stop active-tail bursts without a fresh runtime-boundary query.
 - Keep the follow-up service for scheduler-only deadlines on existing conservative paths until each has focused tests.
 - Cache one conservative CPU execution deadline for the block attempt, covering PPU edges, timers, audio, serial/link, IRQ entry, low-power wake, DMA, audio MMIO replay, frame publication, and host observation.

@@ -933,6 +933,100 @@ fn record_runtime_boundary_source_bitmask_candidate(
     }
 }
 
+fn record_live_eventful_runtime_boundary_source_candidates(
+    machine: &GbaMachine,
+    next_boundary: &mut Option<(GbaMachineRuntimeBoundary, u8)>,
+) {
+    record_runtime_boundary_source_candidate(
+        next_boundary,
+        Some(machine.ppu_controller.cycles_until_next_phase_edge()),
+        GbaMachineRuntimeBoundaryReason::PpuPhaseEdge,
+        GbaMachineRuntimeDeadlineSource::Ppu,
+    );
+    record_runtime_boundary_source_candidate(
+        next_boundary,
+        Some(machine.audio_controller.cycles_until_next_eventless_boundary()),
+        GbaMachineRuntimeBoundaryReason::AudioSample,
+        GbaMachineRuntimeDeadlineSource::Audio,
+    );
+    record_runtime_boundary_source_candidate(
+        next_boundary,
+        machine.timer_controller.cycles_until_next_eventless_boundary(),
+        GbaMachineRuntimeBoundaryReason::TimerOverflow,
+        GbaMachineRuntimeDeadlineSource::Timer,
+    );
+    record_runtime_boundary_source_candidate(
+        next_boundary,
+        machine
+            .serial_controller
+            .cycles_until_next_eventless_boundary_from_local_state(),
+        GbaMachineRuntimeBoundaryReason::SerialTransfer,
+        GbaMachineRuntimeDeadlineSource::Serial,
+    );
+}
+
+fn live_due_eventful_runtime_deadline_sources(machine: &GbaMachine) -> u8 {
+    let mut due_source_bitmask = 0;
+    if machine.ppu_controller.cycles_until_next_phase_edge() == 0 {
+        due_source_bitmask |= GbaMachineRuntimeDeadlineSource::Ppu.bitmask();
+    }
+    if machine.audio_controller.cycles_until_next_eventless_boundary() == 0 {
+        due_source_bitmask |= GbaMachineRuntimeDeadlineSource::Audio.bitmask();
+    }
+    if machine.timer_controller.cycles_until_next_eventless_boundary() == Some(0) {
+        due_source_bitmask |= GbaMachineRuntimeDeadlineSource::Timer.bitmask();
+    }
+    if machine
+        .serial_controller
+        .cycles_until_next_eventless_boundary_from_local_state()
+        == Some(0)
+    {
+        due_source_bitmask |= GbaMachineRuntimeDeadlineSource::Serial.bitmask();
+    }
+
+    due_source_bitmask
+}
+
+fn live_eventless_runtime_advance_is_safe(
+    machine: &GbaMachine,
+    active_cycle_count: u32,
+) -> bool {
+    live_eventless_runtime_advance_cycle_count(machine, active_cycle_count) == Some(active_cycle_count)
+}
+
+fn live_eventless_runtime_advance_cycle_count(
+    machine: &GbaMachine,
+    requested_cycle_count: u32,
+) -> Option<u32> {
+    if requested_cycle_count == 0 {
+        return Some(0);
+    }
+
+    let mut live_boundary_cycle_count = machine
+        .ppu_controller
+        .cycles_until_next_phase_edge()
+        .min(machine.audio_controller.cycles_until_next_eventless_boundary());
+    if let Some(timer_cycle_count) = machine.timer_controller.cycles_until_next_eventless_boundary() {
+        live_boundary_cycle_count = live_boundary_cycle_count.min(timer_cycle_count);
+    }
+    if let Some(serial_cycle_count) = machine
+        .serial_controller
+        .cycles_until_next_eventless_boundary_from_local_state()
+    {
+        live_boundary_cycle_count = live_boundary_cycle_count.min(serial_cycle_count);
+    }
+
+    if live_boundary_cycle_count <= 1 {
+        return None;
+    }
+
+    Some(requested_cycle_count.min(live_boundary_cycle_count - 1))
+}
+
+fn cached_runtime_boundary_and_sources(cached_boundary: Option<(u32, u8)>) -> Option<(GbaMachineRuntimeBoundary, u8)> {
+    cached_boundary.map(|(cycle_count, source_bitmask)| (runtime_boundary_from_cached_sources(cycle_count, source_bitmask), source_bitmask))
+}
+
 fn runtime_boundary_from_cached_sources(
     cycle_count: u32,
     source_bitmask: u8,
@@ -960,9 +1054,16 @@ fn runtime_boundary_from_cached_sources(
     GbaMachineRuntimeBoundary { cycle_count, reasons }
 }
 
-fn next_eventless_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<GbaMachineRuntimeBoundary>, DolrusError> {
+fn eventful_runtime_boundary_and_sources(machine: &mut GbaMachine) -> Result<Option<(GbaMachineRuntimeBoundary, u8)>, DolrusError> {
     if let Some(cached_boundary) = machine.cached_eventful_runtime_boundary() {
-        return Ok(cached_boundary.map(|(cycle_count, source_bitmask)| runtime_boundary_from_cached_sources(cycle_count, source_bitmask)));
+        let mut next_boundary_and_sources = cached_runtime_boundary_and_sources(cached_boundary);
+        record_live_eventful_runtime_boundary_source_candidates(machine, &mut next_boundary_and_sources);
+        machine.set_cached_eventful_runtime_boundary(
+            next_boundary_and_sources
+                .as_ref()
+                .map(|(boundary, source_bitmask)| (boundary.cycle_count, *source_bitmask)),
+        );
+        return Ok(next_boundary_and_sources);
     }
 
     let mut next_boundary_and_sources = None;
@@ -990,25 +1091,34 @@ fn next_eventless_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<Gb
         GbaMachineRuntimeBoundaryReason::SerialTransfer,
         GbaMachineRuntimeDeadlineSource::Serial,
     );
+    record_live_eventful_runtime_boundary_source_candidates(machine, &mut next_boundary_and_sources);
 
-    machine.set_cached_eventful_runtime_boundary(next_boundary_and_sources.map(|(boundary, source_bitmask)| (boundary.cycle_count, source_bitmask)));
-    Ok(next_boundary_and_sources.map(|(boundary, _)| boundary))
+    machine.set_cached_eventful_runtime_boundary(
+        next_boundary_and_sources
+            .as_ref()
+            .map(|(boundary, source_bitmask)| (boundary.cycle_count, *source_bitmask)),
+    );
+    Ok(next_boundary_and_sources)
+}
+
+fn next_eventless_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<GbaMachineRuntimeBoundary>, DolrusError> {
+    Ok(eventful_runtime_boundary_and_sources(machine)?.map(|(boundary, _)| boundary))
 }
 
 fn cached_or_refreshed_eventful_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<(u32, u8)>, DolrusError> {
-    if let Some(cached_boundary) = machine.cached_eventful_runtime_boundary() {
-        return Ok(cached_boundary);
-    }
-
-    next_eventless_runtime_boundary(machine)?;
-    machine
-        .cached_eventful_runtime_boundary()
-        .ok_or_else(|| DolrusError::new("gba machine failed to publish refreshed eventful runtime boundary cache"))
+    Ok(eventful_runtime_boundary_and_sources(machine)?.map(|(boundary, source_bitmask)| (boundary.cycle_count, source_bitmask)))
 }
 
 fn next_non_low_power_scheduler_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<GbaMachineRuntimeBoundary>, DolrusError> {
     if let Some(cached_boundary) = machine.cached_non_low_power_scheduler_runtime_boundary() {
-        return Ok(cached_boundary.map(|(cycle_count, source_bitmask)| runtime_boundary_from_cached_sources(cycle_count, source_bitmask)));
+        let mut next_boundary_and_sources = cached_runtime_boundary_and_sources(cached_boundary);
+        record_live_eventful_runtime_boundary_source_candidates(machine, &mut next_boundary_and_sources);
+        machine.set_cached_non_low_power_scheduler_runtime_boundary(
+            next_boundary_and_sources
+                .as_ref()
+                .map(|(boundary, source_bitmask)| (boundary.cycle_count, *source_bitmask)),
+        );
+        return Ok(next_boundary_and_sources.map(|(boundary, _)| boundary));
     }
 
     let mut next_boundary_and_sources = None;
@@ -1027,6 +1137,7 @@ fn next_non_low_power_scheduler_runtime_boundary(machine: &mut GbaMachine) -> Re
         GbaMachineRuntimeBoundaryReason::AudioMmioReplayWrite,
         GbaMachineRuntimeDeadlineSource::AudioMmioReplay,
     );
+    record_live_eventful_runtime_boundary_source_candidates(machine, &mut next_boundary_and_sources);
 
     machine.set_cached_non_low_power_scheduler_runtime_boundary(
         next_boundary_and_sources
@@ -1061,10 +1172,7 @@ fn machine_local_runtime_quiet_window(
         return Ok(GbaMachineLocalQuietWindowProof::capped_by_request(0));
     }
 
-    let mut next_boundary = match machine.cached_non_low_power_scheduler_runtime_boundary() {
-        Some(cached_boundary) => cached_boundary.map(|(cycle_count, source_bitmask)| runtime_boundary_from_cached_sources(cycle_count, source_bitmask)),
-        None => next_non_low_power_scheduler_runtime_boundary(machine)?,
-    };
+    let mut next_boundary = next_non_low_power_scheduler_runtime_boundary(machine)?;
     record_runtime_boundary_candidate(
         &mut next_boundary,
         runtime_boundary_candidate(
@@ -2232,7 +2340,7 @@ fn service_runtime_step_cycles_with_proven_quiet_window(
     proven_quiet_window: Option<&mut GbaMachineLocalQuietWindowProof>,
 ) -> Result<(), DolrusError> {
     if let Some(proven_quiet_window) = proven_quiet_window {
-        if proven_quiet_window.proves_eventless_runtime_advance(active_cycle_count) {
+        if proven_quiet_window.proves_eventless_runtime_advance(active_cycle_count) && live_eventless_runtime_advance_is_safe(machine, active_cycle_count) {
             service_eventless_runtime_advance(machine, step_outcome, runtime_boundary_accumulator, active_cycle_count, step_collection)?;
             proven_quiet_window.consume_runtime_advance(active_cycle_count);
             #[cfg(test)]
@@ -2286,23 +2394,29 @@ fn service_runtime_step_cycles_with_proven_quiet_window(
         .arm7tdmi_performance_counters
         .record_generic_runtime_flush();
     let quiet_window = machine_local_runtime_quiet_window(machine, active_cycle_count)?;
-    if quiet_window.reaches_request_cap(active_cycle_count) {
+    if quiet_window.reaches_request_cap(active_cycle_count) && live_eventless_runtime_advance_is_safe(machine, active_cycle_count) {
         return service_eventless_runtime_advance(machine, step_outcome, runtime_boundary_accumulator, active_cycle_count, step_collection);
     }
 
     if let Some(eventless_advance_cycle_count) = quiet_window.eventless_prefix_before_eventful_boundary() {
-        if eventless_advance_cycle_count != 0 {
-            if step_collection.collect_runtime_boundary_diagnostics() {
-                step_outcome.record_runtime_boundary_failed_eventless_advance();
+        if let Some(eventless_advance_cycle_count) = live_eventless_runtime_advance_cycle_count(machine, eventless_advance_cycle_count) {
+            if eventless_advance_cycle_count == 0 {
+                if step_collection.collect_runtime_boundary_diagnostics() {
+                    step_outcome.record_runtime_boundary_failed_eventless_advance();
+                }
+            } else {
+                if step_collection.collect_runtime_boundary_diagnostics() {
+                    step_outcome.record_runtime_boundary_failed_eventless_advance();
+                }
+                service_eventless_runtime_advance(
+                    machine,
+                    step_outcome,
+                    runtime_boundary_accumulator,
+                    eventless_advance_cycle_count,
+                    step_collection,
+                )?;
+                active_cycle_count -= eventless_advance_cycle_count;
             }
-            service_eventless_runtime_advance(
-                machine,
-                step_outcome,
-                runtime_boundary_accumulator,
-                eventless_advance_cycle_count,
-                step_collection,
-            )?;
-            active_cycle_count -= eventless_advance_cycle_count;
         } else if step_collection.collect_runtime_boundary_diagnostics() {
             step_outcome.record_runtime_boundary_failed_eventless_advance();
         }
@@ -2365,7 +2479,20 @@ fn service_runtime_step_cycles_with_proven_quiet_window(
             continue;
         }
 
-        let eventless_advance_cycle_count = active_cycle_count.min(next_boundary.cycle_count - 1);
+        let Some(eventless_advance_cycle_count) = live_eventless_runtime_advance_cycle_count(machine, active_cycle_count.min(next_boundary.cycle_count - 1))
+        else {
+            service_recorded_exact_runtime_boundary_cycle(
+                machine,
+                step_outcome,
+                arm7tdmi_step_summary,
+                runtime_boundary_accumulator,
+                next_boundary.reasons,
+                active_cycle_count - 1,
+                step_collection,
+            )?;
+            active_cycle_count -= 1;
+            continue;
+        };
         advance_eventless_runtime_cycles(machine, eventless_advance_cycle_count)?;
         if step_collection.collect_runtime_boundary_diagnostics() {
             step_outcome.record_runtime_boundary_eventless_advance(eventless_advance_cycle_count);
@@ -2651,17 +2778,26 @@ fn step_runtime_hardware_chunk(
 
 fn service_exact_runtime_boundary_cycle(
     machine: &mut GbaMachine,
-    boundary_reasons: GbaMachineRuntimeBoundaryReasonSet,
+    mut boundary_reasons: GbaMachineRuntimeBoundaryReasonSet,
     remaining_cycles_after_boundary: u32,
     collect_dma_service_diagnostics: bool,
 ) -> Result<GbaMachineRuntimeHardwareStep, DolrusError> {
     const BOUNDARY_SERVICE_CYCLE_COUNT: u32 = 1;
 
-    let timer_boundary = boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::TimerOverflow)
-        || machine
-            .timer_controller
-            .cycles_until_next_eventless_boundary()
-            .is_some_and(|cycle_count| cycle_count <= BOUNDARY_SERVICE_CYCLE_COUNT);
+    if machine.ppu_controller.cycles_until_next_phase_edge() <= BOUNDARY_SERVICE_CYCLE_COUNT {
+        boundary_reasons.insert(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge);
+    }
+    if machine.audio_controller.cycles_until_next_eventless_boundary() <= BOUNDARY_SERVICE_CYCLE_COUNT {
+        boundary_reasons.insert(GbaMachineRuntimeBoundaryReason::AudioSample);
+    }
+    if machine
+        .timer_controller
+        .cycles_until_next_eventless_boundary()
+        .is_some_and(|cycle_count| cycle_count <= BOUNDARY_SERVICE_CYCLE_COUNT)
+    {
+        boundary_reasons.insert(GbaMachineRuntimeBoundaryReason::TimerOverflow);
+    }
+    let timer_boundary = boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::TimerOverflow);
     let timer_or_audio_boundary = timer_boundary || boundary_reasons.contains(GbaMachineRuntimeBoundaryReason::AudioSample);
     let timer_step_chunk = {
         let register_bank = machine.memory_map.io_register_bank_mut()?;
@@ -2803,6 +2939,11 @@ fn exact_eventless_runtime_boundary_is_due(machine: &mut GbaMachine) -> Result<b
             return Ok(false);
         };
         if cycle_count != 0 {
+            let live_due_eventful_source_bitmask = live_due_eventful_runtime_deadline_sources(machine);
+            if live_due_eventful_source_bitmask != 0 {
+                publish_due_runtime_boundary_caches(machine, live_due_eventful_source_bitmask)?;
+                return Ok(true);
+            }
             return Ok(false);
         }
 
@@ -2881,9 +3022,13 @@ fn resolve_cached_eventless_runtime_advance_cycle_count(
     active_cycle_count: u32,
     cached_boundary: Option<(u32, u8)>,
 ) -> Result<Option<u32>, DolrusError> {
-    let Some((cycle_count, source_bitmask)) = cached_boundary else {
+    let mut current_boundary_and_sources = cached_runtime_boundary_and_sources(cached_boundary);
+    record_live_eventful_runtime_boundary_source_candidates(machine, &mut current_boundary_and_sources);
+    let Some((current_boundary, source_bitmask)) = current_boundary_and_sources else {
         return Ok(Some(active_cycle_count));
     };
+    let cycle_count = current_boundary.cycle_count;
+    machine.set_cached_eventful_runtime_boundary(Some((cycle_count, source_bitmask)));
     if cycle_count == 0 {
         publish_due_runtime_boundary_caches(machine, source_bitmask)?;
         return Ok(None);
@@ -2892,27 +3037,7 @@ fn resolve_cached_eventless_runtime_advance_cycle_count(
         return Ok(None);
     }
 
-    let ppu_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
-    if ppu_cycle_count == 0 {
-        publish_due_runtime_boundary_caches(machine, GbaMachineRuntimeDeadlineSource::Ppu.bitmask())?;
-        return Ok(None);
-    }
-    if ppu_cycle_count == 1 {
-        return Ok(None);
-    }
-    let timer_cycle_count = machine.timer_controller.cycles_until_next_eventless_boundary();
-    if timer_cycle_count == Some(0) {
-        publish_due_runtime_boundary_caches(machine, GbaMachineRuntimeDeadlineSource::Timer.bitmask())?;
-        return Ok(None);
-    }
-    if timer_cycle_count == Some(1) {
-        return Ok(None);
-    }
-    let current_cycle_count = cycle_count
-        .min(ppu_cycle_count)
-        .min(timer_cycle_count.unwrap_or(u32::MAX));
-
-    Ok(Some(active_cycle_count.min(current_cycle_count - 1)))
+    Ok(Some(active_cycle_count.min(cycle_count - 1)))
 }
 
 fn advance_eventless_runtime_cycles(
@@ -3397,8 +3522,8 @@ mod tests {
 
     use super::super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState, dma_service::GbaMachineDmaServiceSummary};
     use super::{
-        GbaMachineRuntimeBoundary, GbaMachineRuntimeBoundaryAccumulator, GbaMachineRuntimeBoundaryReason, GbaMachineRuntimeBoundaryReasonSet,
-        GbaMachineRuntimeDeadlineSource, exact_eventless_runtime_boundary_is_due, instruction_audio_mmio_replay_is_allowed,
+        GbaMachineLocalQuietWindowProof, GbaMachineRuntimeBoundary, GbaMachineRuntimeBoundaryAccumulator, GbaMachineRuntimeBoundaryReason,
+        GbaMachineRuntimeBoundaryReasonSet, GbaMachineRuntimeDeadlineSource, exact_eventless_runtime_boundary_is_due, instruction_audio_mmio_replay_is_allowed,
         low_power_wake_cycles_until_next_runtime_boundary, machine_local_runtime_quiet_window, next_eventless_runtime_boundary,
         next_scheduler_runtime_boundary, record_runtime_boundary_candidate, resolve_eventless_runtime_advance_cycle_count, runtime_boundary_candidate,
         service_exact_runtime_boundary_cycle, service_instruction_runtime_boundaries, service_runtime_step_cycles,
@@ -3617,6 +3742,28 @@ mod tests {
     }
 
     #[test]
+    fn next_eventless_runtime_boundary_clamps_stale_cached_boundary_to_live_ppu_phase_edge() {
+        let mut machine = GbaMachine::new().unwrap();
+        let ppu_source_bitmask = GbaMachineRuntimeDeadlineSource::Ppu.bitmask();
+        let ppu_advance_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge() - 6;
+        machine
+            .ppu_controller
+            .advance_cycles_without_phase_edge(ppu_advance_cycle_count)
+            .unwrap();
+        machine.set_cached_eventful_runtime_boundary(Some((20, ppu_source_bitmask)));
+
+        let next_boundary = next_eventless_runtime_boundary(&mut machine).unwrap().unwrap();
+
+        assert_eq!(next_boundary.cycle_count, 6);
+        assert!(
+            next_boundary
+                .reasons
+                .contains(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge)
+        );
+        assert_eq!(machine.cached_eventful_runtime_boundary(), Some(Some((6, ppu_source_bitmask))));
+    }
+
+    #[test]
     fn eventless_runtime_advance_cycle_count_clamps_stale_cached_boundary_to_timer_overflow() {
         let mut machine = GbaMachine::new().unwrap();
         let ppu_source_bitmask = GbaMachineRuntimeDeadlineSource::Ppu.bitmask();
@@ -3662,6 +3809,49 @@ mod tests {
     }
 
     #[test]
+    fn exact_boundary_service_handles_live_ppu_edge_even_when_cached_reasons_omit_ppu() {
+        let mut machine = GbaMachine::new().unwrap();
+        let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+        machine
+            .ppu_controller
+            .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count - 1)
+            .unwrap();
+        let mut boundary_reasons = GbaMachineRuntimeBoundaryReasonSet::default();
+        boundary_reasons.insert(GbaMachineRuntimeBoundaryReason::AudioSample);
+
+        service_exact_runtime_boundary_cycle(&mut machine, boundary_reasons, 0, false).unwrap();
+    }
+
+    #[test]
+    fn proven_quiet_window_rechecks_live_timer_boundary_before_eventless_advance() {
+        let mut machine = GbaMachine::new().unwrap();
+        let mut stale_quiet_window = GbaMachineLocalQuietWindowProof::capped_by_request(10);
+        machine
+            .timer_controller
+            .write_reload(GbaTimerId::Timer0, 0xFFFE);
+        machine
+            .timer_controller
+            .write_control(machine.memory_map.io_register_bank_mut().unwrap(), GbaTimerId::Timer0, 0x0080)
+            .unwrap();
+        let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+        let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+        let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+
+        service_runtime_step_cycles_with_proven_quiet_window(
+            &mut machine,
+            &mut machine_step_outcome,
+            &mut arm7tdmi_step_summary,
+            &mut runtime_boundary_accumulator,
+            2,
+            crate::GbaMachineStepCollection::Full,
+            Some(&mut stale_quiet_window),
+        )
+        .unwrap();
+
+        assert_eq!(machine.timer_controller.cycles_until_next_eventless_boundary(), Some(2));
+    }
+
+    #[test]
     fn exact_eventless_runtime_boundary_uses_cached_boundary_state() {
         let mut machine = GbaMachine::new().unwrap();
         let ppu_source_bitmask = GbaMachineRuntimeDeadlineSource::Ppu.bitmask();
@@ -3678,6 +3868,22 @@ mod tests {
         machine.set_cached_eventful_runtime_boundary(None);
         assert!(!exact_eventless_runtime_boundary_is_due(&mut machine).unwrap());
         assert_eq!(machine.cached_eventful_runtime_boundary(), Some(None));
+    }
+
+    #[test]
+    fn exact_eventless_runtime_boundary_publishes_live_due_ppu_when_cached_boundary_is_positive() {
+        let mut machine = GbaMachine::new().unwrap();
+        let ppu_source_bitmask = GbaMachineRuntimeDeadlineSource::Ppu.bitmask();
+        let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+        machine
+            .ppu_controller
+            .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count)
+            .unwrap();
+        machine.set_cached_eventful_runtime_boundary(Some((7, ppu_source_bitmask)));
+
+        assert!(exact_eventless_runtime_boundary_is_due(&mut machine).unwrap());
+        assert_eq!(machine.cached_eventful_runtime_boundary(), Some(Some((0, ppu_source_bitmask))));
+        assert_eq!(machine.cached_non_low_power_scheduler_runtime_boundary(), Some(Some((0, ppu_source_bitmask))));
     }
 
     #[test]
@@ -4275,6 +4481,28 @@ mod tests {
 
         assert_eq!(quiet_window.cycle_count(), 4);
         assert_eq!(quiet_window.eventless_prefix_before_eventful_boundary(), Some(3));
+    }
+
+    #[test]
+    fn local_quiet_window_clamps_stale_cached_scheduler_boundary_to_live_ppu_phase_edge() {
+        let mut machine = GbaMachine::new().unwrap();
+        let ppu_source_bitmask = GbaMachineRuntimeDeadlineSource::Ppu.bitmask();
+        let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+        assert!(ppu_phase_edge_cycle_count > 6);
+        machine
+            .ppu_controller
+            .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count - 6)
+            .unwrap();
+        machine.set_cached_non_low_power_scheduler_runtime_boundary(Some((14, ppu_source_bitmask)));
+
+        let quiet_window = machine_local_runtime_quiet_window(&mut machine, 14).unwrap();
+        let stopping_reasons = quiet_window
+            .stopping_reasons()
+            .expect("expected stale scheduler cache to be clamped by the live PPU edge");
+
+        assert_eq!(quiet_window.cycle_count(), 6);
+        assert!(stopping_reasons.contains(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge));
+        assert_eq!(machine.cached_non_low_power_scheduler_runtime_boundary(), Some(Some((6, ppu_source_bitmask))));
     }
 
     #[test]

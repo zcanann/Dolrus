@@ -1,0 +1,35 @@
+Session: 2026-05-01 13:10:56
+
+Runbook context:
+- Read README.md, docs/architecture/dependency-rules.md, and the two latest session logs that exist.
+- Continued the GBA architecture/performance plan, focusing on owner-visible bootability and correctness before chasing another direct execution fast path.
+
+Work completed:
+- Reconciled cached GBA eventful runtime boundaries with live PPU/audio/timer/serial deadline state before using them for eventless execution.
+- Added live clamping for proven quiet-window eventless advances, generic runtime flushes, cached eventless advance resolution, and scheduler quiet-window proofs.
+- Updated exact boundary service so stale cached reasons cannot skip live PPU/audio/timer work when a boundary cycle is due.
+- Left serial exact-boundary semantics conservative after the existing active serial transfer test showed that forcing serial into unrelated exact boundary service changes behavior.
+- Added focused tests for stale cached PPU boundaries, stale scheduler quiet-window boundaries, live due PPU publication, stale timer quiet-window proofs, and exact boundary service with missing live PPU reasons.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md with the new 5s Mario & Luigi smoke result and reordered runtime-boundary follow-up around replacing broad live reconciliation with narrower invalidation once the missed mutation paths are isolated.
+
+Measurement:
+- Ran release smoke:
+  cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 5 --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-01-live-boundary-clamp.json"
+- Result: completed 5 seconds with visible progress and 288 visible frames.
+- The sample now has about 1.56M generic cached dispatches, 1.67M register-only active-tail executions, and 480k direct-safe executions.
+- Runtime-boundary pressure remains high: about 3.19M quiet-window queries, 1.38M generic runtime flushes, 520k exact runtime cycles, and 68.9k failed eventless attempts.
+- Generic Thumb load/store and Thumb block-transfer are still measured follow-up targets, with block-transfer led by push_lr, pop_no_pc, push_no_lr, and store_multiple_no_pc.
+
+Validation:
+- cargo test -p emulation-gba-machine eventless_runtime -- --nocapture
+- cargo test -p emulation-gba-machine exact_boundary_service_handles_live_ -- --nocapture
+- cargo test -p emulation-gba-machine proven_quiet_window_rechecks_live_timer_boundary_before_eventless_advance -- --nocapture
+- cargo test -p emulation-gba-machine exact_service_eventlessly_advances_active_serial_transfer_during_due_ppu_boundary_cycle -- --nocapture
+- cargo test -p emulation-gba-machine --lib
+- cargo test --workspace
+- cargo fmt --all
+
+Next recommended work:
+- Replace the broad live boundary reconciliation checks with narrower invalidation/versioning once the stale mutation paths are identified.
+- Carry scheduler-only deadline proofs through the block budget so IRQ-entry and audio-MMIO replay deadlines can stop active-tail bursts without a fresh boundary query.
+- Reprofile after the reconciliation safety net, then pick the next measured instruction-family fast path from Thumb load/store or Thumb block-transfer.

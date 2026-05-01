@@ -1,0 +1,1213 @@
+{
+  "case_reports": [
+    {
+      "duration_milliseconds": 5000,
+      "final_status": "visible-progress",
+      "quiet_failure_bucket": null,
+      "first_frame_milliseconds": 16,
+      "first_non_blank_frame_milliseconds": 16,
+      "final_captured_scanline_count": 160,
+      "final_non_black_pixel_count": 37011,
+      "final_solid_raw_color": null,
+      "frame_serial_updates_observed": 288,
+      "max_captured_scanline_count": 160,
+      "max_non_black_pixel_count": 38400,
+      "rom_path": "..\\game_library\\gba\\Mario & Luigi - Superstar Saga (USA).gba",
+      "scenario": "idle",
+      "unique_frame_fingerprint_count": 99,
+      "unique_non_blank_frame_fingerprint_count": 99,
+      "runtime_diagnostics": {
+        "step_chunk_count": 21921,
+        "executed_arm7tdmi_instruction_count": 3706628,
+        "zero_instruction_step_chunk_count": 18933,
+        "completed_frame_handoff_count": 298,
+        "hblank_start_count": 68048,
+        "vblank_entry_count": 298,
+        "vblank_exit_count": 298,
+        "serviced_dma_transfer_count": 232391,
+        "dma_completed_channel_transfer_count": 12027,
+        "dma_audio_mmio_replay_unsafe_transfer_count": 36952,
+        "dma_service_trigger_counts": [
+          {
+            "label": "immediate_pending",
+            "count": 0
+          },
+          {
+            "label": "post_instruction",
+            "count": 195447
+          },
+          {
+            "label": "audio_fifo",
+            "count": 36944
+          },
+          {
+            "label": "hblank",
+            "count": 0
+          },
+          {
+            "label": "vblank",
+            "count": 0
+          }
+        ],
+        "dma_transfer_timing_counts": [
+          {
+            "label": "immediate",
+            "count": 195447
+          },
+          {
+            "label": "vblank",
+            "count": 0
+          },
+          {
+            "label": "hblank",
+            "count": 0
+          },
+          {
+            "label": "special",
+            "count": 36944
+          }
+        ],
+        "dma_channel_counts": [
+          {
+            "label": "dma0",
+            "count": 0
+          },
+          {
+            "label": "dma1",
+            "count": 18480
+          },
+          {
+            "label": "dma2",
+            "count": 18480
+          },
+          {
+            "label": "dma3",
+            "count": 195431
+          }
+        ],
+        "dma_transfer_width_counts": [
+          {
+            "label": "halfword",
+            "count": 87287
+          },
+          {
+            "label": "word",
+            "count": 145104
+          }
+        ],
+        "dma_source_region_counts": [
+          {
+            "label": "0x0",
+            "count": 8
+          },
+          {
+            "label": "0x1",
+            "count": 0
+          },
+          {
+            "label": "0x2",
+            "count": 12592
+          },
+          {
+            "label": "0x3",
+            "count": 126475
+          },
+          {
+            "label": "0x4",
+            "count": 0
+          },
+          {
+            "label": "0x5",
+            "count": 0
+          },
+          {
+            "label": "0x6",
+            "count": 0
+          },
+          {
+            "label": "0x7",
+            "count": 0
+          },
+          {
+            "label": "0x8",
+            "count": 23616
+          },
+          {
+            "label": "0x9",
+            "count": 0
+          },
+          {
+            "label": "0xa",
+            "count": 0
+          },
+          {
+            "label": "0xb",
+            "count": 0
+          },
+          {
+            "label": "0xc",
+            "count": 0
+          },
+          {
+            "label": "0xd",
+            "count": 69700
+          },
+          {
+            "label": "0xe",
+            "count": 0
+          },
+          {
+            "label": "0xf",
+            "count": 0
+          }
+        ],
+        "dma_destination_region_counts": [
+          {
+            "label": "0x0",
+            "count": 8
+          },
+          {
+            "label": "0x1",
+            "count": 0
+          },
+          {
+            "label": "0x2",
+            "count": 0
+          },
+          {
+            "label": "0x3",
+            "count": 69700
+          },
+          {
+            "label": "0x4",
+            "count": 36952
+          },
+          {
+            "label": "0x5",
+            "count": 688
+          },
+          {
+            "label": "0x6",
+            "count": 35520
+          },
+          {
+            "label": "0x7",
+            "count": 71936
+          },
+          {
+            "label": "0x8",
+            "count": 0
+          },
+          {
+            "label": "0x9",
+            "count": 0
+          },
+          {
+            "label": "0xa",
+            "count": 0
+          },
+          {
+            "label": "0xb",
+            "count": 0
+          },
+          {
+            "label": "0xc",
+            "count": 0
+          },
+          {
+            "label": "0xd",
+            "count": 17587
+          },
+          {
+            "label": "0xe",
+            "count": 0
+          },
+          {
+            "label": "0xf",
+            "count": 0
+          }
+        ],
+        "dma_remaining_transfer_unit_bucket_counts": [
+          {
+            "label": "0",
+            "count": 12027
+          },
+          {
+            "label": "1",
+            "count": 12027
+          },
+          {
+            "label": "2-4",
+            "count": 26841
+          },
+          {
+            "label": "5-16",
+            "count": 32522
+          },
+          {
+            "label": "17-64",
+            "count": 78232
+          },
+          {
+            "label": "65-256",
+            "count": 66840
+          },
+          {
+            "label": "257-1024",
+            "count": 831
+          },
+          {
+            "label": "1025+",
+            "count": 3071
+          }
+        ],
+        "hblank_dma_activation_count": 0,
+        "vblank_dma_activation_count": 0,
+        "special_dma_activation_count": 9236,
+        "timer_overflow_count": 74259,
+        "runtime_boundary_exact_cycle_count": 520718,
+        "runtime_boundary_failed_eventless_advance_count": 68993,
+        "runtime_boundary_hardware_chunk_count": 0,
+        "runtime_boundary_eventless_advance_count": 2428665,
+        "runtime_boundary_reason_counts": [
+          {
+            "label": "ppu_phase_edge",
+            "count": 136249
+          },
+          {
+            "label": "audio_sample",
+            "count": 318403
+          },
+          {
+            "label": "timer_overflow",
+            "count": 74330
+          },
+          {
+            "label": "serial_transfer",
+            "count": 0
+          },
+          {
+            "label": "irq_entry_deadline",
+            "count": 0
+          },
+          {
+            "label": "low_power_wake",
+            "count": 0
+          },
+          {
+            "label": "audio_mmio_replay_write",
+            "count": 0
+          }
+        ],
+        "runtime_boundary_span_bucket_counts": [
+          {
+            "label": "0",
+            "count": 103
+          },
+          {
+            "label": "1",
+            "count": 812597
+          },
+          {
+            "label": "2-8",
+            "count": 1404362
+          },
+          {
+            "label": "9-32",
+            "count": 303694
+          },
+          {
+            "label": "33-128",
+            "count": 159784
+          },
+          {
+            "label": "129-512",
+            "count": 268843
+          },
+          {
+            "label": "513-2048",
+            "count": 0
+          },
+          {
+            "label": "2049+",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_performance_counters_enabled": true,
+        "arm7tdmi_generic_cached_dispatch_instruction_count": 1556858,
+        "arm7tdmi_active_block_tail_generic_instruction_count": 144681,
+        "arm7tdmi_runtime_safe_active_block_tail_generic_instruction_count": 2,
+        "arm7tdmi_register_only_cached_instruction_count": 1669323,
+        "arm7tdmi_register_only_cached_block_run_count": 1047375,
+        "arm7tdmi_register_only_cached_block_run_instruction_count": 1669323,
+        "arm7tdmi_direct_safe_memory_plan_instruction_count": 480447,
+        "arm7tdmi_runtime_quiet_window_query_count": 3185511,
+        "arm7tdmi_proven_eventless_runtime_flush_count": 553114,
+        "arm7tdmi_proven_exact_boundary_runtime_flush_count": 10488,
+        "arm7tdmi_generic_runtime_flush_count": 1381137,
+        "arm7tdmi_exact_runtime_boundary_cycle_count": 520718,
+        "arm7tdmi_scheduler_only_runtime_boundary_count": 12929,
+        "arm7tdmi_decode_cache_lookup_count": 1412175,
+        "arm7tdmi_decode_cache_hit_count": 1410208,
+        "arm7tdmi_block_cache_lookup_count": 1410208,
+        "arm7tdmi_block_cache_hit_count": 608257,
+        "arm7tdmi_active_block_tail_cursor_lookup_count": 2826009,
+        "arm7tdmi_active_block_tail_cursor_hit_count": 569074,
+        "arm7tdmi_fallback_reason_counts": [
+          {
+            "label": "diagnostics_enabled",
+            "count": 0
+          },
+          {
+            "label": "runtime_budget_empty",
+            "count": 0
+          },
+          {
+            "label": "active_cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "active_cursor_missing",
+            "count": 2277
+          },
+          {
+            "label": "low_power_or_irq",
+            "count": 0
+          },
+          {
+            "label": "direct_safe_memory_plan_missing",
+            "count": 125636
+          },
+          {
+            "label": "direct_safe_memory_plan_unsupported",
+            "count": 0
+          },
+          {
+            "label": "direct_safe_memory_plan_stale",
+            "count": 0
+          },
+          {
+            "label": "register_only_run_unavailable",
+            "count": 608362
+          },
+          {
+            "label": "runtime_boundary_deadline",
+            "count": 15179
+          }
+        ],
+        "arm7tdmi_generic_cached_dispatch_handler_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "arm_branch",
+            "count": 207600
+          },
+          {
+            "label": "arm_program_status_transfer",
+            "count": 2
+          },
+          {
+            "label": "arm_single_data_swap",
+            "count": 0
+          },
+          {
+            "label": "arm_halfword_signed_data_transfer",
+            "count": 54500
+          },
+          {
+            "label": "arm_multiply",
+            "count": 144
+          },
+          {
+            "label": "arm_block_data_transfer",
+            "count": 51328
+          },
+          {
+            "label": "arm_single_data_transfer",
+            "count": 225254
+          },
+          {
+            "label": "arm_exception",
+            "count": 0
+          },
+          {
+            "label": "arm_data_processing_register",
+            "count": 92385
+          },
+          {
+            "label": "arm_data_processing_immediate",
+            "count": 87086
+          },
+          {
+            "label": "thumb_data_processing",
+            "count": 191106
+          },
+          {
+            "label": "thumb_register_operation",
+            "count": 68434
+          },
+          {
+            "label": "thumb_load_store",
+            "count": 266289
+          },
+          {
+            "label": "thumb_address_operation",
+            "count": 21273
+          },
+          {
+            "label": "thumb_block_data_transfer",
+            "count": 33243
+          },
+          {
+            "label": "thumb_branch",
+            "count": 255935
+          },
+          {
+            "label": "thumb_exception",
+            "count": 312
+          }
+        ],
+        "arm7tdmi_direct_safe_memory_plan_missing_handler_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "arm_branch",
+            "count": 0
+          },
+          {
+            "label": "arm_program_status_transfer",
+            "count": 0
+          },
+          {
+            "label": "arm_single_data_swap",
+            "count": 0
+          },
+          {
+            "label": "arm_halfword_signed_data_transfer",
+            "count": 1852
+          },
+          {
+            "label": "arm_multiply",
+            "count": 0
+          },
+          {
+            "label": "arm_block_data_transfer",
+            "count": 0
+          },
+          {
+            "label": "arm_single_data_transfer",
+            "count": 49961
+          },
+          {
+            "label": "arm_exception",
+            "count": 0
+          },
+          {
+            "label": "arm_data_processing_register",
+            "count": 0
+          },
+          {
+            "label": "arm_data_processing_immediate",
+            "count": 0
+          },
+          {
+            "label": "thumb_data_processing",
+            "count": 0
+          },
+          {
+            "label": "thumb_register_operation",
+            "count": 0
+          },
+          {
+            "label": "thumb_load_store",
+            "count": 66222
+          },
+          {
+            "label": "thumb_address_operation",
+            "count": 0
+          },
+          {
+            "label": "thumb_block_data_transfer",
+            "count": 7601
+          },
+          {
+            "label": "thumb_branch",
+            "count": 0
+          },
+          {
+            "label": "thumb_exception",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_direct_safe_memory_plan_missing_access_width_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "byte",
+            "count": 30019
+          },
+          {
+            "label": "halfword",
+            "count": 27453
+          },
+          {
+            "label": "word",
+            "count": 8750
+          }
+        ],
+        "arm7tdmi_direct_safe_memory_plan_missing_address_region_counts": [
+          {
+            "label": "0x0",
+            "count": 14
+          },
+          {
+            "label": "0x1",
+            "count": 0
+          },
+          {
+            "label": "0x2",
+            "count": 3541
+          },
+          {
+            "label": "0x3",
+            "count": 1451
+          },
+          {
+            "label": "0x4",
+            "count": 29617
+          },
+          {
+            "label": "0x5",
+            "count": 0
+          },
+          {
+            "label": "0x6",
+            "count": 0
+          },
+          {
+            "label": "0x7",
+            "count": 0
+          },
+          {
+            "label": "0x8",
+            "count": 28787
+          },
+          {
+            "label": "0x9",
+            "count": 0
+          },
+          {
+            "label": "0xa",
+            "count": 0
+          },
+          {
+            "label": "0xb",
+            "count": 0
+          },
+          {
+            "label": "0xc",
+            "count": 0
+          },
+          {
+            "label": "0xd",
+            "count": 2812
+          },
+          {
+            "label": "0xe",
+            "count": 0
+          },
+          {
+            "label": "0xf",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_direct_safe_memory_plan_missing_reason_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "unsupported_operation",
+            "count": 7876
+          },
+          {
+            "label": "unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "unsupported_region",
+            "count": 58346
+          },
+          {
+            "label": "surface_unavailable",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_register_only_run_unavailable_handler_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "arm_branch",
+            "count": 0
+          },
+          {
+            "label": "arm_program_status_transfer",
+            "count": 2
+          },
+          {
+            "label": "arm_single_data_swap",
+            "count": 0
+          },
+          {
+            "label": "arm_halfword_signed_data_transfer",
+            "count": 1852
+          },
+          {
+            "label": "arm_multiply",
+            "count": 0
+          },
+          {
+            "label": "arm_block_data_transfer",
+            "count": 0
+          },
+          {
+            "label": "arm_single_data_transfer",
+            "count": 126971
+          },
+          {
+            "label": "arm_exception",
+            "count": 0
+          },
+          {
+            "label": "arm_data_processing_register",
+            "count": 0
+          },
+          {
+            "label": "arm_data_processing_immediate",
+            "count": 0
+          },
+          {
+            "label": "thumb_data_processing",
+            "count": 2200
+          },
+          {
+            "label": "thumb_register_operation",
+            "count": 24
+          },
+          {
+            "label": "thumb_load_store",
+            "count": 438878
+          },
+          {
+            "label": "thumb_address_operation",
+            "count": 11
+          },
+          {
+            "label": "thumb_block_data_transfer",
+            "count": 38424
+          },
+          {
+            "label": "thumb_branch",
+            "count": 0
+          },
+          {
+            "label": "thumb_exception",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_generic_cached_dispatch_thumb_block_data_transfer_shape_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc",
+            "count": 3398
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc",
+            "count": 5118
+          },
+          {
+            "label": "empty_store_pc",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr",
+            "count": 5432
+          },
+          {
+            "label": "push_lr",
+            "count": 12995
+          },
+          {
+            "label": "pop_no_pc",
+            "count": 5607
+          },
+          {
+            "label": "pop_pc",
+            "count": 693
+          }
+        ],
+        "arm7tdmi_direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc",
+            "count": 2529
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc",
+            "count": 5072
+          },
+          {
+            "label": "empty_store_pc",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr",
+            "count": 0
+          },
+          {
+            "label": "push_lr",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc",
+            "count": 0
+          },
+          {
+            "label": "pop_pc",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_register_only_run_unavailable_thumb_block_data_transfer_shape_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc",
+            "count": 6736
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc",
+            "count": 7591
+          },
+          {
+            "label": "empty_store_pc",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr",
+            "count": 0
+          },
+          {
+            "label": "push_lr",
+            "count": 279
+          },
+          {
+            "label": "pop_no_pc",
+            "count": 23818
+          },
+          {
+            "label": "pop_pc",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_generic_cached_dispatch_thumb_load_store_shape_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word",
+            "count": 21448
+          },
+          {
+            "label": "immediate_load_word",
+            "count": 42939
+          },
+          {
+            "label": "immediate_load_byte",
+            "count": 41757
+          },
+          {
+            "label": "immediate_load_halfword",
+            "count": 60075
+          },
+          {
+            "label": "immediate_load_signed_byte",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word",
+            "count": 14524
+          },
+          {
+            "label": "immediate_store_byte",
+            "count": 5128
+          },
+          {
+            "label": "immediate_store_halfword",
+            "count": 66393
+          },
+          {
+            "label": "register_load_word",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte",
+            "count": 133
+          },
+          {
+            "label": "register_load_halfword",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte",
+            "count": 4416
+          },
+          {
+            "label": "register_load_signed_halfword",
+            "count": 9195
+          },
+          {
+            "label": "register_store_word",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte",
+            "count": 281
+          },
+          {
+            "label": "register_store_halfword",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_direct_safe_memory_plan_missing_thumb_load_store_shape_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word",
+            "count": 455
+          },
+          {
+            "label": "immediate_load_byte",
+            "count": 25780
+          },
+          {
+            "label": "immediate_load_halfword",
+            "count": 14424
+          },
+          {
+            "label": "immediate_load_signed_byte",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word",
+            "count": 8295
+          },
+          {
+            "label": "immediate_store_byte",
+            "count": 14
+          },
+          {
+            "label": "immediate_store_halfword",
+            "count": 9245
+          },
+          {
+            "label": "register_load_word",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte",
+            "count": 133
+          },
+          {
+            "label": "register_load_halfword",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte",
+            "count": 4092
+          },
+          {
+            "label": "register_load_signed_halfword",
+            "count": 3784
+          },
+          {
+            "label": "register_store_word",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_register_only_run_unavailable_thumb_load_store_shape_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word",
+            "count": 46350
+          },
+          {
+            "label": "immediate_load_word",
+            "count": 68110
+          },
+          {
+            "label": "immediate_load_byte",
+            "count": 52982
+          },
+          {
+            "label": "immediate_load_halfword",
+            "count": 115010
+          },
+          {
+            "label": "immediate_load_signed_byte",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word",
+            "count": 73584
+          },
+          {
+            "label": "immediate_store_byte",
+            "count": 10715
+          },
+          {
+            "label": "immediate_store_halfword",
+            "count": 63985
+          },
+          {
+            "label": "register_load_word",
+            "count": 133
+          },
+          {
+            "label": "register_load_byte",
+            "count": 133
+          },
+          {
+            "label": "register_load_halfword",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte",
+            "count": 4092
+          },
+          {
+            "label": "register_load_signed_halfword",
+            "count": 3784
+          },
+          {
+            "label": "register_store_word",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword",
+            "count": 0
+          }
+        ],
+        "sampled_instruction_address_count": 21921,
+        "unique_sampled_instruction_address_count": 791,
+        "repeated_instruction_address_streak": 50,
+        "max_repeated_instruction_address_streak": 320,
+        "display_state_sample_count": 21921,
+        "display_mode_sample_counts": [
+          {
+            "label": "0",
+            "count": 21921
+          },
+          {
+            "label": "1",
+            "count": 0
+          },
+          {
+            "label": "2",
+            "count": 0
+          },
+          {
+            "label": "3",
+            "count": 0
+          },
+          {
+            "label": "4",
+            "count": 0
+          },
+          {
+            "label": "5",
+            "count": 0
+          },
+          {
+            "label": "6",
+            "count": 0
+          },
+          {
+            "label": "7",
+            "count": 0
+          }
+        ],
+        "objects_enabled_sample_count": 14265,
+        "any_window_enabled_sample_count": 0,
+        "object_window_enabled_sample_count": 0,
+        "blend_effect_active_sample_count": 10167,
+        "bitmap_direct_scanline_hit_sample_count": 0,
+        "bitmap_direct_scanline_miss_sample_count": 21921,
+        "bitmap_direct_scanline_miss_reason_sample_counts": [
+          {
+            "label": "unsupported_display_mode",
+            "count": 21921
+          },
+          {
+            "label": "background2_disabled",
+            "count": 0
+          },
+          {
+            "label": "window_enabled",
+            "count": 0
+          },
+          {
+            "label": "blending_enabled",
+            "count": 0
+          },
+          {
+            "label": "background_mosaic_enabled",
+            "count": 0
+          },
+          {
+            "label": "affine_transform_unsupported",
+            "count": 0
+          },
+          {
+            "label": "subpixel_source_origin",
+            "count": 0
+          }
+        ],
+        "frame_publication_attempted_frame_count": 298,
+        "frame_publication_written_frame_count": 298,
+        "frame_publication_dropped_frame_count": 0,
+        "frame_publication_lock_miss_batch_count": 0,
+        "frame_publication_missing_console_slot_count": 0,
+        "frame_publication_busy_frame_slot_count": 0,
+        "frame_publication_borrowed_frame_slot_count": 0,
+        "execution_enabled": true,
+        "current_instruction_address": 416,
+        "execution_mode": "Arm",
+        "privilege_mode": "Supervisor",
+        "irq_disabled": false,
+        "low_power_state": "halt",
+        "pending_no_bios_intr_wait_interrupt_mask": 1,
+        "master_interrupt_enable": 1,
+        "interrupt_enable": 8193,
+        "interrupt_request": 0,
+        "enabled_pending_interrupt": 0,
+        "post_boot_flag": 1,
+        "display_control": 4416,
+        "display_status": 8,
+        "vertical_count": 103,
+        "backdrop_color": 32543,
+        "display_mode": 0,
+        "frame_select": false,
+        "forced_blank": false,
+        "enabled_background_mask": 1,
+        "objects_enabled": true,
+        "any_window_enabled": false,
+        "bitmap_direct_scanline_path": "miss",
+        "bitmap_direct_scanline_miss_reason": "unsupported_display_mode",
+        "eeprom_command": "None",
+        "eeprom_busy": false,
+        "eeprom_settle_remaining_cycles": 0,
+        "eeprom_read_bits_remaining": 0,
+        "eeprom_read_bit_address": 0,
+        "eeprom_write_bit_address": 128,
+        "eeprom_storage_byte_count": 8192,
+        "snapshot_error_message": null
+      },
+      "startup_error_message": null,
+      "worker_error_message": null
+    }
+  ]
+}
