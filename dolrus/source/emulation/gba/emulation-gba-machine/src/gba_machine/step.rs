@@ -2357,36 +2357,44 @@ fn service_runtime_step_cycles_with_proven_quiet_window(
 
         if let Some(boundary_reasons) = proven_quiet_window.eventful_stopping_reasons_at_exact_boundary(active_cycle_count) {
             let eventless_advance_cycle_count = active_cycle_count - 1;
-            if eventless_advance_cycle_count != 0 {
-                service_eventless_runtime_advance(
+            let eventless_prefix_is_safe = eventless_advance_cycle_count == 0
+                || live_eventless_runtime_advance_cycle_count(machine, eventless_advance_cycle_count) == Some(eventless_advance_cycle_count);
+            if !eventless_prefix_is_safe {
+                if step_collection.collect_runtime_boundary_diagnostics() {
+                    step_outcome.record_runtime_boundary_failed_eventless_advance();
+                }
+            } else {
+                if eventless_advance_cycle_count != 0 {
+                    service_eventless_runtime_advance(
+                        machine,
+                        step_outcome,
+                        runtime_boundary_accumulator,
+                        eventless_advance_cycle_count,
+                        step_collection,
+                    )?;
+                    proven_quiet_window.consume_runtime_advance(eventless_advance_cycle_count);
+                }
+                service_recorded_exact_runtime_boundary_cycle(
                     machine,
                     step_outcome,
+                    arm7tdmi_step_summary,
                     runtime_boundary_accumulator,
-                    eventless_advance_cycle_count,
+                    boundary_reasons,
+                    0,
                     step_collection,
                 )?;
-                proven_quiet_window.consume_runtime_advance(eventless_advance_cycle_count);
+                proven_quiet_window.consume_runtime_advance(1);
+                #[cfg(test)]
+                {
+                    machine.arm7tdmi_runtime_safe_active_block_proven_exact_boundary_flush_count = machine
+                        .arm7tdmi_runtime_safe_active_block_proven_exact_boundary_flush_count
+                        .saturating_add(1);
+                }
+                machine
+                    .arm7tdmi_performance_counters
+                    .record_proven_exact_boundary_runtime_flush();
+                return Ok(());
             }
-            service_recorded_exact_runtime_boundary_cycle(
-                machine,
-                step_outcome,
-                arm7tdmi_step_summary,
-                runtime_boundary_accumulator,
-                boundary_reasons,
-                0,
-                step_collection,
-            )?;
-            proven_quiet_window.consume_runtime_advance(1);
-            #[cfg(test)]
-            {
-                machine.arm7tdmi_runtime_safe_active_block_proven_exact_boundary_flush_count = machine
-                    .arm7tdmi_runtime_safe_active_block_proven_exact_boundary_flush_count
-                    .saturating_add(1);
-            }
-            machine
-                .arm7tdmi_performance_counters
-                .record_proven_exact_boundary_runtime_flush();
-            return Ok(());
         }
     }
 
@@ -4099,6 +4107,46 @@ mod tests {
         runtime_boundary_accumulator
             .finalize(&mut arm7tdmi_step_summary, &mut machine_step_outcome)
             .unwrap();
+    }
+
+    #[test]
+    fn proven_exact_eventful_quiet_window_rechecks_live_timer_boundary_before_prefix() {
+        let mut machine = GbaMachine::new().unwrap();
+        let mut proven_quiet_window =
+            GbaMachineLocalQuietWindowProof::stopped_by_boundary(GbaMachineRuntimeBoundary::new(3, GbaMachineRuntimeBoundaryReason::PpuPhaseEdge));
+        machine
+            .timer_controller
+            .write_reload(GbaTimerId::Timer0, 0xFFFE);
+        machine
+            .timer_controller
+            .write_control(machine.memory_map.io_register_bank_mut().unwrap(), GbaTimerId::Timer0, 0x0080)
+            .unwrap();
+        let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+        let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+        let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+
+        machine.set_arm7tdmi_performance_counters_enabled(true);
+        machine.reset_arm7tdmi_performance_counters();
+        service_runtime_step_cycles_with_proven_quiet_window(
+            &mut machine,
+            &mut machine_step_outcome,
+            &mut arm7tdmi_step_summary,
+            &mut runtime_boundary_accumulator,
+            3,
+            crate::GbaMachineStepCollection::Full,
+            Some(&mut proven_quiet_window),
+        )
+        .unwrap();
+
+        let performance_counters = machine.arm7tdmi_performance_counters();
+        assert_eq!(performance_counters.proven_exact_boundary_runtime_flush_count(), 0);
+        assert_eq!(performance_counters.generic_runtime_flush_count(), 1);
+        assert!(
+            machine_step_outcome
+                .runtime_boundary_diagnostics()
+                .failed_eventless_advance_count()
+                != 0
+        );
     }
 
     struct RuntimeCycleWindowRun {

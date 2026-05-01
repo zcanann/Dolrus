@@ -1,0 +1,36 @@
+Session: 2026-05-01 13:29:41
+
+Runbook context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-01-13-10-56.txt.txt
+- session_logs/2026-05-01-12-44-35.txt.txt
+- docs/architecture/gba-performance-next-architecture-wins.md
+
+Work completed:
+- Investigated the next runtime-boundary plan item by attempting a scheduler-only quiet-window shortcut.
+- Rejected and backed out that shortcut after release smoke exposed an unsafe timer overflow path. The important finding is that exact scheduler-boundary shortcuts cannot bypass live eventless-prefix reconciliation yet.
+- Fixed the real stale-proof issue in GBA runtime stepping: proven exact eventful-boundary prefixes now recheck live PPU/audio/timer/serial eventless advanceability before taking the fast prefix path. If the proof is stale, the stepper records the failed eventless attempt and falls back to the generic runtime service path.
+- Added a focused regression test covering a stale proven PPU exact boundary where a live timer boundary arrives earlier than the cached prefix.
+- Improved boot-smoke diagnostics by replacing raw high-nibble address-region labels with named GBA regions for DMA source/destination counts and direct-safe plan-miss region counts.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md with the current measurement, the named-region diagnostics, and the clarified runtime-boundary priority.
+
+Measurement:
+- Release smoke command:
+  cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 5 --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-01-named-regions.json"
+- Result: visible-progress, 293 visible frame updates, first non-blank frame at 16ms.
+- Key counters: generic cached dispatch 1,561,128; register-only cached instructions 1,672,785; direct-safe memory-plan instructions 481,863.
+- Runtime pressure remains high: quiet-window queries 3,194,312; generic runtime flushes 1,384,772; exact runtime-boundary cycles 522,609; failed eventless advances 69,018.
+- Direct-safe plan-miss regions are now readable. Top misses are io 29,651, game_pak_wait0 28,852, ewram 3,559, save_or_gpio 2,330, and iwram 1,455.
+
+Validation:
+- cargo fmt --all
+- cargo test -p app-headless
+- cargo test -p emulation-gba-machine --lib
+- cargo test --workspace
+- Release Mario & Luigi 5s idle boot smoke passed and wrote captures/gba-boot-smoke-mario-luigi-2026-05-01-named-regions.json.
+
+Next recommended work:
+- Keep scheduler-only proof carry-through conservative. Do not reintroduce the shortcut until the eventful-prefix and timer/cache freshness path is explicitly modeled.
+- Use the new named direct-safe miss regions to choose the next lane. IO needs care, so game_pak_wait0 direct-safe load/store and block-transfer misses are likely the better next broadening target.
+- Replace broad live reconciliation with narrower version/invalidation once the stale mutation paths are understood.

@@ -284,15 +284,31 @@ struct BootSmokeNamedCounter {
     count: u64,
 }
 
+const GBA_ADDRESS_REGION_LABELS: [&str; 16] = [
+    "bios",
+    "unused_0x1",
+    "ewram",
+    "iwram",
+    "io",
+    "palette",
+    "vram",
+    "oam",
+    "game_pak_wait0",
+    "game_pak_wait0_mirror",
+    "game_pak_wait1",
+    "game_pak_wait1_mirror",
+    "game_pak_wait2",
+    "save_or_gpio",
+    "unused_0xe",
+    "unused_0xf",
+];
+
 impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagnostics {
     fn from(snapshot: RuntimeGbaLinkedSessionDiagnosticsSnapshot) -> Self {
         let arm7tdmi_performance_counters = snapshot.arm7tdmi_performance_counters();
         let arm7tdmi_fallback_reason_labels = GbaMachineArm7tdmiBlockFallbackReason::ALL.map(GbaMachineArm7tdmiBlockFallbackReason::label);
         let arm7tdmi_direct_safe_miss_access_width_labels =
             GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth::ALL.map(GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth::label);
-        let arm7tdmi_direct_safe_miss_address_region_labels = [
-            "0x0", "0x1", "0x2", "0x3", "0x4", "0x5", "0x6", "0x7", "0x8", "0x9", "0xa", "0xb", "0xc", "0xd", "0xe", "0xf",
-        ];
         let arm7tdmi_direct_safe_miss_reason_labels =
             GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::ALL.map(GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::label);
         let arm7tdmi_performance_handler_labels = GbaMachineArm7tdmiPerformanceHandlerKind::ALL.map(GbaMachineArm7tdmiPerformanceHandlerKind::label);
@@ -323,18 +339,8 @@ impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagno
             dma_transfer_timing_counts: named_counter_vec(&["immediate", "vblank", "hblank", "special"], snapshot.dma_transfer_timing_counts()),
             dma_channel_counts: named_counter_vec(&["dma0", "dma1", "dma2", "dma3"], snapshot.dma_channel_counts()),
             dma_transfer_width_counts: named_counter_vec(&["halfword", "word"], snapshot.dma_transfer_width_counts()),
-            dma_source_region_counts: named_counter_vec(
-                &[
-                    "0x0", "0x1", "0x2", "0x3", "0x4", "0x5", "0x6", "0x7", "0x8", "0x9", "0xa", "0xb", "0xc", "0xd", "0xe", "0xf",
-                ],
-                snapshot.dma_source_region_counts(),
-            ),
-            dma_destination_region_counts: named_counter_vec(
-                &[
-                    "0x0", "0x1", "0x2", "0x3", "0x4", "0x5", "0x6", "0x7", "0x8", "0x9", "0xa", "0xb", "0xc", "0xd", "0xe", "0xf",
-                ],
-                snapshot.dma_destination_region_counts(),
-            ),
+            dma_source_region_counts: named_counter_vec(&GBA_ADDRESS_REGION_LABELS, snapshot.dma_source_region_counts()),
+            dma_destination_region_counts: named_counter_vec(&GBA_ADDRESS_REGION_LABELS, snapshot.dma_destination_region_counts()),
             dma_remaining_transfer_unit_bucket_counts: named_counter_vec(
                 &["0", "1", "2-4", "5-16", "17-64", "65-256", "257-1024", "1025+"],
                 snapshot.dma_remaining_transfer_unit_bucket_counts(),
@@ -400,7 +406,7 @@ impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagno
                 &arm7tdmi_performance_counters.direct_safe_memory_plan_missing_access_width_counts(),
             ),
             arm7tdmi_direct_safe_memory_plan_missing_address_region_counts: named_counter_vec(
-                &arm7tdmi_direct_safe_miss_address_region_labels,
+                &GBA_ADDRESS_REGION_LABELS,
                 &arm7tdmi_performance_counters.direct_safe_memory_plan_missing_address_region_counts(),
             ),
             arm7tdmi_direct_safe_memory_plan_missing_reason_counts: named_counter_vec(
