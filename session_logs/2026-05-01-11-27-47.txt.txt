@@ -1,0 +1,18 @@
+Session: 2026-05-01 11:27:47
+
+Runbook:
+- Continued from the active GBA performance architecture wins document.
+- Captured the repo owner's region-fact execution model idea after comparing it to Squalr's normalized/snapshot region split.
+
+Changes:
+- Added `Direction: Region Fact Execution Model` to `docs/architecture/gba-performance-next-architecture-wins.md`.
+- Documented normalized virtual memory regions carrying execution facts instead of snapshot bytes.
+- Framed proof tokens/generation IDs as the medium-term replacement for duplicated direct-safe address-region checks.
+- Clarified that fast execution still requires simultaneous memory, instruction, and runtime proofs.
+- Kept the current measured `load_multiple_writeback_no_pc` next slice intact.
+
+Verification:
+- `git diff --check`
+
+Notes:
+- No Rust code changed, so `cargo test --workspace` was not rerun for this documentation-only update.

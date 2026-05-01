@@ -40,6 +40,33 @@ Latest sampled counter read (`Mario & Luigi - Superstar Saga`, 5s idle, after th
 
 The current generic Thumb block-transfer shape counters still show `push_lr` at about 5.2k, `store_multiple_no_pc` at about 2.4k, `load_multiple_writeback_no_pc` at about 2.4k, and residual `pop_no_pc` at about 1.5k over the 5s idle smoke. Since the active-tail `store_multiple_no_pc` miss bucket fell to about 2 after the direct-safe lane, treat `load_multiple_writeback_no_pc` as the next measured block-transfer win.
 
+## Direction: Region Fact Execution Model
+
+Goal: converge the current ad hoc direct-safe surfaces into a region-backed proof model, similar in spirit to Squalr's separation between a plain address range and a richer region carrying collected state. For Dolrus, the richer object should carry execution facts rather than snapshot bytes.
+
+Working model:
+
+- Treat the virtual address space as normalized regions with stable base/size identity.
+- Attach fact state to each region: direct readable, direct writable, executable, side-effect-free read, side-effect-free write, invalidates code on write, timing class, prefetch/waitstate generation, and hardware-observation hazards.
+- Let block/direct-safe executors request proof tokens from this map instead of open-coding address-region checks in every opcode lane.
+- Store proof tokens and generation IDs in block plans so stale region facts are rejected cheaply when memory or timing state changes.
+- Invalidate or bump region generations on executable WRAM writes, WAITCNT/prefetch changes, MMIO writes that alter hardware timing, cartridge mapping changes, or any state change that makes a previously safe proof uncertain.
+
+This does not mean regions execute themselves. A fast block still needs three simultaneous proofs:
+
+- Memory facts: the accessed regions are safe for the requested fetch/load/store width and timing class.
+- Instruction facts: the decoded opcode shape has a compact executor with exact semantics for the proven region facts.
+- Runtime facts: no PPU, timer, audio, DMA, IRQ, serial/link, publication, low-power, or host-observation boundary interrupts the cycle span.
+
+Near-term use:
+
+- Keep landing the measured direct-safe opcode lanes, but avoid duplicating more region logic than necessary.
+- When the next direct-safe lane repeats address-region proof or invalidation code for the third time, extract a small `GbaExecutionRegionMap` or equivalent helper that returns typed proof tokens for fetch/load/store.
+- Keep special regions conservative by default. BIOS, MMIO, save memory, GPIO/RTC/EEPROM, palette, VRAM, OAM, open-bus-like behavior, and uncertain cartridge areas should not grant broad safe-region flags until each has focused contracts.
+- Prefer generation invalidation over deep per-block scanning when a write or timing change can make a whole region class stale.
+
+Done when direct-safe lanes can ask one region-fact layer for proof tokens, block plans cheaply reject stale facts by generation, and the remaining opcode-specific code mostly describes instruction semantics rather than memory-map trivia.
+
 ## Priority 2: Cover Hot Thumb Block Transfers
 
 Goal: make the block runner cover the hot stack/data movement shapes that were still falling back through generic Thumb block-data-transfer dispatch.
