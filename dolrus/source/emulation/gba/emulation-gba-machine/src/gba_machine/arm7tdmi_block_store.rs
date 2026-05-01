@@ -67,6 +67,7 @@ pub(super) struct DecodedBlockHeader {
     pub(super) generation_stamp: u32,
     pub(super) exit_kind: Arm7tdmiBlockExitKind,
     pub(super) prefix_metadata: DecodedBlockPrefixMetadata,
+    pub(super) execution_region_proof: Arm7tdmiBlockExecutionRegionProof,
 }
 
 impl Default for DecodedBlockHeader {
@@ -79,6 +80,7 @@ impl Default for DecodedBlockHeader {
             generation_stamp: 0,
             exit_kind: Arm7tdmiBlockExitKind::default(),
             prefix_metadata: DecodedBlockPrefixMetadata::default(),
+            execution_region_proof: Arm7tdmiBlockExecutionRegionProof::default(),
         }
     }
 }
@@ -604,6 +606,150 @@ enum Arm7tdmiBlockLaneSelector {
     ThumbRom,
 }
 
+impl Default for Arm7tdmiBlockLaneSelector {
+    fn default() -> Self {
+        Self::ArmRom
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Arm7tdmiBlockExecutionRegionProof {
+    lane_selector: Arm7tdmiBlockLaneSelector,
+    local_address_range: Arm7tdmiBlockLocalAddressRange,
+    generation_stamp: u32,
+    flags: Arm7tdmiBlockExecutionRegionFlags,
+}
+
+impl Default for Arm7tdmiBlockExecutionRegionProof {
+    fn default() -> Self {
+        Self {
+            lane_selector: Arm7tdmiBlockLaneSelector::default(),
+            local_address_range: Arm7tdmiBlockLocalAddressRange::default(),
+            generation_stamp: 0,
+            flags: Arm7tdmiBlockExecutionRegionFlags::default(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Arm7tdmiBlockLocalAddressRange {
+    start_address: u32,
+    byte_count: u32,
+}
+
+impl Default for Arm7tdmiBlockLocalAddressRange {
+    fn default() -> Self {
+        Self {
+            start_address: 0,
+            byte_count: 0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct Arm7tdmiBlockExecutionRegionFlags {
+    direct_instruction_fetch: bool,
+    side_effect_free_instruction_fetch: bool,
+    invalidated_by_work_ram_write: bool,
+    waitstate_sensitive: bool,
+}
+
+impl Arm7tdmiBlockExecutionRegionProof {
+    fn new(
+        lane_selector: Arm7tdmiBlockLaneSelector,
+        local_start_address: u32,
+        byte_count: u32,
+        generation_stamp: u32,
+    ) -> Self {
+        Self {
+            lane_selector,
+            local_address_range: Arm7tdmiBlockLocalAddressRange::new(local_start_address, byte_count),
+            generation_stamp,
+            flags: Arm7tdmiBlockExecutionRegionFlags::for_lane_selector(lane_selector),
+        }
+    }
+
+    const fn generation_stamp(self) -> u32 {
+        self.generation_stamp
+    }
+
+    const fn lane_selector(self) -> Arm7tdmiBlockLaneSelector {
+        self.lane_selector
+    }
+
+    const fn local_start_address(self) -> u32 {
+        self.local_address_range.start_address()
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn local_address_range(self) -> Arm7tdmiBlockLocalAddressRange {
+        self.local_address_range
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn flags(self) -> Arm7tdmiBlockExecutionRegionFlags {
+        self.flags
+    }
+}
+
+impl Arm7tdmiBlockLocalAddressRange {
+    const fn new(
+        start_address: u32,
+        byte_count: u32,
+    ) -> Self {
+        Self { start_address, byte_count }
+    }
+
+    pub(super) const fn start_address(self) -> u32 {
+        self.start_address
+    }
+
+    pub(super) const fn byte_count(self) -> u32 {
+        self.byte_count
+    }
+}
+
+impl Arm7tdmiBlockExecutionRegionFlags {
+    const fn for_lane_selector(lane_selector: Arm7tdmiBlockLaneSelector) -> Self {
+        Self {
+            direct_instruction_fetch: true,
+            side_effect_free_instruction_fetch: true,
+            invalidated_by_work_ram_write: lane_selector.is_work_ram(),
+            waitstate_sensitive: lane_selector.is_rom(),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn direct_instruction_fetch(self) -> bool {
+        self.direct_instruction_fetch
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn side_effect_free_instruction_fetch(self) -> bool {
+        self.side_effect_free_instruction_fetch
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn invalidated_by_work_ram_write(self) -> bool {
+        self.invalidated_by_work_ram_write
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn waitstate_sensitive(self) -> bool {
+        self.waitstate_sensitive
+    }
+}
+
+impl Arm7tdmiBlockLaneSelector {
+    const fn is_rom(self) -> bool {
+        matches!(self, Self::ArmRom | Self::ThumbRom)
+    }
+
+    const fn is_work_ram(self) -> bool {
+        matches!(self, Self::ArmEwram | Self::ArmIwram | Self::ThumbEwram | Self::ThumbIwram)
+    }
+}
+
 #[derive(Debug)]
 struct Arm7tdmiBlockLookupLane {
     base_address: u32,
@@ -969,12 +1115,20 @@ impl GbaMachineArm7tdmiBlockStore {
         &mut self,
         start_address: u32,
         execution_mode: ArmExecutionMode,
+        lane_selector: Arm7tdmiBlockLaneSelector,
+        local_start_address: u32,
         generation_stamp: u32,
         exit_kind: Arm7tdmiBlockExitKind,
     ) -> Result<ArenaHandle, DolrusError> {
         let first_op_index = u32::try_from(self.ops.len()).map_err(|_| DolrusError::new("ARM7TDMI block cache op storage index overflowed"))?;
         let op_count = u16::try_from(self.builder_ops.len()).map_err(|_| DolrusError::new("ARM7TDMI block cache op count overflowed"))?;
         let prefix_metadata = DecodedBlockPrefixMetadata::from_ops(self.builder_ops.as_slice())?;
+        let execution_region_proof = Arm7tdmiBlockExecutionRegionProof::new(
+            lane_selector,
+            local_start_address,
+            u32::from(op_count).saturating_mul(execution_mode.instruction_width_bytes()),
+            generation_stamp,
+        );
         self.ops
             .extend_from_slice(self.builder_ops.as_slice(), execution_mode);
         self.builder_ops.reset();
@@ -988,7 +1142,15 @@ impl GbaMachineArm7tdmiBlockStore {
             generation_stamp,
             exit_kind,
             prefix_metadata,
+            execution_region_proof,
         }))
+    }
+
+    fn execution_region_proof_is_current(
+        &self,
+        proof: Arm7tdmiBlockExecutionRegionProof,
+    ) -> bool {
+        self.page_generation(proof.lane_selector(), proof.local_start_address()) == Some(proof.generation_stamp())
     }
 
     fn begin_block_cursor(
@@ -1002,7 +1164,7 @@ impl GbaMachineArm7tdmiBlockStore {
         }
 
         let header = self.headers.get(block_handle);
-        if header.op_count == 0 {
+        if header.op_count == 0 || !self.execution_region_proof_is_current(header.execution_region_proof) {
             *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
             return None;
         }
@@ -1033,7 +1195,10 @@ impl GbaMachineArm7tdmiBlockStore {
         }
 
         let header = self.headers.get(active_block_cursor.header_handle);
-        if header.execution_mode != execution_mode || active_block_cursor.next_op_offset >= header.op_count {
+        if header.execution_mode != execution_mode
+            || active_block_cursor.next_op_offset >= header.op_count
+            || !self.execution_region_proof_is_current(header.execution_region_proof)
+        {
             *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
             return None;
         }
@@ -1071,7 +1236,10 @@ impl GbaMachineArm7tdmiBlockStore {
         }
 
         let header = self.headers.get(active_block_cursor.header_handle);
-        if header.execution_mode != active_block_tail_cursor.execution_mode || active_block_cursor.next_op_offset >= header.op_count {
+        if header.execution_mode != active_block_tail_cursor.execution_mode
+            || active_block_cursor.next_op_offset >= header.op_count
+            || !self.execution_region_proof_is_current(header.execution_region_proof)
+        {
             *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
             return None;
         }
@@ -1136,7 +1304,10 @@ impl GbaMachineArm7tdmiBlockStore {
         }
 
         let header = self.headers.get(active_block_cursor.header_handle);
-        if header.execution_mode != active_block_tail_cursor.execution_mode || active_block_cursor.next_op_offset >= header.op_count {
+        if header.execution_mode != active_block_tail_cursor.execution_mode
+            || active_block_cursor.next_op_offset >= header.op_count
+            || !self.execution_region_proof_is_current(header.execution_region_proof)
+        {
             return None;
         }
 
@@ -1190,7 +1361,10 @@ impl GbaMachineArm7tdmiBlockStore {
         }
 
         let header = self.headers.get(active_block_cursor.header_handle);
-        if header.execution_mode != active_block_tail_cursor.execution_mode || active_block_cursor.next_op_offset >= header.op_count {
+        if header.execution_mode != active_block_tail_cursor.execution_mode
+            || active_block_cursor.next_op_offset >= header.op_count
+            || !self.execution_region_proof_is_current(header.execution_region_proof)
+        {
             *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
             return None;
         }
@@ -1240,7 +1414,10 @@ impl GbaMachineArm7tdmiBlockStore {
         }
 
         let header = self.headers.get(active_block_cursor.header_handle);
-        if header.execution_mode != execution_mode || active_block_cursor.next_op_offset >= header.op_count {
+        if header.execution_mode != execution_mode
+            || active_block_cursor.next_op_offset >= header.op_count
+            || !self.execution_region_proof_is_current(header.execution_region_proof)
+        {
             return None;
         }
 
@@ -1658,7 +1835,14 @@ fn compile_conservative_block_for_execution_address(
         return Ok(None);
     }
 
-    let block_handle = block_store.commit_builder_block(start_address, execution_mode, page_generation, block_exit_kind)?;
+    let block_handle = block_store.commit_builder_block(
+        start_address,
+        execution_mode,
+        lane_selector,
+        start_local_address,
+        page_generation,
+        block_exit_kind,
+    )?;
     block_store.cache_block_handle(lane_selector, start_local_address, Some(block_handle))?;
     Ok(Some(block_handle))
 }
@@ -2024,10 +2208,10 @@ mod tests {
     use emulation_arm_core::ArmExecutionMode;
 
     use super::{
-        Arm7tdmiBlockExitKind, CachedDecodedInstruction, DecodedArmBlockDataTransferOpcode, DecodedBlockOp, DecodedHandlerKind, DecodedInstructionFlags,
-        DecodedMemoryKind, DecodedThumbBlockDataTransferOpcode, DecodedTimingKind, GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT, GBA_EWRAM_BYTE_COUNT,
-        GBA_IWRAM_BYTE_COUNT, GbaMachine, GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiBlockMemoryPlanKind, GbaMachineArm7tdmiBlockStore,
-        GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+        Arm7tdmiBlockExitKind, Arm7tdmiBlockLaneSelector, CachedDecodedInstruction, DecodedArmBlockDataTransferOpcode, DecodedBlockOp, DecodedHandlerKind,
+        DecodedInstructionFlags, DecodedMemoryKind, DecodedThumbBlockDataTransferOpcode, DecodedTimingKind, GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT,
+        GBA_EWRAM_BYTE_COUNT, GBA_IWRAM_BYTE_COUNT, GbaMachine, GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiBlockMemoryPlanKind,
+        GbaMachineArm7tdmiBlockStore, GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
     };
 
     fn build_test_cartridge_rom() -> Vec<u8> {
@@ -2135,7 +2319,14 @@ mod tests {
         ));
 
         let handle = block_store
-            .commit_builder_block(0x0200_0000, ArmExecutionMode::Arm, 1, Arm7tdmiBlockExitKind::ConservativeBoundary)
+            .commit_builder_block(
+                0x0200_0000,
+                ArmExecutionMode::Arm,
+                Arm7tdmiBlockLaneSelector::ArmEwram,
+                0,
+                1,
+                Arm7tdmiBlockExitKind::ConservativeBoundary,
+            )
             .unwrap();
         let header = *block_store.headers.get(handle);
 
@@ -2177,6 +2368,85 @@ mod tests {
         );
         assert_eq!(block_store.ops.register_only_run_op_counts[0], 2);
         assert_eq!(block_store.ops.register_only_run_op_counts[1], 1);
+        assert_eq!(header.execution_region_proof.generation_stamp(), 1);
+        assert_eq!(
+            header
+                .execution_region_proof
+                .local_address_range()
+                .start_address(),
+            0
+        );
+        assert_eq!(header.execution_region_proof.local_address_range().byte_count(), 8);
+        assert!(header.execution_region_proof.flags().direct_instruction_fetch());
+        assert!(
+            header
+                .execution_region_proof
+                .flags()
+                .side_effect_free_instruction_fetch()
+        );
+        assert!(
+            header
+                .execution_region_proof
+                .flags()
+                .invalidated_by_work_ram_write()
+        );
+        assert!(!header.execution_region_proof.flags().waitstate_sensitive());
+    }
+
+    #[test]
+    fn committed_block_execution_region_proof_rejects_stale_work_ram_generation() {
+        let mut block_store = GbaMachineArm7tdmiBlockStore::new();
+        block_store.push_builder_op(DecodedBlockOp::from_decoded_instruction(
+            0x0200_0000,
+            CachedDecodedInstruction {
+                raw_opcode_bits: 0xE280_0001,
+                handler_kind: DecodedHandlerKind::ArmDataProcessingImmediate,
+                flags: DecodedInstructionFlags::default(),
+                timing_kind: DecodedTimingKind::Ordinary,
+                memory_kind: DecodedMemoryKind::RegisterOnly,
+                arm_block_data_transfer_opcode: DecodedArmBlockDataTransferOpcode::default(),
+                thumb_block_data_transfer_opcode: DecodedThumbBlockDataTransferOpcode::default(),
+            },
+        ));
+        block_store.push_builder_op(DecodedBlockOp::from_decoded_instruction(
+            0x0200_0004,
+            CachedDecodedInstruction {
+                raw_opcode_bits: 0xE281_1001,
+                handler_kind: DecodedHandlerKind::ArmDataProcessingImmediate,
+                flags: DecodedInstructionFlags::default(),
+                timing_kind: DecodedTimingKind::Ordinary,
+                memory_kind: DecodedMemoryKind::RegisterOnly,
+                arm_block_data_transfer_opcode: DecodedArmBlockDataTransferOpcode::default(),
+                thumb_block_data_transfer_opcode: DecodedThumbBlockDataTransferOpcode::default(),
+            },
+        ));
+
+        let handle = block_store
+            .commit_builder_block(
+                0x0200_0000,
+                ArmExecutionMode::Arm,
+                Arm7tdmiBlockLaneSelector::ArmEwram,
+                0,
+                1,
+                Arm7tdmiBlockExitKind::ConservativeBoundary,
+            )
+            .unwrap();
+
+        let mut active_block_cursor = Default::default();
+        assert!(
+            block_store
+                .begin_block_cursor(&mut active_block_cursor, handle)
+                .is_some()
+        );
+
+        block_store.invalidate_work_ram_write(0x0200_0000, emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth::Word);
+
+        assert!(
+            block_store
+                .begin_block_cursor(&mut active_block_cursor, handle)
+                .is_none()
+        );
+        assert!(!active_block_cursor.is_active());
     }
 
     #[test]
@@ -2202,7 +2472,14 @@ mod tests {
         block_store.push_builder_op(block_op(0x0200_0008, 0xE082_2003, DecodedHandlerKind::ArmDataProcessingRegister));
 
         block_store
-            .commit_builder_block(0x0200_0000, ArmExecutionMode::Arm, 1, Arm7tdmiBlockExitKind::ConservativeBoundary)
+            .commit_builder_block(
+                0x0200_0000,
+                ArmExecutionMode::Arm,
+                Arm7tdmiBlockLaneSelector::ArmEwram,
+                0,
+                1,
+                Arm7tdmiBlockExitKind::ConservativeBoundary,
+            )
             .unwrap();
 
         assert_eq!(block_store.ops.register_only_run_op_counts[0], 1);

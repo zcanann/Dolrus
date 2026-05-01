@@ -62,7 +62,9 @@ Near-term use:
 
 - Keep landing the measured direct-safe opcode lanes through the machine-level region proof helpers, rather than calling raw memory-map direct-safe surfaces from each opcode lane.
 - The first migration slice is in place: direct-safe load/store plans now store typed proof tokens, single Thumb/ARM memory plans ask one helper for proof, and Thumb block-transfer lanes use the same WRAM-only proof filter for load/store surfaces.
-- Next architecture slice: attach cheap generation IDs to proof tokens and block plans so executable WRAM writes, WAITCNT/prefetch changes, cartridge state changes, and timing-affecting MMIO writes can reject stale facts without re-scanning broad block state.
+- Cached blocks now carry an explicit execution-region proof with lane-local address range, page generation, and per-block fetch flags. Cursor activation and continuation reject stale region proofs against current lane generations instead of trusting only the lookup slot tag.
+- Continue extending this stable-region model rather than splitting region lists for ordinary self-modifying writes. WRAM writes should invalidate overlapping page/span generations and force re-proof from the next PC; only genuinely irregular/dynamic memory maps should need range-list style lookup.
+- Next architecture slice: attach the same cheap generation/proof shape to direct-safe memory proof tokens and timing-sensitive ROM facts so WAITCNT/prefetch changes, cartridge state changes, and timing-affecting MMIO writes can reject stale facts without re-scanning broad block state.
 - Keep special regions conservative by default. BIOS, MMIO, save memory, GPIO/RTC/EEPROM, palette, VRAM, OAM, open-bus-like behavior, and uncertain cartridge areas should not grant broad safe-region flags until each has focused contracts.
 - Prefer generation invalidation over deep per-block scanning when a write or timing change can make a whole region class stale.
 

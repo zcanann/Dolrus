@@ -1,0 +1,23 @@
+Session: GBA cached block execution-region proofs
+
+Context:
+- Continued the region-fact execution migration after deciding not to model ordinary self-modifying code by splitting normalized memory regions.
+- Targeted the cached block layer because it already owns page memory generations and is the right place to describe the instruction-fetch span a block proved.
+
+Changes:
+- Added `Arm7tdmiBlockExecutionRegionProof` to cached block headers.
+- Added a lane-local address range and per-block fetch flags for direct instruction fetch, side-effect-free instruction fetch, WRAM-write invalidation sensitivity, and ROM waitstate sensitivity.
+- Changed block commit to record the lane selector, local start address, byte count, and current page generation for each cached block.
+- Made cursor activation and continuation validate the block's execution-region proof against the current lane page generation, instead of trusting only the lookup slot tag.
+- Added regression coverage that committed EWRAM blocks record the expected range/flags and reject stale proofs after a WRAM write bumps the page generation.
+- Updated the architecture wins doc to record stable-region plus per-block proof as the chosen direction, with range-list/binary lookup reserved for genuinely irregular memory maps.
+
+Verification:
+- `cargo test -p emulation-gba-machine block_store -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb -- --nocapture`
+- `git diff --check`
+- `cargo test --workspace`
+
+Next:
+- Extend the same proof/generation shape to direct-safe memory proof tokens and timing-sensitive ROM facts.
+- Then continue the measured Thumb block-transfer lane work with direct-safe `load_multiple_writeback_no_pc`.
