@@ -1,0 +1,26 @@
+Session: 2026-04-30 22:03:15
+
+Context:
+- Continued the GBA performance architecture-wins lane after runtime-safe active-tail flushes started carrying consumable quiet-window proofs.
+- Read README.md, docs/architecture/dependency-rules.md, docs/architecture/gba-performance-next-architecture-wins.md, and the two newest session logs.
+- Chose the next concrete runtime-boundary batching task: use the carried proof when a block lands exactly on a proven eventful runtime boundary.
+
+Changed:
+- Added eventful-only boundary filtering to `GbaMachineRuntimeBoundaryReasonSet` so proof-driven exact service does not accidentally fold scheduler-only reasons into eventful diagnostics.
+- Extended `GbaMachineLocalQuietWindowProof` with an exact-boundary check and renamed its consumption helper to account for both eventless and exact-cycle runtime advancement.
+- Added a shared `service_recorded_exact_runtime_boundary_cycle` helper so generic runtime service and proof-driven exact service record exact boundary chunks through the same path.
+- Let `service_runtime_step_cycles_with_proven_quiet_window` consume the eventless prefix and service a proven eventful exact boundary directly when the carried proof cycle count exactly matches the flushed runtime span.
+- Kept scheduler-only deadlines, including IRQ-entry and audio-MMIO replay deadlines, on the existing generic runtime service path.
+- Added a test-only counter and a focused regression proving a carried quiet-window proof can service a real exact PPU boundary without re-querying runtime boundaries.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md with the landed exact-boundary slice and the next scheduler-only proof target.
+
+Validation:
+- cargo test -p emulation-gba-machine proven_quiet_window_services_exact_eventful_boundary_without_requery
+- cargo test -p emulation-gba-machine step_budget_executes_active_block_tail_as_a_burst
+- cargo test -p emulation-gba-machine --lib
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Carry scheduler-only deadline proofs through the active-tail block budget so IRQ-entry and audio-MMIO replay deadlines can stop bursts without a fresh runtime-boundary query.
+- Keep the follow-up service for those scheduler-only deadlines on their existing conservative paths until each deadline has focused regression coverage.
