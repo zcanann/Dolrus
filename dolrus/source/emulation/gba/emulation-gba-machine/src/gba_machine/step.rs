@@ -2888,7 +2888,16 @@ fn resolve_cached_eventless_runtime_advance_cycle_count(
         return Ok(None);
     }
 
-    Ok(Some(active_cycle_count.min(cycle_count - 1)))
+    let ppu_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+    if ppu_cycle_count == 0 {
+        publish_due_runtime_boundary_caches(machine, GbaMachineRuntimeDeadlineSource::Ppu.bitmask())?;
+        return Ok(None);
+    }
+    if ppu_cycle_count == 1 {
+        return Ok(None);
+    }
+
+    Ok(Some(active_cycle_count.min(cycle_count.min(ppu_cycle_count) - 1)))
 }
 
 fn advance_eventless_runtime_cycles(
@@ -3576,6 +3585,20 @@ mod tests {
 
         assert_eq!(resolve_eventless_runtime_advance_cycle_count(&mut machine, 20).unwrap(), Some(8));
         assert_eq!(machine.cached_eventful_runtime_boundary(), Some(Some((9, ppu_source_bitmask))));
+    }
+
+    #[test]
+    fn eventless_runtime_advance_cycle_count_clamps_stale_cached_boundary_to_ppu_phase_edge() {
+        let mut machine = GbaMachine::new().unwrap();
+        let ppu_source_bitmask = GbaMachineRuntimeDeadlineSource::Ppu.bitmask();
+        let ppu_advance_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge() - 5;
+        machine
+            .ppu_controller
+            .advance_cycles_without_phase_edge(ppu_advance_cycle_count)
+            .unwrap();
+        machine.set_cached_eventful_runtime_boundary(Some((20, ppu_source_bitmask)));
+
+        assert_eq!(resolve_eventless_runtime_advance_cycle_count(&mut machine, 20).unwrap(), Some(4));
     }
 
     #[test]

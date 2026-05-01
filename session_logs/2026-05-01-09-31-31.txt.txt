@@ -1,0 +1,36 @@
+Session: 2026-05-01 09:31:31
+
+Runbook followed:
+- Continued the GBA performance architecture-wins plan from the latest session log.
+- Chosen task: add direct-safe Thumb load/store miss explanation buckets before adding more memory lanes.
+
+Implemented:
+- Added fixed ARM7TDMI performance-counter buckets for direct-safe memory-plan miss reason, target address region, and access width.
+- Recorded those buckets for Thumb load/store direct-safe plan misses from the active-tail path.
+- Exposed the new buckets in `gba-boot-smoke` JSON and text output as `direct_safe_miss_reasons`, `direct_safe_miss_regions`, and `direct_safe_miss_widths`.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to mark miss bucketing as complete and to deprioritize additional EWRAM/IWRAM direct-safe load/store lanes based on the new data.
+- While measuring, the 5s Mario & Luigi smoke consistently exposed a stale cached runtime-boundary bug: eventless runtime advancement could trust a cached boundary that was farther away than the live PPU phase edge.
+- Fixed that by clamping cached eventless runtime advance counts against `ppu_controller.cycles_until_next_phase_edge()` and publishing the due PPU boundary when the live phase edge is already due.
+- Added regression coverage for a stale cached boundary that would otherwise overrun the PPU phase edge.
+
+Measurements:
+- Boot smoke command:
+  `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 5 --scenario idle --allow-visual-failures --json-out "..\captures\boot-smoke-after-thumb-miss-buckets.json"`
+- Before the stale-boundary fix, this failed after visible progress with errors such as `GBA PPU eventless stepping cannot advance 32 cycles when the next phase edge is only 28 cycles away`.
+- After the fix, the same smoke passed with visible progress: frames=99, unique=17, nonblank_unique=17, first_frame_ms=423, final_nonblack_pixels=38400.
+- ARM7TDMI counters after the fix: generic=567947, generic `thumb_load_store`=107117, direct_safe=178899.
+- New direct-safe miss buckets: reasons=[unsupported_region=44892, unsupported_operation=203], regions=[0x4=24573, 0x8=17577, 0xd=2812, 0x2=87], widths=[halfword=20959, byte=17537, word=6599].
+- Interpretation: the remaining direct-safe Thumb load/store misses are overwhelmingly unsupported memory regions, not missing EWRAM/IWRAM lane coverage. Current data does not justify another broad direct-safe load/store lane.
+- Removed the generated boot-smoke JSON after recording the summary.
+
+Verification:
+- `cargo test -p emulation-gba-machine thumb_load_store_shape -- --nocapture`
+- `cargo test -p app-headless top_named_counter_summary_reports_largest_nonzero_counters -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb -- --nocapture`
+- `cargo test -p emulation-gba-machine eventless_runtime_advance_cycle_count -- --nocapture`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 5 --scenario idle --allow-visual-failures --json-out "..\captures\boot-smoke-after-thumb-miss-buckets.json"`
+- `cargo test --workspace`
+- `git diff --check` passed with only Git CRLF normalization warnings.
+
+Next recommended task:
+- Stop pursuing generic EWRAM/IWRAM Thumb load/store lane widening for this sample. If Thumb load/store still needs attention, add a shape-by-region summary or a focused region contract first. Otherwise, the next larger performance win is likely Thumb block data transfer or reducing runtime-boundary/query overhead now that a stale PPU-boundary correctness hole is fixed.

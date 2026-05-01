@@ -1,7 +1,10 @@
 use crate::boot_smoke_frame_analysis::{BootSmokeFrameFingerprint, fingerprint_visible_frame};
 use anyhow::{Context, Result, bail};
 use emulation_gba_input::GbaKey;
-use emulation_gba_machine::{GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiPerformanceHandlerKind, GbaMachineArm7tdmiThumbLoadStoreShape};
+use emulation_gba_machine::{
+    GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason,
+    GbaMachineArm7tdmiPerformanceHandlerKind, GbaMachineArm7tdmiThumbLoadStoreShape,
+};
 use runtime_gba_session::{RuntimeGbaLinkedSession, RuntimeGbaLinkedSessionDiagnosticsSnapshot};
 use serde::Serialize;
 use std::{
@@ -211,6 +214,9 @@ pub struct BootSmokeRuntimeDiagnostics {
     arm7tdmi_fallback_reason_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_generic_cached_dispatch_handler_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_direct_safe_memory_plan_missing_handler_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_direct_safe_memory_plan_missing_access_width_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_direct_safe_memory_plan_missing_address_region_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_direct_safe_memory_plan_missing_reason_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_register_only_run_unavailable_handler_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_generic_cached_dispatch_thumb_load_store_shape_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_direct_safe_memory_plan_missing_thumb_load_store_shape_counts: Vec<BootSmokeNamedCounter>,
@@ -279,6 +285,13 @@ impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagno
     fn from(snapshot: RuntimeGbaLinkedSessionDiagnosticsSnapshot) -> Self {
         let arm7tdmi_performance_counters = snapshot.arm7tdmi_performance_counters();
         let arm7tdmi_fallback_reason_labels = GbaMachineArm7tdmiBlockFallbackReason::ALL.map(GbaMachineArm7tdmiBlockFallbackReason::label);
+        let arm7tdmi_direct_safe_miss_access_width_labels =
+            GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth::ALL.map(GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth::label);
+        let arm7tdmi_direct_safe_miss_address_region_labels = [
+            "0x0", "0x1", "0x2", "0x3", "0x4", "0x5", "0x6", "0x7", "0x8", "0x9", "0xa", "0xb", "0xc", "0xd", "0xe", "0xf",
+        ];
+        let arm7tdmi_direct_safe_miss_reason_labels =
+            GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::ALL.map(GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::label);
         let arm7tdmi_performance_handler_labels = GbaMachineArm7tdmiPerformanceHandlerKind::ALL.map(GbaMachineArm7tdmiPerformanceHandlerKind::label);
         let arm7tdmi_thumb_load_store_shape_labels = GbaMachineArm7tdmiThumbLoadStoreShape::ALL.map(GbaMachineArm7tdmiThumbLoadStoreShape::label);
         Self {
@@ -376,6 +389,18 @@ impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagno
             arm7tdmi_direct_safe_memory_plan_missing_handler_counts: named_counter_vec(
                 &arm7tdmi_performance_handler_labels,
                 &arm7tdmi_performance_counters.direct_safe_memory_plan_missing_handler_counts(),
+            ),
+            arm7tdmi_direct_safe_memory_plan_missing_access_width_counts: named_counter_vec(
+                &arm7tdmi_direct_safe_miss_access_width_labels,
+                &arm7tdmi_performance_counters.direct_safe_memory_plan_missing_access_width_counts(),
+            ),
+            arm7tdmi_direct_safe_memory_plan_missing_address_region_counts: named_counter_vec(
+                &arm7tdmi_direct_safe_miss_address_region_labels,
+                &arm7tdmi_performance_counters.direct_safe_memory_plan_missing_address_region_counts(),
+            ),
+            arm7tdmi_direct_safe_memory_plan_missing_reason_counts: named_counter_vec(
+                &arm7tdmi_direct_safe_miss_reason_labels,
+                &arm7tdmi_performance_counters.direct_safe_memory_plan_missing_reason_counts(),
             ),
             arm7tdmi_register_only_run_unavailable_handler_counts: named_counter_vec(
                 &arm7tdmi_performance_handler_labels,
@@ -1098,7 +1123,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             top_named_counter_summary(&runtime_diagnostics.runtime_boundary_span_bucket_counts, 4),
         );
         println!(
-            "  perf: arm7tdmi_counters={} generic={} generic_handlers=[{}] thumb_load_store_shapes=[{}] active_tail_generic={} runtime_safe_generic={} register_only={} register_only_runs={}/{} register_only_miss_handlers=[{}] register_only_tls_miss_shapes=[{}] direct_safe={} direct_safe_missing_handlers=[{}] direct_safe_tls_missing_shapes=[{}] quiet_queries={} proven_flushes={}/{} generic_runtime={} exact_runtime={} scheduler_only={} decode_cache={}/{} block_cache={}/{} tail_cursor={}/{} fallbacks=[{}]",
+            "  perf: arm7tdmi_counters={} generic={} generic_handlers=[{}] thumb_load_store_shapes=[{}] active_tail_generic={} runtime_safe_generic={} register_only={} register_only_runs={}/{} register_only_miss_handlers=[{}] register_only_tls_miss_shapes=[{}] direct_safe={} direct_safe_missing_handlers=[{}] direct_safe_tls_missing_shapes=[{}] direct_safe_miss_reasons=[{}] direct_safe_miss_regions=[{}] direct_safe_miss_widths=[{}] quiet_queries={} proven_flushes={}/{} generic_runtime={} exact_runtime={} scheduler_only={} decode_cache={}/{} block_cache={}/{} tail_cursor={}/{} fallbacks=[{}]",
             runtime_diagnostics.arm7tdmi_performance_counters_enabled,
             runtime_diagnostics.arm7tdmi_generic_cached_dispatch_instruction_count,
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_generic_cached_dispatch_handler_counts, 4),
@@ -1113,6 +1138,9 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.arm7tdmi_direct_safe_memory_plan_instruction_count,
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_direct_safe_memory_plan_missing_handler_counts, 4),
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_direct_safe_memory_plan_missing_thumb_load_store_shape_counts, 4),
+            top_named_counter_summary(&runtime_diagnostics.arm7tdmi_direct_safe_memory_plan_missing_reason_counts, 4),
+            top_named_counter_summary(&runtime_diagnostics.arm7tdmi_direct_safe_memory_plan_missing_address_region_counts, 4),
+            top_named_counter_summary(&runtime_diagnostics.arm7tdmi_direct_safe_memory_plan_missing_access_width_counts, 4),
             runtime_diagnostics.arm7tdmi_runtime_quiet_window_query_count,
             runtime_diagnostics.arm7tdmi_proven_eventless_runtime_flush_count,
             runtime_diagnostics.arm7tdmi_proven_exact_boundary_runtime_flush_count,

@@ -27,6 +27,7 @@ Current counter coverage:
 - Instructions executed through register-only active-tail runs.
 - Instructions executed through direct-safe memory-operation block lanes.
 - Active-tail fallback reasons for diagnostics, empty runtime budget, cursor mismatch/miss, low-power or IRQ exit, direct-safe plan miss/unsupported, register-only run miss, and runtime-boundary deadline.
+- Direct-safe memory-plan miss reason, target address-region, and access-width buckets for Thumb load/store.
 - Runtime quiet-window query count, proven eventless flush count, proven exact-boundary flush count, generic runtime flush count, and scheduler-only fallback count.
 - Decode-cache, block-cache, and active-tail cursor lookup/hit counts.
 
@@ -34,7 +35,7 @@ Remaining measurement refinements should be driven by actual counter gaps, espec
 
 Done enough to proceed when a diagnostic run can distinguish missing opcode coverage, memory-region proof failure, block cursor/cache overhead, or runtime-boundary fallback. Use those numbers to choose the first Priority 2 slice rather than adding more boundary proof helpers.
 
-Latest sampled counter read (`Mario & Luigi - Superstar Saga`, 5s idle, after direct-safe Thumb byte/halfword stores) says direct-safe memory-plan execution rose to about 166k instructions and generic `thumb_load_store` dropped to about 94k instructions. This is a real improvement from the byte/halfword load baseline, but `immediate_store_halfword`, `immediate_load_halfword`, and `immediate_load_byte` are still visible in the generic and miss-shape counters. Treat the next Priority 2 slice as a miss-explanation slice, not another blind lane-widening pass.
+Latest sampled counter read (`Mario & Luigi - Superstar Saga`, 5s idle, after direct-safe Thumb miss buckets and stale PPU-boundary clamping) says direct-safe memory-plan execution was about 179k instructions and generic `thumb_load_store` was about 107k instructions. The new miss buckets say the remaining direct-safe Thumb load/store misses are almost entirely unsupported regions: about 44.9k unsupported-region misses, led by MMIO `0x4`, ROM `0x8`, and `0xd`; only about 203 misses were unsupported signed operations. Treat this as evidence that more direct-safe WRAM load/store lanes are not the next win.
 
 ## Priority 2: Cover Hot Thumb Memory Families
 
@@ -50,9 +51,9 @@ Current Thumb load/store state:
 
 Next target Thumb load/store:
 
-- Add memory-region/access-width/alignment sub-buckets for remaining Thumb load/store direct-safe misses before guessing why supported load/store shapes still miss.
-- Use those buckets to distinguish unsupported memory regions, unaligned addresses, executable-memory write invalidation, stale or missing block cursors, and non-proveable register values.
-- Add signed byte/halfword load lanes only if the shape counters show they are hot outside the current sample.
+- Do not add more EWRAM/IWRAM direct-safe load/store shapes until a broader ROM sample shows supported-region misses are hot.
+- If Thumb load/store remains a priority, add a shape-by-region summary or a tiny special-case lane only for a measured region class, starting with ROM halfword/word loads if they are proven common and safe. ROM byte loads, MMIO, save/GPIO/RTC/EEPROM, palette/VRAM/OAM, and open-bus-like regions should stay generic unless each gets a focused contract.
+- Add signed byte/halfword load lanes only if counters show they are hot outside the current sample; the current sample only saw about 203 unsupported-operation direct-safe misses.
 - Preserve all special-region and unaligned behavior on the generic path.
 
 Second target Thumb block data transfer:

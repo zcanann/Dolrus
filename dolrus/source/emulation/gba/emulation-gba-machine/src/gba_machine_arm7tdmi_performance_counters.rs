@@ -1,6 +1,11 @@
-use emulation_arm_arm7tdmi::{Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation, decode_arm7tdmi_thumb_load_store_opcode};
+use emulation_arm_arm7tdmi::{
+    Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation, decode_arm7tdmi_thumb_load_store_opcode,
+};
 
 pub const GBA_MACHINE_ARM7TDMI_BLOCK_FALLBACK_REASON_COUNT: usize = 9;
+pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ACCESS_WIDTH_COUNT: usize = 4;
+pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT: usize = 16;
+pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT: usize = 7;
 pub const GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT: usize = 18;
 pub const GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT: usize = 18;
 
@@ -222,6 +227,91 @@ impl GbaMachineArm7tdmiThumbLoadStoreShape {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth {
+    Unknown,
+    Byte,
+    Halfword,
+    Word,
+}
+
+impl GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth {
+    pub const ALL: [Self; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ACCESS_WIDTH_COUNT] = [Self::Unknown, Self::Byte, Self::Halfword, Self::Word];
+
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Unknown => 0,
+            Self::Byte => 1,
+            Self::Halfword => 2,
+            Self::Word => 3,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::Byte => "byte",
+            Self::Halfword => "halfword",
+            Self::Word => "word",
+        }
+    }
+
+    pub const fn from_access_width(access_width: Arm7tdmiMemoryAccessWidth) -> Self {
+        match access_width {
+            Arm7tdmiMemoryAccessWidth::Byte => Self::Byte,
+            Arm7tdmiMemoryAccessWidth::Halfword => Self::Halfword,
+            Arm7tdmiMemoryAccessWidth::Word => Self::Word,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason {
+    Unknown,
+    CursorMismatch,
+    DecodeMismatch,
+    UnsupportedOperation,
+    UnalignedAddress,
+    UnsupportedRegion,
+    SurfaceUnavailable,
+}
+
+impl GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason {
+    pub const ALL: [Self; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT] = [
+        Self::Unknown,
+        Self::CursorMismatch,
+        Self::DecodeMismatch,
+        Self::UnsupportedOperation,
+        Self::UnalignedAddress,
+        Self::UnsupportedRegion,
+        Self::SurfaceUnavailable,
+    ];
+
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Unknown => 0,
+            Self::CursorMismatch => 1,
+            Self::DecodeMismatch => 2,
+            Self::UnsupportedOperation => 3,
+            Self::UnalignedAddress => 4,
+            Self::UnsupportedRegion => 5,
+            Self::SurfaceUnavailable => 6,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::CursorMismatch => "cursor_mismatch",
+            Self::DecodeMismatch => "decode_mismatch",
+            Self::UnsupportedOperation => "unsupported_operation",
+            Self::UnalignedAddress => "unaligned_address",
+            Self::UnsupportedRegion => "unsupported_region",
+            Self::SurfaceUnavailable => "surface_unavailable",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GbaMachineArm7tdmiBlockFallbackReason {
     DiagnosticsEnabled,
     RuntimeBudgetEmpty,
@@ -299,6 +389,9 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     active_block_tail_cursor_lookup_count: u64,
     active_block_tail_cursor_hit_count: u64,
     fallback_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_BLOCK_FALLBACK_REASON_COUNT],
+    direct_safe_memory_plan_missing_access_width_counts: [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ACCESS_WIDTH_COUNT],
+    direct_safe_memory_plan_missing_address_region_counts: [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT],
+    direct_safe_memory_plan_missing_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT],
     generic_cached_dispatch_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
     direct_safe_memory_plan_missing_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
     register_only_run_unavailable_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
@@ -397,6 +490,18 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         reason: GbaMachineArm7tdmiBlockFallbackReason,
     ) -> u64 {
         self.fallback_reason_counts[reason.index()]
+    }
+
+    pub const fn direct_safe_memory_plan_missing_access_width_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ACCESS_WIDTH_COUNT] {
+        self.direct_safe_memory_plan_missing_access_width_counts
+    }
+
+    pub const fn direct_safe_memory_plan_missing_address_region_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT] {
+        self.direct_safe_memory_plan_missing_address_region_counts
+    }
+
+    pub const fn direct_safe_memory_plan_missing_reason_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT] {
+        self.direct_safe_memory_plan_missing_reason_counts
     }
 
     pub const fn generic_cached_dispatch_handler_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT] {
@@ -627,6 +732,47 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     }
 
     #[inline]
+    pub(crate) fn record_direct_safe_memory_plan_missing_access_width(
+        &mut self,
+        access_width: Option<Arm7tdmiMemoryAccessWidth>,
+    ) {
+        if self.enabled {
+            let width_index = access_width
+                .map(GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth::from_access_width)
+                .unwrap_or(GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth::Unknown)
+                .index();
+            self.direct_safe_memory_plan_missing_access_width_counts[width_index] =
+                self.direct_safe_memory_plan_missing_access_width_counts[width_index].saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_direct_safe_memory_plan_missing_address_region(
+        &mut self,
+        address: Option<u32>,
+    ) {
+        if self.enabled {
+            let region_index = address
+                .map(|address| ((address >> 24) & 0x0F) as usize)
+                .unwrap_or(0);
+            self.direct_safe_memory_plan_missing_address_region_counts[region_index] =
+                self.direct_safe_memory_plan_missing_address_region_counts[region_index].saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_direct_safe_memory_plan_missing_reason(
+        &mut self,
+        reason: GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason,
+    ) {
+        if self.enabled {
+            let reason_index = reason.index();
+            self.direct_safe_memory_plan_missing_reason_counts[reason_index] =
+                self.direct_safe_memory_plan_missing_reason_counts[reason_index].saturating_add(1);
+        }
+    }
+
+    #[inline]
     pub(crate) fn record_register_only_run_unavailable_handler(
         &mut self,
         handler_kind: GbaMachineArm7tdmiPerformanceHandlerKind,
@@ -653,7 +799,11 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
 #[cfg(test)]
 mod tests {
-    use super::{GbaMachineArm7tdmiPerformanceCounters, GbaMachineArm7tdmiThumbLoadStoreShape};
+    use super::{
+        GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiPerformanceCounters,
+        GbaMachineArm7tdmiThumbLoadStoreShape,
+    };
+    use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 
     #[test]
     fn thumb_load_store_shape_classifies_load_store_opcode_shapes() {
@@ -684,9 +834,21 @@ mod tests {
         let mut counters = GbaMachineArm7tdmiPerformanceCounters::default();
         counters.set_enabled(true);
         counters.record_direct_safe_memory_plan_missing_thumb_load_store_shape(0x69D1);
+        counters.record_direct_safe_memory_plan_missing_access_width(Some(Arm7tdmiMemoryAccessWidth::Halfword));
+        counters.record_direct_safe_memory_plan_missing_address_region(Some(0x0400_0000));
+        counters.record_direct_safe_memory_plan_missing_reason(GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedRegion);
 
         assert_eq!(
             counters.direct_safe_memory_plan_missing_thumb_load_store_shape_counts()[GbaMachineArm7tdmiThumbLoadStoreShape::ImmediateLoadWord.index()],
+            1
+        );
+        assert_eq!(
+            counters.direct_safe_memory_plan_missing_access_width_counts()[GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth::Halfword.index()],
+            1
+        );
+        assert_eq!(counters.direct_safe_memory_plan_missing_address_region_counts()[4], 1);
+        assert_eq!(
+            counters.direct_safe_memory_plan_missing_reason_counts()[GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedRegion.index()],
             1
         );
 
@@ -695,6 +857,15 @@ mod tests {
         assert!(counters.enabled());
         assert_eq!(
             counters.direct_safe_memory_plan_missing_thumb_load_store_shape_counts()[GbaMachineArm7tdmiThumbLoadStoreShape::ImmediateLoadWord.index()],
+            0
+        );
+        assert_eq!(
+            counters.direct_safe_memory_plan_missing_access_width_counts()[GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth::Halfword.index()],
+            0
+        );
+        assert_eq!(counters.direct_safe_memory_plan_missing_address_region_counts()[4], 0);
+        assert_eq!(
+            counters.direct_safe_memory_plan_missing_reason_counts()[GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedRegion.index()],
             0
         );
     }
