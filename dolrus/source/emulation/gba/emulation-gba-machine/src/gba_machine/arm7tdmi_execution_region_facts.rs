@@ -156,6 +156,14 @@ impl GbaMachineDirectSafeRegionFacts {
         }
     }
 
+    fn is_current(
+        self,
+        current_code_generation_stamp: Option<Arm7tdmiWorkRamCodeGenerationStamp>,
+        current_timing_generation: u32,
+    ) -> bool {
+        self.code_generation_stamp == current_code_generation_stamp && (!self.flags.timing_sensitive || self.timing_generation == current_timing_generation)
+    }
+
     #[cfg(test)]
     pub(crate) const fn flags(self) -> GbaMachineDirectSafeRegionFlags {
         self.flags
@@ -254,6 +262,20 @@ impl GbaMachine {
         if proof.region_kind().is_work_ram() { Ok(Some(proof)) } else { Ok(None) }
     }
 
+    pub(super) fn direct_safe_load_proof_is_current(
+        &self,
+        proof: GbaMachineDirectSafeLoadProof,
+    ) -> Result<bool, DolrusError> {
+        self.direct_safe_region_facts_are_current(proof.region_kind, proof.address, proof.access_width, proof.facts)
+    }
+
+    pub(super) fn direct_safe_store_proof_is_current(
+        &self,
+        proof: GbaMachineDirectSafeStoreProof,
+    ) -> Result<bool, DolrusError> {
+        self.direct_safe_region_facts_are_current(proof.region_kind, proof.address, proof.access_width, proof.facts)
+    }
+
     pub(super) fn prove_direct_safe_store_region(
         &self,
         address: u32,
@@ -265,6 +287,28 @@ impl GbaMachine {
         let region_kind = direct_safe_store_surface_region_kind(surface);
         let facts = self.direct_safe_store_region_facts(region_kind, address, access_width)?;
         Ok(Some(GbaMachineDirectSafeStoreProof::new(address, access_width, facts, surface)))
+    }
+
+    fn direct_safe_region_facts_are_current(
+        &self,
+        region_kind: GbaMachineExecutionRegionKind,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        facts: GbaMachineDirectSafeRegionFacts,
+    ) -> Result<bool, DolrusError> {
+        let aligned_address = access_width.aligned_address(address);
+        Ok(facts.is_current(
+            region_kind
+                .is_work_ram()
+                .then(|| {
+                    self.arm7tdmi_block_store
+                        .work_ram_code_generation_stamp(aligned_address)
+                })
+                .flatten(),
+            self.memory_map
+                .io_register_bank()?
+                .waitstate_timing_generation(),
+        ))
     }
 
     fn direct_safe_load_region_facts(

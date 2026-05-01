@@ -1,0 +1,19 @@
+Session: 2026-05-01 12:24:31
+
+Follow-up checkpoint:
+- Continued after the direct-safe region facts / LDMIA checkpoint to start the next architecture slice.
+
+Changes:
+- Added current-generation validation for direct-safe load/store proof tokens.
+  - Proofs now compare their carried WRAM code-generation stamp against the live block-store generation for the aligned access address.
+  - Timing-sensitive facts now compare their carried waitstate timing generation against the live IO register-bank generation.
+  - Timing-insensitive regions can ignore waitstate generation churn while still checking code-generation facts when applicable.
+- Added tests that prove stale direct-safe EWRAM proofs are rejected after a WAITCNT timing change and after executable-WRAM code invalidation.
+
+Validation:
+- `cargo test -p emulation-gba-machine direct_safe_ewram -- --nocapture`
+- `cargo test --workspace`
+
+Next recommended work:
+- Thread the proof-current predicate into any future cached/direct-safe plan reuse point before executing from carried facts.
+- Take a fresh release-profile or boot-smoke counter capture before adding more narrow direct-safe opcode lanes.

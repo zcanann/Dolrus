@@ -2,6 +2,7 @@ use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::{
     ARM_GENERAL_REGISTER_COUNT, ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode,
 };
+use emulation_gba_io::GBA_IO_REGISTER_WAITCNT_OFFSET;
 use emulation_gba_memory::{GbaMemoryMapDirectSafeLoadSurface, GbaMemoryMapDirectSafeStoreSurface};
 
 use super::super::{
@@ -556,6 +557,38 @@ fn thumb_immediate_store_memory_plan_proves_direct_safe_ewram_word_surface() {
     assert_eq!(code_generation_stamp.arm_generation(), 1);
     assert_eq!(code_generation_stamp.thumb_generation(), 1);
     assert_eq!(region_facts.timing_generation(), 0);
+}
+
+#[test]
+fn direct_safe_ewram_load_proof_rejects_stale_waitstate_timing_generation() {
+    let mut machine = build_thumb_register_then_immediate_ewram_load_block_test_machine(THUMB_DATA_ADDRESS - 4);
+
+    let proof = machine
+        .prove_direct_safe_load_region(THUMB_DATA_ADDRESS, Arm7tdmiMemoryAccessWidth::Word)
+        .unwrap()
+        .expect("expected direct-safe EWRAM load proof");
+
+    assert!(machine.direct_safe_load_proof_is_current(proof).unwrap());
+
+    write_halfword(&mut machine, 0x0400_0000 + u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0x4014);
+
+    assert!(!machine.direct_safe_load_proof_is_current(proof).unwrap());
+}
+
+#[test]
+fn direct_safe_ewram_store_proof_rejects_stale_work_ram_code_generation() {
+    let mut machine = build_thumb_register_then_immediate_ewram_store_block_test_machine(THUMB_DATA_ADDRESS - 4);
+
+    let proof = machine
+        .prove_direct_safe_store_region(THUMB_DATA_ADDRESS, Arm7tdmiMemoryAccessWidth::Word)
+        .unwrap()
+        .expect("expected direct-safe EWRAM store proof");
+
+    assert!(machine.direct_safe_store_proof_is_current(proof).unwrap());
+
+    machine.invalidate_arm7tdmi_decode_cache_for_work_ram_write(THUMB_DATA_ADDRESS, Arm7tdmiMemoryAccessWidth::Word);
+
+    assert!(!machine.direct_safe_store_proof_is_current(proof).unwrap());
 }
 
 #[test]
