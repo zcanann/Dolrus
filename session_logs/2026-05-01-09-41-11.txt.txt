@@ -1,0 +1,33 @@
+GBA performance plan continuation
+
+- Continued from the refreshed GBA performance architecture-wins plan and the latest session logs.
+- The previous direct-safe Thumb load/store work had stopped paying off because remaining misses were mostly unsupported regions, not missing WRAM byte/halfword/store lanes.
+- Added Thumb block-data-transfer shape counters to the ARM7TDMI performance counters:
+  - generic cached dispatch shapes
+  - direct-safe memory-plan miss shapes
+  - register-only run unavailable shapes
+- Exposed the new Thumb block-transfer shape buckets through `gba-boot-smoke` JSON and text output.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the new sampled data and reprioritized the Thumb block-transfer work toward `pop_no_pc` first, then `push_lr`, then no-PC LDM/STM.
+
+Smoke read:
+
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 5 --scenario idle --allow-visual-failures --json-out "..\captures\boot-smoke-after-thumb-block-shapes.json"`
+- Result: `VisibleProgress`.
+- ARM7TDMI counters from that 5s idle sample:
+  - generic cached dispatch: 386655
+  - generic `thumb_load_store`: 84897
+  - generic `thumb_block_data_transfer`: 15453
+  - Thumb block-transfer shapes: `pop_no_pc=8433`, `push_lr=4173`, `store_multiple_no_pc=1184`, `load_multiple_writeback_no_pc=1152`
+  - direct-safe block-transfer miss shapes: none, because block transfers are not yet attempted by the direct-safe executor
+  - direct-safe Thumb load/store miss reasons: `unsupported_region=43278`, `unsupported_operation=100`
+
+Verification:
+
+- `cargo test -p emulation-gba-machine gba_machine_arm7tdmi_performance_counters::tests::thumb_block_data_transfer_shape_classifies_stack_and_multiple_transfer_shapes`
+- `cargo check -p app-headless`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 5 --scenario idle --allow-visual-failures --json-out "..\captures\boot-smoke-after-thumb-block-shapes.json"`
+- `cargo test --workspace`
+
+Next recommended task:
+
+- Add the first direct-safe Thumb block-data-transfer lane for no-PC WRAM stack transfers, starting with `pop_no_pc` because it is the dominant measured shape. Keep PC-in-list, empty-list control transfers, unsupported regions, unaligned bases, and executable WRAM writes on the generic path until each has a focused contract.

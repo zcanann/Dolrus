@@ -28,6 +28,7 @@ Current counter coverage:
 - Instructions executed through direct-safe memory-operation block lanes.
 - Active-tail fallback reasons for diagnostics, empty runtime budget, cursor mismatch/miss, low-power or IRQ exit, direct-safe plan miss/unsupported, register-only run miss, and runtime-boundary deadline.
 - Direct-safe memory-plan miss reason, target address-region, and access-width buckets for Thumb load/store.
+- Thumb block-data-transfer shape buckets for generic dispatch, register-only run misses, and direct-safe plan misses.
 - Runtime quiet-window query count, proven eventless flush count, proven exact-boundary flush count, generic runtime flush count, and scheduler-only fallback count.
 - Decode-cache, block-cache, and active-tail cursor lookup/hit counts.
 
@@ -35,7 +36,9 @@ Remaining measurement refinements should be driven by actual counter gaps, espec
 
 Done enough to proceed when a diagnostic run can distinguish missing opcode coverage, memory-region proof failure, block cursor/cache overhead, or runtime-boundary fallback. Use those numbers to choose the first Priority 2 slice rather than adding more boundary proof helpers.
 
-Latest sampled counter read (`Mario & Luigi - Superstar Saga`, 5s idle, after direct-safe Thumb miss buckets and stale PPU-boundary clamping) says direct-safe memory-plan execution was about 179k instructions and generic `thumb_load_store` was about 107k instructions. The new miss buckets say the remaining direct-safe Thumb load/store misses are almost entirely unsupported regions: about 44.9k unsupported-region misses, led by MMIO `0x4`, ROM `0x8`, and `0xd`; only about 203 misses were unsupported signed operations. Treat this as evidence that more direct-safe WRAM load/store lanes are not the next win.
+Latest sampled counter read (`Mario & Luigi - Superstar Saga`, 5s idle, after Thumb block-transfer shape counters) says direct-safe memory-plan execution was about 155k instructions, generic `thumb_load_store` was about 85k instructions, and generic `thumb_block_data_transfer` was about 15k instructions. The Thumb load/store miss buckets are still almost entirely unsupported regions, led by MMIO `0x4`, ROM `0x8`, and `0xd`, with only about 100 unsupported signed-operation misses. Treat this as evidence that more direct-safe WRAM load/store lanes are not the next win.
+
+The first Thumb block-transfer shape read says the hot generic block-transfer shapes are `pop_no_pc` at about 8.4k, `push_lr` at about 4.2k, `store_multiple_no_pc` at about 1.2k, and `load_multiple_writeback_no_pc` at about 1.2k over the 5s idle smoke. Direct-safe block-transfer miss shapes remain empty because block transfers are not yet attempted by the direct-safe memory-plan executor.
 
 ## Priority 2: Cover Hot Thumb Memory Families
 
@@ -59,7 +62,7 @@ Next target Thumb load/store:
 Second target Thumb block data transfer:
 
 - Add a block-plan lane for common Thumb push/pop and load/store-multiple shapes when the base address proves an aligned direct EWRAM/IWRAM surface.
-- Start with no-PC-list and no-control-transfer forms.
+- Start with `pop_no_pc` and `push_lr`, then widen to `store_multiple_no_pc` and `load_multiple_writeback_no_pc` if the first lane pays off.
 - Keep writeback, stack-pointer updates, and register-list ordering exact.
 - Keep BIOS, MMIO, save memory, GPIO/RTC/EEPROM, VRAM/OAM/palette, unaligned addresses, executable RAM writes, and PC-in-list cases on the generic path until each has a specific contract.
 - Use compact accumulated timing facts instead of rebuilding the generic instruction cycle counter for every transferred word.

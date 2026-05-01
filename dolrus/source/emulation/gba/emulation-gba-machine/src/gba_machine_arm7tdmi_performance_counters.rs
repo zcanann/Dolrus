@@ -1,12 +1,15 @@
 use emulation_arm_arm7tdmi::{
-    Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation, decode_arm7tdmi_thumb_load_store_opcode,
+    Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferOpcode, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation,
+    decode_arm7tdmi_thumb_block_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
+use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX};
 
 pub const GBA_MACHINE_ARM7TDMI_BLOCK_FALLBACK_REASON_COUNT: usize = 9;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ACCESS_WIDTH_COUNT: usize = 4;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT: usize = 16;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT: usize = 7;
 pub const GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT: usize = 18;
+pub const GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_COUNT: usize = 11;
 pub const GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT: usize = 18;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -96,6 +99,123 @@ impl GbaMachineArm7tdmiPerformanceHandlerKind {
             Self::ThumbBlockDataTransfer => "thumb_block_data_transfer",
             Self::ThumbBranch => "thumb_branch",
             Self::ThumbException => "thumb_exception",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiThumbBlockDataTransferShape {
+    Unknown,
+    LoadMultipleWritebackNoProgramCounter,
+    LoadMultipleBaseInListNoProgramCounter,
+    LoadMultipleProgramCounter,
+    EmptyLoadProgramCounter,
+    StoreMultipleNoProgramCounter,
+    EmptyStoreProgramCounter,
+    PushNoLinkRegister,
+    PushLinkRegister,
+    PopNoProgramCounter,
+    PopProgramCounter,
+}
+
+impl GbaMachineArm7tdmiThumbBlockDataTransferShape {
+    pub const ALL: [Self; GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_COUNT] = [
+        Self::Unknown,
+        Self::LoadMultipleWritebackNoProgramCounter,
+        Self::LoadMultipleBaseInListNoProgramCounter,
+        Self::LoadMultipleProgramCounter,
+        Self::EmptyLoadProgramCounter,
+        Self::StoreMultipleNoProgramCounter,
+        Self::EmptyStoreProgramCounter,
+        Self::PushNoLinkRegister,
+        Self::PushLinkRegister,
+        Self::PopNoProgramCounter,
+        Self::PopProgramCounter,
+    ];
+
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Unknown => 0,
+            Self::LoadMultipleWritebackNoProgramCounter => 1,
+            Self::LoadMultipleBaseInListNoProgramCounter => 2,
+            Self::LoadMultipleProgramCounter => 3,
+            Self::EmptyLoadProgramCounter => 4,
+            Self::StoreMultipleNoProgramCounter => 5,
+            Self::EmptyStoreProgramCounter => 6,
+            Self::PushNoLinkRegister => 7,
+            Self::PushLinkRegister => 8,
+            Self::PopNoProgramCounter => 9,
+            Self::PopProgramCounter => 10,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::LoadMultipleWritebackNoProgramCounter => "load_multiple_writeback_no_pc",
+            Self::LoadMultipleBaseInListNoProgramCounter => "load_multiple_base_in_list_no_pc",
+            Self::LoadMultipleProgramCounter => "load_multiple_pc",
+            Self::EmptyLoadProgramCounter => "empty_load_pc",
+            Self::StoreMultipleNoProgramCounter => "store_multiple_no_pc",
+            Self::EmptyStoreProgramCounter => "empty_store_pc",
+            Self::PushNoLinkRegister => "push_no_lr",
+            Self::PushLinkRegister => "push_lr",
+            Self::PopNoProgramCounter => "pop_no_pc",
+            Self::PopProgramCounter => "pop_pc",
+        }
+    }
+
+    pub fn from_opcode_bits(raw_opcode_bits: u16) -> Self {
+        match decode_arm7tdmi_thumb_block_data_transfer_opcode(raw_opcode_bits) {
+            Some(Arm7tdmiThumbBlockDataTransferOpcode::Load {
+                base_register_index: ARM_STACK_POINTER_REGISTER_INDEX,
+                register_list,
+                increment_address: true,
+                pre_index: false,
+            }) => {
+                if register_list == 0 || register_list & (1 << ARM_PROGRAM_COUNTER_REGISTER_INDEX) != 0 {
+                    Self::PopProgramCounter
+                } else {
+                    Self::PopNoProgramCounter
+                }
+            }
+            Some(Arm7tdmiThumbBlockDataTransferOpcode::Store {
+                base_register_index: ARM_STACK_POINTER_REGISTER_INDEX,
+                register_list,
+                increment_address: false,
+                pre_index: true,
+            }) => {
+                if register_list == 0 {
+                    Self::EmptyStoreProgramCounter
+                } else if register_list & (1 << ARM_LINK_REGISTER_INDEX) != 0 {
+                    Self::PushLinkRegister
+                } else {
+                    Self::PushNoLinkRegister
+                }
+            }
+            Some(Arm7tdmiThumbBlockDataTransferOpcode::Load {
+                base_register_index,
+                register_list,
+                ..
+            }) => {
+                if register_list == 0 {
+                    Self::EmptyLoadProgramCounter
+                } else if register_list & (1 << ARM_PROGRAM_COUNTER_REGISTER_INDEX) != 0 {
+                    Self::LoadMultipleProgramCounter
+                } else if register_list & (1 << base_register_index) != 0 {
+                    Self::LoadMultipleBaseInListNoProgramCounter
+                } else {
+                    Self::LoadMultipleWritebackNoProgramCounter
+                }
+            }
+            Some(Arm7tdmiThumbBlockDataTransferOpcode::Store { register_list, .. }) => {
+                if register_list == 0 {
+                    Self::EmptyStoreProgramCounter
+                } else {
+                    Self::StoreMultipleNoProgramCounter
+                }
+            }
+            None => Self::Unknown,
         }
     }
 }
@@ -395,6 +515,9 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     generic_cached_dispatch_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
     direct_safe_memory_plan_missing_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
     register_only_run_unavailable_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
+    generic_cached_dispatch_thumb_block_data_transfer_shape_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_COUNT],
+    direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_COUNT],
+    register_only_run_unavailable_thumb_block_data_transfer_shape_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_COUNT],
     generic_cached_dispatch_thumb_load_store_shape_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT],
     direct_safe_memory_plan_missing_thumb_load_store_shape_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT],
     register_only_run_unavailable_thumb_load_store_shape_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT],
@@ -516,6 +639,22 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         self.register_only_run_unavailable_handler_counts
     }
 
+    pub const fn generic_cached_dispatch_thumb_block_data_transfer_shape_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_COUNT] {
+        self.generic_cached_dispatch_thumb_block_data_transfer_shape_counts
+    }
+
+    pub const fn direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_COUNT] {
+        self.direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_counts
+    }
+
+    pub const fn register_only_run_unavailable_thumb_block_data_transfer_shape_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_COUNT] {
+        self.register_only_run_unavailable_thumb_block_data_transfer_shape_counts
+    }
+
     pub const fn generic_cached_dispatch_thumb_load_store_shape_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT] {
         self.generic_cached_dispatch_thumb_load_store_shape_counts
     }
@@ -567,6 +706,18 @@ impl GbaMachineArm7tdmiPerformanceCounters {
             let shape_index = GbaMachineArm7tdmiThumbLoadStoreShape::from_opcode_bits(raw_opcode_bits).index();
             self.generic_cached_dispatch_thumb_load_store_shape_counts[shape_index] =
                 self.generic_cached_dispatch_thumb_load_store_shape_counts[shape_index].saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_generic_cached_dispatch_thumb_block_data_transfer_shape(
+        &mut self,
+        raw_opcode_bits: u16,
+    ) {
+        if self.enabled {
+            let shape_index = GbaMachineArm7tdmiThumbBlockDataTransferShape::from_opcode_bits(raw_opcode_bits).index();
+            self.generic_cached_dispatch_thumb_block_data_transfer_shape_counts[shape_index] =
+                self.generic_cached_dispatch_thumb_block_data_transfer_shape_counts[shape_index].saturating_add(1);
         }
     }
 
@@ -732,6 +883,18 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     }
 
     #[inline]
+    pub(crate) fn record_direct_safe_memory_plan_missing_thumb_block_data_transfer_shape(
+        &mut self,
+        raw_opcode_bits: u16,
+    ) {
+        if self.enabled {
+            let shape_index = GbaMachineArm7tdmiThumbBlockDataTransferShape::from_opcode_bits(raw_opcode_bits).index();
+            self.direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_counts[shape_index] =
+                self.direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_counts[shape_index].saturating_add(1);
+        }
+    }
+
+    #[inline]
     pub(crate) fn record_direct_safe_memory_plan_missing_access_width(
         &mut self,
         access_width: Option<Arm7tdmiMemoryAccessWidth>,
@@ -795,13 +958,25 @@ impl GbaMachineArm7tdmiPerformanceCounters {
                 self.register_only_run_unavailable_thumb_load_store_shape_counts[shape_index].saturating_add(1);
         }
     }
+
+    #[inline]
+    pub(crate) fn record_register_only_run_unavailable_thumb_block_data_transfer_shape(
+        &mut self,
+        raw_opcode_bits: u16,
+    ) {
+        if self.enabled {
+            let shape_index = GbaMachineArm7tdmiThumbBlockDataTransferShape::from_opcode_bits(raw_opcode_bits).index();
+            self.register_only_run_unavailable_thumb_block_data_transfer_shape_counts[shape_index] =
+                self.register_only_run_unavailable_thumb_block_data_transfer_shape_counts[shape_index].saturating_add(1);
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
         GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiPerformanceCounters,
-        GbaMachineArm7tdmiThumbLoadStoreShape,
+        GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreShape,
     };
     use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 
@@ -867,6 +1042,38 @@ mod tests {
         assert_eq!(
             counters.direct_safe_memory_plan_missing_reason_counts()[GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedRegion.index()],
             0
+        );
+    }
+
+    #[test]
+    fn thumb_block_data_transfer_shape_classifies_stack_and_multiple_transfer_shapes() {
+        assert_eq!(
+            GbaMachineArm7tdmiThumbBlockDataTransferShape::from_opcode_bits(0xB530),
+            GbaMachineArm7tdmiThumbBlockDataTransferShape::PushLinkRegister
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiThumbBlockDataTransferShape::from_opcode_bits(0xB430),
+            GbaMachineArm7tdmiThumbBlockDataTransferShape::PushNoLinkRegister
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiThumbBlockDataTransferShape::from_opcode_bits(0xBC30),
+            GbaMachineArm7tdmiThumbBlockDataTransferShape::PopNoProgramCounter
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiThumbBlockDataTransferShape::from_opcode_bits(0xBD30),
+            GbaMachineArm7tdmiThumbBlockDataTransferShape::PopProgramCounter
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiThumbBlockDataTransferShape::from_opcode_bits(0xC306),
+            GbaMachineArm7tdmiThumbBlockDataTransferShape::StoreMultipleNoProgramCounter
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiThumbBlockDataTransferShape::from_opcode_bits(0xC904),
+            GbaMachineArm7tdmiThumbBlockDataTransferShape::LoadMultipleWritebackNoProgramCounter
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiThumbBlockDataTransferShape::from_opcode_bits(0xC803),
+            GbaMachineArm7tdmiThumbBlockDataTransferShape::LoadMultipleBaseInListNoProgramCounter
         );
     }
 }

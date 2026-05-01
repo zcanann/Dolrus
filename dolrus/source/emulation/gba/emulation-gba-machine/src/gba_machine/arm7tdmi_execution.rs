@@ -376,6 +376,11 @@ impl GbaMachine {
                     .record_direct_safe_memory_plan_missing_thumb_load_store_shape(active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16);
                 let diagnostic = self.direct_safe_thumb_load_store_memory_plan_miss_diagnostic(active_block_tail_cursor)?;
                 self.record_direct_safe_memory_plan_missing_diagnostic(diagnostic);
+            } else if active_block_tail_cursor.decoded_instruction().handler_kind == DecodedHandlerKind::ThumbBlockDataTransfer {
+                self.arm7tdmi_performance_counters
+                    .record_direct_safe_memory_plan_missing_thumb_block_data_transfer_shape(
+                        active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16,
+                    );
             }
             return Ok(None);
         };
@@ -799,6 +804,11 @@ impl GbaMachine {
             if active_block_tail_cursor.decoded_instruction().handler_kind == DecodedHandlerKind::ThumbLoadStore {
                 self.arm7tdmi_performance_counters
                     .record_register_only_run_unavailable_thumb_load_store_shape(active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16);
+            } else if active_block_tail_cursor.decoded_instruction().handler_kind == DecodedHandlerKind::ThumbBlockDataTransfer {
+                self.arm7tdmi_performance_counters
+                    .record_register_only_run_unavailable_thumb_block_data_transfer_shape(
+                        active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16,
+                    );
             }
             return Ok(None);
         };
@@ -1536,6 +1546,9 @@ impl GbaMachine {
             if cached_decoded_instruction.handler_kind == DecodedHandlerKind::ThumbLoadStore {
                 self.arm7tdmi_performance_counters
                     .record_generic_cached_dispatch_thumb_load_store_shape(cached_decoded_instruction.raw_opcode_bits as u16);
+            } else if cached_decoded_instruction.handler_kind == DecodedHandlerKind::ThumbBlockDataTransfer {
+                self.arm7tdmi_performance_counters
+                    .record_generic_cached_dispatch_thumb_block_data_transfer_shape(cached_decoded_instruction.raw_opcode_bits as u16);
             }
         }
         Ok((instruction_step, cached_decoded_instruction))
