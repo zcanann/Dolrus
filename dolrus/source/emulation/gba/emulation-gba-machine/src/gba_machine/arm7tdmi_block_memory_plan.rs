@@ -1,5 +1,7 @@
 use common_errors::DolrusError;
-use emulation_arm_arm7tdmi::{Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbLoadStoreOpcode, decode_arm7tdmi_thumb_load_store_opcode};
+use emulation_arm_arm7tdmi::{
+    Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation, decode_arm7tdmi_thumb_load_store_opcode,
+};
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_gba_memory::GbaMemoryMapDirectSafeLoadSurface;
 
@@ -13,6 +15,7 @@ pub(super) struct GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
     memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
     address: u32,
     access_width: Arm7tdmiMemoryAccessWidth,
+    destination_register_index: usize,
     surface: GbaMemoryMapDirectSafeLoadSurface,
 }
 
@@ -21,12 +24,14 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
         memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
+        destination_register_index: usize,
         surface: GbaMemoryMapDirectSafeLoadSurface,
     ) -> Self {
         Self {
             memory_plan_kind,
             address,
             access_width,
+            destination_register_index,
             surface,
         }
     }
@@ -41,6 +46,10 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
 
     pub(super) const fn access_width(self) -> Arm7tdmiMemoryAccessWidth {
         self.access_width
+    }
+
+    pub(super) const fn destination_register_index(self) -> usize {
+        self.destination_register_index
     }
 
     pub(super) const fn surface(self) -> GbaMemoryMapDirectSafeLoadSurface {
@@ -59,6 +68,9 @@ impl GbaMachine {
 
         match active_block_tail_cursor.memory_plan_kind() {
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad => self.prove_direct_safe_thumb_literal_load_block_memory_plan(active_block_tail_cursor),
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset => {
+                self.prove_direct_safe_thumb_immediate_offset_load_block_memory_plan(active_block_tail_cursor)
+            }
             _ => Ok(None),
         }
     }
@@ -67,8 +79,10 @@ impl GbaMachine {
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
-        let Some(Arm7tdmiThumbLoadStoreOpcode::LiteralLoad { immediate_offset, .. }) =
-            decode_arm7tdmi_thumb_load_store_opcode(active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16)
+        let Some(Arm7tdmiThumbLoadStoreOpcode::LiteralLoad {
+            destination_register_index,
+            immediate_offset,
+        }) = decode_arm7tdmi_thumb_load_store_opcode(active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16)
         else {
             return Ok(None);
         };
@@ -85,6 +99,40 @@ impl GbaMachine {
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad,
             Arm7tdmiMemoryAccessWidth::Word.aligned_address(load_address),
             Arm7tdmiMemoryAccessWidth::Word,
+            destination_register_index,
+            surface,
+        )))
+    }
+
+    fn prove_direct_safe_thumb_immediate_offset_load_block_memory_plan(
+        &self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
+        let Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset {
+            base_register_index,
+            data_register_index,
+            immediate_offset,
+            operation: Arm7tdmiThumbLoadStoreOperation::LoadWord,
+        }) = decode_arm7tdmi_thumb_load_store_opcode(active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16)
+        else {
+            return Ok(None);
+        };
+
+        let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
+        let load_address = base_address.wrapping_add(immediate_offset);
+        if load_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(load_address) {
+            return Ok(None);
+        }
+
+        let Some(surface) = self.memory_map.direct_safe_word_load_surface(load_address)? else {
+            return Ok(None);
+        };
+
+        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset,
+            load_address,
+            Arm7tdmiMemoryAccessWidth::Word,
+            data_register_index,
             surface,
         )))
     }

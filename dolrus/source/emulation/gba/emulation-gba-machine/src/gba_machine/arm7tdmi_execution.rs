@@ -1,10 +1,9 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{
     Arm7tdmiArmBlockDataTransferExecutionOutcome, Arm7tdmiArmOpcodeExecutionOutcome, Arm7tdmiArmOpcodeFamily, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth,
-    Arm7tdmiThumbLoadStoreExecutionOutcome, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbOpcodeExecutionOutcome, Arm7tdmiThumbOpcodeFamily,
-    decode_arm7tdmi_thumb_load_store_opcode, execute_decoded_arm7tdmi_arm_block_data_transfer_opcode,
-    execute_decoded_arm7tdmi_thumb_block_data_transfer_opcode, try_execute_arm7tdmi_arm_opcode, try_execute_arm7tdmi_arm_opcode_in_family,
-    try_execute_arm7tdmi_thumb_opcode, try_execute_arm7tdmi_thumb_opcode_in_family,
+    Arm7tdmiThumbLoadStoreExecutionOutcome, Arm7tdmiThumbOpcodeExecutionOutcome, Arm7tdmiThumbOpcodeFamily,
+    execute_decoded_arm7tdmi_arm_block_data_transfer_opcode, execute_decoded_arm7tdmi_thumb_block_data_transfer_opcode, try_execute_arm7tdmi_arm_opcode,
+    try_execute_arm7tdmi_arm_opcode_in_family, try_execute_arm7tdmi_thumb_opcode, try_execute_arm7tdmi_thumb_opcode_in_family,
 };
 use emulation_arm_core::{
     ARM_GENERAL_REGISTER_COUNT, ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister,
@@ -340,7 +339,10 @@ impl GbaMachine {
         let Some(direct_safe_plan) = self.prove_direct_safe_arm7tdmi_block_memory_plan(active_block_tail_cursor)? else {
             return Ok(None);
         };
-        if direct_safe_plan.memory_plan_kind() != GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad {
+        if !matches!(
+            direct_safe_plan.memory_plan_kind(),
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
+        ) {
             return Ok(None);
         }
 
@@ -358,12 +360,7 @@ impl GbaMachine {
         }
 
         let opcode_bits = cached_decoded_instruction.raw_opcode_bits as u16;
-        let Some(Arm7tdmiThumbLoadStoreOpcode::LiteralLoad {
-            destination_register_index, ..
-        }) = decode_arm7tdmi_thumb_load_store_opcode(opcode_bits)
-        else {
-            return Ok(None);
-        };
+        let destination_register_index = direct_safe_plan.destination_register_index();
 
         #[cfg(test)]
         {

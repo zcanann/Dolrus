@@ -1,0 +1,24 @@
+Session: Direct-safe Thumb immediate-offset word loads
+
+Context read:
+- README.md delivery priorities, docs/architecture/dependency-rules.md, docs/architecture/gba-performance-next-architecture-wins.md, and the two newest session logs.
+- Continued from the compact direct-safe Thumb literal load timing handoff.
+
+Changed:
+- Extended GbaMachineArm7tdmiDirectSafeBlockMemoryPlan to carry the destination register, so direct-safe memory-plan execution does not need shape-specific decode in the executor.
+- Added direct-safe proof for Thumb immediate-offset LoadWord instructions whose live base register plus immediate offset resolves to an aligned EWRAM/IWRAM/common ROM word surface.
+- Rejected unaligned immediate word-load addresses from the direct-safe proof so the generic ARM7TDMI load-rotation behavior remains authoritative.
+- Let the runtime-safe active-tail memory-plan slot expose only Thumb literal loads and Thumb immediate-offset word loads for direct-safe proof attempts.
+- Reused the existing compact direct-safe load timing path for both Thumb literal and immediate-offset word loads.
+- Added regression coverage for immediate-offset proof, unaligned fallback, and direct-safe-vs-generic runtime-visible state.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md with the landed slice and the next likely memory-plan expansion.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine thumb_immediate_load
+- cargo test -p emulation-gba-machine direct_safe_thumb_immediate
+- cargo test -p emulation-gba-machine arm7tdmi_execution_tests::block_store_tests
+- cargo test --workspace
+
+Next:
+- Extend the direct-safe memory-plan lane to another common load shape with the same conservative surface contract. Good candidates are aligned Thumb register-offset word loads or the smallest ARM single-data-transfer LoadWord slice.

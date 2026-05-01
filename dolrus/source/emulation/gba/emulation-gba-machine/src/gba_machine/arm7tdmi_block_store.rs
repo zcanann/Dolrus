@@ -1773,11 +1773,31 @@ fn block_op_requires_runtime_fence(block_op: DecodedBlockOp) -> bool {
 }
 
 fn block_op_can_attempt_direct_safe_runtime_memory_plan(block_op: DecodedBlockOp) -> bool {
-    !block_op.flags.writes_program_counter_candidate()
-        && !block_op.flags.control_transfer_candidate()
-        && !block_op.flags.hle_software_interrupt_candidate()
-        && !block_op.flags.slow_path_required()
-        && GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op(block_op) == GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
+    if block_op.flags.writes_program_counter_candidate()
+        || block_op.flags.control_transfer_candidate()
+        || block_op.flags.hle_software_interrupt_candidate()
+        || block_op.flags.slow_path_required()
+    {
+        return false;
+    }
+
+    match GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op(block_op) {
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad => true,
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset => {
+            thumb_immediate_offset_load_word_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16)
+        }
+        _ => false,
+    }
+}
+
+fn thumb_immediate_offset_load_word_can_attempt_direct_safe_memory_plan(raw_opcode_bits: u16) -> bool {
+    matches!(
+        decode_arm7tdmi_thumb_load_store_opcode(raw_opcode_bits),
+        Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset {
+            operation: Arm7tdmiThumbLoadStoreOperation::LoadWord,
+            ..
+        })
+    )
 }
 
 fn block_op_is_register_only_run_candidate(block_op: DecodedBlockOp) -> bool {
