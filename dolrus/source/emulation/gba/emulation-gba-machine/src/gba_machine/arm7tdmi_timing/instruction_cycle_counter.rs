@@ -165,6 +165,56 @@ pub(crate) fn direct_safe_load_block_transfer_materialized_instruction_timing_ou
     game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     timing_surface: GbaMachineArm7tdmiTimingSurface,
 ) -> Result<GbaMachineArm7tdmiInstructionTimingOutcome, DolrusError> {
+    direct_safe_block_transfer_materialized_instruction_timing_outcome(
+        fetch_kind,
+        instruction_address,
+        instruction_fetch_timing_plan,
+        instruction_access_width,
+        data_address,
+        transfer_word_count,
+        true,
+        GbaMachineArm7tdmiAccessSource::DataLoad,
+        game_pak_prefetch_state,
+        timing_surface,
+    )
+}
+
+pub(crate) fn direct_safe_store_block_transfer_materialized_instruction_timing_outcome(
+    fetch_kind: GbaMachineArm7tdmiFetchKind,
+    instruction_address: u32,
+    instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+    instruction_access_width: Arm7tdmiMemoryAccessWidth,
+    data_address: u32,
+    transfer_word_count: u8,
+    game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+    timing_surface: GbaMachineArm7tdmiTimingSurface,
+) -> Result<GbaMachineArm7tdmiInstructionTimingOutcome, DolrusError> {
+    direct_safe_block_transfer_materialized_instruction_timing_outcome(
+        fetch_kind,
+        instruction_address,
+        instruction_fetch_timing_plan,
+        instruction_access_width,
+        data_address,
+        transfer_word_count,
+        false,
+        GbaMachineArm7tdmiAccessSource::DataStore,
+        game_pak_prefetch_state,
+        timing_surface,
+    )
+}
+
+fn direct_safe_block_transfer_materialized_instruction_timing_outcome(
+    fetch_kind: GbaMachineArm7tdmiFetchKind,
+    instruction_address: u32,
+    instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+    instruction_access_width: Arm7tdmiMemoryAccessWidth,
+    data_address: u32,
+    transfer_word_count: u8,
+    load_operation: bool,
+    data_access_source: GbaMachineArm7tdmiAccessSource,
+    game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+    timing_surface: GbaMachineArm7tdmiTimingSurface,
+) -> Result<GbaMachineArm7tdmiInstructionTimingOutcome, DolrusError> {
     let fetch_access_kind = match fetch_kind {
         GbaMachineArm7tdmiFetchKind::NonSequential => GbaMachineArm7tdmiAccessKind::NonSequential,
         GbaMachineArm7tdmiFetchKind::Sequential => GbaMachineArm7tdmiAccessKind::Sequential,
@@ -199,21 +249,21 @@ pub(crate) fn direct_safe_load_block_transfer_materialized_instruction_timing_ou
         timing_surface,
         data_access_region,
         Arm7tdmiMemoryAccessWidth::Word,
-        GbaMachineArm7tdmiAccessSource::DataLoad,
+        data_access_source,
         GbaMachineArm7tdmiAccessKind::NonSequential,
     );
     let sequential_access_cycle_count = access_cycle_count_for_region(
         timing_surface,
         data_access_region,
         Arm7tdmiMemoryAccessWidth::Word,
-        GbaMachineArm7tdmiAccessSource::DataLoad,
+        data_access_source,
         GbaMachineArm7tdmiAccessKind::Sequential,
     );
     let data_access_cycle_count = desired_block_data_transfer_body_cycle_count(
         nonsequential_access_cycle_count,
         sequential_access_cycle_count,
         u32::from(transfer_word_count),
-        true,
+        load_operation,
     )?;
     total_cycle_count = total_cycle_count
         .checked_add(data_access_cycle_count)

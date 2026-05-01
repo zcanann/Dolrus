@@ -36,9 +36,9 @@ Remaining measurement refinements should be driven by actual counter gaps, espec
 
 Done enough to proceed when a diagnostic run can distinguish missing opcode coverage, memory-region proof failure, block cursor/cache overhead, or runtime-boundary fallback. Use those numbers to choose the first Priority 2 slice rather than adding more boundary proof helpers.
 
-Latest sampled counter read (`Mario & Luigi - Superstar Saga`, 5s idle, after the first Thumb POP direct-safe lane) says direct-safe memory-plan execution was about 188k instructions, generic `thumb_load_store` was about 107k instructions, and generic `thumb_block_data_transfer` was about 11.5k instructions. The direct-safe Thumb block-transfer miss bucket is now empty, which means the attempted `pop_no_pc` cases are either proven safe and executed directly or conservatively kept out of active-tail execution before the direct-safe executor is asked.
+Latest sampled counter read (`Mario & Luigi - Superstar Saga`, 5s idle, after the Thumb `pop_no_pc` and `push_lr` direct-safe lanes) says direct-safe memory-plan execution was about 192k instructions, generic `thumb_load_store` was about 110k instructions, and the direct-safe Thumb block-transfer miss bucket is still empty. The remaining active-tail Thumb block-transfer misses are now concentrated in `pop_no_pc` cases that never reach the direct-safe executor and a tiny residual `push_lr` tail, so the next block-transfer work should widen coverage rather than rework `push_lr`.
 
-The current hot generic Thumb block-transfer shapes are `push_lr` at about 5.3k, `store_multiple_no_pc` at about 2.4k, `load_multiple_writeback_no_pc` at about 2.3k, and residual `pop_no_pc` at about 1.5k over the 5s idle smoke. Treat this as evidence that the next measured win is store-side Thumb block transfer, not more EWRAM/IWRAM single load/store variants.
+The current generic Thumb block-transfer shape counters still show `push_lr` at about 5.3k, `store_multiple_no_pc` at about 2.4k, `load_multiple_writeback_no_pc` at about 2.4k, and residual `pop_no_pc` at about 1.5k over the 5s idle smoke. Since the active-tail `push_lr` miss bucket fell to about 87 after the direct-safe lane, treat `store_multiple_no_pc` as the next measured block-transfer win.
 
 ## Priority 2: Cover Hot Thumb Block Transfers
 
@@ -48,20 +48,21 @@ Current Thumb block-transfer state:
 
 - Direct-safe `pop_no_pc` for aligned EWRAM/IWRAM stack loads is in place.
 - The `pop_no_pc` lane keeps writeback and register-list ordering exact, rejects unaligned stack bases, rejects PC-in-list/empty-list/base-in-list cases, and leaves special regions on the generic path.
-- Compact accumulated timing for direct-safe block loads is in place.
+- Direct-safe `push_lr` for aligned EWRAM/IWRAM stack stores is in place.
+- The `push_lr` lane preserves descending stack start address, stack-pointer writeback, LR inclusion, register-list ordering, per-word executable WRAM invalidation, and stops carrying the active-tail cursor after a store.
+- Compact accumulated timing for direct-safe block loads and stores is in place.
 - Thumb block-transfer shape counters are in the boot-smoke text and JSON output for generic dispatch, register-only run misses, and direct-safe plan misses.
 
 Next target Thumb block transfer:
 
-- Add a direct-safe `push_lr` lane for aligned EWRAM/IWRAM stack stores.
+- Add direct-safe `store_multiple_no_pc` for aligned EWRAM/IWRAM store-multiple.
 - Keep store-side executable WRAM invalidation exact: invalidate each written word span or a proven compact range, and stop carrying the active-tail cursor after the store.
-- Preserve stack-pointer writeback, descending push start address, LR inclusion, and register-list ordering exactly.
-- Keep BIOS, MMIO, save memory, GPIO/RTC/EEPROM, VRAM/OAM/palette, unaligned addresses, PC-in-list/empty-list edge cases, and unsupported stack regions on the generic path.
+- Preserve base writeback, address sequencing, and register-list ordering exactly.
+- Keep BIOS, MMIO, save memory, GPIO/RTC/EEPROM, VRAM/OAM/palette, unaligned addresses, PC-in-list/empty-list edge cases, and unsupported base regions on the generic path.
 - Reuse compact accumulated timing for block stores rather than rebuilding the generic instruction cycle counter per transferred word.
 
-After `push_lr`, widen only if the smoke/profile still shows the family hot:
+After `store_multiple_no_pc`, widen only if the smoke/profile still shows the family hot:
 
-- Add `store_multiple_no_pc` for aligned EWRAM/IWRAM store-multiple.
 - Add `load_multiple_writeback_no_pc` for aligned EWRAM/IWRAM load-multiple without PC.
 - Keep load-with-base-in-list, PC-in-list, empty-list, special-region, and unaligned cases generic until each has a focused contract.
 

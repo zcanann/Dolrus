@@ -1,0 +1,36 @@
+Session: 2026-05-01 10:29:54
+
+Runbook:
+- Continued the execution runbook from the current GBA performance architecture plan.
+- Followed the next active slice from the architecture wins doc and recent logs: direct-safe Thumb block-transfer store coverage for PUSH with LR.
+
+Changes:
+- Added a direct-safe Thumb `push_lr` block-transfer lane for aligned EWRAM/IWRAM stack stores.
+- Generalized the direct-safe Thumb block-transfer plan to carry a load/store operation while preserving the existing `pop_no_pc` load lane.
+- Added direct-safe block-store timing using the same compact materialized timing path as direct-safe block loads.
+- Store lane preserves descending PUSH start address, SP writeback, LR inclusion, register-list walk order, and stops carrying the active-tail cursor after the store.
+- Store lane invalidates executable WRAM decode/block cache coverage for each written word before writing through the direct-safe store surface.
+- Updated block-store candidate detection so `push_lr` can be attempted by the direct-safe executor.
+- Added focused tests for aligned `push_lr` matching the generic path and unaligned stack bases remaining generic.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to move `push_lr` into completed/current state and promote `store_multiple_no_pc` as the next priority slice.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_push -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb -- --nocapture`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 5 --scenario idle --allow-visual-failures --json-out "..\captures\boot-smoke-after-thumb-push-direct-safe.json"`
+- `cargo test --workspace`
+- `git diff --check`
+
+Smoke counters:
+- Status: EndedOnSolidWhiteFrame with visible frames; same known visual classification as recent smokes.
+- `direct_safe=191870`
+- `generic_handlers`: `thumb_load_store=110404`
+- `thumb_block_shapes`: `push_lr=5297`, `store_multiple_no_pc=2426`, `load_multiple_writeback_no_pc=2394`, `pop_no_pc=1539`
+- `register_only_tbdt_miss_shapes`: `pop_no_pc=9427`, `push_lr=87`
+- `direct_safe_tbdt_missing_shapes=[none]`
+- `fallbacks`: `direct_safe_memory_plan_missing=46149`
+
+Notes:
+- The direct-safe block-transfer miss bucket is still empty. The remaining `push_lr` signal is mostly generic cached dispatch outside the active-tail direct-safe attempt path, while active-tail `push_lr` misses dropped to a tiny residual.
+- Next recommended slice: direct-safe Thumb `store_multiple_no_pc` for aligned EWRAM/IWRAM store-multiple, with exact per-word invalidation and cursor stop after stores.
