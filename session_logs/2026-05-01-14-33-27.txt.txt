@@ -1,0 +1,38 @@
+Session: 2026-05-01 14:33:27
+
+Runbook context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-01-13-29-41.txt.txt
+- session_logs/2026-05-01-13-10-56.txt.txt
+- docs/architecture/gba-performance-next-architecture-wins.md
+
+Work completed:
+- Investigated the latest desktop CPU profile supplied by the repo owner.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md to remove completed implementation work from the active task list, add new work exposed by the profile, and reorder the plan by execution priority.
+
+Findings:
+- The architecture direction is still right, but the latest profile says throughput is not yet on track.
+- Generic cached ARM7TDMI execution remains the largest bucket at about 42% total CPU.
+- Runtime-boundary work got hotter after the correctness safety net: proven quiet-window servicing, generic runtime stepping, exact-boundary service, machine-local quiet-window queries, and scheduler-boundary lookup are all prominent.
+- The last scheduler-only shortcut backfired for the reason captured in the prior session: unchecked scheduler proof use can step past live timer boundaries.
+- The next real win is versioned runtime fact invalidation, not more broad live rechecks and not another ad hoc proof helper.
+- Thumb block-transfer remains hot enough to keep as the next opcode-family investigation after runtime fact work.
+- PPU scanline capture/output and linked-session stepping are now visible enough to stay on the prioritized plan, but should not displace runtime-boundary work yet.
+
+Doc priority order after this update:
+1. Replace broad runtime rechecks with versioned facts.
+2. Carry one block-owned runtime deadline.
+3. Explain residual hot Thumb block transfers.
+4. Keep block cursors and decode facts hot.
+5. Widen independent linked-session windows.
+6. Prepare PPU scanline work, then optimize it.
+7. Keep Thumb load/store coverage profile-led.
+
+Validation:
+- Documentation-only change. Cargo tests were not run.
+
+Next recommended work:
+- Implement runtime-boundary fact generations and stale-source counters first.
+- Keep the live recheck fallback for unknown or simultaneous boundary cases until each invalidation source has focused coverage.
+- Reprofile after that complete priority slice before adding more opcode lanes.
