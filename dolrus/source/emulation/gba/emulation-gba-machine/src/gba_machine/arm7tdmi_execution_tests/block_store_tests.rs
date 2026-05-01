@@ -1,11 +1,12 @@
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::{ARM_GENERAL_REGISTER_COUNT, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
+use emulation_gba_memory::GbaMemoryMapDirectSafeLoadSurface;
 
 use super::super::{
     GbaMachine, arm7tdmi_block_store::GbaMachineArm7tdmiBlockMemoryPlanKind, arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiMachineWorkRamWriteContext,
     arm7tdmi_timing::GbaMachineArm7tdmiAccessRegion,
 };
-use super::execution_test_support::{write_halfword, write_word};
+use super::execution_test_support::{build_test_cartridge_rom, write_halfword, write_word};
 use crate::GbaMachineStepOutcome;
 
 const FIRST_INSTRUCTION_ADDRESS: u32 = 0x0200_0000;
@@ -31,7 +32,14 @@ const ARM_MRS_R1_CPSR_OPCODE: u32 = 0xE10F_1000;
 const ARM_MSR_CPSR_FLAGS_IMMEDIATE_OPCODE: u32 = 0xE328_F480;
 const THUMB_HIGH_REGISTER_NOP_OPCODE: u16 = 0x46C0;
 const THUMB_LDR_R1_R2_IMMEDIATE_OPCODE: u16 = 0x6851;
+const THUMB_LDR_R1_LITERAL_EWRAM_OPCODE: u16 = 0x493F;
+const THUMB_LDR_R1_LITERAL_MAX_OFFSET_OPCODE: u16 = 0x49FF;
 const THUMB_BRANCH_TO_BLOCK_START_OPCODE: u16 = 0xE7FB;
+const THUMB_LITERAL_EWRAM_DATA_ADDRESS: u32 = 0x0200_0200;
+const THUMB_IWRAM_IO_PROOF_FIRST_INSTRUCTION_ADDRESS: u32 = 0x03FF_FC00;
+const THUMB_IWRAM_IO_PROOF_SECOND_INSTRUCTION_ADDRESS: u32 = THUMB_IWRAM_IO_PROOF_FIRST_INSTRUCTION_ADDRESS + 2;
+const THUMB_ROM_FIRST_INSTRUCTION_ADDRESS: u32 = 0x0800_0000;
+const THUMB_ROM_LITERAL_DATA_ADDRESS: u32 = 0x0800_0400;
 
 #[test]
 fn arm_work_ram_conservative_block_reuses_the_same_cached_block_after_looping_back() {
@@ -178,6 +186,67 @@ fn active_tail_cursor_view_rejects_mismatched_execution_mode() {
     assert!(
         machine
             .active_arm7tdmi_block_tail_cursor_for_current_execution()
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn thumb_literal_load_memory_plan_proves_direct_safe_ewram_word_surface() {
+    let mut machine = build_thumb_register_then_literal_ewram_load_block_test_machine();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), THUMB_FIRST_INSTRUCTION_ADDRESS);
+    let direct_safe_plan = machine
+        .prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution()
+        .unwrap()
+        .expect("expected the Thumb literal load to prove a direct-safe EWRAM word surface");
+
+    assert_eq!(direct_safe_plan.memory_plan_kind(), GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad);
+    assert_eq!(direct_safe_plan.access_width(), Arm7tdmiMemoryAccessWidth::Word);
+    assert_eq!(direct_safe_plan.address(), THUMB_LITERAL_EWRAM_DATA_ADDRESS);
+    assert_eq!(
+        direct_safe_plan.surface(),
+        GbaMemoryMapDirectSafeLoadSurface::Ewram {
+            local_address: THUMB_LITERAL_EWRAM_DATA_ADDRESS - 0x0200_0000,
+        }
+    );
+}
+
+#[test]
+fn thumb_literal_load_memory_plan_proves_direct_safe_rom_word_surface() {
+    let mut machine = build_thumb_rom_register_then_literal_load_block_test_machine();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), THUMB_ROM_FIRST_INSTRUCTION_ADDRESS);
+    let direct_safe_plan = machine
+        .prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution()
+        .unwrap()
+        .expect("expected the Thumb literal load to prove a direct-safe ROM word surface");
+
+    assert_eq!(direct_safe_plan.memory_plan_kind(), GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad);
+    assert_eq!(direct_safe_plan.access_width(), Arm7tdmiMemoryAccessWidth::Word);
+    assert_eq!(direct_safe_plan.address(), THUMB_ROM_LITERAL_DATA_ADDRESS);
+    assert_eq!(
+        direct_safe_plan.surface(),
+        GbaMemoryMapDirectSafeLoadSurface::Rom {
+            cartridge_local_address: THUMB_ROM_LITERAL_DATA_ADDRESS - 0x0800_0000,
+        }
+    );
+}
+
+#[test]
+fn thumb_literal_load_memory_plan_rejects_io_surface() {
+    let mut machine = build_thumb_iwram_register_then_literal_io_load_block_test_machine();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), THUMB_IWRAM_IO_PROOF_FIRST_INSTRUCTION_ADDRESS);
+    assert!(
+        machine
+            .prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution()
             .unwrap()
             .is_none()
     );
@@ -871,6 +940,70 @@ fn build_thumb_register_operation_block_test_machine() -> GbaMachine {
             register_file.apply_cpsr(program_status_register)?;
             register_file.write_register(8, 0x1234_5678)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_thumb_register_then_literal_ewram_load_block_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, THUMB_FIRST_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    write_halfword(&mut machine, THUMB_SECOND_INSTRUCTION_ADDRESS, THUMB_LDR_R1_LITERAL_EWRAM_OPCODE);
+    write_halfword(&mut machine, THUMB_THIRD_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    write_halfword(&mut machine, THUMB_BRANCH_INSTRUCTION_ADDRESS, THUMB_BRANCH_TO_BLOCK_START_OPCODE);
+    write_word(&mut machine, THUMB_LITERAL_EWRAM_DATA_ADDRESS, 0xCAFE_BABE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(8, 0x1234_5678)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_thumb_iwram_register_then_literal_io_load_block_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, THUMB_IWRAM_IO_PROOF_FIRST_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    write_halfword(
+        &mut machine,
+        THUMB_IWRAM_IO_PROOF_SECOND_INSTRUCTION_ADDRESS,
+        THUMB_LDR_R1_LITERAL_MAX_OFFSET_OPCODE,
+    );
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(8, 0x1234_5678)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_IWRAM_IO_PROOF_FIRST_INSTRUCTION_ADDRESS + 4)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_thumb_rom_register_then_literal_load_block_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut rom_bytes = build_test_cartridge_rom(0x0000_0800);
+    rom_bytes[0x0000..0x0002].copy_from_slice(&THUMB_HIGH_REGISTER_NOP_OPCODE.to_le_bytes());
+    rom_bytes[0x0002..0x0004].copy_from_slice(&THUMB_LDR_R1_LITERAL_MAX_OFFSET_OPCODE.to_le_bytes());
+    rom_bytes[0x0400..0x0404].copy_from_slice(&0xCAFE_BABEu32.to_le_bytes());
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(8, 0x1234_5678)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_ROM_FIRST_INSTRUCTION_ADDRESS + 4)
         })
         .unwrap();
     machine.arm7tdmi_execution_enabled = true;

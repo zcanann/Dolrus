@@ -1,0 +1,23 @@
+GBA performance architecture checkpoint.
+
+Context:
+- Continued after block memory-plan kind preclassification.
+- The next architecture-doc item was the first runtime address proof for direct-safe memory-plan execution.
+
+Changes:
+- Added a memory-map direct-safe word-load surface classifier for EWRAM, IWRAM, and common visible ROM.
+- Added a GBA machine block-memory-plan proof helper for Thumb literal word loads.
+- The proof uses the live Thumb PC and cached block memory-plan metadata, then accepts only direct ROM/WRAM surfaces.
+- IO and other special regions remain unproven and therefore stay on the generic path.
+- Kept the active-tail cursor memory-plan kind available to machine internals so execution can consume the proof next.
+- Added focused block-store tests covering direct-safe EWRAM, direct-safe ROM, and rejected IO.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the completed proof slice.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine block_store_tests -- --nocapture
+- cargo test --workspace
+
+Next:
+- Use the Thumb literal proof in the runtime-safe active-tail loop to execute the first direct-safe load shape without materializing the full generic memory path.
+- Keep timing exact: preserve data access timing, prefetch state, and runtime boundary batching, and keep all unproven memory surfaces on the existing generic path.

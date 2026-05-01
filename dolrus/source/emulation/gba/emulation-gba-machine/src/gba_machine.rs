@@ -1,3 +1,4 @@
+mod arm7tdmi_block_memory_plan;
 mod arm7tdmi_block_store;
 mod arm7tdmi_decode_cache;
 mod arm7tdmi_execution;

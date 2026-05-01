@@ -24,6 +24,13 @@ use crate::gba_memory_region::{GbaMemoryRegion, GbaMemoryWritePolicy};
 use crate::gba_video_ram::GbaVideoRam;
 use crate::gba_vram_access_policy;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMemoryMapDirectSafeLoadSurface {
+    Ewram { local_address: u32 },
+    Iwram { local_address: u32 },
+    Rom { cartridge_local_address: u32 },
+}
+
 const GBA_BIOS_START_ADDRESS: u32 = 0x0000_0000;
 const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
 
@@ -413,6 +420,36 @@ impl GbaMemoryMap {
         }
 
         translate_game_pak_cartridge_local_address(address)
+    }
+
+    pub fn direct_safe_word_load_surface(
+        &self,
+        address: u32,
+    ) -> Result<Option<GbaMemoryMapDirectSafeLoadSurface>, DolrusError> {
+        let aligned_address = Arm7tdmiMemoryAccessWidth::Word.aligned_address(normalize_bus_address(address));
+        match aligned_address >> 24 {
+            0x02 => Ok(Some(GbaMemoryMapDirectSafeLoadSurface::Ewram {
+                local_address: mirrored_local_address_with_mask(aligned_address, GBA_EWRAM_START_ADDRESS, GBA_EWRAM_LOCAL_MASK),
+            })),
+            0x03 => Ok(Some(GbaMemoryMapDirectSafeLoadSurface::Iwram {
+                local_address: mirrored_local_address_with_mask(aligned_address, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_LOCAL_MASK),
+            })),
+            0x08..=0x0C => {
+                let Some(cartridge_local_address) = self.common_visible_rom_local_address(aligned_address) else {
+                    return Ok(None);
+                };
+                if self
+                    .cartridge()?
+                    .read_common_case_rom_word_aligned(cartridge_local_address)
+                    .is_none()
+                {
+                    return Ok(None);
+                }
+
+                Ok(Some(GbaMemoryMapDirectSafeLoadSurface::Rom { cartridge_local_address }))
+            }
+            _ => Ok(None),
+        }
     }
 
     pub fn opcode_prefetch_requires_materialized_bits(

@@ -468,8 +468,7 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
         self.instruction_address
     }
 
-    #[cfg(test)]
-    pub(crate) const fn memory_plan_kind(self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
+    pub(super) const fn memory_plan_kind(self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
         self.memory_plan_kind
     }
 
