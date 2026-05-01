@@ -31,7 +31,7 @@ use super::arm7tdmi_timing::{
 };
 use super::hle_software_interrupt::{decode_hle_arm_software_interrupt, decode_hle_thumb_software_interrupt};
 use crate::gba_machine_arm7tdmi_instruction_step::{GbaMachineArm7tdmiInstructionExecutionOutcome, GbaMachineArm7tdmiInstructionStep};
-use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiBlockFallbackReason;
+use crate::gba_machine_arm7tdmi_performance_counters::{GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiPerformanceHandlerKind};
 
 const ARM_BLOCK_DATA_TRANSFER_CLASS_MASK: u32 = 0x0E00_0000;
 const ARM_BLOCK_DATA_TRANSFER_CLASS_BITS: u32 = 0x0800_0000;
@@ -349,6 +349,8 @@ impl GbaMachine {
         let Some(direct_safe_plan) = self.prove_direct_safe_arm7tdmi_block_memory_plan(active_block_tail_cursor)? else {
             self.arm7tdmi_performance_counters
                 .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::DirectSafeMemoryPlanMissing);
+            self.arm7tdmi_performance_counters
+                .record_direct_safe_memory_plan_missing_handler(performance_handler_kind(active_block_tail_cursor.decoded_instruction().handler_kind));
             return Ok(None);
         };
         if !matches!(
@@ -502,6 +504,8 @@ impl GbaMachine {
         let Some(run) = self.peek_active_arm7tdmi_block_tail_run(active_block_tail_cursor, register_only_max_op_count) else {
             self.arm7tdmi_performance_counters
                 .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::RegisterOnlyRunUnavailable);
+            self.arm7tdmi_performance_counters
+                .record_register_only_run_unavailable_handler(performance_handler_kind(active_block_tail_cursor.decoded_instruction().handler_kind));
             return Ok(None);
         };
 
@@ -1232,6 +1236,10 @@ impl GbaMachine {
 
         self.arm7tdmi_performance_counters
             .record_generic_cached_dispatch_instruction();
+        if let Some(cached_decoded_instruction) = cached_decoded_instruction {
+            self.arm7tdmi_performance_counters
+                .record_generic_cached_dispatch_handler(performance_handler_kind(cached_decoded_instruction.handler_kind));
+        }
         Ok((instruction_step, cached_decoded_instruction))
     }
 
@@ -1968,6 +1976,29 @@ const fn cached_decoded_instruction_for_opcode(
     match cached_decoded_instruction {
         Some(instruction) if instruction.raw_opcode_bits == opcode_bits => Some(instruction),
         _ => None,
+    }
+}
+
+const fn performance_handler_kind(handler_kind: DecodedHandlerKind) -> GbaMachineArm7tdmiPerformanceHandlerKind {
+    match handler_kind {
+        DecodedHandlerKind::Unknown => GbaMachineArm7tdmiPerformanceHandlerKind::Unknown,
+        DecodedHandlerKind::ArmBranch => GbaMachineArm7tdmiPerformanceHandlerKind::ArmBranch,
+        DecodedHandlerKind::ArmProgramStatusTransfer => GbaMachineArm7tdmiPerformanceHandlerKind::ArmProgramStatusTransfer,
+        DecodedHandlerKind::ArmSingleDataSwap => GbaMachineArm7tdmiPerformanceHandlerKind::ArmSingleDataSwap,
+        DecodedHandlerKind::ArmHalfwordSignedDataTransfer => GbaMachineArm7tdmiPerformanceHandlerKind::ArmHalfwordSignedDataTransfer,
+        DecodedHandlerKind::ArmMultiply => GbaMachineArm7tdmiPerformanceHandlerKind::ArmMultiply,
+        DecodedHandlerKind::ArmBlockDataTransfer => GbaMachineArm7tdmiPerformanceHandlerKind::ArmBlockDataTransfer,
+        DecodedHandlerKind::ArmSingleDataTransfer => GbaMachineArm7tdmiPerformanceHandlerKind::ArmSingleDataTransfer,
+        DecodedHandlerKind::ArmException => GbaMachineArm7tdmiPerformanceHandlerKind::ArmException,
+        DecodedHandlerKind::ArmDataProcessingRegister => GbaMachineArm7tdmiPerformanceHandlerKind::ArmDataProcessingRegister,
+        DecodedHandlerKind::ArmDataProcessingImmediate => GbaMachineArm7tdmiPerformanceHandlerKind::ArmDataProcessingImmediate,
+        DecodedHandlerKind::ThumbDataProcessing => GbaMachineArm7tdmiPerformanceHandlerKind::ThumbDataProcessing,
+        DecodedHandlerKind::ThumbRegisterOperation => GbaMachineArm7tdmiPerformanceHandlerKind::ThumbRegisterOperation,
+        DecodedHandlerKind::ThumbLoadStore => GbaMachineArm7tdmiPerformanceHandlerKind::ThumbLoadStore,
+        DecodedHandlerKind::ThumbAddressOperation => GbaMachineArm7tdmiPerformanceHandlerKind::ThumbAddressOperation,
+        DecodedHandlerKind::ThumbBlockDataTransfer => GbaMachineArm7tdmiPerformanceHandlerKind::ThumbBlockDataTransfer,
+        DecodedHandlerKind::ThumbBranch => GbaMachineArm7tdmiPerformanceHandlerKind::ThumbBranch,
+        DecodedHandlerKind::ThumbException => GbaMachineArm7tdmiPerformanceHandlerKind::ThumbException,
     }
 }
 

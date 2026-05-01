@@ -1,4 +1,96 @@
 pub const GBA_MACHINE_ARM7TDMI_BLOCK_FALLBACK_REASON_COUNT: usize = 9;
+pub const GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT: usize = 18;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiPerformanceHandlerKind {
+    Unknown,
+    ArmBranch,
+    ArmProgramStatusTransfer,
+    ArmSingleDataSwap,
+    ArmHalfwordSignedDataTransfer,
+    ArmMultiply,
+    ArmBlockDataTransfer,
+    ArmSingleDataTransfer,
+    ArmException,
+    ArmDataProcessingRegister,
+    ArmDataProcessingImmediate,
+    ThumbDataProcessing,
+    ThumbRegisterOperation,
+    ThumbLoadStore,
+    ThumbAddressOperation,
+    ThumbBlockDataTransfer,
+    ThumbBranch,
+    ThumbException,
+}
+
+impl GbaMachineArm7tdmiPerformanceHandlerKind {
+    pub const ALL: [Self; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT] = [
+        Self::Unknown,
+        Self::ArmBranch,
+        Self::ArmProgramStatusTransfer,
+        Self::ArmSingleDataSwap,
+        Self::ArmHalfwordSignedDataTransfer,
+        Self::ArmMultiply,
+        Self::ArmBlockDataTransfer,
+        Self::ArmSingleDataTransfer,
+        Self::ArmException,
+        Self::ArmDataProcessingRegister,
+        Self::ArmDataProcessingImmediate,
+        Self::ThumbDataProcessing,
+        Self::ThumbRegisterOperation,
+        Self::ThumbLoadStore,
+        Self::ThumbAddressOperation,
+        Self::ThumbBlockDataTransfer,
+        Self::ThumbBranch,
+        Self::ThumbException,
+    ];
+
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Unknown => 0,
+            Self::ArmBranch => 1,
+            Self::ArmProgramStatusTransfer => 2,
+            Self::ArmSingleDataSwap => 3,
+            Self::ArmHalfwordSignedDataTransfer => 4,
+            Self::ArmMultiply => 5,
+            Self::ArmBlockDataTransfer => 6,
+            Self::ArmSingleDataTransfer => 7,
+            Self::ArmException => 8,
+            Self::ArmDataProcessingRegister => 9,
+            Self::ArmDataProcessingImmediate => 10,
+            Self::ThumbDataProcessing => 11,
+            Self::ThumbRegisterOperation => 12,
+            Self::ThumbLoadStore => 13,
+            Self::ThumbAddressOperation => 14,
+            Self::ThumbBlockDataTransfer => 15,
+            Self::ThumbBranch => 16,
+            Self::ThumbException => 17,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::ArmBranch => "arm_branch",
+            Self::ArmProgramStatusTransfer => "arm_program_status_transfer",
+            Self::ArmSingleDataSwap => "arm_single_data_swap",
+            Self::ArmHalfwordSignedDataTransfer => "arm_halfword_signed_data_transfer",
+            Self::ArmMultiply => "arm_multiply",
+            Self::ArmBlockDataTransfer => "arm_block_data_transfer",
+            Self::ArmSingleDataTransfer => "arm_single_data_transfer",
+            Self::ArmException => "arm_exception",
+            Self::ArmDataProcessingRegister => "arm_data_processing_register",
+            Self::ArmDataProcessingImmediate => "arm_data_processing_immediate",
+            Self::ThumbDataProcessing => "thumb_data_processing",
+            Self::ThumbRegisterOperation => "thumb_register_operation",
+            Self::ThumbLoadStore => "thumb_load_store",
+            Self::ThumbAddressOperation => "thumb_address_operation",
+            Self::ThumbBlockDataTransfer => "thumb_block_data_transfer",
+            Self::ThumbBranch => "thumb_branch",
+            Self::ThumbException => "thumb_exception",
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GbaMachineArm7tdmiBlockFallbackReason {
@@ -78,6 +170,9 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     active_block_tail_cursor_lookup_count: u64,
     active_block_tail_cursor_hit_count: u64,
     fallback_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_BLOCK_FALLBACK_REASON_COUNT],
+    generic_cached_dispatch_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
+    direct_safe_memory_plan_missing_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
+    register_only_run_unavailable_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
 }
 
 impl GbaMachineArm7tdmiPerformanceCounters {
@@ -172,6 +267,18 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         self.fallback_reason_counts[reason.index()]
     }
 
+    pub const fn generic_cached_dispatch_handler_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT] {
+        self.generic_cached_dispatch_handler_counts
+    }
+
+    pub const fn direct_safe_memory_plan_missing_handler_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT] {
+        self.direct_safe_memory_plan_missing_handler_counts
+    }
+
+    pub const fn register_only_run_unavailable_handler_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT] {
+        self.register_only_run_unavailable_handler_counts
+    }
+
     pub(crate) fn set_enabled(
         &mut self,
         enabled: bool,
@@ -188,6 +295,17 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     pub(crate) fn record_generic_cached_dispatch_instruction(&mut self) {
         if self.enabled {
             self.generic_cached_dispatch_instruction_count = self.generic_cached_dispatch_instruction_count.saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_generic_cached_dispatch_handler(
+        &mut self,
+        handler_kind: GbaMachineArm7tdmiPerformanceHandlerKind,
+    ) {
+        if self.enabled {
+            let handler_index = handler_kind.index();
+            self.generic_cached_dispatch_handler_counts[handler_index] = self.generic_cached_dispatch_handler_counts[handler_index].saturating_add(1);
         }
     }
 
@@ -325,6 +443,30 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         if self.enabled {
             let reason_index = reason.index();
             self.fallback_reason_counts[reason_index] = self.fallback_reason_counts[reason_index].saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_direct_safe_memory_plan_missing_handler(
+        &mut self,
+        handler_kind: GbaMachineArm7tdmiPerformanceHandlerKind,
+    ) {
+        if self.enabled {
+            let handler_index = handler_kind.index();
+            self.direct_safe_memory_plan_missing_handler_counts[handler_index] =
+                self.direct_safe_memory_plan_missing_handler_counts[handler_index].saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_register_only_run_unavailable_handler(
+        &mut self,
+        handler_kind: GbaMachineArm7tdmiPerformanceHandlerKind,
+    ) {
+        if self.enabled {
+            let handler_index = handler_kind.index();
+            self.register_only_run_unavailable_handler_counts[handler_index] =
+                self.register_only_run_unavailable_handler_counts[handler_index].saturating_add(1);
         }
     }
 }

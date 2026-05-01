@@ -34,24 +34,27 @@ Remaining measurement refinements should be driven by actual counter gaps, espec
 
 Done enough to proceed when a diagnostic run can distinguish missing opcode coverage, memory-region proof failure, block cursor/cache overhead, or runtime-boundary fallback. Use those numbers to choose the first Priority 2 slice rather than adding more boundary proof helpers.
 
+Latest sampled counter read (`Mario & Luigi - Superstar Saga`, 5s idle) says `thumb_load_store` is the leading generic-dispatch handler and dominates both `register_only_run_unavailable` and `direct_safe_memory_plan_missing`. Treat Thumb load/store as the first Priority 2 executor target unless a broader ROM sample contradicts it.
+
 ## Priority 2: Cover Hot Thumb Memory Families
 
 Goal: make the block runner cover the workload that is actually hot instead of adding more narrow single-load variants.
 
-First target Thumb block data transfer:
+First target Thumb load/store:
+
+- Add direct-safe store lanes for aligned Thumb immediate-offset and register-offset word stores to EWRAM/IWRAM.
+- Add plan/miss sub-buckets for Thumb load/store operation shape if the first store slice does not move the `thumb_load_store` miss count enough.
+- Add load/store halfword and byte lanes only after word stores prove worthwhile in counters.
+- Preserve all special-region and unaligned behavior on the generic path.
+- Make executable RAM stores invalidate affected block plans before another cached execution can observe stale code.
+
+Second target Thumb block data transfer:
 
 - Add a block-plan lane for common Thumb push/pop and load/store-multiple shapes when the base address proves an aligned direct EWRAM/IWRAM surface.
 - Start with no-PC-list and no-control-transfer forms.
 - Keep writeback, stack-pointer updates, and register-list ordering exact.
 - Keep BIOS, MMIO, save memory, GPIO/RTC/EEPROM, VRAM/OAM/palette, unaligned addresses, executable RAM writes, and PC-in-list cases on the generic path until each has a specific contract.
 - Use compact accumulated timing facts instead of rebuilding the generic instruction cycle counter for every transferred word.
-
-Second target Thumb load/store stores:
-
-- Add direct-safe store lanes for aligned Thumb immediate-offset and register-offset word stores to EWRAM/IWRAM.
-- Add load/store halfword and byte lanes only after word stores prove worthwhile in counters.
-- Preserve all special-region and unaligned behavior on the generic path.
-- Make executable RAM stores invalidate affected block plans before another cached execution can observe stale code.
 
 Done when `execute_thumb_opcode_with_optional_cached_decoded_instruction`, Thumb block-data-transfer helpers, and Thumb load/store helpers fall substantially in steady-state profiles for ROMs dominated by WRAM stack and data movement.
 

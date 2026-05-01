@@ -1,0 +1,28 @@
+Session: 2026-04-30 22:38:00
+
+Context:
+- Continued the GBA performance architecture wins plan after the initial ARM7TDMI counter surface landed.
+- Read README.md, docs/architecture/dependency-rules.md, the two newest session logs, and docs/architecture/gba-performance-next-architecture-wins.md.
+- Ran the new boot-smoke counter output against `Mario & Luigi - Superstar Saga (USA).gba` for a short idle sample to choose the next slice from data.
+
+Changed:
+- Added stable ARM7TDMI performance handler-kind counters for generic cached dispatch, direct-safe memory-plan misses, and register-only run misses.
+- Threaded the new handler buckets into `gba-boot-smoke` JSON and text output.
+- Re-ran the short boot smoke sample with the new buckets. The top signal was `thumb_load_store`, not Thumb block data transfer: it led generic dispatch and dominated both miss buckets.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md so Priority 2 now starts with Thumb load/store direct-safe work, then Thumb block data transfer.
+
+Counter sample:
+- `generic_handlers`: `thumb_load_store=239695`, `thumb_branch=135390`, `thumb_data_processing=119371`, `arm_single_data_transfer=45455`.
+- `register_only_miss_handlers`: `thumb_load_store=86922`, `arm_single_data_transfer=988`, `arm_halfword_signed_data_transfer=82`.
+- `direct_safe_missing_handlers`: `thumb_load_store=41346`, `arm_single_data_transfer=252`, `arm_halfword_signed_data_transfer=82`.
+
+Validation:
+- cargo test -p emulation-gba-machine step_budget_executes_active_block_tail_as_a_burst
+- cargo test -p app-headless top_named_counter_summary_reports_largest_nonzero_counters
+- cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 5 --scenario idle --allow-visual-failures --json-out "..\captures\boot-smoke-arm7tdmi-counters.json"
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Implement the first Priority 2 executor slice for Thumb load/store. Start with direct-safe aligned Thumb immediate-offset and register-offset word stores to EWRAM/IWRAM, including executable-WRAM invalidation before cached execution can observe stale code.
+- If the first store slice does not move the `thumb_load_store` miss count enough, add operation-shape miss buckets for load/store word/byte/halfword/signed-halfword before widening more lanes.
