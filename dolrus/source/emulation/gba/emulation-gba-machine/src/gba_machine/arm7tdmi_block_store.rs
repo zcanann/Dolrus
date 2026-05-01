@@ -1731,7 +1731,7 @@ fn is_thumb_load_store_block_candidate(raw_opcode_bits: u16) -> bool {
     match decode_arm7tdmi_thumb_load_store_opcode(raw_opcode_bits) {
         Some(Arm7tdmiThumbLoadStoreOpcode::LiteralLoad { .. }) => true,
         Some(Arm7tdmiThumbLoadStoreOpcode::RegisterOffset { operation, .. }) | Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset { operation, .. }) => {
-            thumb_load_store_operation_is_load(operation) || operation == Arm7tdmiThumbLoadStoreOperation::StoreWord
+            thumb_load_store_operation_is_load(operation) || thumb_load_store_operation_is_store(operation)
         }
         None => false,
     }
@@ -1746,14 +1746,12 @@ fn thumb_load_store_memory_plan_kind(raw_opcode_bits: u16) -> GbaMachineArm7tdmi
         Some(Arm7tdmiThumbLoadStoreOpcode::RegisterOffset { operation, .. }) if thumb_load_store_operation_is_load(operation) => {
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset
         }
-        Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset {
-            operation: Arm7tdmiThumbLoadStoreOperation::StoreWord,
-            ..
-        }) => GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset,
-        Some(Arm7tdmiThumbLoadStoreOpcode::RegisterOffset {
-            operation: Arm7tdmiThumbLoadStoreOperation::StoreWord,
-            ..
-        }) => GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset,
+        Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset { operation, .. }) if thumb_load_store_operation_is_store(operation) => {
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset
+        }
+        Some(Arm7tdmiThumbLoadStoreOpcode::RegisterOffset { operation, .. }) if thumb_load_store_operation_is_store(operation) => {
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset
+        }
         _ => GbaMachineArm7tdmiBlockMemoryPlanKind::None,
     }
 }
@@ -1766,6 +1764,13 @@ const fn thumb_load_store_operation_is_load(operation: Arm7tdmiThumbLoadStoreOpe
             | Arm7tdmiThumbLoadStoreOperation::LoadHalfword
             | Arm7tdmiThumbLoadStoreOperation::LoadSignedByte
             | Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword
+    )
+}
+
+const fn thumb_load_store_operation_is_store(operation: Arm7tdmiThumbLoadStoreOperation) -> bool {
+    matches!(
+        operation,
+        Arm7tdmiThumbLoadStoreOperation::StoreWord | Arm7tdmiThumbLoadStoreOperation::StoreByte | Arm7tdmiThumbLoadStoreOperation::StoreHalfword
     )
 }
 
@@ -1805,12 +1810,8 @@ fn block_op_can_attempt_direct_safe_runtime_memory_plan(block_op: DecodedBlockOp
         GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad => true,
         GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset => thumb_load_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16),
         GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => thumb_load_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16),
-        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset => {
-            thumb_store_word_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16)
-        }
-        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset => {
-            thumb_store_word_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16)
-        }
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset => thumb_store_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16),
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset => thumb_store_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16),
         _ => false,
     }
 }
@@ -1856,14 +1857,14 @@ fn thumb_load_can_attempt_direct_safe_memory_plan(raw_opcode_bits: u16) -> bool 
     )
 }
 
-fn thumb_store_word_can_attempt_direct_safe_memory_plan(raw_opcode_bits: u16) -> bool {
+fn thumb_store_can_attempt_direct_safe_memory_plan(raw_opcode_bits: u16) -> bool {
     matches!(
         decode_arm7tdmi_thumb_load_store_opcode(raw_opcode_bits),
         Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset {
-            operation: Arm7tdmiThumbLoadStoreOperation::StoreWord,
+            operation: Arm7tdmiThumbLoadStoreOperation::StoreWord | Arm7tdmiThumbLoadStoreOperation::StoreByte | Arm7tdmiThumbLoadStoreOperation::StoreHalfword,
             ..
         }) | Some(Arm7tdmiThumbLoadStoreOpcode::RegisterOffset {
-            operation: Arm7tdmiThumbLoadStoreOperation::StoreWord,
+            operation: Arm7tdmiThumbLoadStoreOperation::StoreWord | Arm7tdmiThumbLoadStoreOperation::StoreByte | Arm7tdmiThumbLoadStoreOperation::StoreHalfword,
             ..
         })
     )
@@ -2261,7 +2262,23 @@ mod tests {
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset
         );
         assert_eq!(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op(block_op(0x71D1, DecodedHandlerKind::ThumbLoadStore)),
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op(block_op(0x81D1, DecodedHandlerKind::ThumbLoadStore)),
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset
+        );
+        assert_eq!(
             GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op(block_op(0x50D1, DecodedHandlerKind::ThumbLoadStore)),
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op(block_op(0x54D1, DecodedHandlerKind::ThumbLoadStore)),
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op(block_op(0x52D1, DecodedHandlerKind::ThumbLoadStore)),
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset
         );
     }

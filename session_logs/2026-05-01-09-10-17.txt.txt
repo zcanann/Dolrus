@@ -1,0 +1,31 @@
+Session: 2026-05-01 09:10:17
+
+Runbook followed:
+- Read the active execution context from README/dependency rules and continued the current GBA performance architecture-wins plan.
+- Used the latest session logs as the handoff source; the next planned slice was aligned Thumb byte/halfword direct-safe stores after the previously landed Thumb word stores and byte/halfword loads.
+
+Implemented:
+- Generalized GBA direct-safe store surfaces from word-only to access-width-aware byte/halfword/word surfaces for EWRAM/IWRAM.
+- Extended Thumb immediate-offset and register-offset store block classification so StoreByte and StoreHalfword can attempt direct-safe memory plans.
+- Extended direct-safe store plan proof to derive the access width from the decoded Thumb operation, reject unaligned halfword/word addresses, and keep unsupported regions on the generic path.
+- Updated direct-safe store execution to write byte/halfword/word values through the generalized memory-map store helper while preserving executable WRAM invalidation.
+- Added plan and runtime regression tests for Thumb immediate/register byte and halfword stores, including unaligned halfword rejection and generic-entry runtime-state comparisons.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` so the finished byte/halfword store task is baseline behavior and the next priority is explaining remaining Thumb load/store misses by region/access width/alignment instead of adding more lanes blind.
+
+Measurements:
+- Boot smoke command:
+  `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 5 --scenario idle --allow-visual-failures --json-out "..\captures\boot-smoke-after-thumb-byte-halfword-stores.json"`
+- Result stayed visibly bootable: frames=81, unique=17, nonblank_unique=17, first_frame_ms=389, final_nonblack_pixels=38400.
+- ARM7TDMI counters after this slice: generic=428211, generic `thumb_load_store`=94481, direct_safe=166211.
+- Remaining important Thumb load/store shapes: immediate_store_halfword=34323, immediate_load_halfword=23894, immediate_load_byte=17710, literal_load_word=8074.
+- Direct-safe Thumb load/store miss shapes still include immediate_load_byte=16459, immediate_load_halfword=13833, immediate_store_halfword=6728, immediate_store_word=6483, so the new store lane helped but did not fully explain the hotspot.
+- Removed the generated boot-smoke JSON after recording the summary.
+
+Verification:
+- `cargo test -p emulation-gba-machine memory_plan -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` passed with only Git CRLF normalization warnings.
+
+Next recommended task:
+- Add memory-region/access-width/alignment sub-buckets to the remaining Thumb load/store direct-safe miss counters. The current shapes are supported in principle, so the next useful win is determining whether misses are mostly unsupported regions, unaligned addresses, executable WRAM invalidation, stale/missing block cursors, or register values that cannot be proven when the plan is attempted.

@@ -484,7 +484,7 @@ impl GbaMachine {
                     .read_register(destination_register_index)?;
                 self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(direct_safe_plan.address(), direct_safe_plan.access_width());
                 self.memory_map
-                    .store_direct_safe_word(store_surface, stored_value)?;
+                    .store_direct_safe_value(store_surface, direct_safe_plan.access_width(), stored_value)?;
                 advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
 
                 let timing_outcome = direct_safe_store_materialized_instruction_timing_outcome(

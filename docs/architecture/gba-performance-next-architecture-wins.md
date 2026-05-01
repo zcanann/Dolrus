@@ -34,7 +34,7 @@ Remaining measurement refinements should be driven by actual counter gaps, espec
 
 Done enough to proceed when a diagnostic run can distinguish missing opcode coverage, memory-region proof failure, block cursor/cache overhead, or runtime-boundary fallback. Use those numbers to choose the first Priority 2 slice rather than adding more boundary proof helpers.
 
-Latest sampled counter read (`Mario & Luigi - Superstar Saga`, 5s idle, after direct-safe Thumb byte/halfword loads) says direct-safe memory-plan execution rose to about 154k instructions and generic `thumb_load_store` dropped to about 127k instructions. Thumb load/store is no longer alone at the top, but it remains one of the main generic-dispatch families and still dominates the register-only miss list. Treat the remaining Thumb load/store shapes as the first Priority 2 target unless a broader ROM sample contradicts it.
+Latest sampled counter read (`Mario & Luigi - Superstar Saga`, 5s idle, after direct-safe Thumb byte/halfword stores) says direct-safe memory-plan execution rose to about 166k instructions and generic `thumb_load_store` dropped to about 94k instructions. This is a real improvement from the byte/halfword load baseline, but `immediate_store_halfword`, `immediate_load_halfword`, and `immediate_load_byte` are still visible in the generic and miss-shape counters. Treat the next Priority 2 slice as a miss-explanation slice, not another blind lane-widening pass.
 
 ## Priority 2: Cover Hot Thumb Memory Families
 
@@ -44,13 +44,14 @@ Current Thumb load/store state:
 
 - Direct-safe store lanes for aligned Thumb immediate-offset and register-offset word stores to EWRAM/IWRAM are in place.
 - Direct-safe load lanes for aligned Thumb immediate-offset and register-offset byte, halfword, and word loads to EWRAM/IWRAM are in place.
+- Direct-safe store lanes for aligned Thumb immediate-offset and register-offset byte and halfword stores to EWRAM/IWRAM are in place.
 - Thumb load/store shape counters are in the boot-smoke text and JSON output for generic dispatch, register-only run misses, and direct-safe plan misses.
 - Executable WRAM direct-safe stores invalidate affected block plans and stop the carried active-tail cursor before another cached execution can observe stale code.
 
 Next target Thumb load/store:
 
-- Add direct-safe lanes for aligned Thumb immediate-offset and register-offset byte/halfword stores to EWRAM/IWRAM. `immediate_store_halfword` is now the largest remaining generic Thumb load/store shape in the current Mario & Luigi sample.
-- Add memory-region/access-width sub-buckets for remaining Thumb load/store direct-safe misses before guessing why supported byte/halfword load shapes still miss.
+- Add memory-region/access-width/alignment sub-buckets for remaining Thumb load/store direct-safe misses before guessing why supported load/store shapes still miss.
+- Use those buckets to distinguish unsupported memory regions, unaligned addresses, executable-memory write invalidation, stale or missing block cursors, and non-proveable register values.
 - Add signed byte/halfword load lanes only if the shape counters show they are hot outside the current sample.
 - Preserve all special-region and unaligned behavior on the generic path.
 

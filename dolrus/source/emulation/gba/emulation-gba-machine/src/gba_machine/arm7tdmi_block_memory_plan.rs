@@ -347,26 +347,35 @@ impl GbaMachine {
             base_register_index,
             data_register_index,
             immediate_offset,
-            operation: Arm7tdmiThumbLoadStoreOperation::StoreWord,
+            operation,
         }) = decode_arm7tdmi_thumb_load_store_opcode(active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16)
         else {
             return Ok(None);
         };
+        let access_width = match operation {
+            Arm7tdmiThumbLoadStoreOperation::StoreWord => Arm7tdmiMemoryAccessWidth::Word,
+            Arm7tdmiThumbLoadStoreOperation::StoreByte => Arm7tdmiMemoryAccessWidth::Byte,
+            Arm7tdmiThumbLoadStoreOperation::StoreHalfword => Arm7tdmiMemoryAccessWidth::Halfword,
+            _ => return Ok(None),
+        };
 
         let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
         let store_address = base_address.wrapping_add(immediate_offset);
-        if store_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(store_address) {
+        if store_address != access_width.aligned_address(store_address) {
             return Ok(None);
         }
 
-        let Some(surface) = self.memory_map.direct_safe_word_store_surface(store_address) else {
+        let Some(surface) = self
+            .memory_map
+            .direct_safe_store_surface(store_address, access_width)
+        else {
             return Ok(None);
         };
 
         Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_store(
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset,
             store_address,
-            Arm7tdmiMemoryAccessWidth::Word,
+            access_width,
             data_register_index,
             surface,
         )))
@@ -380,10 +389,16 @@ impl GbaMachine {
             base_register_index,
             offset_register_index,
             data_register_index,
-            operation: Arm7tdmiThumbLoadStoreOperation::StoreWord,
+            operation,
         }) = decode_arm7tdmi_thumb_load_store_opcode(active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16)
         else {
             return Ok(None);
+        };
+        let access_width = match operation {
+            Arm7tdmiThumbLoadStoreOperation::StoreWord => Arm7tdmiMemoryAccessWidth::Word,
+            Arm7tdmiThumbLoadStoreOperation::StoreByte => Arm7tdmiMemoryAccessWidth::Byte,
+            Arm7tdmiThumbLoadStoreOperation::StoreHalfword => Arm7tdmiMemoryAccessWidth::Halfword,
+            _ => return Ok(None),
         };
 
         let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
@@ -391,18 +406,21 @@ impl GbaMachine {
             .arm7tdmi_register_file
             .read_register(offset_register_index)?;
         let store_address = base_address.wrapping_add(offset_value);
-        if store_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(store_address) {
+        if store_address != access_width.aligned_address(store_address) {
             return Ok(None);
         }
 
-        let Some(surface) = self.memory_map.direct_safe_word_store_surface(store_address) else {
+        let Some(surface) = self
+            .memory_map
+            .direct_safe_store_surface(store_address, access_width)
+        else {
             return Ok(None);
         };
 
         Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_store(
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset,
             store_address,
-            Arm7tdmiMemoryAccessWidth::Word,
+            access_width,
             data_register_index,
             surface,
         )))

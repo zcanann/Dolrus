@@ -487,7 +487,15 @@ impl GbaMemoryMap {
         &self,
         address: u32,
     ) -> Option<GbaMemoryMapDirectSafeStoreSurface> {
-        let aligned_address = Arm7tdmiMemoryAccessWidth::Word.aligned_address(normalize_bus_address(address));
+        self.direct_safe_store_surface(address, Arm7tdmiMemoryAccessWidth::Word)
+    }
+
+    pub fn direct_safe_store_surface(
+        &self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Option<GbaMemoryMapDirectSafeStoreSurface> {
+        let aligned_address = access_width.aligned_address(normalize_bus_address(address));
         match aligned_address >> 24 {
             0x02 => Some(GbaMemoryMapDirectSafeStoreSurface::Ewram {
                 local_address: mirrored_local_address_with_mask(aligned_address, GBA_EWRAM_START_ADDRESS, GBA_EWRAM_LOCAL_MASK),
@@ -542,9 +550,30 @@ impl GbaMemoryMap {
         surface: GbaMemoryMapDirectSafeStoreSurface,
         value: u32,
     ) -> Result<(), DolrusError> {
+        self.store_direct_safe_value(surface, Arm7tdmiMemoryAccessWidth::Word, value)
+    }
+
+    pub fn store_direct_safe_value(
+        &mut self,
+        surface: GbaMemoryMapDirectSafeStoreSurface,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        value: u32,
+    ) -> Result<(), DolrusError> {
         match surface {
-            GbaMemoryMapDirectSafeStoreSurface::Ewram { local_address } => self.ewram_mut()?.write_local_word_aligned(local_address, value),
-            GbaMemoryMapDirectSafeStoreSurface::Iwram { local_address } => self.iwram_mut()?.write_local_word_aligned(local_address, value),
+            GbaMemoryMapDirectSafeStoreSurface::Ewram { local_address } => match access_width {
+                Arm7tdmiMemoryAccessWidth::Word => self.ewram_mut()?.write_local_word_aligned(local_address, value),
+                Arm7tdmiMemoryAccessWidth::Halfword => self
+                    .ewram_mut()?
+                    .write_local_halfword_aligned(local_address, value as u16),
+                Arm7tdmiMemoryAccessWidth::Byte => self.ewram_mut()?.write_u8(local_address, value as u8),
+            },
+            GbaMemoryMapDirectSafeStoreSurface::Iwram { local_address } => match access_width {
+                Arm7tdmiMemoryAccessWidth::Word => self.iwram_mut()?.write_local_word_aligned(local_address, value),
+                Arm7tdmiMemoryAccessWidth::Halfword => self
+                    .iwram_mut()?
+                    .write_local_halfword_aligned(local_address, value as u16),
+                Arm7tdmiMemoryAccessWidth::Byte => self.iwram_mut()?.write_u8(local_address, value as u8),
+            },
         }
     }
 
