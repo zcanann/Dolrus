@@ -69,6 +69,7 @@ use self::audio_mmio_replay::GbaMachinePendingInstructionAudioMmioReplay;
 use self::frame_store::GbaMachineFrameStore;
 use self::runtime_deadline_cache::GbaMachineRuntimeDeadlineCache;
 use self::runtime_scratch::GbaMachineRuntimeScratch;
+use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPerformanceCounters;
 
 #[derive(Debug)]
 pub struct GbaMachine {
@@ -97,6 +98,7 @@ pub struct GbaMachine {
     arm7tdmi_register_only_cached_block_run_fetch_queue_refresh_count: u32,
     #[cfg(test)]
     arm7tdmi_direct_safe_memory_plan_execution_count: u32,
+    arm7tdmi_performance_counters: GbaMachineArm7tdmiPerformanceCounters,
     arm7tdmi_cycle_overrun: u32,
     arm7tdmi_execution_enabled: bool,
     arm7tdmi_irq_entry_delay_remaining_cycles: Option<u32>,
@@ -219,6 +221,7 @@ impl GbaMachine {
             arm7tdmi_register_only_cached_block_run_fetch_queue_refresh_count: 0,
             #[cfg(test)]
             arm7tdmi_direct_safe_memory_plan_execution_count: 0,
+            arm7tdmi_performance_counters: GbaMachineArm7tdmiPerformanceCounters::default(),
             arm7tdmi_cycle_overrun: 0,
             arm7tdmi_execution_enabled: false,
             arm7tdmi_irq_entry_delay_remaining_cycles: None,
@@ -279,5 +282,20 @@ impl GbaMachine {
 
     pub fn bios_image_kind(&self) -> Result<Option<GbaFirmwareImageKind>, DolrusError> {
         self.memory_map.bios_image_kind()
+    }
+
+    pub fn set_arm7tdmi_performance_counters_enabled(
+        &mut self,
+        enabled: bool,
+    ) {
+        self.arm7tdmi_performance_counters.set_enabled(enabled);
+    }
+
+    pub fn reset_arm7tdmi_performance_counters(&mut self) {
+        self.arm7tdmi_performance_counters.reset_counts();
+    }
+
+    pub const fn arm7tdmi_performance_counters(&self) -> GbaMachineArm7tdmiPerformanceCounters {
+        self.arm7tdmi_performance_counters
     }
 }

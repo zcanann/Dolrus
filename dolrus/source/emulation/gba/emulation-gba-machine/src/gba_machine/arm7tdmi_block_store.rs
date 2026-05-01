@@ -1508,6 +1508,8 @@ impl GbaMachine {
         }
 
         if let Some(active_block_op) = self.consume_active_arm7tdmi_block_decoded_instruction_for_execution(execution_mode, instruction_address)? {
+            self.arm7tdmi_performance_counters
+                .record_block_cache_lookup(true);
             return Ok(Some(active_block_op));
         }
 
@@ -1516,10 +1518,12 @@ impl GbaMachine {
             return Ok(None);
         };
 
-        match self
+        let cached_block_slot_state = self
             .arm7tdmi_block_store
-            .cached_block_slot_state(lane_selector, local_address)?
-        {
+            .cached_block_slot_state(lane_selector, local_address)?;
+        self.arm7tdmi_performance_counters
+            .record_block_cache_lookup(cached_block_slot_state.flatten().is_some());
+        match cached_block_slot_state {
             Some(Some(block_handle)) => {
                 let Some(first_block_op) = self
                     .arm7tdmi_block_store

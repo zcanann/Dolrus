@@ -19,16 +19,20 @@ Treat these as the ordering signal until a newer comparable release-profile capt
 
 Goal: stop guessing which block optimizations are paying for themselves.
 
-Add cheap debug/profile counters around the hot CPU paths:
+Initial opt-in counters and boot-smoke reporting are in place. `GbaMachine` now exposes an ARM7TDMI performance counter snapshot, runtime diagnostics enable it for diagnostic runs, and `gba-boot-smoke` prints/serializes the main hit-rate numbers.
+
+Current counter coverage:
 
 - Instructions executed through generic cached dispatch.
 - Instructions executed through register-only active-tail runs.
 - Instructions executed through direct-safe memory-operation block lanes.
-- Active-tail fallback reasons, grouped by opcode family, special memory region, timing uncertainty, PC/control-flow exit, executable-memory write, WAITCNT/prefetch invalidation, DMA/IRQ/runtime deadline, diagnostics, and fault.
+- Active-tail fallback reasons for diagnostics, empty runtime budget, cursor mismatch/miss, low-power or IRQ exit, direct-safe plan miss/unsupported, register-only run miss, and runtime-boundary deadline.
 - Runtime quiet-window query count, proven eventless flush count, proven exact-boundary flush count, generic runtime flush count, and scheduler-only fallback count.
-- Decode-cache lookup count and active-tail cursor lookup count per block attempt.
+- Decode-cache, block-cache, and active-tail cursor lookup/hit counts.
 
-Done when a single GBA run can report whether the next bottleneck is missing opcode coverage, memory-region proof failure, block cursor overhead, or runtime-boundary fallback.
+Remaining measurement refinements should be driven by actual counter gaps, especially finer fallback groups for opcode family, memory region, executable-memory writes, WAITCNT/prefetch invalidation, diagnostics, and faults.
+
+Done enough to proceed when a diagnostic run can distinguish missing opcode coverage, memory-region proof failure, block cursor/cache overhead, or runtime-boundary fallback. Use those numbers to choose the first Priority 2 slice rather than adding more boundary proof helpers.
 
 ## Priority 2: Cover Hot Thumb Memory Families
 

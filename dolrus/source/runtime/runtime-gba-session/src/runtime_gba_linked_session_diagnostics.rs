@@ -3,7 +3,8 @@ use std::collections::HashSet;
 use emulation_gba_machine::{
     GBA_MACHINE_DMA_ADDRESS_REGION_COUNT, GBA_MACHINE_DMA_CHANNEL_COUNT, GBA_MACHINE_DMA_REMAINING_UNIT_BUCKET_COUNT, GBA_MACHINE_DMA_SERVICE_TRIGGER_COUNT,
     GBA_MACHINE_DMA_TRANSFER_TIMING_COUNT, GBA_MACHINE_DMA_TRANSFER_WIDTH_COUNT, GBA_MACHINE_RUNTIME_BOUNDARY_DIAGNOSTIC_REASON_COUNT,
-    GBA_MACHINE_RUNTIME_BOUNDARY_SPAN_BUCKET_COUNT, GbaMachine, GbaMachineDisplayState, GbaMachineLowPowerState, GbaMachineRuntimeState, GbaMachineStepOutcome,
+    GBA_MACHINE_RUNTIME_BOUNDARY_SPAN_BUCKET_COUNT, GbaMachine, GbaMachineArm7tdmiPerformanceCounters, GbaMachineDisplayState, GbaMachineLowPowerState,
+    GbaMachineRuntimeState, GbaMachineStepOutcome,
 };
 
 const GBA_DISPLAY_MODE_DIAGNOSTIC_BUCKET_COUNT: usize = 8;
@@ -38,6 +39,7 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     runtime_boundary_eventless_advance_count: u64,
     runtime_boundary_reason_counts: [u64; GBA_MACHINE_RUNTIME_BOUNDARY_DIAGNOSTIC_REASON_COUNT],
     runtime_boundary_span_bucket_counts: [u64; GBA_MACHINE_RUNTIME_BOUNDARY_SPAN_BUCKET_COUNT],
+    arm7tdmi_performance_counters: GbaMachineArm7tdmiPerformanceCounters,
     sampled_instruction_address_count: u64,
     unique_sampled_instruction_address_count: usize,
     repeated_instruction_address_streak: u64,
@@ -199,6 +201,10 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub const fn runtime_boundary_span_bucket_counts(&self) -> &[u64; GBA_MACHINE_RUNTIME_BOUNDARY_SPAN_BUCKET_COUNT] {
         &self.runtime_boundary_span_bucket_counts
+    }
+
+    pub const fn arm7tdmi_performance_counters(&self) -> GbaMachineArm7tdmiPerformanceCounters {
+        self.arm7tdmi_performance_counters
     }
 
     pub const fn sampled_instruction_address_count(&self) -> u64 {
@@ -532,6 +538,7 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             self.snapshot.runtime_boundary_span_bucket_counts[span_bucket_index] =
                 self.snapshot.runtime_boundary_span_bucket_counts[span_bucket_index].saturating_add(u64::from(*span_bucket_count));
         }
+        self.snapshot.arm7tdmi_performance_counters = machine.arm7tdmi_performance_counters();
 
         match machine.runtime_state() {
             Ok(runtime_state) => self.record_runtime_state(runtime_state),

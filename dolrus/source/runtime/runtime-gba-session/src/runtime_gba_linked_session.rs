@@ -106,6 +106,7 @@ impl RuntimeGbaLinkedSession {
             .collect::<Vec<_>>();
         let mut linked_session = GbaLinkedSession::from_machine_count_and_optional_program_load_requests(session_id, machine_count, &machine_load_requests)?;
         linked_session.set_execution_diagnostics_enabled_for_all_machines(execution_diagnostics_requested())?;
+        linked_session.set_arm7tdmi_performance_counters_enabled_for_all_machines(step_collection.collect_public_step_diagnostics())?;
 
         let console_count = linked_session.topology_summary().console_handles().len();
         let mut console_frame_slots = Vec::with_capacity(console_count);

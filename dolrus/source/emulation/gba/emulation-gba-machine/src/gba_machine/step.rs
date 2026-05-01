@@ -24,6 +24,7 @@ use super::dma_service::GbaMachineDmaServiceSummary;
 use super::runtime_deadline_cache::GbaMachineRuntimeDeadlineSource;
 use super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState};
 use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionStep;
+use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiBlockFallbackReason;
 use crate::{
     GbaMachineDmaServiceDiagnostics, GbaMachineDmaServiceTrigger, GbaMachineRuntimeBoundaryDiagnosticReason, GbaMachineStepCollection, GbaMachineStepOutcome,
 };
@@ -712,6 +713,11 @@ impl GbaMachineRuntimeBoundaryReasonSet {
             bitmask: self.bitmask & (Self::PPU_PHASE_EDGE_BIT | Self::AUDIO_SAMPLE_BIT | Self::TIMER_OVERFLOW_BIT | Self::SERIAL_TRANSFER_BIT),
         }
     }
+
+    const fn contains_scheduler_only_runtime_boundary(self) -> bool {
+        self.bitmask & (Self::IRQ_ENTRY_DEADLINE_BIT | Self::LOW_POWER_WAKE_BIT | Self::AUDIO_MMIO_REPLAY_WRITE_BIT) != 0
+            && !self.contains_eventful_runtime_boundary()
+    }
 }
 
 impl GbaMachineRuntimeBoundaryReason {
@@ -1048,6 +1054,9 @@ fn machine_local_runtime_quiet_window(
     machine: &mut GbaMachine,
     max_cycle_count: u32,
 ) -> Result<GbaMachineLocalQuietWindowProof, DolrusError> {
+    machine
+        .arm7tdmi_performance_counters
+        .record_runtime_quiet_window_query();
     if max_cycle_count == 0 {
         return Ok(GbaMachineLocalQuietWindowProof::capped_by_request(0));
     }
@@ -1068,6 +1077,11 @@ fn machine_local_runtime_quiet_window(
         return Ok(GbaMachineLocalQuietWindowProof::capped_by_request(max_cycle_count));
     };
     if next_boundary.cycle_count <= max_cycle_count {
+        if next_boundary.reasons.contains_scheduler_only_runtime_boundary() {
+            machine
+                .arm7tdmi_performance_counters
+                .record_scheduler_only_runtime_boundary();
+        }
         return Ok(GbaMachineLocalQuietWindowProof::stopped_by_boundary(next_boundary));
     }
 
@@ -1488,7 +1502,7 @@ fn execute_arm7tdmi_instruction_budget(
     Ok(arm7tdmi_step_summary)
 }
 
-fn arm7tdmi_instruction_execution_source_for_current_execution(machine: &GbaMachine) -> Result<GbaMachineArm7tdmiInstructionExecutionSource, DolrusError> {
+fn arm7tdmi_instruction_execution_source_for_current_execution(machine: &mut GbaMachine) -> Result<GbaMachineArm7tdmiInstructionExecutionSource, DolrusError> {
     let Some(active_block_tail_cursor) = machine.active_arm7tdmi_block_tail_cursor_for_current_execution()? else {
         return Ok(GbaMachineArm7tdmiInstructionExecutionSource::Standard);
     };
@@ -1785,6 +1799,9 @@ fn execute_runtime_safe_active_block_tail_loop(
                     .ok_or_else(|| DolrusError::new("gba machine batched runtime-safe tail run cycle count overflowed"))?;
             } else {
                 flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
+                machine
+                    .arm7tdmi_performance_counters
+                    .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::RuntimeBoundaryDeadline);
                 flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
                     machine,
                     machine_step_outcome,
@@ -1912,6 +1929,9 @@ fn execute_runtime_safe_active_block_tail_loop(
 
         let Some(runtime_safe_tail_step) = runtime_safe_tail_step else {
             flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
+            machine
+                .arm7tdmi_performance_counters
+                .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::ActiveCursorMissing);
             flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
                 machine,
                 machine_step_outcome,
@@ -1962,6 +1982,9 @@ fn execute_runtime_safe_active_block_tail_loop(
                 .ok_or_else(|| DolrusError::new("gba machine batched runtime-safe tail cycle count overflowed"))?;
         } else {
             flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
+            machine
+                .arm7tdmi_performance_counters
+                .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::RuntimeBoundaryDeadline);
             flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
                 machine,
                 machine_step_outcome,
@@ -2128,11 +2151,17 @@ fn try_execute_next_active_block_tail_instruction(
     }
 
     if machine.arm7tdmi_low_power_state.is_some() {
+        machine
+            .arm7tdmi_performance_counters
+            .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::LowPowerOrIrq);
         return Ok(None);
     }
 
     synchronize_arm7tdmi_irq_entry_delay(machine)?;
     if service_pending_arm7tdmi_interrupt_request_if_delay_elapsed(machine)? {
+        machine
+            .arm7tdmi_performance_counters
+            .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::LowPowerOrIrq);
         return Ok(None);
     }
 
@@ -2212,6 +2241,9 @@ fn service_runtime_step_cycles_with_proven_quiet_window(
                     .arm7tdmi_runtime_safe_active_block_proven_runtime_flush_count
                     .saturating_add(1);
             }
+            machine
+                .arm7tdmi_performance_counters
+                .record_proven_eventless_runtime_flush();
             return Ok(());
         }
 
@@ -2243,10 +2275,16 @@ fn service_runtime_step_cycles_with_proven_quiet_window(
                     .arm7tdmi_runtime_safe_active_block_proven_exact_boundary_flush_count
                     .saturating_add(1);
             }
+            machine
+                .arm7tdmi_performance_counters
+                .record_proven_exact_boundary_runtime_flush();
             return Ok(());
         }
     }
 
+    machine
+        .arm7tdmi_performance_counters
+        .record_generic_runtime_flush();
     let quiet_window = machine_local_runtime_quiet_window(machine, active_cycle_count)?;
     if quiet_window.reaches_request_cap(active_cycle_count) {
         return service_eventless_runtime_advance(machine, step_outcome, runtime_boundary_accumulator, active_cycle_count, step_collection);
@@ -2363,6 +2401,9 @@ fn service_recorded_exact_runtime_boundary_cycle(
     remaining_cycles_after_boundary: u32,
     step_collection: GbaMachineStepCollection,
 ) -> Result<(), DolrusError> {
+    machine
+        .arm7tdmi_performance_counters
+        .record_exact_runtime_boundary_cycle();
     let next_chunk = service_exact_runtime_boundary_cycle(
         machine,
         boundary_reasons,

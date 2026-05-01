@@ -31,6 +31,7 @@ use super::arm7tdmi_timing::{
 };
 use super::hle_software_interrupt::{decode_hle_arm_software_interrupt, decode_hle_thumb_software_interrupt};
 use crate::gba_machine_arm7tdmi_instruction_step::{GbaMachineArm7tdmiInstructionExecutionOutcome, GbaMachineArm7tdmiInstructionStep};
+use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiBlockFallbackReason;
 
 const ARM_BLOCK_DATA_TRANSFER_CLASS_MASK: u32 = 0x0E00_0000;
 const ARM_BLOCK_DATA_TRANSFER_CLASS_BITS: u32 = 0x0800_0000;
@@ -275,8 +276,11 @@ impl GbaMachine {
         let cached_decoded_instruction_source = CachedDecodedInstructionExecutionSource::from_consumed_active_block_tail_cursor(consumed_tail_cursor);
         debug_assert_eq!(cached_decoded_instruction_source.decoded_instruction, cached_decoded_instruction);
 
-        self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(Some(cached_decoded_instruction_source), None)
-            .map(|(instruction_step, _)| Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)))
+        let (instruction_step, _) =
+            self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(Some(cached_decoded_instruction_source), None)?;
+        self.arm7tdmi_performance_counters
+            .record_active_block_tail_generic_instruction();
+        Ok(Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)))
     }
 
     pub(super) fn execute_next_runtime_safe_arm7tdmi_instruction_from_active_block_tail_cursor(
@@ -308,6 +312,8 @@ impl GbaMachine {
                     .arm7tdmi_register_only_cached_execution_count
                     .saturating_add(1);
             }
+            self.arm7tdmi_performance_counters
+                .record_register_only_cached_instruction();
             return self
                 .execute_next_register_only_cached_arm7tdmi_instruction(
                     cached_decoded_instruction,
@@ -319,13 +325,15 @@ impl GbaMachine {
                 .map(|instruction_step| Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)));
         }
 
-        self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(
+        let (instruction_step, _) = self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(
             Some(CachedDecodedInstructionExecutionSource::from_consumed_active_block_tail_cursor(
                 consumed_tail_cursor,
             )),
             None,
-        )
-        .map(|(instruction_step, _)| Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)))
+        )?;
+        self.arm7tdmi_performance_counters
+            .record_runtime_safe_active_block_tail_generic_instruction();
+        Ok(Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)))
     }
 
     pub(super) fn execute_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(
@@ -333,10 +341,14 @@ impl GbaMachine {
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailInstructionStep>, DolrusError> {
         if self.execution_diagnostics_enabled() {
+            self.arm7tdmi_performance_counters
+                .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::DiagnosticsEnabled);
             return Ok(None);
         }
 
         let Some(direct_safe_plan) = self.prove_direct_safe_arm7tdmi_block_memory_plan(active_block_tail_cursor)? else {
+            self.arm7tdmi_performance_counters
+                .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::DirectSafeMemoryPlanMissing);
             return Ok(None);
         };
         if !matches!(
@@ -347,10 +359,14 @@ impl GbaMachine {
                 | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
                 | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset
         ) {
+            self.arm7tdmi_performance_counters
+                .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::DirectSafeMemoryPlanUnsupported);
             return Ok(None);
         }
 
         let Some(consumed_tail_cursor) = self.consume_active_arm7tdmi_block_tail_cursor_with_next_for_current_execution(active_block_tail_cursor)? else {
+            self.arm7tdmi_performance_counters
+                .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::ActiveCursorMissing);
             return Ok(None);
         };
         let cached_decoded_instruction = consumed_tail_cursor.decoded_instruction();
@@ -387,6 +403,8 @@ impl GbaMachine {
                 .arm7tdmi_direct_safe_memory_plan_execution_count
                 .saturating_add(1);
         }
+        self.arm7tdmi_performance_counters
+            .record_direct_safe_memory_plan_instruction();
 
         if !self.arm7tdmi_instruction_runtime_state.is_idle() {
             self.arm7tdmi_instruction_runtime_state.reset();
@@ -458,6 +476,13 @@ impl GbaMachine {
         max_op_count: u16,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         if max_cycle_count == 0 || max_op_count == 0 || self.execution_diagnostics_enabled() {
+            let fallback_reason = if self.execution_diagnostics_enabled() {
+                GbaMachineArm7tdmiBlockFallbackReason::DiagnosticsEnabled
+            } else {
+                GbaMachineArm7tdmiBlockFallbackReason::RuntimeBudgetEmpty
+            };
+            self.arm7tdmi_performance_counters
+                .record_fallback_reason(fallback_reason);
             return Ok(None);
         }
 
@@ -468,11 +493,15 @@ impl GbaMachine {
         let instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, execution_mode)?;
         if active_block_tail_cursor.execution_mode() != execution_mode || active_block_tail_cursor.instruction_address() != instruction_address {
             self.clear_active_arm7tdmi_block_cursor();
+            self.arm7tdmi_performance_counters
+                .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::ActiveCursorMismatch);
             return Ok(None);
         }
 
         let register_only_max_op_count = max_op_count.min(active_block_tail_cursor.remaining_register_only_run_op_count());
         let Some(run) = self.peek_active_arm7tdmi_block_tail_run(active_block_tail_cursor, register_only_max_op_count) else {
+            self.arm7tdmi_performance_counters
+                .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::RegisterOnlyRunUnavailable);
             return Ok(None);
         };
 
@@ -521,6 +550,8 @@ impl GbaMachine {
                 .arm7tdmi_register_only_cached_block_run_instruction_count
                 .saturating_add(run_outcome.executed_instruction_count);
         }
+        self.arm7tdmi_performance_counters
+            .record_register_only_cached_block_run(run_outcome.executed_instruction_count);
 
         Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
             run_outcome.total_cycle_count,
@@ -761,6 +792,8 @@ impl GbaMachine {
                     .arm7tdmi_register_only_cached_execution_count
                     .saturating_add(1);
             }
+            self.arm7tdmi_performance_counters
+                .record_register_only_cached_instruction();
 
             let instruction_outcome = execute_run_op(self, run_op, fetch_kind, game_pak_prefetch_state, timing_surface)?;
             if instruction_outcome.cycle_count == 0 {
@@ -809,14 +842,17 @@ impl GbaMachine {
         self.cached_arm7tdmi_decoded_instruction_for_execution_address(instruction_address, execution_mode)
     }
 
-    pub(super) fn active_arm7tdmi_block_tail_cursor_for_current_execution(&self) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailCursor>, DolrusError> {
+    pub(super) fn active_arm7tdmi_block_tail_cursor_for_current_execution(&mut self) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailCursor>, DolrusError> {
         let execution_mode = self
             .arm7tdmi_register_file
             .program_status_register()
             .execution_mode();
         let instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, execution_mode)?;
 
-        Ok(self.active_arm7tdmi_block_tail_cursor_for_execution(execution_mode, instruction_address))
+        let active_block_tail_cursor = self.active_arm7tdmi_block_tail_cursor_for_execution(execution_mode, instruction_address);
+        self.arm7tdmi_performance_counters
+            .record_active_block_tail_cursor_lookup(active_block_tail_cursor.is_some());
+        Ok(active_block_tail_cursor)
     }
 
     fn execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(
@@ -1194,6 +1230,8 @@ impl GbaMachine {
             );
         }
 
+        self.arm7tdmi_performance_counters
+            .record_generic_cached_dispatch_instruction();
         Ok((instruction_step, cached_decoded_instruction))
     }
 

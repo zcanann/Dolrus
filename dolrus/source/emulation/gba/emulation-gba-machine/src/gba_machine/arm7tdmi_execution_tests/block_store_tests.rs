@@ -7,7 +7,7 @@ use super::super::{
     arm7tdmi_timing::GbaMachineArm7tdmiAccessRegion,
 };
 use super::execution_test_support::{build_test_cartridge_rom, write_halfword, write_word};
-use crate::GbaMachineStepOutcome;
+use crate::{GbaMachineArm7tdmiBlockFallbackReason, GbaMachineStepOutcome};
 
 const FIRST_INSTRUCTION_ADDRESS: u32 = 0x0200_0000;
 const SECOND_INSTRUCTION_ADDRESS: u32 = FIRST_INSTRUCTION_ADDRESS + 4;
@@ -546,9 +546,19 @@ fn step_budget_executes_active_block_tail_as_a_burst() {
     assert_eq!(machine.arm7tdmi_register_only_cached_block_run_count(), 0);
     assert_eq!(machine.arm7tdmi_register_only_cached_block_run_instruction_count(), 0);
     assert_eq!(machine.arm7tdmi_register_only_cached_block_run_fetch_queue_refresh_count(), 0);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+    assert!(machine.arm7tdmi_performance_counters().enabled());
+    assert_eq!(
+        machine
+            .arm7tdmi_performance_counters()
+            .register_only_cached_instruction_count(),
+        0
+    );
 
     let mut step_outcome = GbaMachineStepOutcome::default();
     machine.step_into(64, &mut step_outcome).unwrap();
+    let performance_counters = machine.arm7tdmi_performance_counters();
 
     assert!(
         machine.arm7tdmi_active_block_burst_execution_count() >= 1,
@@ -594,6 +604,38 @@ fn step_budget_executes_active_block_tail_as_a_burst() {
         machine.arm7tdmi_register_only_cached_execution_count(),
         step_outcome.executed_arm7tdmi_instruction_count()
     );
+    assert!(
+        performance_counters.active_block_tail_cursor_lookup_count() >= 1,
+        "expected the profile counters to observe active-tail cursor lookup"
+    );
+    assert!(
+        performance_counters.active_block_tail_cursor_hit_count() >= 1,
+        "expected the profile counters to observe active-tail cursor hits"
+    );
+    assert!(
+        performance_counters.register_only_cached_instruction_count() >= 1,
+        "expected the profile counters to observe register-only cached instructions"
+    );
+    assert!(
+        performance_counters.register_only_cached_block_run_instruction_count() >= 2,
+        "expected the profile counters to observe a multi-instruction register-only run"
+    );
+    assert!(
+        performance_counters.runtime_quiet_window_query_count() >= 1,
+        "expected the profile counters to observe runtime quiet-window queries"
+    );
+    assert!(
+        performance_counters.proven_eventless_runtime_flush_count() >= 1,
+        "expected the profile counters to observe proven eventless runtime flushes"
+    );
+    assert_eq!(
+        performance_counters.fallback_reason_count(GbaMachineArm7tdmiBlockFallbackReason::DiagnosticsEnabled),
+        0
+    );
+    machine.reset_arm7tdmi_performance_counters();
+    let reset_performance_counters = machine.arm7tdmi_performance_counters();
+    assert!(reset_performance_counters.enabled());
+    assert_eq!(reset_performance_counters.register_only_cached_instruction_count(), 0);
     assert!(step_outcome.executed_arm7tdmi_instruction_count() >= 2);
 }
 

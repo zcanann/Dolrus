@@ -877,8 +877,12 @@ impl GbaMachine {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
-        self.arm7tdmi_decode_cache
-            .cached_decoded_instruction_for_execution_address(&mut self.memory_map, instruction_address, execution_mode)
+        let cached_decoded_instruction = self
+            .arm7tdmi_decode_cache
+            .cached_decoded_instruction_for_execution_address(&mut self.memory_map, instruction_address, execution_mode)?;
+        self.arm7tdmi_performance_counters
+            .record_decode_cache_lookup(cached_decoded_instruction.is_some());
+        Ok(cached_decoded_instruction)
     }
 }
 

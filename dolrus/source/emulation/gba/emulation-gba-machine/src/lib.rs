@@ -1,5 +1,6 @@
 mod gba_machine;
 mod gba_machine_arm7tdmi_instruction_step;
+mod gba_machine_arm7tdmi_performance_counters;
 mod gba_machine_boot_path;
 mod gba_machine_cartridge_hardware_state;
 mod gba_machine_completed_frame;
@@ -14,6 +15,9 @@ mod gba_machine_visible_frame;
 
 pub use emulation_gba_cartridge::{GbaCartridgeEepromCommandState, GbaCartridgeEepromState};
 pub use gba_machine::GbaMachine;
+pub use gba_machine_arm7tdmi_performance_counters::{
+    GBA_MACHINE_ARM7TDMI_BLOCK_FALLBACK_REASON_COUNT, GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiPerformanceCounters,
+};
 pub use gba_machine_boot_path::GbaMachineBootPath;
 pub use gba_machine_cartridge_hardware_state::GbaMachineCartridgeHardwareState;
 pub use gba_machine_completed_frame::GbaMachineCompletedFrame;

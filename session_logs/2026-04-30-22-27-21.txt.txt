@@ -1,0 +1,25 @@
+Session: 2026-04-30 22:27:21
+
+Context:
+- Continued from the refreshed GBA performance architecture wins plan, Priority 1: make block hit rate measurable before adding more narrow optimization slices.
+- Read README.md, docs/architecture/dependency-rules.md, the two newest session logs, and docs/architecture/gba-performance-next-architecture-wins.md.
+- Chose an opt-in counter surface plus headless diagnostics reporting so the next profile/run can identify whether missing opcode coverage, block cursor/cache overhead, or runtime-boundary fallback is the next bottleneck.
+
+Changed:
+- Added `GbaMachineArm7tdmiPerformanceCounters` and `GbaMachineArm7tdmiBlockFallbackReason` as public GBA machine diagnostics types.
+- Added opt-in `GbaMachine` APIs to enable, reset, and snapshot ARM7TDMI performance counters.
+- Recorded counters for generic cached dispatch, active-tail generic execution, runtime-safe active-tail generic execution, register-only cached instructions/runs, direct-safe memory plan executions, runtime quiet-window queries, proven/generic runtime flushes, exact runtime boundary cycles, scheduler-only boundaries, decode/block cache lookups, active-tail cursor lookups, and initial active-tail fallback reasons.
+- Threaded the performance snapshot through runtime linked-session diagnostics and enabled counters automatically for diagnostic step collections.
+- Extended `gba-boot-smoke` runtime diagnostics JSON/text output with ARM7TDMI counter summaries.
+- Updated the active architecture wins doc to mark the initial counter/reporting surface as landed and direct the next slice toward Priority 2 selection from counter evidence.
+- Extended the active-tail burst regression to prove the opt-in performance counters observe cursor lookup, register-only block runs, quiet-window queries, and proven runtime flushes.
+
+Validation:
+- cargo test -p emulation-gba-machine step_budget_executes_active_block_tail_as_a_burst
+- cargo test -p app-headless top_named_counter_summary_reports_largest_nonzero_counters
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Run a diagnostic boot-smoke or steady-state profile with the new `arm7tdmi_counters` line and JSON fields enabled.
+- Use the counter split to choose the first Priority 2 implementation slice. The expected next task is a direct-safe Thumb block-data-transfer lane if fallback counts show memory-plan coverage is the miss; otherwise, address block cursor/cache overhead or runtime-boundary fallback before widening opcode coverage.

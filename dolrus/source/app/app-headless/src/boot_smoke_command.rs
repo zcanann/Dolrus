@@ -1,6 +1,7 @@
 use crate::boot_smoke_frame_analysis::{BootSmokeFrameFingerprint, fingerprint_visible_frame};
 use anyhow::{Context, Result, bail};
 use emulation_gba_input::GbaKey;
+use emulation_gba_machine::GbaMachineArm7tdmiBlockFallbackReason;
 use runtime_gba_session::{RuntimeGbaLinkedSession, RuntimeGbaLinkedSessionDiagnosticsSnapshot};
 use serde::Serialize;
 use std::{
@@ -187,6 +188,27 @@ pub struct BootSmokeRuntimeDiagnostics {
     runtime_boundary_eventless_advance_count: u64,
     runtime_boundary_reason_counts: Vec<BootSmokeNamedCounter>,
     runtime_boundary_span_bucket_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_performance_counters_enabled: bool,
+    arm7tdmi_generic_cached_dispatch_instruction_count: u64,
+    arm7tdmi_active_block_tail_generic_instruction_count: u64,
+    arm7tdmi_runtime_safe_active_block_tail_generic_instruction_count: u64,
+    arm7tdmi_register_only_cached_instruction_count: u64,
+    arm7tdmi_register_only_cached_block_run_count: u64,
+    arm7tdmi_register_only_cached_block_run_instruction_count: u64,
+    arm7tdmi_direct_safe_memory_plan_instruction_count: u64,
+    arm7tdmi_runtime_quiet_window_query_count: u64,
+    arm7tdmi_proven_eventless_runtime_flush_count: u64,
+    arm7tdmi_proven_exact_boundary_runtime_flush_count: u64,
+    arm7tdmi_generic_runtime_flush_count: u64,
+    arm7tdmi_exact_runtime_boundary_cycle_count: u64,
+    arm7tdmi_scheduler_only_runtime_boundary_count: u64,
+    arm7tdmi_decode_cache_lookup_count: u64,
+    arm7tdmi_decode_cache_hit_count: u64,
+    arm7tdmi_block_cache_lookup_count: u64,
+    arm7tdmi_block_cache_hit_count: u64,
+    arm7tdmi_active_block_tail_cursor_lookup_count: u64,
+    arm7tdmi_active_block_tail_cursor_hit_count: u64,
+    arm7tdmi_fallback_reason_counts: Vec<BootSmokeNamedCounter>,
     sampled_instruction_address_count: u64,
     unique_sampled_instruction_address_count: usize,
     repeated_instruction_address_streak: u64,
@@ -249,6 +271,8 @@ struct BootSmokeNamedCounter {
 
 impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagnostics {
     fn from(snapshot: RuntimeGbaLinkedSessionDiagnosticsSnapshot) -> Self {
+        let arm7tdmi_performance_counters = snapshot.arm7tdmi_performance_counters();
+        let arm7tdmi_fallback_reason_labels = GbaMachineArm7tdmiBlockFallbackReason::ALL.map(GbaMachineArm7tdmiBlockFallbackReason::label);
         Self {
             step_chunk_count: snapshot.step_chunk_count(),
             executed_arm7tdmi_instruction_count: snapshot.executed_arm7tdmi_instruction_count(),
@@ -315,6 +339,28 @@ impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagno
                 ],
                 snapshot.runtime_boundary_span_bucket_counts(),
             ),
+            arm7tdmi_performance_counters_enabled: arm7tdmi_performance_counters.enabled(),
+            arm7tdmi_generic_cached_dispatch_instruction_count: arm7tdmi_performance_counters.generic_cached_dispatch_instruction_count(),
+            arm7tdmi_active_block_tail_generic_instruction_count: arm7tdmi_performance_counters.active_block_tail_generic_instruction_count(),
+            arm7tdmi_runtime_safe_active_block_tail_generic_instruction_count: arm7tdmi_performance_counters
+                .runtime_safe_active_block_tail_generic_instruction_count(),
+            arm7tdmi_register_only_cached_instruction_count: arm7tdmi_performance_counters.register_only_cached_instruction_count(),
+            arm7tdmi_register_only_cached_block_run_count: arm7tdmi_performance_counters.register_only_cached_block_run_count(),
+            arm7tdmi_register_only_cached_block_run_instruction_count: arm7tdmi_performance_counters.register_only_cached_block_run_instruction_count(),
+            arm7tdmi_direct_safe_memory_plan_instruction_count: arm7tdmi_performance_counters.direct_safe_memory_plan_instruction_count(),
+            arm7tdmi_runtime_quiet_window_query_count: arm7tdmi_performance_counters.runtime_quiet_window_query_count(),
+            arm7tdmi_proven_eventless_runtime_flush_count: arm7tdmi_performance_counters.proven_eventless_runtime_flush_count(),
+            arm7tdmi_proven_exact_boundary_runtime_flush_count: arm7tdmi_performance_counters.proven_exact_boundary_runtime_flush_count(),
+            arm7tdmi_generic_runtime_flush_count: arm7tdmi_performance_counters.generic_runtime_flush_count(),
+            arm7tdmi_exact_runtime_boundary_cycle_count: arm7tdmi_performance_counters.exact_runtime_boundary_cycle_count(),
+            arm7tdmi_scheduler_only_runtime_boundary_count: arm7tdmi_performance_counters.scheduler_only_runtime_boundary_count(),
+            arm7tdmi_decode_cache_lookup_count: arm7tdmi_performance_counters.decode_cache_lookup_count(),
+            arm7tdmi_decode_cache_hit_count: arm7tdmi_performance_counters.decode_cache_hit_count(),
+            arm7tdmi_block_cache_lookup_count: arm7tdmi_performance_counters.block_cache_lookup_count(),
+            arm7tdmi_block_cache_hit_count: arm7tdmi_performance_counters.block_cache_hit_count(),
+            arm7tdmi_active_block_tail_cursor_lookup_count: arm7tdmi_performance_counters.active_block_tail_cursor_lookup_count(),
+            arm7tdmi_active_block_tail_cursor_hit_count: arm7tdmi_performance_counters.active_block_tail_cursor_hit_count(),
+            arm7tdmi_fallback_reason_counts: named_counter_vec(&arm7tdmi_fallback_reason_labels, &arm7tdmi_performance_counters.fallback_reason_counts()),
             sampled_instruction_address_count: snapshot.sampled_instruction_address_count(),
             unique_sampled_instruction_address_count: snapshot.unique_sampled_instruction_address_count(),
             repeated_instruction_address_streak: snapshot.repeated_instruction_address_streak(),
@@ -1018,6 +1064,30 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.runtime_boundary_eventless_advance_count,
             top_named_counter_summary(&runtime_diagnostics.runtime_boundary_reason_counts, 4),
             top_named_counter_summary(&runtime_diagnostics.runtime_boundary_span_bucket_counts, 4),
+        );
+        println!(
+            "  perf: arm7tdmi_counters={} generic={} active_tail_generic={} runtime_safe_generic={} register_only={} register_only_runs={}/{} direct_safe={} quiet_queries={} proven_flushes={}/{} generic_runtime={} exact_runtime={} scheduler_only={} decode_cache={}/{} block_cache={}/{} tail_cursor={}/{} fallbacks=[{}]",
+            runtime_diagnostics.arm7tdmi_performance_counters_enabled,
+            runtime_diagnostics.arm7tdmi_generic_cached_dispatch_instruction_count,
+            runtime_diagnostics.arm7tdmi_active_block_tail_generic_instruction_count,
+            runtime_diagnostics.arm7tdmi_runtime_safe_active_block_tail_generic_instruction_count,
+            runtime_diagnostics.arm7tdmi_register_only_cached_instruction_count,
+            runtime_diagnostics.arm7tdmi_register_only_cached_block_run_count,
+            runtime_diagnostics.arm7tdmi_register_only_cached_block_run_instruction_count,
+            runtime_diagnostics.arm7tdmi_direct_safe_memory_plan_instruction_count,
+            runtime_diagnostics.arm7tdmi_runtime_quiet_window_query_count,
+            runtime_diagnostics.arm7tdmi_proven_eventless_runtime_flush_count,
+            runtime_diagnostics.arm7tdmi_proven_exact_boundary_runtime_flush_count,
+            runtime_diagnostics.arm7tdmi_generic_runtime_flush_count,
+            runtime_diagnostics.arm7tdmi_exact_runtime_boundary_cycle_count,
+            runtime_diagnostics.arm7tdmi_scheduler_only_runtime_boundary_count,
+            runtime_diagnostics.arm7tdmi_decode_cache_hit_count,
+            runtime_diagnostics.arm7tdmi_decode_cache_lookup_count,
+            runtime_diagnostics.arm7tdmi_block_cache_hit_count,
+            runtime_diagnostics.arm7tdmi_block_cache_lookup_count,
+            runtime_diagnostics.arm7tdmi_active_block_tail_cursor_hit_count,
+            runtime_diagnostics.arm7tdmi_active_block_tail_cursor_lookup_count,
+            top_named_counter_summary(&runtime_diagnostics.arm7tdmi_fallback_reason_counts, 5),
         );
         println!(
             "  perf: ppu samples={} modes=[{}] mode4={} bitmap_direct={}/{} bitmap_miss=[{}] obj={} window={} obj_window={} blend={} publication attempted={} written={} dropped={} drops lock/missing/busy/borrowed={}/{}/{}/{}",
