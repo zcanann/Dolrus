@@ -20,7 +20,8 @@ Goal: cached ROM/WRAM code should run as compact block plans with one setup, dir
 - Keep MMIO, save memory, GPIO/RTC/EEPROM, BIOS visibility, VRAM/OAM/palette quirks, and executable-memory writes on the generic path until each has a specific contract.
 - The direct-safe Thumb literal load path now uses compact fetch/data/fetch-penalty timing facts instead of rebuilding `GbaMachineArm7tdmiInstructionCycleCounter`; the generic counter remains for fallback and special exits.
 - Direct-safe Thumb immediate-offset word loads now share the same proof and execution lane when the live base register plus immediate offset resolves to an aligned EWRAM/IWRAM/common ROM word surface. Unaligned addresses and non-word load variants remain on the generic path.
-- Next: extend the direct-safe memory-plan lane to another common load shape whose runtime address can prove a ROM/WRAM-safe surface, such as aligned Thumb register-offset word loads or the smallest ARM single-data-transfer load-word slice.
+- Direct-safe Thumb register-offset word loads now share the same proof and execution lane when the live base register plus live offset register resolve to an aligned EWRAM/IWRAM/common ROM word surface. Unaligned addresses and non-word load variants remain on the generic path.
+- Next: extend the direct-safe memory-plan lane to the smallest ARM single-data-transfer LoadWord slice whose runtime address can prove a ROM/WRAM-safe surface.
 - Invalidate block plans on WAITCNT, prefetch-sensitive transitions, executable RAM writes, and mapping changes.
 
 ### Done When

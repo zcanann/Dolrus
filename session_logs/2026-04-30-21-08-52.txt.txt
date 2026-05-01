@@ -1,0 +1,23 @@
+Session: Direct-safe Thumb register-offset word loads
+
+Context read:
+- README.md delivery priorities, docs/architecture/dependency-rules.md, docs/architecture/gba-performance-next-architecture-wins.md, and the two newest session logs.
+- Continued from the direct-safe Thumb immediate-offset word-load handoff.
+
+Changed:
+- Added direct-safe proof for Thumb register-offset LoadWord instructions whose live base register plus live offset register resolves to an aligned EWRAM/IWRAM/common ROM word surface.
+- Rejected unaligned register-offset word-load addresses from the direct-safe proof so generic ARM7TDMI load-rotation behavior remains authoritative.
+- Exposed Thumb register-offset LoadWord instructions through the runtime-safe active-tail memory-plan slot while keeping non-word load variants on the generic path.
+- Let the existing compact direct-safe load executor handle Thumb register-offset word loads alongside literal and immediate-offset word loads.
+- Added regression coverage for register-offset proof, unaligned fallback, and direct-safe-vs-generic runtime-visible state.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md with the landed slice and the next likely direct-safe memory-plan expansion.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine thumb_register_offset_load
+- cargo test -p emulation-gba-machine direct_safe_thumb_register_offset
+- cargo test -p emulation-gba-machine arm7tdmi_execution_tests::block_store_tests
+- cargo test --workspace
+
+Next:
+- Extend the direct-safe memory-plan lane to the smallest ARM single-data-transfer LoadWord slice whose runtime address can prove an aligned ROM/WRAM-safe surface.

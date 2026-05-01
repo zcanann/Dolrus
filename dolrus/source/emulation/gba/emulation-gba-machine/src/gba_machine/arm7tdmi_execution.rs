@@ -341,7 +341,9 @@ impl GbaMachine {
         };
         if !matches!(
             direct_safe_plan.memory_plan_kind(),
-            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
+                | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
+                | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset
         ) {
             return Ok(None);
         }

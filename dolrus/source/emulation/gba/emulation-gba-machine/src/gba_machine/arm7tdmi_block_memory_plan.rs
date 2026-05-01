@@ -71,6 +71,9 @@ impl GbaMachine {
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset => {
                 self.prove_direct_safe_thumb_immediate_offset_load_block_memory_plan(active_block_tail_cursor)
             }
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => {
+                self.prove_direct_safe_thumb_register_offset_load_block_memory_plan(active_block_tail_cursor)
+            }
             _ => Ok(None),
         }
     }
@@ -130,6 +133,42 @@ impl GbaMachine {
 
         Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new(
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset,
+            load_address,
+            Arm7tdmiMemoryAccessWidth::Word,
+            data_register_index,
+            surface,
+        )))
+    }
+
+    fn prove_direct_safe_thumb_register_offset_load_block_memory_plan(
+        &self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
+        let Some(Arm7tdmiThumbLoadStoreOpcode::RegisterOffset {
+            base_register_index,
+            offset_register_index,
+            data_register_index,
+            operation: Arm7tdmiThumbLoadStoreOperation::LoadWord,
+        }) = decode_arm7tdmi_thumb_load_store_opcode(active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16)
+        else {
+            return Ok(None);
+        };
+
+        let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
+        let offset_value = self
+            .arm7tdmi_register_file
+            .read_register(offset_register_index)?;
+        let load_address = base_address.wrapping_add(offset_value);
+        if load_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(load_address) {
+            return Ok(None);
+        }
+
+        let Some(surface) = self.memory_map.direct_safe_word_load_surface(load_address)? else {
+            return Ok(None);
+        };
+
+        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset,
             load_address,
             Arm7tdmiMemoryAccessWidth::Word,
             data_register_index,
