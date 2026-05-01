@@ -1,0 +1,21 @@
+Session: Compact timing for direct-safe Thumb literal loads
+
+Context read:
+- README.md delivery priorities, docs/architecture/dependency-rules.md, and the two newest session logs.
+- Continued from the direct-safe Thumb literal load execution slice.
+
+Changed:
+- Added direct_safe_load_materialized_instruction_timing_outcome beside the existing register-only compact timing helper.
+- The helper computes instruction fetch timing, prefetched fetch credit, direct data-load timing, Game Pak prefetch overlap from safe data surfaces, and the Thumb load/store fetch penalty without constructing GbaMachineArm7tdmiInstructionCycleCounter.
+- Switched the direct-safe Thumb literal load executor to use the compact timing helper.
+- Added timing regression coverage comparing the compact helper against the old cycle-counter sequence for EWRAM, IWRAM, and ROM direct-safe load surfaces, including a prefetch-enabled ROM fetch case.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md to mark compact timing for this path as landed.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine compact_direct_safe_thumb_load_timing_matches_cycle_counter_for_safe_surfaces -- --nocapture
+- cargo test -p emulation-gba-machine arm7tdmi_execution_tests::block_store_tests
+- cargo test --workspace
+
+Next:
+- Extend the direct-safe memory-plan lane from Thumb literal loads to the next common load shape whose runtime address can prove a ROM/WRAM-safe surface. Thumb immediate-offset word loads are a good next candidate because the block already preclassifies them and the proof can use a low base register plus immediate offset while preserving the same direct-safe surface contract.

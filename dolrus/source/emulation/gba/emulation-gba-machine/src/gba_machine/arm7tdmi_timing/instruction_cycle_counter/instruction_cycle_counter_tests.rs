@@ -3,10 +3,11 @@ use emulation_arm_core::ArmExecutionMode;
 use emulation_gba_io::{GBA_IO_REGISTER_WAITCNT_OFFSET, GbaIoRegisterBank};
 
 use super::{
-    GbaMachineArm7tdmiAccessKind, GbaMachineArm7tdmiAccessSource, GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionCycleCounter,
-    access_cycle_count_for_register_bank, desired_block_data_transfer_body_cycle_count, game_pak_prefetch_capacity_halfword_count,
-    instruction_fetch_access_cycle_count_for_register_bank, instruction_fetch_waitstate_cycle_count_for_register_bank,
-    prefetch_overlap_progress_for_register_bank,
+    GbaMachineArm7tdmiAccessKind, GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiAccessSource, GbaMachineArm7tdmiFetchKind,
+    GbaMachineArm7tdmiInstructionCycleCounter, GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiTimingSurface,
+    access_cycle_count_for_register_bank, desired_block_data_transfer_body_cycle_count, direct_safe_load_materialized_instruction_timing_outcome,
+    game_pak_prefetch_capacity_halfword_count, instruction_fetch_access_cycle_count_for_register_bank,
+    instruction_fetch_waitstate_cycle_count_for_register_bank, prefetch_overlap_progress_for_register_bank,
 };
 use crate::gba_machine::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
 
@@ -20,6 +21,31 @@ const LOAD_MULTIPLE_TRANSFER_WORD_COUNT: u32 = 2;
 const TEST_WAITCNT: u16 = 0x0414;
 const PREFETCHED_TEST_WAITCNT: u16 = 0x4414;
 const CONDITION_FAILED_PREFETCHED_TEST_WAITCNT: u16 = 0x4404;
+
+#[test]
+fn compact_direct_safe_thumb_load_timing_matches_cycle_counter_for_safe_surfaces() {
+    assert_compact_direct_safe_thumb_load_timing_matches_cycle_counter(
+        GbaMachineArm7tdmiFetchKind::NonSequential,
+        0x0200_0100,
+        0x0200_2404,
+        TEST_WAITCNT,
+        None,
+    );
+    assert_compact_direct_safe_thumb_load_timing_matches_cycle_counter(
+        GbaMachineArm7tdmiFetchKind::NonSequential,
+        0x0800_0000,
+        0x0300_0100,
+        PREFETCHED_TEST_WAITCNT,
+        None,
+    );
+    assert_compact_direct_safe_thumb_load_timing_matches_cycle_counter(
+        GbaMachineArm7tdmiFetchKind::Sequential,
+        0x0800_0002,
+        0x0800_0400,
+        PREFETCHED_TEST_WAITCNT,
+        Some(GbaMachineArm7tdmiGamePakPrefetchState::new(0x0800_0002, 2)),
+    );
+}
 
 #[derive(Clone, Copy)]
 struct ArmConditionFailedBranchExchangePrefetchProfile {
@@ -43,6 +69,57 @@ struct ThumbConditionFailedFallthroughPrefetchProfile {
     expected_condition_failed_cycle_count: u32,
     expected_first_fallthrough_cycle_count: u32,
     expected_second_fallthrough_cycle_count: u32,
+}
+
+fn assert_compact_direct_safe_thumb_load_timing_matches_cycle_counter(
+    fetch_kind: GbaMachineArm7tdmiFetchKind,
+    instruction_address: u32,
+    data_address: u32,
+    waitcnt: u16,
+    game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+) {
+    let mut register_bank = GbaIoRegisterBank::new();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), waitcnt)
+        .unwrap();
+    let timing_surface = GbaMachineArm7tdmiTimingSurface::from_register_bank(&register_bank);
+    let instruction_access_region = GbaMachineArm7tdmiAccessRegion::from_address(instruction_address);
+    let instruction_access_width = Arm7tdmiMemoryAccessWidth::Halfword;
+    let data_access_width = Arm7tdmiMemoryAccessWidth::Word;
+    let mut cycle_counter = GbaMachineArm7tdmiInstructionCycleCounter::new_with_timing_surface(
+        fetch_kind,
+        instruction_address,
+        ArmExecutionMode::Thumb,
+        instruction_access_width,
+        instruction_access_region,
+        game_pak_prefetch_state,
+        timing_surface,
+    );
+
+    cycle_counter
+        .record_current_instruction_fetch_with_current_timing_surface()
+        .unwrap();
+    cycle_counter
+        .record_data_load_with_current_timing_surface(data_address, data_access_width)
+        .unwrap();
+    cycle_counter
+        .record_data_access_fetch_penalty_with_current_timing_surface()
+        .unwrap();
+
+    let expected_timing_outcome = cycle_counter.finish();
+    let compact_timing_outcome = direct_safe_load_materialized_instruction_timing_outcome(
+        fetch_kind,
+        instruction_address,
+        GbaMachineArm7tdmiInstructionFetchTimingPlan::new(instruction_access_region, ArmExecutionMode::Thumb),
+        instruction_access_width,
+        data_address,
+        data_access_width,
+        game_pak_prefetch_state,
+        timing_surface,
+    )
+    .unwrap();
+
+    assert_eq!(compact_timing_outcome, expected_timing_outcome);
 }
 
 #[derive(Clone, Copy)]

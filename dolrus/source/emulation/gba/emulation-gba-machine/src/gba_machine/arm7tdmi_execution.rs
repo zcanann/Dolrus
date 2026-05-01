@@ -25,10 +25,10 @@ use super::arm7tdmi_block_store::{
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind, DecodedMemoryKind};
 use super::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefetchedOpcodeState;
 use super::arm7tdmi_timing::{
-    GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiGamePakPrefetchState, GbaMachineArm7tdmiInstructionCycleCounter,
-    GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiTimingSurface, arm_instruction_multiply_wait_cycle_count,
-    arm_instruction_register_shift_wait_cycle_count, register_only_materialized_instruction_timing_outcome, thumb_instruction_multiply_wait_cycle_count,
-    thumb_instruction_register_shift_wait_cycle_count,
+    GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiGamePakPrefetchState, GbaMachineArm7tdmiInstructionFetchTimingPlan,
+    GbaMachineArm7tdmiTimingSurface, arm_instruction_multiply_wait_cycle_count, arm_instruction_register_shift_wait_cycle_count,
+    direct_safe_load_materialized_instruction_timing_outcome, register_only_materialized_instruction_timing_outcome,
+    thumb_instruction_multiply_wait_cycle_count, thumb_instruction_register_shift_wait_cycle_count,
 };
 use super::hle_software_interrupt::{decode_hle_arm_software_interrupt, decode_hle_thumb_software_interrupt};
 use crate::gba_machine_arm7tdmi_instruction_step::{GbaMachineArm7tdmiInstructionExecutionOutcome, GbaMachineArm7tdmiInstructionStep};
@@ -401,19 +401,16 @@ impl GbaMachine {
             .write_register(destination_register_index, loaded_value)?;
         advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
 
-        let mut cycle_counter = GbaMachineArm7tdmiInstructionCycleCounter::new_with_timing_surface(
+        let timing_outcome = direct_safe_load_materialized_instruction_timing_outcome(
             fetch_kind,
             instruction_address,
-            execution_mode,
+            GbaMachineArm7tdmiInstructionFetchTimingPlan::new(instruction_access_region, execution_mode),
             instruction_access_width,
-            instruction_access_region,
+            direct_safe_plan.address(),
+            direct_safe_plan.access_width(),
             game_pak_prefetch_state,
             timing_surface,
-        );
-        cycle_counter.record_current_instruction_fetch_with_current_timing_surface()?;
-        cycle_counter.record_data_load_with_current_timing_surface(direct_safe_plan.address(), direct_safe_plan.access_width())?;
-        cycle_counter.record_data_access_fetch_penalty_with_current_timing_surface()?;
-        let timing_outcome = cycle_counter.finish();
+        )?;
 
         self.arm7tdmi_game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
