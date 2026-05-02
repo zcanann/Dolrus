@@ -312,9 +312,13 @@ fn run_linked_session_worker(
         let mut published_completed_frame = false;
         while remaining_elapsed_cycles != 0 {
             let boundary_state = if step_window_policy.requires_boundary_state() {
-                let quiet_step_window_cycle_limit = linked_session
-                    .quiet_step_window_cycle_limit()
-                    .map_err(|error| format!("Live linked GBA session step-window boundary lookup failed: {}", error.message()))?;
+                let quiet_step_window_cycle_limit = if step_window_policy.requires_cross_machine_boundary_state() {
+                    linked_session
+                        .quiet_step_window_cycle_limit()
+                        .map_err(|error| format!("Live linked GBA session step-window boundary lookup failed: {}", error.message()))?
+                } else {
+                    Some(u32::MAX)
+                };
                 RuntimeGbaLinkedSessionStepBoundaryState::new()
                     .with_cross_machine_quiet_cycle_limit(quiet_step_window_cycle_limit)
                     .with_deterministic_observation_pending(step_collection.collect_public_step_diagnostics())

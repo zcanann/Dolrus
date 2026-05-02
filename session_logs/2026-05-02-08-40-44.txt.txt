@@ -1,0 +1,15 @@
+Continued the GBA performance architecture-wins run after the elapsed Multiplayer propagation checkpoint.
+
+Completed work:
+- Taught the live linked-session step-window policy whether cross-machine boundaries are possible for the current console count.
+- Single-console live desktop sessions now keep the widened 32k quiet window without asking the linked-session orchestrator for cross-machine quiet state on every runtime loop.
+- Multi-console sessions still request the orchestrator's quiet limit, and deterministic public diagnostics still contract the runtime window through boundary state.
+- Updated the architecture plan to record that single-console widening no longer pays the cross-machine boundary lookup.
+
+Verification:
+- `cargo test -q -p runtime-gba-session step_window`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes for next session:
+- The next linked-session performance slice should focus on multi-console proof stability or host publication cadence. Avoid reopening Multiplayer idle widening until guest-start timing is step-stable through the machine runtime and link coordinator.

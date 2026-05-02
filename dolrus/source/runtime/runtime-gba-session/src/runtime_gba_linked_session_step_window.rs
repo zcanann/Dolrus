@@ -21,13 +21,15 @@ const QUIET_SESSION_STEP_WINDOW_CYCLE_COUNT: u32 = 32768;
 pub(crate) struct RuntimeGbaLinkedSessionStepWindowPolicy {
     conservative_max_cycle_count: u32,
     quiet_max_cycle_count: u32,
+    cross_machine_boundaries_possible: bool,
 }
 
 impl RuntimeGbaLinkedSessionStepWindowPolicy {
-    pub(crate) const fn live_desktop(_console_count: usize) -> Self {
+    pub(crate) const fn live_desktop(console_count: usize) -> Self {
         Self {
             conservative_max_cycle_count: CONSERVATIVE_SESSION_STEP_WINDOW_CYCLE_COUNT,
             quiet_max_cycle_count: QUIET_SESSION_STEP_WINDOW_CYCLE_COUNT,
+            cross_machine_boundaries_possible: console_count > 1,
         }
     }
 
@@ -39,6 +41,7 @@ impl RuntimeGbaLinkedSessionStepWindowPolicy {
         Self {
             conservative_max_cycle_count,
             quiet_max_cycle_count,
+            cross_machine_boundaries_possible: true,
         }
     }
 
@@ -65,6 +68,10 @@ impl RuntimeGbaLinkedSessionStepWindowPolicy {
     pub(crate) const fn requires_boundary_state(self) -> bool {
         self.conservative_max_cycle_count != self.quiet_max_cycle_count
     }
+
+    pub(crate) const fn requires_cross_machine_boundary_state(self) -> bool {
+        self.cross_machine_boundaries_possible && self.requires_boundary_state()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -87,7 +94,8 @@ impl RuntimeGbaLinkedSessionStepBoundaryState {
         }
     }
 
-    pub(crate) const fn with_cross_machine_boundary_sensitivity(
+    #[cfg(test)]
+    const fn with_cross_machine_boundary_sensitivity(
         mut self,
         enabled: bool,
     ) -> Self {
@@ -130,6 +138,7 @@ mod tests {
         let boundary_state = RuntimeGbaLinkedSessionStepBoundaryState::new();
 
         assert!(policy.requires_boundary_state());
+        assert!(!policy.requires_cross_machine_boundary_state());
         assert_eq!(policy.next_step_cycle_count(32769, boundary_state), QUIET_SESSION_STEP_WINDOW_CYCLE_COUNT);
     }
 
@@ -147,6 +156,7 @@ mod tests {
         let boundary_state = RuntimeGbaLinkedSessionStepBoundaryState::new();
 
         assert!(policy.requires_boundary_state());
+        assert!(policy.requires_cross_machine_boundary_state());
         assert_eq!(policy.next_step_cycle_count(32769, boundary_state), 32768);
     }
 
@@ -195,6 +205,7 @@ mod tests {
         let policy = RuntimeGbaLinkedSessionStepWindowPolicy::with_cycle_counts(4096, 4096);
 
         assert!(!policy.requires_boundary_state());
+        assert!(!policy.requires_cross_machine_boundary_state());
     }
 
     #[test]
