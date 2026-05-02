@@ -1,0 +1,33 @@
+Session: 2026-05-02 11:16:24
+
+Read before continuing:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-02-11-03-43.txt.txt
+- session_logs/2026-05-02-10-55-12.txt.txt
+- docs/architecture/gba-performance-next-architecture-wins.md
+
+Work completed:
+- Added linked GBA machine stepper timing diagnostics gated behind public step diagnostics collection.
+- Runtime stepper diagnostics now split serial step elapsed time, parallel batch time, command dispatch time, coordinator machine step time, result wait time, and summed helper-worker machine step time.
+- Thread worker results now carry their own measured machine-step elapsed time while preserving existing error propagation.
+- Propagated the new timing fields through runtime linked-session diagnostic snapshots and app-headless boot-smoke JSON/console output.
+- Added `app-headless gba-boot-smoke --gba-count <1-4>` / `--gba-machine-count <1-4>` so headless boot-smoke can exercise the same four-GBA topology as the desktop production profiling baseline.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to remove the completed linked-stepper attribution task, add the new four-GBA boot-smoke timing probe, and steer the next linked-stepper slice toward threshold validation instead of more attribution.
+- Captured `captures/gba-boot-smoke-mario-luigi-2026-05-02-linked-stepper-timing.json`.
+
+Important measurement:
+- Four-GBA Mario & Luigi idle boot-smoke with visual failures allowed produced `parallel_batches=739`, `worker_dispatches=2217`, `parallel_batch_elapsed_nanoseconds=2041497900`, `parallel_command_dispatch_elapsed_nanoseconds=7020300`, `parallel_coordinator_step_elapsed_nanoseconds=1820653800`, `parallel_result_wait_elapsed_nanoseconds=213493900`, and `parallel_worker_step_elapsed_nanoseconds=5478589000`.
+- This suggests the desktop worker-thread CPU bucket is mostly real per-machine emulation work, with wait time still large enough to matter for an adaptive threshold probe. Dispatch itself is comparatively small in this run.
+
+Verification:
+- `cargo fmt --all`
+- `git diff --check`
+- `cargo test -p runtime-gba-session stepper`
+- `cargo test -p app-headless`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-linked-stepper-timing.json"`
+- `cargo test --workspace`
+
+Next recommended work:
+- Use the new four-GBA timing split to try one conservative linked-stepper threshold adjustment and compare four-GBA boot-smoke timing plus desktop CPU profile.
+- Continue Priority 2 runtime-boundary work if threshold probes do not show a clear linked-topology win.

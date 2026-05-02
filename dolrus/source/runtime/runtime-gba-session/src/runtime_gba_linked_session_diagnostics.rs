@@ -21,6 +21,12 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     linked_stepper_serial_machine_step_count: u64,
     linked_stepper_parallel_machine_step_count: u64,
     linked_stepper_parallel_worker_dispatch_count: u64,
+    linked_stepper_serial_step_elapsed_nanoseconds: u64,
+    linked_stepper_parallel_batch_elapsed_nanoseconds: u64,
+    linked_stepper_parallel_command_dispatch_elapsed_nanoseconds: u64,
+    linked_stepper_parallel_coordinator_step_elapsed_nanoseconds: u64,
+    linked_stepper_parallel_result_wait_elapsed_nanoseconds: u64,
+    linked_stepper_parallel_worker_step_elapsed_nanoseconds: u64,
     completed_frame_handoff_count: u64,
     hblank_start_count: u64,
     vblank_entry_count: u64,
@@ -131,6 +137,30 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub const fn linked_stepper_parallel_worker_dispatch_count(&self) -> u64 {
         self.linked_stepper_parallel_worker_dispatch_count
+    }
+
+    pub const fn linked_stepper_serial_step_elapsed_nanoseconds(&self) -> u64 {
+        self.linked_stepper_serial_step_elapsed_nanoseconds
+    }
+
+    pub const fn linked_stepper_parallel_batch_elapsed_nanoseconds(&self) -> u64 {
+        self.linked_stepper_parallel_batch_elapsed_nanoseconds
+    }
+
+    pub const fn linked_stepper_parallel_command_dispatch_elapsed_nanoseconds(&self) -> u64 {
+        self.linked_stepper_parallel_command_dispatch_elapsed_nanoseconds
+    }
+
+    pub const fn linked_stepper_parallel_coordinator_step_elapsed_nanoseconds(&self) -> u64 {
+        self.linked_stepper_parallel_coordinator_step_elapsed_nanoseconds
+    }
+
+    pub const fn linked_stepper_parallel_result_wait_elapsed_nanoseconds(&self) -> u64 {
+        self.linked_stepper_parallel_result_wait_elapsed_nanoseconds
+    }
+
+    pub const fn linked_stepper_parallel_worker_step_elapsed_nanoseconds(&self) -> u64 {
+        self.linked_stepper_parallel_worker_step_elapsed_nanoseconds
     }
 
     pub const fn completed_frame_handoff_count(&self) -> u64 {
@@ -628,6 +658,34 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             .snapshot
             .linked_stepper_parallel_worker_dispatch_count
             .saturating_add(diagnostics.parallel_worker_dispatch_count());
+        self.snapshot.linked_stepper_serial_step_elapsed_nanoseconds = self
+            .snapshot
+            .linked_stepper_serial_step_elapsed_nanoseconds
+            .saturating_add(diagnostics.serial_step_elapsed_nanoseconds());
+        self.snapshot.linked_stepper_parallel_batch_elapsed_nanoseconds = self
+            .snapshot
+            .linked_stepper_parallel_batch_elapsed_nanoseconds
+            .saturating_add(diagnostics.parallel_batch_elapsed_nanoseconds());
+        self.snapshot
+            .linked_stepper_parallel_command_dispatch_elapsed_nanoseconds = self
+            .snapshot
+            .linked_stepper_parallel_command_dispatch_elapsed_nanoseconds
+            .saturating_add(diagnostics.parallel_command_dispatch_elapsed_nanoseconds());
+        self.snapshot
+            .linked_stepper_parallel_coordinator_step_elapsed_nanoseconds = self
+            .snapshot
+            .linked_stepper_parallel_coordinator_step_elapsed_nanoseconds
+            .saturating_add(diagnostics.parallel_coordinator_step_elapsed_nanoseconds());
+        self.snapshot
+            .linked_stepper_parallel_result_wait_elapsed_nanoseconds = self
+            .snapshot
+            .linked_stepper_parallel_result_wait_elapsed_nanoseconds
+            .saturating_add(diagnostics.parallel_result_wait_elapsed_nanoseconds());
+        self.snapshot
+            .linked_stepper_parallel_worker_step_elapsed_nanoseconds = self
+            .snapshot
+            .linked_stepper_parallel_worker_step_elapsed_nanoseconds
+            .saturating_add(diagnostics.parallel_worker_step_elapsed_nanoseconds());
     }
 
     pub(crate) fn record_frame_publication(

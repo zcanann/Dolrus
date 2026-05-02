@@ -25,6 +25,9 @@ const DEFAULT_TAP_PRESS_MILLISECONDS: u64 = 120;
 const DEFAULT_TAP_RELEASE_MILLISECONDS: u64 = 240;
 const DEFAULT_SAMPLE_SEED: u64 = 0xD017_05BA_2026_0425;
 const GBA_RAW_WHITE_COLOR: u16 = 0x7FFF;
+const DEFAULT_BOOT_SMOKE_GBA_COUNT: usize = 1;
+const MIN_BOOT_SMOKE_GBA_COUNT: usize = 1;
+const MAX_BOOT_SMOKE_GBA_COUNT: usize = 4;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -108,6 +111,7 @@ impl BootSmokeScenario {
 pub struct BootSmokeOptions {
     allow_visual_failures: bool,
     duration: Duration,
+    gba_count: usize,
     json_output_path: Option<PathBuf>,
     poll_interval: Duration,
     rom_directory: Option<PathBuf>,
@@ -152,6 +156,7 @@ pub struct BootSmokeCaseReport {
     final_non_black_pixel_count: Option<u32>,
     final_solid_raw_color: Option<u16>,
     frame_serial_updates_observed: u64,
+    gba_count: usize,
     max_captured_scanline_count: u16,
     max_non_black_pixel_count: u32,
     rom_path: String,
@@ -173,6 +178,12 @@ pub struct BootSmokeRuntimeDiagnostics {
     linked_stepper_serial_machine_step_count: u64,
     linked_stepper_parallel_machine_step_count: u64,
     linked_stepper_parallel_worker_dispatch_count: u64,
+    linked_stepper_serial_step_elapsed_nanoseconds: u64,
+    linked_stepper_parallel_batch_elapsed_nanoseconds: u64,
+    linked_stepper_parallel_command_dispatch_elapsed_nanoseconds: u64,
+    linked_stepper_parallel_coordinator_step_elapsed_nanoseconds: u64,
+    linked_stepper_parallel_result_wait_elapsed_nanoseconds: u64,
+    linked_stepper_parallel_worker_step_elapsed_nanoseconds: u64,
     completed_frame_handoff_count: u64,
     hblank_start_count: u64,
     vblank_entry_count: u64,
@@ -343,6 +354,12 @@ impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagno
             linked_stepper_serial_machine_step_count: snapshot.linked_stepper_serial_machine_step_count(),
             linked_stepper_parallel_machine_step_count: snapshot.linked_stepper_parallel_machine_step_count(),
             linked_stepper_parallel_worker_dispatch_count: snapshot.linked_stepper_parallel_worker_dispatch_count(),
+            linked_stepper_serial_step_elapsed_nanoseconds: snapshot.linked_stepper_serial_step_elapsed_nanoseconds(),
+            linked_stepper_parallel_batch_elapsed_nanoseconds: snapshot.linked_stepper_parallel_batch_elapsed_nanoseconds(),
+            linked_stepper_parallel_command_dispatch_elapsed_nanoseconds: snapshot.linked_stepper_parallel_command_dispatch_elapsed_nanoseconds(),
+            linked_stepper_parallel_coordinator_step_elapsed_nanoseconds: snapshot.linked_stepper_parallel_coordinator_step_elapsed_nanoseconds(),
+            linked_stepper_parallel_result_wait_elapsed_nanoseconds: snapshot.linked_stepper_parallel_result_wait_elapsed_nanoseconds(),
+            linked_stepper_parallel_worker_step_elapsed_nanoseconds: snapshot.linked_stepper_parallel_worker_step_elapsed_nanoseconds(),
             completed_frame_handoff_count: snapshot.completed_frame_handoff_count(),
             hblank_start_count: snapshot.hblank_start_count(),
             vblank_entry_count: snapshot.vblank_entry_count(),
@@ -688,12 +705,13 @@ pub fn run_boot_smoke_command(arguments: impl IntoIterator<Item = String>) -> Re
 }
 
 pub fn usage_text() -> &'static str {
-    "Usage: app-headless gba-boot-smoke [--rom <path>]... [--rom-dir <directory>] [--scenario idle|tap-a|tap-a-start|tap-a-start-combo|advance|z-start]... [--duration-seconds <seconds>] [--poll-ms <milliseconds>] [--sample-count <count>] [--sample-offset <count>] [--sample-seed <integer>] [--stop-after-failures <count>] [--stop-after-worker-errors <count>] [--allow-visual-failures] [--tap-press-ms <milliseconds>] [--tap-release-ms <milliseconds>] [--json-out <path>]"
+    "Usage: app-headless gba-boot-smoke [--rom <path>]... [--rom-dir <directory>] [--scenario idle|tap-a|tap-a-start|tap-a-start-combo|advance|z-start]... [--duration-seconds <seconds>] [--gba-count <1-4>] [--poll-ms <milliseconds>] [--sample-count <count>] [--sample-offset <count>] [--sample-seed <integer>] [--stop-after-failures <count>] [--stop-after-worker-errors <count>] [--allow-visual-failures] [--tap-press-ms <milliseconds>] [--tap-release-ms <milliseconds>] [--json-out <path>]"
 }
 
 fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Result<BootSmokeOptions> {
     let mut allow_visual_failures = false;
     let mut duration = Duration::from_secs(DEFAULT_DURATION_SECONDS);
+    let mut gba_count = DEFAULT_BOOT_SMOKE_GBA_COUNT;
     let mut json_output_path = None;
     let mut poll_interval = Duration::from_millis(DEFAULT_POLL_MILLISECONDS);
     let mut rom_directory = None;
@@ -734,6 +752,13 @@ fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Resu
                     .next()
                     .context("Missing value after --duration-seconds.")?;
                 duration = Duration::from_secs(parse_u64_argument(&seconds, "--duration-seconds")?);
+            }
+            "--gba-count" | "--gba-machine-count" => {
+                let count = arguments.next().context("Missing value after --gba-count.")?;
+                gba_count = parse_usize_argument(&count, "--gba-count")?;
+                if !(MIN_BOOT_SMOKE_GBA_COUNT..=MAX_BOOT_SMOKE_GBA_COUNT).contains(&gba_count) {
+                    bail!("GBA count must be between {} and {}.", MIN_BOOT_SMOKE_GBA_COUNT, MAX_BOOT_SMOKE_GBA_COUNT);
+                }
             }
             "--poll-ms" => {
                 let milliseconds = arguments.next().context("Missing value after --poll-ms.")?;
@@ -807,6 +832,7 @@ fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Resu
     Ok(BootSmokeOptions {
         allow_visual_failures,
         duration,
+        gba_count,
         json_output_path,
         poll_interval,
         rom_directory,
@@ -829,7 +855,7 @@ fn run_boot_smoke_case(
 ) -> Result<BootSmokeCaseReport> {
     let mut session = match RuntimeGbaLinkedSession::load_repeated_rom_path_with_step_collection(
         rom_path,
-        1,
+        options.gba_count,
         Arc::new(|| {}),
         emulation_gba_machine::GbaMachineStepCollection::diagnostics(),
     ) {
@@ -929,6 +955,7 @@ fn run_boot_smoke_case(
         final_non_black_pixel_count: final_observed_frame_fingerprint.map(|fingerprint| fingerprint.non_black_pixel_count),
         final_solid_raw_color: final_observed_frame_fingerprint.and_then(|fingerprint| fingerprint.solid_raw_color),
         frame_serial_updates_observed,
+        gba_count: options.gba_count,
         max_captured_scanline_count,
         max_non_black_pixel_count,
         rom_path: rom_path.display().to_string(),
@@ -956,6 +983,7 @@ fn startup_error_boot_smoke_case_report(
         final_non_black_pixel_count: None,
         final_solid_raw_color: None,
         frame_serial_updates_observed: 0,
+        gba_count: 0,
         max_captured_scanline_count: 0,
         max_non_black_pixel_count: 0,
         rom_path: rom_path.display().to_string(),
@@ -1213,7 +1241,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
 
     if let Some(runtime_diagnostics) = &case_report.runtime_diagnostics {
         println!(
-            "  perf: runtime exact={} failed_eventless={} hw_chunks={} eventless={} reasons=[{}] spans=[{}] stepper serial_batches={} parallel_batches={} serial_machines={} parallel_machines={} worker_dispatches={}",
+            "  perf: runtime exact={} failed_eventless={} hw_chunks={} eventless={} reasons=[{}] spans=[{}] stepper serial_batches={} parallel_batches={} serial_machines={} parallel_machines={} worker_dispatches={} timing_ns=serial:{},parallel_batch:{},dispatch:{},coordinator:{},wait:{},workers:{}",
             runtime_diagnostics.runtime_boundary_exact_cycle_count,
             runtime_diagnostics.runtime_boundary_failed_eventless_advance_count,
             runtime_diagnostics.runtime_boundary_hardware_chunk_count,
@@ -1225,6 +1253,12 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.linked_stepper_serial_machine_step_count,
             runtime_diagnostics.linked_stepper_parallel_machine_step_count,
             runtime_diagnostics.linked_stepper_parallel_worker_dispatch_count,
+            runtime_diagnostics.linked_stepper_serial_step_elapsed_nanoseconds,
+            runtime_diagnostics.linked_stepper_parallel_batch_elapsed_nanoseconds,
+            runtime_diagnostics.linked_stepper_parallel_command_dispatch_elapsed_nanoseconds,
+            runtime_diagnostics.linked_stepper_parallel_coordinator_step_elapsed_nanoseconds,
+            runtime_diagnostics.linked_stepper_parallel_result_wait_elapsed_nanoseconds,
+            runtime_diagnostics.linked_stepper_parallel_worker_step_elapsed_nanoseconds,
         );
         println!(
             "  perf: arm7tdmi_counters={} generic={} generic_handlers=[{}] thumb_load_store_shapes=[{}] thumb_block_shapes=[{}] active_tail_generic={} runtime_safe_generic={} register_only={} register_only_runs={}/{} register_only_miss_handlers=[{}] register_only_tls_miss_shapes=[{}] register_only_tbdt_miss_shapes=[{}] direct_safe={} direct_safe_missing_handlers=[{}] direct_safe_tls_missing_shapes=[{}] direct_safe_tls_shape_reasons=[{}] direct_safe_tls_shape_regions=[{}] direct_safe_tbdt_missing_shapes=[{}] direct_safe_tbdt_shape_reasons=[{}] direct_safe_tbdt_shape_regions=[{}] direct_safe_miss_reasons=[{}] direct_safe_miss_regions=[{}] direct_safe_miss_widths=[{}] quiet_queries={} proven_flushes={}/{} generic_runtime={} generic_sources=no_proof:{},rejected_proof:{},post_dma:{},audio_unsafe:{} no_proof_handlers=[{}] exact_runtime={} scheduler_only={} live_reconcile={} live_sources=[{}] decode_cache={}/{} block_cache={}/{} tail_cursor={}/{} fallbacks=[{}]",
@@ -1469,9 +1503,9 @@ mod tests {
     use crate::boot_smoke_frame_analysis::BootSmokeFrameFingerprint;
 
     use super::{
-        BootSmokeNamedCounter, BootSmokeOptions, BootSmokeRuntimeDiagnostics, BootSmokeScenario, BootSmokeStatus, DEFAULT_TAP_PRESS_MILLISECONDS,
-        DEFAULT_TAP_RELEASE_MILLISECONDS, GBA_RAW_WHITE_COLOR, apply_boot_smoke_rom_sampling, classify_boot_smoke_quiet_failure_bucket,
-        classify_boot_smoke_status, named_counter_count, parse_boot_smoke_options, top_named_counter_summary,
+        BootSmokeNamedCounter, BootSmokeOptions, BootSmokeRuntimeDiagnostics, BootSmokeScenario, BootSmokeStatus, DEFAULT_BOOT_SMOKE_GBA_COUNT,
+        DEFAULT_TAP_PRESS_MILLISECONDS, DEFAULT_TAP_RELEASE_MILLISECONDS, GBA_RAW_WHITE_COLOR, apply_boot_smoke_rom_sampling,
+        classify_boot_smoke_quiet_failure_bucket, classify_boot_smoke_status, named_counter_count, parse_boot_smoke_options, top_named_counter_summary,
     };
     use emulation_gba_input::GbaKey;
     use std::{path::PathBuf, time::Duration};
@@ -1482,6 +1516,7 @@ mod tests {
 
         assert_eq!(options.scenarios, vec![BootSmokeScenario::Idle, BootSmokeScenario::TapAStart]);
         assert_eq!(options.rom_paths.len(), 1);
+        assert_eq!(options.gba_count, DEFAULT_BOOT_SMOKE_GBA_COUNT);
     }
 
     #[test]
@@ -1522,6 +1557,31 @@ mod tests {
         assert_eq!(options.sample_seed, 1234);
         assert_eq!(options.stop_after_failures, Some(2));
         assert_eq!(options.stop_after_worker_errors, Some(1));
+    }
+
+    #[test]
+    fn parse_boot_smoke_options_accepts_gba_count() {
+        let options = parse_boot_smoke_options([
+            "--rom".to_string(),
+            "test.gba".to_string(),
+            "--gba-count".to_string(),
+            "4".to_string(),
+        ])
+        .expect("boot smoke GBA count should parse");
+
+        assert_eq!(options.gba_count, 4);
+    }
+
+    #[test]
+    fn parse_boot_smoke_options_rejects_unsupported_gba_count() {
+        let options = parse_boot_smoke_options([
+            "--rom".to_string(),
+            "test.gba".to_string(),
+            "--gba-count".to_string(),
+            "5".to_string(),
+        ]);
+
+        assert!(options.is_err());
     }
 
     #[test]
@@ -1867,6 +1927,7 @@ mod tests {
         BootSmokeOptions {
             allow_visual_failures: false,
             duration: Duration::from_secs(1),
+            gba_count: DEFAULT_BOOT_SMOKE_GBA_COUNT,
             json_output_path: None,
             poll_interval: Duration::from_millis(16),
             rom_directory: None,

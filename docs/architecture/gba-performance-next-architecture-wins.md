@@ -30,8 +30,9 @@ Keep this short. Finished implementation details belong in session logs, not in 
 
 - The four-GBA desktop default is restored, and PID 10124 is the current four-GBA production baseline.
 - Single-GBA remains available through `--gba-count 1` / `--gba-machine-count 1` as a comparison and isolation mode.
+- `app-headless gba-boot-smoke` now accepts `--gba-count <1-4>` and records linked-stepper wall-clock diagnostic splits for serial stepping, parallel batch time, command dispatch, coordinator machine stepping, result wait, and summed worker machine stepping.
+- A 2026-05-02 four-GBA Mario & Luigi idle boot-smoke probe with visual failures allowed wrote `captures/gba-boot-smoke-mario-luigi-2026-05-02-linked-stepper-timing.json`: parallel batch time was about 2.04s, dispatch about 7.0ms, coordinator stepping about 1.82s, result wait about 213ms, and summed worker stepping about 5.48s. This suggests the large worker-thread CPU bucket is mostly real per-machine emulation work, while wait/dispatch still matter enough to guide an adaptive stepping threshold.
 - The latest boot-smoke runtime-proof work cut Mario & Luigi 5s idle generic runtime flushes from about 287.6k to about 97.6k; the remaining no-proof leaders are memory-heavy.
-- Live linked-session diagnostics expose serial/parallel step batches, machine steps, and helper-worker dispatches, but the desktop CPU profile still needs better worker wait/dispatch attribution.
 
 ## Active Priority Order
 
@@ -47,7 +48,7 @@ Tasks:
 
 - Make the live machine stepper adaptive beyond the current 256-cycle serial fallback. The threshold should be profile-led and should consider machine count, step window, and whether worker wake/wait overhead dominates actual stepping.
 - Consider a coordinator-owned serial or chunked-stepping path for tiny four-GBA windows and helper threads only for larger windows where parallelism wins.
-- Add or expose enough live-stepper diagnostics to separate worker wait time, channel dispatch, actual machine stepping, and coordinator aggregation in the four-GBA desktop profile.
+- Use the new boot-smoke linked-stepper timing splits to pick the next serial/parallel cutoff probe, then validate it against the four-GBA desktop profile.
 - Avoid spawning helper worker threads for explicit single-machine isolation sessions and for inactive/lazy secondary machines.
 - Keep deterministic step order and error propagation identical between serial and parallel stepping.
 
@@ -158,6 +159,7 @@ Done when the remaining 1-3% DMA, outcome-reset, IRQ-delay, register, timing, an
 
 - Treat PID 10124 as the current four-GBA desktop baseline until a complete optimization slice lands.
 - Keep an explicit `--gba-count 1` comparison profile nearby when separating per-machine runtime cost from linked topology, compositor, and audio costs.
+- Use `app-headless gba-boot-smoke --gba-count 4 --allow-visual-failures` as a quick four-GBA diagnostic probe when measuring linked-stepper timing splits without desktop compositor noise.
 - After linked-stepper work, compare helper worker total CPU, `run_linked_session_worker`, `step_machines_into_outcomes`, and the number of active GBA machines against the refreshed four-GBA baseline.
 - After runtime-boundary work, compare proven-window service, instruction boundary service, exact-boundary service, quiet-window lookup, scheduler-boundary lookup, generic runtime flushes, and quiet-window query counts.
 - After decode/cursor work, compare cached decoded-instruction lookup, active-tail cursor lookup, block slot lookup, decoded-op slab lookup, `execution_mode`, and `instruction_width_bytes`.
