@@ -13,7 +13,7 @@ Context read:
 
 Changes:
 - Added direct-safe Thumb register-offset signed byte loads and aligned signed halfword loads.
-- Reused the existing direct-safe load surfaces and applied Thumb sign extension in the direct-safe executor.
+- Reused the existing direct-safe load surfaces and applied Thumb sign extension in the direct-safe executor with a cheap register-offset opcode bit check, avoiding a hot-path redecode.
 - Allowed signed Thumb register-offset loads through the direct-safe memory-plan attempt gate.
 - Updated direct-safe Thumb load/store miss diagnostics so signed register-offset loads are no longer reported as unsupported operations once the region itself is direct-safe.
 - Added proof and runtime-state parity tests for direct-safe signed Thumb register-offset byte and halfword loads.
@@ -30,6 +30,7 @@ Verification:
 - `cargo test -p emulation-gba-machine signed_ -- --nocapture`
 - `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 5 --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-signed-thumb-load-direct-safe.json"`
 - `cargo test --workspace`
+- After replacing the first sign-extension helper with the cheaper bit check: `cargo fmt --all`, `cargo test -p emulation-gba-machine signed_ -- --nocapture`, and `cargo test --workspace`
 
 Next suggested slice:
 - Return to Priority 3 runtime-boundary pressure. The easy, counter-proven Thumb load/store direct-safe buckets are now mostly cleared; runtime quiet-window queries, generic runtime flushes, and exact-boundary cycles remain the larger core tax.

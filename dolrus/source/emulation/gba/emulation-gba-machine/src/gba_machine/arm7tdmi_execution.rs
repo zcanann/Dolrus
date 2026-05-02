@@ -71,6 +71,10 @@ const ARM_PROGRAM_STATUS_TRANSFER_WRITE_REGISTER_CLASS_BITS: u32 = 0x0120_F000;
 const ARM_PROGRAM_STATUS_TRANSFER_SAVED_STATUS_REGISTER_BIT: u32 = 1 << 22;
 const ARM_PROGRAM_STATUS_TRANSFER_CONTROL_FIELD_BIT: u32 = 1 << 16;
 const ARM_PROGRAM_STATUS_TRANSFER_FLAGS_FIELD_BIT: u32 = 1 << 19;
+const THUMB_REGISTER_OFFSET_LOAD_STORE_CLASS_MASK: u16 = 0xF200;
+const THUMB_REGISTER_OFFSET_HALFWORD_SIGNED_CLASS_BITS: u16 = 0x5200;
+const THUMB_REGISTER_OFFSET_SIGNED_HALFWORD_BIT: u16 = 1 << 11;
+const THUMB_REGISTER_OFFSET_SIGNED_LOAD_BIT: u16 = 1 << 10;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic {
@@ -105,23 +109,21 @@ impl GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic {
     }
 }
 
-fn direct_safe_thumb_load_value(
+fn direct_safe_thumb_register_offset_load_value(
     opcode_bits: u16,
     loaded_value: u32,
-) -> Result<u32, DolrusError> {
-    let Some(load_store_opcode) = decode_arm7tdmi_thumb_load_store_opcode(opcode_bits) else {
-        return Err(DolrusError::new("gba machine direct-safe Thumb load used a non-load/store opcode"));
-    };
-    let operation = match load_store_opcode {
-        Arm7tdmiThumbLoadStoreOpcode::LiteralLoad { .. } => Arm7tdmiThumbLoadStoreOperation::LoadWord,
-        Arm7tdmiThumbLoadStoreOpcode::RegisterOffset { operation, .. } | Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset { operation, .. } => operation,
-    };
+) -> u32 {
+    if opcode_bits & THUMB_REGISTER_OFFSET_LOAD_STORE_CLASS_MASK != THUMB_REGISTER_OFFSET_HALFWORD_SIGNED_CLASS_BITS
+        || opcode_bits & THUMB_REGISTER_OFFSET_SIGNED_LOAD_BIT == 0
+    {
+        return loaded_value;
+    }
 
-    Ok(match operation {
-        Arm7tdmiThumbLoadStoreOperation::LoadSignedByte => sign_extend_direct_safe_byte(loaded_value as u8),
-        Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword => sign_extend_direct_safe_halfword(loaded_value as u16),
-        _ => loaded_value,
-    })
+    if opcode_bits & THUMB_REGISTER_OFFSET_SIGNED_HALFWORD_BIT == 0 {
+        sign_extend_direct_safe_byte(loaded_value as u8)
+    } else {
+        sign_extend_direct_safe_halfword(loaded_value as u16)
+    }
 }
 
 fn sign_extend_direct_safe_byte(value: u8) -> u32 {
@@ -531,9 +533,11 @@ impl GbaMachine {
                 let loaded_value = self
                     .memory_map
                     .load_direct_safe_value(load_surface, direct_safe_plan.access_width())?;
-                let loaded_value = match execution_mode {
-                    ArmExecutionMode::Arm => loaded_value,
-                    ArmExecutionMode::Thumb => direct_safe_thumb_load_value(opcode_bits as u16, loaded_value)?,
+                let loaded_value = match direct_safe_plan.memory_plan_kind() {
+                    GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => {
+                        direct_safe_thumb_register_offset_load_value(opcode_bits as u16, loaded_value)
+                    }
+                    _ => loaded_value,
                 };
                 self.arm7tdmi_register_file
                     .write_register(destination_register_index, loaded_value)?;
