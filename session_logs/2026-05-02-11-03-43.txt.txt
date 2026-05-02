@@ -1,0 +1,34 @@
+Session: 2026-05-02 11:03:43
+
+Focus:
+- Re-evaluated `docs/architecture/gba-performance-next-architecture-wins.md` against the latest four-GBA app-desktop profile, PID 10124.
+- Removed the now-finished reprofile task from the active priority list and trimmed the long completed-work ledger.
+
+Context read:
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `session_logs/2026-05-02-10-55-12.txt.txt`
+- `session_logs/2026-05-02-10-44-07.txt.txt`
+- `docs/architecture/gba-performance-next-architecture-wins.md`
+
+Changes:
+- Made PID 10124 the current four-GBA production baseline.
+- Replaced the long completed-baseline section with short recent context.
+- Reordered active priorities:
+  1. Right-size live linked machine stepping.
+  2. Carry runtime deadlines through active-tail and exact-boundary work.
+  3. Flatten cached ARM7TDMI dispatch, decode facts, and active block cursors.
+  4. Reduce generic Thumb, block-transfer, and memory timing heat.
+  5. Optimize PPU scanline and object visibility work.
+  6. Attribute unsymbolized CRT/copy/fill costs.
+  7. Trim DMA, step-outcome, and remaining micro-costs.
+- Added explicit work to attribute the hot `vcruntime140.dll` buckets before optimizing them.
+- Updated measurement rules so PID 10124 remains the baseline until a complete optimization slice lands.
+
+Verification:
+- `git diff --check`
+- No Rust verification was run because this session changed documentation only.
+
+Next suggested slice:
+- Start with the live linked machine stepper. The latest four-GBA profile still spends about 73.3% total CPU in helper machine workers and about 23.5-24.4% in linked-session coordinator paths.
+- Add enough diagnostics to distinguish worker wait time, channel dispatch, actual machine stepping, and coordinator aggregation before changing the stepping policy aggressively.
