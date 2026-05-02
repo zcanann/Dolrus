@@ -40,6 +40,7 @@ Keep this short. Finished implementation details belong in session logs, not in 
 - Thumb register control transfers now carry runtime quiet-window proofs without becoming prebatchable or DMA-quiet.
 - Thumb single stores and Thumb block stores now carry runtime quiet-window proofs only when every live target address proves a direct-safe store surface. IO, save/GPIO, unaligned, and other unsupported stores stay on the generic runtime path.
 - Proven eventful runtime boundaries can now be serviced when they occur inside an instruction runtime span, provided the live prefix still agrees and the post-boundary remainder is live-eventless.
+- Cached ARM7TDMI dispatch no longer materializes fetch facts through the hot `Option::or_else` closure shape. Standard execution now also carries the current PC/mode from execution-source discovery into cached-decode peek and, when no nonzero runtime batch has flushed before execution, into the cached-dispatch entry point.
 
 ## Active Priority Order
 
@@ -55,8 +56,7 @@ Tasks:
 
 - Carry active-tail cursor state farther through register-only, direct-safe, and fallback-safe transitions so hot safe runs do not bounce back into full cached-dispatch lookup every instruction.
 - Keep compact decoded op metadata, execution source, fetch facts, and timing-surface facts next to the active-tail cursor so common Thumb/ARM paths do not re-query the decode cache or rebuild `CachedDecodedInstructionFetchFacts`.
-- Reduce repeated calls to `instruction_address_for_execution`, `arm7tdmi_instruction_execution_source_for_current_execution`, current decoded-instruction peek, cached decoded-instruction lookup, and cached block-slot state lookup during active-tail loops.
-- Investigate the `Option<CachedDecodedInstructionFetchFacts>::or_else` bucket before adding new fact carriers; it may identify a narrow fetch-fact reconstruction path.
+- Reduce repeated calls to `instruction_address_for_execution`, `arm7tdmi_instruction_execution_source_for_current_execution`, cached decoded-instruction lookup, and cached block-slot state lookup during active-tail loops. Standard no-tail execution already carries PC/mode across source discovery, peek, and non-flushed execution; the next slice should focus on active-tail loop churn and block-slot/decode lookup reuse.
 - Keep active-tail advancement and post-run cursor validation cheap enough that `advance_active_arm7tdmi_block_tail_cursor_after_run`, `peek_active_arm7tdmi_block_tail_run`, and block-slot state lookups do not replace decode-cache lookup as the new bottleneck.
 - Add focused regression coverage for cursor invalidation after executable RAM writes, WAITCNT/prefetch changes, media changes, and control-flow exits.
 

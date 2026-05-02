@@ -14,7 +14,7 @@ use emulation_gba_timers::{GBA_TIMER_COUNT, GbaTimerId, GbaTimerStepChunk};
 
 use super::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiBlockMemoryPlanKind};
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind};
-use super::arm7tdmi_execution::{GbaMachineArm7tdmiActiveBlockTailInstructionStep, performance_handler_kind};
+use super::arm7tdmi_execution::{GbaMachineArm7tdmiActiveBlockTailInstructionStep, GbaMachineArm7tdmiStandardExecutionSource, performance_handler_kind};
 use super::arm7tdmi_irq_delivery::{
     arm7tdmi_low_power_state_wake_condition_is_met, consume_arm7tdmi_irq_entry_delay_cycles, service_pending_arm7tdmi_interrupt_request,
     service_pending_arm7tdmi_interrupt_request_if_delay_elapsed, synchronize_arm7tdmi_irq_entry_delay,
@@ -369,6 +369,7 @@ struct GbaMachineRuntimeBoundaryAccumulator {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum GbaMachineArm7tdmiInstructionExecutionSource {
     Standard,
+    StandardWithPosition(GbaMachineArm7tdmiStandardExecutionSource),
     ActiveBlockTail(GbaMachineArm7tdmiActiveBlockTailCursor),
     RuntimeSafeActiveBlockTail {
         cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
@@ -1418,6 +1419,9 @@ fn execute_arm7tdmi_instruction_budget(
         loop {
             let cached_decoded_instruction = match current_instruction_source {
                 GbaMachineArm7tdmiInstructionExecutionSource::Standard => machine.peek_cached_arm7tdmi_decoded_instruction_for_current_execution()?,
+                GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source) => {
+                    machine.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(standard_execution_source)?
+                }
                 GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(cursor)
                 | GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, .. } => Some(cursor.decoded_instruction()),
             };
@@ -1438,6 +1442,12 @@ fn execute_arm7tdmi_instruction_budget(
             if !prebatchable_instruction {
                 if batched_instruction_runtime_cycle_count != 0 {
                     cached_decoded_instruction_hint = None;
+                    if matches!(
+                        current_instruction_source,
+                        GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
+                    ) {
+                        current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+                    }
                 }
                 flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
                     machine,
@@ -1480,6 +1490,11 @@ fn execute_arm7tdmi_instruction_budget(
                 GbaMachineArm7tdmiInstructionExecutionSource::Standard => {
                     machine.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_hint(cached_decoded_instruction_hint)?
                 }
+                GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source) => machine
+                    .execute_next_arm7tdmi_instruction_with_standard_execution_source_and_cached_decoded_instruction_hint(
+                        standard_execution_source,
+                        cached_decoded_instruction_hint,
+                    )?,
                 GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(cursor) => {
                     let Some(active_block_tail_step) = try_execute_next_active_block_tail_instruction(machine, cursor)? else {
                         // Runtime chunk flushing can surface interrupts or clear the active block cursor
@@ -1704,8 +1719,9 @@ fn execute_arm7tdmi_instruction_budget(
 }
 
 fn arm7tdmi_instruction_execution_source_for_current_execution(machine: &mut GbaMachine) -> Result<GbaMachineArm7tdmiInstructionExecutionSource, DolrusError> {
-    let Some(active_block_tail_cursor) = machine.active_arm7tdmi_block_tail_cursor_for_current_execution()? else {
-        return Ok(GbaMachineArm7tdmiInstructionExecutionSource::Standard);
+    let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+    let Some(active_block_tail_cursor) = machine.active_arm7tdmi_block_tail_cursor_for_standard_execution_source(standard_execution_source) else {
+        return Ok(GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source));
     };
 
     Ok(active_block_tail_execution_source_from_cursor(active_block_tail_cursor))
@@ -1731,9 +1747,9 @@ fn instruction_source_is_runtime_prebatchable(
 ) -> bool {
     match instruction_source {
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. } => true,
-        GbaMachineArm7tdmiInstructionExecutionSource::Standard | GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(_) => {
-            instruction_is_runtime_prebatchable_candidate(cached_decoded_instruction)
-        }
+        GbaMachineArm7tdmiInstructionExecutionSource::Standard
+        | GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
+        | GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(_) => instruction_is_runtime_prebatchable_candidate(cached_decoded_instruction),
     }
 }
 
@@ -1743,7 +1759,9 @@ fn instruction_source_can_carry_runtime_quiet_window(
 ) -> bool {
     match instruction_source {
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. } => true,
-        GbaMachineArm7tdmiInstructionExecutionSource::Standard | GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(_) => {
+        GbaMachineArm7tdmiInstructionExecutionSource::Standard
+        | GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
+        | GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(_) => {
             instruction_is_runtime_prebatchable_candidate(cached_decoded_instruction)
                 || instruction_is_branch_runtime_proof_candidate(cached_decoded_instruction)
                 || instruction_is_thumb_register_control_transfer_runtime_proof_candidate(cached_decoded_instruction)
@@ -1930,9 +1948,9 @@ fn instruction_source_is_dma_quiet(
 ) -> bool {
     match instruction_source {
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. } => true,
-        GbaMachineArm7tdmiInstructionExecutionSource::Standard | GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(_) => {
-            instruction_is_runtime_prebatchable_candidate(cached_decoded_instruction)
-        }
+        GbaMachineArm7tdmiInstructionExecutionSource::Standard
+        | GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
+        | GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(_) => instruction_is_runtime_prebatchable_candidate(cached_decoded_instruction),
     }
 }
 

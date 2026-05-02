@@ -204,6 +204,32 @@ struct CachedDecodedInstructionFetchFacts {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiStandardExecutionSource {
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+}
+
+impl GbaMachineArm7tdmiStandardExecutionSource {
+    const fn new(
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> Self {
+        Self {
+            instruction_address,
+            execution_mode,
+        }
+    }
+
+    const fn instruction_address(self) -> u32 {
+        self.instruction_address
+    }
+
+    const fn execution_mode(self) -> ArmExecutionMode {
+        self.execution_mode
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct RegisterOnlyCachedArm7tdmiInstructionOutcome {
     cycle_count: u32,
     execution_mode: ArmExecutionMode,
@@ -335,7 +361,7 @@ impl GbaMachine {
     }
 
     pub(crate) fn execute_next_arm7tdmi_instruction(&mut self) -> Result<GbaMachineArm7tdmiInstructionStep, DolrusError> {
-        self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(None, None)
+        self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(None, None, None)
             .map(|(instruction_step, _)| instruction_step)
     }
 
@@ -343,8 +369,21 @@ impl GbaMachine {
         &mut self,
         cached_decoded_instruction_hint: Option<CachedDecodedInstruction>,
     ) -> Result<GbaMachineArm7tdmiInstructionStep, DolrusError> {
-        self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(None, cached_decoded_instruction_hint)
+        self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(None, cached_decoded_instruction_hint, None)
             .map(|(instruction_step, _)| instruction_step)
+    }
+
+    pub(super) fn execute_next_arm7tdmi_instruction_with_standard_execution_source_and_cached_decoded_instruction_hint(
+        &mut self,
+        standard_execution_source: GbaMachineArm7tdmiStandardExecutionSource,
+        cached_decoded_instruction_hint: Option<CachedDecodedInstruction>,
+    ) -> Result<GbaMachineArm7tdmiInstructionStep, DolrusError> {
+        self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(
+            None,
+            cached_decoded_instruction_hint,
+            Some(standard_execution_source),
+        )
+        .map(|(instruction_step, _)| instruction_step)
     }
 
     pub(super) fn execute_next_arm7tdmi_instruction_from_active_block_tail_cursor(
@@ -367,7 +406,7 @@ impl GbaMachine {
         debug_assert_eq!(cached_decoded_instruction_source.decoded_instruction, cached_decoded_instruction);
 
         let (instruction_step, _) =
-            self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(Some(cached_decoded_instruction_source), None)?;
+            self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(Some(cached_decoded_instruction_source), None, None)?;
         self.arm7tdmi_performance_counters
             .record_active_block_tail_generic_instruction();
         Ok(Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)))
@@ -419,6 +458,7 @@ impl GbaMachine {
             Some(CachedDecodedInstructionExecutionSource::from_consumed_active_block_tail_cursor(
                 consumed_tail_cursor,
             )),
+            None,
             None,
         )?;
         self.arm7tdmi_performance_counters
@@ -1862,12 +1902,27 @@ impl GbaMachine {
         })
     }
 
-    pub(super) fn peek_cached_arm7tdmi_decoded_instruction_for_current_execution(&mut self) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
+    pub(super) fn standard_arm7tdmi_execution_source_for_current_execution(&self) -> Result<GbaMachineArm7tdmiStandardExecutionSource, DolrusError> {
         let execution_mode = self
             .arm7tdmi_register_file
             .program_status_register()
             .execution_mode();
         let instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, execution_mode)?;
+
+        Ok(GbaMachineArm7tdmiStandardExecutionSource::new(instruction_address, execution_mode))
+    }
+
+    pub(super) fn peek_cached_arm7tdmi_decoded_instruction_for_current_execution(&mut self) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
+        let standard_execution_source = self.standard_arm7tdmi_execution_source_for_current_execution()?;
+        self.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(standard_execution_source)
+    }
+
+    pub(super) fn peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(
+        &mut self,
+        standard_execution_source: GbaMachineArm7tdmiStandardExecutionSource,
+    ) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
+        let execution_mode = standard_execution_source.execution_mode();
+        let instruction_address = standard_execution_source.instruction_address();
         if is_bios_address(instruction_address) {
             return Ok(None);
         }
@@ -1876,22 +1931,27 @@ impl GbaMachine {
     }
 
     pub(super) fn active_arm7tdmi_block_tail_cursor_for_current_execution(&mut self) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailCursor>, DolrusError> {
-        let execution_mode = self
-            .arm7tdmi_register_file
-            .program_status_register()
-            .execution_mode();
-        let instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, execution_mode)?;
+        let standard_execution_source = self.standard_arm7tdmi_execution_source_for_current_execution()?;
+        Ok(self.active_arm7tdmi_block_tail_cursor_for_standard_execution_source(standard_execution_source))
+    }
 
+    pub(super) fn active_arm7tdmi_block_tail_cursor_for_standard_execution_source(
+        &mut self,
+        standard_execution_source: GbaMachineArm7tdmiStandardExecutionSource,
+    ) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
+        let execution_mode = standard_execution_source.execution_mode();
+        let instruction_address = standard_execution_source.instruction_address();
         let active_block_tail_cursor = self.active_arm7tdmi_block_tail_cursor_for_execution(execution_mode, instruction_address);
         self.arm7tdmi_performance_counters
             .record_active_block_tail_cursor_lookup(active_block_tail_cursor.is_some());
-        Ok(active_block_tail_cursor)
+        active_block_tail_cursor
     }
 
     fn execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(
         &mut self,
         cached_decoded_instruction_source: Option<CachedDecodedInstructionExecutionSource>,
         cached_decoded_instruction_hint: Option<CachedDecodedInstruction>,
+        standard_execution_source: Option<GbaMachineArm7tdmiStandardExecutionSource>,
     ) -> Result<(GbaMachineArm7tdmiInstructionStep, Option<CachedDecodedInstruction>), DolrusError> {
         let fetch_kind = if self.arm7tdmi_next_instruction_fetch_is_sequential {
             GbaMachineArm7tdmiFetchKind::Sequential
@@ -1919,11 +1979,22 @@ impl GbaMachine {
         };
         let bios_loaded = self.memory_map.bios_loaded()?;
         let game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
-        let current_execution_mode = self
-            .arm7tdmi_register_file
-            .program_status_register()
-            .execution_mode();
-        let current_instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, current_execution_mode)?;
+        let standard_execution_source = match standard_execution_source {
+            Some(standard_execution_source) => standard_execution_source,
+            None => self.standard_arm7tdmi_execution_source_for_current_execution()?,
+        };
+        let current_execution_mode = standard_execution_source.execution_mode();
+        let current_instruction_address = standard_execution_source.instruction_address();
+        #[cfg(debug_assertions)]
+        {
+            let live_execution_mode = self
+                .arm7tdmi_register_file
+                .program_status_register()
+                .execution_mode();
+            let live_instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, live_execution_mode)?;
+            debug_assert_eq!(live_execution_mode, current_execution_mode);
+            debug_assert_eq!(live_instruction_address, current_instruction_address);
+        }
         let synthetic_no_bios_irq_handler_opcode_bits =
             synthetic_no_bios_irq_handler_opcode_bits(self, bios_loaded, current_execution_mode, current_instruction_address)?;
         let previous_arm_opcode_bits = if !bios_loaded && current_execution_mode == ArmExecutionMode::Arm && current_instruction_address >= 4 {

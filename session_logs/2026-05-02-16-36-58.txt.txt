@@ -1,0 +1,30 @@
+Session: 2026-05-02 16:36:58
+
+Request:
+- Continue executing `docs/architecture/gba-performance-next-architecture-wins.md`, checkpointing wins as appropriate.
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, the latest two session logs, and the current GBA performance wins doc.
+- Continued Priority 1: cached ARM7TDMI dispatch, decode facts, and active block cursor heat.
+
+Work completed:
+- Added `GbaMachineArm7tdmiStandardExecutionSource` to carry the current standard PC/mode after execution-source discovery.
+- Reused that carried source for standard cached-decode peeks, avoiding a second current-execution PC/mode query on no-tail instructions.
+- Added a guarded standard-source cached-dispatch entry point. The step loop uses it only while the carried source is live; if a nonzero batched runtime flush happens before execution, the loop falls back to the conservative current-state dispatch path.
+- Kept debug assertions in the carried-source execution entry to catch stale source use in debug/test builds.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` so the completed fetch-fact/or_else and standard-source carry work is no longer listed as active next work.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine arm7tdmi`
+- `cargo test --workspace`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-standard-source.json"`
+- `git diff --check`
+
+Results:
+- Focused ARM7TDMI tests passed.
+- Full workspace tests passed.
+- Four-GBA Mario & Luigi idle boot smoke completed and wrote `captures/gba-boot-smoke-mario-luigi-2026-05-02-standard-source.json`; the run ended on a solid white frame under the allowed visual-failure mode, matching the current smoke behavior for this scenario.
+
+Next:
+- Continue Priority 1 from active-tail loop churn: carry active-tail cursor/fact state farther through register-only/direct-safe/fallback-safe transitions and reduce block-slot/decode lookup reuse costs inside active-tail runs.
