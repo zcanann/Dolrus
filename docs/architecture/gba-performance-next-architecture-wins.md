@@ -33,6 +33,7 @@ Keep this short. Finished implementation details belong in session logs, not in 
 - `app-headless gba-boot-smoke` now accepts `--gba-count <1-4>` and records linked-stepper wall-clock diagnostic splits for serial stepping, parallel batch time, command dispatch, coordinator machine stepping, result wait, and summed worker machine stepping.
 - A 2026-05-02 four-GBA Mario & Luigi idle boot-smoke probe with visual failures allowed wrote `captures/gba-boot-smoke-mario-luigi-2026-05-02-linked-stepper-timing.json`: parallel batch time was about 2.04s, dispatch about 7.0ms, coordinator stepping about 1.82s, result wait about 213ms, and summed worker stepping about 5.48s. This suggests the large worker-thread CPU bucket is mostly real per-machine emulation work, while wait/dispatch still matter enough to guide an adaptive stepping threshold.
 - The latest boot-smoke runtime-proof work cut Mario & Luigi 5s idle generic runtime flushes from about 287.6k to about 97.6k; the remaining no-proof leaders are memory-heavy.
+- A small ARM core hot-accessor pass forced inlining for `ArmExecutionMode::instruction_width_bytes`, `ArmProgramStatusRegister::execution_mode`, and common `ArmRegisterFile` register/status accessors. Keep watching the next optimized profile to confirm those symbols vanish instead of moving cost elsewhere.
 
 ## Active Priority Order
 

@@ -1,0 +1,28 @@
+Session: 2026-05-02 11:19:57
+
+Continuation after linked-stepper timing checkpoint.
+
+Work completed:
+- Added targeted `#[inline(always)]` hints for the tiny ARM core helpers that appeared as named self-cost in the latest profile:
+  - `ArmExecutionMode::instruction_width_bytes`
+  - `ArmProgramStatusRegister::from_bits`
+  - `ArmProgramStatusRegister::bits`
+  - `ArmProgramStatusRegister::execution_mode`
+  - `ArmProgramStatusRegister::set_execution_mode`
+  - `ArmRegisterFile::read_register`
+  - `ArmRegisterFile::write_register`
+  - `ArmRegisterFile::program_status_register`
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` so the next optimized profile checks whether those symbols disappear or merely move cost.
+
+Rationale:
+- PID 10124 showed `ArmExecutionMode::instruction_width_bytes`, `ArmProgramStatusRegister::execution_mode`, and `ArmRegisterFile::read_register` as visible 1%+ self-cost helpers in hot ARM7TDMI paths.
+- This is a deliberately small cross-crate inlining pass, not a semantic rewrite.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-arm-core`
+- `git diff --check`
+- `cargo test --workspace`
+
+Next recommended work:
+- Reprofile optimized four-GBA desktop after this checkpoint; if the accessor symbols remain visible, the next useful slice is to carry execution mode/register facts through active-tail runs instead of adding more attributes.

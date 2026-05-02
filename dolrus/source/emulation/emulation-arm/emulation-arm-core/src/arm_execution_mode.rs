@@ -5,6 +5,7 @@ pub enum ArmExecutionMode {
 }
 
 impl ArmExecutionMode {
+    #[inline(always)]
     pub const fn instruction_width_bytes(self) -> u32 {
         match self {
             Self::Arm => 4,

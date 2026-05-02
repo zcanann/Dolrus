@@ -34,6 +34,7 @@ impl Default for ArmRegisterFile {
 }
 
 impl ArmRegisterFile {
+    #[inline(always)]
     pub fn read_register(
         &self,
         register_index: usize,
@@ -44,6 +45,7 @@ impl ArmRegisterFile {
             .ok_or_else(|| invalid_register_index_error(register_index))
     }
 
+    #[inline(always)]
     pub fn write_register(
         &mut self,
         register_index: usize,
@@ -57,6 +59,7 @@ impl ArmRegisterFile {
         Ok(())
     }
 
+    #[inline(always)]
     pub const fn program_status_register(&self) -> ArmProgramStatusRegister {
         self.cpsr
     }

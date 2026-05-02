@@ -17,10 +17,12 @@ pub struct ArmProgramStatusRegister {
 }
 
 impl ArmProgramStatusRegister {
+    #[inline(always)]
     pub const fn from_bits(bits: u32) -> Self {
         Self { bits }
     }
 
+    #[inline(always)]
     pub const fn bits(self) -> u32 {
         self.bits
     }
@@ -91,6 +93,7 @@ impl ArmProgramStatusRegister {
         set_masked_bit(&mut self.bits, FIQ_DISABLE_MASK, fiq_disabled);
     }
 
+    #[inline(always)]
     pub const fn execution_mode(self) -> ArmExecutionMode {
         if self.bits & THUMB_STATE_MASK == 0 {
             ArmExecutionMode::Arm
@@ -99,6 +102,7 @@ impl ArmProgramStatusRegister {
         }
     }
 
+    #[inline(always)]
     pub fn set_execution_mode(
         &mut self,
         execution_mode: ArmExecutionMode,
