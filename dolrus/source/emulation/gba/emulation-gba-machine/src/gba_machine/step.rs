@@ -28,7 +28,9 @@ use super::dma_service::GbaMachineDmaServiceSummary;
 use super::runtime_deadline_cache::GbaMachineRuntimeDeadlineSource;
 use super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState};
 use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionStep;
-use crate::gba_machine_arm7tdmi_performance_counters::{GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource};
+use crate::gba_machine_arm7tdmi_performance_counters::{
+    GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushSource, GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource,
+};
 use crate::{
     GbaMachineDmaServiceDiagnostics, GbaMachineDmaServiceTrigger, GbaMachineRuntimeBoundaryDiagnosticReason, GbaMachineStepCollection, GbaMachineStepOutcome,
 };
@@ -1368,7 +1370,7 @@ fn execute_arm7tdmi_instruction_budget(
                     low_power_irq_delay_deadline_cycle_count,
                     GbaMachineRuntimeBoundaryReason::IrqEntryDeadline,
                 ));
-                service_runtime_step_cycles_with_proven_quiet_window(
+                service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler(
                     machine,
                     machine_step_outcome,
                     &mut arm7tdmi_step_summary,
@@ -1376,6 +1378,8 @@ fn execute_arm7tdmi_instruction_budget(
                     low_power_irq_delay_cycle_count,
                     step_collection,
                     Some(&mut low_power_irq_entry_deadline_quiet_window),
+                    None,
+                    Some(GbaMachineArm7tdmiRejectedProofRuntimeFlushSource::LowPowerIrqEntryDeadline),
                 )?;
                 available_cycles -= low_power_irq_delay_cycle_count;
 
@@ -2127,7 +2131,7 @@ fn flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
         return Ok(());
     }
 
-    service_runtime_step_cycles_with_proven_quiet_window(
+    service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler(
         machine,
         machine_step_outcome,
         arm7tdmi_step_summary,
@@ -2135,6 +2139,8 @@ fn flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
         *batched_instruction_runtime_cycle_count,
         step_collection,
         Some(proven_quiet_window),
+        None,
+        Some(GbaMachineArm7tdmiRejectedProofRuntimeFlushSource::BatchedInstructionRuntime),
     )?;
     *batched_instruction_runtime_cycle_count = 0;
     Ok(())
@@ -2244,7 +2250,7 @@ fn execute_runtime_safe_active_block_tail_loop(
                     step_collection,
                     &mut *batched_instruction_runtime_quiet_window,
                 )?;
-                service_runtime_step_cycles_with_proven_quiet_window(
+                service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler(
                     machine,
                     machine_step_outcome,
                     arm7tdmi_step_summary,
@@ -2252,6 +2258,8 @@ fn execute_runtime_safe_active_block_tail_loop(
                     consumed_run_cycle_count,
                     step_collection,
                     Some(&mut *batched_instruction_runtime_quiet_window),
+                    None,
+                    Some(GbaMachineArm7tdmiRejectedProofRuntimeFlushSource::RuntimeSafeTailRun),
                 )?;
             }
 
@@ -2631,7 +2639,7 @@ fn consume_cycles_until_irq_entry_deadline_if_due(
         remaining_irq_entry_delay_cycle_count,
         GbaMachineRuntimeBoundaryReason::IrqEntryDeadline,
     ));
-    service_runtime_step_cycles_with_proven_quiet_window(
+    service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler(
         machine,
         machine_step_outcome,
         arm7tdmi_step_summary,
@@ -2639,6 +2647,8 @@ fn consume_cycles_until_irq_entry_deadline_if_due(
         remaining_irq_entry_delay_cycle_count,
         step_collection,
         Some(&mut irq_entry_deadline_quiet_window),
+        None,
+        Some(GbaMachineArm7tdmiRejectedProofRuntimeFlushSource::IrqEntryDeadline),
     )?;
     *available_cycles -= remaining_irq_entry_delay_cycle_count;
     Ok(())
@@ -2668,9 +2678,33 @@ fn service_runtime_step_cycles_with_proven_quiet_window(
     step_outcome: &mut GbaMachineStepOutcome,
     arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
     runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
+    active_cycle_count: u32,
+    step_collection: GbaMachineStepCollection,
+    proven_quiet_window: Option<&mut GbaMachineLocalQuietWindowProof>,
+) -> Result<(), DolrusError> {
+    service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler(
+        machine,
+        step_outcome,
+        arm7tdmi_step_summary,
+        runtime_boundary_accumulator,
+        active_cycle_count,
+        step_collection,
+        proven_quiet_window,
+        None,
+        None,
+    )
+}
+
+fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler(
+    machine: &mut GbaMachine,
+    step_outcome: &mut GbaMachineStepOutcome,
+    arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
+    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
     mut active_cycle_count: u32,
     step_collection: GbaMachineStepCollection,
     proven_quiet_window: Option<&mut GbaMachineLocalQuietWindowProof>,
+    rejected_proof_handler_kind: Option<DecodedHandlerKind>,
+    rejected_proof_source: Option<GbaMachineArm7tdmiRejectedProofRuntimeFlushSource>,
 ) -> Result<(), DolrusError> {
     let had_proven_quiet_window = proven_quiet_window.is_some();
     if let Some(proven_quiet_window) = proven_quiet_window {
@@ -2807,6 +2841,12 @@ fn service_runtime_step_cycles_with_proven_quiet_window(
         machine
             .arm7tdmi_performance_counters
             .record_generic_runtime_flush_after_rejected_proof();
+        machine
+            .arm7tdmi_performance_counters
+            .record_generic_runtime_flush_after_rejected_proof_source(
+                rejected_proof_source.unwrap_or(GbaMachineArm7tdmiRejectedProofRuntimeFlushSource::Unknown),
+            );
+        record_generic_runtime_flush_after_rejected_proof_handler(machine, rejected_proof_handler_kind);
     } else {
         machine
             .arm7tdmi_performance_counters
@@ -3056,7 +3096,7 @@ fn service_overrun_runtime_step_cycles(
 
     let Some(mut pending_audio_mmio_replay) = machine.arm7tdmi_audio_mmio_replay_overrun.take() else {
         if let Some(mut overrun_quiet_window) = overrun_runtime_quiet_window_without_audio_replay(machine, active_cycle_count)? {
-            return service_runtime_step_cycles_with_proven_quiet_window(
+            return service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler(
                 machine,
                 step_outcome,
                 arm7tdmi_step_summary,
@@ -3064,6 +3104,8 @@ fn service_overrun_runtime_step_cycles(
                 active_cycle_count,
                 step_collection,
                 Some(&mut overrun_quiet_window),
+                None,
+                Some(GbaMachineArm7tdmiRejectedProofRuntimeFlushSource::AudioMmioOverrun),
             );
         }
         return service_runtime_step_cycles(
@@ -3166,7 +3208,7 @@ fn service_instruction_runtime_boundaries(
         if proven_quiet_window.is_none() {
             record_generic_runtime_flush_without_proof_handler(machine, decoded_handler_kind);
         }
-        return service_runtime_step_cycles_with_proven_quiet_window(
+        return service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler(
             machine,
             step_outcome,
             arm7tdmi_step_summary,
@@ -3174,6 +3216,8 @@ fn service_instruction_runtime_boundaries(
             active_cycle_count,
             step_collection,
             proven_quiet_window,
+            decoded_handler_kind,
+            Some(GbaMachineArm7tdmiRejectedProofRuntimeFlushSource::InstructionRuntime),
         );
     };
     if post_instruction_dma_service_summary
@@ -3235,6 +3279,17 @@ fn record_generic_runtime_flush_without_proof_handler(
         machine
             .arm7tdmi_performance_counters
             .record_generic_runtime_flush_without_proof_handler(performance_handler_kind(decoded_handler_kind));
+    }
+}
+
+fn record_generic_runtime_flush_after_rejected_proof_handler(
+    machine: &mut GbaMachine,
+    decoded_handler_kind: Option<DecodedHandlerKind>,
+) {
+    if let Some(decoded_handler_kind) = decoded_handler_kind {
+        machine
+            .arm7tdmi_performance_counters
+            .record_generic_runtime_flush_after_rejected_proof_handler(performance_handler_kind(decoded_handler_kind));
     }
 }
 
@@ -3722,7 +3777,7 @@ fn service_instruction_audio_mmio_replay_runtime_segment(
     }
 
     let mut replay_segment_quiet_window = GbaMachineLocalQuietWindowProof::capped_by_request(active_cycle_count);
-    service_runtime_step_cycles_with_proven_quiet_window(
+    service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler(
         machine,
         step_outcome,
         arm7tdmi_step_summary,
@@ -3730,6 +3785,8 @@ fn service_instruction_audio_mmio_replay_runtime_segment(
         active_cycle_count,
         step_collection,
         Some(&mut replay_segment_quiet_window),
+        None,
+        Some(GbaMachineArm7tdmiRejectedProofRuntimeFlushSource::AudioMmioReplaySegment),
     )
 }
 

@@ -9,6 +9,7 @@ pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ACCESS_WIDTH_COUNT: 
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT: usize = 16;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT: usize = 7;
 pub const GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT: usize = 18;
+pub const GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_SOURCE_COUNT: usize = 8;
 pub const GBA_MACHINE_ARM7TDMI_RUNTIME_BOUNDARY_LIVE_RECONCILE_SOURCE_COUNT: usize = 4;
 pub const GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_COUNT: usize = 11;
 pub const GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_REASON_COUNT: usize =
@@ -49,6 +50,57 @@ pub enum GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource {
     Audio,
     Timer,
     Serial,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiRejectedProofRuntimeFlushSource {
+    Unknown,
+    InstructionRuntime,
+    BatchedInstructionRuntime,
+    RuntimeSafeTailRun,
+    IrqEntryDeadline,
+    LowPowerIrqEntryDeadline,
+    AudioMmioOverrun,
+    AudioMmioReplaySegment,
+}
+
+impl GbaMachineArm7tdmiRejectedProofRuntimeFlushSource {
+    pub const ALL: [Self; GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_SOURCE_COUNT] = [
+        Self::Unknown,
+        Self::InstructionRuntime,
+        Self::BatchedInstructionRuntime,
+        Self::RuntimeSafeTailRun,
+        Self::IrqEntryDeadline,
+        Self::LowPowerIrqEntryDeadline,
+        Self::AudioMmioOverrun,
+        Self::AudioMmioReplaySegment,
+    ];
+
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Unknown => 0,
+            Self::InstructionRuntime => 1,
+            Self::BatchedInstructionRuntime => 2,
+            Self::RuntimeSafeTailRun => 3,
+            Self::IrqEntryDeadline => 4,
+            Self::LowPowerIrqEntryDeadline => 5,
+            Self::AudioMmioOverrun => 6,
+            Self::AudioMmioReplaySegment => 7,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::InstructionRuntime => "instruction_runtime",
+            Self::BatchedInstructionRuntime => "batched_instruction_runtime",
+            Self::RuntimeSafeTailRun => "runtime_safe_tail_run",
+            Self::IrqEntryDeadline => "irq_entry_deadline",
+            Self::LowPowerIrqEntryDeadline => "low_power_irq_entry_deadline",
+            Self::AudioMmioOverrun => "audio_mmio_overrun",
+            Self::AudioMmioReplaySegment => "audio_mmio_replay_segment",
+        }
+    }
 }
 
 impl GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource {
@@ -548,6 +600,8 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     generic_runtime_flush_after_post_instruction_dma_count: u64,
     generic_runtime_flush_after_audio_replay_unsafe_count: u64,
     generic_runtime_flush_without_proof_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
+    generic_runtime_flush_after_rejected_proof_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
+    generic_runtime_flush_after_rejected_proof_source_counts: [u64; GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_SOURCE_COUNT],
     exact_runtime_boundary_cycle_count: u64,
     scheduler_only_runtime_boundary_count: u64,
     runtime_boundary_live_reconcile_count: u64,
@@ -648,6 +702,14 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn generic_runtime_flush_without_proof_handler_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT] {
         self.generic_runtime_flush_without_proof_handler_counts
+    }
+
+    pub const fn generic_runtime_flush_after_rejected_proof_handler_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT] {
+        self.generic_runtime_flush_after_rejected_proof_handler_counts
+    }
+
+    pub const fn generic_runtime_flush_after_rejected_proof_source_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_SOURCE_COUNT] {
+        self.generic_runtime_flush_after_rejected_proof_source_counts
     }
 
     pub const fn exact_runtime_boundary_cycle_count(self) -> u64 {
@@ -960,11 +1022,35 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     }
 
     #[inline]
+    pub(crate) fn record_generic_runtime_flush_after_rejected_proof_handler(
+        &mut self,
+        handler_kind: GbaMachineArm7tdmiPerformanceHandlerKind,
+    ) {
+        if self.enabled {
+            let handler_index = handler_kind.index();
+            self.generic_runtime_flush_after_rejected_proof_handler_counts[handler_index] =
+                self.generic_runtime_flush_after_rejected_proof_handler_counts[handler_index].saturating_add(1);
+        }
+    }
+
+    #[inline]
     pub(crate) fn record_generic_runtime_flush_after_rejected_proof(&mut self) {
         if self.enabled {
             self.generic_runtime_flush_after_rejected_proof_count = self
                 .generic_runtime_flush_after_rejected_proof_count
                 .saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_generic_runtime_flush_after_rejected_proof_source(
+        &mut self,
+        source: GbaMachineArm7tdmiRejectedProofRuntimeFlushSource,
+    ) {
+        if self.enabled {
+            let source_index = source.index();
+            self.generic_runtime_flush_after_rejected_proof_source_counts[source_index] =
+                self.generic_runtime_flush_after_rejected_proof_source_counts[source_index].saturating_add(1);
         }
     }
 

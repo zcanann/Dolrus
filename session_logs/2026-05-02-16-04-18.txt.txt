@@ -1,0 +1,32 @@
+Session: 2026-05-02 16:04:18
+
+Runbook:
+- Continued the GBA performance architecture plan from `docs/architecture/gba-performance-next-architecture-wins.md`.
+- Re-read `README.md`, `docs/architecture/dependency-rules.md`, and recent session handoff context before choosing the next task.
+
+Work completed:
+- Added rejected-proof generic runtime flush diagnostics to `GbaMachineArm7tdmiPerformanceCounters`.
+- Split rejected-proof flushes by decoded handler when the instruction-boundary caller still has one.
+- Split rejected-proof flushes by runtime source: instruction runtime, batched instruction runtime, runtime-safe tail run, IRQ-entry deadline, low-power IRQ-entry deadline, audio-MMIO overrun, audio-MMIO replay segment, and unknown.
+- Exposed the new counters through app-headless boot-smoke JSON and console reporting.
+- Updated the active GBA performance architecture note so the next session starts from the new source split instead of the old opaque rejected-proof bucket.
+
+Boot-smoke captures:
+- `captures/gba-boot-smoke-mario-luigi-2026-05-02-rejected-proof-handler-split.json`
+  - Diagnostic-only first split: `generic_runtime=4086`, `no_proof=3357`, `rejected_proof=729`, `post_dma=1090`.
+  - Handler-tagged rejected proofs only showed `thumb_load_store=46`, proving most rejected proofs did not still have a decoded handler attached.
+- `captures/gba-boot-smoke-mario-luigi-2026-05-02-rejected-proof-source-split.json`
+  - Follow-up source split: `generic_runtime=4701`, `no_proof=3893`, `rejected_proof=808`, `post_dma=1268`, `audio_unsafe=0`.
+  - Rejected-proof sources: `batched_instruction_runtime=392`, `audio_mmio_overrun=340`, `instruction_runtime=53`, `runtime_safe_tail_run=23`.
+  - Remaining no-proof handlers: `thumb_load_store=3881`, `thumb_exception=11`, `arm_single_data_transfer=1`.
+  - Direct-safe misses remain IO-region Thumb load/store shapes: `immediate_load_halfword=3819`, `immediate_store_word=3800`, `immediate_store_halfword=2546`.
+
+Verification:
+- `cargo test -p emulation-gba-machine proven_quiet_window` passed.
+- `cargo test -p app-headless boot_smoke_command::tests::top_named_counter_summary_reports_largest_nonzero_counters` passed.
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-rejected-proof-source-split.json"` passed with expected visual-failure allowance.
+- `cargo test --workspace` passed.
+
+Next recommended slice:
+- Investigate why batched instruction runtime and audio-MMIO overrun proofs are rejected before spending more time on generic rejected-proof handling.
+- For no-proof flushes, the largest remaining useful target is still conservative Thumb load/store IO-region behavior. Keep it proof-led; do not make broad IO shortcuts without a focused region contract and regressions.
