@@ -72,6 +72,13 @@ impl RuntimeGbaLinkedSessionStepWindowPolicy {
     pub(crate) const fn requires_cross_machine_boundary_state(self) -> bool {
         self.cross_machine_boundaries_possible && self.requires_boundary_state()
     }
+
+    pub(crate) const fn requires_cross_machine_boundary_state_for_observation(
+        self,
+        deterministic_observation_pending: bool,
+    ) -> bool {
+        self.requires_cross_machine_boundary_state() && !deterministic_observation_pending
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -229,5 +236,13 @@ mod tests {
         let boundary_state = RuntimeGbaLinkedSessionStepBoundaryState::new().with_deterministic_observation_pending(true);
 
         assert_eq!(policy.next_step_cycle_count(65536, boundary_state), 4096);
+    }
+
+    #[test]
+    fn deterministic_observation_boundaries_do_not_need_cross_machine_lookup() {
+        let policy = RuntimeGbaLinkedSessionStepWindowPolicy::live_desktop(2);
+
+        assert!(policy.requires_cross_machine_boundary_state());
+        assert!(!policy.requires_cross_machine_boundary_state_for_observation(true));
     }
 }

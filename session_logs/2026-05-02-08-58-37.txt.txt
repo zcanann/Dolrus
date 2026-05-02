@@ -1,0 +1,19 @@
+Continued the GBA performance architecture-wins run from the linked-session quiet-window checkpoints.
+
+Completed work:
+- Live runtime diagnostics now skip the cross-machine quiet-state lookup when building the linked-session step window. Deterministic observation already forces the conservative window, so the worker no longer asks the orchestrator for serial/JoyBus quiet state before discarding the widened result.
+- Added runtime-session policy coverage proving deterministic observation boundaries do not require the cross-machine lookup even in multi-console sessions.
+- Added a scheduler-checked overrun quiet-window path for non-audio ARM7TDMI cycle overruns. Overrun-only follow-up steps can now service remaining cycles through the proven-window path with zero broad quiet-window queries when no earlier scheduler-only boundary is pending.
+- Extended the active-tail overrun regression to cover the follow-up overrun-only step, and added a focused rejection test for earlier IRQ-entry deadlines.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the landed overrun and diagnostics lookup slices.
+
+Verification:
+- `cargo test -q -p runtime-gba-session step_window`
+- `cargo test -q -p emulation-gba-machine register_only_active_tail_overrun_reuses_carried_runtime_proof`
+- `cargo test -q -p emulation-gba-machine overrun_quiet_window_rejects_earlier_irq_entry_deadline`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes for next session:
+- The next highest-leverage runtime slice is still carrying or cheaply reconstructing block-owned runtime deadlines across more active-tail/direct-safe exits. The overrun follow-up path now avoids a generic requery only when scheduler-only deadlines do not intervene; earlier IRQ-entry/audio-MMIO replay deadlines intentionally stay on the conservative generic path.
+- Linked-session Multiplayer idle widening should still wait until guest-start timing is step-stable through the machine runtime and link coordinator.

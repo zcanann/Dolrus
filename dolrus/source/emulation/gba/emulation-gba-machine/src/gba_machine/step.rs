@@ -2726,6 +2726,17 @@ fn service_overrun_runtime_step_cycles(
     }
 
     let Some(mut pending_audio_mmio_replay) = machine.arm7tdmi_audio_mmio_replay_overrun.take() else {
+        if let Some(mut overrun_quiet_window) = overrun_runtime_quiet_window_without_audio_replay(machine, active_cycle_count)? {
+            return service_runtime_step_cycles_with_proven_quiet_window(
+                machine,
+                step_outcome,
+                arm7tdmi_step_summary,
+                runtime_boundary_accumulator,
+                active_cycle_count,
+                step_collection,
+                Some(&mut overrun_quiet_window),
+            );
+        }
         return service_runtime_step_cycles(
             machine,
             step_outcome,
@@ -2753,6 +2764,40 @@ fn service_overrun_runtime_step_cycles(
     }
 
     Ok(())
+}
+
+fn overrun_runtime_quiet_window_without_audio_replay(
+    machine: &mut GbaMachine,
+    active_cycle_count: u32,
+) -> Result<Option<GbaMachineLocalQuietWindowProof>, DolrusError> {
+    let mut next_scheduler_boundary = None;
+    record_runtime_boundary_candidate(
+        &mut next_scheduler_boundary,
+        runtime_boundary_candidate(
+            irq_entry_delay_cycles_until_next_runtime_boundary(machine)?,
+            GbaMachineRuntimeBoundaryReason::IrqEntryDeadline,
+        ),
+    );
+    record_runtime_boundary_candidate(
+        &mut next_scheduler_boundary,
+        runtime_boundary_candidate(
+            audio_mmio_replay_cycles_until_next_runtime_boundary(machine)?,
+            GbaMachineRuntimeBoundaryReason::AudioMmioReplayWrite,
+        ),
+    );
+
+    let Some(next_scheduler_boundary) = next_scheduler_boundary else {
+        return Ok(Some(GbaMachineLocalQuietWindowProof::capped_by_request(active_cycle_count)));
+    };
+    if next_scheduler_boundary.cycle_count >= active_cycle_count
+        && next_scheduler_boundary
+            .reasons
+            .contains_carriable_scheduler_only_runtime_boundary()
+    {
+        return Ok(Some(GbaMachineLocalQuietWindowProof::stopped_by_boundary(next_scheduler_boundary)));
+    }
+
+    Ok(None)
 }
 
 fn service_instruction_runtime_boundaries(
@@ -3660,9 +3705,10 @@ mod tests {
         GbaMachineRuntimeBoundaryReasonSet, GbaMachineRuntimeDeadlineSource, batchable_instruction_runtime_quiet_window,
         consume_cycles_until_irq_entry_deadline_if_due, consume_machine_active_cycles, exact_eventless_runtime_boundary_is_due,
         instruction_audio_mmio_replay_is_allowed, low_power_wake_cycles_until_next_runtime_boundary, machine_local_runtime_quiet_window,
-        next_eventless_runtime_boundary, next_scheduler_runtime_boundary, record_runtime_boundary_candidate, resolve_eventless_runtime_advance_cycle_count,
-        runtime_boundary_candidate, service_exact_runtime_boundary_cycle, service_instruction_runtime_boundaries, service_runtime_step_cycles,
-        service_runtime_step_cycles_with_proven_quiet_window, step_runtime_hardware_chunk, try_advance_runtime_eventlessly,
+        next_eventless_runtime_boundary, next_scheduler_runtime_boundary, overrun_runtime_quiet_window_without_audio_replay, record_runtime_boundary_candidate,
+        resolve_eventless_runtime_advance_cycle_count, runtime_boundary_candidate, service_exact_runtime_boundary_cycle,
+        service_instruction_runtime_boundaries, service_runtime_step_cycles, service_runtime_step_cycles_with_proven_quiet_window, step_runtime_hardware_chunk,
+        try_advance_runtime_eventlessly,
     };
     use crate::{
         GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource, GbaMachineRuntimeBoundaryDiagnosticReason,
@@ -3791,6 +3837,16 @@ mod tests {
                 .reason_counts()[GbaMachineRuntimeBoundaryDiagnosticReason::PpuPhaseEdge.index()],
             1
         );
+    }
+
+    #[test]
+    fn overrun_quiet_window_rejects_earlier_irq_entry_deadline() {
+        let mut machine = GbaMachine::new().unwrap();
+        machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(1);
+
+        let overrun_quiet_window = overrun_runtime_quiet_window_without_audio_replay(&mut machine, 2).unwrap();
+
+        assert_eq!(overrun_quiet_window, None);
     }
 
     #[test]

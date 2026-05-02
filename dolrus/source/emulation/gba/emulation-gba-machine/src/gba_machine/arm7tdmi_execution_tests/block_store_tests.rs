@@ -1184,6 +1184,20 @@ fn register_only_active_tail_overrun_reuses_carried_runtime_proof() {
     assert_eq!(performance_counters.generic_runtime_flush_count(), 0);
     assert_eq!(performance_counters.proven_eventless_runtime_flush_count(), 1);
     assert_eq!(machine.arm7tdmi_runtime_safe_active_block_proven_runtime_flush_count(), 1);
+
+    let overrun_cycle_count = machine.arm7tdmi_cycle_overrun;
+    machine.reset_arm7tdmi_performance_counters();
+    let mut overrun_step_outcome = GbaMachineStepOutcome::default();
+    machine
+        .step_into(overrun_cycle_count, &mut overrun_step_outcome)
+        .unwrap();
+    let overrun_performance_counters = machine.arm7tdmi_performance_counters();
+
+    assert_eq!(overrun_step_outcome.executed_arm7tdmi_instruction_count(), 0);
+    assert_eq!(machine.arm7tdmi_cycle_overrun, 0);
+    assert_eq!(overrun_performance_counters.runtime_quiet_window_query_count(), 0);
+    assert_eq!(overrun_performance_counters.generic_runtime_flush_count(), 0);
+    assert_eq!(overrun_performance_counters.proven_eventless_runtime_flush_count(), 1);
 }
 
 #[test]
