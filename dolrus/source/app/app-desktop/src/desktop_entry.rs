@@ -1,7 +1,7 @@
 use crate::desktop_shell::{
     desktop_shell_backend::DesktopShellBackend, desktop_shell_runner::run_desktop_shell, desktop_startup_options::DesktopStartupOptions,
 };
-use crate::models::desktop::desktop_app_state::DesktopLaunchOptions;
+use crate::models::desktop::desktop_app_state::{DesktopLaunchOptions, MAX_LIVE_GBA_SESSION_MACHINE_COUNT, MIN_LIVE_GBA_SESSION_MACHINE_COUNT};
 use anyhow::{Result, anyhow};
 use std::path::PathBuf;
 
@@ -14,6 +14,7 @@ pub fn parse_startup_options(arguments: impl IntoIterator<Item = String>) -> Res
     let mut argument_iter = arguments.into_iter();
     let mut startup_options = DesktopStartupOptions::default();
     let mut auto_boot_rom_path = None;
+    let mut live_gba_session_machine_count = None;
 
     while let Some(argument) = argument_iter.next() {
         match argument.as_str() {
@@ -36,8 +37,24 @@ pub fn parse_startup_options(arguments: impl IntoIterator<Item = String>) -> Res
                     .ok_or_else(|| anyhow!("Expected a ROM path after {}", argument))?;
                 auto_boot_rom_path = Some(PathBuf::from(rom_path));
             }
+            "--gba-count" | "--gba-machine-count" => {
+                let machine_count = argument_iter
+                    .next()
+                    .ok_or_else(|| anyhow!("Expected a GBA count after {}", argument))?;
+                let machine_count = machine_count
+                    .parse::<usize>()
+                    .map_err(|_| anyhow!("Expected a numeric GBA count after {}", argument))?;
+                if !(MIN_LIVE_GBA_SESSION_MACHINE_COUNT..=MAX_LIVE_GBA_SESSION_MACHINE_COUNT).contains(&machine_count) {
+                    return Err(anyhow!(
+                        "GBA count must be between {} and {}",
+                        MIN_LIVE_GBA_SESSION_MACHINE_COUNT,
+                        MAX_LIVE_GBA_SESSION_MACHINE_COUNT
+                    ));
+                }
+                live_gba_session_machine_count = Some(machine_count);
+            }
             "--help" | "-h" => {
-                println!("Usage: app-desktop.exe [--desktop-shell <native|egui>] [--boot <rom-path>]");
+                println!("Usage: app-desktop.exe [--desktop-shell <native|egui>] [--boot <rom-path>] [--gba-count <1-4>]");
                 println!("       app-desktop.exe [--desktop-shell-native|--desktop-shell-egui] [<rom-path>]");
             }
             _ if auto_boot_rom_path.is_none() => {
@@ -49,7 +66,10 @@ pub fn parse_startup_options(arguments: impl IntoIterator<Item = String>) -> Res
         }
     }
 
-    startup_options.launch_options = DesktopLaunchOptions { auto_boot_rom_path };
+    startup_options.launch_options = DesktopLaunchOptions {
+        auto_boot_rom_path,
+        live_gba_session_machine_count,
+    };
     Ok(startup_options)
 }
 
@@ -67,6 +87,7 @@ mod tests {
             startup_options.launch_options.auto_boot_rom_path,
             Some(PathBuf::from("game_library/gba/test.gba"))
         );
+        assert_eq!(startup_options.launch_options.live_gba_session_machine_count, None);
     }
 
     #[test]
@@ -74,6 +95,27 @@ mod tests {
         let startup_options = parse_startup_options(vec!["--boot".to_string(), "C:/roms/test.gba".to_string()]).unwrap();
 
         assert_eq!(startup_options.launch_options.auto_boot_rom_path, Some(PathBuf::from("C:/roms/test.gba")));
+    }
+
+    #[test]
+    fn parse_startup_options_accepts_explicit_gba_count() {
+        let startup_options = parse_startup_options(vec![
+            "--boot".to_string(),
+            "C:/roms/test.gba".to_string(),
+            "--gba-count".to_string(),
+            "4".to_string(),
+        ])
+        .unwrap();
+
+        assert_eq!(startup_options.launch_options.auto_boot_rom_path, Some(PathBuf::from("C:/roms/test.gba")));
+        assert_eq!(startup_options.launch_options.live_gba_session_machine_count, Some(4));
+    }
+
+    #[test]
+    fn parse_startup_options_rejects_unsupported_gba_count() {
+        let startup_options = parse_startup_options(vec!["--gba-count".to_string(), "5".to_string()]);
+
+        assert!(startup_options.is_err());
     }
 
     #[test]

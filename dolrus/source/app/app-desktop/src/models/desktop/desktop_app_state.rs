@@ -8,12 +8,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-const LIVE_LINKED_GBA_SESSION_MACHINE_COUNT: usize = 4;
+pub const DEFAULT_LIVE_GBA_SESSION_MACHINE_COUNT: usize = 1;
+pub const MIN_LIVE_GBA_SESSION_MACHINE_COUNT: usize = 1;
+pub const MAX_LIVE_GBA_SESSION_MACHINE_COUNT: usize = 4;
 const SUPPORTED_GAME_LIBRARY_FILE_EXTENSIONS: &[&str] = &["gba"];
 
 #[derive(Clone, Debug, Default)]
 pub struct DesktopLaunchOptions {
     pub auto_boot_rom_path: Option<PathBuf>,
+    pub live_gba_session_machine_count: Option<usize>,
 }
 
 #[derive(Clone, Debug)]
@@ -32,12 +35,15 @@ pub struct OutputEntry {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DesktopSettings {
     pub game_library_path: String,
+    #[serde(default = "default_live_gba_session_machine_count")]
+    pub live_gba_session_machine_count: usize,
 }
 
 impl Default for DesktopSettings {
     fn default() -> Self {
         Self {
             game_library_path: find_default_game_library_path().display().to_string(),
+            live_gba_session_machine_count: DEFAULT_LIVE_GBA_SESSION_MACHINE_COUNT,
         }
     }
 }
@@ -51,6 +57,7 @@ pub struct DesktopAppState {
     launched_entry_path: Option<PathBuf>,
     gba_session: Option<RuntimeGbaLinkedSession>,
     gba_audio_player: Option<DesktopGbaAudioPlayer>,
+    live_gba_session_machine_count_override: Option<usize>,
     output_entries: Vec<OutputEntry>,
     ui_state_serial: u64,
 }
@@ -69,6 +76,8 @@ impl DesktopAppState {
             .ok()
             .and_then(|json| serde_json::from_str::<DesktopSettings>(&json).ok())
             .unwrap_or_default();
+        let mut settings = settings;
+        settings.live_gba_session_machine_count = sanitize_live_gba_session_machine_count(settings.live_gba_session_machine_count);
 
         let mut desktop_app_state = Self {
             repaint_signal,
@@ -79,6 +88,9 @@ impl DesktopAppState {
             launched_entry_path: None,
             gba_session: None,
             gba_audio_player: None,
+            live_gba_session_machine_count_override: launch_options
+                .live_gba_session_machine_count
+                .map(sanitize_live_gba_session_machine_count),
             output_entries: Vec::new(),
             ui_state_serial: 0,
         };
@@ -101,6 +113,11 @@ impl DesktopAppState {
 
     pub fn settings_file_path(&self) -> &Path {
         &self.settings_file_path
+    }
+
+    pub fn live_gba_session_machine_count(&self) -> usize {
+        self.live_gba_session_machine_count_override
+            .unwrap_or(self.settings.live_gba_session_machine_count)
     }
 
     pub fn game_library_path(&self) -> &str {
@@ -157,6 +174,15 @@ impl DesktopAppState {
         game_library_path: String,
     ) {
         self.settings.game_library_path = game_library_path;
+        self.bump_ui_state_serial();
+    }
+
+    pub fn set_live_gba_session_machine_count(
+        &mut self,
+        live_gba_session_machine_count: usize,
+    ) {
+        self.live_gba_session_machine_count_override = None;
+        self.settings.live_gba_session_machine_count = sanitize_live_gba_session_machine_count(live_gba_session_machine_count);
         self.bump_ui_state_serial();
     }
 
@@ -408,6 +434,7 @@ impl DesktopAppState {
         self.launched_entry_path = Some(rom_path.clone());
         self.log(format!("Launch requested for {}", display_name));
         self.gba_audio_player = None;
+        let live_gba_session_machine_count = self.live_gba_session_machine_count();
 
         let audio_player = match DesktopGbaAudioPlayer::new() {
             Ok(audio_player) => {
@@ -423,7 +450,7 @@ impl DesktopAppState {
 
         match RuntimeGbaLinkedSession::load_repeated_rom_path_with_step_collection_and_audio_callback(
             &rom_path,
-            LIVE_LINKED_GBA_SESSION_MACHINE_COUNT,
+            live_gba_session_machine_count,
             {
                 let repaint_signal = self.repaint_signal.clone();
                 Arc::new(move || {
@@ -438,7 +465,7 @@ impl DesktopAppState {
                 self.gba_audio_player = audio_player;
                 self.log(format!(
                     "Started live {}-GBA linked session for {}",
-                    LIVE_LINKED_GBA_SESSION_MACHINE_COUNT, display_name
+                    live_gba_session_machine_count, display_name
                 ));
             }
             Err(error) => {
@@ -446,6 +473,20 @@ impl DesktopAppState {
                 self.log(format!("Failed to start a live linked GBA session for {}: {}", display_name, error.message()));
             }
         }
+    }
+}
+
+const fn default_live_gba_session_machine_count() -> usize {
+    DEFAULT_LIVE_GBA_SESSION_MACHINE_COUNT
+}
+
+pub const fn sanitize_live_gba_session_machine_count(live_gba_session_machine_count: usize) -> usize {
+    if live_gba_session_machine_count < MIN_LIVE_GBA_SESSION_MACHINE_COUNT {
+        MIN_LIVE_GBA_SESSION_MACHINE_COUNT
+    } else if live_gba_session_machine_count > MAX_LIVE_GBA_SESSION_MACHINE_COUNT {
+        MAX_LIVE_GBA_SESSION_MACHINE_COUNT
+    } else {
+        live_gba_session_machine_count
     }
 }
 
@@ -493,8 +534,8 @@ fn is_supported_game_library_file(game_path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        DesktopAppState, DesktopLaunchOptions, GameLibraryEntry, LIVE_LINKED_GBA_SESSION_MACHINE_COUNT, find_default_game_library_path,
-        is_supported_game_library_file, resolve_launch_path,
+        DEFAULT_LIVE_GBA_SESSION_MACHINE_COUNT, DesktopAppState, DesktopLaunchOptions, GameLibraryEntry, MAX_LIVE_GBA_SESSION_MACHINE_COUNT,
+        find_default_game_library_path, is_supported_game_library_file, resolve_launch_path,
     };
     use crate::models::desktop::desktop_repaint_signal::DesktopRepaintSignal;
     use std::fs;
@@ -507,8 +548,33 @@ mod tests {
     }
 
     #[test]
-    fn desktop_launches_four_machine_sessions_by_default() {
-        assert_eq!(LIVE_LINKED_GBA_SESSION_MACHINE_COUNT, 4);
+    fn desktop_launches_single_machine_sessions_by_default() {
+        assert_eq!(DEFAULT_LIVE_GBA_SESSION_MACHINE_COUNT, 1);
+        assert_eq!(DesktopLaunchOptions::default().live_gba_session_machine_count, None);
+    }
+
+    #[test]
+    fn desktop_launch_options_can_request_four_machine_link_sessions() {
+        let desktop_app_state = DesktopAppState::load_with_launch_options(
+            DesktopRepaintSignal::default(),
+            DesktopLaunchOptions {
+                auto_boot_rom_path: None,
+                live_gba_session_machine_count: Some(4),
+            },
+        );
+
+        assert_eq!(desktop_app_state.live_gba_session_machine_count(), 4);
+    }
+
+    #[test]
+    fn desktop_gba_machine_count_is_limited_to_supported_viewport_count() {
+        let mut desktop_app_state = DesktopAppState::load();
+
+        desktop_app_state.set_live_gba_session_machine_count(0);
+        assert_eq!(desktop_app_state.live_gba_session_machine_count(), DEFAULT_LIVE_GBA_SESSION_MACHINE_COUNT);
+
+        desktop_app_state.set_live_gba_session_machine_count(MAX_LIVE_GBA_SESSION_MACHINE_COUNT + 1);
+        assert_eq!(desktop_app_state.live_gba_session_machine_count(), MAX_LIVE_GBA_SESSION_MACHINE_COUNT);
     }
 
     #[test]
@@ -548,6 +614,7 @@ mod tests {
             DesktopRepaintSignal::default(),
             DesktopLaunchOptions {
                 auto_boot_rom_path: Some(PathBuf::from("missing_auto_boot_game.gba")),
+                live_gba_session_machine_count: None,
             },
         );
 

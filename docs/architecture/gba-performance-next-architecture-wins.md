@@ -4,7 +4,7 @@ This is the active, profile-led short list for GBA performance work. It should b
 
 ## Current Profile Read
 
-Latest desktop profile: `app-desktop`, PID 49200, supplied 2026-05-02.
+Latest desktop profile: `app-desktop`, PID 49200, supplied 2026-05-02. This profile predates the app-desktop change that made ordinary launches single-console by default.
 
 The emulator is still CPU-bound inside the live GBA path. The newest profile makes one point uncomfortably clear: a normal desktop launch is paying for a linked multi-machine topology, not just one visible GBA. Helper worker threads dominate total sampled CPU, while the main linked-session worker, runtime-boundary service, ARM7TDMI dispatch, decode/cursor lookups, and PPU scanline work remain the next hot buckets.
 
@@ -45,24 +45,26 @@ These are no longer active tasks unless a new profile proves they regressed:
 - Direct-safe Thumb block-transfer lanes cover aligned EWRAM/IWRAM stack/data loads and stores plus aligned Game Pak ROM `load_multiple_writeback_no_pc`.
 - WRAM writes invalidate touched code pages and only clear the active cursor when the current execution proof goes stale.
 - Thumb block-transfer direct-safe miss diagnostics include shape, reason, region, access-width, and joined shape buckets.
+- Normal app-desktop browse/open and auto-boot launches now request one live GBA by default instead of four.
+- Explicit app-desktop multi-GBA lab/link launches remain available through `--gba-count` / `--gba-machine-count` and the persisted settings value, clamped to the four-up viewport limit.
+- Desktop tests now assert the single-console default plus explicit four-console override instead of preserving the old four-console default.
 
 ## Active Priority Order
 
 Execute tasks in this order unless a newer profile changes the hot buckets.
 
-### Priority 1: Stop Paying For Unrequested Linked GBAs
+### Priority 1: Reprofile The Single-Console Desktop Baseline
 
-Goal: a normal app-desktop browse/open launch should not burn CPU on a four-GBA linked lab topology unless the user actually requested multiple consoles.
+Goal: confirm the normal app-desktop browse/open launch is now spending CPU on one visible GBA, not helper workers for unrequested linked peers.
 
-Why now: the newest profile shows helper GBA worker threads at about 74.7% total CPU. That is larger than every individual runtime-boundary, decode, cursor, PPU, or audio bucket. The app currently has tests asserting four-machine desktop launches by default; that default is probably the biggest owner-visible performance problem in the profile.
+Why now: the newest profile shows helper GBA worker threads at about 74.7% total CPU, but that profile was taken before the desktop default was corrected. The next profile should establish the new baseline before more linked-stepper or CPU-core work is prioritized.
 
 Tasks:
 
-- Change the normal app-desktop launch path to start one GBA by default.
-- Preserve explicit multi-GBA launch for lab/link workflows, but make it opt-in through settings, CLI, or a visible launcher control.
-- Keep the UI capable of showing multiple consoles once requested; do not remove linked-session capability.
-- Update tests that currently encode four-machine launch as the default so they assert the intended single-console default plus explicit multi-console override.
-- Reprofile app-desktop after this change before spending more sessions on small linked-stepper micro-optimizations.
+- Capture a normal single-ROM app-desktop profile after the single-console default change.
+- Confirm the active live GBA machine count is one in the launch log/settings display.
+- Confirm `runtime_gba_session::runtime_gba_linked_machine_stepper::run_machine_step_worker` disappears from the single-console profile.
+- Re-rank the remaining buckets using the new profile rather than assuming PID 49200's four-machine proportions still apply.
 
 Done when a one-game desktop launch creates one active GBA machine by default and the helper worker-thread bucket disappears from single-console profiles.
 

@@ -1,0 +1,24 @@
+Session: 2026-05-02 09:35:46
+
+Runbook context:
+- Continued the refreshed GBA performance plan after the PID 49200 profile showed ordinary app-desktop launches paying for a four-GBA linked topology.
+- Re-read README, dependency rules, the two latest session logs, and `docs/architecture/gba-performance-next-architecture-wins.md` before choosing the slice.
+- Chosen capability: usable launch path performance. The goal was to remove unrequested helper GBA worker-thread load from normal browse/open and auto-boot launches.
+
+Changes:
+- Changed app-desktop's default live GBA machine count from four to one.
+- Added `--gba-count` / `--gba-machine-count` so explicit lab/link runs can still request up to four live GBAs.
+- Added a persisted settings value for the live GBA count, clamped to the existing four-up viewport limit.
+- Added an egui settings control for the GBA count and a native settings display line so the active launch topology is visible.
+- Kept the existing multi-frame viewport presentation path intact for requested multi-GBA sessions.
+- Updated app-desktop tests to assert the single-console default, explicit four-console override, count clamping, and CLI parsing.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to move the default-topology fix into completed baseline and make reprofile of the single-console baseline the next priority.
+
+Verification:
+- `cargo test -q -p app-desktop`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Workspace tests pass. Existing warning noise remains mostly deprecated test helper calls and pre-existing dead-code warnings.
+- Next step should be a fresh app-desktop single-ROM profile to confirm the helper worker-thread bucket disappears before continuing with linked-stepper or runtime-boundary work.

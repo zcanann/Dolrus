@@ -146,6 +146,7 @@ enum NativeDesktopShellHitAction {
 #[derive(Clone)]
 struct NativeDesktopShellSnapshot {
     current_game_library_path: String,
+    live_gba_session_machine_count: usize,
     output_messages: Vec<String>,
     game_library_entries: Vec<NativeDesktopShellLibraryEntrySnapshot>,
     selected_entry_path: Option<PathBuf>,
@@ -630,6 +631,7 @@ fn paint_native_desktop_shell_window(window_handle: HWND) {
             window_state.ui_dirty || window_state.cached_ui_state_serial != Some(ui_state_serial) || viewport_has_visible_frame_changed;
         let shell_snapshot = should_refresh_ui_snapshot.then(|| NativeDesktopShellSnapshot {
             current_game_library_path: desktop_app_state.game_library_path().to_string(),
+            live_gba_session_machine_count: desktop_app_state.live_gba_session_machine_count(),
             output_messages: desktop_app_state
                 .output_entries()
                 .iter()
@@ -1183,11 +1185,39 @@ fn render_native_settings_panel(
         DT_LEFT | DT_VCENTER | DT_SINGLELINE,
     );
 
+    let gba_count_label_rect = NativeShellRect {
+        left: content_rect.left,
+        top: path_value_rect.bottom + 10,
+        right: content_rect.right,
+        bottom: (path_value_rect.bottom + 10 + line_height).min(content_rect.bottom),
+    };
+    draw_text_line(
+        device_context,
+        gba_count_label_rect,
+        "Live GBA consoles:",
+        PANEL_MUTED_TEXT_COLOR,
+        DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+    );
+
+    let gba_count_value_rect = NativeShellRect {
+        left: content_rect.left,
+        top: gba_count_label_rect.bottom + 2,
+        right: content_rect.right,
+        bottom: (gba_count_label_rect.bottom + 2 + line_height).min(content_rect.bottom),
+    };
+    draw_text_line(
+        device_context,
+        gba_count_value_rect,
+        &shell_snapshot.live_gba_session_machine_count.to_string(),
+        PANEL_ACCENT_TEXT_COLOR,
+        DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+    );
+
     let help_rect = NativeShellRect {
         left: content_rect.left,
-        top: path_value_rect.bottom + 12,
+        top: gba_count_value_rect.bottom + 12,
         right: content_rect.right,
-        bottom: (path_value_rect.bottom + 12 + line_height).min(content_rect.bottom),
+        bottom: (gba_count_value_rect.bottom + 12 + line_height).min(content_rect.bottom),
     };
     draw_text_line(
         device_context,

@@ -1,9 +1,10 @@
 use crate::{
     app_context::AppContext,
+    models::desktop::desktop_app_state::{MAX_LIVE_GBA_SESSION_MACHINE_COUNT, MIN_LIVE_GBA_SESSION_MACHINE_COUNT},
     ui::{draw::icon_draw::IconDraw, widgets::controls::button::Button},
     views::settings::settings_toolbar_view::{SettingsToolbarAction, SettingsToolbarView},
 };
-use eframe::egui::{Align, Color32, Layout, Response, RichText, ScrollArea, TextEdit, Ui, Widget, vec2};
+use eframe::egui::{Align, Color32, DragValue, Layout, Response, RichText, ScrollArea, TextEdit, Ui, Widget, vec2};
 use platform_file_dialog::pick_game_library_directory;
 use std::sync::Arc;
 
@@ -70,8 +71,11 @@ impl Widget for SettingsView {
                     .id_salt("settings_view")
                     .auto_shrink([false, false])
                     .show(user_interface, |user_interface| {
-                        let mut game_library_path = match self.app_context.desktop_app_state.read() {
-                            Ok(desktop_app_state) => desktop_app_state.settings().game_library_path.clone(),
+                        let (mut game_library_path, mut live_gba_session_machine_count) = match self.app_context.desktop_app_state.read() {
+                            Ok(desktop_app_state) => (
+                                desktop_app_state.settings().game_library_path.clone(),
+                                desktop_app_state.live_gba_session_machine_count() as i64,
+                            ),
                             Err(error) => {
                                 user_interface.label(
                                     RichText::new(format!("Failed to read settings: {}", error))
@@ -114,6 +118,29 @@ impl Widget for SettingsView {
 
                             if browse_response.clicked() {
                                 self.browse_for_game_library();
+                            }
+                        });
+
+                        user_interface.add_space(12.0);
+                        user_interface.horizontal(|user_interface| {
+                            user_interface.label(
+                                RichText::new("GBAs")
+                                    .font(theme.font_library.font_noto_sans.font_normal.clone())
+                                    .color(theme.foreground),
+                            );
+                            user_interface.add_space(8.0);
+
+                            let machine_count_response = user_interface.add_sized(
+                                vec2(72.0, 28.0),
+                                DragValue::new(&mut live_gba_session_machine_count)
+                                    .range(MIN_LIVE_GBA_SESSION_MACHINE_COUNT as i64..=MAX_LIVE_GBA_SESSION_MACHINE_COUNT as i64)
+                                    .speed(1),
+                            );
+
+                            if machine_count_response.changed() {
+                                if let Ok(mut desktop_app_state) = self.app_context.desktop_app_state.write() {
+                                    desktop_app_state.set_live_gba_session_machine_count(live_gba_session_machine_count as usize);
+                                }
                             }
                         });
                     });
