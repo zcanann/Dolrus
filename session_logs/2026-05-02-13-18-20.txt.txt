@@ -1,0 +1,58 @@
+# Session Log - 2026-05-02 13:18:20
+
+## Runbook
+
+- Continued `docs/architecture/gba-performance-next-architecture-wins.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the two latest existing session logs before choosing work.
+- Continued Priority 1 runtime proof-carry work from the latest boot-smoke counters.
+
+## Changes
+
+- Extended cached read-only memory runtime-proof eligibility beyond Thumb load/store:
+  - ARM single-data loads.
+  - ARM halfword/signed loads.
+  - ARM block-transfer loads.
+  - Thumb block-transfer loads.
+- Kept stores conservative.
+- Kept PC-loading transfers conservative.
+- Added Thumb register control-transfer runtime-proof carry, matching the existing narrow branch proof-carry behavior without making these instructions prebatchable or DMA-quiet.
+- Added focused tests for:
+  - ARM single-data load/store/PC-load proof-carry behavior.
+  - ARM halfword/signed load proof-carry behavior.
+  - ARM block load/store proof-carry behavior.
+  - Thumb block load/store/PC-load proof-carry behavior.
+  - Thumb register control-transfer proof-carry behavior.
+- Updated the active performance architecture note with the new status and counters.
+
+## Verification
+
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-readonly-transfer-runtime-proof-warm.json"`
+- `cargo test --workspace`
+
+## Boot-Smoke Counter Notes
+
+- Final warmed short probe stayed in the expected forced-blank visible-progress bucket.
+- The final warmed probe reached 11 frames and 768,725 ARM7TDMI instructions.
+- Runtime counters in the final warmed capture:
+  - `generic_runtime=26037`
+  - `generic_runtime_no_proof=20181`
+  - `generic_runtime_rejected_proof=5856`
+  - `generic_runtime_post_dma=1472`
+  - `quiet_queries=184096`
+- `thumb_register_operation` disappeared from the no-proof handler list after Thumb register control-transfer proof carry.
+- `thumb_block_data_transfer` no-proof count now aligns with `push_lr`, meaning read-only `pop_no_pc` no-proof flushes were removed.
+- Remaining no-proof handlers:
+  - `thumb_load_store=17944`
+  - `thumb_block_data_transfer=2225`
+  - `thumb_exception=11`
+  - `arm_single_data_transfer=1`
+
+## Next Suggested Work
+
+- Remaining no-proof pressure is now mostly stores (`thumb_load_store` and `push_lr`-shaped `thumb_block_data_transfer`).
+- Do not broadly carry proofs through stores by opcode alone; a store may touch MMIO, activate DMA, alter timers/audio/WAITCNT, or invalidate executable memory.
+- Next Priority 1 work should either:
+  - Use actual direct-safe/active-tail region facts to carry proofs through proven non-runtime-affecting stores.
+  - Shift to exact-boundary/runtime-query reduction now that read-only opcode-shape proof carry is mostly exhausted.

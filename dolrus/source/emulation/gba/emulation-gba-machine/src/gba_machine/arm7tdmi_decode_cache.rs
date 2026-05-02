@@ -1,10 +1,10 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{
-    Arm7tdmiArmBlockDataTransferOpcode, Arm7tdmiArmBlockDataTransferRegisterWalkPlan, Arm7tdmiArmOpcodeFamily, Arm7tdmiDecodedArmBlockDataTransferOpcode,
-    Arm7tdmiDecodedThumbBlockDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferOpcode,
+    Arm7tdmiArmBlockDataTransferOpcode, Arm7tdmiArmBlockDataTransferRegisterWalkPlan, Arm7tdmiArmOpcodeFamily, Arm7tdmiArmSingleDataTransferOpcode,
+    Arm7tdmiDecodedArmBlockDataTransferOpcode, Arm7tdmiDecodedThumbBlockDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferOpcode,
     Arm7tdmiThumbBlockDataTransferRegisterWalkPlan, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation, Arm7tdmiThumbOpcodeFamily,
     classify_arm7tdmi_arm_opcode_family, classify_arm7tdmi_thumb_opcode_family, decode_arm7tdmi_arm_block_data_transfer_opcode,
-    decode_arm7tdmi_thumb_block_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
+    decode_arm7tdmi_arm_single_data_transfer_opcode, decode_arm7tdmi_thumb_block_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
 use emulation_arm_core::ArmExecutionMode;
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
@@ -989,11 +989,21 @@ fn read_only_memory_runtime_proof_candidate(
     raw_opcode_bits: u32,
     handler_kind: DecodedHandlerKind,
 ) -> bool {
-    if execution_mode != ArmExecutionMode::Thumb || handler_kind != DecodedHandlerKind::ThumbLoadStore {
-        return false;
+    match (execution_mode, handler_kind) {
+        (ArmExecutionMode::Arm, DecodedHandlerKind::ArmHalfwordSignedDataTransfer) => arm_opcode_is_load(raw_opcode_bits),
+        (ArmExecutionMode::Arm, DecodedHandlerKind::ArmBlockDataTransfer) => arm_opcode_is_load(raw_opcode_bits),
+        (ArmExecutionMode::Arm, DecodedHandlerKind::ArmSingleDataTransfer) => arm_single_data_transfer_opcode_is_load(raw_opcode_bits),
+        (ArmExecutionMode::Thumb, DecodedHandlerKind::ThumbBlockDataTransfer) => thumb_block_transfer_opcode_is_load(raw_opcode_bits as u16),
+        (ArmExecutionMode::Thumb, DecodedHandlerKind::ThumbLoadStore) => thumb_load_store_opcode_is_load(raw_opcode_bits as u16),
+        _ => false,
     }
+}
 
-    thumb_load_store_opcode_is_load(raw_opcode_bits as u16)
+fn arm_single_data_transfer_opcode_is_load(raw_opcode_bits: u32) -> bool {
+    matches!(
+        decode_arm7tdmi_arm_single_data_transfer_opcode(raw_opcode_bits),
+        Some(Arm7tdmiArmSingleDataTransferOpcode::Load { .. })
+    )
 }
 
 fn thumb_load_store_opcode_is_load(raw_opcode_bits: u16) -> bool {
@@ -1017,25 +1027,30 @@ const fn thumb_load_store_operation_is_load(operation: Arm7tdmiThumbLoadStoreOpe
     )
 }
 
+const fn arm_opcode_is_load(raw_opcode_bits: u32) -> bool {
+    raw_opcode_bits & (1 << 20) != 0
+}
+
+const fn thumb_block_transfer_opcode_is_load(raw_opcode_bits: u16) -> bool {
+    raw_opcode_bits & (1 << 11) != 0
+}
+
 const fn arm_opcode_destination_register_index(raw_opcode_bits: u32) -> u32 {
     (raw_opcode_bits >> 12) & 0xF
 }
 
 const fn arm_opcode_loads_program_counter(raw_opcode_bits: u32) -> bool {
-    let load = raw_opcode_bits & (1 << 20) != 0;
-    load && arm_opcode_destination_register_index(raw_opcode_bits) == 15
+    arm_opcode_is_load(raw_opcode_bits) && arm_opcode_destination_register_index(raw_opcode_bits) == 15
 }
 
 const fn arm_block_transfer_loads_program_counter(raw_opcode_bits: u32) -> bool {
-    let load = raw_opcode_bits & (1 << 20) != 0;
     let register_list = raw_opcode_bits as u16;
-    load && (register_list == 0 || register_list & (1 << 15) != 0)
+    arm_opcode_is_load(raw_opcode_bits) && (register_list == 0 || register_list & (1 << 15) != 0)
 }
 
 const fn thumb_block_transfer_loads_program_counter(raw_opcode_bits: u16) -> bool {
-    let load = raw_opcode_bits & (1 << 11) != 0;
     let register_list = ((raw_opcode_bits >> 8) & 0x1) << 15 | (raw_opcode_bits & 0x00FF);
-    load && (register_list == 0 || register_list & (1 << 15) != 0)
+    thumb_block_transfer_opcode_is_load(raw_opcode_bits) && (register_list == 0 || register_list & (1 << 15) != 0)
 }
 
 const fn thumb_register_operation_writes_program_counter(raw_opcode_bits: u16) -> bool {
