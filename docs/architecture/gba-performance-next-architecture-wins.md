@@ -51,6 +51,7 @@ Current baseline:
 - Standard runtime-batched instruction flushes now reuse their current proven quiet window instead of forcing an immediate generic runtime-boundary re-query.
 - Non-prebatchable instruction sources no longer request a pre-instruction runtime quiet-window proof when there is no pending runtime batch to flush.
 - Carried quiet-window proofs can now service isolated IRQ-entry and audio-MMIO-replay scheduler stops as hardware-eventless advances without a fresh broad quiet-window query; low-power wake remains on the generic path. Audio-MMIO replay continuations also service replay-local runtime segments through the proven-window path instead of re-querying the broad runtime window.
+- Direct IRQ-entry deadline cycle consumption now uses the same scheduler-only proof path, with live hardware-boundary rechecks falling back to generic runtime service when another boundary intervenes.
 - Aligned Thumb `push_no_lr` and `push_lr` stack stores share direct-safe block-transfer execution.
 - WRAM writes invalidate only the touched code pages and clear the active block cursor only when the current block's execution proof goes stale. Direct-safe store lanes can carry their next tail cursor across unrelated-page WRAM writes.
 
@@ -81,7 +82,7 @@ Tasks:
 - Cache one conservative CPU execution deadline for a block attempt, covering PPU edges, timers, audio, serial/link, IRQ entry, low-power wake, DMA, audio MMIO replay, frame publication, and host observation.
 - Store the deadline as a proof token with source generations, not as an unchecked cycle count.
 - Extend the carried proven quiet-window model beyond the standard runtime-batched path so active-tail runs keep one block-owned runtime deadline across more exits and cursor transitions. First slice landed: unrelated-page WRAM writes preserve the active cursor and direct-safe store lanes can continue from their carried tail cursor when the current execution proof survives.
-- Let IRQ-entry and audio-MMIO replay deadlines stop active-tail bursts without a fresh broad runtime-boundary query. First slices landed for the carried proof classifier, focused IRQ-entry coverage, low-power exclusion coverage, and a real split-step audio-MMIO replay overrun regression.
+- Let IRQ-entry and audio-MMIO replay deadlines stop active-tail bursts without a fresh broad runtime-boundary query. First slices landed for the carried proof classifier, focused IRQ-entry coverage, low-power exclusion coverage, direct IRQ-entry deadline cycle consumption, and a real split-step audio-MMIO replay overrun regression.
 - Avoid asking for block-owned runtime proofs on instructions that cannot consume them; the first slice now skips pre-instruction quiet-window queries for non-prebatchable sources unless a pending runtime batch needs its cached proof.
 - Service scheduler-only deadlines on conservative existing paths until each has focused tests.
 - Fall back immediately for diagnostics, active serial/JoyBus, pending DMA/service work, low-power state, audio replay, uncertain invalidation, or simultaneous boundaries that lack regression coverage.

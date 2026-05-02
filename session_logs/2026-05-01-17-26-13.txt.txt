@@ -1,0 +1,37 @@
+Session: IRQ-entry deadline consume scheduler proof
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-01-17-08-31.txt.txt
+- session_logs/2026-05-01-16-23-36.txt.txt
+- docs/architecture/gba-performance-next-architecture-wins.md
+
+Decision:
+- Continued the Priority 2 block-owned deadline work in the architecture wins roadmap.
+- The direct IRQ-entry deadline cycle consume path already knows it is stopping exactly at an IRQ-entry scheduler boundary, so it was a small, measurable place to avoid a broad runtime quiet-window query while preserving live-boundary fallback behavior.
+
+Changes:
+- Threaded a one-use `GbaMachineLocalQuietWindowProof::stopped_by_boundary` for `GbaMachineRuntimeBoundaryReason::IrqEntryDeadline` through `consume_cycles_until_irq_entry_deadline_if_due`.
+- Switched that path from generic `service_runtime_step_cycles` to `service_runtime_step_cycles_with_proven_quiet_window`, so the proven path can service isolated scheduler stops and recheck live hardware before eventless advancement.
+- Added focused coverage for the isolated IRQ-entry consume path:
+  - `runtime_quiet_window_query_count() == 0`
+  - `generic_runtime_flush_count() == 0`
+  - `proven_eventless_runtime_flush_count() == 1`
+- Added focused coverage for an intervening PPU phase edge:
+  - `runtime_quiet_window_query_count() == 1`
+  - `generic_runtime_flush_count() == 1`
+  - `proven_eventless_runtime_flush_count() == 0`
+  - PPU phase-edge diagnostics are recorded.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` so the roadmap baseline and Priority 2 task list include direct IRQ-entry deadline cycle consumption.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine proven_quiet_window -- --nocapture`
+- `cargo test -p emulation-gba-machine irq_entry_deadline -- --nocapture`
+- `git diff --check`
+- `cargo test --workspace`
+
+Next:
+- Keep chasing proof threading in active-tail exact-boundary exits.
+- Inspect generic runtime flushes where a cached proof is still dropped before service.
