@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use emulation_gba_serial::{GbaSerialMode, GbaSerialPortState};
+use emulation_gba_serial::{GbaSerialPortState, minimum_guest_start_transfer_cycle_count};
 
 use super::GbaLinkedSession;
 
@@ -9,8 +9,8 @@ impl GbaLinkedSession {
     ///
     /// `None` means the session must stay on its conservative cross-machine
     /// step window. Multi-machine idle serial ports can only widen when their
-    /// configured transfer timing proves that a guest-started transfer cannot
-    /// reach its completion deadline before the coordinator gets control again.
+    /// current serial mode proves that a guest-started transfer cannot reach
+    /// its completion deadline before the coordinator gets control again.
     pub fn quiet_step_window_cycle_limit(&self) -> Result<Option<u32>, DolrusError> {
         if self.machines.len() <= 1 {
             return Ok(Some(u32::MAX));
@@ -58,10 +58,8 @@ fn serial_start_deadline_cycle_limit(serial_port_states: &[GbaSerialPortState]) 
 }
 
 fn serial_port_start_deadline_cycle_limit(serial_port_state: &GbaSerialPortState) -> Option<u32> {
-    match serial_port_state.mode() {
-        GbaSerialMode::Multiplayer | GbaSerialMode::Normal8 | GbaSerialMode::Normal32 => serial_port_state
-            .configured_transfer_cycle_count()
-            .map(|cycle_count| cycle_count.saturating_sub(1).max(1)),
-        GbaSerialMode::Uart | GbaSerialMode::Gpio | GbaSerialMode::JoyBus => None,
-    }
+    minimum_guest_start_transfer_cycle_count(serial_port_state.mode(), serial_port_state.connected_device_count())
+        .ok()
+        .flatten()
+        .map(|cycle_count| cycle_count.saturating_sub(1).max(1))
 }

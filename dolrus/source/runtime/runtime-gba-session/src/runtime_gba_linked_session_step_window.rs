@@ -56,10 +56,7 @@ impl RuntimeGbaLinkedSessionStepWindowPolicy {
         } else {
             boundary_state
                 .cross_machine_quiet_cycle_limit
-                .map(|quiet_cycle_limit| {
-                    self.quiet_max_cycle_count
-                        .min(quiet_cycle_limit.max(self.conservative_max_cycle_count))
-                })
+                .map(|quiet_cycle_limit| self.quiet_max_cycle_count.min(quiet_cycle_limit))
                 .unwrap_or(self.quiet_max_cycle_count)
         };
         remaining_elapsed_cycles.min(max_cycle_count.max(1))
@@ -170,11 +167,11 @@ mod tests {
     }
 
     #[test]
-    fn live_desktop_policy_preserves_conservative_floor_for_short_serial_deadlines() {
+    fn live_desktop_policy_contracts_below_conservative_window_for_short_serial_deadlines() {
         let policy = RuntimeGbaLinkedSessionStepWindowPolicy::live_desktop(2);
         let boundary_state = RuntimeGbaLinkedSessionStepBoundaryState::new().with_cross_machine_quiet_cycle_limit(Some(63));
 
-        assert_eq!(policy.next_step_cycle_count(32769, boundary_state), 4096);
+        assert_eq!(policy.next_step_cycle_count(32769, boundary_state), 63);
     }
 
     #[test]

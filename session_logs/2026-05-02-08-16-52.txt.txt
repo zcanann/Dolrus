@@ -1,0 +1,25 @@
+Task: Continue the GBA performance architecture runbook from docs/architecture/gba-performance-next-architecture-wins.md.
+
+Summary:
+- Continued Priority 2 linked-session window work from the last handoff.
+- Replaced configured serial timing as the quiet-window proof input with a mode-level minimum guest-start transfer deadline for Normal8 and Normal32.
+- Allowed short proven Normal8/Normal32 deadlines to contract below the old 4096-cycle conservative floor instead of accidentally stepping past the proof.
+- Added regression coverage that compares guest-started Normal8 and Normal32 transfer-ready cycles under one-cycle stepping and the proven quiet-window limits.
+- Kept idle Multiplayer sessions conservative after the regression investigation showed guest-started Multiplayer countdown elapsed cycles are not locally advanced during the machine step before link propagation.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md to record the corrected Normal-only proof and the Multiplayer follow-up gap.
+
+Validation:
+- `cargo test -q -p emulation-gba-serial guest_start`
+  - Passed.
+- `cargo test -q -p emulation-session-orchestrator step_window_boundary`
+  - Passed.
+- `cargo test -q -p runtime-gba-session step_window`
+  - Passed.
+- `cargo test --workspace`
+  - Passed.
+- `git diff --check`
+  - Passed with existing CRLF normalization warnings.
+
+Next:
+- Continue Priority 2 by either teaching Multiplayer guest-start propagation to account for elapsed local countdown cycles before widening it, or move to the next linked-session window source that can be proven with focused tests.
+- After a complete linked-session slice, reprofile live desktop linked-session stepping and compare `run_linked_session_worker` and `step_machines_into_outcomes` against the PID 2696 baseline.
