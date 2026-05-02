@@ -1,0 +1,37 @@
+Session: 2026-05-02 10:24:44
+
+Focus:
+- Continued `docs/architecture/gba-performance-next-architecture-wins.md` after the signed Thumb load direct-safe checkpoint.
+- Targeted the Priority 3 runtime-boundary pressure bucket, specifically the still-large generic runtime flush count.
+
+Context read:
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `session_logs/2026-05-02-10-07-33.txt.txt`
+- `session_logs/2026-05-02-09-56-10.txt.txt`
+- `docs/architecture/gba-performance-next-architecture-wins.md`
+
+Changes:
+- Added ARM7TDMI performance counters that split generic runtime flushes into:
+  - no carried proof
+  - rejected carried proof
+  - post-instruction DMA forced generic requery
+  - unsafe audio replay forced generic requery
+- Surfaced the new generic runtime source split in app-headless boot-smoke JSON and console summaries.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the new source-split capture and reoriented the next runtime slice toward no-proof generic runtime entries.
+
+Measurements:
+- Wrote `captures/gba-boot-smoke-mario-luigi-2026-05-02-generic-runtime-source-split.json`.
+- The run reached visible progress.
+- In that run, generic runtime flushes were dominated by no-proof entries: about 204.8k no-proof flushes, 9.0k rejected-proof flushes, 2.2k post-DMA forced generic flushes, and 0 unsafe-audio forced generic flushes.
+- A quick experimental branch/control-transfer runtime-prebatch trial reduced generic runtime counters but changed Mario & Luigi boot-smoke terminal behavior, so it was backed out and documented as unsafe without a focused proof for DMA activation and exact-boundary ordering.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine non_prebatchable_instruction_source_skips_runtime_quiet_window_query -- --nocapture`
+- `cargo test -p app-headless top_named_counter_summary_reports_largest_nonzero_counters`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 5 --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-generic-runtime-source-split.json"`
+- `cargo test --workspace`
+
+Next suggested slice:
+- Attack no-proof generic runtime service entries. They are now the dominant generic runtime source, while rejected carried proofs and post-DMA forced requery are much smaller in the latest capture.

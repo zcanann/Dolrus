@@ -543,6 +543,10 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     proven_eventless_runtime_flush_count: u64,
     proven_exact_boundary_runtime_flush_count: u64,
     generic_runtime_flush_count: u64,
+    generic_runtime_flush_without_proof_count: u64,
+    generic_runtime_flush_after_rejected_proof_count: u64,
+    generic_runtime_flush_after_post_instruction_dma_count: u64,
+    generic_runtime_flush_after_audio_replay_unsafe_count: u64,
     exact_runtime_boundary_cycle_count: u64,
     scheduler_only_runtime_boundary_count: u64,
     runtime_boundary_live_reconcile_count: u64,
@@ -623,6 +627,22 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn generic_runtime_flush_count(self) -> u64 {
         self.generic_runtime_flush_count
+    }
+
+    pub const fn generic_runtime_flush_without_proof_count(self) -> u64 {
+        self.generic_runtime_flush_without_proof_count
+    }
+
+    pub const fn generic_runtime_flush_after_rejected_proof_count(self) -> u64 {
+        self.generic_runtime_flush_after_rejected_proof_count
+    }
+
+    pub const fn generic_runtime_flush_after_post_instruction_dma_count(self) -> u64 {
+        self.generic_runtime_flush_after_post_instruction_dma_count
+    }
+
+    pub const fn generic_runtime_flush_after_audio_replay_unsafe_count(self) -> u64 {
+        self.generic_runtime_flush_after_audio_replay_unsafe_count
     }
 
     pub const fn exact_runtime_boundary_cycle_count(self) -> u64 {
@@ -912,6 +932,40 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     pub(crate) fn record_generic_runtime_flush(&mut self) {
         if self.enabled {
             self.generic_runtime_flush_count = self.generic_runtime_flush_count.saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_generic_runtime_flush_without_proof(&mut self) {
+        if self.enabled {
+            self.generic_runtime_flush_without_proof_count = self.generic_runtime_flush_without_proof_count.saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_generic_runtime_flush_after_rejected_proof(&mut self) {
+        if self.enabled {
+            self.generic_runtime_flush_after_rejected_proof_count = self
+                .generic_runtime_flush_after_rejected_proof_count
+                .saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_generic_runtime_flush_after_post_instruction_dma(&mut self) {
+        if self.enabled {
+            self.generic_runtime_flush_after_post_instruction_dma_count = self
+                .generic_runtime_flush_after_post_instruction_dma_count
+                .saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_generic_runtime_flush_after_audio_replay_unsafe(&mut self) {
+        if self.enabled {
+            self.generic_runtime_flush_after_audio_replay_unsafe_count = self
+                .generic_runtime_flush_after_audio_replay_unsafe_count
+                .saturating_add(1);
         }
     }
 

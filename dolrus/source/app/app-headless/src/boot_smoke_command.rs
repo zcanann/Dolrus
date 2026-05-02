@@ -209,6 +209,10 @@ pub struct BootSmokeRuntimeDiagnostics {
     arm7tdmi_proven_eventless_runtime_flush_count: u64,
     arm7tdmi_proven_exact_boundary_runtime_flush_count: u64,
     arm7tdmi_generic_runtime_flush_count: u64,
+    arm7tdmi_generic_runtime_flush_without_proof_count: u64,
+    arm7tdmi_generic_runtime_flush_after_rejected_proof_count: u64,
+    arm7tdmi_generic_runtime_flush_after_post_instruction_dma_count: u64,
+    arm7tdmi_generic_runtime_flush_after_audio_replay_unsafe_count: u64,
     arm7tdmi_exact_runtime_boundary_cycle_count: u64,
     arm7tdmi_scheduler_only_runtime_boundary_count: u64,
     arm7tdmi_runtime_boundary_live_reconcile_count: u64,
@@ -403,6 +407,12 @@ impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagno
             arm7tdmi_proven_eventless_runtime_flush_count: arm7tdmi_performance_counters.proven_eventless_runtime_flush_count(),
             arm7tdmi_proven_exact_boundary_runtime_flush_count: arm7tdmi_performance_counters.proven_exact_boundary_runtime_flush_count(),
             arm7tdmi_generic_runtime_flush_count: arm7tdmi_performance_counters.generic_runtime_flush_count(),
+            arm7tdmi_generic_runtime_flush_without_proof_count: arm7tdmi_performance_counters.generic_runtime_flush_without_proof_count(),
+            arm7tdmi_generic_runtime_flush_after_rejected_proof_count: arm7tdmi_performance_counters.generic_runtime_flush_after_rejected_proof_count(),
+            arm7tdmi_generic_runtime_flush_after_post_instruction_dma_count: arm7tdmi_performance_counters
+                .generic_runtime_flush_after_post_instruction_dma_count(),
+            arm7tdmi_generic_runtime_flush_after_audio_replay_unsafe_count: arm7tdmi_performance_counters
+                .generic_runtime_flush_after_audio_replay_unsafe_count(),
             arm7tdmi_exact_runtime_boundary_cycle_count: arm7tdmi_performance_counters.exact_runtime_boundary_cycle_count(),
             arm7tdmi_scheduler_only_runtime_boundary_count: arm7tdmi_performance_counters.scheduler_only_runtime_boundary_count(),
             arm7tdmi_runtime_boundary_live_reconcile_count: arm7tdmi_performance_counters.runtime_boundary_live_reconcile_count(),
@@ -1212,7 +1222,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.linked_stepper_parallel_worker_dispatch_count,
         );
         println!(
-            "  perf: arm7tdmi_counters={} generic={} generic_handlers=[{}] thumb_load_store_shapes=[{}] thumb_block_shapes=[{}] active_tail_generic={} runtime_safe_generic={} register_only={} register_only_runs={}/{} register_only_miss_handlers=[{}] register_only_tls_miss_shapes=[{}] register_only_tbdt_miss_shapes=[{}] direct_safe={} direct_safe_missing_handlers=[{}] direct_safe_tls_missing_shapes=[{}] direct_safe_tls_shape_reasons=[{}] direct_safe_tls_shape_regions=[{}] direct_safe_tbdt_missing_shapes=[{}] direct_safe_tbdt_shape_reasons=[{}] direct_safe_tbdt_shape_regions=[{}] direct_safe_miss_reasons=[{}] direct_safe_miss_regions=[{}] direct_safe_miss_widths=[{}] quiet_queries={} proven_flushes={}/{} generic_runtime={} exact_runtime={} scheduler_only={} live_reconcile={} live_sources=[{}] decode_cache={}/{} block_cache={}/{} tail_cursor={}/{} fallbacks=[{}]",
+            "  perf: arm7tdmi_counters={} generic={} generic_handlers=[{}] thumb_load_store_shapes=[{}] thumb_block_shapes=[{}] active_tail_generic={} runtime_safe_generic={} register_only={} register_only_runs={}/{} register_only_miss_handlers=[{}] register_only_tls_miss_shapes=[{}] register_only_tbdt_miss_shapes=[{}] direct_safe={} direct_safe_missing_handlers=[{}] direct_safe_tls_missing_shapes=[{}] direct_safe_tls_shape_reasons=[{}] direct_safe_tls_shape_regions=[{}] direct_safe_tbdt_missing_shapes=[{}] direct_safe_tbdt_shape_reasons=[{}] direct_safe_tbdt_shape_regions=[{}] direct_safe_miss_reasons=[{}] direct_safe_miss_regions=[{}] direct_safe_miss_widths=[{}] quiet_queries={} proven_flushes={}/{} generic_runtime={} generic_sources=no_proof:{},rejected_proof:{},post_dma:{},audio_unsafe:{} exact_runtime={} scheduler_only={} live_reconcile={} live_sources=[{}] decode_cache={}/{} block_cache={}/{} tail_cursor={}/{} fallbacks=[{}]",
             runtime_diagnostics.arm7tdmi_performance_counters_enabled,
             runtime_diagnostics.arm7tdmi_generic_cached_dispatch_instruction_count,
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_generic_cached_dispatch_handler_counts, 4),
@@ -1259,6 +1269,10 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.arm7tdmi_proven_eventless_runtime_flush_count,
             runtime_diagnostics.arm7tdmi_proven_exact_boundary_runtime_flush_count,
             runtime_diagnostics.arm7tdmi_generic_runtime_flush_count,
+            runtime_diagnostics.arm7tdmi_generic_runtime_flush_without_proof_count,
+            runtime_diagnostics.arm7tdmi_generic_runtime_flush_after_rejected_proof_count,
+            runtime_diagnostics.arm7tdmi_generic_runtime_flush_after_post_instruction_dma_count,
+            runtime_diagnostics.arm7tdmi_generic_runtime_flush_after_audio_replay_unsafe_count,
             runtime_diagnostics.arm7tdmi_exact_runtime_boundary_cycle_count,
             runtime_diagnostics.arm7tdmi_scheduler_only_runtime_boundary_count,
             runtime_diagnostics.arm7tdmi_runtime_boundary_live_reconcile_count,

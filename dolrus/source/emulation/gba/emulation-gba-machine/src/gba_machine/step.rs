@@ -2419,6 +2419,7 @@ fn service_runtime_step_cycles_with_proven_quiet_window(
     step_collection: GbaMachineStepCollection,
     proven_quiet_window: Option<&mut GbaMachineLocalQuietWindowProof>,
 ) -> Result<(), DolrusError> {
+    let had_proven_quiet_window = proven_quiet_window.is_some();
     if let Some(proven_quiet_window) = proven_quiet_window {
         if proven_quiet_window.proves_eventless_runtime_advance(active_cycle_count) && live_eventless_runtime_advance_is_safe(machine, active_cycle_count) {
             service_eventless_runtime_advance(machine, step_outcome, runtime_boundary_accumulator, active_cycle_count, step_collection)?;
@@ -2483,6 +2484,15 @@ fn service_runtime_step_cycles_with_proven_quiet_window(
     machine
         .arm7tdmi_performance_counters
         .record_generic_runtime_flush();
+    if had_proven_quiet_window {
+        machine
+            .arm7tdmi_performance_counters
+            .record_generic_runtime_flush_after_rejected_proof();
+    } else {
+        machine
+            .arm7tdmi_performance_counters
+            .record_generic_runtime_flush_without_proof();
+    }
     let quiet_window = machine_local_runtime_quiet_window(machine, active_cycle_count)?;
     if quiet_window.reaches_request_cap(active_cycle_count) && live_eventless_runtime_advance_is_safe(machine, active_cycle_count) {
         return service_eventless_runtime_advance(machine, step_outcome, runtime_boundary_accumulator, active_cycle_count, step_collection);
@@ -2819,6 +2829,9 @@ fn service_instruction_runtime_boundaries(
             if let Some(proven_quiet_window) = proven_quiet_window {
                 *proven_quiet_window = GbaMachineLocalQuietWindowProof::default();
             }
+            machine
+                .arm7tdmi_performance_counters
+                .record_generic_runtime_flush_after_post_instruction_dma();
             return service_runtime_step_cycles(
                 machine,
                 step_outcome,
@@ -2842,6 +2855,9 @@ fn service_instruction_runtime_boundaries(
         if let Some(proven_quiet_window) = proven_quiet_window {
             *proven_quiet_window = GbaMachineLocalQuietWindowProof::default();
         }
+        machine
+            .arm7tdmi_performance_counters
+            .record_generic_runtime_flush_after_audio_replay_unsafe();
         return service_runtime_step_cycles(
             machine,
             step_outcome,
