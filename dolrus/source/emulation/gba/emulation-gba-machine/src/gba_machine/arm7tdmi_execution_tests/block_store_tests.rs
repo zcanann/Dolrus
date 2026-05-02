@@ -67,6 +67,8 @@ const THUMB_IWRAM_IO_PROOF_FIRST_INSTRUCTION_ADDRESS: u32 = 0x03FF_FC00;
 const THUMB_IWRAM_IO_PROOF_SECOND_INSTRUCTION_ADDRESS: u32 = THUMB_IWRAM_IO_PROOF_FIRST_INSTRUCTION_ADDRESS + 2;
 const THUMB_ROM_FIRST_INSTRUCTION_ADDRESS: u32 = 0x0800_0000;
 const THUMB_ROM_LITERAL_DATA_ADDRESS: u32 = 0x0800_0400;
+const THUMB_ROM_BYTE_DATA_ADDRESS: u32 = THUMB_ROM_LITERAL_DATA_ADDRESS + 3;
+const THUMB_ROM_BYTE_DATA_VALUE: u8 = 0xA5;
 
 #[test]
 fn arm_work_ram_conservative_block_reuses_the_same_cached_block_after_looping_back() {
@@ -294,6 +296,33 @@ fn thumb_literal_load_memory_plan_proves_direct_safe_rom_word_surface() {
     assert!(region_flags.timing_sensitive());
     assert!(region_facts.code_generation_stamp().is_none());
     assert_eq!(region_facts.timing_generation(), 0);
+}
+
+#[test]
+fn thumb_immediate_byte_load_memory_plan_proves_direct_safe_rom_byte_surface() {
+    let mut machine = build_thumb_rom_register_then_immediate_byte_load_block_test_machine();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), THUMB_ROM_FIRST_INSTRUCTION_ADDRESS);
+    let direct_safe_plan = machine
+        .prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution()
+        .unwrap()
+        .expect("expected the Thumb immediate-offset byte load to prove a direct-safe ROM byte surface");
+
+    assert_eq!(
+        direct_safe_plan.memory_plan_kind(),
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
+    );
+    assert_eq!(direct_safe_plan.access_width(), Arm7tdmiMemoryAccessWidth::Byte);
+    assert_eq!(direct_safe_plan.address(), THUMB_ROM_BYTE_DATA_ADDRESS);
+    assert_eq!(direct_safe_plan.destination_register_index(), 1);
+    assert_eq!(
+        direct_safe_plan.load_surface(),
+        Some(GbaMemoryMapDirectSafeLoadSurface::Rom {
+            cartridge_local_address: THUMB_ROM_BYTE_DATA_ADDRESS - 0x0800_0000,
+        })
+    );
 }
 
 #[test]
@@ -1475,6 +1504,46 @@ fn direct_safe_thumb_immediate_load_tail_matches_generic_entry_runtime_state() {
             .read_register(1)
             .unwrap(),
         0x2468_ACE0
+    );
+    assert_eq!(
+        generic_step_outcome.executed_arm7tdmi_instruction_count(),
+        direct_step_outcome.executed_arm7tdmi_instruction_count()
+    );
+    assert_runtime_visible_machine_state_matches(&generic_machine, &direct_machine);
+}
+
+#[test]
+fn direct_safe_thumb_immediate_rom_byte_load_tail_matches_generic_entry_runtime_state() {
+    let mut generic_machine = build_thumb_rom_register_then_immediate_byte_load_block_test_machine();
+    let mut direct_machine = build_thumb_rom_register_then_immediate_byte_load_block_test_machine();
+    direct_machine.set_execution_diagnostics_enabled(false);
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+
+    let mut generic_step_outcome = GbaMachineStepOutcome::default();
+    let mut direct_step_outcome = GbaMachineStepOutcome::default();
+    generic_machine
+        .step_into(64, &mut generic_step_outcome)
+        .unwrap();
+    direct_machine.step_into(64, &mut direct_step_outcome).unwrap();
+
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert!(
+        direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count() >= 1,
+        "expected the direct-safe machine to execute at least one ROM byte load through the direct path"
+    );
+    assert_eq!(
+        direct_machine
+            .arm7tdmi_register_file()
+            .read_register(1)
+            .unwrap(),
+        u32::from(THUMB_ROM_BYTE_DATA_VALUE)
     );
     assert_eq!(
         generic_step_outcome.executed_arm7tdmi_instruction_count(),
@@ -3089,6 +3158,28 @@ fn build_thumb_rom_register_then_literal_load_block_test_machine() -> GbaMachine
             program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
             register_file.apply_cpsr(program_status_register)?;
             register_file.write_register(8, 0x1234_5678)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_ROM_FIRST_INSTRUCTION_ADDRESS + 4)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_thumb_rom_register_then_immediate_byte_load_block_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut rom_bytes = build_test_cartridge_rom(0x0000_0800);
+    rom_bytes[0x0000..0x0002].copy_from_slice(&THUMB_HIGH_REGISTER_NOP_OPCODE.to_le_bytes());
+    rom_bytes[0x0002..0x0004].copy_from_slice(&THUMB_LDRB_R1_R2_IMMEDIATE_OPCODE.to_le_bytes());
+    rom_bytes[0x0004..0x0006].copy_from_slice(&THUMB_BRANCH_TO_BLOCK_START_OPCODE.to_le_bytes());
+    rom_bytes[(THUMB_ROM_BYTE_DATA_ADDRESS - 0x0800_0000) as usize] = THUMB_ROM_BYTE_DATA_VALUE;
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(2, THUMB_ROM_BYTE_DATA_ADDRESS - 7)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_ROM_FIRST_INSTRUCTION_ADDRESS + 4)
         })
         .unwrap();

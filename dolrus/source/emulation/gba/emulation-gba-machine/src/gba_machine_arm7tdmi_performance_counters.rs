@@ -16,6 +16,10 @@ pub const GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_REASON_COUNT: usi
 pub const GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_REGION_COUNT: usize =
     GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_COUNT * GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT;
 pub const GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT: usize = 18;
+pub const GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_REASON_COUNT: usize =
+    GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT * GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT;
+pub const GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_REGION_COUNT: usize =
+    GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT * GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GbaMachineArm7tdmiPerformanceHandlerKind {
@@ -565,6 +569,10 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     register_only_run_unavailable_thumb_block_data_transfer_shape_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_COUNT],
     generic_cached_dispatch_thumb_load_store_shape_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT],
     direct_safe_memory_plan_missing_thumb_load_store_shape_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT],
+    direct_safe_memory_plan_missing_thumb_load_store_shape_reason_counts:
+        [[u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT]; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT],
+    direct_safe_memory_plan_missing_thumb_load_store_shape_region_counts:
+        [[u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT]; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT],
     register_only_run_unavailable_thumb_load_store_shape_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT],
 }
 
@@ -746,6 +754,34 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn direct_safe_memory_plan_missing_thumb_load_store_shape_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT] {
         self.direct_safe_memory_plan_missing_thumb_load_store_shape_counts
+    }
+
+    pub fn direct_safe_memory_plan_missing_thumb_load_store_shape_reason_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_REASON_COUNT] {
+        let mut counts = [0; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_REASON_COUNT];
+        for (shape_index, shape_counts) in self
+            .direct_safe_memory_plan_missing_thumb_load_store_shape_reason_counts
+            .iter()
+            .enumerate()
+        {
+            for (reason_index, count) in shape_counts.iter().copied().enumerate() {
+                counts[shape_index * GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT + reason_index] = count;
+            }
+        }
+        counts
+    }
+
+    pub fn direct_safe_memory_plan_missing_thumb_load_store_shape_region_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_REGION_COUNT] {
+        let mut counts = [0; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_REGION_COUNT];
+        for (shape_index, shape_counts) in self
+            .direct_safe_memory_plan_missing_thumb_load_store_shape_region_counts
+            .iter()
+            .enumerate()
+        {
+            for (region_index, count) in shape_counts.iter().copied().enumerate() {
+                counts[shape_index * GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT + region_index] = count;
+            }
+        }
+        counts
     }
 
     pub const fn register_only_run_unavailable_thumb_load_store_shape_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT] {
@@ -981,6 +1017,24 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     }
 
     #[inline]
+    pub(crate) fn record_direct_safe_memory_plan_missing_thumb_load_store_shape_diagnostic(
+        &mut self,
+        raw_opcode_bits: u16,
+        reason: GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason,
+        address: Option<u32>,
+    ) {
+        if self.enabled {
+            let shape_index = GbaMachineArm7tdmiThumbLoadStoreShape::from_opcode_bits(raw_opcode_bits).index();
+            let reason_index = reason.index();
+            let region_index = direct_safe_miss_address_region_index(address);
+            self.direct_safe_memory_plan_missing_thumb_load_store_shape_reason_counts[shape_index][reason_index] =
+                self.direct_safe_memory_plan_missing_thumb_load_store_shape_reason_counts[shape_index][reason_index].saturating_add(1);
+            self.direct_safe_memory_plan_missing_thumb_load_store_shape_region_counts[shape_index][region_index] =
+                self.direct_safe_memory_plan_missing_thumb_load_store_shape_region_counts[shape_index][region_index].saturating_add(1);
+        }
+    }
+
+    #[inline]
     pub(crate) fn record_direct_safe_memory_plan_missing_thumb_block_data_transfer_shape(
         &mut self,
         raw_opcode_bits: u16,
@@ -1131,12 +1185,29 @@ mod tests {
         let mut counters = GbaMachineArm7tdmiPerformanceCounters::default();
         counters.set_enabled(true);
         counters.record_direct_safe_memory_plan_missing_thumb_load_store_shape(0x69D1);
+        counters.record_direct_safe_memory_plan_missing_thumb_load_store_shape_diagnostic(
+            0x69D1,
+            GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedRegion,
+            Some(0x0400_0000),
+        );
         counters.record_direct_safe_memory_plan_missing_access_width(Some(Arm7tdmiMemoryAccessWidth::Halfword));
         counters.record_direct_safe_memory_plan_missing_address_region(Some(0x0400_0000));
         counters.record_direct_safe_memory_plan_missing_reason(GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedRegion);
+        let shape_index = GbaMachineArm7tdmiThumbLoadStoreShape::ImmediateLoadWord.index();
+        let reason_index = GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedRegion.index();
 
         assert_eq!(
             counters.direct_safe_memory_plan_missing_thumb_load_store_shape_counts()[GbaMachineArm7tdmiThumbLoadStoreShape::ImmediateLoadWord.index()],
+            1
+        );
+        assert_eq!(
+            counters.direct_safe_memory_plan_missing_thumb_load_store_shape_reason_counts()
+                [shape_index * GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT + reason_index],
+            1
+        );
+        assert_eq!(
+            counters.direct_safe_memory_plan_missing_thumb_load_store_shape_region_counts()
+                [shape_index * GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT + 4],
             1
         );
         assert_eq!(
@@ -1154,6 +1225,16 @@ mod tests {
         assert!(counters.enabled());
         assert_eq!(
             counters.direct_safe_memory_plan_missing_thumb_load_store_shape_counts()[GbaMachineArm7tdmiThumbLoadStoreShape::ImmediateLoadWord.index()],
+            0
+        );
+        assert_eq!(
+            counters.direct_safe_memory_plan_missing_thumb_load_store_shape_reason_counts()
+                [shape_index * GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT + reason_index],
+            0
+        );
+        assert_eq!(
+            counters.direct_safe_memory_plan_missing_thumb_load_store_shape_region_counts()
+                [shape_index * GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT + 4],
             0
         );
         assert_eq!(

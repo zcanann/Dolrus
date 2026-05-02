@@ -951,6 +951,18 @@ impl GbaCartridge {
         ]))
     }
 
+    pub fn read_common_case_rom_byte(
+        &self,
+        local_address: u32,
+    ) -> Option<u8> {
+        let local_address_index = local_address as usize;
+        if local_address_index >= self.visible_rom_byte_count || self.rom_read_requires_byte_fallback(local_address, 1) {
+            return None;
+        }
+
+        self.rom_bytes.get(local_address_index).copied()
+    }
+
     pub fn read_common_case_rom_word_aligned(
         &self,
         local_address: u32,

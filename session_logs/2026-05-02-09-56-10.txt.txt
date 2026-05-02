@@ -1,0 +1,52 @@
+Session: 2026-05-02 09:56:10
+
+Focus:
+- Continued `docs/architecture/gba-performance-next-architecture-wins.md` after the latest perf run.
+- Used the fresh single-console boot-smoke data to choose a concrete Thumb load/store/direct-safe slice.
+
+Context read:
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `session_logs/2026-05-02-09-40-29.txt.txt`
+- `session_logs/2026-05-02-09-35-46.txt.txt`
+- `docs/architecture/gba-performance-next-architecture-wins.md`
+
+Changes:
+- Added joined direct-safe Thumb load/store miss diagnostics:
+  - shape x miss reason
+  - shape x address region
+- Surfaced the new joined counters in app-headless boot-smoke JSON and console summaries.
+- Added direct-safe common-case Game Pak ROM byte-load support:
+  - `GbaCartridge::read_common_case_rom_byte`
+  - ROM byte surfaces in `GbaMemoryMap::direct_safe_load_surface`
+  - ROM byte values in `GbaMemoryMap::load_direct_safe_value`
+  - direct-safe Thumb immediate ROM byte-load proof and runtime-state tests.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with completed tasks, the new capture, and remaining conservative Thumb load/store miss shape/region guidance.
+
+Measurements:
+- Baseline capture written before the code change:
+  - `captures/gba-boot-smoke-mario-luigi-2026-05-02-single-console-stepper-counters.json`
+  - Single-console linked stepper: 21,968 serial batches, 0 parallel batches, 0 worker dispatches.
+- Joined-diagnostic capture:
+  - `captures/gba-boot-smoke-mario-luigi-2026-05-02-thumb-load-store-miss-joins.json`
+  - Showed `immediate_load_byte:game_pak_wait0` as the top direct-safe Thumb load/store miss bucket, about 25.9k misses in 5s.
+- Post ROM-byte direct-safe capture:
+  - `captures/gba-boot-smoke-mario-luigi-2026-05-02-rom-byte-direct-safe.json`
+  - Visible progress held.
+  - Generic Thumb load/store dispatch dropped from about 165.9k to about 139.9k.
+  - Direct-safe memory-plan execution rose from about 592.6k to about 618.7k.
+  - Direct-safe memory-plan missing fell from about 120.3k to about 94.3k.
+  - Remaining Thumb load/store misses are now mostly IO halfword loads/stores, save/GPIO halfword loads, and unsupported signed register loads; keep those conservative unless a focused hardware contract proves exact behavior.
+  - Runtime-boundary pressure remains the larger next core tax: about 1.53M quiet-window queries, 931k generic runtime flushes, 530k exact cycles, and 64k failed eventless attempts.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine thumb_load_store_shape_counters_reset_while_preserving_enabled_flag`
+- `cargo test -p emulation-gba-machine thumb_block_data_transfer_shape_diagnostic_counters_join_shape_to_reason_and_region`
+- `cargo test -p app-headless top_named_counter_summary_reports_largest_nonzero_counters`
+- `cargo test -p emulation-gba-machine thumb_immediate_byte_load_memory_plan_proves_direct_safe_rom_byte_surface`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_immediate_rom_byte_load_tail_matches_generic_entry_runtime_state`
+- `cargo test --workspace`
+
+Next suggested slice:
+- Return to Priority 3 runtime-boundary pressure. The ROM byte direct-safe lane moved a clear Thumb bucket, but the newest capture still shows quiet-window queries and generic runtime flushes as the bigger remaining tax.

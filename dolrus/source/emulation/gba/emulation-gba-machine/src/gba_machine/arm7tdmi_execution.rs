@@ -397,6 +397,12 @@ impl GbaMachine {
                 self.arm7tdmi_performance_counters
                     .record_direct_safe_memory_plan_missing_thumb_load_store_shape(active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16);
                 let diagnostic = self.direct_safe_thumb_load_store_memory_plan_miss_diagnostic(active_block_tail_cursor)?;
+                self.arm7tdmi_performance_counters
+                    .record_direct_safe_memory_plan_missing_thumb_load_store_shape_diagnostic(
+                        active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16,
+                        diagnostic.reason,
+                        diagnostic.address,
+                    );
                 self.record_direct_safe_memory_plan_missing_diagnostic(diagnostic);
             } else if active_block_tail_cursor.decoded_instruction().handler_kind == DecodedHandlerKind::ThumbBlockDataTransfer {
                 self.arm7tdmi_performance_counters
@@ -2628,11 +2634,11 @@ fn checked_thumb_block_transfer_word_address(
 
 const fn classify_direct_safe_load_plan_surface_miss_reason(
     address: u32,
-    access_width: Arm7tdmiMemoryAccessWidth,
+    _access_width: Arm7tdmiMemoryAccessWidth,
 ) -> GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason {
     match address >> 24 {
         0x02 | 0x03 => GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::SurfaceUnavailable,
-        0x08..=0x0C if !matches!(access_width, Arm7tdmiMemoryAccessWidth::Byte) => GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::SurfaceUnavailable,
+        0x08..=0x0C => GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::SurfaceUnavailable,
         _ => GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedRegion,
     }
 }

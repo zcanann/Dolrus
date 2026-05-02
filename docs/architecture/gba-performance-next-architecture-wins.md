@@ -21,7 +21,7 @@ Important buckets from the latest profile:
 - PPU visible-frame work has grown into a clear next-tier bucket: scanline capture about 6.3%, bitmap scanline output about 4.9%, object visibility cache about 2.2%, and object scanline caching about 2.0%.
 - Desktop shell and audio output are not the primary issue. The UI path is around 1-2%, and WASAPI/rodio output is under 1%.
 
-Latest comparable boot-smoke counter read: `Mario & Luigi - Superstar Saga`, idle, 2026-05-02. It completed 5s with visible progress. Runtime-boundary pressure remained high, with about 1.54M quiet-window queries, 936k generic runtime flushes, 529k exact runtime cycles, and 64k failed eventless attempts. `live_reconcile` remained 0, so broad runtime source-generation scaffolding is still not the first move.
+Latest comparable boot-smoke counter read: `Mario & Luigi - Superstar Saga`, idle, 2026-05-02, after adding Thumb load/store joined miss diagnostics and direct-safe Game Pak ROM byte loads. It completed 5s with visible progress and wrote `captures/gba-boot-smoke-mario-luigi-2026-05-02-rom-byte-direct-safe.json`. The new ROM byte lane converted the previous `immediate_load_byte:game_pak_wait0` direct-safe miss bucket into direct-safe execution: generic Thumb load/store dispatch fell by about 26k instructions, direct-safe memory-plan execution rose by about 26k instructions, and direct-safe memory-plan-missing fell from about 120k to about 94k. Runtime-boundary pressure remains high, with about 1.53M quiet-window queries, 931k generic runtime flushes, 530k exact runtime cycles, and 64k failed eventless attempts. `live_reconcile` remained 0. The single-console linked stepper reported 22,008 serial batches, 0 parallel batches, and 0 worker dispatches, which matches the intended one-machine topology in headless live-session form.
 
 ## Completed Baseline
 
@@ -49,6 +49,8 @@ These are no longer active tasks unless a new profile proves they regressed:
 - Explicit app-desktop multi-GBA lab/link launches remain available through `--gba-count` / `--gba-machine-count` and the persisted settings value, clamped to the four-up viewport limit.
 - Desktop tests now assert the single-console default plus explicit four-console override instead of preserving the old four-console default.
 - Live linked-session diagnostics now report serial step batches, parallel step batches, serial machine steps, parallel machine steps, and helper-worker dispatches for boot-smoke/profile interpretation.
+- Boot-smoke and performance counters now join direct-safe Thumb load/store misses by opcode shape plus miss reason/address region.
+- Direct-safe Thumb load/store execution now covers common-case Game Pak ROM byte loads, reducing the Mario & Luigi 5s idle direct-safe miss count by about 26k and moving those instructions into the existing direct-safe load path.
 
 ## Active Priority Order
 
@@ -128,7 +130,7 @@ Tasks:
 - Profile or count the current top generic Thumb families before adding more direct-safe lanes.
 - Investigate whether block-transfer timing correction can reuse compact accumulated timing facts already known by direct-safe block-transfer plans.
 - Keep residual `store_multiple_no_pc` IO misses generic unless a focused MMIO contract proves exact behavior.
-- Consider direct-safe ROM or WRAM Thumb load/store additions only when a new counter shows a specific shape/region pair is hot enough.
+- Treat the new joined miss counters as the gate for further direct-safe Thumb load/store work. The latest Mario & Luigi read shows remaining hot Thumb load/store misses are mostly IO halfword loads/stores and save/GPIO halfword loads; keep those conservative unless a focused hardware contract proves exact behavior.
 - Keep PC loads, unaligned behavior, save/GPIO/RTC/EEPROM, palette/VRAM/OAM, BIOS, and uncertain cartridge areas conservative.
 
 Done when generic Thumb dispatch and block-transfer helpers fall below runtime-boundary, cursor/decode, and PPU scanline costs in steady-state profiles.
