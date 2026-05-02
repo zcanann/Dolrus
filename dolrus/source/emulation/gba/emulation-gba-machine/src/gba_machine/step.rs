@@ -1507,16 +1507,18 @@ fn execute_arm7tdmi_instruction_budget(
                 .executed_instruction_count
                 .checked_add(1)
                 .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI instruction count overflowed during machine stepping"))?;
-            let post_instruction_dma_service_summary = if instruction_source_is_dma_quiet(current_instruction_source, cached_decoded_instruction) {
-                GbaMachineDmaServiceSummary::default()
+            let post_instruction_dma_service_summary = if instruction_source_is_dma_quiet(current_instruction_source, cached_decoded_instruction)
+                || machine.dma_controller.pending_channel().is_none()
+            {
+                None
             } else {
-                machine.service_all_pending_dma_transfers_with_audio_mmio_replay_summary_and_diagnostics(collect_dma_service_diagnostics)?
+                Some(machine.service_all_pending_dma_transfers_with_audio_mmio_replay_summary_and_diagnostics(collect_dma_service_diagnostics)?)
             };
             arm7tdmi_step_summary.serviced_dma_transfer_count = arm7tdmi_step_summary
                 .serviced_dma_transfer_count
-                .checked_add(post_instruction_dma_service_summary.serviced_transfer_count())
+                .checked_add(post_instruction_dma_service_summary.map_or(0, GbaMachineDmaServiceSummary::serviced_transfer_count))
                 .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI step serviced DMA transfer count overflowed after instruction execution"))?;
-            if collect_dma_service_diagnostics {
+            if collect_dma_service_diagnostics && let Some(post_instruction_dma_service_summary) = post_instruction_dma_service_summary {
                 record_dma_service_summary_diagnostics(&mut arm7tdmi_step_summary, post_instruction_dma_service_summary);
             }
             let consumed_instruction_cycle_count = instruction_step.cycle_count().min(available_cycles);
@@ -1528,7 +1530,7 @@ fn execute_arm7tdmi_instruction_budget(
                     instruction_step.cycle_count(),
                     batched_instruction_runtime_deadline_cycle_count,
                 )?
-                && post_instruction_dma_service_summary == GbaMachineDmaServiceSummary::default()
+                && post_instruction_dma_service_summary.is_none_or(GbaMachineDmaServiceSummary::matches_idle_summary)
                 && instruction_step.audio_mmio_replay_plan().is_none()
             {
                 batched_instruction_runtime_cycle_count = batched_instruction_runtime_cycle_count
@@ -2214,7 +2216,7 @@ fn execute_runtime_safe_active_block_tail_loop(
                 &instruction_step,
                 Some(active_block_tail_cursor.decoded_instruction().handler_kind),
                 consumed_instruction_cycle_count,
-                GbaMachineDmaServiceSummary::default(),
+                None,
                 step_collection,
                 Some(&mut *batched_instruction_runtime_quiet_window),
             )?;
@@ -2849,7 +2851,7 @@ fn service_instruction_runtime_boundaries(
     instruction_step: &GbaMachineArm7tdmiInstructionStep,
     decoded_handler_kind: Option<DecodedHandlerKind>,
     active_cycle_count: u32,
-    post_instruction_dma_service_summary: GbaMachineDmaServiceSummary,
+    post_instruction_dma_service_summary: Option<GbaMachineDmaServiceSummary>,
     step_collection: GbaMachineStepCollection,
     proven_quiet_window: Option<&mut GbaMachineLocalQuietWindowProof>,
 ) -> Result<(), DolrusError> {
@@ -2857,7 +2859,8 @@ fn service_instruction_runtime_boundaries(
         return Ok(());
     }
     let Some(audio_mmio_replay_plan) = instruction_step.audio_mmio_replay_plan() else {
-        if post_instruction_dma_service_summary != GbaMachineDmaServiceSummary::default() {
+        if post_instruction_dma_service_summary.is_some_and(|post_instruction_dma_service_summary| !post_instruction_dma_service_summary.matches_idle_summary())
+        {
             if let Some(proven_quiet_window) = proven_quiet_window {
                 *proven_quiet_window = GbaMachineLocalQuietWindowProof::default();
             }
@@ -2887,7 +2890,10 @@ fn service_instruction_runtime_boundaries(
             proven_quiet_window,
         );
     };
-    if !post_instruction_dma_service_summary.audio_mmio_timed_replay_safe() || !audio_mmio_replay_plan.replay_is_safe() {
+    if post_instruction_dma_service_summary
+        .is_some_and(|post_instruction_dma_service_summary| !post_instruction_dma_service_summary.audio_mmio_timed_replay_safe())
+        || !audio_mmio_replay_plan.replay_is_safe()
+    {
         if let Some(proven_quiet_window) = proven_quiet_window {
             *proven_quiet_window = GbaMachineLocalQuietWindowProof::default();
         }
@@ -3962,7 +3968,7 @@ mod tests {
             &instruction_step,
             None,
             1,
-            GbaMachineDmaServiceSummary::default(),
+            None,
             crate::GbaMachineStepCollection::Full,
             Some(&mut proven_quiet_window),
         )
@@ -4005,7 +4011,7 @@ mod tests {
             &instruction_step,
             Some(DecodedHandlerKind::ThumbBranch),
             1,
-            GbaMachineDmaServiceSummary::new(1, true),
+            Some(GbaMachineDmaServiceSummary::new(1, true)),
             crate::GbaMachineStepCollection::Full,
             Some(&mut proven_quiet_window),
         )
@@ -4139,7 +4145,7 @@ mod tests {
             &instruction_step,
             None,
             instruction_cycle_count,
-            dma_service_summary,
+            Some(dma_service_summary),
             crate::GbaMachineStepCollection::Full,
             None,
         )

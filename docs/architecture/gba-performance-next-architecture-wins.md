@@ -35,6 +35,7 @@ Keep this short. Finished implementation details belong in session logs, not in 
 - The latest boot-smoke runtime-proof work cut Mario & Luigi 5s idle generic runtime flushes from about 287.6k to about 97.6k; the remaining no-proof leaders are memory-heavy.
 - A small ARM core hot-accessor pass forced inlining for `ArmExecutionMode::instruction_width_bytes`, `ArmProgramStatusRegister::execution_mode`, and common `ArmRegisterFile` register/status accessors. Keep watching the next optimized profile to confirm those symbols vanish instead of moving cost elsewhere.
 - Direct-safe Thumb load-multiple/pop block-transfer plans now cache their pre-proved load surfaces and validate the cached proofs once before execution. Store block transfers intentionally stay on per-word proof checks because a store inside the transfer can invalidate executable WRAM for a later word.
+- The post-instruction DMA path now carries the common no-DMA case as `None` through instruction runtime-boundary service instead of constructing and comparing a diagnostics-heavy idle summary in the instruction loop.
 
 ## Active Priority Order
 
@@ -150,8 +151,8 @@ Why now: DMA service, default construction/reset, register reads, IRQ-entry dela
 
 Tasks:
 
-- Reduce default construction/reset cost in `GbaMachineStepOutcome` and DMA service summaries only after the caller-owned outcome path is fully used.
-- Look for repeated zeroing/resetting in `GbaMachineStepOutcome::default`, `dma_service::default`, and per-step scratch structures.
+- Reduce default construction/reset cost in `GbaMachineStepOutcome` and remaining DMA service summaries only after the caller-owned outcome path is fully used.
+- Look for repeated zeroing/resetting in `GbaMachineStepOutcome::default`, remaining DMA summary construction paths, and per-step scratch structures.
 - Keep IRQ-entry delay and elapsed-cycle helpers simple until a profile isolates repeated work that is not required for hardware-visible timing.
 - Do not split these into many tiny helpers until a profile isolates a specific repeated source.
 

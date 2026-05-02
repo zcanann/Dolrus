@@ -1,0 +1,42 @@
+Session: 2026-05-02 11:42:19
+
+Read first:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-02-11-29-15.txt.txt
+- session_logs/2026-05-02-11-19-57.txt.txt
+
+Owner request:
+- Continue executing the GBA performance architecture wins plan.
+- Checkpoint commits are encouraged.
+- Keep making profile-led wins in sequence.
+
+Work completed:
+- Targeted the smaller DMA/default hot bucket from the latest profile without changing hardware ordering.
+- Added `GbaMachineDmaServiceSummary::matches_idle_summary()` so hot runtime-boundary checks no longer construct a fresh diagnostics-heavy default summary just to compare against it.
+- Changed the post-instruction DMA path in `execute_arm7tdmi_instruction_budget` to carry the common idle/no-pending-DMA case as `None`.
+- Skipped the post-instruction DMA service call entirely when the instruction source is DMA-quiet or when the DMA controller has no pending channel after instruction execution.
+- Updated `service_instruction_runtime_boundaries` to accept `Option<GbaMachineDmaServiceSummary>` and treat `None` as the idle summary.
+- Updated the architecture wins doc to remove the now-addressed first DMA-summary comparison target and leave remaining summary/reset work as lower-priority follow-up.
+- Wrote a four-GBA smoke capture at captures/gba-boot-smoke-mario-luigi-2026-05-02-post-dma-idle-summary.json.
+
+Verification so far:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine
+- cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-post-dma-idle-summary.json"
+- cargo test --workspace
+
+Four-GBA smoke notes:
+- Status remained the known allowed solid-white terminal frame.
+- generic_runtime=30858
+- generic_runtime_no_proof=25130
+- generic_runtime_rejected_proof=5728
+- generic_runtime_post_dma=1480
+- direct_safe=97706
+- direct_safe_missing_handlers=[thumb_load_store=11851]
+- direct_safe_tbdt_missing_shapes=[none]
+- worker_dispatches=2646
+
+Next likely tasks:
+- Continue with Priority 2 memory-heavy runtime proof carry only where a direct-safe/runtime-safe proof already excludes MMIO side effects.
+- Remaining DMA/default cost may need a summary layout change if optimized profiles still show `dma_service::default` or CRT copy/fill under DMA summary movement.

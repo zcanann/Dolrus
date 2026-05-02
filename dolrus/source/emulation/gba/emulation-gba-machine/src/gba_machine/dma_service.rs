@@ -75,6 +75,10 @@ impl GbaMachineDmaServiceSummary {
         self.serviced_transfer_count
     }
 
+    pub(super) const fn matches_idle_summary(self) -> bool {
+        self.audio_mmio_timed_replay_safe && self.serviced_transfer_count == 0
+    }
+
     pub(super) const fn diagnostics(self) -> GbaMachineDmaServiceDiagnostics {
         self.diagnostics
     }
