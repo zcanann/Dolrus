@@ -1,0 +1,22 @@
+Session: 2026-05-02 16:14:19
+
+Request:
+- Update `docs/architecture/gba-performance-next-architecture-wins.md` from the latest `app-desktop` PID 34344 profile.
+
+Work completed:
+- Promoted PID 34344 to the current four-GBA desktop baseline.
+- Refreshed the profile bucket summary with the latest percentages and function names.
+- Reordered active priorities according to the new profile:
+  1. Cached ARM7TDMI dispatch, decode facts, and active block cursors.
+  2. Runtime-boundary and exact-boundary service.
+  3. PPU scanline and object visibility work.
+  4. Generic Thumb, block-transfer, and memory timing heat.
+  5. Unsymbolized CRT and copy/fill attribution.
+  6. Live linked machine stepping.
+  7. Remaining DMA, step-outcome, IRQ, and timing micro-costs.
+- Removed already-landed proof-carry work from active runtime tasks and kept it as context only.
+- Added new active tasks for fetch-fact reconstruction, rejected-proof source follow-up, and CRT attribution.
+
+Verification:
+- `git diff --check` passed.
+- No Rust tests were run because this was a documentation-only update.
