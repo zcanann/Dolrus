@@ -2,8 +2,9 @@ use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{
     Arm7tdmiArmBlockDataTransferOpcode, Arm7tdmiArmBlockDataTransferRegisterWalkPlan, Arm7tdmiArmOpcodeFamily, Arm7tdmiDecodedArmBlockDataTransferOpcode,
     Arm7tdmiDecodedThumbBlockDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferOpcode,
-    Arm7tdmiThumbBlockDataTransferRegisterWalkPlan, Arm7tdmiThumbOpcodeFamily, classify_arm7tdmi_arm_opcode_family, classify_arm7tdmi_thumb_opcode_family,
-    decode_arm7tdmi_arm_block_data_transfer_opcode, decode_arm7tdmi_thumb_block_data_transfer_opcode,
+    Arm7tdmiThumbBlockDataTransferRegisterWalkPlan, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation, Arm7tdmiThumbOpcodeFamily,
+    classify_arm7tdmi_arm_opcode_family, classify_arm7tdmi_thumb_opcode_family, decode_arm7tdmi_arm_block_data_transfer_opcode,
+    decode_arm7tdmi_thumb_block_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
 use emulation_arm_core::ArmExecutionMode;
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
@@ -54,8 +55,9 @@ impl DecodedInstructionFlags {
     const CONTROL_TRANSFER_BIT: u8 = 1 << 2;
     const HLE_SOFTWARE_INTERRUPT_CANDIDATE_BIT: u8 = 1 << 3;
     const SLOW_PATH_REQUIRED_BIT: u8 = 1 << 4;
+    const READ_ONLY_MEMORY_RUNTIME_PROOF_CANDIDATE_BIT: u8 = 1 << 5;
 
-    const fn new(
+    fn new(
         execution_mode: ArmExecutionMode,
         raw_opcode_bits: u32,
         handler_kind: DecodedHandlerKind,
@@ -79,6 +81,9 @@ impl DecodedInstructionFlags {
         if slow_path_required(handler_kind) {
             raw_bits |= Self::SLOW_PATH_REQUIRED_BIT;
         }
+        if read_only_memory_runtime_proof_candidate(execution_mode, raw_opcode_bits, handler_kind) {
+            raw_bits |= Self::READ_ONLY_MEMORY_RUNTIME_PROOF_CANDIDATE_BIT;
+        }
 
         Self { raw_bits }
     }
@@ -101,6 +106,10 @@ impl DecodedInstructionFlags {
 
     pub(super) const fn slow_path_required(self) -> bool {
         self.raw_bits & Self::SLOW_PATH_REQUIRED_BIT != 0
+    }
+
+    pub(super) const fn read_only_memory_runtime_proof_candidate(self) -> bool {
+        self.raw_bits & Self::READ_ONLY_MEMORY_RUNTIME_PROOF_CANDIDATE_BIT != 0
     }
 }
 
@@ -973,6 +982,39 @@ const fn hle_software_interrupt_candidate(
 
 const fn slow_path_required(handler_kind: DecodedHandlerKind) -> bool {
     matches!(handler_kind, DecodedHandlerKind::Unknown)
+}
+
+fn read_only_memory_runtime_proof_candidate(
+    execution_mode: ArmExecutionMode,
+    raw_opcode_bits: u32,
+    handler_kind: DecodedHandlerKind,
+) -> bool {
+    if execution_mode != ArmExecutionMode::Thumb || handler_kind != DecodedHandlerKind::ThumbLoadStore {
+        return false;
+    }
+
+    thumb_load_store_opcode_is_load(raw_opcode_bits as u16)
+}
+
+fn thumb_load_store_opcode_is_load(raw_opcode_bits: u16) -> bool {
+    match decode_arm7tdmi_thumb_load_store_opcode(raw_opcode_bits) {
+        Some(Arm7tdmiThumbLoadStoreOpcode::LiteralLoad { .. }) => true,
+        Some(Arm7tdmiThumbLoadStoreOpcode::RegisterOffset { operation, .. } | Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset { operation, .. }) => {
+            thumb_load_store_operation_is_load(operation)
+        }
+        None => false,
+    }
+}
+
+const fn thumb_load_store_operation_is_load(operation: Arm7tdmiThumbLoadStoreOperation) -> bool {
+    matches!(
+        operation,
+        Arm7tdmiThumbLoadStoreOperation::LoadWord
+            | Arm7tdmiThumbLoadStoreOperation::LoadByte
+            | Arm7tdmiThumbLoadStoreOperation::LoadHalfword
+            | Arm7tdmiThumbLoadStoreOperation::LoadSignedByte
+            | Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword
+    )
 }
 
 const fn arm_opcode_destination_register_index(raw_opcode_bits: u32) -> u32 {

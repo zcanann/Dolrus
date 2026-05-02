@@ -1723,6 +1723,7 @@ fn instruction_source_can_carry_runtime_quiet_window(
         GbaMachineArm7tdmiInstructionExecutionSource::Standard | GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(_) => {
             instruction_is_runtime_prebatchable_candidate(cached_decoded_instruction)
                 || instruction_is_branch_runtime_proof_candidate(cached_decoded_instruction)
+                || instruction_is_read_only_memory_runtime_proof_candidate(cached_decoded_instruction)
         }
     }
 }
@@ -1751,6 +1752,22 @@ fn instruction_is_branch_runtime_proof_candidate(cached_decoded_instruction: Opt
         decoded_instruction.handler_kind,
         DecodedHandlerKind::ArmBranch | DecodedHandlerKind::ThumbBranch
     )
+}
+
+fn instruction_is_read_only_memory_runtime_proof_candidate(cached_decoded_instruction: Option<CachedDecodedInstruction>) -> bool {
+    let Some(decoded_instruction) = cached_decoded_instruction else {
+        return false;
+    };
+    if decoded_instruction.flags.hle_software_interrupt_candidate()
+        || decoded_instruction.flags.slow_path_required()
+        || decoded_instruction.flags.writes_program_counter_candidate()
+    {
+        return false;
+    }
+
+    decoded_instruction
+        .flags
+        .read_only_memory_runtime_proof_candidate()
 }
 
 fn instruction_completes_no_bios_irq_handler_return(instruction_step: &GbaMachineArm7tdmiInstructionStep) -> bool {
@@ -3866,6 +3883,48 @@ mod tests {
     }
 
     #[test]
+    fn thumb_load_sources_can_carry_runtime_proofs_without_batching_or_skipping_dma() {
+        let mut machine = GbaMachine::new().unwrap();
+        let instruction_address = 0x0200_1000;
+        let thumb_halfword_load = 0x89D1;
+        write_halfword(&mut machine, instruction_address, thumb_halfword_load);
+        initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+
+        let cached_decoded_instruction = machine
+            .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+            .unwrap();
+        let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+        assert!(instruction_source_can_carry_runtime_quiet_window(
+            instruction_source,
+            cached_decoded_instruction
+        ));
+        assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+        assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+    }
+
+    #[test]
+    fn thumb_store_sources_do_not_carry_runtime_proofs() {
+        let mut machine = GbaMachine::new().unwrap();
+        let instruction_address = 0x0200_1000;
+        let thumb_byte_store = 0x71D1;
+        write_halfword(&mut machine, instruction_address, thumb_byte_store);
+        initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+
+        let cached_decoded_instruction = machine
+            .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+            .unwrap();
+        let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+        assert!(!instruction_source_can_carry_runtime_quiet_window(
+            instruction_source,
+            cached_decoded_instruction
+        ));
+        assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+        assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+    }
+
+    #[test]
     fn irq_entry_deadline_cycle_consume_uses_scheduler_proof_without_requery() {
         let mut machine = GbaMachine::new().unwrap();
         machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(3);
@@ -5381,6 +5440,21 @@ mod tests {
         machine.arm7tdmi_execution_enabled = true;
         machine
             .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8))
+            .unwrap();
+    }
+
+    fn initialize_thumb_arm7tdmi_instruction_execution(
+        machine: &mut GbaMachine,
+        instruction_address: u32,
+    ) {
+        machine.arm7tdmi_execution_enabled = true;
+        machine
+            .with_arm7tdmi_register_file_mut(|register_file| {
+                let mut program_status_register = register_file.program_status_register();
+                program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+                register_file.apply_cpsr(program_status_register)?;
+                register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 4)
+            })
             .unwrap();
     }
 

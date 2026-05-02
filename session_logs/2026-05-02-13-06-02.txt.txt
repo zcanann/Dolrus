@@ -1,0 +1,47 @@
+# Session Log - 2026-05-02 13:06:02
+
+## Runbook
+
+- Continued `docs/architecture/gba-performance-next-architecture-wins.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the two latest existing session logs before choosing the slice.
+- Chose the next runtime-boundary proof-carry task from the latest counters: remaining generic runtime no-proof work was memory-heavy, especially `thumb_load_store`.
+
+## Changes
+
+- Added a cached decode flag for read-only Thumb load/store runtime-proof candidates in `arm7tdmi_decode_cache.rs`.
+  - Literal loads and Thumb load operations now get the cached bit.
+  - Store operations stay unflagged.
+- Allowed standard and active-tail Thumb load/store loads to carry an existing runtime quiet-window proof through instruction boundary service.
+  - This does not make them runtime-prebatchable.
+  - This does not make them DMA-quiet.
+  - Post-instruction DMA and exact-boundary service remain on the conservative path.
+- Added regression tests proving:
+  - Thumb load sources can carry runtime proofs without batching or skipping DMA.
+  - Thumb store sources do not carry runtime proofs.
+- Updated the architecture note with the new measured boot-smoke counters and remaining direction.
+
+## Verification
+
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-thumb-load-runtime-proof.json"`
+- `cargo test --workspace`
+
+## Boot-Smoke Counter Notes
+
+- Behavior stayed in the expected forced-blank visible-progress bucket for this short Mario & Luigi idle probe.
+- Runtime counters moved from the prior post-DMA idle-summary baseline:
+  - `generic_runtime`: 30,858 -> 24,859
+  - `generic_runtime_no_proof`: 25,130 -> 19,712
+  - `generic_runtime_rejected_proof`: 5,728 -> 5,147
+  - `generic_runtime_post_dma`: 1,480 -> 1,292
+  - `quiet_queries`: 187,606 -> 161,720
+- Remaining no-proof leaders include `thumb_load_store=15773`, `thumb_block_data_transfer=1963`, and `thumb_register_operation=1963`.
+
+## Next Suggested Work
+
+- Continue Priority 1 with the remaining memory-heavy generic runtime services.
+- Best next probes:
+  - Carry runtime proof context through direct-safe/active-tail exits for `arm_single_data_transfer`.
+  - Re-check `thumb_block_data_transfer` and `thumb_register_operation` no-proof sources after this change, because the residual counts are now closer together.
+- Keep stores, MMIO, DMA activation, low-power, serial, and audio replay conservative unless a focused hardware contract proves the ordering.
