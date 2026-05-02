@@ -24,10 +24,7 @@ impl GbaLinkedSession {
         {
             return Ok(None);
         }
-        if !self
-            .collect_pending_joybus_host_command_requests(&serial_port_states)
-            .is_empty()
-        {
+        if self.has_pending_joybus_host_command_request(&serial_port_states) {
             return Ok(None);
         }
         if serial_port_states

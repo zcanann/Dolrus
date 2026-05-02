@@ -17,7 +17,7 @@ impl GbaLinkedSession {
     }
 
     pub(super) fn collect_serial_port_states(&self) -> Result<GbaLinkedSessionMachineVec<GbaSerialPortState>, DolrusError> {
-        let mut serial_port_states = GbaLinkedSessionMachineVec::new();
+        let mut serial_port_states = GbaLinkedSessionMachineVec::with_capacity(self.machines.len());
         for machine in self.machines.iter() {
             serial_port_states.push(machine.serial_port_state()?);
         }
@@ -100,6 +100,22 @@ impl GbaLinkedSession {
         }
 
         pending_requests
+    }
+
+    pub(super) fn has_pending_joybus_host_command_request(
+        &self,
+        serial_port_states: &[GbaSerialPortState],
+    ) -> bool {
+        serial_port_states
+            .iter()
+            .enumerate()
+            .any(|(machine_index, serial_port_state)| {
+                GbaLinkedSessionGameBoyPlayerJoybusHostCommandRequest::from_serial_port_state(
+                    self.topology_summary.console_handles()[machine_index],
+                    serial_port_state,
+                )
+                .is_some()
+            })
     }
 
     pub(super) fn synchronize_serial_mode_compatibility(

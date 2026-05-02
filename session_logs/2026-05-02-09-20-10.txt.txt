@@ -1,0 +1,25 @@
+Session: 2026-05-02 09:20:10
+
+Runbook context:
+- Continued `docs/architecture/gba-performance-next-architecture-wins.md` after the linked frame-publication checkpoint.
+- Re-read README, dependency rules, and the two latest session logs before choosing the next slice.
+- Stayed on Priority 2 linked-session stepping because the profile still shows `run_linked_session_worker` and `step_machines_into_outcomes` as large buckets, and the current Normal serial proof intentionally creates very small step windows.
+
+Changes:
+- Added a serial stepping fallback in `RuntimeGbaLinkedMachineStepper` for live linked-session windows up to 256 cycles.
+- This avoids helper-thread channel dispatch overhead for the current proven Normal8 and Normal32 guest-start windows while preserving worker-thread stepping for larger windows.
+- Added focused tests for the serial-fallback threshold.
+- Made cross-machine quiet-window checks allocation lighter by scanning for pending JoyBus host work without constructing a request vector.
+- Preallocated serial-port state collection to the known machine count.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the linked-stepper and quiet-window lookup slices.
+
+Verification:
+- `cargo test -q -p runtime-gba-session small_linked_session_steps_use_serial_fallback`
+- `cargo test -q -p runtime-gba-session step_window`
+- `cargo test -q -p emulation-session-orchestrator step_window`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Workspace tests pass. Existing warning noise remains mostly deprecated owned `step()` helpers in tests and pre-existing dead-code warnings.
+- Next likely target is either another linked-session proof that can widen Normal serial windows without missing guest-start completion, or returning to Priority 1 runtime deadline carry / Priority 3 cursor-decode lookup heat.

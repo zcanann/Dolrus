@@ -6,6 +6,8 @@ use std::{
     thread::{self, JoinHandle},
 };
 
+const SERIAL_STEP_MAX_CYCLE_COUNT: u32 = 256;
+
 enum MachineStepCommand {
     Step {
         machine_pointer: usize,
@@ -76,6 +78,14 @@ impl GbaLinkedSessionMachineStepper for RuntimeGbaLinkedMachineStepper {
             return Ok(());
         }
 
+        if should_step_machines_serially(machines.len(), elapsed_cycles) {
+            for (machine, machine_step_outcome) in machines.iter_mut().zip(machine_step_outcomes.iter_mut()) {
+                machine.step_into_with_collection(elapsed_cycles, machine_step_outcome, step_collection)?;
+            }
+
+            return Ok(());
+        }
+
         // SAFETY:
         // Each helper thread receives raw pointers to a distinct machine/outcome slot pair in
         // `machines[1..]` / `machine_step_outcomes[1..]`. The coordinator thread only touches slot
@@ -122,6 +132,13 @@ impl GbaLinkedSessionMachineStepper for RuntimeGbaLinkedMachineStepper {
     }
 }
 
+const fn should_step_machines_serially(
+    machine_count: usize,
+    elapsed_cycles: u32,
+) -> bool {
+    machine_count <= 1 || elapsed_cycles <= SERIAL_STEP_MAX_CYCLE_COUNT
+}
+
 fn run_machine_step_worker(
     command_receiver: Receiver<MachineStepCommand>,
     result_sender: Sender<Result<(), DolrusError>>,
@@ -146,5 +163,28 @@ fn run_machine_step_worker(
             }
             MachineStepCommand::Stop => return,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::should_step_machines_serially;
+
+    #[test]
+    fn small_linked_session_steps_use_serial_fallback() {
+        assert!(should_step_machines_serially(4, 63));
+        assert!(should_step_machines_serially(4, 255));
+        assert!(should_step_machines_serially(4, 256));
+    }
+
+    #[test]
+    fn larger_linked_session_steps_use_worker_threads() {
+        assert!(!should_step_machines_serially(2, 257));
+        assert!(!should_step_machines_serially(4, 4096));
+    }
+
+    #[test]
+    fn single_machine_steps_do_not_use_worker_threads() {
+        assert!(should_step_machines_serially(1, 4096));
     }
 }
