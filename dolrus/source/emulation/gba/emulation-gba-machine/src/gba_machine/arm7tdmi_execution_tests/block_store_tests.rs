@@ -10,7 +10,7 @@ use super::super::{
     arm7tdmi_timing::GbaMachineArm7tdmiAccessRegion,
 };
 use super::execution_test_support::{build_test_cartridge_rom, write_halfword, write_word};
-use crate::{GbaMachineArm7tdmiBlockFallbackReason, GbaMachineStepOutcome};
+use crate::{GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineStepOutcome};
 
 const FIRST_INSTRUCTION_ADDRESS: u32 = 0x0200_0000;
 const SECOND_INSTRUCTION_ADDRESS: u32 = FIRST_INSTRUCTION_ADDRESS + 4;
@@ -1573,6 +1573,8 @@ fn direct_safe_thumb_pop_no_program_counter_rejects_unaligned_stack_base() {
 
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    direct_machine.set_arm7tdmi_performance_counters_enabled(true);
+    direct_machine.reset_arm7tdmi_performance_counters();
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -1580,6 +1582,7 @@ fn direct_safe_thumb_pop_no_program_counter_rejects_unaligned_stack_base() {
     direct_machine.step_into(8, &mut direct_step_outcome).unwrap();
 
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_direct_safe_thumb_block_transfer_unaligned_ewram_miss_recorded(&direct_machine);
     assert_eq!(
         generic_step_outcome.executed_arm7tdmi_instruction_count(),
         direct_step_outcome.executed_arm7tdmi_instruction_count()
@@ -1651,6 +1654,8 @@ fn direct_safe_thumb_load_multiple_writeback_no_program_counter_rejects_unaligne
 
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    direct_machine.set_arm7tdmi_performance_counters_enabled(true);
+    direct_machine.reset_arm7tdmi_performance_counters();
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -1658,6 +1663,7 @@ fn direct_safe_thumb_load_multiple_writeback_no_program_counter_rejects_unaligne
     direct_machine.step_into(8, &mut direct_step_outcome).unwrap();
 
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_direct_safe_thumb_block_transfer_unaligned_ewram_miss_recorded(&direct_machine);
     assert_eq!(
         generic_step_outcome.executed_arm7tdmi_instruction_count(),
         direct_step_outcome.executed_arm7tdmi_instruction_count()
@@ -1819,6 +1825,8 @@ fn direct_safe_thumb_push_link_register_rejects_unaligned_stack_base() {
 
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    direct_machine.set_arm7tdmi_performance_counters_enabled(true);
+    direct_machine.reset_arm7tdmi_performance_counters();
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -1828,6 +1836,7 @@ fn direct_safe_thumb_push_link_register_rejects_unaligned_stack_base() {
     direct_machine.step_into(12, &mut direct_step_outcome).unwrap();
 
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_direct_safe_thumb_block_transfer_unaligned_ewram_miss_recorded(&direct_machine);
     assert_eq!(
         generic_step_outcome.executed_arm7tdmi_instruction_count(),
         direct_step_outcome.executed_arm7tdmi_instruction_count()
@@ -1893,6 +1902,8 @@ fn direct_safe_thumb_store_multiple_no_program_counter_rejects_unaligned_base() 
 
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    direct_machine.set_arm7tdmi_performance_counters_enabled(true);
+    direct_machine.reset_arm7tdmi_performance_counters();
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -1900,6 +1911,7 @@ fn direct_safe_thumb_store_multiple_no_program_counter_rejects_unaligned_base() 
     direct_machine.step_into(8, &mut direct_step_outcome).unwrap();
 
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_direct_safe_thumb_block_transfer_unaligned_ewram_miss_recorded(&direct_machine);
     assert_eq!(
         generic_step_outcome.executed_arm7tdmi_instruction_count(),
         direct_step_outcome.executed_arm7tdmi_instruction_count()
@@ -2500,6 +2512,18 @@ fn assert_runtime_visible_machine_state_matches(
     assert_eq!(actual_machine.arm7tdmi_active_block_cursor, expected_machine.arm7tdmi_active_block_cursor);
     assert_eq!(actual_machine.arm7tdmi_low_power_state, expected_machine.arm7tdmi_low_power_state);
     assert_eq!(actual_machine.no_bios_irq_handler_active, expected_machine.no_bios_irq_handler_active);
+}
+
+fn assert_direct_safe_thumb_block_transfer_unaligned_ewram_miss_recorded(machine: &GbaMachine) {
+    let performance_counters = machine.arm7tdmi_performance_counters();
+    assert!(
+        performance_counters.direct_safe_memory_plan_missing_reason_counts()[GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnalignedAddress.index()] >= 1,
+        "expected a direct-safe Thumb block-transfer miss to record an unaligned-address reason"
+    );
+    assert!(
+        performance_counters.direct_safe_memory_plan_missing_address_region_counts()[2] >= 1,
+        "expected a direct-safe Thumb block-transfer miss to record the EWRAM address region"
+    );
 }
 
 fn assert_direct_safe_thumb_load_tail_matches_generic_entry_runtime_state(

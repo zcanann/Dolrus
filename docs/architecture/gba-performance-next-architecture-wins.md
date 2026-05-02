@@ -57,6 +57,7 @@ Current baseline:
 - Low-power IRQ-entry countdowns now reuse an explicit IRQ-entry deadline proof after the wake condition is already known, while low-power wake itself remains on the conservative generic path.
 - Aligned Thumb `push_no_lr` and `push_lr` stack stores share direct-safe block-transfer execution.
 - WRAM writes invalidate only the touched code pages and clear the active block cursor only when the current block's execution proof goes stale. Direct-safe store lanes can carry their next tail cursor across unrelated-page WRAM writes.
+- Thumb block-transfer direct-safe plan misses now record the same reason, address-region, and access-width diagnostics as Thumb load/store misses, so residual shape misses can be separated into unaligned, unsupported-operation, unsupported-region, surface-unavailable, cursor, and decode buckets.
 
 Keep special regions conservative by default. BIOS, MMIO, save memory, GPIO/RTC/EEPROM, palette, VRAM, OAM, open-bus-like behavior, and uncertain cartridge areas should not grant broad safe-region flags until each has focused contracts.
 
@@ -107,11 +108,12 @@ Already baseline:
 - Direct-safe `load_multiple_writeback_no_pc` for aligned EWRAM/IWRAM load-multiple without PC.
 - Compact accumulated timing for direct-safe block loads and stores.
 - Thumb block-transfer shape counters in boot-smoke text and JSON output.
+- Thumb block-transfer direct-safe miss diagnostics feed the existing direct-safe miss reason, region, and access-width counters.
 
 Tasks:
 
 - Inspect post-`push_no_lr` counters to explain residual direct-safe misses, currently mostly `store_multiple_no_pc` and `load_multiple_writeback_no_pc`.
-- Distinguish misses by shape plus region: unsupported special regions, `io`, `game_pak_wait0`, `save_or_gpio`, unaligned bases, PC-in-list, empty-list, base-in-list writeback skip, or cases that never reach active-tail direct-safe planning.
+- Use the existing shape counters plus direct-safe miss reason/region/width counters to separate unsupported special regions, `io`, `game_pak_wait0`, `save_or_gpio`, unaligned bases, PC-in-list, empty-list, base-in-list writeback skip, or cases that never reach active-tail direct-safe planning.
 - If the hot misses are ordinary `game_pak_wait0` ROM reads with safe timing, add a focused region-fact contract before adding a lane.
 - If the hot misses are edge cases, leave them generic and move to runtime/PPU work.
 

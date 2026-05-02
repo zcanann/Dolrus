@@ -1,0 +1,23 @@
+Session log: Thumb block-transfer miss diagnostics
+
+Context read:
+- Followed AGENTS execution runbook. Previous checkpoint was clean after `8a40284c Reuse low-power IRQ countdown proof`.
+- Continued the architecture wins roadmap from Priority 3 because the remaining direct-safe Thumb block-transfer work was diagnostic rather than speculative lane widening.
+
+Changes:
+- Added direct-safe Thumb block-data-transfer miss diagnostics in `gba_machine/arm7tdmi_execution.rs`.
+- When a direct-safe Thumb POP/PUSH/LDMIA/STMIA plan is missing, the block-transfer path still records the shape counter and now also records the existing direct-safe miss reason, address-region, and access-width counters.
+- The diagnostic classifies cursor mismatch, decode mismatch, unsupported operation, unaligned address, unsupported/surface-unavailable region, and unknown proof misses using the same counter channel as Thumb load/store misses.
+- Added block-store regression coverage for unaligned POP, LDMIA, PUSH LR, and STMIA direct-safe misses. The tests assert the misses record an unaligned-address reason and EWRAM region while preserving generic/direct state equivalence.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to mark the diagnostic channel as baseline and refine the Priority 3 residual-miss task.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine rejects_unaligned -- --nocapture`
+- `cargo test -p emulation-gba-machine block_store_tests -- --nocapture`
+- `git diff --check` (clean; only line-ending warnings)
+- `cargo test --workspace`
+
+Outcome:
+- Residual Thumb block-transfer misses are now easier to explain from boot-smoke counters without adding new direct-safe lanes prematurely.
+- Next useful slice is to run/inspect a post-diagnostic boot-smoke counter sample and decide whether hot residual block-transfer misses are mostly safe ROM/region candidates or edge cases to leave generic.
