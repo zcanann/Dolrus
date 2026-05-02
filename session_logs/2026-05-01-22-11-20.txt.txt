@@ -1,0 +1,17 @@
+Session: 2026-05-01 22:11:20
+
+Summary:
+- Updated docs/architecture/gba-performance-next-architecture-wins.md with the latest supplied desktop profile read (PID 2696, supplied 2026-05-02).
+- Added a Remaining Task Order section prioritized by execution order.
+- Reordered the detailed priority sections to match that execution order:
+  1. carry one block-owned runtime deadline;
+  2. widen independent linked-session windows;
+  3. keep block cursors and decode facts hot;
+  4. prepare PPU scanline work, then optimize it;
+  5. watch residual Thumb block-transfer misses;
+  6. keep Thumb load/store coverage profile-led.
+- Downgraded the old reprofile item into a measurement baseline rather than the next implementation priority.
+
+Verification:
+- Ran `git diff --check`.
+- Did not run `cargo test --workspace` because this was a documentation-only update.
