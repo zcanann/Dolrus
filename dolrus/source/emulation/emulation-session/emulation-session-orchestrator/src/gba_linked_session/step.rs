@@ -77,14 +77,10 @@ impl GbaLinkedSession {
             machine_stepper,
             step_collection,
         )?;
-        let completed_frame_publications = self.collect_completed_frame_publications(step_outcome.machine_step_outcomes())?;
-        step_outcome
-            .completed_frame_publications_mut()
-            .extend(completed_frame_publications.iter().cloned());
-        let completed_frame_events = Self::collect_completed_frame_events(&completed_frame_publications);
-        step_outcome
-            .completed_frame_events_mut()
-            .extend(completed_frame_events.iter().cloned());
+        let (machine_step_outcomes, completed_frame_publications) = step_outcome.machine_step_outcomes_and_completed_frame_publications_mut();
+        self.collect_completed_frame_publications_into(machine_step_outcomes, completed_frame_publications)?;
+        let (completed_frame_publications, completed_frame_events) = step_outcome.completed_frame_publications_and_events_mut();
+        Self::collect_completed_frame_events_into(completed_frame_publications, completed_frame_events);
 
         match serial_step_plan {
             GbaLinkedSessionSerialStepPlan::None => {

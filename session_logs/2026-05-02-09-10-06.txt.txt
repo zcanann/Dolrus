@@ -1,0 +1,23 @@
+Session: 2026-05-02 09:10:06
+
+Runbook context:
+- Continued `docs/architecture/gba-performance-next-architecture-wins.md` from the latest clean checkpoint.
+- Re-read README, dependency rules, and recent logs before choosing the next slice.
+- Chose Priority 2 linked-session publication/worker overhead after the previous runtime-boundary slice was committed and pushed.
+
+Changes:
+- Routed linked-session completed-frame publications directly into the caller-owned `GbaLinkedSessionStepOutcome` storage.
+- Routed completed-frame events directly into the reused event vector.
+- Removed the temporary publication/event vectors from the live step path, avoiding one extra completed-frame snapshot clone per published frame.
+- Hoisted the immutable `collect_public_step_diagnostics` policy bit out of the live linked-session worker inner loop.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to mark these linked-session publication/worker slices as baseline.
+
+Verification:
+- `cargo test -p emulation-session-orchestrator gba_linked_session_frame_publication_tests -- --nocapture`
+- `cargo test -p runtime-gba-session writable_frame_slot -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Workspace tests pass. Existing warning noise remains mostly deprecated owned `step()` helpers in tests and pre-existing dead-code warnings.
+- Next good target remains Priority 2 linked-session widening if a focused serial-window proof is obvious; otherwise return to Priority 1 runtime deadline carry or Priority 3 cursor/decode lookup heat.

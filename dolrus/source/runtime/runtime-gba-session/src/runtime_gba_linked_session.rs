@@ -279,6 +279,7 @@ fn run_linked_session_worker(
     let mut last_step_instant = Instant::now();
     let mut last_pressed_keys_mask = GBA_KEY_MASK_NONE_PRESSED;
     let mut step_outcome = GbaLinkedSessionStepOutcome::default();
+    let collect_public_step_diagnostics = step_collection.collect_public_step_diagnostics();
 
     while !stop_requested.load(Ordering::Relaxed) {
         let next_pressed_keys_mask = pressed_keys_mask.load(Ordering::Relaxed);
@@ -312,18 +313,17 @@ fn run_linked_session_worker(
         let mut published_completed_frame = false;
         while remaining_elapsed_cycles != 0 {
             let boundary_state = if step_window_policy.requires_boundary_state() {
-                let deterministic_observation_pending = step_collection.collect_public_step_diagnostics();
-                let quiet_step_window_cycle_limit =
-                    if step_window_policy.requires_cross_machine_boundary_state_for_observation(deterministic_observation_pending) {
-                        linked_session
-                            .quiet_step_window_cycle_limit()
-                            .map_err(|error| format!("Live linked GBA session step-window boundary lookup failed: {}", error.message()))?
-                    } else {
-                        Some(u32::MAX)
-                    };
+                let quiet_step_window_cycle_limit = if step_window_policy.requires_cross_machine_boundary_state_for_observation(collect_public_step_diagnostics)
+                {
+                    linked_session
+                        .quiet_step_window_cycle_limit()
+                        .map_err(|error| format!("Live linked GBA session step-window boundary lookup failed: {}", error.message()))?
+                } else {
+                    Some(u32::MAX)
+                };
                 RuntimeGbaLinkedSessionStepBoundaryState::new()
                     .with_cross_machine_quiet_cycle_limit(quiet_step_window_cycle_limit)
-                    .with_deterministic_observation_pending(deterministic_observation_pending)
+                    .with_deterministic_observation_pending(collect_public_step_diagnostics)
             } else {
                 RuntimeGbaLinkedSessionStepBoundaryState::new()
             };
@@ -333,7 +333,7 @@ fn run_linked_session_worker(
             linked_session
                 .step_into_with_machine_stepper_and_collection(step_cycle_count, &mut step_outcome, &mut machine_stepper, step_collection)
                 .map_err(|error| format!("Live linked GBA session stepping failed: {}", error.message()))?;
-            if step_collection.collect_public_step_diagnostics() {
+            if collect_public_step_diagnostics {
                 if let Some(machine_step_outcome) = step_outcome.machine_step_outcome(0) {
                     let machine = linked_session
                         .machine(0)
@@ -357,7 +357,7 @@ fn run_linked_session_worker(
             }
 
             let frame_publication_outcome = write_completed_frame_publications(frame_state, request_repaint, step_outcome.completed_frame_publications());
-            if step_collection.collect_public_step_diagnostics() {
+            if collect_public_step_diagnostics {
                 diagnostics_accumulator.record_frame_publication(
                     frame_publication_outcome.attempted_frame_count,
                     frame_publication_outcome.written_frame_count,
@@ -372,7 +372,7 @@ fn run_linked_session_worker(
             }
         }
 
-        if step_collection.collect_public_step_diagnostics() {
+        if collect_public_step_diagnostics {
             write_diagnostics_snapshot(frame_state, diagnostics_accumulator.snapshot());
         }
 

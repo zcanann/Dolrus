@@ -88,12 +88,22 @@ impl GbaLinkedSessionStepOutcome {
         self.machine_step_outcomes.as_mut()
     }
 
-    pub(crate) fn completed_frame_events_mut(&mut self) -> &mut GbaLinkedSessionMachineVec<GbaLinkedSessionCompletedFrameEvent> {
-        &mut self.completed_frame_events
+    pub(crate) fn machine_step_outcomes_and_completed_frame_publications_mut(
+        &mut self
+    ) -> (
+        &[GbaMachineStepOutcome],
+        &mut GbaLinkedSessionMachineVec<GbaLinkedSessionCompletedFramePublication>,
+    ) {
+        (self.machine_step_outcomes.as_slice(), self.completed_frame_publications.as_mut())
     }
 
-    pub(crate) fn completed_frame_publications_mut(&mut self) -> &mut GbaLinkedSessionMachineVec<GbaLinkedSessionCompletedFramePublication> {
-        self.completed_frame_publications.as_mut()
+    pub(crate) fn completed_frame_publications_and_events_mut(
+        &mut self
+    ) -> (
+        &[GbaLinkedSessionCompletedFramePublication],
+        &mut GbaLinkedSessionMachineVec<GbaLinkedSessionCompletedFrameEvent>,
+    ) {
+        (self.completed_frame_publications.as_slice(), &mut self.completed_frame_events)
     }
 
     pub(crate) fn pending_joybus_host_command_requests_mut(&mut self) -> &mut GbaLinkedSessionMachineVec<GbaLinkedSessionJoybusHostCommandRequest> {

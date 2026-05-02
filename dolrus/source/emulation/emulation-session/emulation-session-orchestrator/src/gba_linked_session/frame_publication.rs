@@ -6,10 +6,10 @@ use crate::{GbaLinkedSessionCompletedFrameEvent, GbaLinkedSessionCompletedFrameP
 use super::GbaLinkedSession;
 
 impl GbaLinkedSession {
-    pub(super) fn collect_completed_frame_events(
-        completed_frame_publications: &[GbaLinkedSessionCompletedFramePublication]
-    ) -> GbaLinkedSessionMachineVec<GbaLinkedSessionCompletedFrameEvent> {
-        let mut completed_frame_events = GbaLinkedSessionMachineVec::new();
+    pub(super) fn collect_completed_frame_events_into(
+        completed_frame_publications: &[GbaLinkedSessionCompletedFramePublication],
+        completed_frame_events: &mut GbaLinkedSessionMachineVec<GbaLinkedSessionCompletedFrameEvent>,
+    ) {
         for completed_frame_publication in completed_frame_publications {
             completed_frame_events.push(GbaLinkedSessionCompletedFrameEvent::new(
                 completed_frame_publication.console_handle(),
@@ -17,15 +17,13 @@ impl GbaLinkedSession {
                 completed_frame_publication.completed_frame().frame_index(),
             ));
         }
-
-        completed_frame_events
     }
 
-    pub(super) fn collect_completed_frame_publications(
+    pub(super) fn collect_completed_frame_publications_into(
         &self,
         machine_step_outcomes: &[GbaMachineStepOutcome],
-    ) -> Result<GbaLinkedSessionMachineVec<GbaLinkedSessionCompletedFramePublication>, DolrusError> {
-        let mut completed_frame_publications = GbaLinkedSessionMachineVec::new();
+        completed_frame_publications: &mut GbaLinkedSessionMachineVec<GbaLinkedSessionCompletedFramePublication>,
+    ) -> Result<(), DolrusError> {
         for (machine_index, machine_step_outcome) in machine_step_outcomes.iter().enumerate() {
             if machine_step_outcome.completed_frame_handoff_count() == 0 {
                 continue;
@@ -61,6 +59,6 @@ impl GbaLinkedSession {
             ));
         }
 
-        Ok(completed_frame_publications)
+        Ok(())
     }
 }
