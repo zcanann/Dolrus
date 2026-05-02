@@ -16,7 +16,7 @@ Desktop profile findings that still matter:
 - Linked-session orchestration is also visible in desktop captures: `run_linked_session_worker` is about 24.8% and `step_machines_into_outcomes` about 24%. If the capture has no cable-visible serial transfer, cross-machine windows are likely still too small.
 - Host shell/startup costs are not the current issue. The desktop/UI path is below the emulator hot loop and should not distract from GBA machine/runtime work.
 
-Latest comparable boot-smoke counter read (`Mario & Luigi - Superstar Saga`, idle, 2026-05-01, after page-scoped active-cursor preservation for WRAM writes) completed 5s with visible progress. Generic cached dispatch fell to about 1.36M instructions, register-only active-tail execution rose to about 1.76M, and direct-safe memory execution rose to about 592k. Runtime-boundary pressure improved but remains high: about 2.65M quiet-window queries, 1.05M generic runtime flushes, 522k exact runtime cycles, and 67k failed eventless attempts. `live_reconcile` remained 0, so the next runtime work should continue block-owned deadline carry rather than broad runtime source-generation scaffolding. Top direct-safe miss regions remain `game_pak_wait0`, `io`, `ewram`, and `save_or_gpio`.
+Latest comparable boot-smoke counter read (`Mario & Luigi - Superstar Saga`, idle, 2026-05-01, after Thumb block-transfer miss diagnostics and the runtime-batch audio replay fallback) completed 5s with visible progress. Generic cached dispatch stayed about 1.36M instructions, register-only active-tail execution stayed about 1.76M, and direct-safe memory execution stayed about 592k. Runtime-boundary pressure improved versus the earlier active-cursor-preserve read but remains high: about 1.53M quiet-window queries, 931k generic runtime flushes, 529k exact runtime cycles, and 64k failed eventless attempts. `live_reconcile` remained 0, so the next runtime work should continue block-owned deadline carry rather than broad runtime source-generation scaffolding. Top direct-safe miss regions remain `io`, `game_pak_wait0`, `ewram`, and `save_or_gpio`; direct-safe miss reasons are mostly `unsupported_region`, with smaller `unsupported_operation` and `unknown` buckets.
 
 Recent completed work is now baseline: duplicate fresh-source live reconciliation is gone, standard runtime-batched flushes reuse their proven quiet window, boot-smoke reports live-reconciliation source buckets, aligned `push_no_lr` shares the direct-safe Thumb stack-store lane, and WRAM code invalidation preserves the active block cursor when the touched page does not stale the current execution proof.
 
@@ -55,6 +55,7 @@ Current baseline:
 - One-cycle post-instruction exact-boundary service now reuses the already-queried instruction quiet-window proof for DMA-quiet/no-replay instructions instead of forcing a generic requery.
 - Register-only active-tail run overruns now service the consumed run cycles through the carried quiet-window proof, avoiding a second broad runtime query when the step budget ends inside a proven window.
 - Low-power IRQ-entry countdowns now reuse an explicit IRQ-entry deadline proof after the wake condition is already known, while low-power wake itself remains on the conservative generic path.
+- Runtime-batch candidates that unexpectedly produce post-instruction DMA or audio-MMIO replay work now flush any pending batch and use the existing per-instruction runtime service instead of aborting the machine step.
 - Aligned Thumb `push_no_lr` and `push_lr` stack stores share direct-safe block-transfer execution.
 - WRAM writes invalidate only the touched code pages and clear the active block cursor only when the current block's execution proof goes stale. Direct-safe store lanes can carry their next tail cursor across unrelated-page WRAM writes.
 - Thumb block-transfer direct-safe plan misses now record the same reason, address-region, and access-width diagnostics as Thumb load/store misses, so residual shape misses can be separated into unaligned, unsupported-operation, unsupported-region, surface-unavailable, cursor, and decode buckets.
@@ -109,6 +110,7 @@ Already baseline:
 - Compact accumulated timing for direct-safe block loads and stores.
 - Thumb block-transfer shape counters in boot-smoke text and JSON output.
 - Thumb block-transfer direct-safe miss diagnostics feed the existing direct-safe miss reason, region, and access-width counters.
+- The latest Mario & Luigi idle read after this diagnostic slice shows direct-safe Thumb block-transfer misses led by `store_multiple_no_pc` and `load_multiple_writeback_no_pc`, while aggregate direct-safe miss reasons are mostly unsupported regions rather than unaligned bases.
 
 Tasks:
 

@@ -1526,15 +1526,9 @@ fn execute_arm7tdmi_instruction_budget(
                     instruction_step.cycle_count(),
                     batched_instruction_runtime_deadline_cycle_count,
                 )?
+                && post_instruction_dma_service_summary == GbaMachineDmaServiceSummary::default()
+                && instruction_step.audio_mmio_replay_plan().is_none()
             {
-                if post_instruction_dma_service_summary != GbaMachineDmaServiceSummary::default() {
-                    return Err(DolrusError::new("gba machine runtime-batched instruction unexpectedly serviced DMA transfers"));
-                }
-                if instruction_step.audio_mmio_replay_plan().is_some() {
-                    return Err(DolrusError::new(
-                        "gba machine runtime-batched instruction unexpectedly produced an audio MMIO replay plan",
-                    ));
-                }
                 batched_instruction_runtime_cycle_count = batched_instruction_runtime_cycle_count
                     .checked_add(instruction_step.cycle_count())
                     .ok_or_else(|| DolrusError::new("gba machine batched runtime instruction cycle count overflowed"))?;

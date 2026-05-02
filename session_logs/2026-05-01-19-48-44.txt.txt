@@ -1,0 +1,35 @@
+Session log: runtime-batch replay fallback and fresh Thumb block-transfer read
+
+Context:
+- Continued after `752c07a3 Record Thumb block-transfer miss diagnostics`.
+- The next roadmap task was to run a fresh post-diagnostic boot-smoke counter sample and use the result to choose the next slice.
+
+Findings:
+- The first release Mario & Luigi idle smoke failed before any frames with:
+  - `gba machine runtime-batched instruction unexpectedly produced an audio MMIO replay plan`
+- That hard error was too brittle. A candidate that later reveals post-instruction DMA or audio-MMIO replay work should not abort the machine; it should flush pending batched runtime cycles and use the existing per-instruction runtime service for the current instruction.
+
+Changes:
+- Updated `gba_machine/step.rs` so runtime-batch candidates only join the batch when they have no post-instruction DMA and no audio-MMIO replay plan.
+- Instructions that fail that final runtime-batch eligibility check now fall through to the existing flush-and-service path, preserving audio replay and DMA timing behavior instead of panicking.
+- Captured a new release boot-smoke report at `captures/gba-boot-smoke-mario-luigi-2026-05-01-thumb-bdt-miss-diagnostics.json`.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the new comparable counter read and the runtime-batch replay fallback as current baseline.
+
+Fresh Mario & Luigi idle read:
+- Status: VisibleProgress for 5 seconds, 298 frame updates.
+- ARM7TDMI: generic cached dispatch about 1.36M, register-only about 1.76M, direct-safe memory about 592k.
+- Runtime boundary: quiet-window queries about 1.53M, generic runtime flushes about 931k, exact runtime cycles about 529k, failed eventless attempts about 64k, live_reconcile=0.
+- Direct-safe Thumb block-transfer misses: `store_multiple_no_pc=5087`, `load_multiple_writeback_no_pc=2537`.
+- Aggregate direct-safe miss regions: `io=32694`, `game_pak_wait0=31558`, `ewram=2835`, `save_or_gpio=2812`.
+- Aggregate direct-safe miss reasons: `unsupported_region=61640`, `unsupported_operation=6892`, `unknown=2537`.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine machine_audio_timed_replay -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 5 --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-01-thumb-bdt-miss-diagnostics.json"`
+- `git diff --check` (clean; only line-ending warnings)
+- `cargo test --workspace`
+
+Next:
+- Do not add another Thumb block-transfer direct-safe lane from this data alone. The remaining aggregate miss picture is mostly unsupported regions and unsupported operations, and the current counters still do not couple block-transfer shape directly to reason/region.
+- The next small diagnostic improvement, if staying on Priority 3, is a shape-plus-reason or shape-plus-region bucket for direct-safe Thumb block-transfer misses. Otherwise return to Priority 2 runtime-boundary reduction, since runtime pressure is still much larger than residual block-transfer misses.
