@@ -26,6 +26,7 @@ struct RuntimeGbaLinkedMachineStepWorker {
 
 pub struct RuntimeGbaLinkedMachineStepper {
     worker_threads: Vec<RuntimeGbaLinkedMachineStepWorker>,
+    diagnostics: RuntimeGbaLinkedMachineStepperDiagnostics,
 }
 
 impl RuntimeGbaLinkedMachineStepper {
@@ -45,7 +46,45 @@ impl RuntimeGbaLinkedMachineStepper {
             });
         }
 
-        Ok(Self { worker_threads })
+        Ok(Self {
+            worker_threads,
+            diagnostics: RuntimeGbaLinkedMachineStepperDiagnostics::default(),
+        })
+    }
+
+    pub(crate) fn drain_diagnostics(&mut self) -> RuntimeGbaLinkedMachineStepperDiagnostics {
+        std::mem::take(&mut self.diagnostics)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct RuntimeGbaLinkedMachineStepperDiagnostics {
+    serial_step_batch_count: u64,
+    parallel_step_batch_count: u64,
+    serial_machine_step_count: u64,
+    parallel_machine_step_count: u64,
+    parallel_worker_dispatch_count: u64,
+}
+
+impl RuntimeGbaLinkedMachineStepperDiagnostics {
+    pub(crate) const fn serial_step_batch_count(self) -> u64 {
+        self.serial_step_batch_count
+    }
+
+    pub(crate) const fn parallel_step_batch_count(self) -> u64 {
+        self.parallel_step_batch_count
+    }
+
+    pub(crate) const fn serial_machine_step_count(self) -> u64 {
+        self.serial_machine_step_count
+    }
+
+    pub(crate) const fn parallel_machine_step_count(self) -> u64 {
+        self.parallel_machine_step_count
+    }
+
+    pub(crate) const fn parallel_worker_dispatch_count(self) -> u64 {
+        self.parallel_worker_dispatch_count
     }
 }
 
@@ -79,12 +118,27 @@ impl GbaLinkedSessionMachineStepper for RuntimeGbaLinkedMachineStepper {
         }
 
         if should_step_machines_serially(machines.len(), elapsed_cycles) {
+            self.diagnostics.serial_step_batch_count = self.diagnostics.serial_step_batch_count.saturating_add(1);
+            self.diagnostics.serial_machine_step_count = self
+                .diagnostics
+                .serial_machine_step_count
+                .saturating_add(machines.len() as u64);
             for (machine, machine_step_outcome) in machines.iter_mut().zip(machine_step_outcomes.iter_mut()) {
                 machine.step_into_with_collection(elapsed_cycles, machine_step_outcome, step_collection)?;
             }
 
             return Ok(());
         }
+
+        self.diagnostics.parallel_step_batch_count = self.diagnostics.parallel_step_batch_count.saturating_add(1);
+        self.diagnostics.parallel_machine_step_count = self
+            .diagnostics
+            .parallel_machine_step_count
+            .saturating_add(machines.len() as u64);
+        self.diagnostics.parallel_worker_dispatch_count = self
+            .diagnostics
+            .parallel_worker_dispatch_count
+            .saturating_add(self.worker_threads.len() as u64);
 
         // SAFETY:
         // Each helper thread receives raw pointers to a distinct machine/outcome slot pair in
@@ -168,7 +222,7 @@ fn run_machine_step_worker(
 
 #[cfg(test)]
 mod tests {
-    use super::should_step_machines_serially;
+    use super::{RuntimeGbaLinkedMachineStepperDiagnostics, should_step_machines_serially};
 
     #[test]
     fn small_linked_session_steps_use_serial_fallback() {
@@ -186,5 +240,22 @@ mod tests {
     #[test]
     fn single_machine_steps_do_not_use_worker_threads() {
         assert!(should_step_machines_serially(1, 4096));
+    }
+
+    #[test]
+    fn stepper_diagnostics_expose_serial_and_parallel_counts() {
+        let diagnostics = RuntimeGbaLinkedMachineStepperDiagnostics {
+            serial_step_batch_count: 2,
+            parallel_step_batch_count: 3,
+            serial_machine_step_count: 4,
+            parallel_machine_step_count: 5,
+            parallel_worker_dispatch_count: 6,
+        };
+
+        assert_eq!(diagnostics.serial_step_batch_count(), 2);
+        assert_eq!(diagnostics.parallel_step_batch_count(), 3);
+        assert_eq!(diagnostics.serial_machine_step_count(), 4);
+        assert_eq!(diagnostics.parallel_machine_step_count(), 5);
+        assert_eq!(diagnostics.parallel_worker_dispatch_count(), 6);
     }
 }

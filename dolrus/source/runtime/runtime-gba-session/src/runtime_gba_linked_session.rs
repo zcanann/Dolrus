@@ -334,6 +334,7 @@ fn run_linked_session_worker(
                 .step_into_with_machine_stepper_and_collection(step_cycle_count, &mut step_outcome, &mut machine_stepper, step_collection)
                 .map_err(|error| format!("Live linked GBA session stepping failed: {}", error.message()))?;
             if collect_public_step_diagnostics {
+                diagnostics_accumulator.record_linked_stepper(machine_stepper.drain_diagnostics());
                 if let Some(machine_step_outcome) = step_outcome.machine_step_outcome(0) {
                     let machine = linked_session
                         .machine(0)

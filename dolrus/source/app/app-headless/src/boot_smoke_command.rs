@@ -168,6 +168,11 @@ pub struct BootSmokeRuntimeDiagnostics {
     step_chunk_count: u64,
     executed_arm7tdmi_instruction_count: u64,
     zero_instruction_step_chunk_count: u64,
+    linked_stepper_serial_step_batch_count: u64,
+    linked_stepper_parallel_step_batch_count: u64,
+    linked_stepper_serial_machine_step_count: u64,
+    linked_stepper_parallel_machine_step_count: u64,
+    linked_stepper_parallel_worker_dispatch_count: u64,
     completed_frame_handoff_count: u64,
     hblank_start_count: u64,
     vblank_entry_count: u64,
@@ -326,6 +331,11 @@ impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagno
             step_chunk_count: snapshot.step_chunk_count(),
             executed_arm7tdmi_instruction_count: snapshot.executed_arm7tdmi_instruction_count(),
             zero_instruction_step_chunk_count: snapshot.zero_instruction_step_chunk_count(),
+            linked_stepper_serial_step_batch_count: snapshot.linked_stepper_serial_step_batch_count(),
+            linked_stepper_parallel_step_batch_count: snapshot.linked_stepper_parallel_step_batch_count(),
+            linked_stepper_serial_machine_step_count: snapshot.linked_stepper_serial_machine_step_count(),
+            linked_stepper_parallel_machine_step_count: snapshot.linked_stepper_parallel_machine_step_count(),
+            linked_stepper_parallel_worker_dispatch_count: snapshot.linked_stepper_parallel_worker_dispatch_count(),
             completed_frame_handoff_count: snapshot.completed_frame_handoff_count(),
             hblank_start_count: snapshot.hblank_start_count(),
             vblank_entry_count: snapshot.vblank_entry_count(),
@@ -1176,13 +1186,18 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
 
     if let Some(runtime_diagnostics) = &case_report.runtime_diagnostics {
         println!(
-            "  perf: runtime exact={} failed_eventless={} hw_chunks={} eventless={} reasons=[{}] spans=[{}]",
+            "  perf: runtime exact={} failed_eventless={} hw_chunks={} eventless={} reasons=[{}] spans=[{}] stepper serial_batches={} parallel_batches={} serial_machines={} parallel_machines={} worker_dispatches={}",
             runtime_diagnostics.runtime_boundary_exact_cycle_count,
             runtime_diagnostics.runtime_boundary_failed_eventless_advance_count,
             runtime_diagnostics.runtime_boundary_hardware_chunk_count,
             runtime_diagnostics.runtime_boundary_eventless_advance_count,
             top_named_counter_summary(&runtime_diagnostics.runtime_boundary_reason_counts, 4),
             top_named_counter_summary(&runtime_diagnostics.runtime_boundary_span_bucket_counts, 4),
+            runtime_diagnostics.linked_stepper_serial_step_batch_count,
+            runtime_diagnostics.linked_stepper_parallel_step_batch_count,
+            runtime_diagnostics.linked_stepper_serial_machine_step_count,
+            runtime_diagnostics.linked_stepper_parallel_machine_step_count,
+            runtime_diagnostics.linked_stepper_parallel_worker_dispatch_count,
         );
         println!(
             "  perf: arm7tdmi_counters={} generic={} generic_handlers=[{}] thumb_load_store_shapes=[{}] thumb_block_shapes=[{}] active_tail_generic={} runtime_safe_generic={} register_only={} register_only_runs={}/{} register_only_miss_handlers=[{}] register_only_tls_miss_shapes=[{}] register_only_tbdt_miss_shapes=[{}] direct_safe={} direct_safe_missing_handlers=[{}] direct_safe_tls_missing_shapes=[{}] direct_safe_tbdt_missing_shapes=[{}] direct_safe_tbdt_shape_reasons=[{}] direct_safe_tbdt_shape_regions=[{}] direct_safe_miss_reasons=[{}] direct_safe_miss_regions=[{}] direct_safe_miss_widths=[{}] quiet_queries={} proven_flushes={}/{} generic_runtime={} exact_runtime={} scheduler_only={} live_reconcile={} live_sources=[{}] decode_cache={}/{} block_cache={}/{} tail_cursor={}/{} fallbacks=[{}]",

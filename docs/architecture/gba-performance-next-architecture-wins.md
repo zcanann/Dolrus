@@ -48,6 +48,7 @@ These are no longer active tasks unless a new profile proves they regressed:
 - Normal app-desktop browse/open and auto-boot launches now request one live GBA by default instead of four.
 - Explicit app-desktop multi-GBA lab/link launches remain available through `--gba-count` / `--gba-machine-count` and the persisted settings value, clamped to the four-up viewport limit.
 - Desktop tests now assert the single-console default plus explicit four-console override instead of preserving the old four-console default.
+- Live linked-session diagnostics now report serial step batches, parallel step batches, serial machine steps, parallel machine steps, and helper-worker dispatches for boot-smoke/profile interpretation.
 
 ## Active Priority Order
 
@@ -78,7 +79,7 @@ Tasks:
 
 - Make the live machine stepper adaptive beyond the current 256-cycle serial fallback. The threshold should be profile-led and should consider machine count and step window, not only cycle count.
 - Consider a single coordinator-owned serial path for two-machine or tiny-window sessions and helper threads only for larger windows where parallelism wins.
-- Add counters or diagnostics that report serial fallback count, parallel dispatch count, average step cycles, machine count, and worker wait time.
+- Use the new serial/parallel stepper counters to decide whether average step cycles, machine count, or worker wait time need deeper instrumentation.
 - Avoid spawning helper worker threads for single-machine sessions and for inactive/lazy secondary machines.
 - Keep deterministic step order and error propagation identical between serial and parallel stepping.
 

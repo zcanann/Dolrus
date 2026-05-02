@@ -1,0 +1,21 @@
+Session: 2026-05-02 09:40:29
+
+Runbook context:
+- Continued after checkpointing the app-desktop single-console default.
+- The active performance plan now requires a fresh single-console desktop profile, but a small enabling slice was available first: make explicit multi-GBA stepping topology visible in diagnostics.
+- Chosen capability: performance measurement clarity for linked-session work.
+
+Changes:
+- Added runtime linked-machine-stepper diagnostics for serial step batches, parallel step batches, serial machine steps, parallel machine steps, and helper-worker dispatches.
+- The live linked-session worker drains those counters into the public runtime diagnostics snapshot when public step diagnostics are enabled.
+- Exposed the counters through boot-smoke JSON diagnostics and console summary output.
+- Updated the architecture wins doc so the counter task is completed and the remaining linked-stepper instrumentation work is profile-led.
+
+Verification:
+- `cargo test -q -p runtime-gba-session stepper_diagnostics_expose_serial_and_parallel_counts`
+- `cargo test -q -p app-headless top_named_counter_summary_reports_largest_nonzero_counters`
+- `cargo test --workspace`
+
+Notes:
+- Workspace tests pass. Existing warning noise remains mostly deprecated test helper calls and pre-existing dead-code warnings.
+- Next step is still a fresh app-desktop single-ROM profile to verify the one-console default and re-rank the remaining hot buckets.

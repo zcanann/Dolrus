@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use crate::runtime_gba_linked_machine_stepper::RuntimeGbaLinkedMachineStepperDiagnostics;
 use emulation_gba_machine::{
     GBA_MACHINE_DMA_ADDRESS_REGION_COUNT, GBA_MACHINE_DMA_CHANNEL_COUNT, GBA_MACHINE_DMA_REMAINING_UNIT_BUCKET_COUNT, GBA_MACHINE_DMA_SERVICE_TRIGGER_COUNT,
     GBA_MACHINE_DMA_TRANSFER_TIMING_COUNT, GBA_MACHINE_DMA_TRANSFER_WIDTH_COUNT, GBA_MACHINE_RUNTIME_BOUNDARY_DIAGNOSTIC_REASON_COUNT,
@@ -15,6 +16,11 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     step_chunk_count: u64,
     executed_arm7tdmi_instruction_count: u64,
     zero_instruction_step_chunk_count: u64,
+    linked_stepper_serial_step_batch_count: u64,
+    linked_stepper_parallel_step_batch_count: u64,
+    linked_stepper_serial_machine_step_count: u64,
+    linked_stepper_parallel_machine_step_count: u64,
+    linked_stepper_parallel_worker_dispatch_count: u64,
     completed_frame_handoff_count: u64,
     hblank_start_count: u64,
     vblank_entry_count: u64,
@@ -105,6 +111,26 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub const fn zero_instruction_step_chunk_count(&self) -> u64 {
         self.zero_instruction_step_chunk_count
+    }
+
+    pub const fn linked_stepper_serial_step_batch_count(&self) -> u64 {
+        self.linked_stepper_serial_step_batch_count
+    }
+
+    pub const fn linked_stepper_parallel_step_batch_count(&self) -> u64 {
+        self.linked_stepper_parallel_step_batch_count
+    }
+
+    pub const fn linked_stepper_serial_machine_step_count(&self) -> u64 {
+        self.linked_stepper_serial_machine_step_count
+    }
+
+    pub const fn linked_stepper_parallel_machine_step_count(&self) -> u64 {
+        self.linked_stepper_parallel_machine_step_count
+    }
+
+    pub const fn linked_stepper_parallel_worker_dispatch_count(&self) -> u64 {
+        self.linked_stepper_parallel_worker_dispatch_count
     }
 
     pub const fn completed_frame_handoff_count(&self) -> u64 {
@@ -576,6 +602,32 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
 
     pub(crate) fn snapshot(&self) -> RuntimeGbaLinkedSessionDiagnosticsSnapshot {
         self.snapshot.clone()
+    }
+
+    pub(crate) fn record_linked_stepper(
+        &mut self,
+        diagnostics: RuntimeGbaLinkedMachineStepperDiagnostics,
+    ) {
+        self.snapshot.linked_stepper_serial_step_batch_count = self
+            .snapshot
+            .linked_stepper_serial_step_batch_count
+            .saturating_add(diagnostics.serial_step_batch_count());
+        self.snapshot.linked_stepper_parallel_step_batch_count = self
+            .snapshot
+            .linked_stepper_parallel_step_batch_count
+            .saturating_add(diagnostics.parallel_step_batch_count());
+        self.snapshot.linked_stepper_serial_machine_step_count = self
+            .snapshot
+            .linked_stepper_serial_machine_step_count
+            .saturating_add(diagnostics.serial_machine_step_count());
+        self.snapshot.linked_stepper_parallel_machine_step_count = self
+            .snapshot
+            .linked_stepper_parallel_machine_step_count
+            .saturating_add(diagnostics.parallel_machine_step_count());
+        self.snapshot.linked_stepper_parallel_worker_dispatch_count = self
+            .snapshot
+            .linked_stepper_parallel_worker_dispatch_count
+            .saturating_add(diagnostics.parallel_worker_dispatch_count());
     }
 
     pub(crate) fn record_frame_publication(
