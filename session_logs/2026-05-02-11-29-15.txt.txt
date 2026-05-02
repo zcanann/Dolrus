@@ -43,3 +43,12 @@ Next likely tasks:
 - Continue Priority 2/4 by carrying runtime proof context through the remaining memory-heavy exits where direct-safe or active-tail facts already exist.
 - For Thumb block transfers specifically, the next useful slice is timing-correction reuse or compact timing facts; load-region reproving is no longer the first target.
 - Keep the residual IO halfword and save/GPIO Thumb load/store misses generic unless a focused hardware contract proves exact behavior.
+
+Follow-up checkpoint:
+- Changed the new Thumb block-transfer load-proof helper and plan-current validation to borrow the plan instead of copying it by value.
+- This keeps the cached proof array from being repeatedly copied during the hot validation/load loop.
+
+Follow-up verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine block_store_tests::direct_safe_thumb
+- cargo test --workspace

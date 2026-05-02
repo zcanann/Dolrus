@@ -114,7 +114,7 @@ impl GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic {
 
 impl GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
     fn load_proof_for_transfer(
-        self,
+        &self,
         transfer_index: u8,
     ) -> Result<GbaMachineDirectSafeLoadProof, DolrusError> {
         self.load_proofs
@@ -677,7 +677,7 @@ impl GbaMachine {
                 self.record_direct_safe_memory_plan_missing_diagnostic(diagnostic);
                 return Ok(None);
             };
-        if !self.direct_safe_thumb_block_transfer_plan_is_current(block_transfer_plan)? {
+        if !self.direct_safe_thumb_block_transfer_plan_is_current(&block_transfer_plan)? {
             self.arm7tdmi_performance_counters
                 .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::DirectSafeMemoryPlanStale);
             return Ok(None);
@@ -1073,7 +1073,7 @@ impl GbaMachine {
 
     fn direct_safe_thumb_block_transfer_plan_is_current(
         &self,
-        block_transfer_plan: GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan,
+        block_transfer_plan: &GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan,
     ) -> Result<bool, DolrusError> {
         if !matches!(block_transfer_plan.operation, GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation::Load) {
             return Ok(true);
