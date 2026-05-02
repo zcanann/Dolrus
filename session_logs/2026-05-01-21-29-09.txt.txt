@@ -1,0 +1,26 @@
+Task: Continue the GBA performance architecture runbook from docs/architecture/gba-performance-next-architecture-wins.md.
+
+Summary:
+- Added a focused direct-safe Thumb `load_multiple_writeback_no_pc` ROM-read contract.
+- Kept `POP` stack block loads WRAM-only, but let the generic Thumb block-transfer load executor re-prove each transfer with the existing direct-safe load proof before consuming direct surfaces.
+- Widened only the `LDMIA` no-PC proof path to accept existing direct-safe load surfaces, which includes aligned Game Pak ROM word reads guarded by the current WAITCNT/prefetch timing generation facts.
+- Added a regression that compares generic and direct execution for an EWRAM Thumb block whose `LDMIA r2!, {r0,r1}` payload lives in Game Pak ROM.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md with the new measured result and moved the next recommendation back toward Priority 2 runtime-boundary work.
+
+Validation:
+- `cargo test -q -p emulation-gba-machine direct_safe_thumb_load_multiple_writeback_no_program_counter`
+  - Passed: 4 tests.
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 5 --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-rom-ldmia-direct-safe.json"`
+  - Passed: VisibleProgress, 297 frames, 100 unique nonblank frames.
+  - Direct-safe memory execution: 594571.
+  - Direct-safe Thumb block-transfer missing shapes: only `store_multiple_no_pc=5088`.
+  - Joined Thumb block-transfer miss buckets: `store_multiple_no_pc:unsupported_region=5088`, `store_multiple_no_pc:io=5088`.
+  - The previous `load_multiple_writeback_no_pc` / `game_pak_wait0` miss bucket is gone.
+- `cargo test --workspace`
+  - Passed.
+- `git diff --check`
+  - Passed; only line-ending conversion warnings were reported.
+
+Next:
+- Treat residual `store_multiple_no_pc` IO misses as conservative hardware-visible stores.
+- Resume Priority 2 runtime-boundary work unless a fresh desktop profile shows a different top CPU bucket.

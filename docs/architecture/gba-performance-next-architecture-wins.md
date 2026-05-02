@@ -16,7 +16,7 @@ Desktop profile findings that still matter:
 - Linked-session orchestration is also visible in desktop captures: `run_linked_session_worker` is about 24.8% and `step_machines_into_outcomes` about 24%. If the capture has no cable-visible serial transfer, cross-machine windows are likely still too small.
 - Host shell/startup costs are not the current issue. The desktop/UI path is below the emulator hot loop and should not distract from GBA machine/runtime work.
 
-Latest comparable boot-smoke counter read (`Mario & Luigi - Superstar Saga`, idle, 2026-05-02, after joined Thumb block-transfer shape diagnostics) completed 5s with visible progress. Generic cached dispatch stayed about 1.36M instructions, register-only active-tail execution stayed about 1.76M, and direct-safe memory execution stayed about 592k. Runtime-boundary pressure remains high: about 1.53M quiet-window queries, 931k generic runtime flushes, 530k exact runtime cycles, and 64k failed eventless attempts. `live_reconcile` remained 0, so the next runtime work should continue block-owned deadline carry rather than broad runtime source-generation scaffolding. Top direct-safe miss regions remain `io`, `game_pak_wait0`, `ewram`, and `save_or_gpio`; direct-safe miss reasons are mostly `unsupported_region`, with smaller `unsupported_operation` and `unknown` buckets. The new joined Thumb block-transfer buckets explain the residual direct-safe misses: `store_multiple_no_pc` misses are `io`/`unsupported_region`, while `load_multiple_writeback_no_pc` misses are `game_pak_wait0`/`unknown`.
+Latest comparable boot-smoke counter read (`Mario & Luigi - Superstar Saga`, idle, 2026-05-02, after the ROM `LDMIA` direct-safe contract) completed 5s with visible progress. Generic cached dispatch stayed about 1.36M instructions, register-only active-tail execution stayed about 1.76M, and direct-safe memory execution rose to about 595k. Runtime-boundary pressure remains high: about 1.53M quiet-window queries, 931k generic runtime flushes, 529k exact runtime cycles, and 64k failed eventless attempts. `live_reconcile` remained 0, so the next runtime work should continue block-owned deadline carry rather than broad runtime source-generation scaffolding. The focused ROM block-load slice removed the `load_multiple_writeback_no_pc` `game_pak_wait0` Thumb block-transfer miss bucket. Residual Thumb block-transfer direct-safe misses are now only `store_multiple_no_pc` in `io` with `unsupported_region`, which should stay conservative unless a focused MMIO contract proves otherwise.
 
 Recent completed work is now baseline: duplicate fresh-source live reconciliation is gone, standard runtime-batched flushes reuse their proven quiet window, boot-smoke reports live-reconciliation source buckets, aligned `push_no_lr` shares the direct-safe Thumb stack-store lane, and WRAM code invalidation preserves the active block cursor when the touched page does not stale the current execution proof.
 
@@ -108,18 +108,18 @@ Already baseline:
 - Direct-safe `push_lr` for aligned EWRAM/IWRAM stack stores.
 - Direct-safe `store_multiple_no_pc` for aligned EWRAM/IWRAM store-multiple.
 - Direct-safe `load_multiple_writeback_no_pc` for aligned EWRAM/IWRAM load-multiple without PC.
+- Direct-safe `load_multiple_writeback_no_pc` for aligned Game Pak ROM word reads covered by the existing direct-safe ROM load surface and WAITCNT/prefetch timing generation proof.
 - Compact accumulated timing for direct-safe block loads and stores.
 - Thumb block-transfer shape counters in boot-smoke text and JSON output.
 - Thumb block-transfer direct-safe miss diagnostics feed the existing direct-safe miss reason, region, and access-width counters.
 - Joined shape diagnostics are available in boot-smoke JSON/text output.
-- The latest Mario & Luigi idle read after this diagnostic slice shows direct-safe Thumb block-transfer misses led by `store_multiple_no_pc` in `io` with `unsupported_region`, and `load_multiple_writeback_no_pc` in `game_pak_wait0` with `unknown`.
+- The latest Mario & Luigi idle read after the ROM `LDMIA` slice shows the former `load_multiple_writeback_no_pc` `game_pak_wait0` bucket is gone. Residual direct-safe Thumb block-transfer misses are `store_multiple_no_pc` in `io` with `unsupported_region`.
 
 Tasks:
 
-- Use the joined shape counters to decide whether `game_pak_wait0` block-load `unknown` misses deserve a focused ROM read contract, or whether they should stay generic until the broader region-fact model lands.
+- Keep the focused ROM block-load contract narrow: aligned word-only `load_multiple_writeback_no_pc`, no PC loads, no base-in-list writeback ambiguity, and only surfaces accepted by the existing direct-safe ROM word proof.
 - Treat `store_multiple_no_pc` `io` misses as conservative hardware-visible stores unless a focused MMIO contract proves otherwise.
-- If the hot misses are ordinary `game_pak_wait0` ROM reads with safe timing, add a focused region-fact contract before adding a lane.
-- If the hot misses are edge cases, leave them generic and move to runtime/PPU work.
+- Move the next implementation slice back to Priority 2 runtime-boundary work unless a new profile shows a different top CPU bucket.
 
 Done when `execute_thumb_opcode_with_optional_cached_decoded_instruction` and Thumb block-data-transfer helpers fall substantially in steady-state profiles for ROMs dominated by WRAM stack and data movement.
 

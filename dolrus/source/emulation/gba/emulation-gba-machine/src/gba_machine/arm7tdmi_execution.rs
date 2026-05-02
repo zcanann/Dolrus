@@ -669,7 +669,7 @@ impl GbaMachine {
                     let transfer_address = checked_thumb_block_transfer_word_address(block_transfer_plan.start_address, transfer_index)
                         .ok_or_else(|| DolrusError::new("gba machine direct-safe Thumb block-transfer address overflowed after proof"))?;
                     let load_proof = self
-                        .prove_direct_safe_work_ram_load_region(transfer_address, Arm7tdmiMemoryAccessWidth::Word)?
+                        .prove_direct_safe_load_region(transfer_address, Arm7tdmiMemoryAccessWidth::Word)?
                         .ok_or_else(|| DolrusError::new("gba machine direct-safe Thumb block-transfer load surface was no longer available"))?;
                     let loaded_value = self
                         .memory_map
@@ -928,7 +928,7 @@ impl GbaMachine {
                 return Ok(None);
             };
             if self
-                .prove_direct_safe_work_ram_load_region(transfer_address, Arm7tdmiMemoryAccessWidth::Word)?
+                .prove_direct_safe_load_region(transfer_address, Arm7tdmiMemoryAccessWidth::Word)?
                 .is_none()
             {
                 return Ok(None);
