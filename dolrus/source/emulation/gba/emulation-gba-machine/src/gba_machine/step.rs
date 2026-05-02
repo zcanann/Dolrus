@@ -1,5 +1,8 @@
 use common_errors::DolrusError;
 use common_types::ZeroIsNoneU32;
+use emulation_arm_arm7tdmi::{
+    Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation, decode_arm7tdmi_thumb_load_store_opcode,
+};
 use emulation_arm_core::ArmPrivilegeMode;
 use emulation_gba_audio::GbaAudioTimerStepChunk;
 use emulation_gba_dma::GbaDmaTransferTiming;
@@ -1401,7 +1404,8 @@ fn execute_arm7tdmi_instruction_budget(
             };
             let mut cached_decoded_instruction_hint = cached_decoded_instruction;
             let runtime_prebatchable_candidate = instruction_source_is_runtime_prebatchable(current_instruction_source, cached_decoded_instruction);
-            let runtime_quiet_window_candidate = instruction_source_can_carry_runtime_quiet_window(current_instruction_source, cached_decoded_instruction);
+            let runtime_quiet_window_candidate = instruction_source_can_carry_runtime_quiet_window(current_instruction_source, cached_decoded_instruction)
+                || instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(machine, current_instruction_source, cached_decoded_instruction)?;
             let current_runtime_quiet_window = batchable_instruction_runtime_quiet_window(
                 machine,
                 available_cycles,
@@ -1726,6 +1730,90 @@ fn instruction_source_can_carry_runtime_quiet_window(
                 || instruction_is_thumb_register_control_transfer_runtime_proof_candidate(cached_decoded_instruction)
                 || instruction_is_read_only_memory_runtime_proof_candidate(cached_decoded_instruction)
         }
+    }
+}
+
+fn instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(
+    machine: &GbaMachine,
+    instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
+    cached_decoded_instruction: Option<CachedDecodedInstruction>,
+) -> Result<bool, DolrusError> {
+    if matches!(
+        instruction_source,
+        GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
+    ) {
+        return Ok(false);
+    }
+    let Some(decoded_instruction) = cached_decoded_instruction else {
+        return Ok(false);
+    };
+    if decoded_instruction.flags.writes_program_counter_candidate()
+        || decoded_instruction.flags.control_transfer_candidate()
+        || decoded_instruction.flags.hle_software_interrupt_candidate()
+        || decoded_instruction.flags.slow_path_required()
+        || decoded_instruction.handler_kind != DecodedHandlerKind::ThumbLoadStore
+    {
+        return Ok(false);
+    }
+
+    let Some((store_address, access_width)) = direct_safe_thumb_load_store_runtime_store_access(machine, decoded_instruction.raw_opcode_bits as u16)? else {
+        return Ok(false);
+    };
+    if store_address != access_width.aligned_address(store_address) {
+        return Ok(false);
+    }
+
+    Ok(machine
+        .prove_direct_safe_store_region(store_address, access_width)?
+        .is_some())
+}
+
+fn direct_safe_thumb_load_store_runtime_store_access(
+    machine: &GbaMachine,
+    raw_opcode_bits: u16,
+) -> Result<Option<(u32, Arm7tdmiMemoryAccessWidth)>, DolrusError> {
+    match decode_arm7tdmi_thumb_load_store_opcode(raw_opcode_bits) {
+        Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset {
+            base_register_index,
+            immediate_offset,
+            operation,
+            ..
+        }) => {
+            let Some(access_width) = thumb_store_access_width(operation) else {
+                return Ok(None);
+            };
+            let base_address = machine
+                .arm7tdmi_register_file
+                .read_register(base_register_index)?;
+            Ok(Some((base_address.wrapping_add(immediate_offset), access_width)))
+        }
+        Some(Arm7tdmiThumbLoadStoreOpcode::RegisterOffset {
+            base_register_index,
+            offset_register_index,
+            operation,
+            ..
+        }) => {
+            let Some(access_width) = thumb_store_access_width(operation) else {
+                return Ok(None);
+            };
+            let base_address = machine
+                .arm7tdmi_register_file
+                .read_register(base_register_index)?;
+            let offset_value = machine
+                .arm7tdmi_register_file
+                .read_register(offset_register_index)?;
+            Ok(Some((base_address.wrapping_add(offset_value), access_width)))
+        }
+        _ => Ok(None),
+    }
+}
+
+const fn thumb_store_access_width(operation: Arm7tdmiThumbLoadStoreOperation) -> Option<Arm7tdmiMemoryAccessWidth> {
+    match operation {
+        Arm7tdmiThumbLoadStoreOperation::StoreWord => Some(Arm7tdmiMemoryAccessWidth::Word),
+        Arm7tdmiThumbLoadStoreOperation::StoreByte => Some(Arm7tdmiMemoryAccessWidth::Byte),
+        Arm7tdmiThumbLoadStoreOperation::StoreHalfword => Some(Arm7tdmiMemoryAccessWidth::Halfword),
+        _ => None,
     }
 }
 
@@ -3806,9 +3894,10 @@ mod tests {
         GbaMachineArm7tdmiInstructionExecutionSource, GbaMachineLocalQuietWindowProof, GbaMachineRuntimeBoundary, GbaMachineRuntimeBoundaryAccumulator,
         GbaMachineRuntimeBoundaryReason, GbaMachineRuntimeBoundaryReasonSet, GbaMachineRuntimeDeadlineSource, batchable_instruction_runtime_quiet_window,
         consume_cycles_until_irq_entry_deadline_if_due, consume_machine_active_cycles, exact_eventless_runtime_boundary_is_due,
-        instruction_audio_mmio_replay_is_allowed, instruction_source_can_carry_runtime_quiet_window, instruction_source_is_dma_quiet,
-        instruction_source_is_runtime_prebatchable, low_power_wake_cycles_until_next_runtime_boundary, machine_local_runtime_quiet_window,
-        next_eventless_runtime_boundary, next_scheduler_runtime_boundary, overrun_runtime_quiet_window_without_audio_replay, record_runtime_boundary_candidate,
+        instruction_audio_mmio_replay_is_allowed, instruction_source_can_carry_runtime_quiet_window,
+        instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store, instruction_source_is_dma_quiet, instruction_source_is_runtime_prebatchable,
+        low_power_wake_cycles_until_next_runtime_boundary, machine_local_runtime_quiet_window, next_eventless_runtime_boundary,
+        next_scheduler_runtime_boundary, overrun_runtime_quiet_window_without_audio_replay, record_runtime_boundary_candidate,
         resolve_eventless_runtime_advance_cycle_count, runtime_boundary_candidate, service_exact_runtime_boundary_cycle,
         service_instruction_runtime_boundaries, service_runtime_step_cycles, service_runtime_step_cycles_with_proven_quiet_window, step_runtime_hardware_chunk,
         try_advance_runtime_eventlessly,
@@ -3934,6 +4023,57 @@ mod tests {
         ));
         assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
         assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+    }
+
+    #[test]
+    fn thumb_store_sources_can_carry_runtime_proofs_with_direct_safe_region_facts() {
+        let mut machine = GbaMachine::new().unwrap();
+        let instruction_address = 0x0200_1000;
+        let store_address = 0x0200_2000;
+        let thumb_word_store = 0x6001;
+        write_halfword(&mut machine, instruction_address, thumb_word_store);
+        initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+        machine
+            .with_arm7tdmi_register_file_mut(|register_file| {
+                register_file.write_register(0, store_address)?;
+                register_file.write_register(1, 0x1234_5678)
+            })
+            .unwrap();
+
+        let cached_decoded_instruction = machine
+            .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+            .unwrap();
+        let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+        assert!(!instruction_source_can_carry_runtime_quiet_window(
+            instruction_source,
+            cached_decoded_instruction
+        ));
+        assert!(instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+        assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+        assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+    }
+
+    #[test]
+    fn thumb_store_sources_keep_mmio_stores_on_generic_runtime_path() {
+        let mut machine = GbaMachine::new().unwrap();
+        let instruction_address = 0x0200_1000;
+        let thumb_word_store = 0x6001;
+        write_halfword(&mut machine, instruction_address, thumb_word_store);
+        initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+        machine
+            .with_arm7tdmi_register_file_mut(|register_file| {
+                register_file.write_register(0, GBA_IO_START_ADDRESS)?;
+                register_file.write_register(1, 0x1234_5678)
+            })
+            .unwrap();
+
+        let cached_decoded_instruction = machine
+            .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+            .unwrap();
+        let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+        assert!(!instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
     }
 
     #[test]

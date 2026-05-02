@@ -1,0 +1,60 @@
+# Session Log - 2026-05-02 13:31:34
+
+## Runbook
+
+- Continued `docs/architecture/gba-performance-next-architecture-wins.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the two latest existing session logs before choosing the slice.
+- Picked up from the remaining Priority 1 no-proof runtime pressure, which was mostly store-shaped after read-only transfer proof carry.
+
+## Changes
+
+- Added direct-safe region-fact runtime-proof carry for Thumb single stores.
+  - Computes the live Thumb store target address before execution.
+  - Requires a current direct-safe store surface proof for that exact address and width.
+  - Leaves MMIO, save/GPIO, unaligned, and unsupported stores on the conservative generic runtime path.
+- Kept these stores non-prebatchable and not DMA-quiet.
+- Added focused tests proving:
+  - Plain Thumb stores still do not carry runtime proofs by opcode alone.
+  - Direct-safe WRAM Thumb stores can carry runtime proofs through actual region facts.
+  - MMIO Thumb stores remain generic.
+- Updated the active performance architecture note with the new boot-smoke counters and remaining direction.
+
+## Verification
+
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine thumb_store_sources_can_carry_runtime_proofs_with_direct_safe_region_facts`
+- `cargo test -p emulation-gba-machine thumb_store_sources_keep_mmio_stores_on_generic_runtime_path`
+- `cargo test -p emulation-gba-machine thumb_store_sources_do_not_carry_runtime_proofs`
+- `cargo test -p emulation-gba-machine`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-direct-safe-store-runtime-proof.json"`
+- `cargo test --workspace`
+
+## Boot-Smoke Counter Notes
+
+- The four-GBA Mario & Luigi idle probe stayed in the expected forced-blank visible-progress bucket.
+- The final probe reached 13 frames and 864,616 ARM7TDMI instructions.
+- Runtime counters in the capture:
+  - `generic_runtime=14353`
+  - `generic_runtime_no_proof=7597`
+  - `generic_runtime_rejected_proof=6756`
+  - `generic_runtime_post_dma=1658`
+  - `quiet_queries=192488`
+  - `direct_safe=109123`
+- Remaining no-proof handlers:
+  - `thumb_load_store=5081`
+  - `thumb_block_data_transfer=2504`
+  - `thumb_exception=11`
+  - `arm_single_data_transfer=1`
+- Remaining direct-safe Thumb load/store misses were IO-region loads/stores:
+  - `immediate_load_halfword=4985`
+  - `immediate_store_word=4965`
+  - `immediate_store_halfword=3324`
+
+## Next Suggested Work
+
+- Continue Priority 1 only if there is a focused proof for the remaining store-shaped no-proof entries.
+- Do not broaden store proof carry beyond actual direct-safe region facts.
+- Good next slices:
+  - Exact-boundary/runtime-query reduction around rejected proofs and eventful boundaries.
+  - A focused Thumb block-transfer store proof-carry slice if it can prove every target word and preserve executable-WRAM invalidation ordering.
+  - Shift to Priority 2 decode/cursor reduction if the remaining runtime entries are mostly conservative IO/save behavior.
