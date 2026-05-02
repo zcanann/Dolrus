@@ -54,6 +54,7 @@ Current baseline:
 - Direct IRQ-entry deadline cycle consumption now uses the same scheduler-only proof path, with live hardware-boundary rechecks falling back to generic runtime service when another boundary intervenes.
 - One-cycle post-instruction exact-boundary service now reuses the already-queried instruction quiet-window proof for DMA-quiet/no-replay instructions instead of forcing a generic requery.
 - Register-only active-tail run overruns now service the consumed run cycles through the carried quiet-window proof, avoiding a second broad runtime query when the step budget ends inside a proven window.
+- Low-power IRQ-entry countdowns now reuse an explicit IRQ-entry deadline proof after the wake condition is already known, while low-power wake itself remains on the conservative generic path.
 - Aligned Thumb `push_no_lr` and `push_lr` stack stores share direct-safe block-transfer execution.
 - WRAM writes invalidate only the touched code pages and clear the active block cursor only when the current block's execution proof goes stale. Direct-safe store lanes can carry their next tail cursor across unrelated-page WRAM writes.
 
@@ -85,6 +86,7 @@ Tasks:
 - Store the deadline as a proof token with source generations, not as an unchecked cycle count.
 - Extend the carried proven quiet-window model beyond the standard runtime-batched path so active-tail runs keep one block-owned runtime deadline across more exits and cursor transitions. First slice landed: unrelated-page WRAM writes preserve the active cursor and direct-safe store lanes can continue from their carried tail cursor when the current execution proof survives.
 - Let IRQ-entry and audio-MMIO replay deadlines stop active-tail bursts without a fresh broad runtime-boundary query. First slices landed for the carried proof classifier, focused IRQ-entry coverage, low-power exclusion coverage, direct IRQ-entry deadline cycle consumption, and a real split-step audio-MMIO replay overrun regression.
+- Reuse scheduler-only IRQ-entry proofs for low-power countdown continuation after wake has already been accepted. Landed slice: STOP wake IRQ entry reaches the vector with zero quiet-window queries, zero generic runtime flushes, and one proven eventless runtime flush during the countdown.
 - Avoid asking for block-owned runtime proofs on instructions that cannot consume them, and avoid dropping proofs once they have been queried. Landed slices now skip pre-instruction quiet-window queries for non-prebatchable sources unless a pending runtime batch needs its cached proof, and reuse one-cycle exact-boundary proofs for DMA-quiet/no-replay instruction service.
 - Keep moving active-tail deadline exits from generic runtime service to carried-proof service when a focused test can show the proof still covers the consumed cycles. Landed slice: register-only active-tail run overrun with a two-cycle budget performs one initial quiet-window query, one proven eventless flush, and zero generic runtime flushes.
 - Service scheduler-only deadlines on conservative existing paths until each has focused tests.

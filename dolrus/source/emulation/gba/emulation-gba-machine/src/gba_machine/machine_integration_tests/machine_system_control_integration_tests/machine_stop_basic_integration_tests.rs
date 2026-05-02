@@ -151,10 +151,16 @@ fn stopped_machine_enters_the_irq_vector_when_a_keypad_wake_interrupt_is_service
     assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(6));
     assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0x00);
 
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
     let irq_entry_step_outcome = machine.step(6).unwrap();
+    let performance_counters = machine.arm7tdmi_performance_counters();
 
     assert_eq!(irq_entry_step_outcome.executed_arm7tdmi_instruction_count(), 0);
     assert_eq!(machine.arm7tdmi_low_power_state, None);
+    assert_eq!(performance_counters.runtime_quiet_window_query_count(), 0);
+    assert_eq!(performance_counters.generic_runtime_flush_count(), 0);
+    assert_eq!(performance_counters.proven_eventless_runtime_flush_count(), 1);
     assert_eq!(
         machine
             .arm7tdmi_register_file()

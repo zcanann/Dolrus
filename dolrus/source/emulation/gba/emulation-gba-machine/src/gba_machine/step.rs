@@ -1340,18 +1340,24 @@ fn execute_arm7tdmi_instruction_budget(
             }
 
             if let Some(remaining_irq_entry_delay_cycle_count) = irq_entry_delay_cycles_until_next_runtime_boundary(machine)? {
-                let low_power_irq_delay_cycle_count = machine
+                let low_power_irq_delay_deadline_cycle_count = machine
                     .arm7tdmi_irq_entry_delay_remaining_cycles
                     .unwrap_or(remaining_irq_entry_delay_cycle_count)
-                    .min(available_cycles);
+                    .min(remaining_irq_entry_delay_cycle_count);
+                let low_power_irq_delay_cycle_count = low_power_irq_delay_deadline_cycle_count.min(available_cycles);
                 consume_machine_active_cycles(machine, &mut arm7tdmi_step_summary, low_power_irq_delay_cycle_count)?;
-                service_runtime_step_cycles(
+                let mut low_power_irq_entry_deadline_quiet_window = GbaMachineLocalQuietWindowProof::stopped_by_boundary(GbaMachineRuntimeBoundary::new(
+                    low_power_irq_delay_deadline_cycle_count,
+                    GbaMachineRuntimeBoundaryReason::IrqEntryDeadline,
+                ));
+                service_runtime_step_cycles_with_proven_quiet_window(
                     machine,
                     machine_step_outcome,
                     &mut arm7tdmi_step_summary,
                     &mut runtime_boundary_accumulator,
                     low_power_irq_delay_cycle_count,
                     step_collection,
+                    Some(&mut low_power_irq_entry_deadline_quiet_window),
                 )?;
                 available_cycles -= low_power_irq_delay_cycle_count;
 

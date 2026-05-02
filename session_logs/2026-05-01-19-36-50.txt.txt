@@ -1,0 +1,21 @@
+Continued the architecture-wins roadmap from the latest session logs and dependency rules.
+
+Focus:
+- Priority 2 block-owned runtime deadline carry.
+- Chose the low-power IRQ-entry countdown path because low-power wake itself must stay conservative, but once a wake IRQ has armed an IRQ-entry countdown the remaining countdown is a scheduler-only IRQ deadline, matching the already-proven non-low-power path.
+
+Changes:
+- In the low-power branch of `execute_arm7tdmi_instruction_budget`, replaced generic runtime service for the IRQ-entry countdown with `service_runtime_step_cycles_with_proven_quiet_window` using an explicit `IrqEntryDeadline` proof.
+- Left low-power wake proof handling unchanged; `LowPowerWake` still falls back to generic service.
+- Added performance-counter assertions to `stopped_machine_enters_the_irq_vector_when_a_keypad_wake_interrupt_is_serviceable`: after wake is accepted, the six-cycle IRQ countdown reaches the IRQ vector with zero runtime quiet-window queries, zero generic runtime flushes, and one proven eventless runtime flush.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to record the landed low-power IRQ countdown proof reuse slice.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine stopped_machine_enters_the_irq_vector_when_a_keypad_wake_interrupt_is_serviceable -- --nocapture`
+- `cargo test -p emulation-gba-machine machine_system_control_integration_tests -- --nocapture`
+- `git diff --check`
+- `cargo test --workspace`
+
+Notes:
+- The change deliberately avoids treating `LowPowerWake` itself as carriable. The proof starts only after the wake condition is already accepted and the IRQ countdown is the runtime work being serviced.
