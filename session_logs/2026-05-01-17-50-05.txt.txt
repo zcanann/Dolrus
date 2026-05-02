@@ -1,0 +1,34 @@
+Session: reuse one-cycle instruction runtime proofs
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-01-17-26-13.txt.txt
+- session_logs/2026-05-01-17-08-31.txt.txt
+- docs/architecture/gba-performance-next-architecture-wins.md
+
+Decision:
+- Continued Priority 2 block-owned runtime deadline work.
+- Chose a small active-tail/exact-boundary proof-threading slice: a prebatchable instruction can already have a queried quiet-window proof, but if the window is only one cycle the loop refuses to batch and previously dropped that proof before post-instruction runtime service.
+
+Changes:
+- Threaded the current instruction quiet-window proof into `service_instruction_runtime_boundaries`.
+- Reused that proof only for DMA-quiet, no-audio-replay instruction runtime service.
+- Kept post-instruction DMA on the generic runtime path when there is no replay plan, so DMA mutation still forces a fresh runtime-boundary query.
+- Preserved replay-safe post-instruction DMA behavior for audio-MMIO replay plans.
+- Added focused counter coverage:
+  - One-cycle PPU exact-boundary service with an existing instruction proof uses zero new quiet-window queries, zero generic runtime flushes, one proven exact-boundary runtime flush, and one exact boundary cycle.
+  - The same one-cycle boundary after a post-instruction DMA summary performs one generic runtime flush and one quiet-window query, with no proven exact-boundary flush.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to record the landed one-cycle proof-reuse slice.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine instruction_runtime_boundary -- --nocapture`
+- `cargo test -p emulation-gba-machine replay_gate_allows_replay_safe_post_instruction_dma_work -- --nocapture`
+- `cargo test -p emulation-gba-machine proven_quiet_window -- --nocapture`
+- `git diff --check`
+- `cargo test --workspace`
+
+Next:
+- Continue inspecting active-tail runtime deadline exits where a proof is available but exact-boundary or fallback service still enters the generic path.
+- A likely next slice is the runtime-safe active-tail deadline miss path, but only if focused tests can prove the carried proof remains valid after any flushed prefix.

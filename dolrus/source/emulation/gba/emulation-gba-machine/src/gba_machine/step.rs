@@ -1551,6 +1551,9 @@ fn execute_arm7tdmi_instruction_budget(
                     consumed_instruction_cycle_count,
                     post_instruction_dma_service_summary,
                     step_collection,
+                    current_runtime_quiet_window
+                        .is_some()
+                        .then_some(&mut batched_instruction_runtime_quiet_window),
                 )?;
             }
 
@@ -2177,6 +2180,7 @@ fn execute_runtime_safe_active_block_tail_loop(
                 consumed_instruction_cycle_count,
                 GbaMachineDmaServiceSummary::default(),
                 step_collection,
+                Some(&mut batched_instruction_runtime_quiet_window),
             )?;
         }
 
@@ -2753,11 +2757,33 @@ fn service_instruction_runtime_boundaries(
     active_cycle_count: u32,
     post_instruction_dma_service_summary: GbaMachineDmaServiceSummary,
     step_collection: GbaMachineStepCollection,
+    proven_quiet_window: Option<&mut GbaMachineLocalQuietWindowProof>,
 ) -> Result<(), DolrusError> {
     if active_cycle_count == 0 {
         return Ok(());
     }
-    if !instruction_audio_mmio_replay_is_allowed(instruction_step, post_instruction_dma_service_summary) {
+    let Some(audio_mmio_replay_plan) = instruction_step.audio_mmio_replay_plan() else {
+        if post_instruction_dma_service_summary != GbaMachineDmaServiceSummary::default() {
+            return service_runtime_step_cycles(
+                machine,
+                step_outcome,
+                arm7tdmi_step_summary,
+                runtime_boundary_accumulator,
+                active_cycle_count,
+                step_collection,
+            );
+        }
+        return service_runtime_step_cycles_with_proven_quiet_window(
+            machine,
+            step_outcome,
+            arm7tdmi_step_summary,
+            runtime_boundary_accumulator,
+            active_cycle_count,
+            step_collection,
+            proven_quiet_window,
+        );
+    };
+    if !post_instruction_dma_service_summary.audio_mmio_timed_replay_safe() || !audio_mmio_replay_plan.replay_is_safe() {
         return service_runtime_step_cycles(
             machine,
             step_outcome,
@@ -2767,17 +2793,6 @@ fn service_instruction_runtime_boundaries(
             step_collection,
         );
     }
-
-    let Some(audio_mmio_replay_plan) = instruction_step.audio_mmio_replay_plan() else {
-        return service_runtime_step_cycles(
-            machine,
-            step_outcome,
-            arm7tdmi_step_summary,
-            runtime_boundary_accumulator,
-            active_cycle_count,
-            step_collection,
-        );
-    };
 
     replay_instruction_audio_mmio_timed_step(
         machine,
@@ -3610,7 +3625,7 @@ fn consume_post_non_cpu_event_cycles_if_irq_delay_was_newly_armed(
 #[cfg(test)]
 mod tests {
     use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
-    use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
+    use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
     use emulation_gba_audio::GbaAudioStereoSample;
     use emulation_gba_cartridge::GbaCartridgeHeader;
     use emulation_gba_dma::GbaDmaChannelId;
@@ -3633,7 +3648,10 @@ mod tests {
         runtime_boundary_candidate, service_exact_runtime_boundary_cycle, service_instruction_runtime_boundaries, service_runtime_step_cycles,
         service_runtime_step_cycles_with_proven_quiet_window, step_runtime_hardware_chunk, try_advance_runtime_eventlessly,
     };
-    use crate::{GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource, GbaMachineRuntimeBoundaryDiagnosticReason};
+    use crate::{
+        GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource, GbaMachineRuntimeBoundaryDiagnosticReason,
+        gba_machine_arm7tdmi_instruction_step::{GbaMachineArm7tdmiInstructionExecutionOutcome, GbaMachineArm7tdmiInstructionStep},
+    };
 
     const AUDIO_CONTROL_HALFWORD_STORE_OPCODE: u32 = 0xE1C0_10B0;
     const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
@@ -3745,6 +3763,84 @@ mod tests {
                 .reason_counts()[GbaMachineRuntimeBoundaryDiagnosticReason::PpuPhaseEdge.index()],
             1
         );
+    }
+
+    #[test]
+    fn one_cycle_instruction_runtime_boundary_reuses_proven_window_without_requery() {
+        let mut machine = GbaMachine::new().unwrap();
+        let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+        machine
+            .ppu_controller
+            .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count - 1)
+            .unwrap();
+        let mut proven_quiet_window = machine_local_runtime_quiet_window(&mut machine, 1).unwrap();
+        let instruction_step = test_instruction_step(1);
+        let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+        let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+        let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+
+        machine.set_arm7tdmi_performance_counters_enabled(true);
+        machine.reset_arm7tdmi_performance_counters();
+        service_instruction_runtime_boundaries(
+            &mut machine,
+            &mut machine_step_outcome,
+            &mut arm7tdmi_step_summary,
+            &mut runtime_boundary_accumulator,
+            &instruction_step,
+            1,
+            GbaMachineDmaServiceSummary::default(),
+            crate::GbaMachineStepCollection::Full,
+            Some(&mut proven_quiet_window),
+        )
+        .unwrap();
+
+        let performance_counters = machine.arm7tdmi_performance_counters();
+        assert_eq!(performance_counters.runtime_quiet_window_query_count(), 0);
+        assert_eq!(performance_counters.generic_runtime_flush_count(), 0);
+        assert_eq!(performance_counters.proven_exact_boundary_runtime_flush_count(), 1);
+        assert_eq!(performance_counters.exact_runtime_boundary_cycle_count(), 1);
+        assert_eq!(
+            machine_step_outcome
+                .runtime_boundary_diagnostics()
+                .reason_counts()[GbaMachineRuntimeBoundaryDiagnosticReason::PpuPhaseEdge.index()],
+            1
+        );
+    }
+
+    #[test]
+    fn instruction_runtime_boundary_requeries_after_post_instruction_dma() {
+        let mut machine = GbaMachine::new().unwrap();
+        let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+        machine
+            .ppu_controller
+            .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count - 1)
+            .unwrap();
+        let mut proven_quiet_window = machine_local_runtime_quiet_window(&mut machine, 1).unwrap();
+        let instruction_step = test_instruction_step(1);
+        let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+        let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+        let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+
+        machine.set_arm7tdmi_performance_counters_enabled(true);
+        machine.reset_arm7tdmi_performance_counters();
+        service_instruction_runtime_boundaries(
+            &mut machine,
+            &mut machine_step_outcome,
+            &mut arm7tdmi_step_summary,
+            &mut runtime_boundary_accumulator,
+            &instruction_step,
+            1,
+            GbaMachineDmaServiceSummary::new(1, true),
+            crate::GbaMachineStepCollection::Full,
+            Some(&mut proven_quiet_window),
+        )
+        .unwrap();
+
+        let performance_counters = machine.arm7tdmi_performance_counters();
+        assert_eq!(performance_counters.proven_exact_boundary_runtime_flush_count(), 0);
+        assert_eq!(performance_counters.generic_runtime_flush_count(), 1);
+        assert_eq!(performance_counters.runtime_quiet_window_query_count(), 1);
+        assert_eq!(performance_counters.exact_runtime_boundary_cycle_count(), 1);
     }
 
     #[test]
@@ -3864,6 +3960,7 @@ mod tests {
             instruction_cycle_count,
             dma_service_summary,
             crate::GbaMachineStepCollection::Full,
+            None,
         )
         .unwrap();
 
@@ -4502,6 +4599,17 @@ mod tests {
         }
 
         runtime_cycle_windows
+    }
+
+    const fn test_instruction_step(cycle_count: u32) -> GbaMachineArm7tdmiInstructionStep {
+        GbaMachineArm7tdmiInstructionStep::new(
+            cycle_count,
+            ArmExecutionMode::Arm,
+            0x0800_0000,
+            0,
+            GbaMachineArm7tdmiInstructionExecutionOutcome::WiiUVirtualConsoleNoOp,
+            None,
+        )
     }
 
     #[test]
