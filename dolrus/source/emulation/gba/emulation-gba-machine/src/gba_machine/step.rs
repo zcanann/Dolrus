@@ -1426,7 +1426,7 @@ fn execute_arm7tdmi_instruction_budget(
             }
 
             if let GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, remaining_op_count } = current_instruction_source
-                && let Some(current_runtime_quiet_window) = current_runtime_quiet_window
+                && current_runtime_quiet_window.is_some()
                 && prebatchable_instruction
                 && remaining_op_count != 0
             {
@@ -1438,7 +1438,7 @@ fn execute_arm7tdmi_instruction_budget(
                     &mut available_cycles,
                     &mut batched_instruction_runtime_cycle_count,
                     batched_instruction_runtime_deadline_cycle_count,
-                    current_runtime_quiet_window,
+                    &mut batched_instruction_runtime_quiet_window,
                     step_collection,
                     cursor,
                     remaining_op_count,
@@ -1787,7 +1787,11 @@ fn batchable_instruction_runtime_quiet_window(
         return Ok(Some(*cached_quiet_window));
     }
     if !runtime_prebatchable_candidate {
+        *cached_quiet_window = GbaMachineLocalQuietWindowProof::default();
         return Ok(None);
+    }
+    if cached_quiet_window.cycle_count() != 0 {
+        return Ok(Some(*cached_quiet_window));
     }
 
     *cached_quiet_window = machine_local_runtime_quiet_window(machine, available_cycles)?;
@@ -1932,7 +1936,7 @@ fn execute_runtime_safe_active_block_tail_loop(
     available_cycles: &mut u32,
     batched_instruction_runtime_cycle_count: &mut u32,
     batched_instruction_runtime_deadline_cycle_count: u32,
-    mut batched_instruction_runtime_quiet_window: GbaMachineLocalQuietWindowProof,
+    batched_instruction_runtime_quiet_window: &mut GbaMachineLocalQuietWindowProof,
     step_collection: GbaMachineStepCollection,
     mut active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     mut remaining_op_count: u16,
@@ -1986,7 +1990,7 @@ fn execute_runtime_safe_active_block_tail_loop(
                     runtime_boundary_accumulator,
                     batched_instruction_runtime_cycle_count,
                     step_collection,
-                    &mut batched_instruction_runtime_quiet_window,
+                    &mut *batched_instruction_runtime_quiet_window,
                 )?;
                 service_runtime_step_cycles_with_proven_quiet_window(
                     machine,
@@ -1995,7 +1999,7 @@ fn execute_runtime_safe_active_block_tail_loop(
                     runtime_boundary_accumulator,
                     consumed_run_cycle_count,
                     step_collection,
-                    Some(&mut batched_instruction_runtime_quiet_window),
+                    Some(&mut *batched_instruction_runtime_quiet_window),
                 )?;
             }
 
@@ -2010,7 +2014,7 @@ fn execute_runtime_safe_active_block_tail_loop(
                     runtime_boundary_accumulator,
                     batched_instruction_runtime_cycle_count,
                     step_collection,
-                    &mut batched_instruction_runtime_quiet_window,
+                    &mut *batched_instruction_runtime_quiet_window,
                 )?;
                 return Ok(None);
             }
@@ -2028,7 +2032,7 @@ fn execute_runtime_safe_active_block_tail_loop(
                     runtime_boundary_accumulator,
                     batched_instruction_runtime_cycle_count,
                     step_collection,
-                    Some(&mut batched_instruction_runtime_quiet_window),
+                    Some(&mut *batched_instruction_runtime_quiet_window),
                 );
             }
             if *batched_instruction_runtime_cycle_count != 0 && *batched_instruction_runtime_cycle_count == batched_instruction_runtime_deadline_cycle_count {
@@ -2040,7 +2044,7 @@ fn execute_runtime_safe_active_block_tail_loop(
                     runtime_boundary_accumulator,
                     batched_instruction_runtime_cycle_count,
                     step_collection,
-                    &mut batched_instruction_runtime_quiet_window,
+                    &mut *batched_instruction_runtime_quiet_window,
                 )?;
                 if *available_cycles == 0 {
                     return Ok(None);
@@ -2053,7 +2057,7 @@ fn execute_runtime_safe_active_block_tail_loop(
                     runtime_boundary_accumulator,
                     batched_instruction_runtime_cycle_count,
                     step_collection,
-                    Some(&mut batched_instruction_runtime_quiet_window),
+                    Some(&mut *batched_instruction_runtime_quiet_window),
                 );
             }
 
@@ -2066,7 +2070,7 @@ fn execute_runtime_safe_active_block_tail_loop(
                     runtime_boundary_accumulator,
                     batched_instruction_runtime_cycle_count,
                     step_collection,
-                    &mut batched_instruction_runtime_quiet_window,
+                    &mut *batched_instruction_runtime_quiet_window,
                 )?;
                 return Ok(None);
             }
@@ -2080,7 +2084,7 @@ fn execute_runtime_safe_active_block_tail_loop(
                     runtime_boundary_accumulator,
                     batched_instruction_runtime_cycle_count,
                     step_collection,
-                    &mut batched_instruction_runtime_quiet_window,
+                    &mut *batched_instruction_runtime_quiet_window,
                 )?;
                 return Ok(None);
             };
@@ -2117,7 +2121,7 @@ fn execute_runtime_safe_active_block_tail_loop(
                 runtime_boundary_accumulator,
                 batched_instruction_runtime_cycle_count,
                 step_collection,
-                &mut batched_instruction_runtime_quiet_window,
+                &mut *batched_instruction_runtime_quiet_window,
             )?;
             return Ok(None);
         };
@@ -2170,7 +2174,7 @@ fn execute_runtime_safe_active_block_tail_loop(
                 runtime_boundary_accumulator,
                 batched_instruction_runtime_cycle_count,
                 step_collection,
-                &mut batched_instruction_runtime_quiet_window,
+                &mut *batched_instruction_runtime_quiet_window,
             )?;
             service_instruction_runtime_boundaries(
                 machine,
@@ -2181,7 +2185,7 @@ fn execute_runtime_safe_active_block_tail_loop(
                 consumed_instruction_cycle_count,
                 GbaMachineDmaServiceSummary::default(),
                 step_collection,
-                Some(&mut batched_instruction_runtime_quiet_window),
+                Some(&mut *batched_instruction_runtime_quiet_window),
             )?;
         }
 
@@ -2196,7 +2200,7 @@ fn execute_runtime_safe_active_block_tail_loop(
                     runtime_boundary_accumulator,
                     batched_instruction_runtime_cycle_count,
                     step_collection,
-                    &mut batched_instruction_runtime_quiet_window,
+                    &mut *batched_instruction_runtime_quiet_window,
                 )?;
                 return Ok(None);
             }
@@ -2213,7 +2217,7 @@ fn execute_runtime_safe_active_block_tail_loop(
                 runtime_boundary_accumulator,
                 batched_instruction_runtime_cycle_count,
                 step_collection,
-                &mut batched_instruction_runtime_quiet_window,
+                &mut *batched_instruction_runtime_quiet_window,
             )?;
             return Ok(None);
         }
@@ -2228,7 +2232,7 @@ fn execute_runtime_safe_active_block_tail_loop(
                 runtime_boundary_accumulator,
                 batched_instruction_runtime_cycle_count,
                 step_collection,
-                &mut batched_instruction_runtime_quiet_window,
+                &mut *batched_instruction_runtime_quiet_window,
             )?;
             return Ok(None);
         }
@@ -2242,7 +2246,7 @@ fn execute_runtime_safe_active_block_tail_loop(
                 runtime_boundary_accumulator,
                 batched_instruction_runtime_cycle_count,
                 step_collection,
-                &mut batched_instruction_runtime_quiet_window,
+                &mut *batched_instruction_runtime_quiet_window,
             )?;
             return Ok(None);
         }
@@ -2258,7 +2262,7 @@ fn execute_runtime_safe_active_block_tail_loop(
                     runtime_boundary_accumulator,
                     batched_instruction_runtime_cycle_count,
                     step_collection,
-                    &mut batched_instruction_runtime_quiet_window,
+                    &mut *batched_instruction_runtime_quiet_window,
                 )?;
                 return Ok(None);
             };
@@ -2275,7 +2279,7 @@ fn execute_runtime_safe_active_block_tail_loop(
             runtime_boundary_accumulator,
             batched_instruction_runtime_cycle_count,
             step_collection,
-            Some(&mut batched_instruction_runtime_quiet_window),
+            Some(&mut *batched_instruction_runtime_quiet_window),
         );
     }
 }
@@ -2472,6 +2476,8 @@ fn service_runtime_step_cycles_with_proven_quiet_window(
                 return Ok(());
             }
         }
+
+        *proven_quiet_window = GbaMachineLocalQuietWindowProof::default();
     }
 
     machine
@@ -2765,6 +2771,9 @@ fn service_instruction_runtime_boundaries(
     }
     let Some(audio_mmio_replay_plan) = instruction_step.audio_mmio_replay_plan() else {
         if post_instruction_dma_service_summary != GbaMachineDmaServiceSummary::default() {
+            if let Some(proven_quiet_window) = proven_quiet_window {
+                *proven_quiet_window = GbaMachineLocalQuietWindowProof::default();
+            }
             return service_runtime_step_cycles(
                 machine,
                 step_outcome,
@@ -2785,6 +2794,9 @@ fn service_instruction_runtime_boundaries(
         );
     };
     if !post_instruction_dma_service_summary.audio_mmio_timed_replay_safe() || !audio_mmio_replay_plan.replay_is_safe() {
+        if let Some(proven_quiet_window) = proven_quiet_window {
+            *proven_quiet_window = GbaMachineLocalQuietWindowProof::default();
+        }
         return service_runtime_step_cycles(
             machine,
             step_outcome,
@@ -2793,6 +2805,9 @@ fn service_instruction_runtime_boundaries(
             active_cycle_count,
             step_collection,
         );
+    }
+    if let Some(proven_quiet_window) = proven_quiet_window {
+        *proven_quiet_window = GbaMachineLocalQuietWindowProof::default();
     }
 
     replay_instruction_audio_mmio_timed_step(
@@ -3668,6 +3683,7 @@ mod tests {
         let skipped_quiet_window = batchable_instruction_runtime_quiet_window(&mut machine, 8, 0, &mut cached_quiet_window, false).unwrap();
 
         assert_eq!(skipped_quiet_window, None);
+        assert_eq!(cached_quiet_window, GbaMachineLocalQuietWindowProof::default());
         assert_eq!(
             machine
                 .arm7tdmi_performance_counters()
@@ -3686,6 +3702,17 @@ mod tests {
             0
         );
 
+        let reused_quiet_window = batchable_instruction_runtime_quiet_window(&mut machine, 8, 0, &mut cached_quiet_window, true).unwrap();
+
+        assert_eq!(reused_quiet_window, Some(GbaMachineLocalQuietWindowProof::capped_by_request(5)));
+        assert_eq!(
+            machine
+                .arm7tdmi_performance_counters()
+                .runtime_quiet_window_query_count(),
+            0
+        );
+
+        cached_quiet_window = GbaMachineLocalQuietWindowProof::default();
         let queried_quiet_window = batchable_instruction_runtime_quiet_window(&mut machine, 8, 0, &mut cached_quiet_window, true).unwrap();
 
         assert!(queried_quiet_window.is_some());
@@ -4200,6 +4227,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(machine.timer_controller.cycles_until_next_eventless_boundary(), Some(2));
+        assert_eq!(stale_quiet_window, GbaMachineLocalQuietWindowProof::default());
     }
 
     #[test]

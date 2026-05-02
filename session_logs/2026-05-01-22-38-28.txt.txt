@@ -1,0 +1,28 @@
+Task: Continue the GBA performance architecture runbook from docs/architecture/gba-performance-next-architecture-wins.md.
+
+Summary:
+- Continued Priority 1, carrying block-owned runtime quiet-window proofs farther through active-tail/runtime stepping.
+- Let the next prebatchable instruction reuse a remaining carried quiet-window proof when no runtime batch is currently pending.
+- Changed the runtime-safe active-tail loop to mutate the caller-owned quiet-window proof instead of a local copy, so internal active-tail flushes keep the outer loop's proof state current.
+- Cleared carried proofs on paths that advance runtime without consuming that proof, including non-prebatchable execution, post-instruction DMA service, audio-MMIO replay, and generic runtime fallback.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md with the completed proof-reuse slice and the latest boot-smoke counter read.
+
+Validation:
+- `cargo test -q -p emulation-gba-machine non_prebatchable_instruction_source_skips_runtime_quiet_window_query`
+  - Passed.
+- `cargo test -q -p emulation-gba-machine register_only_active_tail_overrun_reuses_carried_runtime_proof`
+  - Passed.
+- `cargo test --workspace`
+  - Passed.
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 5 --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-carried-quiet-window-reuse.json"`
+  - Passed: VisibleProgress, 295 frames, 100 unique nonblank frames.
+  - Runtime counters: exact=529193, failed_eventless=64055, eventless=2008553.
+  - ARM7TDMI counters: generic=1361589, register_only=1762368, direct_safe=592705.
+  - Runtime proof counters: quiet_queries=1538473, proven_flushes=567943/15345, generic_runtime=936085, exact_runtime=529193, live_reconcile=0.
+- Removed the local boot-smoke JSON artifact after recording the important counters.
+- `git diff --check`
+  - Passed; only line-ending conversion warnings were reported.
+
+Next:
+- Continue Priority 1 unless a new desktop profile changes the ordering.
+- The next useful runtime-boundary slice is likely another active-tail/direct-safe exit that still falls back to generic runtime service despite an already-consumed or still-valid proof.
