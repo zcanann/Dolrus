@@ -1163,6 +1163,30 @@ fn step_budget_executes_active_block_tail_as_a_burst() {
 }
 
 #[test]
+fn register_only_active_tail_overrun_reuses_carried_runtime_proof() {
+    let mut machine = build_arm_work_ram_block_test_machine();
+    machine.set_execution_diagnostics_enabled(false);
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let mut step_outcome = GbaMachineStepOutcome::default();
+    machine.step_into(2, &mut step_outcome).unwrap();
+
+    let performance_counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(step_outcome.executed_arm7tdmi_instruction_count(), 1);
+    assert_eq!(machine.arm7tdmi_register_only_cached_block_run_count(), 1);
+    assert_eq!(machine.arm7tdmi_register_only_cached_block_run_instruction_count(), 1);
+    assert!(machine.arm7tdmi_cycle_overrun > 0);
+    assert_eq!(performance_counters.runtime_quiet_window_query_count(), 1);
+    assert_eq!(performance_counters.generic_runtime_flush_count(), 0);
+    assert_eq!(performance_counters.proven_eventless_runtime_flush_count(), 1);
+    assert_eq!(machine.arm7tdmi_runtime_safe_active_block_proven_runtime_flush_count(), 1);
+}
+
+#[test]
 fn runtime_safe_tail_uses_register_only_cached_entry_for_program_status_reads() {
     let mut machine = build_arm_program_status_read_tail_block_test_machine();
     machine.set_execution_diagnostics_enabled(false);

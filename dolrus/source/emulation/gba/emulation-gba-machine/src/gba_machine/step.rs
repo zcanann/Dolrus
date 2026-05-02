@@ -1988,13 +1988,14 @@ fn execute_runtime_safe_active_block_tail_loop(
                     step_collection,
                     &mut batched_instruction_runtime_quiet_window,
                 )?;
-                service_runtime_step_cycles(
+                service_runtime_step_cycles_with_proven_quiet_window(
                     machine,
                     machine_step_outcome,
                     arm7tdmi_step_summary,
                     runtime_boundary_accumulator,
                     consumed_run_cycle_count,
                     step_collection,
+                    Some(&mut batched_instruction_runtime_quiet_window),
                 )?;
             }
 

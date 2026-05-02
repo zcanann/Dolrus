@@ -1,0 +1,20 @@
+Continued the architecture-wins roadmap from the latest session logs and dependency rules.
+
+Focus:
+- Priority 2 block-owned runtime deadline carry.
+- Chose the active-tail/runtime deadline exit noted by the previous session: register-only cached active-tail runs could carry a proven quiet-window proof, but their step-budget overrun path still serviced the consumed run cycles through the generic runtime path.
+
+Changes:
+- In `execute_runtime_safe_active_block_tail_loop`, the register-only run `!run_fits_batch` path now calls `service_runtime_step_cycles_with_proven_quiet_window` with the carried `batched_instruction_runtime_quiet_window`.
+- Added `register_only_active_tail_overrun_reuses_carried_runtime_proof`, which primes an EWRAM active tail and steps with a two-cycle budget. The test proves the overrun path executes one cached register-only run instruction, records overrun, performs exactly one initial quiet-window query, performs one proven eventless runtime flush, and performs zero generic runtime flushes.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to record the landed active-tail overrun proof reuse slice and keep future work aimed at focused active-tail deadline exits.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine register_only_active_tail_overrun_reuses_carried_runtime_proof -- --nocapture`
+- `cargo test -p emulation-gba-machine runtime_safe_tail -- --nocapture`
+- `git diff --check`
+- `cargo test --workspace`
+
+Notes:
+- A one-cycle budget did not hit the cached register-only run path, so the focused regression uses two cycles, which is the smallest observed budget that exercises the cached run overrun edge.
