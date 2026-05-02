@@ -416,7 +416,7 @@ impl GbaMachine {
         &mut self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailInstructionStep>, DolrusError> {
-        let Some(consumed_tail_cursor) = self.consume_active_arm7tdmi_block_tail_cursor_with_next_for_current_execution(active_block_tail_cursor)? else {
+        let Some(consumed_tail_cursor) = self.consume_runtime_safe_active_arm7tdmi_block_tail_cursor_with_next(active_block_tail_cursor)? else {
             return Ok(None);
         };
         let cached_decoded_instruction = consumed_tail_cursor.decoded_instruction();
@@ -524,7 +524,7 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let Some(consumed_tail_cursor) = self.consume_active_arm7tdmi_block_tail_cursor_with_next_for_current_execution(active_block_tail_cursor)? else {
+        let Some(consumed_tail_cursor) = self.consume_runtime_safe_active_arm7tdmi_block_tail_cursor_with_next(active_block_tail_cursor)? else {
             self.arm7tdmi_performance_counters
                 .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::ActiveCursorMissing);
             return Ok(None);
@@ -726,7 +726,7 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let Some(consumed_tail_cursor) = self.consume_active_arm7tdmi_block_tail_cursor_with_next_for_current_execution(active_block_tail_cursor)? else {
+        let Some(consumed_tail_cursor) = self.consume_runtime_safe_active_arm7tdmi_block_tail_cursor_with_next(active_block_tail_cursor)? else {
             self.arm7tdmi_performance_counters
                 .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::ActiveCursorMissing);
             return Ok(None);
@@ -1548,16 +1548,20 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let execution_mode = self
-            .arm7tdmi_register_file
-            .program_status_register()
-            .execution_mode();
-        let instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, execution_mode)?;
-        if active_block_tail_cursor.execution_mode() != execution_mode || active_block_tail_cursor.instruction_address() != instruction_address {
-            self.clear_active_arm7tdmi_block_cursor();
-            self.arm7tdmi_performance_counters
-                .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::ActiveCursorMismatch);
-            return Ok(None);
+        // The runtime-safe loop only enters this run path with a current or carried cursor.
+        #[cfg(debug_assertions)]
+        {
+            let execution_mode = self
+                .arm7tdmi_register_file
+                .program_status_register()
+                .execution_mode();
+            let instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, execution_mode)?;
+            if active_block_tail_cursor.execution_mode() != execution_mode || active_block_tail_cursor.instruction_address() != instruction_address {
+                self.clear_active_arm7tdmi_block_cursor();
+                self.arm7tdmi_performance_counters
+                    .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::ActiveCursorMismatch);
+                return Ok(None);
+            }
         }
 
         let register_only_max_op_count = max_op_count.min(active_block_tail_cursor.remaining_register_only_run_op_count());
@@ -2586,6 +2590,27 @@ impl GbaMachine {
         if active_block_tail_cursor.execution_mode() != execution_mode || active_block_tail_cursor.instruction_address() != instruction_address {
             self.clear_active_arm7tdmi_block_cursor();
             return Ok(None);
+        }
+
+        Ok(self.consume_active_arm7tdmi_block_tail_cursor_with_next(active_block_tail_cursor))
+    }
+
+    fn consume_runtime_safe_active_arm7tdmi_block_tail_cursor_with_next(
+        &mut self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiConsumedActiveBlockTailCursor>, DolrusError> {
+        // Runtime-safe tail execution only calls this with a current or carried cursor.
+        #[cfg(debug_assertions)]
+        {
+            let execution_mode = self
+                .arm7tdmi_register_file
+                .program_status_register()
+                .execution_mode();
+            let instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, execution_mode)?;
+            if active_block_tail_cursor.execution_mode() != execution_mode || active_block_tail_cursor.instruction_address() != instruction_address {
+                self.clear_active_arm7tdmi_block_cursor();
+                return Ok(None);
+            }
         }
 
         Ok(self.consume_active_arm7tdmi_block_tail_cursor_with_next(active_block_tail_cursor))
