@@ -1,0 +1,35 @@
+Session: 2026-05-02 10:07:33
+
+Focus:
+- Continued `docs/architecture/gba-performance-next-architecture-wins.md` after the ROM-byte direct-safe checkpoint.
+- Chose the next counter-led Thumb load/store slice from the remaining miss list: signed register-offset byte and halfword loads that were showing as unsupported operations.
+
+Context read:
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `session_logs/2026-05-02-09-56-10.txt.txt`
+- `session_logs/2026-05-02-09-40-29.txt.txt`
+- `docs/architecture/gba-performance-next-architecture-wins.md`
+
+Changes:
+- Added direct-safe Thumb register-offset signed byte loads and aligned signed halfword loads.
+- Reused the existing direct-safe load surfaces and applied Thumb sign extension in the direct-safe executor.
+- Allowed signed Thumb register-offset loads through the direct-safe memory-plan attempt gate.
+- Updated direct-safe Thumb load/store miss diagnostics so signed register-offset loads are no longer reported as unsupported operations once the region itself is direct-safe.
+- Added proof and runtime-state parity tests for direct-safe signed Thumb register-offset byte and halfword loads.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to mark the signed-load bucket complete and keep remaining Thumb load/store misses focused on IO/save/GPIO conservative regions.
+
+Measurements:
+- Wrote `captures/gba-boot-smoke-mario-luigi-2026-05-02-signed-thumb-load-direct-safe.json`.
+- The run reached visible progress.
+- The previous top buckets `register_load_signed_byte:unsupported_operation` and `register_load_signed_halfword:unsupported_operation` disappeared from the top direct-safe Thumb load/store miss reasons.
+- Remaining Thumb load/store misses are dominated by IO halfword loads/stores and save/GPIO halfword loads; keep those conservative unless a focused hardware contract proves exact behavior.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine signed_ -- --nocapture`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 5 --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-signed-thumb-load-direct-safe.json"`
+- `cargo test --workspace`
+
+Next suggested slice:
+- Return to Priority 3 runtime-boundary pressure. The easy, counter-proven Thumb load/store direct-safe buckets are now mostly cleared; runtime quiet-window queries, generic runtime flushes, and exact-boundary cycles remain the larger core tax.

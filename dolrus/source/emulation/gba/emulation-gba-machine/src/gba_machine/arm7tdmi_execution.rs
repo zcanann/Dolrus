@@ -104,6 +104,33 @@ impl GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic {
         Self { reason, address, access_width }
     }
 }
+
+fn direct_safe_thumb_load_value(
+    opcode_bits: u16,
+    loaded_value: u32,
+) -> Result<u32, DolrusError> {
+    let Some(load_store_opcode) = decode_arm7tdmi_thumb_load_store_opcode(opcode_bits) else {
+        return Err(DolrusError::new("gba machine direct-safe Thumb load used a non-load/store opcode"));
+    };
+    let operation = match load_store_opcode {
+        Arm7tdmiThumbLoadStoreOpcode::LiteralLoad { .. } => Arm7tdmiThumbLoadStoreOperation::LoadWord,
+        Arm7tdmiThumbLoadStoreOpcode::RegisterOffset { operation, .. } | Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset { operation, .. } => operation,
+    };
+
+    Ok(match operation {
+        Arm7tdmiThumbLoadStoreOperation::LoadSignedByte => sign_extend_direct_safe_byte(loaded_value as u8),
+        Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword => sign_extend_direct_safe_halfword(loaded_value as u16),
+        _ => loaded_value,
+    })
+}
+
+fn sign_extend_direct_safe_byte(value: u8) -> u32 {
+    i32::from(value as i8) as u32
+}
+
+fn sign_extend_direct_safe_halfword(value: u16) -> u32 {
+    i32::from(value as i16) as u32
+}
 const THUMB_BLOCK_DATA_TRANSFER_CLASS_MASK: u16 = 0xF000;
 const THUMB_BLOCK_DATA_TRANSFER_CLASS_BITS: u16 = 0xC000;
 const THUMB_PUSH_POP_CLASS_MASK: u16 = 0xF600;
@@ -504,6 +531,10 @@ impl GbaMachine {
                 let loaded_value = self
                     .memory_map
                     .load_direct_safe_value(load_surface, direct_safe_plan.access_width())?;
+                let loaded_value = match execution_mode {
+                    ArmExecutionMode::Arm => loaded_value,
+                    ArmExecutionMode::Thumb => direct_safe_thumb_load_value(opcode_bits as u16, loaded_value)?,
+                };
                 self.arm7tdmi_register_file
                     .write_register(destination_register_index, loaded_value)?;
                 advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
@@ -2612,7 +2643,11 @@ const fn thumb_load_store_operation_access_width(operation: Arm7tdmiThumbLoadSto
 const fn thumb_load_store_operation_is_direct_safe_load(operation: Arm7tdmiThumbLoadStoreOperation) -> bool {
     matches!(
         operation,
-        Arm7tdmiThumbLoadStoreOperation::LoadWord | Arm7tdmiThumbLoadStoreOperation::LoadByte | Arm7tdmiThumbLoadStoreOperation::LoadHalfword
+        Arm7tdmiThumbLoadStoreOperation::LoadWord
+            | Arm7tdmiThumbLoadStoreOperation::LoadByte
+            | Arm7tdmiThumbLoadStoreOperation::LoadHalfword
+            | Arm7tdmiThumbLoadStoreOperation::LoadSignedByte
+            | Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword
     )
 }
 

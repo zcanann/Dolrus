@@ -302,6 +302,8 @@ impl GbaMachine {
             Arm7tdmiThumbLoadStoreOperation::LoadWord => Arm7tdmiMemoryAccessWidth::Word,
             Arm7tdmiThumbLoadStoreOperation::LoadByte => Arm7tdmiMemoryAccessWidth::Byte,
             Arm7tdmiThumbLoadStoreOperation::LoadHalfword => Arm7tdmiMemoryAccessWidth::Halfword,
+            Arm7tdmiThumbLoadStoreOperation::LoadSignedByte => Arm7tdmiMemoryAccessWidth::Byte,
+            Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword => Arm7tdmiMemoryAccessWidth::Halfword,
             _ => return Ok(None),
         };
 
@@ -341,6 +343,8 @@ impl GbaMachine {
             Arm7tdmiThumbLoadStoreOperation::LoadWord => Arm7tdmiMemoryAccessWidth::Word,
             Arm7tdmiThumbLoadStoreOperation::LoadByte => Arm7tdmiMemoryAccessWidth::Byte,
             Arm7tdmiThumbLoadStoreOperation::LoadHalfword => Arm7tdmiMemoryAccessWidth::Halfword,
+            Arm7tdmiThumbLoadStoreOperation::LoadSignedByte => Arm7tdmiMemoryAccessWidth::Byte,
+            Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword => Arm7tdmiMemoryAccessWidth::Halfword,
             _ => return Ok(None),
         };
 

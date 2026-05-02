@@ -2119,7 +2119,11 @@ fn thumb_load_can_attempt_direct_safe_memory_plan(raw_opcode_bits: u16) -> bool 
             operation: Arm7tdmiThumbLoadStoreOperation::LoadWord | Arm7tdmiThumbLoadStoreOperation::LoadByte | Arm7tdmiThumbLoadStoreOperation::LoadHalfword,
             ..
         }) | Some(Arm7tdmiThumbLoadStoreOpcode::RegisterOffset {
-            operation: Arm7tdmiThumbLoadStoreOperation::LoadWord | Arm7tdmiThumbLoadStoreOperation::LoadByte | Arm7tdmiThumbLoadStoreOperation::LoadHalfword,
+            operation: Arm7tdmiThumbLoadStoreOperation::LoadWord
+                | Arm7tdmiThumbLoadStoreOperation::LoadByte
+                | Arm7tdmiThumbLoadStoreOperation::LoadHalfword
+                | Arm7tdmiThumbLoadStoreOperation::LoadSignedByte
+                | Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword,
             ..
         })
     )

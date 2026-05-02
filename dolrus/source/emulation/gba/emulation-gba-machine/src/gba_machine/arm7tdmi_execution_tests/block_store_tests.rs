@@ -43,6 +43,8 @@ const THUMB_LDRH_R1_R2_IMMEDIATE_OPCODE: u16 = 0x89D1;
 const THUMB_LDR_R1_R2_R3_REGISTER_OFFSET_OPCODE: u16 = 0x58D1;
 const THUMB_LDRB_R1_R2_R3_REGISTER_OFFSET_OPCODE: u16 = 0x5CD1;
 const THUMB_LDRH_R1_R2_R3_REGISTER_OFFSET_OPCODE: u16 = 0x5AD1;
+const THUMB_LDRSB_R1_R2_R3_REGISTER_OFFSET_OPCODE: u16 = 0x56D1;
+const THUMB_LDRSH_R1_R2_R3_REGISTER_OFFSET_OPCODE: u16 = 0x5ED1;
 const THUMB_STR_R1_R2_IMMEDIATE_OPCODE: u16 = 0x6051;
 const THUMB_STRB_R1_R2_IMMEDIATE_OPCODE: u16 = 0x71D1;
 const THUMB_STRH_R1_R2_IMMEDIATE_OPCODE: u16 = 0x81D1;
@@ -499,6 +501,38 @@ fn thumb_register_offset_byte_load_memory_plan_proves_direct_safe_ewram_byte_sur
 }
 
 #[test]
+fn thumb_register_offset_signed_byte_load_memory_plan_proves_direct_safe_ewram_byte_surface() {
+    let mut machine = build_thumb_register_then_register_offset_ewram_load_block_test_machine_with_opcode(
+        THUMB_LDRSB_R1_R2_R3_REGISTER_OFFSET_OPCODE,
+        THUMB_DATA_ADDRESS - 9,
+        11,
+        0xA5A5_2468,
+    );
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), THUMB_FIRST_INSTRUCTION_ADDRESS);
+    let direct_safe_plan = machine
+        .prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution()
+        .unwrap()
+        .expect("expected the Thumb register-offset signed byte load to prove a direct-safe EWRAM byte surface");
+
+    assert_eq!(
+        direct_safe_plan.memory_plan_kind(),
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset
+    );
+    assert_eq!(direct_safe_plan.access_width(), Arm7tdmiMemoryAccessWidth::Byte);
+    assert_eq!(direct_safe_plan.address(), THUMB_DATA_ADDRESS + 2);
+    assert_eq!(direct_safe_plan.destination_register_index(), 1);
+    assert_eq!(
+        direct_safe_plan.load_surface(),
+        Some(GbaMemoryMapDirectSafeLoadSurface::Ewram {
+            local_address: THUMB_DATA_ADDRESS + 2 - 0x0200_0000,
+        })
+    );
+}
+
+#[test]
 fn thumb_register_offset_halfword_load_memory_plan_proves_direct_safe_ewram_halfword_surface() {
     let mut machine = build_thumb_register_then_register_offset_ewram_load_block_test_machine_with_opcode(
         THUMB_LDRH_R1_R2_R3_REGISTER_OFFSET_OPCODE,
@@ -526,6 +560,38 @@ fn thumb_register_offset_halfword_load_memory_plan_proves_direct_safe_ewram_half
         direct_safe_plan.load_surface(),
         Some(GbaMemoryMapDirectSafeLoadSurface::Ewram {
             local_address: THUMB_DATA_ADDRESS - 0x0200_0000,
+        })
+    );
+}
+
+#[test]
+fn thumb_register_offset_signed_halfword_load_memory_plan_proves_direct_safe_ewram_halfword_surface() {
+    let mut machine = build_thumb_register_then_register_offset_ewram_load_block_test_machine_with_opcode(
+        THUMB_LDRSH_R1_R2_R3_REGISTER_OFFSET_OPCODE,
+        THUMB_DATA_ADDRESS - 10,
+        12,
+        0xA5A5_2468,
+    );
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), THUMB_FIRST_INSTRUCTION_ADDRESS);
+    let direct_safe_plan = machine
+        .prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution()
+        .unwrap()
+        .expect("expected the Thumb register-offset signed halfword load to prove a direct-safe EWRAM halfword surface");
+
+    assert_eq!(
+        direct_safe_plan.memory_plan_kind(),
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset
+    );
+    assert_eq!(direct_safe_plan.access_width(), Arm7tdmiMemoryAccessWidth::Halfword);
+    assert_eq!(direct_safe_plan.address(), THUMB_DATA_ADDRESS + 2);
+    assert_eq!(direct_safe_plan.destination_register_index(), 1);
+    assert_eq!(
+        direct_safe_plan.load_surface(),
+        Some(GbaMemoryMapDirectSafeLoadSurface::Ewram {
+            local_address: THUMB_DATA_ADDRESS + 2 - 0x0200_0000,
         })
     );
 }
@@ -2107,6 +2173,26 @@ fn direct_safe_thumb_register_offset_byte_load_tail_matches_generic_entry_runtim
 }
 
 #[test]
+fn direct_safe_thumb_register_offset_signed_byte_load_tail_matches_generic_entry_runtime_state() {
+    assert_direct_safe_thumb_load_tail_matches_generic_entry_runtime_state(
+        build_thumb_register_then_register_offset_ewram_load_block_test_machine_with_opcode(
+            THUMB_LDRSB_R1_R2_R3_REGISTER_OFFSET_OPCODE,
+            THUMB_DATA_ADDRESS - 9,
+            11,
+            0xA5A5_2468,
+        ),
+        build_thumb_register_then_register_offset_ewram_load_block_test_machine_with_opcode(
+            THUMB_LDRSB_R1_R2_R3_REGISTER_OFFSET_OPCODE,
+            THUMB_DATA_ADDRESS - 9,
+            11,
+            0xA5A5_2468,
+        ),
+        0xFFFF_FFA5,
+        "expected the direct-safe machine to execute at least one register-offset signed byte load through the direct path",
+    );
+}
+
+#[test]
 fn direct_safe_thumb_register_offset_halfword_load_tail_matches_generic_entry_runtime_state() {
     assert_direct_safe_thumb_load_tail_matches_generic_entry_runtime_state(
         build_thumb_register_then_register_offset_ewram_load_block_test_machine_with_opcode(
@@ -2123,6 +2209,26 @@ fn direct_safe_thumb_register_offset_halfword_load_tail_matches_generic_entry_ru
         ),
         0x2468,
         "expected the direct-safe machine to execute at least one register-offset halfword load through the direct path",
+    );
+}
+
+#[test]
+fn direct_safe_thumb_register_offset_signed_halfword_load_tail_matches_generic_entry_runtime_state() {
+    assert_direct_safe_thumb_load_tail_matches_generic_entry_runtime_state(
+        build_thumb_register_then_register_offset_ewram_load_block_test_machine_with_opcode(
+            THUMB_LDRSH_R1_R2_R3_REGISTER_OFFSET_OPCODE,
+            THUMB_DATA_ADDRESS - 10,
+            12,
+            0xA5A5_2468,
+        ),
+        build_thumb_register_then_register_offset_ewram_load_block_test_machine_with_opcode(
+            THUMB_LDRSH_R1_R2_R3_REGISTER_OFFSET_OPCODE,
+            THUMB_DATA_ADDRESS - 10,
+            12,
+            0xA5A5_2468,
+        ),
+        0xFFFF_A5A5,
+        "expected the direct-safe machine to execute at least one register-offset signed halfword load through the direct path",
     );
 }
 
