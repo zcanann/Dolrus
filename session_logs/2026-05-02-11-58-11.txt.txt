@@ -1,0 +1,28 @@
+Session: 2026-05-02 11:58:11
+
+Read first:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-02-11-42-19.txt.txt
+- session_logs/2026-05-02-11-29-15.txt.txt
+
+Owner request:
+- Update docs/architecture/gba-performance-next-architecture-wins.md from the latest four-GBA desktop profile.
+- Remove finished wins, update remaining wins from the new profile, and reprioritize active tasks.
+
+Work completed:
+- Rolled the current four-GBA desktop baseline from PID 10124 to PID 15424.
+- Updated the profile bucket read with the new hot-path percentages.
+- Moved runtime-boundary/exact-boundary work to Priority 1 because PID 15424 shows it as the hottest actionable emulation-core tax.
+- Kept cached ARM7TDMI dispatch/decode/cursor work as Priority 2.
+- Moved linked machine stepping to Priority 3 with wording that worker CPU appears mostly real per-machine emulation, so adaptive topology should be guided by dispatch/wait and active-machine counters.
+- Promoted PPU scanline/object visibility work above generic Thumb/block-transfer cleanup because the latest profile shows PPU capture and bitmap scanline work in the 6-8% range.
+- Updated Thumb/block-transfer work to remove completed ROM byte, signed load, and Thumb load/pop proof-cache wins from the active task framing.
+- Marked ARM core hot-accessor inlining as complete for this slice because the prior accessor symbols no longer appear in the PID 15424 top buckets.
+- Marked the idle DMA-summary default construction win as complete for this slice because `dma_service::default` no longer appears in the PID 15424 top buckets.
+
+Verification:
+- git diff --check
+
+Notes:
+- No Rust code changed in this session, so I did not run `cargo test --workspace`.
