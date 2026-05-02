@@ -834,6 +834,20 @@ impl GbaMachineLocalQuietWindowProof {
         None
     }
 
+    const fn eventful_stopping_reasons_within_runtime_advance(
+        self,
+        active_cycle_count: u32,
+    ) -> Option<GbaMachineRuntimeBoundaryReasonSet> {
+        let Some(stopping_reasons) = self.stopping_reasons else {
+            return None;
+        };
+        if self.cycle_count != 0 && self.cycle_count < active_cycle_count && stopping_reasons.contains_eventful_runtime_boundary() {
+            return Some(stopping_reasons.eventful_runtime_boundary_reasons());
+        }
+
+        None
+    }
+
     const fn consume_runtime_advance(
         &mut self,
         active_cycle_count: u32,
@@ -2714,6 +2728,72 @@ fn service_runtime_step_cycles_with_proven_quiet_window(
                     .arm7tdmi_performance_counters
                     .record_proven_exact_boundary_runtime_flush();
                 return Ok(());
+            }
+        }
+
+        if let Some(boundary_reasons) = proven_quiet_window.eventful_stopping_reasons_within_runtime_advance(active_cycle_count) {
+            let boundary_cycle_count = proven_quiet_window.cycle_count();
+            let eventless_advance_cycle_count = boundary_cycle_count - 1;
+            let eventless_prefix_is_safe = eventless_advance_cycle_count == 0
+                || live_eventless_runtime_advance_cycle_count(machine, eventless_advance_cycle_count) == Some(eventless_advance_cycle_count);
+            if !eventless_prefix_is_safe {
+                if step_collection.collect_runtime_boundary_diagnostics() {
+                    step_outcome.record_runtime_boundary_failed_eventless_advance();
+                }
+            } else {
+                if eventless_advance_cycle_count != 0 {
+                    service_eventless_runtime_advance(
+                        machine,
+                        step_outcome,
+                        runtime_boundary_accumulator,
+                        eventless_advance_cycle_count,
+                        step_collection,
+                    )?;
+                    proven_quiet_window.consume_runtime_advance(eventless_advance_cycle_count);
+                }
+
+                let remaining_cycles_after_boundary = active_cycle_count - boundary_cycle_count;
+                service_recorded_exact_runtime_boundary_cycle(
+                    machine,
+                    step_outcome,
+                    arm7tdmi_step_summary,
+                    runtime_boundary_accumulator,
+                    boundary_reasons,
+                    remaining_cycles_after_boundary,
+                    step_collection,
+                )?;
+                proven_quiet_window.consume_runtime_advance(1);
+                #[cfg(test)]
+                {
+                    machine.arm7tdmi_runtime_safe_active_block_proven_exact_boundary_flush_count = machine
+                        .arm7tdmi_runtime_safe_active_block_proven_exact_boundary_flush_count
+                        .saturating_add(1);
+                }
+                machine
+                    .arm7tdmi_performance_counters
+                    .record_proven_exact_boundary_runtime_flush();
+
+                if live_eventless_runtime_advance_is_safe(machine, remaining_cycles_after_boundary) {
+                    service_eventless_runtime_advance(
+                        machine,
+                        step_outcome,
+                        runtime_boundary_accumulator,
+                        remaining_cycles_after_boundary,
+                        step_collection,
+                    )?;
+                    *proven_quiet_window = GbaMachineLocalQuietWindowProof::default();
+                    return Ok(());
+                }
+
+                *proven_quiet_window = GbaMachineLocalQuietWindowProof::default();
+                return service_runtime_step_cycles(
+                    machine,
+                    step_outcome,
+                    arm7tdmi_step_summary,
+                    runtime_boundary_accumulator,
+                    remaining_cycles_after_boundary,
+                    step_collection,
+                );
             }
         }
 
@@ -5193,6 +5273,41 @@ mod tests {
         runtime_boundary_accumulator
             .finalize(&mut arm7tdmi_step_summary, &mut machine_step_outcome)
             .unwrap();
+    }
+
+    #[test]
+    fn proven_quiet_window_services_inner_eventful_boundary_without_requery_when_remainder_is_live_quiet() {
+        let mut machine = GbaMachine::new().unwrap();
+        let next_boundary = next_eventless_runtime_boundary(&mut machine).unwrap().unwrap();
+        let mut proven_quiet_window = machine_local_runtime_quiet_window(&mut machine, next_boundary.cycle_count).unwrap();
+        let active_cycle_count = next_boundary.cycle_count + 2;
+        let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+        let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+        let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+        arm7tdmi_step_summary.machine_active_cycle_count = active_cycle_count;
+
+        machine.set_arm7tdmi_performance_counters_enabled(true);
+        machine.reset_arm7tdmi_performance_counters();
+        service_runtime_step_cycles_with_proven_quiet_window(
+            &mut machine,
+            &mut machine_step_outcome,
+            &mut arm7tdmi_step_summary,
+            &mut runtime_boundary_accumulator,
+            active_cycle_count,
+            crate::GbaMachineStepCollection::Full,
+            Some(&mut proven_quiet_window),
+        )
+        .unwrap();
+
+        let performance_counters = machine.arm7tdmi_performance_counters();
+        assert_eq!(performance_counters.runtime_quiet_window_query_count(), 0);
+        assert_eq!(performance_counters.generic_runtime_flush_count(), 0);
+        assert_eq!(performance_counters.proven_exact_boundary_runtime_flush_count(), 1);
+        assert_eq!(proven_quiet_window.cycle_count(), 0);
+        assert_eq!(runtime_boundary_accumulator.recorded_active_cycle_count, active_cycle_count);
+        let diagnostics = machine_step_outcome.runtime_boundary_diagnostics();
+        assert_eq!(diagnostics.exact_boundary_cycle_count(), 1);
+        assert_eq!(diagnostics.eventless_advance_count(), 2);
     }
 
     #[test]

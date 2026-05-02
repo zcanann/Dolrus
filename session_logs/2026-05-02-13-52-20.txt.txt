@@ -1,0 +1,53 @@
+# Session Log - 2026-05-02 13:52:20
+
+## Runbook
+
+- Continued `docs/architecture/gba-performance-next-architecture-wins.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the two latest existing session logs before choosing the slice.
+- Picked up from the new Priority 1 shape after direct-safe Thumb block stores removed the Thumb block-transfer no-proof bucket.
+
+## Changes
+
+- Added carried-proof service for eventful runtime boundaries that occur inside an instruction runtime span.
+  - The previous proven path only accepted a fully eventless span or an eventful boundary exactly at the end of the requested active cycles.
+  - The new path accepts a carried proof whose eventful boundary lands before the end of the span.
+  - It still rechecks the live eventless prefix before using the proof.
+  - After servicing the exact boundary, it advances the remaining cycles only when the live hardware state says that remainder is eventless; otherwise it falls back to generic runtime service for the remainder.
+- Added focused regression coverage proving the inner-boundary path services the exact boundary and live-quiet remainder without a runtime quiet-window requery.
+- Updated the active performance architecture note with the new boot-smoke counter baseline.
+
+## Verification
+
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine proven_quiet_window_services_inner_eventful_boundary_without_requery_when_remainder_is_live_quiet`
+- `cargo test -p emulation-gba-machine proven_quiet_window`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-inner-boundary-proof-runtime.json"`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+## Boot-Smoke Counter Notes
+
+- The four-GBA Mario & Luigi idle probe stayed in the expected forced-blank visible-progress bucket.
+- The final probe reached 11 frames and 770,628 ARM7TDMI instructions.
+- Runtime counters in the capture:
+  - `generic_runtime=5395`
+  - `generic_runtime_no_proof=4527`
+  - `generic_runtime_rejected_proof=868`
+  - `generic_runtime_post_dma=1476`
+  - `quiet_queries=164158`
+  - `proven_exact_boundary=7943`
+  - `direct_safe=97378`
+- Compared with the previous direct-safe block-store checkpoint:
+  - `generic_runtime` moved from `9272` to `5395`
+  - `generic_runtime_rejected_proof` moved from `5344` to `868`
+  - `proven_exact_boundary` moved from `2346` to `7943`
+- Remaining no-proof handlers:
+  - `thumb_load_store=4515`
+  - `thumb_exception=11`
+  - `arm_single_data_transfer=1`
+
+## Next Suggested Work
+
+- Continue Priority 1 only if a new profile or counter split identifies the remaining rejected-proof source.
+- The remaining no-proof bucket is still mostly conservative Thumb load/store IO-region behavior; keep that generic unless a focused hardware contract proves exact behavior.
+- A good next slice is likely either exact-boundary service cost reduction itself or Priority 2 decode/cursor reduction, since the obvious proof-carry buckets are now much smaller.
