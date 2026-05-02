@@ -223,6 +223,8 @@ pub struct BootSmokeRuntimeDiagnostics {
     arm7tdmi_register_only_run_unavailable_handler_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_generic_cached_dispatch_thumb_block_data_transfer_shape_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_reason_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_region_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_register_only_run_unavailable_thumb_block_data_transfer_shape_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_generic_cached_dispatch_thumb_load_store_shape_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_direct_safe_memory_plan_missing_thumb_load_store_shape_counts: Vec<BootSmokeNamedCounter>,
@@ -435,6 +437,16 @@ impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagno
                 &arm7tdmi_thumb_block_data_transfer_shape_labels,
                 &arm7tdmi_performance_counters.direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_counts(),
             ),
+            arm7tdmi_direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_reason_counts: combined_named_counter_vec(
+                &arm7tdmi_thumb_block_data_transfer_shape_labels,
+                &arm7tdmi_direct_safe_miss_reason_labels,
+                &arm7tdmi_performance_counters.direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_reason_counts(),
+            ),
+            arm7tdmi_direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_region_counts: combined_named_counter_vec(
+                &arm7tdmi_thumb_block_data_transfer_shape_labels,
+                &GBA_ADDRESS_REGION_LABELS,
+                &arm7tdmi_performance_counters.direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_region_counts(),
+            ),
             arm7tdmi_register_only_run_unavailable_thumb_block_data_transfer_shape_counts: named_counter_vec(
                 &arm7tdmi_thumb_block_data_transfer_shape_labels,
                 &arm7tdmi_performance_counters.register_only_run_unavailable_thumb_block_data_transfer_shape_counts(),
@@ -532,6 +544,23 @@ fn named_counter_vec(
             label: label.to_string(),
             count,
         })
+        .collect()
+}
+
+fn combined_named_counter_vec(
+    primary_labels: &[&str],
+    secondary_labels: &[&str],
+    counts: &[u64],
+) -> Vec<BootSmokeNamedCounter> {
+    primary_labels
+        .iter()
+        .flat_map(|primary_label| {
+            secondary_labels
+                .iter()
+                .map(move |secondary_label| format!("{primary_label}:{secondary_label}"))
+        })
+        .zip(counts.iter().copied())
+        .map(|(label, count)| BootSmokeNamedCounter { label, count })
         .collect()
 }
 
@@ -1156,7 +1185,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             top_named_counter_summary(&runtime_diagnostics.runtime_boundary_span_bucket_counts, 4),
         );
         println!(
-            "  perf: arm7tdmi_counters={} generic={} generic_handlers=[{}] thumb_load_store_shapes=[{}] thumb_block_shapes=[{}] active_tail_generic={} runtime_safe_generic={} register_only={} register_only_runs={}/{} register_only_miss_handlers=[{}] register_only_tls_miss_shapes=[{}] register_only_tbdt_miss_shapes=[{}] direct_safe={} direct_safe_missing_handlers=[{}] direct_safe_tls_missing_shapes=[{}] direct_safe_tbdt_missing_shapes=[{}] direct_safe_miss_reasons=[{}] direct_safe_miss_regions=[{}] direct_safe_miss_widths=[{}] quiet_queries={} proven_flushes={}/{} generic_runtime={} exact_runtime={} scheduler_only={} live_reconcile={} live_sources=[{}] decode_cache={}/{} block_cache={}/{} tail_cursor={}/{} fallbacks=[{}]",
+            "  perf: arm7tdmi_counters={} generic={} generic_handlers=[{}] thumb_load_store_shapes=[{}] thumb_block_shapes=[{}] active_tail_generic={} runtime_safe_generic={} register_only={} register_only_runs={}/{} register_only_miss_handlers=[{}] register_only_tls_miss_shapes=[{}] register_only_tbdt_miss_shapes=[{}] direct_safe={} direct_safe_missing_handlers=[{}] direct_safe_tls_missing_shapes=[{}] direct_safe_tbdt_missing_shapes=[{}] direct_safe_tbdt_shape_reasons=[{}] direct_safe_tbdt_shape_regions=[{}] direct_safe_miss_reasons=[{}] direct_safe_miss_regions=[{}] direct_safe_miss_widths=[{}] quiet_queries={} proven_flushes={}/{} generic_runtime={} exact_runtime={} scheduler_only={} live_reconcile={} live_sources=[{}] decode_cache={}/{} block_cache={}/{} tail_cursor={}/{} fallbacks=[{}]",
             runtime_diagnostics.arm7tdmi_performance_counters_enabled,
             runtime_diagnostics.arm7tdmi_generic_cached_dispatch_instruction_count,
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_generic_cached_dispatch_handler_counts, 4),
@@ -1178,6 +1207,14 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_direct_safe_memory_plan_missing_thumb_load_store_shape_counts, 4),
             top_named_counter_summary(
                 &runtime_diagnostics.arm7tdmi_direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_counts,
+                4,
+            ),
+            top_named_counter_summary(
+                &runtime_diagnostics.arm7tdmi_direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_reason_counts,
+                4,
+            ),
+            top_named_counter_summary(
+                &runtime_diagnostics.arm7tdmi_direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_region_counts,
                 4,
             ),
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_direct_safe_memory_plan_missing_reason_counts, 4),

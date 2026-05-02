@@ -11,6 +11,10 @@ pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT: usize 
 pub const GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT: usize = 18;
 pub const GBA_MACHINE_ARM7TDMI_RUNTIME_BOUNDARY_LIVE_RECONCILE_SOURCE_COUNT: usize = 4;
 pub const GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_COUNT: usize = 11;
+pub const GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_REASON_COUNT: usize =
+    GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_COUNT * GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT;
+pub const GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_REGION_COUNT: usize =
+    GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_COUNT * GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT;
 pub const GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT: usize = 18;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -554,6 +558,10 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     register_only_run_unavailable_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
     generic_cached_dispatch_thumb_block_data_transfer_shape_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_COUNT],
     direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_COUNT],
+    direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_reason_counts:
+        [[u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT]; GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_COUNT],
+    direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_region_counts:
+        [[u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT]; GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_COUNT],
     register_only_run_unavailable_thumb_block_data_transfer_shape_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_COUNT],
     generic_cached_dispatch_thumb_load_store_shape_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT],
     direct_safe_memory_plan_missing_thumb_load_store_shape_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT],
@@ -692,6 +700,38 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         self
     ) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_COUNT] {
         self.direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_counts
+    }
+
+    pub fn direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_reason_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_REASON_COUNT] {
+        let mut counts = [0; GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_REASON_COUNT];
+        for (shape_index, shape_counts) in self
+            .direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_reason_counts
+            .iter()
+            .enumerate()
+        {
+            for (reason_index, count) in shape_counts.iter().copied().enumerate() {
+                counts[shape_index * GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT + reason_index] = count;
+            }
+        }
+        counts
+    }
+
+    pub fn direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_region_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_REGION_COUNT] {
+        let mut counts = [0; GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_REGION_COUNT];
+        for (shape_index, shape_counts) in self
+            .direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_region_counts
+            .iter()
+            .enumerate()
+        {
+            for (region_index, count) in shape_counts.iter().copied().enumerate() {
+                counts[shape_index * GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT + region_index] = count;
+            }
+        }
+        counts
     }
 
     pub const fn register_only_run_unavailable_thumb_block_data_transfer_shape_counts(
@@ -953,6 +993,24 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     }
 
     #[inline]
+    pub(crate) fn record_direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_diagnostic(
+        &mut self,
+        raw_opcode_bits: u16,
+        reason: GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason,
+        address: Option<u32>,
+    ) {
+        if self.enabled {
+            let shape_index = GbaMachineArm7tdmiThumbBlockDataTransferShape::from_opcode_bits(raw_opcode_bits).index();
+            let reason_index = reason.index();
+            let region_index = direct_safe_miss_address_region_index(address);
+            self.direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_reason_counts[shape_index][reason_index] =
+                self.direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_reason_counts[shape_index][reason_index].saturating_add(1);
+            self.direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_region_counts[shape_index][region_index] =
+                self.direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_region_counts[shape_index][region_index].saturating_add(1);
+        }
+    }
+
+    #[inline]
     pub(crate) fn record_direct_safe_memory_plan_missing_access_width(
         &mut self,
         access_width: Option<Arm7tdmiMemoryAccessWidth>,
@@ -973,9 +1031,7 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         address: Option<u32>,
     ) {
         if self.enabled {
-            let region_index = address
-                .map(|address| ((address >> 24) & 0x0F) as usize)
-                .unwrap_or(0);
+            let region_index = direct_safe_miss_address_region_index(address);
             self.direct_safe_memory_plan_missing_address_region_counts[region_index] =
                 self.direct_safe_memory_plan_missing_address_region_counts[region_index].saturating_add(1);
         }
@@ -1030,9 +1086,17 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     }
 }
 
+const fn direct_safe_miss_address_region_index(address: Option<u32>) -> usize {
+    match address {
+        Some(address) => ((address >> 24) & 0x0F) as usize,
+        None => 0,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
+        GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT, GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT,
         GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiPerformanceCounters,
         GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreShape,
     };
@@ -1099,6 +1163,45 @@ mod tests {
         assert_eq!(counters.direct_safe_memory_plan_missing_address_region_counts()[4], 0);
         assert_eq!(
             counters.direct_safe_memory_plan_missing_reason_counts()[GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedRegion.index()],
+            0
+        );
+    }
+
+    #[test]
+    fn thumb_block_data_transfer_shape_diagnostic_counters_join_shape_to_reason_and_region() {
+        let mut counters = GbaMachineArm7tdmiPerformanceCounters::default();
+        counters.set_enabled(true);
+        counters.record_direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_diagnostic(
+            0xC306,
+            GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedRegion,
+            Some(0x0800_0000),
+        );
+
+        let shape_index = GbaMachineArm7tdmiThumbBlockDataTransferShape::StoreMultipleNoProgramCounter.index();
+        let reason_index = GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedRegion.index();
+        let region_index = 8;
+        assert_eq!(
+            counters.direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_reason_counts()
+                [shape_index * GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT + reason_index],
+            1
+        );
+        assert_eq!(
+            counters.direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_region_counts()
+                [shape_index * GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT + region_index],
+            1
+        );
+
+        counters.reset_counts();
+
+        assert!(counters.enabled());
+        assert_eq!(
+            counters.direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_reason_counts()
+                [shape_index * GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT + reason_index],
+            0
+        );
+        assert_eq!(
+            counters.direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_region_counts()
+                [shape_index * GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT + region_index],
             0
         );
     }

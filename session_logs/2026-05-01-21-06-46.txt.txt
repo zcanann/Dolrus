@@ -1,0 +1,37 @@
+Session log: joined Thumb block-transfer miss diagnostics
+
+Context:
+- Continued the GBA performance architecture wins plan after `01c8b8de Handle replay work outside runtime batches`.
+- The newest handoff said not to add another Thumb block-transfer lane from aggregate counters alone because the residual misses were not coupled by shape plus region/reason.
+- Chose a Priority 3 diagnostic slice because it makes the existing boot-smoke signal actionable without guessing at a region contract.
+
+Changes:
+- Added joined direct-safe Thumb block-transfer miss counters for shape/reason and shape/address-region.
+- Threaded the joined counters from the direct-safe Thumb block-transfer miss path after the existing miss diagnostic is computed.
+- Exposed the joined counters through `app-headless` boot-smoke JSON and the one-line text performance summary.
+- Kept the large joined arrays internally as small two-dimensional arrays so the current Rust toolchain can still derive `Default`.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the new Mario & Luigi read and the resulting next-task guidance.
+
+Fresh Mario & Luigi idle read:
+- Captured `captures/gba-boot-smoke-mario-luigi-2026-05-02-thumb-bdt-shape-join.json`.
+- Status: VisibleProgress for 5 seconds, 295 frame updates.
+- ARM7TDMI counters stayed comparable: generic cached dispatch about 1.36M, register-only about 1.76M, direct-safe about 592k.
+- Runtime boundary pressure is still the larger issue: about 1.53M quiet-window queries, 931k generic runtime flushes, 530k exact runtime cycles, and 64k failed eventless attempts.
+- `live_reconcile=0`.
+- Joined Thumb block-transfer misses now split cleanly:
+  - `store_multiple_no_pc:unsupported_region=5088` and `store_multiple_no_pc:io=5088`.
+  - `load_multiple_writeback_no_pc:unknown=2537` and `load_multiple_writeback_no_pc:game_pak_wait0=2537`.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine thumb_block_data_transfer_shape_diagnostic_counters_join_shape_to_reason_and_region -- --nocapture`
+- `cargo test -p app-headless top_named_counter_summary_reports_largest_nonzero_counters -- --nocapture`
+- `cargo test -p emulation-gba-machine rejects_unaligned -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 5 --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-thumb-bdt-shape-join.json"`
+- `cargo test --workspace`
+- `git diff --check` (clean; line-ending warnings only)
+
+Next:
+- Return to Priority 2 runtime-boundary reduction unless a focused region-fact slice is preferred.
+- If staying on Priority 3, the only measured non-MMIO candidate is `load_multiple_writeback_no_pc` from `game_pak_wait0`; the `unknown` reason means a direct-safe single-load surface exists, but the Thumb block-transfer proof is still WRAM-only. Add a focused ROM block-load contract only with WAITCNT/prefetch generation coverage.
+- Keep `store_multiple_no_pc` to `io` generic; it is hardware-visible MMIO store activity, not a safe memory widening target.

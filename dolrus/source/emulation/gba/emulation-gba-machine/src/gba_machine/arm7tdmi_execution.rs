@@ -591,29 +591,31 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let block_transfer_plan = if let Some(block_transfer_plan) =
-            self.prove_direct_safe_thumb_pop_no_program_counter_block_transfer(active_block_tail_cursor)?
-        {
-            block_transfer_plan
-        } else if let Some(block_transfer_plan) =
-            self.prove_direct_safe_thumb_load_multiple_writeback_no_program_counter_block_transfer(active_block_tail_cursor)?
-        {
-            block_transfer_plan
-        } else if let Some(block_transfer_plan) = self.prove_direct_safe_thumb_push_block_transfer(active_block_tail_cursor)? {
-            block_transfer_plan
-        } else if let Some(block_transfer_plan) = self.prove_direct_safe_thumb_store_multiple_no_program_counter_block_transfer(active_block_tail_cursor)? {
-            block_transfer_plan
-        } else {
-            self.arm7tdmi_performance_counters
-                .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::DirectSafeMemoryPlanMissing);
-            self.arm7tdmi_performance_counters
-                .record_direct_safe_memory_plan_missing_handler(performance_handler_kind(active_block_tail_cursor.decoded_instruction().handler_kind));
-            self.arm7tdmi_performance_counters
-                .record_direct_safe_memory_plan_missing_thumb_block_data_transfer_shape(active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16);
-            let diagnostic = self.direct_safe_thumb_block_data_transfer_memory_plan_miss_diagnostic(active_block_tail_cursor)?;
-            self.record_direct_safe_memory_plan_missing_diagnostic(diagnostic);
-            return Ok(None);
-        };
+        let block_transfer_plan =
+            if let Some(block_transfer_plan) = self.prove_direct_safe_thumb_pop_no_program_counter_block_transfer(active_block_tail_cursor)? {
+                block_transfer_plan
+            } else if let Some(block_transfer_plan) =
+                self.prove_direct_safe_thumb_load_multiple_writeback_no_program_counter_block_transfer(active_block_tail_cursor)?
+            {
+                block_transfer_plan
+            } else if let Some(block_transfer_plan) = self.prove_direct_safe_thumb_push_block_transfer(active_block_tail_cursor)? {
+                block_transfer_plan
+            } else if let Some(block_transfer_plan) = self.prove_direct_safe_thumb_store_multiple_no_program_counter_block_transfer(active_block_tail_cursor)? {
+                block_transfer_plan
+            } else {
+                self.arm7tdmi_performance_counters
+                    .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::DirectSafeMemoryPlanMissing);
+                self.arm7tdmi_performance_counters
+                    .record_direct_safe_memory_plan_missing_handler(performance_handler_kind(active_block_tail_cursor.decoded_instruction().handler_kind));
+                let raw_opcode_bits = active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16;
+                self.arm7tdmi_performance_counters
+                    .record_direct_safe_memory_plan_missing_thumb_block_data_transfer_shape(raw_opcode_bits);
+                let diagnostic = self.direct_safe_thumb_block_data_transfer_memory_plan_miss_diagnostic(active_block_tail_cursor)?;
+                self.arm7tdmi_performance_counters
+                    .record_direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_diagnostic(raw_opcode_bits, diagnostic.reason, diagnostic.address);
+                self.record_direct_safe_memory_plan_missing_diagnostic(diagnostic);
+                return Ok(None);
+            };
 
         let Some(consumed_tail_cursor) = self.consume_active_arm7tdmi_block_tail_cursor_with_next_for_current_execution(active_block_tail_cursor)? else {
             self.arm7tdmi_performance_counters
