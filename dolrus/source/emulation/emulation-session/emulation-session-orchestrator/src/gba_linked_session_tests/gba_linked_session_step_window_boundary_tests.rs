@@ -9,7 +9,7 @@ fn single_machine_session_does_not_require_a_conservative_cross_machine_window()
 }
 
 #[test]
-fn multi_machine_idle_multiplayer_session_stays_conservative_until_guest_start_countdown_is_accounted() {
+fn multi_machine_idle_multiplayer_session_stays_conservative_until_guest_start_timing_is_step_stable() {
     let mut session = GbaLinkedSession::new(SessionId(312), 4).unwrap();
     configure_multiplayer_port(&mut session, 0, 0x1111, 0x2000);
     configure_multiplayer_port(&mut session, 1, 0x2222, 0x2000);

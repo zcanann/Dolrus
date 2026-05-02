@@ -1,0 +1,19 @@
+Continued the GBA performance architecture-wins run from the recent quiet-window and serial-link checkpoints.
+
+Completed work:
+- Let linked-session Multiplayer start propagation preserve elapsed owner-prepared countdown when machine 0 has already advanced before the coordinator propagates the transfer.
+- Updated two-, three-, and four-machine propagation tests so secondaries are activated at the same remaining countdown as machine 0 instead of rejecting the start.
+- Kept idle Multiplayer linked-session quiet-window widening conservative. A local-countdown experiment exposed that guest-start Multiplayer timing is not yet step-stable through the current machine-runtime/link-propagation split, so the committed slice deliberately leaves that as a follow-up instead of widening unsafely.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the landed propagation behavior and the remaining guest-start timing follow-up.
+
+Verification:
+- `cargo test -q -p emulation-session-orchestrator multiplayer_transfer_start_after_machine_0_advanced`
+- `cargo test -q -p emulation-session-orchestrator step_coordinates_multiplayer_transfers_across_attached_machines`
+- `cargo test -q -p emulation-session-orchestrator step_window_boundary`
+- `cargo test -q -p emulation-session-orchestrator multiplayer`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes for next session:
+- The next meaningful Multiplayer window slice should make guest-start countdown progress step-stable across the machine runtime and linked-session coordinator before adding any Multiplayer idle quiet-window proof.
+- During this run, enabling machine-local Multiplayer countdown without a complete runtime deadline/cache contract left prepared transfers partially advanced inside a wide step, so keep that work scoped and test against both one-cycle and widened stepping.

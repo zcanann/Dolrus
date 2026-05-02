@@ -24,7 +24,7 @@ mod tests {
     }
 
     #[test]
-    fn multiplayer_mode_stays_without_a_guest_start_deadline_until_local_countdown_is_accounted() {
+    fn multiplayer_mode_stays_without_a_guest_start_deadline_until_start_timing_is_step_stable() {
         assert_eq!(minimum_guest_start_transfer_cycle_count(GbaSerialMode::Multiplayer, 3).unwrap(), None);
     }
 

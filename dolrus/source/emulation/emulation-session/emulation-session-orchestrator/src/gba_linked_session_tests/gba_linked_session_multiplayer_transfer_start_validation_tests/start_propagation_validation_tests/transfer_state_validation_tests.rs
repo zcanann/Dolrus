@@ -32,7 +32,7 @@ fn step_rejects_fourth_machine_started_multiplayer_transfers_before_machine_0() 
 }
 
 #[test]
-fn step_rejects_primary_multiplayer_transfer_start_after_machine_0_advanced_its_countdown() {
+fn step_propagates_primary_multiplayer_transfer_start_after_machine_0_advanced_its_countdown() {
     let session_id = SessionId(123);
     let mut session = GbaLinkedSession::new(session_id, 2).unwrap();
 
@@ -41,26 +41,30 @@ fn step_rejects_primary_multiplayer_transfer_start_after_machine_0_advanced_its_
 
     assert!(!session.advance_serial_transfer_cycles(0, 1).unwrap());
 
-    let step_error = session.step(0).unwrap_err();
+    let step_outcome = session.step(0).unwrap();
 
-    assert_eq!(
-        step_error.message(),
-        "gba linked session cannot propagate a multiplayer transfer start after machine 0 has already advanced its countdown"
+    assert!(
+        step_outcome
+            .multiplayer_link_step_outcome()
+            .propagated_master_transfer_start()
     );
     assert_eq!(
         active_multiplayer_remaining_cycle_count(session.machine(0).unwrap()),
         active_multiplayer_cycle_count(session.machine(0).unwrap()) - 1
     );
-    assert_eq!(session.machine(1).unwrap().active_serial_transfer().unwrap(), None);
+    assert_eq!(
+        active_multiplayer_remaining_cycle_count(session.machine(1).unwrap()),
+        active_multiplayer_cycle_count(session.machine(1).unwrap()) - 1
+    );
 }
 
 #[test]
-fn step_rejects_primary_multiplayer_transfer_start_after_machine_0_advanced_its_countdown_in_three_machine_sessions() {
+fn step_propagates_primary_multiplayer_transfer_start_after_machine_0_advanced_its_countdown_in_three_machine_sessions() {
     run_primary_multiplayer_transfer_start_after_machine_0_advanced_its_countdown_test(SessionId(617), &[0x1111, 0x2222, 0x3333]);
 }
 
 #[test]
-fn step_rejects_primary_multiplayer_transfer_start_after_machine_0_advanced_its_countdown_in_four_machine_sessions() {
+fn step_propagates_primary_multiplayer_transfer_start_after_machine_0_advanced_its_countdown_in_four_machine_sessions() {
     run_primary_multiplayer_transfer_start_after_machine_0_advanced_its_countdown_test(SessionId(618), &[0x1111, 0x2222, 0x3333, 0x4444]);
 }
 
@@ -97,11 +101,12 @@ fn run_primary_multiplayer_transfer_start_after_machine_0_advanced_its_countdown
 
     assert!(!session.advance_serial_transfer_cycles(0, 1).unwrap());
 
-    let step_error = session.step(0).unwrap_err();
+    let step_outcome = session.step(0).unwrap();
 
-    assert_eq!(
-        step_error.message(),
-        "gba linked session cannot propagate a multiplayer transfer start after machine 0 has already advanced its countdown"
+    assert!(
+        step_outcome
+            .multiplayer_link_step_outcome()
+            .propagated_master_transfer_start()
     );
     assert_eq!(
         active_multiplayer_remaining_cycle_count(session.machine(0).unwrap()),
@@ -109,12 +114,8 @@ fn run_primary_multiplayer_transfer_start_after_machine_0_advanced_its_countdown
     );
     for machine_index in 1..send_data_values.len() {
         assert_eq!(
-            session
-                .machine(machine_index)
-                .unwrap()
-                .active_serial_transfer()
-                .unwrap(),
-            None
+            active_multiplayer_remaining_cycle_count(session.machine(machine_index).unwrap()),
+            active_multiplayer_cycle_count(session.machine(machine_index).unwrap()) - 1
         );
     }
 }

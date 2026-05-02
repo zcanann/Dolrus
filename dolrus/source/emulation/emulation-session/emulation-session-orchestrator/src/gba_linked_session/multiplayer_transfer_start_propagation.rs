@@ -103,13 +103,15 @@ impl GbaLinkedSession {
                 )));
             }
         }
-        if master_remaining_cycle_count != master_total_cycle_count {
-            return Err(DolrusError::new(
-                "gba linked session cannot propagate a multiplayer transfer start after machine 0 has already advanced its countdown",
-            ));
-        }
+        let elapsed_transfer_cycle_count = master_total_cycle_count
+            .checked_sub(master_remaining_cycle_count)
+            .ok_or_else(|| {
+                DolrusError::new(format!(
+                    "gba linked session observed multiplayer master remaining cycle count {master_remaining_cycle_count} exceed total cycle count {master_total_cycle_count}"
+                ))
+            })?;
 
-        self.activate_secondary_multiplayer_transfers_with_elapsed(master_total_cycle_count, 0)?;
+        self.activate_secondary_multiplayer_transfers_with_elapsed(master_total_cycle_count, elapsed_transfer_cycle_count)?;
 
         Ok(true)
     }
