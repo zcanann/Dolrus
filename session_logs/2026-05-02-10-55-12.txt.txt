@@ -1,0 +1,30 @@
+Session: 2026-05-02 10:55:12
+
+Focus:
+- Responded to owner correction that four live GBAs are preferred for profiling because they better match the production desktop environment and make runtime/compositor costs easier to separate.
+- Updated the desktop default and performance win list so future profiling targets the four-GBA baseline again, with single-GBA kept as an explicit isolation mode.
+
+Context read:
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `session_logs/2026-05-02-10-44-07.txt.txt`
+- `session_logs/2026-05-02-10-34-44.txt.txt`
+- `docs/architecture/gba-performance-next-architecture-wins.md`
+
+Changes:
+- Restored fresh app-desktop settings to default to the four-GBA live linked session count.
+- Kept `--gba-count 1` / `--gba-machine-count 1` and settings as the explicit single-GBA isolation path.
+- Updated app-desktop tests to assert the four-GBA default and one-GBA override.
+- Added a startup note in `README.md` documenting the four-GBA default and one-GBA isolation option.
+- Rewrote the top priority in `docs/architecture/gba-performance-next-architecture-wins.md` from a single-console baseline profile to a four-GBA production desktop reprofile.
+- Updated measurement rules and defer guidance so single-GBA isolation is treated as a comparison profile, not the optimization target.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p app-desktop`
+- `cargo test --workspace`
+
+Next suggested slice:
+- Capture a fresh four-GBA app-desktop profile after the branch runtime-proof work and this default restoration.
+- Keep an explicit `--gba-count 1` comparison profile nearby to separate per-machine runtime cost from linked-stepper, compositor, and audio costs.
+- Then continue with the current priority list: right-size live linked machine stepping if helper worker dispatch remains dominant; otherwise continue runtime proof carry through memory-heavy no-proof handlers.

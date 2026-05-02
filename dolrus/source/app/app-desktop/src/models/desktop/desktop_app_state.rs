@@ -8,9 +8,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-pub const DEFAULT_LIVE_GBA_SESSION_MACHINE_COUNT: usize = 1;
 pub const MIN_LIVE_GBA_SESSION_MACHINE_COUNT: usize = 1;
 pub const MAX_LIVE_GBA_SESSION_MACHINE_COUNT: usize = 4;
+pub const DEFAULT_LIVE_GBA_SESSION_MACHINE_COUNT: usize = MAX_LIVE_GBA_SESSION_MACHINE_COUNT;
 const SUPPORTED_GAME_LIBRARY_FILE_EXTENSIONS: &[&str] = &["gba"];
 
 #[derive(Clone, Debug, Default)]
@@ -535,7 +535,7 @@ fn is_supported_game_library_file(game_path: &Path) -> bool {
 mod tests {
     use super::{
         DEFAULT_LIVE_GBA_SESSION_MACHINE_COUNT, DesktopAppState, DesktopLaunchOptions, GameLibraryEntry, MAX_LIVE_GBA_SESSION_MACHINE_COUNT,
-        find_default_game_library_path, is_supported_game_library_file, resolve_launch_path,
+        MIN_LIVE_GBA_SESSION_MACHINE_COUNT, find_default_game_library_path, is_supported_game_library_file, resolve_launch_path,
     };
     use crate::models::desktop::desktop_repaint_signal::DesktopRepaintSignal;
     use std::fs;
@@ -548,22 +548,22 @@ mod tests {
     }
 
     #[test]
-    fn desktop_launches_single_machine_sessions_by_default() {
-        assert_eq!(DEFAULT_LIVE_GBA_SESSION_MACHINE_COUNT, 1);
+    fn desktop_launches_four_machine_sessions_by_default() {
+        assert_eq!(DEFAULT_LIVE_GBA_SESSION_MACHINE_COUNT, MAX_LIVE_GBA_SESSION_MACHINE_COUNT);
         assert_eq!(DesktopLaunchOptions::default().live_gba_session_machine_count, None);
     }
 
     #[test]
-    fn desktop_launch_options_can_request_four_machine_link_sessions() {
+    fn desktop_launch_options_can_request_single_machine_isolation_sessions() {
         let desktop_app_state = DesktopAppState::load_with_launch_options(
             DesktopRepaintSignal::default(),
             DesktopLaunchOptions {
                 auto_boot_rom_path: None,
-                live_gba_session_machine_count: Some(4),
+                live_gba_session_machine_count: Some(1),
             },
         );
 
-        assert_eq!(desktop_app_state.live_gba_session_machine_count(), 4);
+        assert_eq!(desktop_app_state.live_gba_session_machine_count(), 1);
     }
 
     #[test]
@@ -571,7 +571,7 @@ mod tests {
         let mut desktop_app_state = DesktopAppState::load();
 
         desktop_app_state.set_live_gba_session_machine_count(0);
-        assert_eq!(desktop_app_state.live_gba_session_machine_count(), DEFAULT_LIVE_GBA_SESSION_MACHINE_COUNT);
+        assert_eq!(desktop_app_state.live_gba_session_machine_count(), MIN_LIVE_GBA_SESSION_MACHINE_COUNT);
 
         desktop_app_state.set_live_gba_session_machine_count(MAX_LIVE_GBA_SESSION_MACHINE_COUNT + 1);
         assert_eq!(desktop_app_state.live_gba_session_machine_count(), MAX_LIVE_GBA_SESSION_MACHINE_COUNT);

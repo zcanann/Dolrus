@@ -112,6 +112,13 @@ mod tests {
     }
 
     #[test]
+    fn parse_startup_options_accepts_single_gba_isolation_count() {
+        let startup_options = parse_startup_options(vec!["--gba-count".to_string(), "1".to_string()]).unwrap();
+
+        assert_eq!(startup_options.launch_options.live_gba_session_machine_count, Some(1));
+    }
+
+    #[test]
     fn parse_startup_options_rejects_unsupported_gba_count() {
         let startup_options = parse_startup_options(vec!["--gba-count".to_string(), "5".to_string()]);
 

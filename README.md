@@ -68,6 +68,7 @@ The app split is intentional:
 
 - On Windows, `app-desktop` currently defaults to the experimental native shell so iteration happens on the real migration path.
 - The previous egui shell is still available as a fallback with `--desktop-shell egui`.
+- Fresh desktop settings launch a four-GBA live linked session by default so normal profiling reflects the production multi-viewport path. Use `--gba-count 1` for single-GBA runtime isolation.
 - The native shell now owns a real docked workspace slice: toolbar controls, dock tabs, game library browsing/opening, output, settings summary, and live viewport presentation.
 - It is still not a feature-complete replacement for the egui workspace, but it is now meant to be iterated as a practical daily-launch path rather than a throwaway viewport host.
 

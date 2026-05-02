@@ -4,9 +4,9 @@ This is the active, profile-led short list for GBA performance work. It should b
 
 ## Current Profile Read
 
-Latest desktop profile: `app-desktop`, PID 49200, supplied 2026-05-02. This profile predates the app-desktop change that made ordinary launches single-console by default.
+Latest desktop profile: `app-desktop`, PID 49200, supplied 2026-05-02. Treat this as a valid four-GBA production-style profile: the desired default desktop profiling shape is four live GBAs so runtime work can be separated from compositor and viewport costs under realistic load. Use `--gba-count 1` only as an explicit isolation run.
 
-The emulator is still CPU-bound inside the live GBA path. The newest profile makes one point uncomfortably clear: a normal desktop launch is paying for a linked multi-machine topology, not just one visible GBA. Helper worker threads dominate total sampled CPU, while the main linked-session worker, runtime-boundary service, ARM7TDMI dispatch, decode/cursor lookups, and PPU scanline work remain the next hot buckets.
+The emulator is still CPU-bound inside the live GBA path. The newest profile makes one point uncomfortably clear: the four-GBA linked topology itself is part of the product cost, not a measurement accident. Helper worker threads dominate total sampled CPU, while the main linked-session worker, runtime-boundary service, ARM7TDMI dispatch, decode/cursor lookups, and PPU scanline work remain the next hot buckets.
 
 Important buckets from the latest profile:
 
@@ -21,7 +21,7 @@ Important buckets from the latest profile:
 - PPU visible-frame work has grown into a clear next-tier bucket: scanline capture about 6.3%, bitmap scanline output about 4.9%, object visibility cache about 2.2%, and object scanline caching about 2.0%.
 - Desktop shell and audio output are not the primary issue. The UI path is around 1-2%, and WASAPI/rodio output is under 1%.
 
-Latest comparable boot-smoke counter read: `Mario & Luigi - Superstar Saga`, idle, 2026-05-02, after adding Thumb load/store joined miss diagnostics, direct-safe Game Pak ROM byte loads, direct-safe signed Thumb register-offset loads, generic runtime flush source/handler splits, and narrow branch runtime-proof carry. The ROM byte lane converted the previous `immediate_load_byte:game_pak_wait0` direct-safe miss bucket into direct-safe execution: generic Thumb load/store dispatch fell by about 26k instructions, direct-safe memory-plan execution rose by about 26k instructions, and direct-safe memory-plan-missing fell from about 120k to about 94k in `captures/gba-boot-smoke-mario-luigi-2026-05-02-rom-byte-direct-safe.json`. The signed-load slice then wrote `captures/gba-boot-smoke-mario-luigi-2026-05-02-signed-thumb-load-direct-safe.json`; the earlier `register_load_signed_byte:unsupported_operation` and `register_load_signed_halfword:unsupported_operation` buckets disappeared from the top miss list, leaving the remaining Thumb load/store misses dominated by IO halfword loads/stores and save/GPIO halfword loads. The no-proof handler split, `captures/gba-boot-smoke-mario-luigi-2026-05-02-no-proof-handler-split.json`, showed generic runtime flushes at 287.6k total: 277.2k no-proof, 10.4k rejected-proof, 2.2k post-DMA forced generic requery, and 0 unsafe-audio forced generic requery. The branch-proof capture, `captures/gba-boot-smoke-mario-luigi-2026-05-02-branch-runtime-proof.json`, reached visible progress and cut generic runtime flushes to 97.6k: 84.1k no-proof, 13.5k rejected-proof, 2.2k post-DMA forced generic requery, and 0 unsafe-audio forced generic requery. The no-proof handler leaders are now memory-heavy: `thumb_load_store` 40.0k, `arm_single_data_transfer` 12.5k, `arm_block_data_transfer` 11.7k, `thumb_block_data_transfer` 7.1k, with branch handlers no longer in the no-proof top list. Runtime-boundary pressure remains a core tax, but the branch-specific proof carry removed the largest previous no-proof source without making branches runtime-batched or DMA-quiet. `live_reconcile` remained 0. The single-console linked stepper still reports serial-only stepping with 0 worker dispatches in headless live-session form.
+Latest comparable boot-smoke counter read: `Mario & Luigi - Superstar Saga`, idle, 2026-05-02, after adding Thumb load/store joined miss diagnostics, direct-safe Game Pak ROM byte loads, direct-safe signed Thumb register-offset loads, generic runtime flush source/handler splits, and narrow branch runtime-proof carry. The ROM byte lane converted the previous `immediate_load_byte:game_pak_wait0` direct-safe miss bucket into direct-safe execution: generic Thumb load/store dispatch fell by about 26k instructions, direct-safe memory-plan execution rose by about 26k instructions, and direct-safe memory-plan-missing fell from about 120k to about 94k in `captures/gba-boot-smoke-mario-luigi-2026-05-02-rom-byte-direct-safe.json`. The signed-load slice then wrote `captures/gba-boot-smoke-mario-luigi-2026-05-02-signed-thumb-load-direct-safe.json`; the earlier `register_load_signed_byte:unsupported_operation` and `register_load_signed_halfword:unsupported_operation` buckets disappeared from the top miss list, leaving the remaining Thumb load/store misses dominated by IO halfword loads/stores and save/GPIO halfword loads. The no-proof handler split, `captures/gba-boot-smoke-mario-luigi-2026-05-02-no-proof-handler-split.json`, showed generic runtime flushes at 287.6k total: 277.2k no-proof, 10.4k rejected-proof, 2.2k post-DMA forced generic requery, and 0 unsafe-audio forced generic requery. The branch-proof capture, `captures/gba-boot-smoke-mario-luigi-2026-05-02-branch-runtime-proof.json`, reached visible progress and cut generic runtime flushes to 97.6k: 84.1k no-proof, 13.5k rejected-proof, 2.2k post-DMA forced generic requery, and 0 unsafe-audio forced generic requery. The no-proof handler leaders are now memory-heavy: `thumb_load_store` 40.0k, `arm_single_data_transfer` 12.5k, `arm_block_data_transfer` 11.7k, `thumb_block_data_transfer` 7.1k, with branch handlers no longer in the no-proof top list. Runtime-boundary pressure remains a core tax, but the branch-specific proof carry removed the largest previous no-proof source without making branches runtime-batched or DMA-quiet. `live_reconcile` remained 0. The single-console linked stepper still reports serial-only stepping with 0 worker dispatches in headless live-session form; keep that as a comparison probe, not the desktop default target.
 
 ## Completed Baseline
 
@@ -45,9 +45,9 @@ These are no longer active tasks unless a new profile proves they regressed:
 - Direct-safe Thumb block-transfer lanes cover aligned EWRAM/IWRAM stack/data loads and stores plus aligned Game Pak ROM `load_multiple_writeback_no_pc`.
 - WRAM writes invalidate touched code pages and only clear the active cursor when the current execution proof goes stale.
 - Thumb block-transfer direct-safe miss diagnostics include shape, reason, region, access-width, and joined shape buckets.
-- Normal app-desktop browse/open and auto-boot launches now request one live GBA by default instead of four.
-- Explicit app-desktop multi-GBA lab/link launches remain available through `--gba-count` / `--gba-machine-count` and the persisted settings value, clamped to the four-up viewport limit.
-- Desktop tests now assert the single-console default plus explicit four-console override instead of preserving the old four-console default.
+- Fresh app-desktop settings launch four live GBAs by default again, matching the production multi-viewport profiling target.
+- Explicit app-desktop single-GBA isolation launches remain available through `--gba-count 1` / `--gba-machine-count 1` and the persisted settings value, clamped to the four-up viewport limit.
+- Desktop tests now assert the four-GBA default plus explicit single-GBA isolation override.
 - Live linked-session diagnostics now report serial step batches, parallel step batches, serial machine steps, parallel machine steps, and helper-worker dispatches for boot-smoke/profile interpretation.
 - Boot-smoke and performance counters now join direct-safe Thumb load/store misses by opcode shape plus miss reason/address region.
 - Direct-safe Thumb load/store execution now covers common-case Game Pak ROM byte loads, reducing the Mario & Luigi 5s idle direct-safe miss count by about 26k and moving those instructions into the existing direct-safe load path.
@@ -60,20 +60,20 @@ These are no longer active tasks unless a new profile proves they regressed:
 
 Execute tasks in this order unless a newer profile changes the hot buckets.
 
-### Priority 1: Reprofile The Single-Console Desktop Baseline
+### Priority 1: Reprofile The Four-GBA Production Desktop Baseline
 
-Goal: confirm the normal app-desktop browse/open launch is now spending CPU on one visible GBA, not helper workers for unrequested linked peers.
+Goal: refresh the normal app-desktop browse/open profile with four live GBAs after the runtime proof wins and the default restoration.
 
-Why now: the newest profile shows helper GBA worker threads at about 74.7% total CPU, but that profile was taken before the desktop default was corrected. The next profile should establish the new baseline before more linked-stepper or CPU-core work is prioritized.
+Why now: the owner prefers four GBAs at once for profiling because it better resembles the production desktop environment and makes runtime/compositor separation easier. PID 49200 is still directionally useful, but it predates the latest runtime-boundary wins and should be refreshed before retuning linked-stepper, CPU-core, or compositor work.
 
 Tasks:
 
-- Capture a normal single-ROM app-desktop profile after the single-console default change.
-- Confirm the active live GBA machine count is one in the launch log/settings display.
-- Confirm `runtime_gba_session::runtime_gba_linked_machine_stepper::run_machine_step_worker` disappears from the single-console profile.
-- Re-rank the remaining buckets using the new profile rather than assuming PID 49200's four-machine proportions still apply.
+- Capture a normal single-ROM app-desktop profile with the fresh four-GBA default.
+- Confirm the active live GBA machine count is four in the launch log/settings display.
+- Compare the four-GBA profile against an explicit `--gba-count 1` isolation run so helper-worker, compositor, audio, and single-machine runtime buckets are distinguishable.
+- Re-rank the remaining buckets using the refreshed four-GBA profile rather than assuming PID 49200's proportions still apply after the runtime proof work.
 
-Done when a one-game desktop launch creates one active GBA machine by default and the helper worker-thread bucket disappears from single-console profiles.
+Done when a one-game desktop launch creates four active GBA machines by default and the refreshed profile cleanly separates helper-worker, compositor, and per-machine runtime costs.
 
 ### Priority 2: Right-Size Live Linked Machine Stepping
 
@@ -86,7 +86,7 @@ Tasks:
 - Make the live machine stepper adaptive beyond the current 256-cycle serial fallback. The threshold should be profile-led and should consider machine count and step window, not only cycle count.
 - Consider a single coordinator-owned serial path for two-machine or tiny-window sessions and helper threads only for larger windows where parallelism wins.
 - Use the new serial/parallel stepper counters to decide whether average step cycles, machine count, or worker wait time need deeper instrumentation.
-- Avoid spawning helper worker threads for single-machine sessions and for inactive/lazy secondary machines.
+- Avoid spawning helper worker threads for explicit single-machine isolation sessions and for inactive/lazy secondary machines.
 - Keep deterministic step order and error propagation identical between serial and parallel stepping.
 
 Done when explicit multi-GBA profiles no longer spend a dominant share in helper-thread dispatch overhead for tiny or mostly idle windows.
@@ -174,8 +174,9 @@ Done when the remaining 1-3% timing/memory helpers either disappear under larger
 
 ## Measurement Rules
 
-- Reprofile app-desktop immediately after changing the desktop launch default to one GBA.
-- After linked-stepper work, compare helper worker total CPU, `run_linked_session_worker`, `step_machines_into_outcomes`, and the number of active GBA machines against PID 49200.
+- Reprofile app-desktop immediately after restoring the desktop launch default to four GBAs.
+- Keep an explicit `--gba-count 1` comparison profile nearby when separating per-machine runtime cost from linked topology, compositor, and audio costs.
+- After linked-stepper work, compare helper worker total CPU, `run_linked_session_worker`, `step_machines_into_outcomes`, and the number of active GBA machines against the refreshed four-GBA baseline.
 - After runtime-boundary work, compare proven-window service, instruction boundary service, exact-boundary service, quiet-window lookup, scheduler-boundary lookup, generic runtime flushes, and quiet-window query counts.
 - After decode/cursor work, compare cached decoded-instruction lookup, active-tail cursor lookup, block slot lookup, decoded-op slab lookup, `execution_mode`, and `instruction_width_bytes`.
 - Do not reprofile after every tiny cleanup. Reprofile after a complete priority slice or after a change that should remove an entire class of work.
@@ -207,4 +208,4 @@ Keep special regions conservative by default. BIOS, MMIO, save memory, GPIO/RTC/
 - Do not reintroduce scheduler-only fast paths that bypass eventless-prefix reconciliation.
 - Do not add more narrow direct-safe ARM or Thumb memory variants until counters show a specific hot shape/region pair.
 - Do not add more proof helpers without a generation/invalidation story.
-- Do not keep polishing linked-session micro-overhead before fixing the default active-machine count for ordinary desktop launches.
+- Do not optimize only for single-GBA isolation if the four-GBA production desktop baseline remains dominated by linked-session or compositor costs.
