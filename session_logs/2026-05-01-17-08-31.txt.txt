@@ -1,0 +1,42 @@
+Session: skip unused prebatch runtime proof queries
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-01-16-23-36.txt.txt
+- session_logs/2026-05-01-16-15-48.txt.txt
+- docs/architecture/gba-performance-next-architecture-wins.md
+
+Decision:
+- Continued Priority 2 from the architecture wins roadmap.
+- Chose a small runtime-boundary pressure slice instead of external profiling, per owner direction: avoid asking for a block-owned runtime quiet-window proof before instructions that cannot consume prebatching.
+
+Changes:
+- The instruction loop now determines whether the current instruction source is runtime-prebatchable before querying machine_local_runtime_quiet_window.
+- Non-prebatchable instruction sources skip the pre-instruction quiet-window query when there is no pending runtime batch.
+- Pending runtime batches still reuse the carried cached quiet-window proof even when the next instruction is not prebatchable, so batch flushing keeps its proof path.
+- Added a focused counter regression for batchable_instruction_runtime_quiet_window:
+  - non-prebatchable with no pending batch returns no proof and performs zero quiet-window queries
+  - non-prebatchable with a pending batch returns the cached proof and performs zero new queries
+  - prebatchable with no pending batch still performs one quiet-window query
+- Updated docs/architecture/gba-performance-next-architecture-wins.md to record this as a landed Priority 2 query-pruning slice.
+
+Measurements:
+- Focused regression observed runtime_quiet_window_query_count=0 for the skipped non-prebatchable/no-batch case.
+- The same regression observed runtime_quiet_window_query_count=0 for the carried pending-batch case and runtime_quiet_window_query_count=1 for the true prebatchable query case.
+
+Validation:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine non_prebatchable_instruction_source_skips_runtime_quiet_window_query -- --nocapture
+- cargo test -p emulation-gba-machine step_budget_executes_active_block_tail_as_a_burst -- --nocapture
+- cargo test -p emulation-gba-machine proven_quiet_window -- --nocapture
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- The workspace test run passed with existing deprecation and dead-code warnings.
+- git diff --check passed, with only Git's normal LF/CRLF warnings for touched files on this Windows checkout.
+
+Next:
+- Continue Priority 2 by finding other places the instruction/runtime loop asks for proofs before knowing they are usable.
+- A good next target is residual generic runtime flushes around exact-boundary service or active-tail exits where the cached proof is available but not threaded through the final helper.
