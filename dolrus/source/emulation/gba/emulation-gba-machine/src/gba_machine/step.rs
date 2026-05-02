@@ -371,6 +371,7 @@ enum GbaMachineArm7tdmiInstructionExecutionSource {
     Standard,
     StandardWithPosition(GbaMachineArm7tdmiStandardExecutionSource),
     ActiveBlockTail(GbaMachineArm7tdmiActiveBlockTailCursor),
+    TrustedActiveBlockTail(GbaMachineArm7tdmiActiveBlockTailCursor),
     RuntimeSafeActiveBlockTail {
         cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         remaining_op_count: u16,
@@ -1423,6 +1424,7 @@ fn execute_arm7tdmi_instruction_budget(
                     machine.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(standard_execution_source)?
                 }
                 GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(cursor)
+                | GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(cursor)
                 | GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, .. } => Some(cursor.decoded_instruction()),
             };
             let mut cached_decoded_instruction_hint = cached_decoded_instruction;
@@ -1442,12 +1444,13 @@ fn execute_arm7tdmi_instruction_budget(
             if !prebatchable_instruction {
                 if batched_instruction_runtime_cycle_count != 0 {
                     cached_decoded_instruction_hint = None;
-                    if matches!(
-                        current_instruction_source,
-                        GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
-                    ) {
-                        current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
-                    }
+                    current_instruction_source = match current_instruction_source {
+                        GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_) => GbaMachineArm7tdmiInstructionExecutionSource::Standard,
+                        GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(cursor) => {
+                            GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(cursor)
+                        }
+                        instruction_source => instruction_source,
+                    };
                 }
                 flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
                     machine,
@@ -1500,6 +1503,23 @@ fn execute_arm7tdmi_instruction_budget(
                         // Runtime chunk flushing can surface interrupts or clear the active block cursor
                         // between tail discovery and the next tail execution attempt. Fall back to the
                         // outer instruction loop instead of treating that as a fatal invariant break.
+                        flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
+                            machine,
+                            machine_step_outcome,
+                            &mut arm7tdmi_step_summary,
+                            &mut runtime_boundary_accumulator,
+                            &mut batched_instruction_runtime_cycle_count,
+                            step_collection,
+                            &mut batched_instruction_runtime_quiet_window,
+                        )?;
+                        break;
+                    };
+                    let (instruction_step, next_tail_cursor) = active_block_tail_step.into_parts();
+                    carried_next_tail_cursor = Some(next_tail_cursor);
+                    instruction_step
+                }
+                GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(cursor) => {
+                    let Some(active_block_tail_step) = try_execute_next_trusted_active_block_tail_instruction(machine, cursor)? else {
                         flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
                             machine,
                             machine_step_outcome,
@@ -1738,7 +1758,7 @@ fn active_block_tail_execution_source_from_cursor(
         };
     }
 
-    GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(active_block_tail_cursor)
+    GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(active_block_tail_cursor)
 }
 
 fn instruction_source_is_runtime_prebatchable(
@@ -1749,6 +1769,7 @@ fn instruction_source_is_runtime_prebatchable(
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. } => true,
         GbaMachineArm7tdmiInstructionExecutionSource::Standard
         | GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
+        | GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(_)
         | GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(_) => instruction_is_runtime_prebatchable_candidate(cached_decoded_instruction),
     }
 }
@@ -1761,6 +1782,7 @@ fn instruction_source_can_carry_runtime_quiet_window(
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. } => true,
         GbaMachineArm7tdmiInstructionExecutionSource::Standard
         | GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
+        | GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(_)
         | GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(_) => {
             instruction_is_runtime_prebatchable_candidate(cached_decoded_instruction)
                 || instruction_is_branch_runtime_proof_candidate(cached_decoded_instruction)
@@ -1950,6 +1972,7 @@ fn instruction_source_is_dma_quiet(
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. } => true,
         GbaMachineArm7tdmiInstructionExecutionSource::Standard
         | GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
+        | GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(_)
         | GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(_) => instruction_is_runtime_prebatchable_candidate(cached_decoded_instruction),
     }
 }
@@ -2380,7 +2403,9 @@ fn execute_runtime_safe_active_block_tail_loop(
                 Some(direct_safe_step) => Some(direct_safe_step),
                 None => {
                     flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
-                    return Ok(Some(GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(active_block_tail_cursor)));
+                    return Ok(Some(GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(
+                        active_block_tail_cursor,
+                    )));
                 }
             }
         } else {
@@ -2635,6 +2660,37 @@ fn execute_next_runtime_safe_active_block_tail_instruction(
     active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
 ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailInstructionStep>, DolrusError> {
     machine.execute_next_runtime_safe_arm7tdmi_instruction_from_active_block_tail_cursor(active_block_tail_cursor)
+}
+
+fn try_execute_next_trusted_active_block_tail_instruction(
+    machine: &mut GbaMachine,
+    active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailInstructionStep>, DolrusError> {
+    if machine
+        .arm7tdmi_register_file()
+        .program_status_register()
+        .try_privilege_mode()?
+        == ArmPrivilegeMode::Irq
+    {
+        machine.arm7tdmi_low_power_state = None;
+    }
+
+    if machine.arm7tdmi_low_power_state.is_some() {
+        machine
+            .arm7tdmi_performance_counters
+            .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::LowPowerOrIrq);
+        return Ok(None);
+    }
+
+    synchronize_arm7tdmi_irq_entry_delay(machine)?;
+    if service_pending_arm7tdmi_interrupt_request_if_delay_elapsed(machine)? {
+        machine
+            .arm7tdmi_performance_counters
+            .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::LowPowerOrIrq);
+        return Ok(None);
+    }
+
+    machine.execute_next_trusted_arm7tdmi_instruction_from_active_block_tail_cursor(active_block_tail_cursor)
 }
 
 fn consume_cycles_until_irq_entry_deadline_if_due(

@@ -41,7 +41,7 @@ Keep this short. Finished implementation details belong in session logs, not in 
 - Thumb single stores and Thumb block stores now carry runtime quiet-window proofs only when every live target address proves a direct-safe store surface. IO, save/GPIO, unaligned, and other unsupported stores stay on the generic runtime path.
 - Proven eventful runtime boundaries can now be serviced when they occur inside an instruction runtime span, provided the live prefix still agrees and the post-boundary remainder is live-eventless.
 - Cached ARM7TDMI dispatch no longer materializes fetch facts through the hot `Option::or_else` closure shape. Standard execution now also carries the current PC/mode from execution-source discovery into cached-decode peek and, when no nonzero runtime batch has flushed before execution, into the cached-dispatch entry point.
-- Runtime-safe active-tail register-only and direct-safe execution now trust current/carried tail cursors in release builds and keep the current PC/mode invariant check in debug builds. The generic active-tail fallback path still uses full current-execution validation.
+- Runtime-safe active-tail register-only/direct-safe execution and trusted generic active-tail fallback execution now consume current/carried tail cursors without re-reading current PC/mode in release builds; debug builds keep the PC/mode invariant check. Runtime flushes demote trusted active-tail sources back to the checked path before execution.
 
 ## Active Priority Order
 
@@ -55,7 +55,7 @@ Why now: cached execution is the largest named CPU bucket in PID 34344: cached-d
 
 Tasks:
 
-- Carry active-tail cursor state farther through fallback-safe transitions so hot safe runs do not bounce back into full cached-dispatch lookup every instruction. Runtime-safe register-only and direct-safe tail paths already trust current/carried cursors in release builds.
+- Carry active-tail cursor state farther through fallback-safe transitions so hot safe runs do not bounce back into full cached-dispatch lookup every instruction. Runtime-safe register-only/direct-safe paths and trusted generic active-tail fallback now consume current/carried cursors without release-build PC/mode revalidation.
 - Keep compact decoded op metadata, execution source, fetch facts, and timing-surface facts next to the active-tail cursor so common Thumb/ARM paths do not re-query the decode cache or rebuild `CachedDecodedInstructionFetchFacts`.
 - Reduce repeated calls to `instruction_address_for_execution`, `arm7tdmi_instruction_execution_source_for_current_execution`, cached decoded-instruction lookup, and cached block-slot state lookup during active-tail loops. Standard no-tail execution already carries PC/mode across source discovery, peek, and non-flushed execution; the next slice should focus on active-tail loop churn and block-slot/decode lookup reuse.
 - Keep active-tail advancement and post-run cursor validation cheap enough that `advance_active_arm7tdmi_block_tail_cursor_after_run`, `peek_active_arm7tdmi_block_tail_run`, and block-slot state lookups do not replace decode-cache lookup as the new bottleneck.

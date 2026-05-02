@@ -1,0 +1,28 @@
+Session: 2026-05-02 16:54:45
+
+Context read:
+- Followed the execution runbook: refreshed README/dependency-rule context and the latest session logs before continuing the active GBA performance architecture plan.
+- Continued Priority 1 in docs/architecture/gba-performance-next-architecture-wins.md, focused on active-tail cursor/decode lookup heat from the latest four-GBA desktop profile.
+
+Changes:
+- Added a TrustedActiveBlockTail instruction source for active-tail cursors discovered or carried in the current execution stream.
+- Routed trusted generic active-tail fallback execution through a release-build trusted cursor consumer, keeping the PC/mode invariant check in debug builds.
+- Kept runtime flush behavior conservative by demoting TrustedActiveBlockTail back to the checked ActiveBlockTail source when a nonzero runtime batch is flushed before execution.
+- Reused the trusted cursor consumer for runtime-safe register-only/direct-safe active-tail execution, renaming the helper to reflect the broader current/carried cursor contract.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md so the active plan reflects that generic active-tail fallback no longer revalidates current PC/mode in release builds when the cursor is current/carried.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine arm7tdmi
+- cargo test --workspace
+- cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-trusted-tail.json"
+- git diff --check
+
+Boot smoke:
+- Result: EndedOnSolidWhiteFrame, forced-blank visible-progress bucket, 8 frames, first nonblank at 438 ms.
+- Key counters: generic_runtime=3678, no_proof=2994, rejected_proof=684, post_dma=972, direct_safe=64888, register_only=338578, tail_cursor=50790/198823.
+- Report written to captures/gba-boot-smoke-mario-luigi-2026-05-02-trusted-tail.json.
+
+Next:
+- Continue Priority 1 by carrying compact decoded-op/fetch/timing facts beside active-tail cursor state so generic and direct-safe fallbacks avoid more decode-cache and fetch-fact reconstruction.
+- Recheck active-tail cursor lookup, cached decoded-instruction lookup, decode-cache lane lookup, and block-slot lookup after the next complete cursor/fact slice.

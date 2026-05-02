@@ -412,11 +412,37 @@ impl GbaMachine {
         Ok(Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)))
     }
 
+    pub(super) fn execute_next_trusted_arm7tdmi_instruction_from_active_block_tail_cursor(
+        &mut self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailInstructionStep>, DolrusError> {
+        let Some(consumed_tail_cursor) = self.consume_trusted_active_arm7tdmi_block_tail_cursor_with_next(active_block_tail_cursor)? else {
+            return Ok(None);
+        };
+        let cached_decoded_instruction = consumed_tail_cursor.decoded_instruction();
+        let next_tail_cursor = consumed_tail_cursor.next_tail_cursor();
+        #[cfg(test)]
+        {
+            self.arm7tdmi_active_block_burst_execution_count = self
+                .arm7tdmi_active_block_burst_execution_count
+                .saturating_add(1);
+        }
+
+        let cached_decoded_instruction_source = CachedDecodedInstructionExecutionSource::from_consumed_active_block_tail_cursor(consumed_tail_cursor);
+        debug_assert_eq!(cached_decoded_instruction_source.decoded_instruction, cached_decoded_instruction);
+
+        let (instruction_step, _) =
+            self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(Some(cached_decoded_instruction_source), None, None)?;
+        self.arm7tdmi_performance_counters
+            .record_active_block_tail_generic_instruction();
+        Ok(Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)))
+    }
+
     pub(super) fn execute_next_runtime_safe_arm7tdmi_instruction_from_active_block_tail_cursor(
         &mut self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailInstructionStep>, DolrusError> {
-        let Some(consumed_tail_cursor) = self.consume_runtime_safe_active_arm7tdmi_block_tail_cursor_with_next(active_block_tail_cursor)? else {
+        let Some(consumed_tail_cursor) = self.consume_trusted_active_arm7tdmi_block_tail_cursor_with_next(active_block_tail_cursor)? else {
             return Ok(None);
         };
         let cached_decoded_instruction = consumed_tail_cursor.decoded_instruction();
@@ -524,7 +550,7 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let Some(consumed_tail_cursor) = self.consume_runtime_safe_active_arm7tdmi_block_tail_cursor_with_next(active_block_tail_cursor)? else {
+        let Some(consumed_tail_cursor) = self.consume_trusted_active_arm7tdmi_block_tail_cursor_with_next(active_block_tail_cursor)? else {
             self.arm7tdmi_performance_counters
                 .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::ActiveCursorMissing);
             return Ok(None);
@@ -726,7 +752,7 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let Some(consumed_tail_cursor) = self.consume_runtime_safe_active_arm7tdmi_block_tail_cursor_with_next(active_block_tail_cursor)? else {
+        let Some(consumed_tail_cursor) = self.consume_trusted_active_arm7tdmi_block_tail_cursor_with_next(active_block_tail_cursor)? else {
             self.arm7tdmi_performance_counters
                 .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::ActiveCursorMissing);
             return Ok(None);
@@ -2595,11 +2621,11 @@ impl GbaMachine {
         Ok(self.consume_active_arm7tdmi_block_tail_cursor_with_next(active_block_tail_cursor))
     }
 
-    fn consume_runtime_safe_active_arm7tdmi_block_tail_cursor_with_next(
+    fn consume_trusted_active_arm7tdmi_block_tail_cursor_with_next(
         &mut self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<Option<GbaMachineArm7tdmiConsumedActiveBlockTailCursor>, DolrusError> {
-        // Runtime-safe tail execution only calls this with a current or carried cursor.
+        // Trusted tail execution only calls this with a current or carried cursor.
         #[cfg(debug_assertions)]
         {
             let execution_mode = self
