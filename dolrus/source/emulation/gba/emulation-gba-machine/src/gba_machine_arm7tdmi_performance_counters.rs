@@ -547,6 +547,7 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     generic_runtime_flush_after_rejected_proof_count: u64,
     generic_runtime_flush_after_post_instruction_dma_count: u64,
     generic_runtime_flush_after_audio_replay_unsafe_count: u64,
+    generic_runtime_flush_without_proof_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
     exact_runtime_boundary_cycle_count: u64,
     scheduler_only_runtime_boundary_count: u64,
     runtime_boundary_live_reconcile_count: u64,
@@ -643,6 +644,10 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn generic_runtime_flush_after_audio_replay_unsafe_count(self) -> u64 {
         self.generic_runtime_flush_after_audio_replay_unsafe_count
+    }
+
+    pub const fn generic_runtime_flush_without_proof_handler_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT] {
+        self.generic_runtime_flush_without_proof_handler_counts
     }
 
     pub const fn exact_runtime_boundary_cycle_count(self) -> u64 {
@@ -939,6 +944,18 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     pub(crate) fn record_generic_runtime_flush_without_proof(&mut self) {
         if self.enabled {
             self.generic_runtime_flush_without_proof_count = self.generic_runtime_flush_without_proof_count.saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_generic_runtime_flush_without_proof_handler(
+        &mut self,
+        handler_kind: GbaMachineArm7tdmiPerformanceHandlerKind,
+    ) {
+        if self.enabled {
+            let handler_index = handler_kind.index();
+            self.generic_runtime_flush_without_proof_handler_counts[handler_index] =
+                self.generic_runtime_flush_without_proof_handler_counts[handler_index].saturating_add(1);
         }
     }
 

@@ -3029,7 +3029,7 @@ const fn cached_decoded_instruction_for_opcode(
     }
 }
 
-const fn performance_handler_kind(handler_kind: DecodedHandlerKind) -> GbaMachineArm7tdmiPerformanceHandlerKind {
+pub(super) const fn performance_handler_kind(handler_kind: DecodedHandlerKind) -> GbaMachineArm7tdmiPerformanceHandlerKind {
     match handler_kind {
         DecodedHandlerKind::Unknown => GbaMachineArm7tdmiPerformanceHandlerKind::Unknown,
         DecodedHandlerKind::ArmBranch => GbaMachineArm7tdmiPerformanceHandlerKind::ArmBranch,

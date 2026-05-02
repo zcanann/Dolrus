@@ -1,0 +1,41 @@
+Session: 2026-05-02 10:34:44
+
+Focus:
+- Continued `docs/architecture/gba-performance-next-architecture-wins.md` after the generic runtime source split.
+- Targeted the still-dominant no-proof generic runtime flush bucket with a handler-family diagnostic split.
+
+Context read:
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `session_logs/2026-05-02-10-24-44.txt.txt`
+- `session_logs/2026-05-02-10-07-33.txt.txt`
+- `docs/architecture/gba-performance-next-architecture-wins.md`
+
+Changes:
+- Added ARM7TDMI performance counters for no-proof generic runtime flushes by decoded handler family.
+- Plumbed the decoded handler context through instruction runtime boundary servicing, including post-instruction DMA and unsafe audio-replay fallback paths that intentionally re-enter generic runtime service without a carried proof.
+- Surfaced the no-proof handler split in app-headless boot-smoke JSON and console output.
+- Added a focused unit assertion that post-instruction DMA invalidation records the no-proof handler bucket.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the new capture, removed the finished diagnostic split from active work, and prioritized the next runtime-boundary slice around branch/control-transfer proofing and memory-handler proof carry.
+
+Measurements:
+- Wrote `captures/gba-boot-smoke-mario-luigi-2026-05-02-no-proof-handler-split.json`.
+- The run reached visible progress.
+- In that run, generic runtime flushes were 287.6k total: 277.2k no-proof, 10.4k rejected-proof, 2.2k post-DMA forced generic requery, and 0 unsafe-audio forced generic requery.
+- The no-proof handler leaders were:
+  - `thumb_branch`: 133.8k
+  - `thumb_load_store`: 41.7k
+  - `arm_single_data_transfer`: 39.9k
+  - `arm_branch`: 29.4k
+  - `arm_block_data_transfer`: 12.0k
+  - `thumb_block_data_transfer`: 7.3k
+  - `thumb_register_operation`: 6.3k
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 5 --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-no-proof-handler-split.json"`
+
+Next suggested slice:
+- Attack no-proof `thumb_branch`/`arm_branch` with a focused control-flow runtime proof only after proving pending DMA activation, IRQ-entry delay, exact-boundary ordering, and post-branch fetch timing remain identical.
+- If control-flow proofing gets risky, move immediately to carrying runtime proof context through direct-safe/active-tail memory-handler exits for `thumb_load_store`, `arm_single_data_transfer`, `arm_block_data_transfer`, and `thumb_block_data_transfer`.

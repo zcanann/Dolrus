@@ -10,7 +10,7 @@ use emulation_gba_timers::{GBA_TIMER_COUNT, GbaTimerId, GbaTimerStepChunk};
 
 use super::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiBlockMemoryPlanKind};
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind};
-use super::arm7tdmi_execution::GbaMachineArm7tdmiActiveBlockTailInstructionStep;
+use super::arm7tdmi_execution::{GbaMachineArm7tdmiActiveBlockTailInstructionStep, performance_handler_kind};
 use super::arm7tdmi_irq_delivery::{
     arm7tdmi_low_power_state_wake_condition_is_met, consume_arm7tdmi_irq_entry_delay_cycles, service_pending_arm7tdmi_interrupt_request,
     service_pending_arm7tdmi_interrupt_request_if_delay_elapsed, synchronize_arm7tdmi_irq_entry_delay,
@@ -1548,6 +1548,7 @@ fn execute_arm7tdmi_instruction_budget(
                     &mut arm7tdmi_step_summary,
                     &mut runtime_boundary_accumulator,
                     &instruction_step,
+                    cached_decoded_instruction.map(|decoded_instruction| decoded_instruction.handler_kind),
                     consumed_instruction_cycle_count,
                     post_instruction_dma_service_summary,
                     step_collection,
@@ -2182,6 +2183,7 @@ fn execute_runtime_safe_active_block_tail_loop(
                 arm7tdmi_step_summary,
                 runtime_boundary_accumulator,
                 &instruction_step,
+                Some(active_block_tail_cursor.decoded_instruction().handler_kind),
                 consumed_instruction_cycle_count,
                 GbaMachineDmaServiceSummary::default(),
                 step_collection,
@@ -2816,6 +2818,7 @@ fn service_instruction_runtime_boundaries(
     arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
     runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
     instruction_step: &GbaMachineArm7tdmiInstructionStep,
+    decoded_handler_kind: Option<DecodedHandlerKind>,
     active_cycle_count: u32,
     post_instruction_dma_service_summary: GbaMachineDmaServiceSummary,
     step_collection: GbaMachineStepCollection,
@@ -2832,6 +2835,7 @@ fn service_instruction_runtime_boundaries(
             machine
                 .arm7tdmi_performance_counters
                 .record_generic_runtime_flush_after_post_instruction_dma();
+            record_generic_runtime_flush_without_proof_handler(machine, decoded_handler_kind);
             return service_runtime_step_cycles(
                 machine,
                 step_outcome,
@@ -2840,6 +2844,9 @@ fn service_instruction_runtime_boundaries(
                 active_cycle_count,
                 step_collection,
             );
+        }
+        if proven_quiet_window.is_none() {
+            record_generic_runtime_flush_without_proof_handler(machine, decoded_handler_kind);
         }
         return service_runtime_step_cycles_with_proven_quiet_window(
             machine,
@@ -2858,6 +2865,7 @@ fn service_instruction_runtime_boundaries(
         machine
             .arm7tdmi_performance_counters
             .record_generic_runtime_flush_after_audio_replay_unsafe();
+        record_generic_runtime_flush_without_proof_handler(machine, decoded_handler_kind);
         return service_runtime_step_cycles(
             machine,
             step_outcome,
@@ -2896,6 +2904,17 @@ fn service_instruction_runtime_boundaries(
     )?);
     machine.invalidate_runtime_audio_mmio_replay_deadline();
     Ok(())
+}
+
+fn record_generic_runtime_flush_without_proof_handler(
+    machine: &mut GbaMachine,
+    decoded_handler_kind: Option<DecodedHandlerKind>,
+) {
+    if let Some(decoded_handler_kind) = decoded_handler_kind {
+        machine
+            .arm7tdmi_performance_counters
+            .record_generic_runtime_flush_without_proof_handler(performance_handler_kind(decoded_handler_kind));
+    }
 }
 
 fn instruction_audio_mmio_replay_is_allowed(
@@ -3715,7 +3734,10 @@ mod tests {
     use emulation_gba_serial::{GbaSerialStepOutcome, GbaSerialTransferRequest};
     use emulation_gba_timers::GbaTimerId;
 
-    use super::super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState, dma_service::GbaMachineDmaServiceSummary};
+    use super::super::{
+        GbaMachine, arm7tdmi_decode_cache::DecodedHandlerKind, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState,
+        dma_service::GbaMachineDmaServiceSummary,
+    };
     use super::{
         GbaMachineLocalQuietWindowProof, GbaMachineRuntimeBoundary, GbaMachineRuntimeBoundaryAccumulator, GbaMachineRuntimeBoundaryReason,
         GbaMachineRuntimeBoundaryReasonSet, GbaMachineRuntimeDeadlineSource, batchable_instruction_runtime_quiet_window,
@@ -3727,7 +3749,7 @@ mod tests {
         try_advance_runtime_eventlessly,
     };
     use crate::{
-        GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource, GbaMachineRuntimeBoundaryDiagnosticReason,
+        GbaMachineArm7tdmiPerformanceHandlerKind, GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource, GbaMachineRuntimeBoundaryDiagnosticReason,
         gba_machine_arm7tdmi_instruction_step::{GbaMachineArm7tdmiInstructionExecutionOutcome, GbaMachineArm7tdmiInstructionStep},
     };
 
@@ -3887,6 +3909,7 @@ mod tests {
             &mut arm7tdmi_step_summary,
             &mut runtime_boundary_accumulator,
             &instruction_step,
+            None,
             1,
             GbaMachineDmaServiceSummary::default(),
             crate::GbaMachineStepCollection::Full,
@@ -3929,6 +3952,7 @@ mod tests {
             &mut arm7tdmi_step_summary,
             &mut runtime_boundary_accumulator,
             &instruction_step,
+            Some(DecodedHandlerKind::ThumbBranch),
             1,
             GbaMachineDmaServiceSummary::new(1, true),
             crate::GbaMachineStepCollection::Full,
@@ -3939,6 +3963,11 @@ mod tests {
         let performance_counters = machine.arm7tdmi_performance_counters();
         assert_eq!(performance_counters.proven_exact_boundary_runtime_flush_count(), 0);
         assert_eq!(performance_counters.generic_runtime_flush_count(), 1);
+        assert_eq!(performance_counters.generic_runtime_flush_without_proof_count(), 1);
+        assert_eq!(
+            performance_counters.generic_runtime_flush_without_proof_handler_counts()[GbaMachineArm7tdmiPerformanceHandlerKind::ThumbBranch.index()],
+            1
+        );
         assert_eq!(performance_counters.runtime_quiet_window_query_count(), 1);
         assert_eq!(performance_counters.exact_runtime_boundary_cycle_count(), 1);
     }
@@ -4057,6 +4086,7 @@ mod tests {
             &mut arm7tdmi_step_summary,
             &mut runtime_boundary_accumulator,
             &instruction_step,
+            None,
             instruction_cycle_count,
             dma_service_summary,
             crate::GbaMachineStepCollection::Full,
