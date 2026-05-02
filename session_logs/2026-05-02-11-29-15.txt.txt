@@ -1,0 +1,45 @@
+Session: 2026-05-02 11:29:15
+
+Read first:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-02-11-19-57.txt.txt
+- session_logs/2026-05-02-11-16-24.txt.txt
+
+Owner request:
+- Continue the GBA performance architecture wins plan.
+- Checkpoint commits are encouraged.
+- Keep four-GBA profiling as the production-style baseline.
+
+Work completed:
+- Cached the pre-proved direct-safe load surfaces in Thumb load-multiple/pop block-transfer plans.
+- Added a validation step before consuming the active block-tail cursor so cached load proofs are rejected if their region generation has gone stale.
+- Switched direct-safe Thumb block-transfer load execution from per-word load-region reproving to using the cached proof surfaces.
+- Left direct-safe Thumb store block transfers on per-word proof checks because a store within the same transfer can invalidate executable WRAM before a later word.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md to record the load-proof-cache win and keep the remaining Priority 4 work focused on timing facts, direct-safe mapped-memory costs, and conservative IO/save behavior.
+- Wrote a four-GBA smoke capture at captures/gba-boot-smoke-mario-luigi-2026-05-02-thumb-bdt-load-proof-cache.json.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine block_store_tests::direct_safe_thumb
+- git diff --check
+- cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-thumb-bdt-load-proof-cache.json"
+- cargo test --workspace
+
+Four-GBA smoke notes:
+- Status remained the known allowed solid-white terminal frame.
+- parallel_batches=882
+- worker_dispatches=2646
+- direct_safe=97237
+- direct_safe_missing_handlers=[thumb_load_store=11802]
+- direct_safe_tbdt_missing_shapes=[none]
+- generic_runtime=30728
+- generic_runtime_no_proof=25000
+- generic_runtime_rejected_proof=5728
+- generic_runtime_post_dma=1474
+- fallback leaders included register_only_run_unavailable=110511, direct_safe_memory_plan_missing=11802, runtime_boundary_deadline=3215, active_cursor_missing=1470.
+
+Next likely tasks:
+- Continue Priority 2/4 by carrying runtime proof context through the remaining memory-heavy exits where direct-safe or active-tail facts already exist.
+- For Thumb block transfers specifically, the next useful slice is timing-correction reuse or compact timing facts; load-region reproving is no longer the first target.
+- Keep the residual IO halfword and save/GPIO Thumb load/store misses generic unless a focused hardware contract proves exact behavior.

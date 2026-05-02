@@ -24,6 +24,7 @@ use super::arm7tdmi_block_store::{
     GbaMachineArm7tdmiConsumedActiveBlockTailCursor, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
 };
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind, DecodedMemoryKind};
+use super::arm7tdmi_execution_region_facts::GbaMachineDirectSafeLoadProof;
 use super::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefetchedOpcodeState;
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiGamePakPrefetchState, GbaMachineArm7tdmiInstructionFetchTimingPlan,
@@ -75,6 +76,7 @@ const THUMB_REGISTER_OFFSET_LOAD_STORE_CLASS_MASK: u16 = 0xF200;
 const THUMB_REGISTER_OFFSET_HALFWORD_SIGNED_CLASS_BITS: u16 = 0x5200;
 const THUMB_REGISTER_OFFSET_SIGNED_HALFWORD_BIT: u16 = 1 << 11;
 const THUMB_REGISTER_OFFSET_SIGNED_LOAD_BIT: u16 = 1 << 10;
+const THUMB_BLOCK_TRANSFER_MAX_REGISTER_COUNT: usize = 8;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic {
@@ -86,6 +88,7 @@ struct GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
     base_writeback: Arm7tdmiThumbBlockDataTransferBaseWriteback,
+    load_proofs: [Option<GbaMachineDirectSafeLoadProof>; THUMB_BLOCK_TRANSFER_MAX_REGISTER_COUNT],
     operation: GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation,
     register_list: u16,
     register_walk_plan: Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
@@ -107,6 +110,23 @@ impl GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic {
     ) -> Self {
         Self { reason, address, access_width }
     }
+}
+
+impl GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
+    fn load_proof_for_transfer(
+        self,
+        transfer_index: u8,
+    ) -> Result<GbaMachineDirectSafeLoadProof, DolrusError> {
+        self.load_proofs
+            .get(usize::from(transfer_index))
+            .copied()
+            .flatten()
+            .ok_or_else(|| DolrusError::new("gba machine direct-safe Thumb block-transfer load plan was missing a cached load proof"))
+    }
+}
+
+const fn empty_direct_safe_thumb_block_transfer_load_proofs() -> [Option<GbaMachineDirectSafeLoadProof>; THUMB_BLOCK_TRANSFER_MAX_REGISTER_COUNT] {
+    [None; THUMB_BLOCK_TRANSFER_MAX_REGISTER_COUNT]
 }
 
 fn direct_safe_thumb_register_offset_load_value(
@@ -657,6 +677,11 @@ impl GbaMachine {
                 self.record_direct_safe_memory_plan_missing_diagnostic(diagnostic);
                 return Ok(None);
             };
+        if !self.direct_safe_thumb_block_transfer_plan_is_current(block_transfer_plan)? {
+            self.arm7tdmi_performance_counters
+                .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::DirectSafeMemoryPlanStale);
+            return Ok(None);
+        }
 
         let Some(consumed_tail_cursor) = self.consume_active_arm7tdmi_block_tail_cursor_with_next_for_current_execution(active_block_tail_cursor)? else {
             self.arm7tdmi_performance_counters
@@ -707,11 +732,7 @@ impl GbaMachine {
         let (timing_outcome, execution_outcome, next_tail_cursor) = match block_transfer_plan.operation {
             GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation::Load => {
                 for transfer_index in 0..block_transfer_plan.register_walk_plan.register_count() {
-                    let transfer_address = checked_thumb_block_transfer_word_address(block_transfer_plan.start_address, transfer_index)
-                        .ok_or_else(|| DolrusError::new("gba machine direct-safe Thumb block-transfer address overflowed after proof"))?;
-                    let load_proof = self
-                        .prove_direct_safe_load_region(transfer_address, Arm7tdmiMemoryAccessWidth::Word)?
-                        .ok_or_else(|| DolrusError::new("gba machine direct-safe Thumb block-transfer load surface was no longer available"))?;
+                    let load_proof = block_transfer_plan.load_proof_for_transfer(transfer_index)?;
                     let loaded_value = self
                         .memory_map
                         .load_direct_safe_word(load_proof.load_surface())?;
@@ -843,16 +864,15 @@ impl GbaMachine {
         }
 
         let register_walk_plan = decoded_block_data_transfer_opcode.register_walk_plan();
+        let mut load_proofs = empty_direct_safe_thumb_block_transfer_load_proofs();
         for transfer_index in 0..register_walk_plan.register_count() {
             let Some(transfer_address) = checked_thumb_block_transfer_word_address(base_address, transfer_index) else {
                 return Ok(None);
             };
-            if self
-                .prove_direct_safe_work_ram_load_region(transfer_address, Arm7tdmiMemoryAccessWidth::Word)?
-                .is_none()
-            {
+            let Some(load_proof) = self.prove_direct_safe_work_ram_load_region(transfer_address, Arm7tdmiMemoryAccessWidth::Word)? else {
                 return Ok(None);
-            }
+            };
+            load_proofs[usize::from(transfer_index)] = Some(load_proof);
         }
 
         Ok(Some(GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
@@ -860,6 +880,7 @@ impl GbaMachine {
                 register_index: ARM_STACK_POINTER_REGISTER_INDEX,
                 value: base_address.wrapping_add(decoded_block_data_transfer_opcode.transferred_bytes()),
             },
+            load_proofs,
             operation: GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation::Load,
             register_list,
             register_walk_plan,
@@ -922,6 +943,7 @@ impl GbaMachine {
                 register_index: ARM_STACK_POINTER_REGISTER_INDEX,
                 value: start_address,
             },
+            load_proofs: empty_direct_safe_thumb_block_transfer_load_proofs(),
             operation: GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation::Store,
             register_list,
             register_walk_plan,
@@ -964,16 +986,15 @@ impl GbaMachine {
         }
 
         let register_walk_plan = decoded_block_data_transfer_opcode.register_walk_plan();
+        let mut load_proofs = empty_direct_safe_thumb_block_transfer_load_proofs();
         for transfer_index in 0..register_walk_plan.register_count() {
             let Some(transfer_address) = checked_thumb_block_transfer_word_address(base_address, transfer_index) else {
                 return Ok(None);
             };
-            if self
-                .prove_direct_safe_load_region(transfer_address, Arm7tdmiMemoryAccessWidth::Word)?
-                .is_none()
-            {
+            let Some(load_proof) = self.prove_direct_safe_load_region(transfer_address, Arm7tdmiMemoryAccessWidth::Word)? else {
                 return Ok(None);
-            }
+            };
+            load_proofs[usize::from(transfer_index)] = Some(load_proof);
         }
 
         Ok(Some(GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
@@ -981,6 +1002,7 @@ impl GbaMachine {
                 register_index: base_register_index,
                 value: base_address.wrapping_add(decoded_block_data_transfer_opcode.transferred_bytes()),
             },
+            load_proofs,
             operation: GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation::Load,
             register_list,
             register_walk_plan,
@@ -1040,12 +1062,30 @@ impl GbaMachine {
                 register_index: base_register_index,
                 value: base_address.wrapping_add(decoded_block_data_transfer_opcode.transferred_bytes()),
             },
+            load_proofs: empty_direct_safe_thumb_block_transfer_load_proofs(),
             operation: GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation::Store,
             register_list,
             register_walk_plan,
             start_address: base_address,
             transfer_word_count: register_walk_plan.register_count(),
         }))
+    }
+
+    fn direct_safe_thumb_block_transfer_plan_is_current(
+        &self,
+        block_transfer_plan: GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan,
+    ) -> Result<bool, DolrusError> {
+        if !matches!(block_transfer_plan.operation, GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation::Load) {
+            return Ok(true);
+        }
+
+        for transfer_index in 0..block_transfer_plan.register_walk_plan.register_count() {
+            if !self.direct_safe_load_proof_is_current(block_transfer_plan.load_proof_for_transfer(transfer_index)?)? {
+                return Ok(false);
+            }
+        }
+
+        Ok(true)
     }
 
     fn direct_safe_thumb_block_tail_cursor_matches_current_execution(
