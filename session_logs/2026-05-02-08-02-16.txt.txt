@@ -1,0 +1,21 @@
+Task: Continue the GBA performance architecture runbook from docs/architecture/gba-performance-next-architecture-wins.md.
+
+Summary:
+- Continued Priority 2 linked-session window work from the last handoff.
+- Added an orchestrator-level quiet step-window limit for linked GBA sessions.
+- Kept active serial transfers, tracked in-flight transfers, pending JoyBus host work, and unsupported or uncertain serial modes conservative.
+- Let idle supported serial configurations report a guest-started transfer completion deadline based on configured transfer timing.
+- Updated the live runtime step-window policy so multi-console sessions can use the 32k quiet cap only when the orchestrator supplies a proven quiet limit, while short serial deadlines keep the existing conservative 4096-cycle floor.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md to record the landed bounded multi-console serial-start proof slice.
+
+Validation:
+- `cargo test -q -p runtime-gba-session step_window`
+  - Passed.
+- `cargo test -q -p emulation-session-orchestrator step_window_boundary`
+  - Passed.
+- `cargo test --workspace`
+  - Passed.
+
+Next:
+- Continue Priority 2 by adding a regression that compares guest-started Normal8/Normal32/Multiplayer transfer alignment under conservative and widened allowed session step windows.
+- After that, reprofile live desktop linked-session stepping and compare `run_linked_session_worker` and `step_machines_into_outcomes` against the PID 2696 baseline.
