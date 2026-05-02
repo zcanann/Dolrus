@@ -70,6 +70,7 @@ Current baseline:
 - Register-only active-tail run overruns now service the consumed run cycles through the carried quiet-window proof, avoiding a second broad runtime query when the step budget ends inside a proven window.
 - Low-power IRQ-entry countdowns now reuse an explicit IRQ-entry deadline proof after the wake condition is already known, while low-power wake itself remains on the conservative generic path.
 - Runtime-batch candidates that unexpectedly produce post-instruction DMA or audio-MMIO replay work now flush any pending batch and use the existing per-instruction runtime service instead of aborting the machine step.
+- Live desktop linked-session stepping now gives single-console sessions a wider quiet step window while keeping multi-console sessions on the old conservative cap until cross-machine serial-start proofs exist.
 - Aligned Thumb `push_no_lr` and `push_lr` stack stores share direct-safe block-transfer execution.
 - WRAM writes invalidate only the touched code pages and clear the active block cursor only when the current block's execution proof goes stale. Direct-safe store lanes can carry their next tail cursor across unrelated-page WRAM writes.
 - Thumb block-transfer direct-safe plan misses now record the same reason, address-region, and access-width diagnostics as Thumb load/store misses, so residual shape misses can be separated into unaligned, unsupported-operation, unsupported-region, surface-unavailable, cursor, and decode buckets.
@@ -120,8 +121,9 @@ Why now: linked-session worker and `step_machines_into_outcomes` are very visibl
 
 Tasks:
 
-- Let independent GBAs run independently until serial/JoyBus/topology/TAS/debug/publication requirements force synchronization.
+- Let independent GBAs run independently until serial/JoyBus/topology/TAS/debug/publication requirements force synchronization. First slice landed for single-console live desktop sessions: the quiet cap is now 32k cycles, while diagnostics and multi-console sessions remain conservative.
 - Lift linked-session caps only after every machine proves a cross-machine quiet window.
+- Add an orchestrator-level serial-start deadline proof before widening multi-console linked sessions. The current multi-console path intentionally keeps the 4096-cycle cap because a guest can start a cable-visible transfer during machine stepping.
 - Test that guest-started serial transfers land on the same emulated cycle under different allowed step windows.
 - Keep host publication cadence deterministic and bounded so desktop output still updates predictably.
 

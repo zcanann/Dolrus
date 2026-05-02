@@ -272,7 +272,7 @@ fn run_linked_session_worker(
     let console_count = linked_session.topology_summary().console_handles().len();
     let mut machine_stepper =
         RuntimeGbaLinkedMachineStepper::new(console_count).map_err(|error| format!("Failed to create live linked GBA machine stepper: {}", error.message()))?;
-    let step_window_policy = RuntimeGbaLinkedSessionStepWindowPolicy::live_desktop();
+    let step_window_policy = RuntimeGbaLinkedSessionStepWindowPolicy::live_desktop(console_count);
     let mut accumulated_cycles = f64::from(GBA_VISIBLE_FRAME_CYCLE_COUNT);
     let mut diagnostics_accumulator = RuntimeGbaLinkedSessionDiagnosticsAccumulator::new();
     let mut mixed_audio_samples = Vec::new();

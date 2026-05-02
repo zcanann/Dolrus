@@ -15,6 +15,7 @@
 //! - host-publication points only when deterministic publication is part of the contract.
 
 const CONSERVATIVE_SESSION_STEP_WINDOW_CYCLE_COUNT: u32 = 4096;
+const SINGLE_CONSOLE_QUIET_SESSION_STEP_WINDOW_CYCLE_COUNT: u32 = 32768;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct RuntimeGbaLinkedSessionStepWindowPolicy {
@@ -23,10 +24,15 @@ pub(crate) struct RuntimeGbaLinkedSessionStepWindowPolicy {
 }
 
 impl RuntimeGbaLinkedSessionStepWindowPolicy {
-    pub(crate) const fn live_desktop() -> Self {
+    pub(crate) const fn live_desktop(console_count: usize) -> Self {
+        let quiet_max_cycle_count = if console_count <= 1 {
+            SINGLE_CONSOLE_QUIET_SESSION_STEP_WINDOW_CYCLE_COUNT
+        } else {
+            CONSERVATIVE_SESSION_STEP_WINDOW_CYCLE_COUNT
+        };
         Self {
             conservative_max_cycle_count: CONSERVATIVE_SESSION_STEP_WINDOW_CYCLE_COUNT,
-            quiet_max_cycle_count: CONSERVATIVE_SESSION_STEP_WINDOW_CYCLE_COUNT,
+            quiet_max_cycle_count,
         }
     }
 
@@ -107,13 +113,34 @@ impl RuntimeGbaLinkedSessionStepBoundaryState {
 
 #[cfg(test)]
 mod tests {
-    use super::{RuntimeGbaLinkedSessionStepBoundaryState, RuntimeGbaLinkedSessionStepWindowPolicy};
+    use super::{RuntimeGbaLinkedSessionStepBoundaryState, RuntimeGbaLinkedSessionStepWindowPolicy, SINGLE_CONSOLE_QUIET_SESSION_STEP_WINDOW_CYCLE_COUNT};
 
     #[test]
-    fn live_desktop_policy_preserves_the_current_cap() {
-        let policy = RuntimeGbaLinkedSessionStepWindowPolicy::live_desktop();
+    fn live_desktop_policy_widens_single_console_quiet_windows() {
+        let policy = RuntimeGbaLinkedSessionStepWindowPolicy::live_desktop(1);
         let boundary_state = RuntimeGbaLinkedSessionStepBoundaryState::new();
 
+        assert!(policy.requires_boundary_state());
+        assert_eq!(
+            policy.next_step_cycle_count(32769, boundary_state),
+            SINGLE_CONSOLE_QUIET_SESSION_STEP_WINDOW_CYCLE_COUNT
+        );
+    }
+
+    #[test]
+    fn live_desktop_policy_keeps_single_console_diagnostics_conservative() {
+        let policy = RuntimeGbaLinkedSessionStepWindowPolicy::live_desktop(1);
+        let boundary_state = RuntimeGbaLinkedSessionStepBoundaryState::new().with_deterministic_observation_pending(true);
+
+        assert_eq!(policy.next_step_cycle_count(32769, boundary_state), 4096);
+    }
+
+    #[test]
+    fn live_desktop_policy_preserves_the_current_cap_for_multi_console_sessions() {
+        let policy = RuntimeGbaLinkedSessionStepWindowPolicy::live_desktop(2);
+        let boundary_state = RuntimeGbaLinkedSessionStepBoundaryState::new();
+
+        assert!(!policy.requires_boundary_state());
         assert_eq!(policy.next_step_cycle_count(4097, boundary_state), 4096);
     }
 

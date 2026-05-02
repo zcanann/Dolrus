@@ -1,0 +1,23 @@
+Task: Continue the GBA performance architecture runbook from docs/architecture/gba-performance-next-architecture-wins.md.
+
+Summary:
+- Started Priority 2 linked-session window work after the previous runtime-boundary slice.
+- Kept multi-console linked sessions conservative because the current orchestrator still cannot prove that no guest will start a cable-visible serial transfer inside a wider machine step.
+- Widened live desktop single-console linked-session quiet windows from 4096 cycles to 32768 cycles.
+- Kept single-console deterministic public diagnostics on the conservative 4096-cycle window.
+- Preserved the existing 4096-cycle live desktop cap for multi-console linked sessions and avoided adding boundary-state lookup overhead there.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md to record the landed single-console slice and the remaining serial-start proof task.
+
+Validation:
+- `cargo test -q -p runtime-gba-session step_window`
+  - Passed.
+- `cargo test -q -p emulation-session-orchestrator step_window_boundary`
+  - Passed.
+- `cargo test --workspace`
+  - Passed.
+- `git diff --check`
+  - Passed; only line-ending conversion warnings were reported.
+
+Next:
+- Continue Priority 2 by adding an orchestrator-level serial-start deadline proof for multi-console sessions before widening any cross-machine linked window.
+- A useful regression target is guest-started Normal8/Normal32/Multiplayer transfer alignment under different allowed session step windows.
