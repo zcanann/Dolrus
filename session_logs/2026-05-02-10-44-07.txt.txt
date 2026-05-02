@@ -1,0 +1,44 @@
+Session: 2026-05-02 10:44:07
+
+Focus:
+- Continued `docs/architecture/gba-performance-next-architecture-wins.md` after the no-proof handler split.
+- Targeted the largest no-proof handler family, branch/control-transfer, without reintroducing broad branch runtime batching.
+
+Context read:
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- `session_logs/2026-05-02-10-34-44.txt.txt`
+- `session_logs/2026-05-02-10-24-44.txt.txt`
+- `docs/architecture/gba-performance-next-architecture-wins.md`
+
+Changes:
+- Split runtime quiet-window eligibility from runtime prebatch eligibility in the ARM7TDMI instruction loop.
+- Allowed plain ARM/Thumb branch instructions to carry a pre-instruction runtime quiet-window proof into runtime service.
+- Kept branch instructions out of runtime batching and out of DMA-quiet classification, preserving conservative post-instruction DMA servicing.
+- Added a focused unit test proving branch sources can carry runtime proofs without becoming prebatchable or DMA-quiet.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the branch-proof capture and reprioritized the next runtime slice toward memory-handler no-proof entries.
+
+Measurements:
+- Wrote `captures/gba-boot-smoke-mario-luigi-2026-05-02-branch-runtime-proof.json`.
+- The run reached visible progress.
+- Compared with the previous no-proof handler split capture:
+  - Generic runtime flushes fell from about 287.6k to 97.6k.
+  - No-proof generic runtime flushes fell from about 277.2k to 84.1k.
+  - Rejected-proof generic runtime flushes rose modestly from about 10.4k to 13.5k.
+  - Post-DMA forced generic requery stayed about 2.2k.
+- Branch handlers disappeared from the no-proof top list. The remaining no-proof leaders are:
+  - `thumb_load_store`: 40.0k
+  - `arm_single_data_transfer`: 12.5k
+  - `arm_block_data_transfer`: 11.7k
+  - `thumb_block_data_transfer`: 7.1k
+  - `thumb_register_operation`: 6.0k
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine branch_sources_can_carry_runtime_proofs_without_batching_or_skipping_dma -- --nocapture`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 5 --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-branch-runtime-proof.json"`
+- `cargo test --workspace`
+
+Next suggested slice:
+- Carry runtime proof context through remaining memory-handler no-proof paths, starting with `thumb_load_store`, then `arm_single_data_transfer`, `arm_block_data_transfer`, and `thumb_block_data_transfer`.
+- Keep IO/save/GPIO direct-safe memory behavior conservative; the next win should be proof carry around runtime service, not broadening unsafe memory surfaces.

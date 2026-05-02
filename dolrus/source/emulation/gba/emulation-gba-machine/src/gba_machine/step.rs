@@ -1401,15 +1401,17 @@ fn execute_arm7tdmi_instruction_budget(
             };
             let mut cached_decoded_instruction_hint = cached_decoded_instruction;
             let runtime_prebatchable_candidate = instruction_source_is_runtime_prebatchable(current_instruction_source, cached_decoded_instruction);
+            let runtime_quiet_window_candidate = instruction_source_can_carry_runtime_quiet_window(current_instruction_source, cached_decoded_instruction);
             let current_runtime_quiet_window = batchable_instruction_runtime_quiet_window(
                 machine,
                 available_cycles,
                 batched_instruction_runtime_cycle_count,
                 &mut batched_instruction_runtime_quiet_window,
-                runtime_prebatchable_candidate,
+                runtime_quiet_window_candidate,
             )?;
             let batched_instruction_runtime_deadline_cycle_count = current_runtime_quiet_window.map_or(0, GbaMachineLocalQuietWindowProof::cycle_count);
-            let prebatchable_instruction = current_runtime_quiet_window.is_some_and(instruction_runtime_quiet_window_allows_prebatching);
+            let prebatchable_instruction =
+                runtime_prebatchable_candidate && current_runtime_quiet_window.is_some_and(instruction_runtime_quiet_window_allows_prebatching);
             if !prebatchable_instruction {
                 if batched_instruction_runtime_cycle_count != 0 {
                     cached_decoded_instruction_hint = None;
@@ -1710,6 +1712,19 @@ fn instruction_source_is_runtime_prebatchable(
     }
 }
 
+fn instruction_source_can_carry_runtime_quiet_window(
+    instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
+    cached_decoded_instruction: Option<CachedDecodedInstruction>,
+) -> bool {
+    match instruction_source {
+        GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. } => true,
+        GbaMachineArm7tdmiInstructionExecutionSource::Standard | GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(_) => {
+            instruction_is_runtime_prebatchable_candidate(cached_decoded_instruction)
+                || instruction_is_branch_runtime_proof_candidate(cached_decoded_instruction)
+        }
+    }
+}
+
 fn instruction_source_is_dma_quiet(
     instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
     cached_decoded_instruction: Option<CachedDecodedInstruction>,
@@ -1720,6 +1735,20 @@ fn instruction_source_is_dma_quiet(
             instruction_is_runtime_prebatchable_candidate(cached_decoded_instruction)
         }
     }
+}
+
+fn instruction_is_branch_runtime_proof_candidate(cached_decoded_instruction: Option<CachedDecodedInstruction>) -> bool {
+    let Some(decoded_instruction) = cached_decoded_instruction else {
+        return false;
+    };
+    if decoded_instruction.flags.hle_software_interrupt_candidate() || decoded_instruction.flags.slow_path_required() {
+        return false;
+    }
+
+    matches!(
+        decoded_instruction.handler_kind,
+        DecodedHandlerKind::ArmBranch | DecodedHandlerKind::ThumbBranch
+    )
 }
 
 fn instruction_completes_no_bios_irq_handler_return(instruction_step: &GbaMachineArm7tdmiInstructionStep) -> bool {
@@ -3739,10 +3768,11 @@ mod tests {
         dma_service::GbaMachineDmaServiceSummary,
     };
     use super::{
-        GbaMachineLocalQuietWindowProof, GbaMachineRuntimeBoundary, GbaMachineRuntimeBoundaryAccumulator, GbaMachineRuntimeBoundaryReason,
-        GbaMachineRuntimeBoundaryReasonSet, GbaMachineRuntimeDeadlineSource, batchable_instruction_runtime_quiet_window,
+        GbaMachineArm7tdmiInstructionExecutionSource, GbaMachineLocalQuietWindowProof, GbaMachineRuntimeBoundary, GbaMachineRuntimeBoundaryAccumulator,
+        GbaMachineRuntimeBoundaryReason, GbaMachineRuntimeBoundaryReasonSet, GbaMachineRuntimeDeadlineSource, batchable_instruction_runtime_quiet_window,
         consume_cycles_until_irq_entry_deadline_if_due, consume_machine_active_cycles, exact_eventless_runtime_boundary_is_due,
-        instruction_audio_mmio_replay_is_allowed, low_power_wake_cycles_until_next_runtime_boundary, machine_local_runtime_quiet_window,
+        instruction_audio_mmio_replay_is_allowed, instruction_source_can_carry_runtime_quiet_window, instruction_source_is_dma_quiet,
+        instruction_source_is_runtime_prebatchable, low_power_wake_cycles_until_next_runtime_boundary, machine_local_runtime_quiet_window,
         next_eventless_runtime_boundary, next_scheduler_runtime_boundary, overrun_runtime_quiet_window_without_audio_replay, record_runtime_boundary_candidate,
         resolve_eventless_runtime_advance_cycle_count, runtime_boundary_candidate, service_exact_runtime_boundary_cycle,
         service_instruction_runtime_boundaries, service_runtime_step_cycles, service_runtime_step_cycles_with_proven_quiet_window, step_runtime_hardware_chunk,
@@ -3806,6 +3836,27 @@ mod tests {
                 .runtime_quiet_window_query_count(),
             1
         );
+    }
+
+    #[test]
+    fn branch_sources_can_carry_runtime_proofs_without_batching_or_skipping_dma() {
+        let mut machine = GbaMachine::new().unwrap();
+        let instruction_address = 0x0200_1000;
+        let arm_branch_to_next_instruction = 0xEA00_0000;
+        write_word(&mut machine, instruction_address, arm_branch_to_next_instruction);
+        initialize_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+
+        let cached_decoded_instruction = machine
+            .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+            .unwrap();
+        let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+        assert!(instruction_source_can_carry_runtime_quiet_window(
+            instruction_source,
+            cached_decoded_instruction
+        ));
+        assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+        assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
     }
 
     #[test]
