@@ -1,0 +1,28 @@
+Session: 2026-05-02 16:26:59
+
+Request:
+- Continue executing `docs/architecture/gba-performance-next-architecture-wins.md`, checkpointing wins as appropriate.
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, the two latest session logs, and the refreshed GBA performance wins doc.
+- Current priority remains cached ARM7TDMI dispatch, decoded-instruction fetch facts, and active block cursor heat from the PID 34344 profile.
+
+Work completed:
+- Targeted the hot `Option<CachedDecodedInstructionFetchFacts>::or_else` bucket in `execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint`.
+- Replaced the inner dispatch `and_then(...).or_else(...)` fetch-fact materialization with explicit matching so the common dispatch path no longer pays for that closure shape.
+- Added inline hints to the small fetch-fact, instruction-address, cached-decode, prefetched-opcode, and opcode-match helpers on the cached ARM7TDMI execution edge.
+- Investigated carrying a richer standard execution source through `step.rs`, but left that for a separate task because it crosses runtime-boundary flush and stale-cache invariants.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine arm7tdmi`
+- `cargo test --workspace`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-dispatch-fetch-facts.json"`
+
+Results:
+- Focused ARM7TDMI tests passed.
+- Full workspace tests passed.
+- Four-GBA Mario & Luigi idle boot smoke completed and wrote `captures/gba-boot-smoke-mario-luigi-2026-05-02-dispatch-fetch-facts.json`; the run ended on a solid white frame under the allowed visual-failure mode, matching the current smoke behavior for this scenario.
+
+Next:
+- If the next profile still shows repeated current-execution address and decode lookup heat, add an explicit standard execution source that carries current PC/mode/fetch facts only across safe, non-flushed instruction dispatch.

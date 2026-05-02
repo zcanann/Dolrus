@@ -165,6 +165,7 @@ struct CachedDecodedInstructionExecutionSource {
 }
 
 impl CachedDecodedInstructionExecutionSource {
+    #[inline]
     const fn from_consumed_active_block_tail_cursor(consumed_tail_cursor: GbaMachineArm7tdmiConsumedActiveBlockTailCursor) -> Self {
         Self {
             decoded_instruction: consumed_tail_cursor.decoded_instruction(),
@@ -177,6 +178,7 @@ impl CachedDecodedInstructionExecutionSource {
         }
     }
 
+    #[inline]
     fn fetch_facts_for(
         self,
         instruction_address: u32,
@@ -261,6 +263,7 @@ impl GbaMachineArm7tdmiActiveBlockTailRunStep {
 }
 
 impl CachedDecodedInstructionFetchFacts {
+    #[inline]
     const fn for_cached_standard_execution(
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
@@ -1968,17 +1971,20 @@ impl GbaMachine {
             let execution_mode = current_execution_mode;
             let instruction_address = current_instruction_address;
             debug_assert_eq!(register_file.program_status_register().execution_mode(), execution_mode);
-            let materialized_fetch_facts = cached_decoded_instruction_source
-                .and_then(|source| source.fetch_facts_for(instruction_address, execution_mode))
-                .or_else(|| {
-                    standard_cached_instruction_fetch_facts(
-                        cached_decoded_instruction,
-                        synthetic_no_bios_irq_handler_opcode_bits,
-                        diagnostics_enabled,
-                        instruction_address,
-                        execution_mode,
-                    )
-                });
+            let source_fetch_facts = match cached_decoded_instruction_source {
+                Some(source) => source.fetch_facts_for(instruction_address, execution_mode),
+                None => None,
+            };
+            let materialized_fetch_facts = match source_fetch_facts {
+                Some(fetch_facts) => Some(fetch_facts),
+                None => standard_cached_instruction_fetch_facts(
+                    cached_decoded_instruction,
+                    synthetic_no_bios_irq_handler_opcode_bits,
+                    diagnostics_enabled,
+                    instruction_address,
+                    execution_mode,
+                ),
+            };
             if let Some(materialized_fetch_facts) = materialized_fetch_facts {
                 memory.begin_materialized_instruction_cycle_counting_with_fetch_facts(
                     fetch_kind,
@@ -2662,6 +2668,7 @@ impl GbaMachineArm7tdmiActiveBlockTailInstructionStep {
     }
 }
 
+#[inline]
 fn instruction_address_for_execution(
     register_file: &ArmRegisterFile,
     execution_mode: ArmExecutionMode,
@@ -2936,6 +2943,7 @@ fn thumb_instruction_internal_wait_cycle_count(
     }
 }
 
+#[inline]
 fn cached_decoded_instruction_for_execution(
     machine: &mut GbaMachine,
     synthetic_no_bios_irq_handler_opcode_bits: Option<u32>,
@@ -2950,6 +2958,7 @@ fn cached_decoded_instruction_for_execution(
     machine.cached_arm7tdmi_decoded_instruction_for_execution_address(instruction_address, execution_mode)
 }
 
+#[inline]
 fn standard_cached_instruction_fetch_facts(
     cached_decoded_instruction: Option<CachedDecodedInstruction>,
     synthetic_no_bios_irq_handler_opcode_bits: Option<u32>,
@@ -2971,6 +2980,7 @@ fn standard_cached_instruction_fetch_facts(
     ))
 }
 
+#[inline]
 fn selected_prefetched_opcode_state(
     synthetic_no_bios_irq_handler_opcode_bits: Option<u32>,
     prefetched_opcode: Option<GbaMachineArm7tdmiPrefetchedOpcodeState>,
@@ -3059,6 +3069,7 @@ fn decoded_block_transfer_timing_for_execution_outcome(
     decoded_block_transfer_timing
 }
 
+#[inline]
 const fn cached_decoded_instruction_for_opcode(
     cached_decoded_instruction: Option<CachedDecodedInstruction>,
     opcode_bits: u32,
