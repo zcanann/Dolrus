@@ -1,0 +1,26 @@
+Session: 2026-05-02 09:26:21
+
+Runbook context:
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` from the new app-desktop PID 49200 perf run supplied by the repo owner.
+- Re-read README, dependency rules, and the two latest session logs before changing the plan.
+- This was a docs-only planning correction, not an implementation slice.
+
+Changes:
+- Replaced the old profile read with the PID 49200 profile buckets.
+- Moved finished runtime-boundary, linked-session publication, small-step fallback, quiet-window allocation, direct-safe block-transfer, and diagnostics slices into a compact completed-baseline section.
+- Reordered active priorities by current heat:
+  1. Stop ordinary desktop launches from paying for unrequested linked GBAs.
+  2. Right-size live linked machine stepping for explicit multi-GBA sessions.
+  3. Carry runtime deadlines through more active-tail work.
+  4. Keep decode facts and active block cursors hot.
+  5. Reduce generic Thumb and block-transfer heat.
+  6. Optimize PPU scanline and object visibility work.
+  7. Trim DMA, timing, and memory micro-costs.
+- Added measurement rules keyed to the new PID 49200 profile.
+
+Verification:
+- `git diff --check`
+- No Rust tests were run because only the architecture markdown document changed.
+
+Notes:
+- The highest-priority next implementation slice should likely change app-desktop's normal GBA launch from four active linked machines to one active machine by default, while preserving explicit multi-GBA lab/link launch.

@@ -1,40 +1,174 @@
 # GBA Performance Architecture Wins
 
-This is the active short list for the next GBA performance sessions. It is profile-led, not history-led: completed direct-safe load/store lanes, Thumb stack/data block-transfer lanes, proof tokens, stale-proof rejection, and named boot-smoke counters are now baseline behavior rather than active tasks.
+This is the active, profile-led short list for GBA performance work. It should be updated after each useful desktop or boot-smoke profile so the next session starts from current heat rather than old momentum.
 
 ## Current Profile Read
 
-Latest desktop profile (`app-desktop`, PID 2696, supplied 2026-05-02) was captured after the recent runtime-boundary cleanup slices and focused Thumb block-transfer direct-safe work, including ROM `LDMIA`. It keeps the same broad shape as the boot-smoke counters: the emulator is making visible progress, but CPU time is still dominated by ARM7TDMI execution, runtime-boundary service, and linked-session stepping rather than desktop shell overhead.
+Latest desktop profile: `app-desktop`, PID 49200, supplied 2026-05-02.
 
-Desktop profile findings that still matter:
+The emulator is still CPU-bound inside the live GBA path. The newest profile makes one point uncomfortably clear: a normal desktop launch is paying for a linked multi-machine topology, not just one visible GBA. Helper worker threads dominate total sampled CPU, while the main linked-session worker, runtime-boundary service, ARM7TDMI dispatch, decode/cursor lookups, and PPU scanline work remain the next hot buckets.
 
-- Generic cached ARM7TDMI execution remains the largest bucket at about 42% total CPU. Direct-safe and register-only lanes are helping, but generic cached dispatch still dominates enough that block/runtime work should stay ahead of display polish.
-- Runtime-boundary work is still the clearest architecture tax. `service_runtime_step_cycles_with_proven_quiet_window` is about 18.6%, `service_instruction_runtime_boundaries` about 15.7%, `service_recorded_exact_runtime_boundary_cycle` about 8.1%, `service_exact_runtime_boundary_cycle` about 7.5%, `machine_local_runtime_quiet_window` about 6.4%, and `next_non_low_power_scheduler_runtime_boundary` about 5.5%.
-- Broad live PPU/audio/timer/serial rechecks were the suspected backfire, but the latest boot-smoke counters show `live_reconcile=0` for Mario & Luigi idle after duplicate fresh-source reconciliation was removed. Reprofile desktop before investing deeply in runtime source-generation invalidation.
-- Thumb block-data-transfer is still visible: generic Thumb opcode execution is about 10.8%, decoded Thumb block-transfer about 6.5%, block-transfer store about 3.5%, and block-transfer load about 2.2%. The ROM `LDMIA` miss bucket is gone, so residual block-transfer work is mostly hardware-visible store behavior and should not displace runtime-boundary work.
-- Linked-session orchestration is now a near-term follow-up: `run_linked_session_worker` is about 23.5% and `step_machines_into_outcomes` about 22.7%. If the capture has no cable-visible serial transfer, cross-machine windows are likely still too small.
-- Block cursor/decode lookup costs are visible enough to be the next CPU-side cleanup after one more runtime-boundary slice: cached decoded instruction lookup, active-tail cursor lookup, and decode-cache lookup are each visible in the 2-4% range.
-- PPU/frame capture is visible enough to keep on the board: visible scanline capture is about 6.3%, bitmap scanline output about 5%, and object visibility caching about 2.2%. Do not start here while CPU/runtime and linked-session costs dominate, but it is no longer invisible.
-- Host shell/startup costs are not the current issue. The desktop/UI path is below the emulator hot loop and should not distract from GBA machine/runtime work.
+Important buckets from the latest profile:
 
-Latest comparable boot-smoke counter read (`Mario & Luigi - Superstar Saga`, idle, 2026-05-02, after carried quiet-window proof reuse) completed 5s with visible progress. Generic cached dispatch stayed about 1.36M instructions, register-only active-tail execution stayed about 1.76M, and direct-safe memory execution stayed about 593k. Runtime-boundary pressure remains high: about 1.54M quiet-window queries, 936k generic runtime flushes, 529k exact runtime cycles, and 64k failed eventless attempts. `live_reconcile` remained 0, so the next runtime work should continue block-owned deadline carry rather than broad runtime source-generation scaffolding. The focused ROM block-load slice removed the `load_multiple_writeback_no_pc` `game_pak_wait0` Thumb block-transfer miss bucket. Residual Thumb block-transfer direct-safe misses are now only `store_multiple_no_pc` in `io` with `unsupported_region`, which should stay conservative unless a focused MMIO contract proves otherwise.
+- `runtime_gba_session::runtime_gba_linked_machine_stepper::run_machine_step_worker`: about 74.7% total CPU. This is the loudest signal: live desktop is spending most CPU in helper GBA machine workers.
+- `run_linked_session_worker`: about 22.6%, `GbaLinkedSession::step_into_with_machine_stepper_and_collection`: about 22.4%, and `step_machines_into_outcomes`: about 21.8%. The linked-session coordinator remains hot even after recent publication and small-window cleanup.
+- `GbaMachine::step_into_with_collection`: about 95.7%, and `execute_arm7tdmi_instruction_budget`: about 95.5%. The machine hot loop still dominates once the multi-machine topology is accounted for.
+- Cached ARM7TDMI execution remains a major CPU bucket: `execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_hint` is about 41.0%, and `execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint` is about 40.8%.
+- Runtime-boundary work is still very expensive: `service_runtime_step_cycles_with_proven_quiet_window` about 18.2%, `service_instruction_runtime_boundaries` about 15.4%, `service_recorded_exact_runtime_boundary_cycle` about 8.0%, `service_exact_runtime_boundary_cycle` about 7.5%, `machine_local_runtime_quiet_window` about 6.3%, and `next_non_low_power_scheduler_runtime_boundary` about 5.4%.
+- Active-tail/register-only execution is visible: `execute_runtime_safe_active_block_tail_loop` about 11.6%, `execute_register_only_cached_arm7tdmi_active_block_tail_run` about 7.9%, and `execute_register_only_cached_active_block_tail_thumb_run_core` about 3.7%.
+- Decode and cursor lookup costs are still worth attacking: cached block decoded-instruction lookup about 4.1%, current decoded-instruction peek about 3.8%, active block tail cursor lookup about 3.6%, decode-cache lookup about 2.5%, block lookup lane/state about 1.1-1.9%, and decoded-op slab lookup about 1.2%.
+- Thumb block-transfer and Thumb load/store remain secondary but real: generic Thumb opcode execution about 10.0%, decoded Thumb block-transfer about 5.0%, block-transfer store about 2.6%, block-transfer load about 1.8%, and Thumb load/store about 2.2%.
+- PPU visible-frame work has grown into a clear next-tier bucket: scanline capture about 6.3%, bitmap scanline output about 4.9%, object visibility cache about 2.2%, and object scanline caching about 2.0%.
+- Desktop shell and audio output are not the primary issue. The UI path is around 1-2%, and WASAPI/rodio output is under 1%.
 
-Recent completed work is now baseline: duplicate fresh-source live reconciliation is gone, standard runtime-batched flushes reuse their proven quiet window, boot-smoke reports live-reconciliation source buckets, aligned `push_no_lr` shares the direct-safe Thumb stack-store lane, and WRAM code invalidation preserves the active block cursor when the touched page does not stale the current execution proof.
+Latest comparable boot-smoke counter read: `Mario & Luigi - Superstar Saga`, idle, 2026-05-02. It completed 5s with visible progress. Runtime-boundary pressure remained high, with about 1.54M quiet-window queries, 936k generic runtime flushes, 529k exact runtime cycles, and 64k failed eventless attempts. `live_reconcile` remained 0, so broad runtime source-generation scaffolding is still not the first move.
 
-Carried quiet-window proofs can now be reused by the next prebatchable instruction when no batched cycles are pending, and the runtime-safe active-tail loop mutates the caller-owned proof instead of a copy. Runtime paths that advance hardware without consuming the carried proof now clear it before falling back to generic service, DMA service, or audio-MMIO replay.
+## Completed Baseline
 
-## Remaining Task Order
+These are no longer active tasks unless a new profile proves they regressed:
 
-Execute the remaining work in this order unless a newer profile clearly changes the top buckets:
+- Duplicate fresh-source live reconciliation was removed, and boot-smoke output reports live-reconciliation source buckets.
+- Standard runtime-batched flushes reuse current proven quiet windows.
+- Non-prebatchable instruction sources skip pre-instruction quiet-window queries when no pending runtime batch needs the proof.
+- Carried quiet-window proofs can service isolated IRQ-entry, audio-MMIO replay, direct IRQ-entry cycle consumption, selected low-power IRQ-entry countdowns, register-only active-tail overruns, and overrun-only follow-up steps when focused safety conditions hold.
+- One-cycle exact-boundary service reuses already-queried instruction quiet-window proofs for DMA-quiet/no-replay instructions.
+- Runtime-batch candidates that unexpectedly produce post-instruction DMA or audio-MMIO replay work flush through the existing per-instruction service path instead of aborting.
+- Single-console live desktop sessions can use widened quiet windows without cross-machine quiet-state lookup.
+- Multi-console Normal8/Normal32 sessions can use the proven idle serial-start deadline; diagnostics skip cross-machine lookup because they already force conservative windows.
+- Multiplayer owner-prepared propagation preserves elapsed countdown when machine 0 has already advanced. Idle Multiplayer guest-start widening remains blocked by step-stability concerns.
+- Linked-session frame publications and frame events append directly into caller-owned step outcome storage, avoiding a temporary vector and one extra completed-frame clone per publication.
+- Live linked-session workers hoist the immutable public-diagnostics policy bit out of the inner loop.
+- Tiny linked-session steps up to 256 cycles fall back to serial stepping instead of helper-thread channel dispatch.
+- Quiet-window checks scan for pending JoyBus host work without allocating a request vector and preallocate serial-port states to the known machine count.
+- Direct-safe load/store plans use proof tokens with WRAM code-generation stamps and waitstate timing generation IDs.
+- Aligned Thumb `push_no_lr` and `push_lr` share direct-safe stack-store execution.
+- Direct-safe Thumb block-transfer lanes cover aligned EWRAM/IWRAM stack/data loads and stores plus aligned Game Pak ROM `load_multiple_writeback_no_pc`.
+- WRAM writes invalidate touched code pages and only clear the active cursor when the current execution proof goes stale.
+- Thumb block-transfer direct-safe miss diagnostics include shape, reason, region, access-width, and joined shape buckets.
 
-1. **Carry one block-owned runtime deadline across more active-tail/direct-safe exits.** This is still the highest CPU tax and the best match for both the desktop profile and boot-smoke counters.
-2. **Widen independent linked-session windows.** Linked stepping is now large enough to address after one more runtime-boundary slice, especially for sessions with no cable-visible serial transfer.
-3. **Keep block cursors and decode facts hot.** Cursor/decode lookup costs are visible and should be reduced once runtime service is less dominant.
-4. **Prepare PPU scanline work, then optimize it.** Visible scanline capture, bitmap output, and object visibility are real but secondary to CPU/runtime and linked-session costs.
-5. **Watch residual Thumb block-transfer misses, but do not chase IO stores yet.** The safe ROM block-load bucket is gone; residual `store_multiple_no_pc` IO misses should remain generic without a focused MMIO contract.
-6. **Keep Thumb load/store coverage profile-led.** Add new direct-safe load/store shapes only after a broad sample shows a specific shape/region pair is hot enough to justify the contract.
+## Active Priority Order
 
-## Direction: Region Fact Execution Model
+Execute tasks in this order unless a newer profile changes the hot buckets.
+
+### Priority 1: Stop Paying For Unrequested Linked GBAs
+
+Goal: a normal app-desktop browse/open launch should not burn CPU on a four-GBA linked lab topology unless the user actually requested multiple consoles.
+
+Why now: the newest profile shows helper GBA worker threads at about 74.7% total CPU. That is larger than every individual runtime-boundary, decode, cursor, PPU, or audio bucket. The app currently has tests asserting four-machine desktop launches by default; that default is probably the biggest owner-visible performance problem in the profile.
+
+Tasks:
+
+- Change the normal app-desktop launch path to start one GBA by default.
+- Preserve explicit multi-GBA launch for lab/link workflows, but make it opt-in through settings, CLI, or a visible launcher control.
+- Keep the UI capable of showing multiple consoles once requested; do not remove linked-session capability.
+- Update tests that currently encode four-machine launch as the default so they assert the intended single-console default plus explicit multi-console override.
+- Reprofile app-desktop after this change before spending more sessions on small linked-stepper micro-optimizations.
+
+Done when a one-game desktop launch creates one active GBA machine by default and the helper worker-thread bucket disappears from single-console profiles.
+
+### Priority 2: Right-Size Live Linked Machine Stepping
+
+Goal: when multi-GBA sessions are requested, avoid one-size-fits-all worker-thread dispatch. Use the cheapest stepping topology for the current window, machine count, and host situation.
+
+Why now: even after making multi-GBA opt-in, linked sessions are first-class and currently expensive. `step_machines_into_outcomes` and `RuntimeGbaLinkedMachineStepper` remain hot in the profile.
+
+Tasks:
+
+- Make the live machine stepper adaptive beyond the current 256-cycle serial fallback. The threshold should be profile-led and should consider machine count and step window, not only cycle count.
+- Consider a single coordinator-owned serial path for two-machine or tiny-window sessions and helper threads only for larger windows where parallelism wins.
+- Add counters or diagnostics that report serial fallback count, parallel dispatch count, average step cycles, machine count, and worker wait time.
+- Avoid spawning helper worker threads for single-machine sessions and for inactive/lazy secondary machines.
+- Keep deterministic step order and error propagation identical between serial and parallel stepping.
+
+Done when explicit multi-GBA profiles no longer spend a dominant share in helper-thread dispatch overhead for tiny or mostly idle windows.
+
+### Priority 3: Carry Runtime Deadlines Through More Active-Tail Work
+
+Goal: ask once how many CPU cycles are safe before a hardware/runtime boundary, let block/direct-safe execution consume that budget, then service the boundary once.
+
+Why now: runtime-boundary work is still the largest emulation-core tax after the linked topology issue: proven-window service, instruction boundary service, exact-boundary service, quiet-window lookup, and scheduler-boundary lookup are all prominent.
+
+Tasks:
+
+- Extend carried proven quiet-window reuse across additional active-tail/direct-safe exits that currently fall back to generic runtime service.
+- Focus first on exits that the profile shows around exact-boundary service, `service_eventless_runtime_advance`, `advance_eventless_runtime_cycles`, `consume_machine_active_cycles`, and `cached_runtime_deadline_cycle_count`.
+- Keep scheduler-only deadlines conservative unless a focused regression proves the carried proof covers consumed cycles and all earlier boundaries are checked.
+- Reduce repeated calls into `machine_local_runtime_quiet_window`, `next_non_low_power_scheduler_runtime_boundary`, and `cached_or_refreshed_eventful_runtime_boundary` during quiet ROM/WRAM execution.
+- Keep low-power wake, active serial/JoyBus, pending DMA/service work, audio replay, diagnostics, and simultaneous uncertain boundaries on conservative paths.
+
+Done when `service_runtime_step_cycles_with_proven_quiet_window`, `service_instruction_runtime_boundaries`, `service_recorded_exact_runtime_boundary_cycle`, `service_exact_runtime_boundary_cycle`, quiet-window queries, and generic runtime flushes fall in quiet ROM/WRAM profiles.
+
+### Priority 4: Keep Decode Facts And Active Block Cursors Hot
+
+Goal: pay block lookup and decode-cache costs once per run, not once per instruction-shaped step.
+
+Why now: cached execution is around 41%, and decode/cursor helpers now show several 1-4% buckets. This is large enough to work on directly after the linked-topology correction and the next runtime deadline slice.
+
+Tasks:
+
+- Carry active-tail cursor state farther through register-only, direct-safe, and fallback-safe transitions.
+- Keep compact decoded op metadata and fetch/timing facts next to the active-tail cursor so common Thumb/ARM paths do not re-query the decode cache.
+- Avoid reconstructing `CachedDecodedInstructionFetchFacts` when the block plan or cursor already owns equivalent compact facts.
+- Reduce repeated calls to `instruction_address_for_execution`, `execution_mode`, `instruction_width_bytes`, and current decoded-instruction peek during active-tail loops.
+- Add focused regression coverage for cursor invalidation after executable RAM writes, WAITCNT/prefetch changes, media changes, and control-flow exits.
+
+Done when active-tail cursor lookup, cached decoded-instruction lookup, decode-cache lane lookup, block slot lookup, and decoded-op slab lookup stop appearing as meaningful costs during safe ROM/WRAM block runs.
+
+### Priority 5: Reduce Generic Thumb And Block-Transfer Heat
+
+Goal: lower the remaining Thumb dispatch and block-transfer costs without adding unsafe MMIO shortcuts.
+
+Why now: `execute_thumb_opcode_with_optional_cached_decoded_instruction` is still about 10%, decoded Thumb block-transfer about 5%, store about 2.6%, load about 1.8%, and block-transfer timing correction about 1.5%.
+
+Tasks:
+
+- Profile or count the current top generic Thumb families before adding more direct-safe lanes.
+- Investigate whether block-transfer timing correction can reuse compact accumulated timing facts already known by direct-safe block-transfer plans.
+- Keep residual `store_multiple_no_pc` IO misses generic unless a focused MMIO contract proves exact behavior.
+- Consider direct-safe ROM or WRAM Thumb load/store additions only when a new counter shows a specific shape/region pair is hot enough.
+- Keep PC loads, unaligned behavior, save/GPIO/RTC/EEPROM, palette/VRAM/OAM, BIOS, and uncertain cartridge areas conservative.
+
+Done when generic Thumb dispatch and block-transfer helpers fall below runtime-boundary, cursor/decode, and PPU scanline costs in steady-state profiles.
+
+### Priority 6: Optimize PPU Scanline And Object Visibility Work
+
+Goal: reduce visible-frame capture cost once CPU/runtime and linked topology are less dominant.
+
+Why now: PPU is no longer invisible. Scanline capture is about 6.3%, bitmap scanline output about 4.9%, object visibility cache about 2.2%, and object caching about 2.0%.
+
+Tasks:
+
+- Avoid recomputing object visibility caches when OAM and relevant display registers are unchanged for the scanline span.
+- Split bitmap-mode and tiled-mode fast paths so each skips irrelevant per-scanline setup.
+- Reuse bitmap run/pixel cache state across stable scanlines where display registers and backing memory are unchanged.
+- Keep capture/publication copies bounded and avoid extra frame-buffer copies in desktop presentation.
+
+Done when scanline capture, bitmap output, object visibility caching, and object scanline caching stop appearing as next-tier costs after CPU/runtime work.
+
+### Priority 7: Trim DMA, Timing, And Memory Micro-Costs
+
+Goal: clean up the smaller but broad costs that remain after the higher buckets are under control.
+
+Why now: DMA service, materialized instruction cycle counting, data access timing, mapped load/store dispatch, address normalization, register reads, and memory-map helpers each show around 1-3%. They are too broad to chase first, but they will matter after the top buckets move.
+
+Tasks:
+
+- Reuse timing-surface facts inside direct-safe and active-tail lanes instead of rematerializing instruction cycle counters.
+- Keep memory-region normalization and mapped load/store dispatch off hot direct-safe paths where region proof already establishes the surface.
+- Reduce default construction/reset cost in `GbaMachineStepOutcome` only after the caller-owned outcome path is fully used.
+- Do not split these into many tiny helpers until a profile isolates a specific repeated source.
+
+Done when the remaining 1-3% timing/memory helpers either disappear under larger wins or have a focused counter proving the next concrete slice.
+
+## Measurement Rules
+
+- Reprofile app-desktop immediately after changing the desktop launch default to one GBA.
+- After linked-stepper work, compare helper worker total CPU, `run_linked_session_worker`, `step_machines_into_outcomes`, and the number of active GBA machines against PID 49200.
+- After runtime-boundary work, compare proven-window service, instruction boundary service, exact-boundary service, quiet-window lookup, scheduler-boundary lookup, generic runtime flushes, and quiet-window query counts.
+- After decode/cursor work, compare cached decoded-instruction lookup, active-tail cursor lookup, block slot lookup, decoded-op slab lookup, `execution_mode`, and `instruction_width_bytes`.
+- Do not reprofile after every tiny cleanup. Reprofile after a complete priority slice or after a change that should remove an entire class of work.
+
+## Region Fact Execution Model
 
 Goal: converge direct-safe execution, block reuse, runtime-boundary proofs, and memory/timing invalidation into one region-fact model.
 
@@ -52,166 +186,13 @@ This does not mean regions execute themselves. A fast block still needs three si
 - Instruction facts: the decoded opcode shape has a compact executor with exact semantics for the proven region facts.
 - Runtime facts: no PPU, timer, audio, DMA, IRQ, serial/link, publication, low-power, or host-observation boundary interrupts the cycle span.
 
-Current baseline:
-
-- Direct-safe load/store plans store typed proof tokens.
-- Thumb/ARM single-memory plans ask one helper for proof.
-- Thumb block-transfer lanes use the same WRAM-only proof filter for load/store surfaces.
-- Cached blocks carry execution-region proof with lane-local address range, page generation, and per-block fetch flags.
-- Direct-safe memory proof tokens carry region fact flags, WRAM code-generation stamps, and waitstate timing generation IDs.
-- Direct-safe single-memory plans validate carried proof tokens at the execution boundary before consuming an active-tail cursor.
-- Fresh eventful/scheduler runtime-boundary construction avoids duplicate live source reconciliation.
-- Cached runtime-boundary reconciliation has named performance counters by live source.
-- Standard runtime-batched instruction flushes now reuse their current proven quiet window instead of forcing an immediate generic runtime-boundary re-query.
-- Non-prebatchable instruction sources no longer request a pre-instruction runtime quiet-window proof when there is no pending runtime batch to flush.
-- Carried quiet-window proofs can now service isolated IRQ-entry and audio-MMIO-replay scheduler stops as hardware-eventless advances without a fresh broad quiet-window query; low-power wake remains on the generic path. Audio-MMIO replay continuations also service replay-local runtime segments through the proven-window path instead of re-querying the broad runtime window.
-- Direct IRQ-entry deadline cycle consumption now uses the same scheduler-only proof path, with live hardware-boundary rechecks falling back to generic runtime service when another boundary intervenes.
-- One-cycle post-instruction exact-boundary service now reuses the already-queried instruction quiet-window proof for DMA-quiet/no-replay instructions instead of forcing a generic requery.
-- Register-only active-tail run overruns now service the consumed run cycles through the carried quiet-window proof, and overrun-only follow-up steps can use a scheduler-checked overrun proof instead of requerying the broad runtime quiet window when no audio replay or earlier scheduler deadline is pending.
-- Low-power IRQ-entry countdowns now reuse an explicit IRQ-entry deadline proof after the wake condition is already known, while low-power wake itself remains on the conservative generic path.
-- Runtime-batch candidates that unexpectedly produce post-instruction DMA or audio-MMIO replay work now flush any pending batch and use the existing per-instruction runtime service instead of aborting the machine step.
-- Live desktop linked-session stepping now gives single-console sessions a wider quiet step window without asking the orchestrator for cross-machine quiet state, and can widen or contract multi-console Normal8/Normal32 sessions when the orchestrator proves an idle serial-start completion deadline. The proof uses the fastest guest-startable transfer timing for the current serial mode, not only the currently configured transfer timing. Multiplayer start propagation now preserves elapsed owner-prepared countdown when machine 0 has already advanced, but idle Multiplayer quiet-window widening remains conservative until guest-start timing is step-stable. Active serial transfers, pending JoyBus host work, unsupported serial modes, and deterministic diagnostics remain on the conservative window; diagnostics also skip the cross-machine quiet-state lookup because their conservative cap is already forced.
-- Linked-session completed-frame publication now writes frame publications and frame events directly into the caller-owned step outcome, avoiding a temporary publication vector and an extra completed-frame snapshot clone on live frame handoff. The live worker also hoists its immutable public-diagnostics policy bit out of the inner stepping loop. Tiny linked-session steps up to the current Normal8/Normal32 serial-start proof limits now use a serial fallback instead of paying helper-thread channel handoff overhead. Quiet-window checks avoid building a pending JoyBus request vector when they only need to know whether one exists.
-- Aligned Thumb `push_no_lr` and `push_lr` stack stores share direct-safe block-transfer execution.
-- WRAM writes invalidate only the touched code pages and clear the active block cursor only when the current block's execution proof goes stale. Direct-safe store lanes can carry their next tail cursor across unrelated-page WRAM writes.
-- Thumb block-transfer direct-safe plan misses now record the same reason, address-region, and access-width diagnostics as Thumb load/store misses, so residual shape misses can be separated into unaligned, unsupported-operation, unsupported-region, surface-unavailable, cursor, and decode buckets.
-- Thumb block-transfer direct-safe plan misses now also report joined shape/reason and shape/region buckets in boot-smoke output, so hot shape misses can be tied to specific region contracts or edge cases.
-
 Keep special regions conservative by default. BIOS, MMIO, save memory, GPIO/RTC/EEPROM, palette, VRAM, OAM, open-bus-like behavior, and uncertain cartridge areas should not grant broad safe-region flags until each has focused contracts.
-
-## Profile Baseline: Runtime Boundary Costs
-
-Goal: keep a current measurement baseline so implementation work does not optimize stale pre-cleanup costs.
-
-Status: satisfied for the current ordering by the latest desktop CPU profile and the post-ROM-`LDMIA` Mario & Luigi boot-smoke counter read. Capture another desktop profile after a complete runtime-boundary or linked-session slice, but do not block the next implementation slice on more measurement because runtime-boundary pressure remains high and `live_reconcile` stayed zero.
-
-Future measurement tasks:
-
-- After the next full runtime-boundary slice, compare `service_runtime_step_cycles_with_proven_quiet_window`, `service_instruction_runtime_boundaries`, `service_recorded_exact_runtime_boundary_cycle`, `service_exact_runtime_boundary_cycle`, `machine_local_runtime_quiet_window`, generic runtime flushes, and quiet-window queries against PID 2696.
-- Check whether `live_reconcile` remains near zero in desktop-like execution.
-- After linked-session work, compare `run_linked_session_worker` and `step_machines_into_outcomes` against PID 2696.
-
-Decision from current data: continue Priority 1 block-owned deadline work. If a future desktop profile shows nonzero `live_reconcile`, use the top source bucket to choose the first runtime-generation owner.
-
-## Priority 1: Carry One Block-Owned Runtime Deadline
-
-Goal: ask once how many CPU cycles are safe before a hardware/runtime boundary, let the block consume that budget, then service the boundary once.
-
-The previous scheduler-only shortcut was unsafe because it bypassed live eventless-prefix reconciliation and could step past a timer boundary.
-
-Tasks:
-
-- Cache one conservative CPU execution deadline for a block attempt, covering PPU edges, timers, audio, serial/link, IRQ entry, low-power wake, DMA, audio MMIO replay, frame publication, and host observation.
-- Store the deadline as a proof token with source generations, not as an unchecked cycle count.
-- Extend the carried proven quiet-window model beyond the standard runtime-batched path so active-tail runs keep one block-owned runtime deadline across more exits and cursor transitions. First slice landed: unrelated-page WRAM writes preserve the active cursor and direct-safe store lanes can continue from their carried tail cursor when the current execution proof survives.
-- Let IRQ-entry and audio-MMIO replay deadlines stop active-tail bursts without a fresh broad runtime-boundary query. First slices landed for the carried proof classifier, focused IRQ-entry coverage, low-power exclusion coverage, direct IRQ-entry deadline cycle consumption, and a real split-step audio-MMIO replay overrun regression.
-- Reuse scheduler-only IRQ-entry proofs for low-power countdown continuation after wake has already been accepted. Landed slice: STOP wake IRQ entry reaches the vector with zero quiet-window queries, zero generic runtime flushes, and one proven eventless runtime flush during the countdown.
-- Avoid asking for block-owned runtime proofs on instructions that cannot consume them, and avoid dropping proofs once they have been queried. Landed slices now skip pre-instruction quiet-window queries for non-prebatchable sources unless a pending runtime batch needs its cached proof, and reuse one-cycle exact-boundary proofs for DMA-quiet/no-replay instruction service.
-- Reuse remaining carried quiet-window proofs across zero-batch prebatch boundaries, while clearing them on non-prebatchable, DMA, audio-replay, or generic fallback paths that advance runtime without consuming the proof.
-- Keep moving active-tail deadline exits from generic runtime service to carried-proof service when a focused test can show the proof still covers the consumed cycles. Landed slices: register-only active-tail run overrun with a two-cycle budget performs one initial quiet-window query, one proven eventless flush, and zero generic runtime flushes; the overrun-only follow-up step also services its remaining cycles with zero quiet-window queries and zero generic runtime flushes when scheduler-only deadlines do not intervene.
-- Service scheduler-only deadlines on conservative existing paths until each has focused tests.
-- Fall back immediately for diagnostics, active serial/JoyBus, pending DMA/service work, low-power state, audio replay, uncertain invalidation, or simultaneous boundaries that lack regression coverage.
-
-Done when `service_runtime_step_cycles_with_proven_quiet_window`, `service_runtime_step_cycles`, `service_instruction_runtime_boundaries`, `service_exact_runtime_boundary_cycle`, and exact-boundary cycle counts fall during quiet ROM/WRAM execution.
-
-## Priority 2: Widen Independent Linked-Session Windows
-
-Goal: stop forcing independent GBAs through unnecessarily small cross-machine step windows.
-
-Why now: linked-session worker and `step_machines_into_outcomes` are very visible in the latest desktop profile. Do this after one more runtime-boundary slice unless a newer profile makes linked-session stepping the top actionable bucket.
-
-Tasks:
-
-- Let independent GBAs run independently until serial/JoyBus/topology/TAS/debug/publication requirements force synchronization. First slices landed: single-console live desktop sessions use a 32k quiet cap without cross-machine boundary lookups, and multi-console Normal8/Normal32 sessions can use the proven idle serial-start deadline when the fastest guest-startable transfer for the current mode cannot reach completion before the coordinator regains control. Multiplayer owner-prepared propagation can now align secondaries after machine 0 has already consumed countdown cycles, but diagnostics, active serial transfers, pending JoyBus host work, unsupported serial modes, and Multiplayer guest-start sessions remain conservative.
-- Lift linked-session caps only after every machine proves a cross-machine quiet window.
-- Add an orchestrator-level serial-start deadline proof before widening multi-console linked sessions. First slice landed: the runtime consumes a bounded quiet-window limit from the orchestrator, and idle supported serial configurations can widen only up to the proven start-to-completion deadline or the 32k quiet cap.
-- Test that guest-started serial transfers land on the same emulated cycle under different allowed step windows. Landed slice: Normal8 and Normal32 guest-start regressions compare one-cycle stepping against the proven quiet-window limit. Multiplayer remains as a follow-up because widening exposed unstable guest-start timing through the current machine-runtime and link-propagation split.
-- Keep host publication cadence deterministic and bounded so desktop output still updates predictably. First slices landed: frame publications/events are appended into the reused step outcome instead of staged through temporary vectors, avoiding one extra completed-frame snapshot clone per published frame, and the live worker reuses its session-wide diagnostics policy bit inside the hot loop.
-- Avoid worker-thread dispatch overhead when the proven linked-session step window is intentionally tiny. First slice landed: live linked stepping falls back to serial machine stepping for windows up to 256 cycles, covering the current Normal8/Normal32 serial-start proof limits while preserving worker-thread stepping for larger windows.
-- Keep cross-machine quiet-window lookups allocation-light. First slice landed: the quiet-window path now scans for pending JoyBus host work without allocating a request vector and preallocates serial-port state collection for the known machine count.
-
-Done when linked-session stepping stops appearing as a major contributor for sessions with no active cable-visible transfer.
-
-## Priority 3: Keep Block Cursors And Decode Facts Hot
-
-Goal: pay block lookup and decode-cache costs once per run, not once per instruction-shaped step.
-
-Tasks:
-
-- Carry a block-owned cursor through active-tail execution and advance it locally until an exit condition invalidates the run.
-- Keep compact decoded op metadata next to the block tail cursor for direct-safe lanes.
-- Avoid reconstructing cached instruction fetch facts when the block plan already owns equivalent compact timing data.
-- Keep full decoded instruction lookup for fallback, diagnostics, invalidation-sensitive exits, and uncommon op families.
-- Add regression coverage for cursor invalidation after executable RAM writes, WAITCNT/prefetch changes, and control-flow exits.
-
-Done when active-tail cursor lookup, block slot lookup, decoded op slab lookup, and cached decoded instruction lookup stop being visible costs during safe ROM/WRAM block runs.
-
-## Priority 4: Prepare PPU Scanline Work, Then Optimize It
-
-Goal: improve visible-frame cost after CPU/runtime pressure stops dominating.
-
-The latest desktop profile shows visible scanline capture, bitmap scanline output, and object visibility caching. Keep this behind runtime/block work unless a newer capture shows PPU has become the top steady-state bottleneck.
-
-Likely targets:
-
-- Avoid recomputing object visibility caches when OAM and relevant display registers are unchanged for the scanline span.
-- Split bitmap-mode and tiled-mode fast paths so each avoids irrelevant per-scanline setup.
-- Reuse bitmap run/pixel cache state across stable scanlines where display registers and backing memory are unchanged.
-- Keep capture/publication copies bounded and avoid extra frame-buffer copies in desktop presentation.
-
-Done when PPU scanline capture remains the largest remaining bottleneck after generic CPU dispatch and runtime-boundary costs have fallen.
-
-## Priority 5: Watch Residual Thumb Block-Transfer Misses
-
-Goal: keep residual Thumb block-transfer heat explained without adding unsafe or low-value lanes.
-
-Already baseline:
-
-- Direct-safe `pop_no_pc` for aligned EWRAM/IWRAM stack loads.
-- Direct-safe `push_no_lr` for aligned EWRAM/IWRAM stack stores.
-- Direct-safe `push_lr` for aligned EWRAM/IWRAM stack stores.
-- Direct-safe `store_multiple_no_pc` for aligned EWRAM/IWRAM store-multiple.
-- Direct-safe `load_multiple_writeback_no_pc` for aligned EWRAM/IWRAM load-multiple without PC.
-- Direct-safe `load_multiple_writeback_no_pc` for aligned Game Pak ROM word reads covered by the existing direct-safe ROM load surface and WAITCNT/prefetch timing generation proof.
-- Compact accumulated timing for direct-safe block loads and stores.
-- Thumb block-transfer shape counters in boot-smoke text and JSON output.
-- Thumb block-transfer direct-safe miss diagnostics feed the existing direct-safe miss reason, region, and access-width counters.
-- Joined shape diagnostics are available in boot-smoke JSON/text output.
-- The latest Mario & Luigi idle read after the ROM `LDMIA` slice shows the former `load_multiple_writeback_no_pc` `game_pak_wait0` bucket is gone. Residual direct-safe Thumb block-transfer misses are `store_multiple_no_pc` in `io` with `unsupported_region`.
-
-Tasks:
-
-- Keep the focused ROM block-load contract narrow: aligned word-only `load_multiple_writeback_no_pc`, no PC loads, no base-in-list writeback ambiguity, and only surfaces accepted by the existing direct-safe ROM word proof.
-- Treat `store_multiple_no_pc` `io` misses as conservative hardware-visible stores unless a focused MMIO contract proves otherwise.
-- Revisit this only if a new profile shows Thumb block-transfer heat above runtime, linked-session, cursor/decode, and PPU costs.
-
-Done when `execute_thumb_opcode_with_optional_cached_decoded_instruction` and Thumb block-data-transfer helpers fall substantially in steady-state profiles for ROMs dominated by WRAM stack and data movement.
-
-## Priority 6: Keep Thumb Load/Store Coverage Profile-Led
-
-Goal: avoid adding more narrow single-load variants unless counters show they cover real remaining workload.
-
-Already baseline:
-
-- Direct-safe aligned Thumb immediate-offset and register-offset word stores to EWRAM/IWRAM.
-- Direct-safe aligned Thumb immediate-offset and register-offset byte, halfword, and word loads to EWRAM/IWRAM.
-- Direct-safe aligned Thumb immediate-offset and register-offset byte and halfword stores to EWRAM/IWRAM.
-- Executable WRAM direct-safe stores invalidate affected block plans and stop the carried active-tail cursor before another cached execution can observe stale code.
-
-Next tasks:
-
-- Do not add more EWRAM/IWRAM direct-safe load/store shapes until a broader ROM sample shows supported-region misses are hot.
-- If Thumb load/store remains hot after runtime and block-transfer work, add a shape-by-region summary or a tiny special-case lane only for a measured region class.
-- Start with ROM `game_pak_wait0` halfword/word reads only if they are proven common, side-effect-free, and timing-stable under WAITCNT/prefetch generation checks.
-- Keep ROM byte loads, MMIO, save/GPIO/RTC/EEPROM, palette/VRAM/OAM, unaligned behavior, and open-bus-like regions generic unless each gets a focused contract.
-
-Done when new captures show a specific Thumb load/store shape/region pair is hot enough to justify another direct-safe lane, or when the existing unsupported-region misses are intentionally left generic.
 
 ## Defer
 
 - Do not start a JIT plan. The target remains a block-threaded interpreter with direct safe surfaces.
 - Do not skip hardware-visible PPU/audio/timer/DMA timing for presentation speed.
 - Do not reintroduce scheduler-only fast paths that bypass eventless-prefix reconciliation.
-- Do not add more narrow direct-safe ARM load variants until counters show they are hot.
+- Do not add more narrow direct-safe ARM or Thumb memory variants until counters show a specific hot shape/region pair.
 - Do not add more proof helpers without a generation/invalidation story.
-- Reprofile after a complete priority slice, not after each helper-level cleanup.
+- Do not keep polishing linked-session micro-overhead before fixing the default active-machine count for ordinary desktop launches.
