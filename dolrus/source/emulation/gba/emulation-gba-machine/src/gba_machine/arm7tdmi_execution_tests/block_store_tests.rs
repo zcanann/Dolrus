@@ -64,6 +64,7 @@ const THUMB_LDRH_R1_R2_R3_REGISTER_OFFSET_OPCODE: u16 = 0x5AD1;
 const THUMB_LDRSB_R1_R2_R3_REGISTER_OFFSET_OPCODE: u16 = 0x56D1;
 const THUMB_LDRSH_R1_R2_R3_REGISTER_OFFSET_OPCODE: u16 = 0x5ED1;
 const THUMB_STR_R1_R2_IMMEDIATE_OPCODE: u16 = 0x6051;
+const THUMB_STR_R1_R2_IMMEDIATE_8_OPCODE: u16 = 0x6091;
 const THUMB_STRB_R1_R2_IMMEDIATE_OPCODE: u16 = 0x71D1;
 const THUMB_STRH_R1_R2_IMMEDIATE_OPCODE: u16 = 0x81D1;
 const THUMB_STR_R1_R2_R3_REGISTER_OFFSET_OPCODE: u16 = 0x50D1;
@@ -2575,6 +2576,54 @@ fn contiguous_direct_safe_thumb_immediate_load_tail_records_executable_span() {
 }
 
 #[test]
+fn contiguous_direct_safe_thumb_immediate_store_tail_reproves_after_same_page_store_effect() {
+    let mut generic_machine = build_thumb_register_then_two_immediate_ewram_store_block_test_machine(THUMB_DATA_ADDRESS - 4);
+    let mut direct_machine = build_thumb_register_then_two_immediate_ewram_store_block_test_machine(THUMB_DATA_ADDRESS - 4);
+    direct_machine.set_execution_diagnostics_enabled(false);
+    direct_machine.set_arm7tdmi_performance_counters_enabled(true);
+    direct_machine.reset_arm7tdmi_performance_counters();
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+
+    let mut generic_step_outcome = GbaMachineStepOutcome::default();
+    let mut direct_step_outcome = GbaMachineStepOutcome::default();
+    generic_machine
+        .step_into(16, &mut generic_step_outcome)
+        .unwrap();
+    direct_machine.step_into(16, &mut direct_step_outcome).unwrap();
+    let performance_counters = direct_machine.arm7tdmi_performance_counters();
+
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert!(
+        direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count() >= 2,
+        "expected the direct-safe machine to execute at least two contiguous immediate-offset stores through the direct path"
+    );
+    assert!(
+        performance_counters.runtime_safe_active_block_tail_direct_safe_span_run_max_instruction_count() >= 2,
+        "expected the executable span to re-prove and continue after a same-page store staled the prepared proof"
+    );
+    assert_eq!(direct_machine.memory_map.read_word(THUMB_DATA_ADDRESS).unwrap(), 0x55AA_1234);
+    assert_eq!(
+        direct_machine
+            .memory_map
+            .read_word(THUMB_DATA_ADDRESS + 4)
+            .unwrap(),
+        0x55AA_1234
+    );
+    assert_eq!(
+        generic_step_outcome.executed_arm7tdmi_instruction_count(),
+        direct_step_outcome.executed_arm7tdmi_instruction_count()
+    );
+    assert_runtime_visible_machine_state_matches(&generic_machine, &direct_machine);
+}
+
+#[test]
 fn direct_safe_thumb_immediate_rom_byte_load_tail_matches_generic_entry_runtime_state() {
     let mut generic_machine = build_thumb_rom_register_then_immediate_byte_load_block_test_machine();
     let mut direct_machine = build_thumb_rom_register_then_immediate_byte_load_block_test_machine();
@@ -4118,6 +4167,29 @@ fn build_thumb_register_then_two_immediate_ewram_load_block_test_machine(base_re
             program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
             register_file.apply_cpsr(program_status_register)?;
             register_file.write_register(1, 0)?;
+            register_file.write_register(2, base_register_value)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_thumb_register_then_two_immediate_ewram_store_block_test_machine(base_register_value: u32) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, THUMB_FIRST_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    write_halfword(&mut machine, THUMB_SECOND_INSTRUCTION_ADDRESS, THUMB_STR_R1_R2_IMMEDIATE_OPCODE);
+    write_halfword(&mut machine, THUMB_THIRD_INSTRUCTION_ADDRESS, THUMB_STR_R1_R2_IMMEDIATE_8_OPCODE);
+    write_halfword(&mut machine, THUMB_BRANCH_INSTRUCTION_ADDRESS, THUMB_BRANCH_TO_BLOCK_START_OPCODE);
+    write_word(&mut machine, THUMB_DATA_ADDRESS, 0);
+    write_word(&mut machine, THUMB_DATA_ADDRESS + 4, 0);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(1, 0x55AA_1234)?;
             register_file.write_register(2, base_register_value)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
         })

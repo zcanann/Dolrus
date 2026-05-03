@@ -1,0 +1,19 @@
+Session log 2026-05-03 16:57:24
+
+Continued the GBA performance architecture work on effect-driven direct-safe executable spans.
+
+Completed:
+- Changed direct-safe span execution so a stale prepared tape op can re-prove the current cursor inside the same span run instead of immediately falling back to the outer active-tail machinery.
+- Kept prepared tape as the fast prefix, but made effect execution capable of continuing after store-side proof invalidation when the current machine state can renew the proof.
+- Added a same-page Thumb immediate two-store regression. The first store intentionally stales the second prepared proof through WorkRAM page invalidation; the span runner now re-proves and continues, producing a multi-instruction direct-safe span.
+- Kept the independent-page ARM store regression from the prior slice to cover the simpler store-effect continuation case.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine contiguous_direct_safe_thumb_immediate_store_tail_reproves_after_same_page_store_effect --lib
+- cargo test -p emulation-gba-machine direct_safe --lib
+- cargo test -p emulation-gba-machine executable_span --lib
+- cargo test --workspace
+
+Notes:
+- This is a concrete step toward "run effects until proof breaks or can be renewed" rather than treating instruction classes as the architectural boundary.
