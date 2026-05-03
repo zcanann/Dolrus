@@ -605,11 +605,14 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let Some((base_register_index, destination_register_index, add_offset, offset, access_width)) = direct_safe_arm_halfword_signed_load_shape(opcode_bits)
+        let Some((base_register_index, destination_register_index, add_offset, pre_index, writeback, offset, access_width)) =
+            direct_safe_arm_halfword_signed_load_shape(opcode_bits)
         else {
             return Ok(None);
         };
-        if destination_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX {
+        if destination_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            || (writeback && (base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX || base_register_index == destination_register_index))
+        {
             return Ok(None);
         }
 
@@ -620,11 +623,12 @@ impl GbaMachine {
                 .arm7tdmi_register_file
                 .read_register(offset_register_index)?,
         };
-        let load_address = if add_offset {
+        let indexed_address = if add_offset {
             base_address.wrapping_add(offset_value)
         } else {
             base_address.wrapping_sub(offset_value)
         };
+        let load_address = if pre_index { indexed_address } else { base_address };
         if load_address != access_width.aligned_address(load_address) {
             return Ok(None);
         }
@@ -642,14 +646,16 @@ impl GbaMachine {
                 GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::two_registers(base_register_index, offset_register_index),
             ),
         };
+        let base_writeback = writeback.then(|| GbaMachineArm7tdmiDirectSafeBaseWriteback::new(base_register_index, indexed_address));
 
-        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_load(
+        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_load_with_base_writeback(
             memory_plan_kind,
             load_address,
             access_width,
             dependencies,
             destination_register_index,
             proof,
+            base_writeback,
         )))
     }
 
@@ -666,13 +672,16 @@ impl GbaMachine {
             base_register_index,
             source_register_index,
             add_offset,
-            pre_index: true,
-            writeback: false,
+            pre_index,
+            writeback,
             offset,
         }) = decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(opcode_bits)
         else {
             return Ok(None);
         };
+        if writeback && base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX {
+            return Ok(None);
+        }
 
         let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
         let offset_value = match offset {
@@ -681,11 +690,12 @@ impl GbaMachine {
                 .arm7tdmi_register_file
                 .read_register(offset_register_index)?,
         };
-        let store_address = if add_offset {
+        let indexed_address = if add_offset {
             base_address.wrapping_add(offset_value)
         } else {
             base_address.wrapping_sub(offset_value)
         };
+        let store_address = if pre_index { indexed_address } else { base_address };
         if store_address != Arm7tdmiMemoryAccessWidth::Halfword.aligned_address(store_address) {
             return Ok(None);
         }
@@ -703,14 +713,16 @@ impl GbaMachine {
                 GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::two_registers(base_register_index, offset_register_index),
             ),
         };
+        let base_writeback = writeback.then(|| GbaMachineArm7tdmiDirectSafeBaseWriteback::new(base_register_index, indexed_address));
 
-        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_store(
+        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_store_with_base_writeback(
             memory_plan_kind,
             store_address,
             Arm7tdmiMemoryAccessWidth::Halfword,
             dependencies,
             source_register_index,
             proof,
+            base_writeback,
         )))
     }
 
@@ -995,19 +1007,29 @@ const fn arm_shifted_register_operand_depends_on_status(offset_operand_spec: Arm
 
 fn direct_safe_arm_halfword_signed_load_shape(
     opcode_bits: u32
-) -> Option<(usize, usize, bool, Arm7tdmiArmHalfwordSignedDataTransferOffset, Arm7tdmiMemoryAccessWidth)> {
+) -> Option<(
+    usize,
+    usize,
+    bool,
+    bool,
+    bool,
+    Arm7tdmiArmHalfwordSignedDataTransferOffset,
+    Arm7tdmiMemoryAccessWidth,
+)> {
     match decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(opcode_bits)? {
         Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadHalfword {
             base_register_index,
             destination_register_index,
             add_offset,
-            pre_index: true,
-            writeback: false,
+            pre_index,
+            writeback,
             offset,
         } => Some((
             base_register_index,
             destination_register_index,
             add_offset,
+            pre_index,
+            writeback,
             offset,
             Arm7tdmiMemoryAccessWidth::Halfword,
         )),
@@ -1015,13 +1037,15 @@ fn direct_safe_arm_halfword_signed_load_shape(
             base_register_index,
             destination_register_index,
             add_offset,
-            pre_index: true,
-            writeback: false,
+            pre_index,
+            writeback,
             offset,
         } => Some((
             base_register_index,
             destination_register_index,
             add_offset,
+            pre_index,
+            writeback,
             offset,
             Arm7tdmiMemoryAccessWidth::Byte,
         )),
@@ -1029,13 +1053,15 @@ fn direct_safe_arm_halfword_signed_load_shape(
             base_register_index,
             destination_register_index,
             add_offset,
-            pre_index: true,
-            writeback: false,
+            pre_index,
+            writeback,
             offset,
         } => Some((
             base_register_index,
             destination_register_index,
             add_offset,
+            pre_index,
+            writeback,
             offset,
             Arm7tdmiMemoryAccessWidth::Halfword,
         )),

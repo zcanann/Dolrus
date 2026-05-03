@@ -1,0 +1,21 @@
+Session focus:
+- Continued the GBA performance architecture plan after the ARM immediate writeback checkpoint.
+- Stayed on the requested direction: widen modeled memory effects so active-tail execution consumes effect plans instead of falling back to generic instruction dispatch.
+
+Changes:
+- Extended direct-safe ARM halfword/signed load proof to carry pre/post-index address selection and optional base writeback.
+- Extended direct-safe ARM halfword store proof to carry post-index writeback as part of the store effect.
+- Relaxed conservative halfword/signed preclassification so immediate/register-offset writeback cases can attempt direct-safe planning when PC/base hazards are excluded.
+- Added ARM LDRH/STRH post-increment active-tail tests that compare direct-safe repeated effect execution against generic runtime-visible state.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine direct_safe_arm_immediate_halfword_load_writeback_tail_matches_generic_entry_runtime_state --lib`
+- `cargo test -p emulation-gba-machine direct_safe_arm_immediate_halfword_store_writeback_tail_matches_generic_entry_runtime_state --lib`
+- `cargo test -p emulation-gba-machine direct_safe --lib`
+- `cargo test -p emulation-gba-machine executable_span --lib`
+- `cargo test --workspace`
+
+Result:
+- ARM halfword post-increment load/store cases now feed the direct-safe active-tail path as modeled memory effects with explicit base writeback.
+- This keeps collapsing instruction-local side effects into span/effect metadata, which is the current architectural priority.
