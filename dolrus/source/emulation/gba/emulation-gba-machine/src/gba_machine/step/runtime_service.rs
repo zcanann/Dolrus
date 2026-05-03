@@ -231,6 +231,28 @@ fn service_eventless_runtime_advance(
     Ok(())
 }
 
+fn service_failed_prefix_eventless_runtime_advance(
+    machine: &mut GbaMachine,
+    step_outcome: &mut GbaMachineStepOutcome,
+    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
+    active_cycle_count: &mut u32,
+    eventless_advance_cycle_count: u32,
+    step_collection: GbaMachineStepCollection,
+) -> Result<(), DolrusError> {
+    record_failed_eventless_runtime_advance_if_collecting(step_outcome, step_collection);
+    service_eventless_runtime_advance(
+        machine,
+        step_outcome,
+        runtime_boundary_accumulator,
+        eventless_advance_cycle_count,
+        step_collection,
+    )?;
+    *active_cycle_count = active_cycle_count
+        .checked_sub(eventless_advance_cycle_count)
+        .ok_or_else(|| DolrusError::new("gba machine eventless runtime prefix exceeded the remaining active cycle count"))?;
+    Ok(())
+}
+
 fn record_runtime_boundary_reason_diagnostics(
     step_outcome: &mut GbaMachineStepOutcome,
     boundary_reasons: GbaMachineRuntimeBoundaryReasonSet,
@@ -498,15 +520,14 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
             if eventless_advance_cycle_count == 0 {
                 record_failed_eventless_runtime_advance_if_collecting(step_outcome, step_collection);
             } else {
-                record_failed_eventless_runtime_advance_if_collecting(step_outcome, step_collection);
-                service_eventless_runtime_advance(
+                service_failed_prefix_eventless_runtime_advance(
                     machine,
                     step_outcome,
                     runtime_boundary_accumulator,
+                    &mut active_cycle_count,
                     eventless_advance_cycle_count,
                     step_collection,
                 )?;
-                active_cycle_count -= eventless_advance_cycle_count;
             }
         } else {
             record_failed_eventless_runtime_advance_if_collecting(step_outcome, step_collection);
@@ -517,15 +538,14 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
         }
 
         if eventless_advance_cycle_count != 0 {
-            record_failed_eventless_runtime_advance_if_collecting(step_outcome, step_collection);
-            service_eventless_runtime_advance(
+            service_failed_prefix_eventless_runtime_advance(
                 machine,
                 step_outcome,
                 runtime_boundary_accumulator,
+                &mut active_cycle_count,
                 eventless_advance_cycle_count,
                 step_collection,
             )?;
-            active_cycle_count -= eventless_advance_cycle_count;
         } else {
             record_failed_eventless_runtime_advance_if_collecting(step_outcome, step_collection);
         }

@@ -1,0 +1,18 @@
+GBA failed-prefix eventless service checkpoint.
+
+Context:
+- Continued after extracting the failed-eventless diagnostic helper.
+- The generic fallback path still repeated the "record failed prefix, service eventless advance, subtract from active cycles" sequence.
+
+Changes:
+- Added `service_failed_prefix_eventless_runtime_advance`.
+- Replaced the duplicated fallback prefix-service blocks with the shared helper.
+- Added checked subtraction for the active-cycle reduction in that helper.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended task:
+- Continue shrinking `service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler`; the proven exact-boundary paths now stand out as the next duplicated counter/service shape.
