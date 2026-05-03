@@ -1598,7 +1598,7 @@ fn direct_safe_thumb_immediate_load_tail_matches_generic_entry_runtime_state() {
 }
 
 #[test]
-fn contiguous_direct_safe_thumb_immediate_load_tail_records_effect_run() {
+fn contiguous_direct_safe_thumb_immediate_load_tail_records_executable_span() {
     let mut generic_machine = build_thumb_register_then_two_immediate_ewram_load_block_test_machine(THUMB_DATA_ADDRESS - 4);
     let mut direct_machine = build_thumb_register_then_two_immediate_ewram_load_block_test_machine(THUMB_DATA_ADDRESS - 4);
     direct_machine.set_execution_diagnostics_enabled(false);

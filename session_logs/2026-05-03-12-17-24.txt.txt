@@ -1,0 +1,23 @@
+GBA executable span naming checkpoint.
+
+Context:
+- Continued the owner-directed rewrite toward proof-gated span execution instead of instruction-boundary micro-optimizations.
+- The previous direct-safe grouped path still lived under effect-tape naming, which made the next architecture step harder to see in code.
+
+Changes:
+- Renamed the direct-safe grouped execution module from `arm7tdmi_effect_tape` to `arm7tdmi_executable_span`.
+- Renamed the direct-safe grouped run and active-tail candidate types around `ExecutableSpan` terminology.
+- Updated active-tail execution to talk about the active direct-safe executable span instead of an effect run.
+- Renamed the direct-safe grouped execution tests to match the new architecture language.
+- No behavior change was intended; this checkpoint gives the next work a clear home for preclassified execution facts.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine executable_span`
+- `cargo test -p emulation-gba-machine contiguous_direct_safe_thumb_immediate_load_tail_records_executable_span`
+- `cargo test -p emulation-gba-machine direct_safe_memory_plan_run_counts_preclassify_contiguous_supported_memory_plans`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next recommended task:
+- Split direct-safe memory-plan proof from direct-safe execution so an executable span can eventually carry already-proven plan facts instead of re-deriving the proof for every op.
