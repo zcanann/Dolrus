@@ -1,0 +1,18 @@
+GBA instruction audio-MMIO replay extraction checkpoint.
+
+Context:
+- Continuing the code-rot cleanup around the GBA step path after extracting runtime windows, runtime service, and runtime hardware stepping.
+
+Changes:
+- Extracted instruction-scoped audio MMIO replay from `gba_machine/step.rs` into `gba_machine/step/instruction_audio_mmio_replay.rs`.
+  - Moved replay start/continue, replay slice stepping, replay segment runtime service, replay write-event search, and replay write application.
+  - This leaves the replay oddball path out of the remaining CPU proof/step-control code.
+  - `step.rs` is now roughly 1797 lines; the new replay module is roughly 183 lines.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next recommended task:
+- Extract instruction-source proof selection from `step.rs` into a dedicated module. Then begin replacing the active-tail direct-safe candidate with a real direct-safe effect-tape record backed by the explicit runtime-window proof surface.
