@@ -754,8 +754,18 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     runtime_boundary_live_reconcile_source_counts: [u64; GBA_MACHINE_ARM7TDMI_RUNTIME_BOUNDARY_LIVE_RECONCILE_SOURCE_COUNT],
     decode_cache_lookup_count: u64,
     decode_cache_hit_count: u64,
+    rom_decode_cache_lookup_count: u64,
+    rom_decode_cache_hit_count: u64,
     block_cache_lookup_count: u64,
     block_cache_hit_count: u64,
+    rom_block_cache_lookup_count: u64,
+    rom_block_cache_hit_count: u64,
+    block_compile_attempt_count: u64,
+    block_compile_success_count: u64,
+    block_compile_negative_count: u64,
+    rom_block_compile_attempt_count: u64,
+    rom_block_compile_success_count: u64,
+    rom_block_compile_negative_count: u64,
     active_block_tail_cursor_lookup_count: u64,
     active_block_tail_cursor_hit_count: u64,
     fallback_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_BLOCK_FALLBACK_REASON_COUNT],
@@ -920,12 +930,52 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         self.decode_cache_hit_count
     }
 
+    pub const fn rom_decode_cache_lookup_count(self) -> u64 {
+        self.rom_decode_cache_lookup_count
+    }
+
+    pub const fn rom_decode_cache_hit_count(self) -> u64 {
+        self.rom_decode_cache_hit_count
+    }
+
     pub const fn block_cache_lookup_count(self) -> u64 {
         self.block_cache_lookup_count
     }
 
     pub const fn block_cache_hit_count(self) -> u64 {
         self.block_cache_hit_count
+    }
+
+    pub const fn rom_block_cache_lookup_count(self) -> u64 {
+        self.rom_block_cache_lookup_count
+    }
+
+    pub const fn rom_block_cache_hit_count(self) -> u64 {
+        self.rom_block_cache_hit_count
+    }
+
+    pub const fn block_compile_attempt_count(self) -> u64 {
+        self.block_compile_attempt_count
+    }
+
+    pub const fn block_compile_success_count(self) -> u64 {
+        self.block_compile_success_count
+    }
+
+    pub const fn block_compile_negative_count(self) -> u64 {
+        self.block_compile_negative_count
+    }
+
+    pub const fn rom_block_compile_attempt_count(self) -> u64 {
+        self.rom_block_compile_attempt_count
+    }
+
+    pub const fn rom_block_compile_success_count(self) -> u64 {
+        self.rom_block_compile_success_count
+    }
+
+    pub const fn rom_block_compile_negative_count(self) -> u64 {
+        self.rom_block_compile_negative_count
     }
 
     pub const fn active_block_tail_cursor_lookup_count(self) -> u64 {
@@ -1318,11 +1368,18 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     pub(crate) fn record_decode_cache_lookup(
         &mut self,
         hit: bool,
+        rom: bool,
     ) {
         if self.enabled {
             self.decode_cache_lookup_count = self.decode_cache_lookup_count.saturating_add(1);
             if hit {
                 self.decode_cache_hit_count = self.decode_cache_hit_count.saturating_add(1);
+            }
+            if rom {
+                self.rom_decode_cache_lookup_count = self.rom_decode_cache_lookup_count.saturating_add(1);
+                if hit {
+                    self.rom_decode_cache_hit_count = self.rom_decode_cache_hit_count.saturating_add(1);
+                }
             }
         }
     }
@@ -1331,11 +1388,52 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     pub(crate) fn record_block_cache_lookup(
         &mut self,
         hit: bool,
+        rom: bool,
     ) {
         if self.enabled {
             self.block_cache_lookup_count = self.block_cache_lookup_count.saturating_add(1);
             if hit {
                 self.block_cache_hit_count = self.block_cache_hit_count.saturating_add(1);
+            }
+            if rom {
+                self.rom_block_cache_lookup_count = self.rom_block_cache_lookup_count.saturating_add(1);
+                if hit {
+                    self.rom_block_cache_hit_count = self.rom_block_cache_hit_count.saturating_add(1);
+                }
+            }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_block_compile_attempt(
+        &mut self,
+        rom: bool,
+    ) {
+        if self.enabled {
+            self.block_compile_attempt_count = self.block_compile_attempt_count.saturating_add(1);
+            if rom {
+                self.rom_block_compile_attempt_count = self.rom_block_compile_attempt_count.saturating_add(1);
+            }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_block_compile_result(
+        &mut self,
+        compiled: bool,
+        rom: bool,
+    ) {
+        if self.enabled {
+            if compiled {
+                self.block_compile_success_count = self.block_compile_success_count.saturating_add(1);
+                if rom {
+                    self.rom_block_compile_success_count = self.rom_block_compile_success_count.saturating_add(1);
+                }
+            } else {
+                self.block_compile_negative_count = self.block_compile_negative_count.saturating_add(1);
+                if rom {
+                    self.rom_block_compile_negative_count = self.rom_block_compile_negative_count.saturating_add(1);
+                }
             }
         }
     }
@@ -1649,6 +1747,46 @@ mod tests {
             counters.direct_safe_memory_plan_missing_reason_counts()[GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedRegion.index()],
             0
         );
+    }
+
+    #[test]
+    fn rom_decode_and_block_prep_counters_reset_while_preserving_enabled_flag() {
+        let mut counters = GbaMachineArm7tdmiPerformanceCounters::default();
+        counters.set_enabled(true);
+
+        counters.record_decode_cache_lookup(true, true);
+        counters.record_decode_cache_lookup(false, false);
+        counters.record_block_cache_lookup(true, true);
+        counters.record_block_cache_lookup(false, false);
+        counters.record_block_compile_attempt(true);
+        counters.record_block_compile_result(true, true);
+        counters.record_block_compile_attempt(false);
+        counters.record_block_compile_result(false, false);
+
+        assert_eq!(counters.decode_cache_lookup_count(), 2);
+        assert_eq!(counters.decode_cache_hit_count(), 1);
+        assert_eq!(counters.rom_decode_cache_lookup_count(), 1);
+        assert_eq!(counters.rom_decode_cache_hit_count(), 1);
+        assert_eq!(counters.block_cache_lookup_count(), 2);
+        assert_eq!(counters.block_cache_hit_count(), 1);
+        assert_eq!(counters.rom_block_cache_lookup_count(), 1);
+        assert_eq!(counters.rom_block_cache_hit_count(), 1);
+        assert_eq!(counters.block_compile_attempt_count(), 2);
+        assert_eq!(counters.block_compile_success_count(), 1);
+        assert_eq!(counters.block_compile_negative_count(), 1);
+        assert_eq!(counters.rom_block_compile_attempt_count(), 1);
+        assert_eq!(counters.rom_block_compile_success_count(), 1);
+        assert_eq!(counters.rom_block_compile_negative_count(), 0);
+
+        counters.reset_counts();
+
+        assert!(counters.enabled());
+        assert_eq!(counters.decode_cache_lookup_count(), 0);
+        assert_eq!(counters.rom_decode_cache_lookup_count(), 0);
+        assert_eq!(counters.block_cache_lookup_count(), 0);
+        assert_eq!(counters.rom_block_cache_lookup_count(), 0);
+        assert_eq!(counters.block_compile_attempt_count(), 0);
+        assert_eq!(counters.rom_block_compile_attempt_count(), 0);
     }
 
     #[test]

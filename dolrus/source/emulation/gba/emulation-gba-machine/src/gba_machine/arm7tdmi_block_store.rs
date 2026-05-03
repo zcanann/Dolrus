@@ -2026,9 +2026,13 @@ impl GbaMachine {
             return Ok(None);
         }
 
+        let rom_lookup = self
+            .memory_map
+            .common_visible_rom_local_address(instruction_address)
+            .is_some();
         if let Some(active_block_op) = self.consume_active_arm7tdmi_block_decoded_instruction_for_execution(execution_mode, instruction_address)? {
             self.arm7tdmi_performance_counters
-                .record_block_cache_lookup(true);
+                .record_block_cache_lookup(true, rom_lookup);
             return Ok(Some(active_block_op));
         }
 
@@ -2040,8 +2044,9 @@ impl GbaMachine {
         let cached_block_slot_state = self
             .arm7tdmi_block_store
             .cached_block_slot_state(lane_selector, local_address)?;
+        let rom_lane = lane_selector.is_rom();
         self.arm7tdmi_performance_counters
-            .record_block_cache_lookup(cached_block_slot_state.flatten().is_some());
+            .record_block_cache_lookup(cached_block_slot_state.flatten().is_some(), rom_lane);
         match cached_block_slot_state {
             Some(Some(block_handle)) => {
                 let Some(first_block_op) = self
@@ -2056,7 +2061,9 @@ impl GbaMachine {
             None => {}
         }
 
-        let Some(compiled_block_handle) = compile_conservative_block_for_execution_address(
+        self.arm7tdmi_performance_counters
+            .record_block_compile_attempt(rom_lane);
+        let compiled_block_handle = compile_conservative_block_for_execution_address(
             &mut self.arm7tdmi_block_store,
             &mut self.arm7tdmi_decode_cache,
             &mut self.memory_map,
@@ -2064,8 +2071,10 @@ impl GbaMachine {
             execution_mode,
             lane_selector,
             local_address,
-        )?
-        else {
+        )?;
+        self.arm7tdmi_performance_counters
+            .record_block_compile_result(compiled_block_handle.is_some(), rom_lane);
+        let Some(compiled_block_handle) = compiled_block_handle else {
             return Ok(None);
         };
 

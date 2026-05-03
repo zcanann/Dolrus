@@ -1,0 +1,38 @@
+Session: ROM/cache prep duplication counters for shared-ROM performance work
+
+Context
+- Continued the GBA performance architecture plan after the owner asked to pursue cached ROM facts and larger buckets rather than more tiny hot-loop crumbs.
+- Read the required execution context earlier in the session: README.md, docs/architecture/dependency-rules.md, and the latest two session logs.
+- Previous architecture note already established that repeated-ROM loading shares normalized ROM bytes through the cartridge load plan, but decode cache and active block metadata are still machine-local.
+
+Changes
+- Added ARM7TDMI performance counters for ROM-specific decode-cache lookups/hits, ROM-specific block-cache lookups/hits, and block compile attempt/success/negative counts.
+- Wired the decode-cache and block-cache paths to classify ROM vs non-ROM lookups without adding synchronization or changing execution behavior.
+- Counted conservative block compile attempts and whether they produced a cached block or a negative cache entry.
+- Exposed the new fields through headless boot-smoke JSON and console output.
+- Added all-linked-machine aggregate cache/build counters in runtime diagnostics so four-GBA probes report the actual duplicated same-ROM footprint instead of only machine 0.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md to record the counter result and make shared immutable ROM decode/block metadata the next concrete preprocessing target.
+- Captured a four-GBA Mario & Luigi 2s idle boot-smoke report at captures/gba-boot-smoke-mario-luigi-2026-05-02-rom-cache-prep-counters.json.
+
+Measurement
+- The new probe reported machine-0 ROM counters:
+  - rom_decode=131651/131651
+  - rom_block=66595/131651
+  - rom_block_compile=105/108/213
+- The all-machine aggregate reported:
+  - rom_decode=526604/526604
+  - rom_block=266380/526604
+  - rom_block_compile=420/432/852
+- The all-machine counts are exactly 4x machine 0 for this same-ROM four-GBA run, confirming duplicated immutable ROM decode/block discovery across linked consoles.
+
+Verification
+- cargo test -p emulation-gba-machine rom_decode_and_block_prep_counters_reset_while_preserving_enabled_flag
+- cargo test -p runtime-gba-session
+- cargo test -p app-headless boot_smoke
+- cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-rom-cache-prep-counters.json"
+- cargo test --workspace
+
+Next
+- Prototype a shared ROM analysis object keyed by normalized ROM bytes or ROM hash.
+- First target should be immutable decoded instruction records and conservative ROM block/span metadata, with per-machine waitstate/prefetch/runtime proof validation left local.
+- Avoid adding Rayon until shared-cache lookup/publish costs and cold-prep cost justify parallel load-time or background prep.

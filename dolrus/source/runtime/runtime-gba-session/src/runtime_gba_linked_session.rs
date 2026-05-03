@@ -341,6 +341,14 @@ fn run_linked_session_worker(
                         .map_err(|error| format!("Live linked GBA session diagnostic machine lookup failed: {}", error.message()))?;
                     diagnostics_accumulator.record_step(machine, machine_step_outcome);
                 }
+                let mut all_machine_arm7tdmi_performance_counters = Vec::with_capacity(step_outcome.machine_step_outcomes().len());
+                for machine_index in 0..step_outcome.machine_step_outcomes().len() {
+                    let machine = linked_session
+                        .machine(machine_index)
+                        .map_err(|error| format!("Live linked GBA session diagnostic machine {machine_index} lookup failed: {}", error.message()))?;
+                    all_machine_arm7tdmi_performance_counters.push(machine.arm7tdmi_performance_counters());
+                }
+                diagnostics_accumulator.record_all_machine_arm7tdmi_performance_counters(all_machine_arm7tdmi_performance_counters);
             }
             publish_mixed_audio_samples(audio_callback, &step_outcome, &mut mixed_audio_samples);
 

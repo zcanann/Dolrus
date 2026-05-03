@@ -58,6 +58,7 @@ Keep this short. Finished implementation details belong in session logs, not in 
 - Active-tail cursor continuation construction now builds cached decoded instructions directly from slab columns instead of materializing temporary decoded block ops.
 - Forced-blank visible scanline capture now bypasses the PPU scanline renderer and fills/marks the machine visible frame directly.
 - Repeated-ROM session loading currently shares cartridge load-plan bytes, but not per-ROM decoded instruction metadata or block-span metadata. There is no direct workspace Rayon dependency today; Rayon is present only transitively, so any parallel preprocessing slice should add an explicit dependency only after counters show duplicated prep work worth moving off the live path.
+- ROM/cache prep counters are now visible in boot-smoke JSON and console output for both machine 0 and all linked machines. A 2026-05-02 four-GBA Mario & Luigi 2s idle probe wrote `captures/gba-boot-smoke-mario-luigi-2026-05-02-rom-cache-prep-counters.json` and reported all-machine `rom_decode=526604/526604`, `rom_block=266380/526604`, and `rom_block_compile=420/432/852`; these are exactly 4x the machine-0 counts, so same-ROM sessions are currently duplicating immutable ROM decode/block discovery across machines.
 
 ## Active Priority Order
 
@@ -87,13 +88,14 @@ Why now: four-GBA Mario & Luigi is the production baseline, and the profile is d
 
 Tasks:
 
-- Add counters or a boot-smoke timing split for ROM decode-cache misses, ROM block-cache builds, active block commits, block-span readiness, ROM load-plan time, and duplicated same-ROM work across the four machines.
+- Use the new machine-0 and all-machine ROM/cache prep counters as the gate for this slice: ROM decode-cache lookups/hits, ROM block-cache lookups/hits, block compile successes, block compile negatives, and all-machine duplication ratio.
+- Add the remaining missing timing splits only where needed: ROM load-plan time, shared-cache publish/lookup time, background block-prep wait/miss time, and thread-pool startup/dispatch overhead if Rayon enters the design.
 - Inventory what can be immutable and shared by ROM identity: raw opcode bits, Thumb/ARM decoded instruction records, opcode family/handler classification, static control-flow boundaries, direct-safe candidate shapes, register-only run lengths, block-transfer shape metadata, and region-independent timing classes.
 - Keep mutable facts machine-local or generation-keyed: WAITCNT/prefetch timing, executable WRAM, MMIO, save/GPIO/RTC/EEPROM, interrupt/DMA/timer/audio/serial state, and any runtime-boundary proof.
-- Prototype a shared ROM analysis object keyed by normalized ROM bytes or ROM hash, then let each machine validate cheap per-machine generations before consuming shared decoded instruction or block-span metadata.
+- Prototype a shared ROM analysis object keyed by normalized ROM bytes or ROM hash. First target: immutable decoded instruction and conservative block-span metadata for ROM pages, with machines validating cheap per-machine waitstate/prefetch/runtime facts before executing from the shared metadata.
 - Consider Rayon for load-time parallel ROM page decode and static block-boundary discovery only after the counters show enough cold/prep cost to amortize thread-pool overhead.
 - Consider a background hot-block preparation worker that receives observed ROM PCs and prepares immutable block/span metadata ahead of the emulation thread, without touching mutable machine state.
-- Consider cross-machine sharing where the first machine that discovers a hot ROM block publishes immutable metadata for the other three machines to consume.
+- Consider cross-machine sharing where the first machine that discovers a hot ROM block publishes immutable metadata for the other three machines to consume. The first concrete win target is turning the current 4x all-machine ROM block compile count into roughly 1x compile plus 3x shared metadata hits, without locking in the instruction hot loop.
 - Reject parallelizing normal MMIO, WRAM execution, PPU timing, DMA service, serial/link synchronization, or runtime-boundary service unless a focused deterministic contract proves it is not changing emulated ordering.
 
 Done when same-ROM four-GBA sessions no longer pay four independent costs for ROM decode/block metadata, and either the four-GBA boot-time benchmark improves or the audit proves this path is not large enough to justify Rayon/background infrastructure.
