@@ -2,8 +2,16 @@ use common_errors::DolrusError;
 use emulation_gba_loader::{GbaProgramLoadReport, GbaProgramLoadRequest, GbaProgramLoader};
 use emulation_gba_machine::GbaMachine;
 use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId, SessionTopologySummary};
+use std::thread;
 
 use super::{GBA_LINKED_MAX_MACHINE_COUNT, GbaLinkedSession};
+
+const GBA_LINKED_MACHINE_LOAD_THREAD_STACK_SIZE: usize = 8 * 1024 * 1024;
+
+struct LoadedMachineSlot {
+    machine: GbaMachine,
+    load_report: Option<GbaProgramLoadReport>,
+}
 
 impl GbaLinkedSession {
     pub fn new(
@@ -50,39 +58,19 @@ impl GbaLinkedSession {
         session_id: SessionId,
         machine_load_requests: &[GbaProgramLoadRequest<'_>],
     ) -> Result<Self, DolrusError> {
-        let mut machines = super::super::GbaLinkedSessionMachineVec::new();
-        let mut machine_load_reports = super::super::GbaLinkedSessionMachineVec::new();
-
-        for machine_load_request in machine_load_requests {
-            let (machine, load_report) = GbaProgramLoader::load_machine(machine_load_request.clone())?;
-            machines.push(machine);
-            machine_load_reports.push(Some(load_report));
-        }
-
-        Self::from_machine_parts(session_id, machines, machine_load_reports)
+        let optional_machine_load_requests = machine_load_requests
+            .iter()
+            .cloned()
+            .map(Some)
+            .collect::<super::super::GbaLinkedSessionMachineVec<_>>();
+        Self::from_optional_program_load_requests(session_id, &optional_machine_load_requests)
     }
 
     pub fn from_optional_program_load_requests(
         session_id: SessionId,
         optional_machine_load_requests: &[Option<GbaProgramLoadRequest<'_>>],
     ) -> Result<Self, DolrusError> {
-        let mut machines = super::super::GbaLinkedSessionMachineVec::new();
-        let mut machine_load_reports = super::super::GbaLinkedSessionMachineVec::new();
-
-        for machine_load_request in optional_machine_load_requests {
-            match machine_load_request {
-                Some(machine_load_request) => {
-                    let (machine, load_report) = GbaProgramLoader::load_machine(machine_load_request.clone())?;
-                    machines.push(machine);
-                    machine_load_reports.push(Some(load_report));
-                }
-                None => {
-                    machines.push(GbaMachine::new()?);
-                    machine_load_reports.push(None);
-                }
-            }
-        }
-
+        let (machines, machine_load_reports) = load_optional_machine_slots(optional_machine_load_requests)?;
         Self::from_machine_parts(session_id, machines, machine_load_reports)
     }
 
@@ -172,6 +160,89 @@ impl GbaLinkedSession {
         session.synchronize_topology()?;
 
         Ok(session)
+    }
+}
+
+fn load_optional_machine_slots(
+    optional_machine_load_requests: &[Option<GbaProgramLoadRequest<'_>>]
+) -> Result<
+    (
+        super::super::GbaLinkedSessionMachineVec<GbaMachine>,
+        super::super::GbaLinkedSessionMachineVec<Option<GbaProgramLoadReport>>,
+    ),
+    DolrusError,
+> {
+    if optional_machine_load_requests.len() <= 1 {
+        let mut machines = super::super::GbaLinkedSessionMachineVec::new();
+        let mut machine_load_reports = super::super::GbaLinkedSessionMachineVec::new();
+        for machine_load_request in optional_machine_load_requests {
+            let loaded_slot = load_optional_machine_slot(machine_load_request.clone())?;
+            machines.push(loaded_slot.machine);
+            machine_load_reports.push(loaded_slot.load_report);
+        }
+
+        return Ok((machines, machine_load_reports));
+    }
+
+    let loaded_slots = thread::scope(|scope| -> Result<super::super::GbaLinkedSessionMachineVec<LoadedMachineSlot>, DolrusError> {
+        let mut handles = super::super::GbaLinkedSessionMachineVec::with_capacity(optional_machine_load_requests.len());
+        for (machine_index, machine_load_request) in optional_machine_load_requests.iter().cloned().enumerate() {
+            let handle = thread::Builder::new()
+                .name(format!("gba-linked-session-load-{machine_index}"))
+                .stack_size(GBA_LINKED_MACHINE_LOAD_THREAD_STACK_SIZE)
+                .spawn_scoped(scope, move || load_optional_machine_slot(machine_load_request))
+                .map_err(|error| DolrusError::new(format!("failed to spawn GBA linked session machine load worker {machine_index}: {error}")))?;
+            handles.push(handle);
+        }
+
+        let mut loaded_slots = super::super::GbaLinkedSessionMachineVec::with_capacity(handles.len());
+        let mut first_error = None;
+        for (machine_index, handle) in handles.into_iter().enumerate() {
+            match handle.join() {
+                Ok(Ok(loaded_slot)) => loaded_slots.push(loaded_slot),
+                Ok(Err(error)) => {
+                    if first_error.is_none() {
+                        first_error = Some(error);
+                    }
+                }
+                Err(_panic_payload) => {
+                    if first_error.is_none() {
+                        first_error = Some(DolrusError::new(format!("GBA linked session machine load worker {machine_index} panicked")));
+                    }
+                }
+            }
+        }
+
+        if let Some(error) = first_error {
+            return Err(error);
+        }
+
+        Ok(loaded_slots)
+    })?;
+
+    let mut machines = super::super::GbaLinkedSessionMachineVec::with_capacity(loaded_slots.len());
+    let mut machine_load_reports = super::super::GbaLinkedSessionMachineVec::with_capacity(loaded_slots.len());
+    for loaded_slot in loaded_slots {
+        machines.push(loaded_slot.machine);
+        machine_load_reports.push(loaded_slot.load_report);
+    }
+
+    Ok((machines, machine_load_reports))
+}
+
+fn load_optional_machine_slot(machine_load_request: Option<GbaProgramLoadRequest<'_>>) -> Result<LoadedMachineSlot, DolrusError> {
+    match machine_load_request {
+        Some(machine_load_request) => {
+            let (machine, load_report) = GbaProgramLoader::load_machine(machine_load_request)?;
+            Ok(LoadedMachineSlot {
+                machine,
+                load_report: Some(load_report),
+            })
+        }
+        None => Ok(LoadedMachineSlot {
+            machine: GbaMachine::new()?,
+            load_report: None,
+        }),
     }
 }
 
