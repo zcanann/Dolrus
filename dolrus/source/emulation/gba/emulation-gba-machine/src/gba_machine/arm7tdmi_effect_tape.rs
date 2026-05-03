@@ -1,14 +1,44 @@
 use super::GbaMachine;
-use super::arm7tdmi_block_store::GbaMachineArm7tdmiActiveBlockTailCursor;
+use super::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiBlockMemoryPlanKind};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiDirectSafeEffectRun {
+    memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
+    start_instruction_address: u32,
     remaining_op_count: u16,
 }
 
 impl GbaMachineArm7tdmiDirectSafeEffectRun {
-    const fn new(remaining_op_count: u16) -> Option<Self> {
-        if remaining_op_count == 0 { None } else { Some(Self { remaining_op_count }) }
+    const fn new(
+        memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
+        start_instruction_address: u32,
+        remaining_op_count: u16,
+    ) -> Option<Self> {
+        if remaining_op_count == 0 || matches!(memory_plan_kind, GbaMachineArm7tdmiBlockMemoryPlanKind::None) {
+            None
+        } else {
+            Some(Self {
+                memory_plan_kind,
+                start_instruction_address,
+                remaining_op_count,
+            })
+        }
+    }
+
+    fn from_active_tail_cursor(active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor) -> Option<Self> {
+        Self::new(
+            active_block_tail_cursor.memory_plan_kind(),
+            active_block_tail_cursor.instruction_address(),
+            active_block_tail_cursor.remaining_direct_safe_memory_plan_run_op_count(),
+        )
+    }
+
+    const fn should_skip_register_only_probe(self) -> bool {
+        !matches!(self.memory_plan_kind, GbaMachineArm7tdmiBlockMemoryPlanKind::None) && self.remaining_op_count != 0
+    }
+
+    const fn start_instruction_address(self) -> u32 {
+        self.start_instruction_address
     }
 
     const fn remaining_op_count(self) -> u16 {
@@ -31,7 +61,8 @@ pub(super) struct GbaMachineArm7tdmiActiveTailEffectTapeCandidate {
 
 impl GbaMachineArm7tdmiActiveTailEffectTapeCandidate {
     pub(super) fn should_skip_register_only_probe(self) -> bool {
-        self.remaining_direct_safe_op_count() != 0
+        self.direct_safe_run
+            .is_some_and(GbaMachineArm7tdmiDirectSafeEffectRun::should_skip_register_only_probe)
     }
 
     pub(super) fn observe_direct_safe_cursor(
@@ -39,12 +70,15 @@ impl GbaMachineArm7tdmiActiveTailEffectTapeCandidate {
         machine: &mut GbaMachine,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) {
-        let candidate_op_count = active_block_tail_cursor.remaining_direct_safe_memory_plan_run_op_count();
-        if candidate_op_count > self.remaining_direct_safe_op_count() {
+        let Some(candidate_run) = GbaMachineArm7tdmiDirectSafeEffectRun::from_active_tail_cursor(active_block_tail_cursor) else {
+            return;
+        };
+        debug_assert_eq!(candidate_run.start_instruction_address(), active_block_tail_cursor.instruction_address());
+        if candidate_run.remaining_op_count() > self.remaining_direct_safe_op_count() {
             machine
                 .arm7tdmi_performance_counters
-                .record_runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate(candidate_op_count);
-            self.direct_safe_run = GbaMachineArm7tdmiDirectSafeEffectRun::new(candidate_op_count);
+                .record_runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate(candidate_run.remaining_op_count());
+            self.direct_safe_run = Some(candidate_run);
         }
     }
 
@@ -72,12 +106,21 @@ impl GbaMachineArm7tdmiActiveTailEffectTapeCandidate {
 #[cfg(test)]
 mod tests {
     use super::{GbaMachineArm7tdmiActiveTailEffectTapeCandidate, GbaMachineArm7tdmiDirectSafeEffectRun};
+    use crate::gba_machine::arm7tdmi_block_store::GbaMachineArm7tdmiBlockMemoryPlanKind;
 
     #[test]
     fn direct_safe_effect_run_ignores_empty_runs() {
-        assert_eq!(GbaMachineArm7tdmiDirectSafeEffectRun::new(0), None);
         assert_eq!(
-            GbaMachineArm7tdmiDirectSafeEffectRun::new(3).map(GbaMachineArm7tdmiDirectSafeEffectRun::remaining_op_count),
+            GbaMachineArm7tdmiDirectSafeEffectRun::new(GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset, 0x0800_0000, 0),
+            None
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiDirectSafeEffectRun::new(GbaMachineArm7tdmiBlockMemoryPlanKind::None, 0x0800_0000, 3),
+            None
+        );
+        assert_eq!(
+            GbaMachineArm7tdmiDirectSafeEffectRun::new(GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset, 0x0800_0000, 3,)
+                .map(GbaMachineArm7tdmiDirectSafeEffectRun::remaining_op_count),
             Some(3)
         );
     }
@@ -85,7 +128,7 @@ mod tests {
     #[test]
     fn active_tail_effect_candidate_consumes_direct_safe_run() {
         let mut candidate = GbaMachineArm7tdmiActiveTailEffectTapeCandidate {
-            direct_safe_run: GbaMachineArm7tdmiDirectSafeEffectRun::new(2),
+            direct_safe_run: GbaMachineArm7tdmiDirectSafeEffectRun::new(GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset, 0x0800_0000, 2),
         };
 
         assert!(candidate.should_skip_register_only_probe());
@@ -98,7 +141,7 @@ mod tests {
     #[test]
     fn active_tail_effect_candidate_clear_discards_direct_safe_run() {
         let mut candidate = GbaMachineArm7tdmiActiveTailEffectTapeCandidate {
-            direct_safe_run: GbaMachineArm7tdmiDirectSafeEffectRun::new(2),
+            direct_safe_run: GbaMachineArm7tdmiDirectSafeEffectRun::new(GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset, 0x0800_0000, 2),
         };
 
         candidate.clear();

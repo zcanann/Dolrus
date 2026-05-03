@@ -1,0 +1,21 @@
+GBA direct-safe effect run descriptor checkpoint.
+
+Context:
+- Continuing the effect-execution rewrite path after replacing the raw active-tail effect counter with an explicit direct-safe run.
+
+Changes:
+- Promoted the direct-safe effect run record to carry cursor-derived run facts:
+  - direct-safe memory-plan kind.
+  - start instruction address.
+  - remaining contiguous direct-safe op count.
+- Changed active-tail candidate observation to construct the run from the active-tail cursor instead of copying only the op count.
+- Kept execution behavior unchanged while making the future effect execution input explicit and compact.
+- Extended unit coverage so empty runs and `None` memory-plan runs are rejected.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next recommended task:
+- Split direct-safe effect run construction/observation away from the active-tail loop enough that execution can start asking for "the next effect run" rather than manually proving and executing one instruction at a time.
