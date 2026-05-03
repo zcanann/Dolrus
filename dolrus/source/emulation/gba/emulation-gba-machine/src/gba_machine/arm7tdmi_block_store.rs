@@ -429,6 +429,26 @@ impl DecodedBlockOpSlab {
         next_op_offset: u16,
         header: &DecodedBlockHeader,
     ) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
+        let continuation = self.active_block_tail_cursor_continuation(block_op_index, header)?;
+        let next_tail_cursor_after_one_op = if next_op_offset.checked_add(1)? < header.op_count {
+            Some(self.active_block_tail_cursor_continuation(block_op_index.checked_add(1)?, header)?)
+        } else {
+            None
+        };
+        Some(continuation.into_cursor_with_next(
+            GbaMachineArm7tdmiActiveBlockCursor {
+                header_handle: active_block_cursor.header_handle,
+                next_op_offset,
+            },
+            next_tail_cursor_after_one_op,
+        ))
+    }
+
+    fn active_block_tail_cursor_continuation(
+        &self,
+        block_op_index: usize,
+        header: &DecodedBlockHeader,
+    ) -> Option<GbaMachineArm7tdmiActiveBlockTailCursorContinuation> {
         let block_op = self.block_op(block_op_index)?;
         let remaining_register_only_run_op_count = *self.register_only_run_op_counts.get(block_op_index)?;
         let second_register_only_run_op = if remaining_register_only_run_op_count > 1 {
@@ -436,11 +456,7 @@ impl DecodedBlockOpSlab {
         } else {
             None
         };
-        Some(GbaMachineArm7tdmiActiveBlockTailCursor {
-            active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor {
-                header_handle: active_block_cursor.header_handle,
-                next_op_offset,
-            },
+        Some(GbaMachineArm7tdmiActiveBlockTailCursorContinuation {
             block_op_index,
             decoded_instruction: block_op.decoded_instruction(),
             instruction_fetch_timing_plan: *self.instruction_fetch_timing_plans.get(block_op_index)?,
@@ -525,6 +541,44 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailCursor {
     second_register_only_run_op: Option<GbaMachineArm7tdmiActiveBlockTailRunOp>,
     remaining_runtime_safe_op_count: u16,
     remaining_register_only_run_op_count: u16,
+    next_tail_cursor_after_one_op: Option<GbaMachineArm7tdmiActiveBlockTailCursorContinuation>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiActiveBlockTailCursorContinuation {
+    block_op_index: usize,
+    decoded_instruction: CachedDecodedInstruction,
+    instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+    memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
+    register_only_internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+    second_register_only_run_op: Option<GbaMachineArm7tdmiActiveBlockTailRunOp>,
+    remaining_runtime_safe_op_count: u16,
+    remaining_register_only_run_op_count: u16,
+}
+
+impl GbaMachineArm7tdmiActiveBlockTailCursorContinuation {
+    const fn into_cursor_with_next(
+        self,
+        active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor,
+        next_tail_cursor_after_one_op: Option<Self>,
+    ) -> GbaMachineArm7tdmiActiveBlockTailCursor {
+        GbaMachineArm7tdmiActiveBlockTailCursor {
+            active_block_cursor,
+            block_op_index: self.block_op_index,
+            decoded_instruction: self.decoded_instruction,
+            instruction_fetch_timing_plan: self.instruction_fetch_timing_plan,
+            execution_mode: self.execution_mode,
+            instruction_address: self.instruction_address,
+            memory_plan_kind: self.memory_plan_kind,
+            register_only_internal_wait_kind: self.register_only_internal_wait_kind,
+            second_register_only_run_op: self.second_register_only_run_op,
+            remaining_runtime_safe_op_count: self.remaining_runtime_safe_op_count,
+            remaining_register_only_run_op_count: self.remaining_register_only_run_op_count,
+            next_tail_cursor_after_one_op,
+        }
+    }
 }
 
 impl GbaMachineArm7tdmiActiveBlockTailCursor {
@@ -569,6 +623,37 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
 
     pub(super) const fn remaining_register_only_run_op_count(self) -> u16 {
         self.remaining_register_only_run_op_count
+    }
+
+    fn trusted_next_tail_cursor_after_one_op(self) -> Option<Self> {
+        let next_op_offset = self.active_block_cursor.next_op_offset.checked_add(1)?;
+        self.next_tail_cursor_after_one_op.map(|continuation| {
+            continuation.into_cursor_with_next(
+                GbaMachineArm7tdmiActiveBlockCursor {
+                    header_handle: self.active_block_cursor.header_handle,
+                    next_op_offset,
+                },
+                None,
+            )
+        })
+    }
+
+    #[cfg(debug_assertions)]
+    fn debug_execution_equivalent_to(
+        self,
+        other: Self,
+    ) -> bool {
+        self.active_block_cursor == other.active_block_cursor
+            && self.block_op_index == other.block_op_index
+            && self.decoded_instruction == other.decoded_instruction
+            && self.instruction_fetch_timing_plan == other.instruction_fetch_timing_plan
+            && self.execution_mode == other.execution_mode
+            && self.instruction_address == other.instruction_address
+            && self.memory_plan_kind == other.memory_plan_kind
+            && self.register_only_internal_wait_kind == other.register_only_internal_wait_kind
+            && self.second_register_only_run_op == other.second_register_only_run_op
+            && self.remaining_runtime_safe_op_count == other.remaining_runtime_safe_op_count
+            && self.remaining_register_only_run_op_count == other.remaining_register_only_run_op_count
     }
 
     fn trusted_register_only_run(
@@ -1465,8 +1550,19 @@ impl GbaMachineArm7tdmiBlockStore {
         let next_op_offset = active_block_cursor.next_op_offset.saturating_add(1);
         let next_tail_cursor = if next_op_offset < header.op_count {
             let next_block_op_index = active_block_tail_cursor.block_op_index.checked_add(1)?;
-            self.ops
-                .active_block_tail_cursor(*active_block_cursor, next_block_op_index, next_op_offset, header)
+            let carried_next_tail_cursor = active_block_tail_cursor.trusted_next_tail_cursor_after_one_op();
+            #[cfg(debug_assertions)]
+            if let Some(carried_next_tail_cursor) = carried_next_tail_cursor {
+                debug_assert!(
+                    self.ops
+                        .active_block_tail_cursor(*active_block_cursor, next_block_op_index, next_op_offset, header)
+                        .is_some_and(|slab_next_tail_cursor| carried_next_tail_cursor.debug_execution_equivalent_to(slab_next_tail_cursor))
+                );
+            }
+            carried_next_tail_cursor.or_else(|| {
+                self.ops
+                    .active_block_tail_cursor(*active_block_cursor, next_block_op_index, next_op_offset, header)
+            })
         } else {
             None
         };
@@ -1592,6 +1688,20 @@ impl GbaMachineArm7tdmiBlockStore {
         let next_block_op_index = active_block_tail_cursor
             .block_op_index
             .checked_add(usize::from(executed_op_count))?;
+        if executed_op_count == 1 {
+            let carried_next_tail_cursor = active_block_tail_cursor.trusted_next_tail_cursor_after_one_op();
+            #[cfg(debug_assertions)]
+            if let Some(carried_next_tail_cursor) = carried_next_tail_cursor {
+                debug_assert!(
+                    self.ops
+                        .active_block_tail_cursor(*active_block_cursor, next_block_op_index, next_op_offset, header)
+                        .is_some_and(|slab_next_tail_cursor| carried_next_tail_cursor.debug_execution_equivalent_to(slab_next_tail_cursor))
+                );
+            }
+            if let Some(carried_next_tail_cursor) = carried_next_tail_cursor {
+                return Some(Some(carried_next_tail_cursor));
+            }
+        }
         self.ops
             .active_block_tail_cursor(*active_block_cursor, next_block_op_index, next_op_offset, header)
             .map(Some)
@@ -2718,6 +2828,17 @@ mod tests {
             .ops
             .active_block_tail_cursor(active_block_cursor, 1, active_block_cursor.next_op_offset, header)
             .unwrap();
+        let carried_one_step_tail_cursor = active_block_tail_cursor
+            .trusted_next_tail_cursor_after_one_op()
+            .unwrap();
+        assert_eq!(carried_one_step_tail_cursor.instruction_address(), 0x0200_0008);
+        let mut partial_active_block_cursor = active_block_cursor;
+        let partial_next_tail_cursor = block_store
+            .advance_active_block_tail_cursor_after_trusted_run(&mut partial_active_block_cursor, active_block_tail_cursor, 1)
+            .unwrap()
+            .unwrap();
+        assert_eq!(partial_active_block_cursor.next_op_offset, 2);
+        assert_eq!(partial_next_tail_cursor.instruction_address(), 0x0200_0008);
         let one_op_run = block_store
             .peek_active_block_tail_run(active_block_cursor, active_block_tail_cursor, 1)
             .unwrap();

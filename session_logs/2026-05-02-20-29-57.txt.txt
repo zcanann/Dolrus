@@ -1,0 +1,31 @@
+Session: 2026-05-02 20:29:57
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-02-20-20-29.txt.txt
+- session_logs/2026-05-02-20-11-38.txt.txt
+
+Plan slice:
+- Continued Priority 1 from docs/architecture/gba-performance-next-architecture-wins.md.
+- Targeted the remaining active-tail partial-run cursor advancement cost after the previous full-run cursor carry checkpoint.
+
+Changes:
+- Added one-step active-tail cursor continuation metadata to GbaMachineArm7tdmiActiveBlockTailCursor.
+- Taught single-instruction active-tail consumption to prefer the carried next cursor and fall back to slab reconstruction only when the carry is unavailable.
+- Taught trusted-run cursor advancement to use the carried one-step cursor for one-op partial runs.
+- Kept debug validation against slab-built cursors while comparing execution metadata only, so the carried one-level continuation does not need recursive continuation payloads.
+- Extended the existing active-tail cursor test to assert carried one-op advancement reaches the expected next instruction.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md to remove the finished partial-run cursor advancement item from the active wording.
+- Added captures/gba-boot-smoke-mario-luigi-2026-05-02-one-step-tail-continuation.json from the four-GBA smoke probe.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine trusted_run_advance_carries_validated_active_tail_cursor
+- cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-one-step-tail-continuation.json"
+  - Result: EndedOnSolidWhiteFrame, quiet_bucket=display-forced-blank, rejected_proof=0.
+- git diff --check
+- cargo test --workspace
+
+Next:
+- Continue Priority 1 by reducing active-tail first-entry/post-flush checked peek setup and block-slot/decode lookup churn, or move to runtime-boundary exact/eventful service if the next profile shows cursor/decode costs falling below boundary work.
