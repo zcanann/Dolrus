@@ -4,7 +4,7 @@ use emulation_arm_arm7tdmi::{
     Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferOpcode, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation,
     decode_arm7tdmi_thumb_load_store_opcode,
 };
-use emulation_arm_core::{ARM_STACK_POINTER_REGISTER_INDEX, ArmPrivilegeMode};
+use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmPrivilegeMode};
 use emulation_gba_audio::GbaAudioTimerStepChunk;
 use emulation_gba_dma::GbaDmaTransferTiming;
 use emulation_gba_interrupts::GbaInterruptKind;
@@ -38,6 +38,7 @@ use crate::{
 
 const GBA_HLE_IRQ_RETURN_INSTRUCTION_ADDRESS: u32 = 0x0000_0198;
 const GBA_HLE_IRQ_RETURN_OPCODE: u32 = 0xE25E_F004;
+const GBA_IO_REGISTER_WAITCNT_ADDRESS: u32 = 0x0400_0204;
 
 impl GbaMachine {
     #[deprecated(note = "Prefer step_into(...) to reuse caller-owned outcome storage and avoid owned step allocation.")]
@@ -1430,9 +1431,15 @@ fn execute_arm7tdmi_instruction_budget(
                 | GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, .. } => Some(cursor.decoded_instruction()),
             };
             let mut cached_decoded_instruction_hint = cached_decoded_instruction;
+            let no_proof_thumb_load_store_diagnostic = no_proof_thumb_load_store_runtime_flush_diagnostic(machine, cached_decoded_instruction)?;
             let runtime_prebatchable_candidate = instruction_source_is_runtime_prebatchable(current_instruction_source, cached_decoded_instruction);
             let runtime_quiet_window_candidate = instruction_source_can_carry_runtime_quiet_window(current_instruction_source, cached_decoded_instruction)
-                || instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(machine, current_instruction_source, cached_decoded_instruction)?;
+                || instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(machine, current_instruction_source, cached_decoded_instruction)?
+                || instruction_source_can_carry_runtime_quiet_window_with_timing_only_io_store(
+                    machine,
+                    current_instruction_source,
+                    cached_decoded_instruction,
+                )?;
             let current_runtime_quiet_window = batchable_instruction_runtime_quiet_window(
                 machine,
                 available_cycles,
@@ -1613,6 +1620,7 @@ fn execute_arm7tdmi_instruction_budget(
                     &mut runtime_boundary_accumulator,
                     &instruction_step,
                     cached_decoded_instruction.map(|decoded_instruction| decoded_instruction.handler_kind),
+                    no_proof_thumb_load_store_diagnostic,
                     consumed_instruction_cycle_count,
                     post_instruction_dma_service_summary,
                     step_collection,
@@ -1835,6 +1843,30 @@ fn instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(
         .is_some())
 }
 
+fn instruction_source_can_carry_runtime_quiet_window_with_timing_only_io_store(
+    machine: &GbaMachine,
+    instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
+    cached_decoded_instruction: Option<CachedDecodedInstruction>,
+) -> Result<bool, DolrusError> {
+    if matches!(
+        instruction_source,
+        GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
+    ) {
+        return Ok(false);
+    }
+    let Some(decoded_instruction) = cached_decoded_instruction else {
+        return Ok(false);
+    };
+    if decoded_instruction.handler_kind != DecodedHandlerKind::ThumbLoadStore {
+        return Ok(false);
+    }
+
+    let Some((store_address, access_width)) = direct_safe_thumb_load_store_runtime_store_access(machine, decoded_instruction.raw_opcode_bits as u16)? else {
+        return Ok(false);
+    };
+    Ok(store_address == GBA_IO_REGISTER_WAITCNT_ADDRESS && access_width == Arm7tdmiMemoryAccessWidth::Halfword)
+}
+
 fn direct_safe_thumb_load_store_runtime_store_access(
     machine: &GbaMachine,
     raw_opcode_bits: u16,
@@ -1881,6 +1913,68 @@ const fn thumb_store_access_width(operation: Arm7tdmiThumbLoadStoreOperation) ->
         Arm7tdmiThumbLoadStoreOperation::StoreByte => Some(Arm7tdmiMemoryAccessWidth::Byte),
         Arm7tdmiThumbLoadStoreOperation::StoreHalfword => Some(Arm7tdmiMemoryAccessWidth::Halfword),
         _ => None,
+    }
+}
+
+#[derive(Clone, Copy)]
+struct GbaMachineArm7tdmiNoProofThumbLoadStoreDiagnostic {
+    raw_opcode_bits: u16,
+    address: Option<u32>,
+}
+
+fn no_proof_thumb_load_store_runtime_flush_diagnostic(
+    machine: &GbaMachine,
+    cached_decoded_instruction: Option<CachedDecodedInstruction>,
+) -> Result<Option<GbaMachineArm7tdmiNoProofThumbLoadStoreDiagnostic>, DolrusError> {
+    let Some(decoded_instruction) = cached_decoded_instruction else {
+        return Ok(None);
+    };
+    if decoded_instruction.handler_kind != DecodedHandlerKind::ThumbLoadStore {
+        return Ok(None);
+    }
+
+    let raw_opcode_bits = decoded_instruction.raw_opcode_bits as u16;
+    Ok(Some(GbaMachineArm7tdmiNoProofThumbLoadStoreDiagnostic {
+        raw_opcode_bits,
+        address: thumb_load_store_runtime_access_address(machine, raw_opcode_bits)?,
+    }))
+}
+
+fn thumb_load_store_runtime_access_address(
+    machine: &GbaMachine,
+    raw_opcode_bits: u16,
+) -> Result<Option<u32>, DolrusError> {
+    match decode_arm7tdmi_thumb_load_store_opcode(raw_opcode_bits) {
+        Some(Arm7tdmiThumbLoadStoreOpcode::LiteralLoad { immediate_offset, .. }) => {
+            let program_counter_value = machine
+                .arm7tdmi_register_file
+                .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
+            Ok(Some((program_counter_value & 0xFFFF_FFFC).wrapping_add(immediate_offset)))
+        }
+        Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset {
+            base_register_index,
+            immediate_offset,
+            ..
+        }) => {
+            let base_address = machine
+                .arm7tdmi_register_file
+                .read_register(base_register_index)?;
+            Ok(Some(base_address.wrapping_add(immediate_offset)))
+        }
+        Some(Arm7tdmiThumbLoadStoreOpcode::RegisterOffset {
+            base_register_index,
+            offset_register_index,
+            ..
+        }) => {
+            let base_address = machine
+                .arm7tdmi_register_file
+                .read_register(base_register_index)?;
+            let offset_value = machine
+                .arm7tdmi_register_file
+                .read_register(offset_register_index)?;
+            Ok(Some(base_address.wrapping_add(offset_value)))
+        }
+        None => Ok(None),
     }
 }
 
@@ -2488,6 +2582,7 @@ fn execute_runtime_safe_active_block_tail_loop(
                 runtime_boundary_accumulator,
                 &instruction_step,
                 Some(active_block_tail_cursor.decoded_instruction().handler_kind),
+                None,
                 consumed_instruction_cycle_count,
                 None,
                 step_collection,
@@ -3280,6 +3375,7 @@ fn service_instruction_runtime_boundaries(
     runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
     instruction_step: &GbaMachineArm7tdmiInstructionStep,
     decoded_handler_kind: Option<DecodedHandlerKind>,
+    no_proof_thumb_load_store_diagnostic: Option<GbaMachineArm7tdmiNoProofThumbLoadStoreDiagnostic>,
     active_cycle_count: u32,
     post_instruction_dma_service_summary: Option<GbaMachineDmaServiceSummary>,
     step_collection: GbaMachineStepCollection,
@@ -3297,7 +3393,7 @@ fn service_instruction_runtime_boundaries(
             machine
                 .arm7tdmi_performance_counters
                 .record_generic_runtime_flush_after_post_instruction_dma();
-            record_generic_runtime_flush_without_proof_handler(machine, decoded_handler_kind);
+            record_generic_runtime_flush_without_proof_diagnostics(machine, decoded_handler_kind, no_proof_thumb_load_store_diagnostic);
             return service_runtime_step_cycles(
                 machine,
                 step_outcome,
@@ -3308,7 +3404,7 @@ fn service_instruction_runtime_boundaries(
             );
         }
         if proven_quiet_window.is_none() {
-            record_generic_runtime_flush_without_proof_handler(machine, decoded_handler_kind);
+            record_generic_runtime_flush_without_proof_diagnostics(machine, decoded_handler_kind, no_proof_thumb_load_store_diagnostic);
         }
         return service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler(
             machine,
@@ -3332,7 +3428,7 @@ fn service_instruction_runtime_boundaries(
         machine
             .arm7tdmi_performance_counters
             .record_generic_runtime_flush_after_audio_replay_unsafe();
-        record_generic_runtime_flush_without_proof_handler(machine, decoded_handler_kind);
+        record_generic_runtime_flush_without_proof_diagnostics(machine, decoded_handler_kind, no_proof_thumb_load_store_diagnostic);
         return service_runtime_step_cycles(
             machine,
             step_outcome,
@@ -3381,6 +3477,22 @@ fn record_generic_runtime_flush_without_proof_handler(
         machine
             .arm7tdmi_performance_counters
             .record_generic_runtime_flush_without_proof_handler(performance_handler_kind(decoded_handler_kind));
+    }
+}
+
+fn record_generic_runtime_flush_without_proof_diagnostics(
+    machine: &mut GbaMachine,
+    decoded_handler_kind: Option<DecodedHandlerKind>,
+    no_proof_thumb_load_store_diagnostic: Option<GbaMachineArm7tdmiNoProofThumbLoadStoreDiagnostic>,
+) {
+    record_generic_runtime_flush_without_proof_handler(machine, decoded_handler_kind);
+    if let Some(no_proof_thumb_load_store_diagnostic) = no_proof_thumb_load_store_diagnostic {
+        machine
+            .arm7tdmi_performance_counters
+            .record_generic_runtime_flush_without_proof_thumb_load_store_shape_diagnostic(
+                no_proof_thumb_load_store_diagnostic.raw_opcode_bits,
+                no_proof_thumb_load_store_diagnostic.address,
+            );
     }
 }
 
@@ -4223,12 +4335,12 @@ mod tests {
         GbaMachineRuntimeBoundaryReason, GbaMachineRuntimeBoundaryReasonSet, GbaMachineRuntimeDeadlineSource, batchable_instruction_runtime_quiet_window,
         consume_cycles_until_irq_entry_deadline_if_due, consume_machine_active_cycles, exact_eventless_runtime_boundary_is_due,
         instruction_audio_mmio_replay_is_allowed, instruction_source_can_carry_runtime_quiet_window,
-        instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store, instruction_source_is_dma_quiet, instruction_source_is_runtime_prebatchable,
-        low_power_wake_cycles_until_next_runtime_boundary, machine_local_runtime_quiet_window, next_eventless_runtime_boundary,
-        next_scheduler_runtime_boundary, overrun_runtime_quiet_window_without_audio_replay, record_runtime_boundary_candidate,
-        resolve_eventless_runtime_advance_cycle_count, runtime_boundary_candidate, service_exact_runtime_boundary_cycle,
-        service_instruction_runtime_boundaries, service_overrun_runtime_step_cycles, service_runtime_step_cycles,
-        service_runtime_step_cycles_with_proven_quiet_window, step_runtime_hardware_chunk, try_advance_runtime_eventlessly,
+        instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store, instruction_source_can_carry_runtime_quiet_window_with_timing_only_io_store,
+        instruction_source_is_dma_quiet, instruction_source_is_runtime_prebatchable, low_power_wake_cycles_until_next_runtime_boundary,
+        machine_local_runtime_quiet_window, next_eventless_runtime_boundary, next_scheduler_runtime_boundary,
+        overrun_runtime_quiet_window_without_audio_replay, record_runtime_boundary_candidate, resolve_eventless_runtime_advance_cycle_count,
+        runtime_boundary_candidate, service_exact_runtime_boundary_cycle, service_instruction_runtime_boundaries, service_overrun_runtime_step_cycles,
+        service_runtime_step_cycles, service_runtime_step_cycles_with_proven_quiet_window, step_runtime_hardware_chunk, try_advance_runtime_eventlessly,
     };
     use crate::{
         GbaMachineArm7tdmiPerformanceHandlerKind, GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource, GbaMachineRuntimeBoundaryDiagnosticReason,
@@ -4402,6 +4514,61 @@ mod tests {
         let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
 
         assert!(!instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+    }
+
+    #[test]
+    fn thumb_waitcnt_store_sources_can_carry_runtime_proofs_without_batching_or_skipping_dma() {
+        let mut machine = GbaMachine::new().unwrap();
+        let instruction_address = 0x0200_1000;
+        let waitcnt_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET);
+        let thumb_halfword_store = 0x8001;
+        write_halfword(&mut machine, instruction_address, thumb_halfword_store);
+        initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+        machine
+            .with_arm7tdmi_register_file_mut(|register_file| {
+                register_file.write_register(0, waitcnt_address)?;
+                register_file.write_register(1, 0x0414)
+            })
+            .unwrap();
+
+        let cached_decoded_instruction = machine
+            .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+            .unwrap();
+        let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+        assert!(!instruction_source_can_carry_runtime_quiet_window(
+            instruction_source,
+            cached_decoded_instruction
+        ));
+        assert!(!instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+        assert!(instruction_source_can_carry_runtime_quiet_window_with_timing_only_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+        assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+        assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+    }
+
+    #[test]
+    fn thumb_interrupt_store_sources_stay_on_generic_runtime_path() {
+        let mut machine = GbaMachine::new().unwrap();
+        let instruction_address = 0x0200_1000;
+        let interrupt_enable_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IE_OFFSET);
+        let thumb_halfword_store = 0x8001;
+        write_halfword(&mut machine, instruction_address, thumb_halfword_store);
+        initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+        machine
+            .with_arm7tdmi_register_file_mut(|register_file| {
+                register_file.write_register(0, interrupt_enable_address)?;
+                register_file.write_register(1, 0x0001)
+            })
+            .unwrap();
+
+        let cached_decoded_instruction = machine
+            .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+            .unwrap();
+        let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+        assert!(
+            !instruction_source_can_carry_runtime_quiet_window_with_timing_only_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap()
+        );
     }
 
     #[test]
@@ -4798,6 +4965,7 @@ mod tests {
             &mut runtime_boundary_accumulator,
             &instruction_step,
             None,
+            None,
             1,
             None,
             crate::GbaMachineStepCollection::Full,
@@ -4841,6 +5009,7 @@ mod tests {
             &mut runtime_boundary_accumulator,
             &instruction_step,
             Some(DecodedHandlerKind::ThumbBranch),
+            None,
             1,
             Some(GbaMachineDmaServiceSummary::new(1, true)),
             crate::GbaMachineStepCollection::Full,
@@ -4974,6 +5143,7 @@ mod tests {
             &mut arm7tdmi_step_summary,
             &mut runtime_boundary_accumulator,
             &instruction_step,
+            None,
             None,
             instruction_cycle_count,
             Some(dma_service_summary),

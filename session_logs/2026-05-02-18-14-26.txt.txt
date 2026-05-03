@@ -1,0 +1,30 @@
+Session: 2026-05-02 18:14:26
+
+Runbook:
+- Read README.md, docs/architecture/dependency-rules.md, and latest session logs before continuing.
+- Continued the GBA performance architecture plan from docs/architecture/gba-performance-next-architecture-wins.md.
+
+Work completed:
+- Added generic runtime no-proof Thumb load/store diagnostics by instruction shape, address region, and IO address bucket.
+- Exposed the new counters through app-headless boot-smoke JSON and console summaries.
+- Used the new split on the four-GBA Mario & Luigi idle smoke to identify the remaining Thumb load/store no-proof buckets as DMA word stores, interrupt halfword stores, WAITCNT halfword stores, and tiny DMA halfword loads.
+- Added a narrow timing-only runtime proof carry for Thumb halfword stores to WAITCNT. The path remains non-prebatchable and non-DMA-quiet; DMA and interrupt register touches stay conservative.
+- Added focused regression coverage showing WAITCNT stores can carry runtime proofs without becoming batchable/DMA-quiet, while interrupt stores stay on the generic runtime path.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md to remove completed stale-prefix/WAITCNT proof work from the active list and reorder the remaining Priority 2 runtime-boundary work around DMA/interrupt semantics plus exact-boundary service.
+
+Boot smoke:
+- Command: cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-no-proof-thumb-load-store-diagnostics.json"
+- Result: EndedOnSolidWhiteFrame, forced blank, 10 frames.
+- Runtime counters: generic_runtime=3354, generic_runtime_no_proof=3354, generic_runtime_rejected_proof=0, generic_runtime_post_dma=1462, quiet_queries=161134, proven_flushes=186031/8227.
+- Remaining no-proof handlers: thumb_load_store=3017, thumb_exception=11, arm_single_data_transfer=1.
+- Remaining no-proof Thumb load/store shapes: immediate_store_word=1539, immediate_store_halfword=1470, immediate_load_halfword=8.
+- Remaining no-proof Thumb load/store IO buckets: immediate_store_word:dma=1539, immediate_store_halfword:interrupt=1470, immediate_load_halfword:dma=8. The previous WAITCNT bucket is gone.
+
+Verification:
+- cargo fmt --all
+- cargo test --workspace
+- git diff --check
+
+Notes for next session:
+- Do not broaden DMA or interrupt MMIO proof-carry without a focused ordering proof. The hot remaining no-proof work is intentionally conservative until post-instruction DMA activation and IRQ-entry timing are proven safe.
+- Continue Priority 1 active-tail/cached-dispatch flattening or Priority 2 exact-boundary service reduction depending on the newest profile.

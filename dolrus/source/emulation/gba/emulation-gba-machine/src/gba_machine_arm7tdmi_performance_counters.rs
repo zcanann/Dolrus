@@ -22,6 +22,9 @@ pub const GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_REASON_COUNT: usize =
     GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT * GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT;
 pub const GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_REGION_COUNT: usize =
     GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT * GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT;
+pub const GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT: usize = 13;
+pub const GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_IO_ADDRESS_BUCKET_COUNT: usize =
+    GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT * GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GbaMachineArm7tdmiPerformanceHandlerKind {
@@ -73,6 +76,99 @@ pub enum GbaMachineArm7tdmiRejectedProofRuntimeFlushReason {
     InnerBoundaryPrefixMismatch,
     NonCarriableSchedulerBoundary,
     ProofDoesNotCoverSpan,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket {
+    Unknown,
+    NonIo,
+    Display,
+    Sound,
+    Dma,
+    Timer,
+    Serial,
+    Keypad,
+    Interrupt,
+    Waitcnt,
+    Halt,
+    InternalMemoryControl,
+    OtherIo,
+}
+
+impl GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket {
+    pub const ALL: [Self; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT] = [
+        Self::Unknown,
+        Self::NonIo,
+        Self::Display,
+        Self::Sound,
+        Self::Dma,
+        Self::Timer,
+        Self::Serial,
+        Self::Keypad,
+        Self::Interrupt,
+        Self::Waitcnt,
+        Self::Halt,
+        Self::InternalMemoryControl,
+        Self::OtherIo,
+    ];
+
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Unknown => 0,
+            Self::NonIo => 1,
+            Self::Display => 2,
+            Self::Sound => 3,
+            Self::Dma => 4,
+            Self::Timer => 5,
+            Self::Serial => 6,
+            Self::Keypad => 7,
+            Self::Interrupt => 8,
+            Self::Waitcnt => 9,
+            Self::Halt => 10,
+            Self::InternalMemoryControl => 11,
+            Self::OtherIo => 12,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::NonIo => "non_io",
+            Self::Display => "display",
+            Self::Sound => "sound",
+            Self::Dma => "dma",
+            Self::Timer => "timer",
+            Self::Serial => "serial",
+            Self::Keypad => "keypad",
+            Self::Interrupt => "interrupt",
+            Self::Waitcnt => "waitcnt",
+            Self::Halt => "halt",
+            Self::InternalMemoryControl => "internal_memory_control",
+            Self::OtherIo => "other_io",
+        }
+    }
+
+    const fn from_address(address: Option<u32>) -> Self {
+        let Some(address) = address else {
+            return Self::Unknown;
+        };
+        if address >> 24 != 0x04 {
+            return Self::NonIo;
+        }
+        match address & 0x0000_FFFF {
+            0x0000..=0x005F => Self::Display,
+            0x0060..=0x00AF => Self::Sound,
+            0x00B0..=0x00DF => Self::Dma,
+            0x0100..=0x010F => Self::Timer,
+            0x0120..=0x012F => Self::Serial,
+            0x0130..=0x0133 => Self::Keypad,
+            0x0200..=0x0203 | 0x0208..=0x020B => Self::Interrupt,
+            0x0204..=0x0205 => Self::Waitcnt,
+            0x0300..=0x0301 => Self::Halt,
+            0x0800..=0x0803 => Self::InternalMemoryControl,
+            _ => Self::OtherIo,
+        }
+    }
 }
 
 impl GbaMachineArm7tdmiRejectedProofRuntimeFlushReason {
@@ -647,6 +743,11 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     generic_runtime_flush_after_rejected_proof_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
     generic_runtime_flush_after_rejected_proof_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_REASON_COUNT],
     generic_runtime_flush_after_rejected_proof_source_counts: [u64; GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_SOURCE_COUNT],
+    generic_runtime_flush_without_proof_thumb_load_store_shape_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT],
+    generic_runtime_flush_without_proof_thumb_load_store_shape_region_counts:
+        [[u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT]; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT],
+    generic_runtime_flush_without_proof_thumb_load_store_shape_io_address_bucket_counts:
+        [[u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT]; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT],
     exact_runtime_boundary_cycle_count: u64,
     scheduler_only_runtime_boundary_count: u64,
     runtime_boundary_live_reconcile_count: u64,
@@ -759,6 +860,40 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn generic_runtime_flush_after_rejected_proof_source_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_SOURCE_COUNT] {
         self.generic_runtime_flush_after_rejected_proof_source_counts
+    }
+
+    pub const fn generic_runtime_flush_without_proof_thumb_load_store_shape_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT] {
+        self.generic_runtime_flush_without_proof_thumb_load_store_shape_counts
+    }
+
+    pub fn generic_runtime_flush_without_proof_thumb_load_store_shape_region_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_REGION_COUNT] {
+        let mut counts = [0; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_REGION_COUNT];
+        for (shape_index, shape_counts) in self
+            .generic_runtime_flush_without_proof_thumb_load_store_shape_region_counts
+            .iter()
+            .enumerate()
+        {
+            for (region_index, count) in shape_counts.iter().copied().enumerate() {
+                counts[shape_index * GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT + region_index] = count;
+            }
+        }
+        counts
+    }
+
+    pub fn generic_runtime_flush_without_proof_thumb_load_store_shape_io_address_bucket_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_IO_ADDRESS_BUCKET_COUNT] {
+        let mut counts = [0; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_IO_ADDRESS_BUCKET_COUNT];
+        for (shape_index, shape_counts) in self
+            .generic_runtime_flush_without_proof_thumb_load_store_shape_io_address_bucket_counts
+            .iter()
+            .enumerate()
+        {
+            for (bucket_index, count) in shape_counts.iter().copied().enumerate() {
+                counts[shape_index * GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT + bucket_index] = count;
+            }
+        }
+        counts
     }
 
     pub const fn exact_runtime_boundary_cycle_count(self) -> u64 {
@@ -1071,6 +1206,26 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     }
 
     #[inline]
+    pub(crate) fn record_generic_runtime_flush_without_proof_thumb_load_store_shape_diagnostic(
+        &mut self,
+        raw_opcode_bits: u16,
+        address: Option<u32>,
+    ) {
+        if self.enabled {
+            let shape_index = GbaMachineArm7tdmiThumbLoadStoreShape::from_opcode_bits(raw_opcode_bits).index();
+            let region_index = direct_safe_miss_address_region_index(address);
+            let io_address_bucket_index = GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::from_address(address).index();
+            self.generic_runtime_flush_without_proof_thumb_load_store_shape_counts[shape_index] =
+                self.generic_runtime_flush_without_proof_thumb_load_store_shape_counts[shape_index].saturating_add(1);
+            self.generic_runtime_flush_without_proof_thumb_load_store_shape_region_counts[shape_index][region_index] =
+                self.generic_runtime_flush_without_proof_thumb_load_store_shape_region_counts[shape_index][region_index].saturating_add(1);
+            self.generic_runtime_flush_without_proof_thumb_load_store_shape_io_address_bucket_counts[shape_index][io_address_bucket_index] = self
+                .generic_runtime_flush_without_proof_thumb_load_store_shape_io_address_bucket_counts[shape_index][io_address_bucket_index]
+                .saturating_add(1);
+        }
+    }
+
+    #[inline]
     pub(crate) fn record_generic_runtime_flush_after_rejected_proof_handler(
         &mut self,
         handler_kind: GbaMachineArm7tdmiPerformanceHandlerKind,
@@ -1368,8 +1523,9 @@ const fn direct_safe_miss_address_region_index(address: Option<u32>) -> usize {
 mod tests {
     use super::{
         GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT, GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT,
-        GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiPerformanceCounters,
-        GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreShape,
+        GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT, GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth,
+        GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiPerformanceCounters, GbaMachineArm7tdmiThumbBlockDataTransferShape,
+        GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape,
     };
     use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 
@@ -1401,6 +1557,7 @@ mod tests {
     fn thumb_load_store_shape_counters_reset_while_preserving_enabled_flag() {
         let mut counters = GbaMachineArm7tdmiPerformanceCounters::default();
         counters.set_enabled(true);
+        counters.record_generic_runtime_flush_without_proof_thumb_load_store_shape_diagnostic(0x69D1, Some(0x0400_0000));
         counters.record_direct_safe_memory_plan_missing_thumb_load_store_shape(0x69D1);
         counters.record_direct_safe_memory_plan_missing_thumb_load_store_shape_diagnostic(
             0x69D1,
@@ -1412,9 +1569,24 @@ mod tests {
         counters.record_direct_safe_memory_plan_missing_reason(GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedRegion);
         let shape_index = GbaMachineArm7tdmiThumbLoadStoreShape::ImmediateLoadWord.index();
         let reason_index = GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedRegion.index();
+        let io_bucket_index = GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::Display.index();
 
         assert_eq!(
             counters.direct_safe_memory_plan_missing_thumb_load_store_shape_counts()[GbaMachineArm7tdmiThumbLoadStoreShape::ImmediateLoadWord.index()],
+            1
+        );
+        assert_eq!(
+            counters.generic_runtime_flush_without_proof_thumb_load_store_shape_counts()[GbaMachineArm7tdmiThumbLoadStoreShape::ImmediateLoadWord.index()],
+            1
+        );
+        assert_eq!(
+            counters.generic_runtime_flush_without_proof_thumb_load_store_shape_region_counts()
+                [shape_index * GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT + 4],
+            1
+        );
+        assert_eq!(
+            counters.generic_runtime_flush_without_proof_thumb_load_store_shape_io_address_bucket_counts()
+                [shape_index * GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT + io_bucket_index],
             1
         );
         assert_eq!(
@@ -1442,6 +1614,20 @@ mod tests {
         assert!(counters.enabled());
         assert_eq!(
             counters.direct_safe_memory_plan_missing_thumb_load_store_shape_counts()[GbaMachineArm7tdmiThumbLoadStoreShape::ImmediateLoadWord.index()],
+            0
+        );
+        assert_eq!(
+            counters.generic_runtime_flush_without_proof_thumb_load_store_shape_counts()[GbaMachineArm7tdmiThumbLoadStoreShape::ImmediateLoadWord.index()],
+            0
+        );
+        assert_eq!(
+            counters.generic_runtime_flush_without_proof_thumb_load_store_shape_region_counts()
+                [shape_index * GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT + 4],
+            0
+        );
+        assert_eq!(
+            counters.generic_runtime_flush_without_proof_thumb_load_store_shape_io_address_bucket_counts()
+                [shape_index * GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT + io_bucket_index],
             0
         );
         assert_eq!(
