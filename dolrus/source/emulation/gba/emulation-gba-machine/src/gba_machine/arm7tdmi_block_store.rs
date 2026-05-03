@@ -381,6 +381,20 @@ impl GbaMachineArm7tdmiBlockMemoryPlanKind {
             _ => Self::None,
         }
     }
+
+    const fn is_runtime_safe_active_tail_direct_safe_run_candidate(self) -> bool {
+        matches!(
+            self,
+            Self::ArmSingleLoadImmediate
+                | Self::ArmSingleLoadRegisterOffset
+                | Self::ThumbLiteralLoad
+                | Self::ThumbLoadImmediateOffset
+                | Self::ThumbLoadRegisterOffset
+                | Self::ThumbStoreImmediateOffset
+                | Self::ThumbStoreRegisterOffset
+                | Self::ThumbBlockDataTransfer
+        )
+    }
 }
 
 #[derive(Debug, Default)]
@@ -398,6 +412,7 @@ struct DecodedBlockOpSlab {
     thumb_block_data_transfer_opcodes: Vec<DecodedThumbBlockDataTransferOpcode>,
     runtime_safe_active_tail_op_counts: Vec<u16>,
     register_only_run_op_counts: Vec<u16>,
+    direct_safe_memory_plan_run_op_counts: Vec<u16>,
 }
 
 impl DecodedBlockOpSlab {
@@ -422,6 +437,7 @@ impl DecodedBlockOpSlab {
         reserve_vec_min_capacity(&mut self.thumb_block_data_transfer_opcodes, min_capacity);
         reserve_vec_min_capacity(&mut self.runtime_safe_active_tail_op_counts, min_capacity);
         reserve_vec_min_capacity(&mut self.register_only_run_op_counts, min_capacity);
+        reserve_vec_min_capacity(&mut self.direct_safe_memory_plan_run_op_counts, min_capacity);
     }
 
     fn push(
@@ -432,6 +448,7 @@ impl DecodedBlockOpSlab {
         memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
         runtime_safe_active_tail_op_count: u16,
         register_only_run_op_count: u16,
+        direct_safe_memory_plan_run_op_count: u16,
     ) {
         self.instruction_addresses.push(block_op.instruction_address);
         self.raw_opcode_bits.push(block_op.raw_opcode_bits);
@@ -452,6 +469,8 @@ impl DecodedBlockOpSlab {
             .push(runtime_safe_active_tail_op_count);
         self.register_only_run_op_counts
             .push(register_only_run_op_count);
+        self.direct_safe_memory_plan_run_op_counts
+            .push(direct_safe_memory_plan_run_op_count);
     }
 
     fn extend_from_slice(
@@ -464,23 +483,33 @@ impl DecodedBlockOpSlab {
         self.reserve_min_capacity(next_len);
         let runtime_safe_active_tail_op_counts = runtime_safe_active_tail_op_counts(block_ops, prefix_metadata);
         let mut register_only_run_op_counts = [0u16; GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT];
+        let mut direct_safe_memory_plan_run_op_counts = [0u16; GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT];
         let mut next_register_only_break_op_offset = block_ops.len();
         let mut next_register_only_handler_kind = None;
+        let mut next_direct_safe_memory_plan_break_op_offset = block_ops.len();
         for block_op_offset in (0..block_ops.len()).rev() {
             let block_op = block_ops[block_op_offset];
-            if !block_op_is_register_only_run_candidate_for_execution_mode(block_op, execution_mode) {
+            if block_op_is_register_only_run_candidate_for_execution_mode(block_op, execution_mode) {
+                if next_register_only_handler_kind != Some(block_op.handler_kind) {
+                    next_register_only_break_op_offset = block_op_offset.saturating_add(1);
+                    next_register_only_handler_kind = Some(block_op.handler_kind);
+                }
+
+                register_only_run_op_counts[block_op_offset] =
+                    u16::try_from(next_register_only_break_op_offset.saturating_sub(block_op_offset)).unwrap_or(u16::MAX);
+            } else {
                 next_register_only_break_op_offset = block_op_offset;
                 next_register_only_handler_kind = None;
+            }
+
+            let memory_plan_kind = GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op(block_op);
+            if !memory_plan_kind.is_runtime_safe_active_tail_direct_safe_run_candidate() {
+                next_direct_safe_memory_plan_break_op_offset = block_op_offset;
                 continue;
             }
 
-            if next_register_only_handler_kind != Some(block_op.handler_kind) {
-                next_register_only_break_op_offset = block_op_offset.saturating_add(1);
-                next_register_only_handler_kind = Some(block_op.handler_kind);
-            }
-
-            register_only_run_op_counts[block_op_offset] =
-                u16::try_from(next_register_only_break_op_offset.saturating_sub(block_op_offset)).unwrap_or(u16::MAX);
+            let contiguous_run_op_count = next_direct_safe_memory_plan_break_op_offset.saturating_sub(block_op_offset);
+            direct_safe_memory_plan_run_op_counts[block_op_offset] = u16::try_from(contiguous_run_op_count).unwrap_or(u16::MAX);
         }
 
         for (block_op_offset, &block_op) in block_ops.iter().enumerate() {
@@ -495,6 +524,7 @@ impl DecodedBlockOpSlab {
                 memory_plan_kind,
                 runtime_safe_active_tail_op_counts[block_op_offset],
                 register_only_run_op_counts[block_op_offset],
+                direct_safe_memory_plan_run_op_counts[block_op_offset],
             );
         }
     }
@@ -593,6 +623,7 @@ impl DecodedBlockOpSlab {
             second_register_only_run_op,
             remaining_runtime_safe_op_count: *self.runtime_safe_active_tail_op_counts.get(block_op_index)?,
             remaining_register_only_run_op_count,
+            remaining_direct_safe_memory_plan_run_op_count: *self.direct_safe_memory_plan_run_op_counts.get(block_op_index)?,
         })
     }
 
@@ -667,6 +698,7 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailCursor {
     second_register_only_run_op: Option<GbaMachineArm7tdmiActiveBlockTailRunOp>,
     remaining_runtime_safe_op_count: u16,
     remaining_register_only_run_op_count: u16,
+    remaining_direct_safe_memory_plan_run_op_count: u16,
     next_tail_cursor_after_one_op: Option<GbaMachineArm7tdmiActiveBlockTailCursorContinuation>,
 }
 
@@ -682,6 +714,7 @@ struct GbaMachineArm7tdmiActiveBlockTailCursorContinuation {
     second_register_only_run_op: Option<GbaMachineArm7tdmiActiveBlockTailRunOp>,
     remaining_runtime_safe_op_count: u16,
     remaining_register_only_run_op_count: u16,
+    remaining_direct_safe_memory_plan_run_op_count: u16,
 }
 
 impl GbaMachineArm7tdmiActiveBlockTailCursorContinuation {
@@ -702,6 +735,7 @@ impl GbaMachineArm7tdmiActiveBlockTailCursorContinuation {
             second_register_only_run_op: self.second_register_only_run_op,
             remaining_runtime_safe_op_count: self.remaining_runtime_safe_op_count,
             remaining_register_only_run_op_count: self.remaining_register_only_run_op_count,
+            remaining_direct_safe_memory_plan_run_op_count: self.remaining_direct_safe_memory_plan_run_op_count,
             next_tail_cursor_after_one_op,
         }
     }
@@ -751,6 +785,10 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
         self.remaining_register_only_run_op_count
     }
 
+    pub(super) const fn remaining_direct_safe_memory_plan_run_op_count(self) -> u16 {
+        self.remaining_direct_safe_memory_plan_run_op_count
+    }
+
     fn trusted_next_tail_cursor_after_one_op(self) -> Option<Self> {
         let next_op_offset = self.active_block_cursor.next_op_offset.checked_add(1)?;
         self.next_tail_cursor_after_one_op.map(|continuation| {
@@ -780,6 +818,7 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
             && self.second_register_only_run_op == other.second_register_only_run_op
             && self.remaining_runtime_safe_op_count == other.remaining_runtime_safe_op_count
             && self.remaining_register_only_run_op_count == other.remaining_register_only_run_op_count
+            && self.remaining_direct_safe_memory_plan_run_op_count == other.remaining_direct_safe_memory_plan_run_op_count
     }
 
     fn trusted_register_only_run(
@@ -3037,6 +3076,7 @@ mod tests {
         assert_eq!(block_store.ops.thumb_block_data_transfer_opcodes.len(), 2);
         assert_eq!(block_store.ops.runtime_safe_active_tail_op_counts.len(), 2);
         assert_eq!(block_store.ops.register_only_run_op_counts.len(), 2);
+        assert_eq!(block_store.ops.direct_safe_memory_plan_run_op_counts.len(), 2);
         assert_eq!(block_store.ops.instruction_addresses[0], 0x0200_0000);
         assert_eq!(block_store.ops.instruction_addresses[1], 0x0200_0004);
         assert_eq!(block_store.ops.raw_opcode_bits[0], 0xE280_0001);
@@ -3061,6 +3101,8 @@ mod tests {
         );
         assert_eq!(block_store.ops.register_only_run_op_counts[0], 2);
         assert_eq!(block_store.ops.register_only_run_op_counts[1], 1);
+        assert_eq!(block_store.ops.direct_safe_memory_plan_run_op_counts[0], 0);
+        assert_eq!(block_store.ops.direct_safe_memory_plan_run_op_counts[1], 0);
         assert_eq!(block_store.ops.runtime_safe_active_tail_op_counts[0], 2);
         assert_eq!(block_store.ops.runtime_safe_active_tail_op_counts[1], 1);
         assert_eq!(header.execution_region_proof.generation_stamp(), 1);
@@ -3378,6 +3420,66 @@ mod tests {
         assert_eq!(block_store.ops.runtime_safe_active_tail_op_counts[0], 1);
         assert_eq!(block_store.ops.runtime_safe_active_tail_op_counts[1], 1);
         assert_eq!(block_store.ops.runtime_safe_active_tail_op_counts[2], 1);
+    }
+
+    #[test]
+    fn direct_safe_memory_plan_run_counts_preclassify_contiguous_supported_memory_plans() {
+        let mut block_store = GbaMachineArm7tdmiBlockStore::new();
+        let block_op = |instruction_address, raw_opcode_bits, handler_kind, memory_kind| {
+            DecodedBlockOp::from_decoded_instruction(
+                instruction_address,
+                CachedDecodedInstruction {
+                    raw_opcode_bits,
+                    handler_kind,
+                    flags: DecodedInstructionFlags::default(),
+                    timing_kind: DecodedTimingKind::Ordinary,
+                    memory_kind,
+                    arm_block_data_transfer_opcode: DecodedArmBlockDataTransferOpcode::default(),
+                    thumb_block_data_transfer_opcode: DecodedThumbBlockDataTransferOpcode::default(),
+                },
+            )
+        };
+
+        block_store.push_builder_op(block_op(
+            0x0800_0000,
+            0x6800,
+            DecodedHandlerKind::ThumbLoadStore,
+            DecodedMemoryKind::SingleMemoryAccess,
+        ));
+        block_store.push_builder_op(block_op(
+            0x0800_0002,
+            0x6001,
+            DecodedHandlerKind::ThumbLoadStore,
+            DecodedMemoryKind::SingleMemoryAccess,
+        ));
+        block_store.push_builder_op(block_op(
+            0x0800_0004,
+            0x1C49,
+            DecodedHandlerKind::ThumbDataProcessing,
+            DecodedMemoryKind::RegisterOnly,
+        ));
+        block_store.push_builder_op(block_op(
+            0x0800_0006,
+            0xC306,
+            DecodedHandlerKind::ThumbBlockDataTransfer,
+            DecodedMemoryKind::BlockMemoryAccess,
+        ));
+
+        block_store
+            .commit_builder_block(
+                0x0800_0000,
+                ArmExecutionMode::Thumb,
+                Arm7tdmiBlockLaneSelector::ThumbRom,
+                0,
+                1,
+                Arm7tdmiBlockExitKind::ConservativeBoundary,
+            )
+            .unwrap();
+
+        assert_eq!(block_store.ops.direct_safe_memory_plan_run_op_counts[0], 2);
+        assert_eq!(block_store.ops.direct_safe_memory_plan_run_op_counts[1], 1);
+        assert_eq!(block_store.ops.direct_safe_memory_plan_run_op_counts[2], 0);
+        assert_eq!(block_store.ops.direct_safe_memory_plan_run_op_counts[3], 1);
     }
 
     #[test]

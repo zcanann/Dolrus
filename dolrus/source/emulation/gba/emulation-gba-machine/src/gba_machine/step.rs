@@ -2427,6 +2427,7 @@ fn execute_runtime_safe_active_block_tail_loop(
 ) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
     let mut batched_active_cycle_count = 0u32;
     let mut register_only_run_setup_is_trusted = false;
+    let mut observed_direct_safe_memory_plan_run_remaining_op_count = 0u16;
     loop {
         let current_register_only_run_setup_is_trusted = core::mem::take(&mut register_only_run_setup_is_trusted);
         let runtime_safe_run_cycle_budget = batched_instruction_runtime_deadline_cycle_count
@@ -2438,6 +2439,7 @@ fn execute_runtime_safe_active_block_tail_loop(
             remaining_op_count,
             current_register_only_run_setup_is_trusted,
         )? {
+            observed_direct_safe_memory_plan_run_remaining_op_count = 0;
             let run_cycle_count = runtime_safe_tail_run_step.cycle_count();
             if run_cycle_count == 0 {
                 return Err(DolrusError::new("gba machine ARM7TDMI timing recorded a zero-cycle runtime-safe tail run"));
@@ -2600,9 +2602,22 @@ fn execute_runtime_safe_active_block_tail_loop(
         }
 
         let runtime_safe_tail_step_used_direct_safe_memory_plan = active_block_tail_cursor.memory_plan_kind() != GbaMachineArm7tdmiBlockMemoryPlanKind::None;
+        let direct_safe_memory_plan_run_candidate_op_count = if runtime_safe_tail_step_used_direct_safe_memory_plan {
+            active_block_tail_cursor.remaining_direct_safe_memory_plan_run_op_count()
+        } else {
+            0
+        };
         let runtime_safe_tail_step = if runtime_safe_tail_step_used_direct_safe_memory_plan {
             match machine.execute_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor)? {
-                Some(direct_safe_step) => Some(direct_safe_step),
+                Some(direct_safe_step) => {
+                    if direct_safe_memory_plan_run_candidate_op_count > observed_direct_safe_memory_plan_run_remaining_op_count {
+                        machine
+                            .arm7tdmi_performance_counters
+                            .record_runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate(direct_safe_memory_plan_run_candidate_op_count);
+                        observed_direct_safe_memory_plan_run_remaining_op_count = direct_safe_memory_plan_run_candidate_op_count;
+                    }
+                    Some(direct_safe_step)
+                }
                 None => {
                     flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
                     return Ok(Some(GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(
@@ -2611,6 +2626,7 @@ fn execute_runtime_safe_active_block_tail_loop(
                 }
             }
         } else {
+            observed_direct_safe_memory_plan_run_remaining_op_count = 0;
             execute_next_runtime_safe_active_block_tail_instruction(machine, active_block_tail_cursor)?
         };
 
@@ -2759,6 +2775,7 @@ fn execute_runtime_safe_active_block_tail_loop(
         }
 
         remaining_op_count = remaining_op_count.saturating_sub(1);
+        observed_direct_safe_memory_plan_run_remaining_op_count = observed_direct_safe_memory_plan_run_remaining_op_count.saturating_sub(1);
         if let Some(next_cursor) = next_tail_cursor {
             if remaining_op_count > 0 {
                 active_block_tail_cursor = next_cursor;

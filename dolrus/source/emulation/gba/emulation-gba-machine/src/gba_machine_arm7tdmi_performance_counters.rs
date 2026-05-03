@@ -1004,6 +1004,9 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     runtime_safe_active_block_tail_instruction_stitch_count: u64,
     runtime_safe_active_block_tail_direct_safe_instruction_stitch_count: u64,
     runtime_safe_active_block_tail_generic_instruction_stitch_count: u64,
+    runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_count: u64,
+    runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_instruction_count: u64,
+    runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_max_instruction_count: u64,
     register_only_cached_instruction_count: u64,
     register_only_cached_block_run_count: u64,
     register_only_cached_block_run_instruction_count: u64,
@@ -1110,6 +1113,18 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn runtime_safe_active_block_tail_generic_instruction_stitch_count(self) -> u64 {
         self.runtime_safe_active_block_tail_generic_instruction_stitch_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_instruction_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_instruction_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_max_instruction_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_max_instruction_count
     }
 
     pub const fn register_only_cached_instruction_count(self) -> u64 {
@@ -1573,6 +1588,25 @@ impl GbaMachineArm7tdmiPerformanceCounters {
             self.runtime_safe_active_block_tail_generic_instruction_stitch_count = self
                 .runtime_safe_active_block_tail_generic_instruction_stitch_count
                 .saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate(
+        &mut self,
+        instruction_count: u16,
+    ) {
+        if self.enabled && instruction_count > 1 {
+            let instruction_count = u64::from(instruction_count);
+            self.runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_count = self
+                .runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_count
+                .saturating_add(1);
+            self.runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_instruction_count = self
+                .runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_instruction_count
+                .saturating_add(instruction_count);
+            self.runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_max_instruction_count = self
+                .runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_max_instruction_count
+                .max(instruction_count);
         }
     }
 
@@ -2469,12 +2503,22 @@ mod tests {
         counters.record_runtime_safe_active_block_tail_register_run_stitch();
         counters.record_runtime_safe_active_block_tail_direct_safe_instruction_stitch();
         counters.record_runtime_safe_active_block_tail_generic_instruction_stitch();
+        counters.record_runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate(3);
 
         assert_eq!(counters.runtime_safe_active_block_tail_stitch_count(), 3);
         assert_eq!(counters.runtime_safe_active_block_tail_register_run_stitch_count(), 1);
         assert_eq!(counters.runtime_safe_active_block_tail_instruction_stitch_count(), 2);
         assert_eq!(counters.runtime_safe_active_block_tail_direct_safe_instruction_stitch_count(), 1);
         assert_eq!(counters.runtime_safe_active_block_tail_generic_instruction_stitch_count(), 1);
+        assert_eq!(counters.runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_count(), 1);
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_instruction_count(),
+            3
+        );
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_max_instruction_count(),
+            3
+        );
 
         counters.reset_counts();
 
@@ -2484,6 +2528,15 @@ mod tests {
         assert_eq!(counters.runtime_safe_active_block_tail_instruction_stitch_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_direct_safe_instruction_stitch_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_generic_instruction_stitch_count(), 0);
+        assert_eq!(counters.runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_count(), 0);
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_instruction_count(),
+            0
+        );
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_max_instruction_count(),
+            0
+        );
     }
 
     #[test]

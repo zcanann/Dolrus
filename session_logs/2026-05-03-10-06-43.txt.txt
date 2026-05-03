@@ -1,0 +1,46 @@
+Direct-safe memory-plan run metadata checkpoint.
+
+Context:
+- Continued the GBA performance architecture runbook from `docs/architecture/gba-performance-next-architecture-wins.md`.
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the two most recent session logs:
+  - `session_logs/2026-05-03-10-25-42.txt.txt`
+  - `session_logs/2026-05-03-09-33-20.txt.txt`
+- Prior checkpoint showed runtime-safe active-tail stitches are hot, especially direct-safe instruction stitches, and recommended the smallest direct-safe memory-plan span executor.
+
+Changes:
+- Added contiguous supported direct-safe memory-plan run counts to the ARM7TDMI decoded block-op slab and active-tail cursor metadata.
+- Limited the run metadata to memory-plan kinds already supported by the current direct-safe active-tail executor:
+  - ARM single loads with immediate/register offsets.
+  - Thumb literal/immediate/register-offset loads.
+  - Thumb immediate/register-offset stores.
+  - Thumb block data transfers.
+- Exposed `remaining_direct_safe_memory_plan_run_op_count()` on active-tail cursors.
+- Added performance counters for observed runtime-safe active-tail direct-safe memory-plan run candidates:
+  - candidate count.
+  - total candidate instruction count.
+  - max candidate instruction count.
+- Surfaced those counters through `app-headless gba-boot-smoke` JSON and console diagnostics.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the new metadata/capture checkpoint.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine direct_safe_memory_plan_run_counts_preclassify_contiguous_supported_memory_plans`
+- `cargo test -p emulation-gba-machine runtime_safe_active_tail_stitch_counters_reset_while_preserving_enabled_flag`
+- `cargo test -p app-headless parse_boot_smoke_options_defaults_to_idle_and_tap_a_start`
+- `cargo test --workspace`
+- Release four-GBA Mario & Luigi diagnostics smoke:
+  - Command:
+    `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --gba-count 4 --scenario idle --duration-seconds 2 --poll-ms 16 --step-collection diagnostics --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-03-direct-safe-run-candidates.json"`
+  - Result:
+    - `final_status=VisibleProgress`
+    - `load_ms=19`
+    - `first_frame_ms=32`
+    - `runtime_safe_stitches=256214`
+    - `direct_safe_run_candidates=67715/186338/max15`
+
+Notes:
+- This checkpoint intentionally does not change execution behavior. It makes direct-safe memory-plan span length visible and cheaply available to the active-tail executor.
+- The candidate counters show enough runway for the next slice to implement a grouped direct-safe span executor, while preserving per-op runtime-boundary service, overrun handling, no-BIOS IRQ return handling, fetch-queue/cursor invalidation, and post-DMA generic requery behavior.
+
+Next recommended task:
+- Build the smallest direct-safe memory-plan span executor inside `execute_runtime_safe_active_block_tail_loop`, using the new cursor run metadata to enter grouped execution and preserving the existing one-op direct-safe path as the semantic core until the post-step service path can be shared safely.
