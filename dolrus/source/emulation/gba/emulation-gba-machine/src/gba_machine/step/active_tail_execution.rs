@@ -193,12 +193,18 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             if remaining_op_count == 0 {
                 let next_remaining_op_count = next_cursor.remaining_runtime_safe_op_count();
                 if next_remaining_op_count != 0 {
-                    machine
-                        .arm7tdmi_performance_counters
-                        .record_runtime_safe_active_block_tail_register_run_stitch();
+                    if direct_safe_effect_run_is_active {
+                        machine
+                            .arm7tdmi_performance_counters
+                            .record_runtime_safe_active_block_tail_direct_safe_instruction_stitch();
+                    } else {
+                        machine
+                            .arm7tdmi_performance_counters
+                            .record_runtime_safe_active_block_tail_register_run_stitch();
+                    }
                     active_block_tail_cursor = next_cursor;
                     remaining_op_count = next_remaining_op_count;
-                    register_only_run_setup_is_trusted = true;
+                    register_only_run_setup_is_trusted = !direct_safe_effect_run_is_active;
                     continue;
                 }
                 flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;

@@ -1,0 +1,17 @@
+GBA direct-safe effect-run stitch accounting checkpoint.
+
+Context:
+- Continued the direct-safe effect-run cleanup after allowing effect runs to cross legacy runtime-safe segment boundaries.
+
+Changes:
+- When an active direct-safe effect run crosses into another runtime-safe tail segment, record a direct-safe instruction stitch instead of a register-run stitch.
+- Do not mark the next register-only run setup as trusted when the continuing work is still an active direct-safe effect run.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine contiguous_direct_safe_thumb_immediate_load_tail_records_effect_run`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next recommended task:
+- Hoist direct-safe effect-run eligibility into a clearer run state so future work can distinguish "continue proven effects" from "try register-only run" without the active-tail loop carrying as much branch-specific bookkeeping.
