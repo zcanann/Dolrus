@@ -31,21 +31,34 @@ pub(crate) fn detect_rom_features(rom_bytes: &[u8]) -> GbaCartridgeRomDetection 
     let mut save_signature_hits = [false; SAVE_SIGNATURES.len()];
     let mut save_signature_hit_count = 0;
 
-    for byte_index in 0..rom_bytes.len() {
+    for (byte_index, first_byte) in rom_bytes.iter().copied().enumerate() {
         let remaining_rom_bytes = &rom_bytes[byte_index..];
 
-        if !rtc_gpio && slice_starts_with_any(remaining_rom_bytes, &RTC_SIGNATURES) {
-            rtc_gpio = true;
-        }
-
-        for (signature_index, (signature_bytes, _)) in SAVE_SIGNATURES.iter().enumerate() {
-            if !save_signature_hits[signature_index] && remaining_rom_bytes.starts_with(signature_bytes) {
-                save_signature_hits[signature_index] = true;
-                save_signature_hit_count += 1;
+        match first_byte {
+            b'S' => {
+                if !rtc_gpio && slice_starts_with_any(remaining_rom_bytes, &RTC_SIGNATURES) {
+                    rtc_gpio = true;
+                }
+                if record_save_signature_hit(remaining_rom_bytes, &mut save_signature_hits, 4) {
+                    save_signature_hit_count += 1;
+                }
             }
+            b'F' => {
+                for signature_index in 0..3 {
+                    if record_save_signature_hit(remaining_rom_bytes, &mut save_signature_hits, signature_index) {
+                        save_signature_hit_count += 1;
+                    }
+                }
+            }
+            b'E' => {
+                if record_save_signature_hit(remaining_rom_bytes, &mut save_signature_hits, 3) {
+                    save_signature_hit_count += 1;
+                }
+            }
+            _ => {}
         }
 
-        if rtc_gpio && save_signature_hit_count == SAVE_SIGNATURES.len() {
+        if rtc_gpio && (save_signature_hits[0] || save_signature_hit_count == SAVE_SIGNATURES.len()) {
             break;
         }
     }
@@ -56,6 +69,24 @@ pub(crate) fn detect_rom_features(rom_bytes: &[u8]) -> GbaCartridgeRomDetection 
         .find_map(|(signature_index, (_, save_type))| save_signature_hits[signature_index].then_some(*save_type));
 
     GbaCartridgeRomDetection { rtc_gpio, save_type }
+}
+
+fn record_save_signature_hit(
+    rom_bytes: &[u8],
+    save_signature_hits: &mut [bool; SAVE_SIGNATURES.len()],
+    signature_index: usize,
+) -> bool {
+    if save_signature_hits[signature_index] {
+        return false;
+    }
+
+    let (signature_bytes, _) = SAVE_SIGNATURES[signature_index];
+    if !rom_bytes.starts_with(signature_bytes) {
+        return false;
+    }
+
+    save_signature_hits[signature_index] = true;
+    true
 }
 
 fn slice_starts_with_any<const SIGNATURE_COUNT: usize>(
