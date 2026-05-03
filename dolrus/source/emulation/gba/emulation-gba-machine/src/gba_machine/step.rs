@@ -2340,13 +2340,19 @@ fn execute_runtime_safe_active_block_tail_loop(
     mut remaining_op_count: u16,
 ) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
     let mut batched_active_cycle_count = 0u32;
+    let mut register_only_run_setup_is_trusted = false;
     loop {
+        let current_register_only_run_setup_is_trusted = register_only_run_setup_is_trusted;
+        register_only_run_setup_is_trusted = false;
         let runtime_safe_run_cycle_budget = batched_instruction_runtime_deadline_cycle_count
             .saturating_sub(*batched_instruction_runtime_cycle_count)
             .min(*available_cycles);
-        if let Some(runtime_safe_tail_run_step) =
-            machine.execute_register_only_cached_arm7tdmi_active_block_tail_run(active_block_tail_cursor, runtime_safe_run_cycle_budget, remaining_op_count)?
-        {
+        if let Some(runtime_safe_tail_run_step) = machine.execute_register_only_cached_arm7tdmi_active_block_tail_run(
+            active_block_tail_cursor,
+            runtime_safe_run_cycle_budget,
+            remaining_op_count,
+            current_register_only_run_setup_is_trusted,
+        )? {
             let run_cycle_count = runtime_safe_tail_run_step.cycle_count();
             if run_cycle_count == 0 {
                 return Err(DolrusError::new("gba machine ARM7TDMI timing recorded a zero-cycle runtime-safe tail run"));
@@ -2494,6 +2500,7 @@ fn execute_runtime_safe_active_block_tail_loop(
             }
 
             active_block_tail_cursor = next_cursor;
+            register_only_run_setup_is_trusted = true;
             continue;
         }
 

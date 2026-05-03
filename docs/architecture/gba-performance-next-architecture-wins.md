@@ -50,6 +50,7 @@ Keep this short. Finished implementation details belong in session logs, not in 
 - Runtime-safe active-tail run lengths are now preclassified per block op when a block is committed, so cursor construction no longer scans block metadata to rediscover the remaining safe run span. No-proof Thumb load/store diagnostics are also computed only for paths that can actually record a no-proof/post-DMA diagnostic.
 - Post-instruction active-tail rediscovery now uses the completed instruction step's sequential fallthrough address for non-PC-writing instructions, avoiding a hot current-PC/mode reread when the loop asks whether it can re-enter an active block tail.
 - Register-only active-tail runs now advance with the already-validated run proof instead of rechecking the execution-region proof after executing the trusted register-only span; the structural cursor/header/op-count checks remain.
+- Immediate no-flush register-only active-tail continuations now build run setup from carried cursor metadata instead of re-peeking the active block tail. First entry, post-flush re-entry, and debug invariant checks still use the checked path.
 
 ## Active Priority Order
 
@@ -66,7 +67,7 @@ Tasks:
 - Carry active-tail cursor state farther through fallback-safe transitions so hot safe runs do not bounce back into full cached-dispatch lookup every instruction. Runtime-safe register-only/direct-safe paths and trusted generic active-tail fallback now consume current/carried cursors without release-build PC/mode revalidation; direct-safe memory-plan proof also has a trusted-cursor entry point for the executor path.
 - Keep compact decoded op metadata, execution source, fetch facts, and data timing-surface facts next to the active-tail cursor so common Thumb/ARM paths do not re-query the decode cache or rebuild `CachedDecodedInstructionFetchFacts`. Active-tail cursors already carry slab-cached instruction fetch timing plans into direct-safe timing outcomes, first-op register-only run metadata into tail-run setup, and preclassified runtime-safe run lengths into cursor construction.
 - Reduce repeated calls to `instruction_address_for_execution`, `arm7tdmi_instruction_execution_source_for_current_execution`, cached decoded-instruction lookup, and cached block-slot state lookup during active-tail loops. Standard no-tail execution already carries PC/mode across source discovery, peek, non-flushed execution, and post-instruction fallthrough cursor rediscovery; the next slice should focus on active-tail loop churn and block-slot/decode lookup reuse.
-- Keep remaining active-tail setup cheap enough that `peek_active_arm7tdmi_block_tail_run`, trusted post-run cursor advancement, and block-slot state lookups do not replace decode-cache lookup as the new bottleneck.
+- Keep remaining active-tail setup cheap enough that checked first-entry/post-flush tail-run peeks, trusted post-run cursor advancement, and block-slot state lookups do not replace decode-cache lookup as the new bottleneck.
 - Add focused regression coverage for cursor invalidation after executable RAM writes, WAITCNT/prefetch changes, media changes, and control-flow exits.
 
 Done when active-tail cursor lookup, cached decoded-instruction lookup, decode-cache lane lookup, block slot lookup, and decoded-op slab lookup stop appearing as meaningful costs during safe ROM/WRAM block runs.

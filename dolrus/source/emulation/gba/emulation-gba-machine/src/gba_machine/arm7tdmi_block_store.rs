@@ -562,6 +562,24 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
     pub(super) const fn remaining_register_only_run_op_count(self) -> u16 {
         self.remaining_register_only_run_op_count
     }
+
+    fn trusted_register_only_run(
+        self,
+        max_op_count: u16,
+    ) -> Option<GbaMachineArm7tdmiActiveBlockTailRun> {
+        let max_run_op_count = usize::from(max_op_count).min(usize::from(self.remaining_register_only_run_op_count));
+        if max_run_op_count == 0 {
+            return None;
+        }
+
+        Some(GbaMachineArm7tdmiActiveBlockTailRun {
+            first_block_op_index: self.block_op_index,
+            first_run_op: self.register_only_run_op(),
+            op_count: max_run_op_count,
+            execution_mode: self.execution_mode,
+            handler_kind: self.decoded_instruction.handler_kind,
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1666,6 +1684,22 @@ impl GbaMachine {
             .peek_active_block_tail_run(self.arm7tdmi_active_block_cursor, active_block_tail_cursor, max_op_count)
     }
 
+    pub(super) fn peek_trusted_active_arm7tdmi_block_tail_run(
+        &self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        max_op_count: u16,
+    ) -> Option<GbaMachineArm7tdmiActiveBlockTailRun> {
+        #[cfg(debug_assertions)]
+        {
+            debug_assert_eq!(
+                self.peek_active_arm7tdmi_block_tail_run(active_block_tail_cursor, max_op_count),
+                active_block_tail_cursor.trusted_register_only_run(max_op_count)
+            );
+        }
+
+        active_block_tail_cursor.trusted_register_only_run(max_op_count)
+    }
+
     pub(super) fn active_arm7tdmi_block_tail_run_op(
         &self,
         run: GbaMachineArm7tdmiActiveBlockTailRun,
@@ -2572,6 +2606,57 @@ mod tests {
                 .is_none()
         );
         assert!(!active_block_cursor.is_active());
+    }
+
+    #[test]
+    fn trusted_register_only_run_uses_carried_tail_cursor_metadata() {
+        let mut block_store = GbaMachineArm7tdmiBlockStore::new();
+        let block_op = |instruction_address, raw_opcode_bits| {
+            DecodedBlockOp::from_decoded_instruction(
+                instruction_address,
+                CachedDecodedInstruction {
+                    raw_opcode_bits,
+                    handler_kind: DecodedHandlerKind::ArmDataProcessingImmediate,
+                    flags: DecodedInstructionFlags::default(),
+                    timing_kind: DecodedTimingKind::Ordinary,
+                    memory_kind: DecodedMemoryKind::RegisterOnly,
+                    arm_block_data_transfer_opcode: DecodedArmBlockDataTransferOpcode::default(),
+                    thumb_block_data_transfer_opcode: DecodedThumbBlockDataTransferOpcode::default(),
+                },
+            )
+        };
+        block_store.push_builder_op(block_op(0x0200_0000, 0xE280_0001));
+        block_store.push_builder_op(block_op(0x0200_0004, 0xE281_1001));
+        block_store.push_builder_op(block_op(0x0200_0008, 0xE282_2001));
+
+        let handle = block_store
+            .commit_builder_block(
+                0x0200_0000,
+                ArmExecutionMode::Arm,
+                Arm7tdmiBlockLaneSelector::ArmEwram,
+                0,
+                1,
+                Arm7tdmiBlockExitKind::ConservativeBoundary,
+            )
+            .unwrap();
+        let mut active_block_cursor = Default::default();
+        assert!(
+            block_store
+                .begin_block_cursor(&mut active_block_cursor, handle)
+                .is_some()
+        );
+        let header = block_store.headers.get(handle);
+        let active_block_tail_cursor = block_store
+            .ops
+            .active_block_tail_cursor(active_block_cursor, 1, active_block_cursor.next_op_offset, header)
+            .unwrap();
+
+        let trusted_run = active_block_tail_cursor.trusted_register_only_run(8).unwrap();
+        assert_eq!(trusted_run.first_block_op_index(), 1);
+        assert_eq!(trusted_run.op_count(), 2);
+        assert_eq!(trusted_run.first_run_op().raw_opcode_bits(), 0xE281_1001);
+        assert_eq!(trusted_run.execution_mode(), ArmExecutionMode::Arm);
+        assert_eq!(trusted_run.handler_kind(), DecodedHandlerKind::ArmDataProcessingImmediate);
     }
 
     #[test]

@@ -1576,6 +1576,7 @@ impl GbaMachine {
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         max_cycle_count: u32,
         max_op_count: u16,
+        run_setup_is_trusted: bool,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         if max_cycle_count == 0 || max_op_count == 0 || self.execution_diagnostics_enabled() {
             let fallback_reason = if self.execution_diagnostics_enabled() {
@@ -1605,7 +1606,12 @@ impl GbaMachine {
         }
 
         let register_only_max_op_count = max_op_count.min(active_block_tail_cursor.remaining_register_only_run_op_count());
-        let Some(run) = self.peek_active_arm7tdmi_block_tail_run(active_block_tail_cursor, register_only_max_op_count) else {
+        let run = if run_setup_is_trusted {
+            self.peek_trusted_active_arm7tdmi_block_tail_run(active_block_tail_cursor, register_only_max_op_count)
+        } else {
+            self.peek_active_arm7tdmi_block_tail_run(active_block_tail_cursor, register_only_max_op_count)
+        };
+        let Some(run) = run else {
             self.arm7tdmi_performance_counters
                 .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::RegisterOnlyRunUnavailable);
             self.arm7tdmi_performance_counters

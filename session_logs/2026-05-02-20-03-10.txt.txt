@@ -1,0 +1,41 @@
+Session start: 2026-05-02 20:03:10
+Agent: Codex
+Runbook: Execution runbook
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-02-18-57-41.txt.txt
+- session_logs/2026-05-02-18-48-36.txt.txt
+- docs/architecture/gba-performance-next-architecture-wins.md
+
+Goal:
+- Continue the Priority 1 GBA performance architecture wins around cached ARM7TDMI dispatch, decode facts, and active block cursor churn.
+
+Changes:
+- Added cursor-local trusted register-only tail-run setup from `GbaMachineArm7tdmiActiveBlockTailCursor` metadata.
+- Added `GbaMachine::peek_trusted_active_arm7tdmi_block_tail_run`, with debug builds checking it against the existing active-block-store peek.
+- Threaded a `run_setup_is_trusted` flag through register-only active-tail run execution.
+- Limited trusted setup to immediate no-flush continuations inside the runtime-safe active-tail loop. First entry and post-flush re-entry still use the checked active-tail peek.
+- Added a focused block-store test proving trusted run setup uses carried cursor metadata.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` so the active list no longer treats immediate continuation tail-run setup as remaining work, while keeping first-entry/post-flush peeks and block-slot/decode reuse as active targets.
+- Wrote `captures/gba-boot-smoke-mario-luigi-2026-05-02-trusted-run-setup.json` with the successful four-GBA smoke result.
+
+Important correction:
+- An initial broader trusted-setup attempt used the cursor-only path for every runtime-safe active-tail entry. The debug invariant caught a stale/post-flush cursor case where the checked active-block-store peek returned `None` but cursor-only setup returned `Some`.
+- The final change only trusts setup for immediate continuation after a successful register-only run without a runtime flush. The loop snapshots and clears the trust bit at the start of each iteration, then re-arms it only when it assigns the next cursor and continues immediately.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine trusted_register_only_run_uses_carried_tail_cursor_metadata`
+- `cargo test -p emulation-gba-machine arm7tdmi_block_store`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-trusted-run-setup.json"`
+  - Result: `EndedOnSolidWhiteFrame`, frames=10, first_frame_ms=438, final_solid_color=0x7FFF.
+  - Runtime counters: `generic_runtime=3365`, `generic_sources=no_proof:3365,rejected_proof:0,post_dma:1472,audio_unsafe:0`, `quiet_queries=162286`, `direct_safe=97126`.
+  - Active-tail counters: `register_only=509767`, `register_only_runs=252093/509767`, `active_tail_generic=11955`, `runtime_safe_generic=2`.
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Continue Priority 1 by reducing first-entry/post-flush checked tail-run peeks and active-tail block-slot/decode lookup reuse.
+- Keep the trusted cursor path conservative around runtime flushes, executable RAM invalidation, WAITCNT/prefetch changes, media changes, and control-flow exits.
