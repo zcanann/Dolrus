@@ -1,0 +1,53 @@
+Session: 2026-05-02 23:13:11
+
+Request
+- Continue executing `docs/architecture/gba-performance-next-architecture-wins.md`.
+- Focus on real architecture wins, especially preload/off-CPU work and practical parallelization.
+- Checkpoint wins as commits and push to `master`.
+
+What changed
+- Pushed `29812cce Parallelize linked GBA machine loading`.
+  - Repeated-ROM linked-session construction now loads independent machine slots on scoped worker threads with explicit stack headroom, then rejoins before topology sync.
+  - This keeps the first parallelization target in the load/prep path rather than changing live hardware ordering.
+- Pushed `0519338b Add GBA boot load timing diagnostics`.
+  - `gba-boot-smoke` now reports `session_load_milliseconds` in JSON and `load_ms=...` in console output.
+  - This separates load/prep time from first-frame time so future preload wins are measurable.
+- Pushed `e6dedb9d Use load workers for single GBA program loads`.
+  - Single-GBA loads also use the explicit-stack load worker path.
+  - This fixed the debug headless single-GBA stack overflow that could occur when loading on the app main thread.
+- Pushed `a29e3ada Speed up GBA ROM feature detection`.
+  - `detect_rom_features` no longer checks every RTC/save signature at every byte in the ROM.
+  - The scan now filters by the first signature byte (`S`, `F`, `E`) before probing the relevant signatures.
+  - It also exits once RTC plus the highest-priority Flash1M signature are known, preserving save-priority behavior.
+  - Four-GBA Mario & Luigi debug smoke load time dropped from the prior measured `load_ms=875` to `load_ms=166`.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md`.
+  - Added the fast ROM feature detection win.
+  - Documented that the broad 32-op conservative block cap probe was tried and backed out.
+
+Rejected probe
+- Tried raising `GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT` from 16 to 32.
+- `cargo test -p emulation-gba-machine block_store` passed.
+- Four-GBA Mario & Luigi smoke showed some lower block/cursor counters, but worse owner-visible progress:
+  - Prior baseline: `first_frame_ms=376`.
+  - 32-op probe: `first_frame_ms=424`, fewer executed instructions in the fixed 2s smoke window.
+- Backed out the code and removed the probe capture.
+- Left a doc note so this does not get retried as a broad block-size bump without a more targeted span executor or release-profile evidence.
+
+Verification
+- `cargo fmt`
+- `cargo test -p emulation-gba-cartridge`
+- `cargo test -p emulation-gba-machine block_store`
+- Four-GBA Mario & Luigi smoke:
+  - Capture: `captures/gba-boot-smoke-mario-luigi-2026-05-02-fast-rom-detection.json`
+  - `load_ms=166`
+  - `first_frame_ms=424`
+  - `terminal=EndedOnSolidWhiteFrame`
+  - `rom_block_compile=105/108/213`
+- `cargo test --workspace`
+
+Next
+- The load/prep path finally has a real measurable win. Continue looking for similarly large buckets before returning to tiny hot-path crumbs.
+- Good next targets:
+  - More preloadable ROM facts with minimal same-ROM contention.
+  - Targeted runtime-boundary/live execution shape work guided by the latest desktop profile.
+  - Avoid broad conservative block-size bumps unless there is a concrete executor change that removes the compile/prep tradeoff.
