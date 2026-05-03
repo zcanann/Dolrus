@@ -1290,6 +1290,7 @@ fn execute_arm7tdmi_instruction_budget(
         return Ok(arm7tdmi_step_summary);
     }
     let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+    let collect_public_step_diagnostics = step_collection.collect_public_step_diagnostics();
 
     synchronize_arm7tdmi_irq_entry_delay(machine)?;
 
@@ -1451,7 +1452,7 @@ fn execute_arm7tdmi_instruction_budget(
             )?;
             let dma_quiet_instruction_source = instruction_source_is_dma_quiet(current_instruction_source, cached_decoded_instruction);
             let no_proof_thumb_load_store_diagnostic =
-                if machine.arm7tdmi_performance_counters.enabled() && (current_runtime_quiet_window.is_none() || !dma_quiet_instruction_source) {
+                if collect_public_step_diagnostics && (current_runtime_quiet_window.is_none() || !dma_quiet_instruction_source) {
                     no_proof_thumb_load_store_runtime_flush_diagnostic(machine, cached_decoded_instruction)?
                 } else {
                     None

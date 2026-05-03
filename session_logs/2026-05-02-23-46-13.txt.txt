@@ -1,0 +1,30 @@
+Session: 2026-05-02 23:46:13
+
+Request
+- Respond to the latest four-GBA desktop profile showing no owner-visible payoff from the recent performance work.
+- Continue the architecture wins plan, checkpoint useful wins, and push to `master`.
+
+What changed
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` around the new PID 2312 desktop profile.
+  - PID 2312 now supersedes PID 15952 and PID 34344 as the current four-GBA desktop baseline.
+  - The doc now explicitly records that the solid-row presentation/copy work was cleanup, not boot-time payoff.
+  - The active priority order remains focused on whole-bucket CPU execution shape first, then runtime-boundary service, PPU scanline work, CRT/copy attribution, and linked-stepper topology only when dispatch/wait counters prove it.
+  - The doc now calls out the visible `GbaMachineArm7tdmiPerformanceCounters::enabled` hot bucket as live-diagnostic hygiene, not the missing big win.
+- Removed one live desktop diagnostic guard from the per-instruction ARM7TDMI loop.
+  - `execute_arm7tdmi_instruction_budget` now computes `collect_public_step_diagnostics` once from `GbaMachineStepCollection`.
+  - No-proof Thumb load/store diagnostic construction is gated by that collection value instead of calling `machine.arm7tdmi_performance_counters.enabled()` inside the hot loop.
+  - Live desktop uses `RuntimeEssentials`, so this should remove the specific hot-loop `enabled()` call shown in PID 2312 while preserving diagnostic-mode behavior.
+
+Important note
+- This is intentionally not being presented as the big win. It removes a clearly visible pointless live-mode diagnostic guard, but the current profile still says the real payoff must come from fewer cached-dispatch trips and fewer runtime-boundary service passes.
+
+Verification
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine gba_machine_step_collection`
+- `cargo test -p emulation-gba-machine runtime_essentials`
+- `cargo test --workspace`
+
+Next
+- Start the next session on Priority 1 CPU execution shape unless a newer profile changes the picture.
+- The next concrete implementation should aim to remove a whole repeated path from `execute_next_arm7tdmi_instruction_with_*` / `execute_runtime_safe_active_block_tail_loop` rather than shaving another accessor.
+- If another profile still shows `GbaMachineArm7tdmiPerformanceCounters::enabled`, find the remaining hot live-mode call sites and gate them by `GbaMachineStepCollection` before per-instruction work.
