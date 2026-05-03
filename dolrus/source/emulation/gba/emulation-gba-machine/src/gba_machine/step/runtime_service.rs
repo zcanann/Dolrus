@@ -253,6 +253,37 @@ fn service_failed_prefix_eventless_runtime_advance(
     Ok(())
 }
 
+fn service_proven_eventless_runtime_advance(
+    machine: &mut GbaMachine,
+    step_outcome: &mut GbaMachineStepOutcome,
+    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
+    proven_quiet_window: &mut GbaMachineLocalQuietWindowProof,
+    runtime_advance_cycle_count: u32,
+    step_collection: GbaMachineStepCollection,
+) -> Result<(), DolrusError> {
+    service_eventless_runtime_advance(
+        machine,
+        step_outcome,
+        runtime_boundary_accumulator,
+        runtime_advance_cycle_count,
+        step_collection,
+    )?;
+    proven_quiet_window.consume_runtime_advance(runtime_advance_cycle_count);
+    Ok(())
+}
+
+fn finish_proven_eventless_runtime_flush(machine: &mut GbaMachine) {
+    #[cfg(test)]
+    {
+        machine.arm7tdmi_runtime_safe_active_block_proven_runtime_flush_count = machine
+            .arm7tdmi_runtime_safe_active_block_proven_runtime_flush_count
+            .saturating_add(1);
+    }
+    machine
+        .arm7tdmi_performance_counters
+        .record_proven_eventless_runtime_flush();
+}
+
 fn finish_proven_exact_boundary_runtime_flush(
     machine: &mut GbaMachine,
     proven_quiet_window: &mut GbaMachineLocalQuietWindowProof,
@@ -358,17 +389,15 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
 
         if proven_quiet_window.proves_eventless_runtime_advance(active_cycle_count) {
             if live_eventless_runtime_advance_is_safe(machine, active_cycle_count) {
-                service_eventless_runtime_advance(machine, step_outcome, runtime_boundary_accumulator, active_cycle_count, step_collection)?;
-                proven_quiet_window.consume_runtime_advance(active_cycle_count);
-                #[cfg(test)]
-                {
-                    machine.arm7tdmi_runtime_safe_active_block_proven_runtime_flush_count = machine
-                        .arm7tdmi_runtime_safe_active_block_proven_runtime_flush_count
-                        .saturating_add(1);
-                }
-                machine
-                    .arm7tdmi_performance_counters
-                    .record_proven_eventless_runtime_flush();
+                service_proven_eventless_runtime_advance(
+                    machine,
+                    step_outcome,
+                    runtime_boundary_accumulator,
+                    proven_quiet_window,
+                    active_cycle_count,
+                    step_collection,
+                )?;
+                finish_proven_eventless_runtime_flush(machine);
                 return Ok(());
             }
             rejected_proof_reason = GbaMachineArm7tdmiRejectedProofRuntimeFlushReason::EventlessLiveMismatch;
@@ -383,14 +412,14 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
                 record_failed_eventless_runtime_advance_if_collecting(step_outcome, step_collection);
             } else {
                 if eventless_advance_cycle_count != 0 {
-                    service_eventless_runtime_advance(
+                    service_proven_eventless_runtime_advance(
                         machine,
                         step_outcome,
                         runtime_boundary_accumulator,
+                        proven_quiet_window,
                         eventless_advance_cycle_count,
                         step_collection,
                     )?;
-                    proven_quiet_window.consume_runtime_advance(eventless_advance_cycle_count);
                 }
                 service_recorded_exact_runtime_boundary_cycle(
                     machine,
@@ -416,14 +445,14 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
                 record_failed_eventless_runtime_advance_if_collecting(step_outcome, step_collection);
             } else {
                 if eventless_advance_cycle_count != 0 {
-                    service_eventless_runtime_advance(
+                    service_proven_eventless_runtime_advance(
                         machine,
                         step_outcome,
                         runtime_boundary_accumulator,
+                        proven_quiet_window,
                         eventless_advance_cycle_count,
                         step_collection,
                     )?;
-                    proven_quiet_window.consume_runtime_advance(eventless_advance_cycle_count);
                 }
 
                 let remaining_cycles_after_boundary = active_cycle_count - boundary_cycle_count;
@@ -466,8 +495,14 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
             if let Some(proven_prefix_cycle_count) = live_eventless_runtime_advance_cycle_count(machine, proven_quiet_window.cycle_count)
                 && proven_prefix_cycle_count != 0
             {
-                service_eventless_runtime_advance(machine, step_outcome, runtime_boundary_accumulator, proven_prefix_cycle_count, step_collection)?;
-                proven_quiet_window.consume_runtime_advance(proven_prefix_cycle_count);
+                service_proven_eventless_runtime_advance(
+                    machine,
+                    step_outcome,
+                    runtime_boundary_accumulator,
+                    proven_quiet_window,
+                    proven_prefix_cycle_count,
+                    step_collection,
+                )?;
                 active_cycle_count -= proven_prefix_cycle_count;
                 *proven_quiet_window = GbaMachineLocalQuietWindowProof::default();
                 had_proven_quiet_window = false;

@@ -1,0 +1,18 @@
+GBA proven eventless runtime service checkpoint.
+
+Context:
+- Continued after extracting proven exact-boundary finish handling.
+- `service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler` still open-coded proof-consuming eventless service in full-span, boundary-prefix, and proven-prefix paths.
+
+Changes:
+- Added `service_proven_eventless_runtime_advance` for the shared eventless service plus proof-cycle consumption.
+- Added `finish_proven_eventless_runtime_flush` for the full-span proven-eventless counter updates.
+- Reused the proof-consuming helper in exact-boundary prefix and partial-proof prefix paths.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended task:
+- Continue reducing the generic fallback loop in `runtime_service.rs`; due-boundary handling and eventless chunk draining are now the largest remaining branch vocabulary inside the function.
