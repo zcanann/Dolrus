@@ -2,7 +2,7 @@
 
 This is the active performance and simplification plan. The last few hundred commits have not moved the owner-visible desktop profile enough. Treat that as a signal: the code is optimizing symptoms instead of changing the hot-path shape.
 
-The goal is not more caches, more counters, more clever bypasses, or more one-off fast paths. The goal is to reduce GBA execution to the few representations that let the emulator skip whole ranges of work.
+The goal is not more caches, more counters, more clever bypasses, or more one-off fast paths. The goal is to reduce GBA execution to the few representations that let the emulator skip whole ranges of work. The focused design for the new CPU path lives in `docs/architecture/gba-effect-execution-architecture.md`.
 
 ## Current Read
 
@@ -21,19 +21,18 @@ Do not celebrate counters that do not remove these buckets or improve four-GBA w
 
 ## The Three Things That Matter
 
-### 1. Executable Spans
+### 1. Effect Tapes / Executable Spans
 
-Hot execution must become "enter prepared span, run until proof breaks" instead of "decode/dispatch/service one instruction at a time."
+Hot execution must become "enter prepared effect tape, run until proof breaks" instead of "decode/dispatch/service one instruction at a time."
 
-An executable span is the GBA equivalent of Squalr's compact scan filter: one representation that covers a range. It should contain:
+An effect tape is the GBA equivalent of Squalr's compact scan filter: one representation that covers a range by describing state effects under proof. It should contain:
 
-- decoded op sequence.
-- compact executor choices.
+- compact effect ops.
 - fetch/timing facts.
 - memory-region proof requirements.
 - stop reasons: event boundary, cycle budget, DMA, IRQ, low-power, PC load, stale proof, self-modifying write, unsupported side effect.
 
-The first useful version should be direct-safe memory-plan spans. A 2026-05-03 Mario & Luigi diagnostics probe saw `direct_safe_run_candidates=67713/186370/max15`, so there is real runway.
+The first useful version should be direct-safe memory-plan spans/effect tapes. A 2026-05-03 Mario & Luigi diagnostics probe saw `direct_safe_run_candidates=67713/186370/max15`, so there is real runway.
 
 Done when `execute_next_arm7tdmi_instruction_with_*` and the cached-dispatch closure shrink materially.
 
@@ -137,4 +136,3 @@ If a refactor does not make one of the three shapes easier to express, do not do
 - `captures/gba-boot-smoke-mario-luigi-2026-05-03-runtime-safe-tail-stitch-diagnostics.json`: `runtime_safe_stitches=257976`, split `register_run=83700`, `direct_safe_instruction=174274`, `generic_instruction=2`.
 - `captures/gba-boot-smoke-mario-luigi-2026-05-03-direct-safe-run-candidates.json`: direct-safe run candidates `67715/186338/max15`.
 - `captures/gba-boot-smoke-mario-luigi-2026-05-03-direct-safe-run-skip-register-probe.json`: reduced impossible `register_only_run_unavailable` probes from ~297k to `201695`; useful evidence, not a meaningful win.
-

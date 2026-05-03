@@ -1,0 +1,25 @@
+GBA effect execution architecture note.
+
+Context:
+- The owner asked whether the new "execute effects, not instructions" direction can preserve full GBA behavior, including glitches and weird PC execution.
+- We discussed proof-gated effect tapes, efficient write invalidation, same-value write suppression, RAM churn, and the difference between effect tapes, runtime windows, and ROM fact classification.
+
+Changes:
+- Added `docs/architecture/gba-effect-execution-architecture.md`.
+- Captured the new CPU performance path:
+  - effect tapes as cached consequences under proof, not semantic truth.
+  - exact per-instruction bus/interpreter fallback for uncertain or weird execution.
+  - fixed executable-memory chunks with epochs for cheap invalidation.
+  - optional same-value write suppression.
+  - region policy for ROM, BIOS, IWRAM/EWRAM, and weird/MMIO/open-bus-like regions.
+  - effect run-length rules based on proof boundaries rather than chunk size.
+  - loop effects as the possible next representation leap for copy/fill/poll/block-transfer shaped hot paths.
+  - why effect execution is dynarec-like in goal but not a native-code JIT.
+- Updated the existing GBA performance wins doc to point at the new effect execution design and rename the first major shape to effect tapes / executable spans.
+
+Validation:
+- Documentation-only change. Reviewed the new document and the wins-doc diff.
+
+Next recommended task:
+- Continue structural step-code cleanup around runtime windows and effect/span entry.
+- Then add the smallest direct-safe `EffectTape` type and a conservative lookup/fallback path before attempting loop effects.
