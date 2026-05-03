@@ -1,0 +1,24 @@
+Continued the GBA performance architecture wins plan, focusing on the shared same-ROM preprocessing track rather than more cursor crumbs.
+
+Implemented a shared immutable ARM7TDMI ROM decode-page cache:
+
+- Added `GbaMachineArm7tdmiSharedRomDecodeCache` in the GBA machine decode cache.
+- Repeated-ROM live sessions now allocate one shared ROM decode cache and install it on all loaded machines.
+- Each machine still keeps local decode lane arrays for the hot path, but a cold ROM page can now publish decoded opcode/family/flag/timing/block-transfer metadata once and later machines can copy that page instead of rebuilding it.
+- Cartridge reload resets the local ROM decode lanes and clears the shared cache reference, preventing stale decoded facts from a previous ROM.
+- Added decode-cache tests covering cross-machine reuse and reload safety.
+
+Updated `docs/architecture/gba-performance-next-architecture-wins.md`:
+
+- Recorded shared ROM decode-page caching as landed, with block-span metadata still active.
+- Reoriented Priority 2 toward shared-cache diagnostics, boot-smoke JSON fields, and immutable ROM block-span metadata as the next big bucket.
+- Added future TAS context from the owner: scheduled boot events are known before simulated time, so ROM hashing/analysis/preload can run at T=0 or before the boot event; TAS record/frame-step modes can tolerate slow prep outside the recorded/stepped simulated span.
+
+Verification:
+
+- `cargo test -p emulation-gba-machine arm7tdmi_decode_cache`
+- `cargo test --workspace`
+
+Notes:
+
+- This is a foothold, not the full win. The current implementation removes duplicated decode-page rebuild work when machines hit the same ROM pages, but the bigger remaining target is shared immutable block/span metadata so four same-ROM GBAs stop compiling/discovering the same ROM block facts independently.

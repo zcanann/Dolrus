@@ -14,7 +14,7 @@ mod gba_machine_step_outcome;
 mod gba_machine_visible_frame;
 
 pub use emulation_gba_cartridge::{GbaCartridgeEepromCommandState, GbaCartridgeEepromState};
-pub use gba_machine::GbaMachine;
+pub use gba_machine::{GbaMachine, GbaMachineArm7tdmiSharedRomDecodeCache};
 pub use gba_machine_arm7tdmi_performance_counters::{
     GBA_MACHINE_ARM7TDMI_BLOCK_FALLBACK_REASON_COUNT, GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ACCESS_WIDTH_COUNT,
     GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT, GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT,

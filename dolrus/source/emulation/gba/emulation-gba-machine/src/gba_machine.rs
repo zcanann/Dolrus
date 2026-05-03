@@ -61,6 +61,7 @@ use emulation_gba_timers::GbaTimerController;
 
 use self::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockCursor, GbaMachineArm7tdmiBlockStore};
 use self::arm7tdmi_decode_cache::GbaMachineArm7tdmiDecodeCache;
+pub use self::arm7tdmi_decode_cache::GbaMachineArm7tdmiSharedRomDecodeCache;
 use self::arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiExecutionDiagnostics;
 use self::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState;
 use self::arm7tdmi_memory::GbaMachineArm7tdmiInstructionRuntimeState;

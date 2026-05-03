@@ -10,6 +10,7 @@ use emulation_arm_core::ArmExecutionMode;
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
 use emulation_gba_firmware::GbaFirmwareHleSoftwareInterrupt;
 use emulation_gba_memory::GbaMemoryMap;
+use std::sync::{Arc, RwLock};
 
 use super::GbaMachine;
 
@@ -577,6 +578,7 @@ impl Arm7tdmiDecodeLane {
     fn cached_decoded_instruction(
         &mut self,
         local_address: u32,
+        shared_lane: Option<&Arm7tdmiSharedRomDecodeLane>,
         mut build_opcode_bits_for_local_address: impl FnMut(u32) -> Result<u32, DolrusError>,
     ) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
         let Some(address_offset) = self.local_address_offset(local_address) else {
@@ -584,7 +586,14 @@ impl Arm7tdmiDecodeLane {
         };
         let page_index = (address_offset / self.page_size_bytes) as usize;
         if self.page_decoded_generations[page_index] != self.page_memory_generations[page_index] {
-            self.rebuild_page(page_index, &mut build_opcode_bits_for_local_address)?;
+            if let Some(shared_page) = shared_lane.and_then(|shared_lane| shared_lane.page(page_index)) {
+                self.copy_shared_page_into_local_storage(page_index, &shared_page)?;
+            } else {
+                self.rebuild_page(page_index, &mut build_opcode_bits_for_local_address)?;
+                if let Some(shared_lane) = shared_lane {
+                    shared_lane.publish_page(page_index, Arc::new(Arm7tdmiSharedDecodePage::from_local_lane_page(self, page_index)?));
+                }
+            }
         }
 
         let slot_index = self.slot_index_for_address_offset(page_index, address_offset)?;
@@ -601,6 +610,39 @@ impl Arm7tdmiDecodeLane {
             arm_block_data_transfer_opcode: self.arm_block_data_transfer_opcodes[slot_index],
             thumb_block_data_transfer_opcode: self.thumb_block_data_transfer_opcodes[slot_index],
         }))
+    }
+
+    fn copy_shared_page_into_local_storage(
+        &mut self,
+        page_index: usize,
+        shared_page: &Arm7tdmiSharedDecodePage,
+    ) -> Result<(), DolrusError> {
+        let first_slot_index = self.ensure_page_slot_storage(page_index)?;
+        let slot_count = self.slots_per_page as usize;
+        if shared_page.raw_opcode_bits.len() != slot_count
+            || shared_page.handler_kinds.len() != slot_count
+            || shared_page.flags.len() != slot_count
+            || shared_page.timing_kinds.len() != slot_count
+            || shared_page.memory_kinds.len() != slot_count
+            || shared_page.arm_block_data_transfer_opcodes.len() != slot_count
+            || shared_page.thumb_block_data_transfer_opcodes.len() != slot_count
+        {
+            return Err(DolrusError::new("ARM7TDMI shared ROM decode page slot count did not match local decode lane"));
+        }
+
+        let slot_range = first_slot_index..first_slot_index + slot_count;
+        self.raw_opcode_bits[slot_range.clone()].copy_from_slice(&shared_page.raw_opcode_bits);
+        self.handler_kinds[slot_range.clone()].copy_from_slice(&shared_page.handler_kinds);
+        self.flags[slot_range.clone()].copy_from_slice(&shared_page.flags);
+        self.timing_kinds[slot_range.clone()].copy_from_slice(&shared_page.timing_kinds);
+        self.memory_kinds[slot_range.clone()].copy_from_slice(&shared_page.memory_kinds);
+        self.arm_block_data_transfer_opcodes[slot_range.clone()].copy_from_slice(&shared_page.arm_block_data_transfer_opcodes);
+        self.thumb_block_data_transfer_opcodes[slot_range.clone()].copy_from_slice(&shared_page.thumb_block_data_transfer_opcodes);
+
+        let page_generation = self.page_memory_generations[page_index];
+        self.valid_tags[slot_range].fill(page_generation);
+        self.page_decoded_generations[page_index] = page_generation;
+        Ok(())
     }
 
     fn rebuild_page(
@@ -716,6 +758,116 @@ impl Arm7tdmiDecodeLane {
     }
 }
 
+#[derive(Debug)]
+struct Arm7tdmiSharedDecodePage {
+    raw_opcode_bits: Box<[u32]>,
+    handler_kinds: Box<[DecodedHandlerKind]>,
+    flags: Box<[DecodedInstructionFlags]>,
+    timing_kinds: Box<[DecodedTimingKind]>,
+    memory_kinds: Box<[DecodedMemoryKind]>,
+    arm_block_data_transfer_opcodes: Box<[DecodedArmBlockDataTransferOpcode]>,
+    thumb_block_data_transfer_opcodes: Box<[DecodedThumbBlockDataTransferOpcode]>,
+}
+
+impl Arm7tdmiSharedDecodePage {
+    fn from_local_lane_page(
+        lane: &Arm7tdmiDecodeLane,
+        page_index: usize,
+    ) -> Result<Self, DolrusError> {
+        let first_slot_index = lane.page_first_slot_indices[page_index];
+        if first_slot_index == Arm7tdmiDecodeLane::UNALLOCATED_PAGE_SLOT_INDEX {
+            return Err(DolrusError::new("ARM7TDMI decode cache page slot storage was not allocated before sharing"));
+        }
+
+        let first_slot_index = first_slot_index as usize;
+        let slot_count = lane.slots_per_page as usize;
+        let slot_range = first_slot_index..first_slot_index + slot_count;
+        Ok(Self {
+            raw_opcode_bits: lane.raw_opcode_bits[slot_range.clone()].into(),
+            handler_kinds: lane.handler_kinds[slot_range.clone()].into(),
+            flags: lane.flags[slot_range.clone()].into(),
+            timing_kinds: lane.timing_kinds[slot_range.clone()].into(),
+            memory_kinds: lane.memory_kinds[slot_range.clone()].into(),
+            arm_block_data_transfer_opcodes: lane.arm_block_data_transfer_opcodes[slot_range.clone()].into(),
+            thumb_block_data_transfer_opcodes: lane.thumb_block_data_transfer_opcodes[slot_range].into(),
+        })
+    }
+}
+
+#[derive(Debug)]
+struct Arm7tdmiSharedRomDecodeLane {
+    pages: Vec<RwLock<Option<Arc<Arm7tdmiSharedDecodePage>>>>,
+}
+
+impl Arm7tdmiSharedRomDecodeLane {
+    fn new() -> Self {
+        let page_count = (GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32).div_ceil(GBA_ARM7TDMI_DECODE_CACHE_PAGE_SIZE_BYTES) as usize;
+        Self {
+            pages: (0..page_count).map(|_| RwLock::new(None)).collect(),
+        }
+    }
+
+    fn page(
+        &self,
+        page_index: usize,
+    ) -> Option<Arc<Arm7tdmiSharedDecodePage>> {
+        let page_slot = self.pages.get(page_index)?;
+        match page_slot.read() {
+            Ok(guard) => guard.clone(),
+            Err(poisoned_guard) => poisoned_guard.into_inner().clone(),
+        }
+    }
+
+    fn publish_page(
+        &self,
+        page_index: usize,
+        page: Arc<Arm7tdmiSharedDecodePage>,
+    ) {
+        let Some(page_slot) = self.pages.get(page_index) else {
+            return;
+        };
+        let mut guard = match page_slot.write() {
+            Ok(guard) => guard,
+            Err(poisoned_guard) => poisoned_guard.into_inner(),
+        };
+        if guard.is_none() {
+            *guard = Some(page);
+        }
+    }
+
+    #[cfg(test)]
+    fn cached_page_count(&self) -> usize {
+        self.pages
+            .iter()
+            .filter(|page_slot| match page_slot.read() {
+                Ok(guard) => guard.is_some(),
+                Err(poisoned_guard) => poisoned_guard.into_inner().is_some(),
+            })
+            .count()
+    }
+}
+
+#[derive(Debug)]
+pub struct GbaMachineArm7tdmiSharedRomDecodeCache {
+    thumb_rom: Arm7tdmiSharedRomDecodeLane,
+    arm_rom: Arm7tdmiSharedRomDecodeLane,
+}
+
+impl GbaMachineArm7tdmiSharedRomDecodeCache {
+    pub fn new() -> Self {
+        Self {
+            thumb_rom: Arm7tdmiSharedRomDecodeLane::new(),
+            arm_rom: Arm7tdmiSharedRomDecodeLane::new(),
+        }
+    }
+}
+
+impl Default for GbaMachineArm7tdmiSharedRomDecodeCache {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[allow(dead_code)]
 #[derive(Debug)]
 pub(super) struct GbaMachineArm7tdmiDecodeCache {
@@ -725,6 +877,7 @@ pub(super) struct GbaMachineArm7tdmiDecodeCache {
     arm_rom: Arm7tdmiDecodeLane,
     arm_iwram: Arm7tdmiDecodeLane,
     arm_ewram: Arm7tdmiDecodeLane,
+    shared_rom: Option<Arc<GbaMachineArm7tdmiSharedRomDecodeCache>>,
 }
 
 impl GbaMachineArm7tdmiDecodeCache {
@@ -766,6 +919,7 @@ impl GbaMachineArm7tdmiDecodeCache {
                 GBA_EWRAM_BYTE_COUNT,
                 Arm7tdmiMemoryAccessWidth::Word.byte_count() as u8,
             ),
+            shared_rom: None,
         };
         decode_cache.reserve_work_ram_lane_slot_capacity();
         decode_cache
@@ -774,6 +928,16 @@ impl GbaMachineArm7tdmiDecodeCache {
     fn reset_rom_lanes(&mut self) {
         self.thumb_rom.reset();
         self.arm_rom.reset();
+        self.shared_rom = None;
+    }
+
+    fn set_shared_rom_decode_cache(
+        &mut self,
+        shared_rom: Arc<GbaMachineArm7tdmiSharedRomDecodeCache>,
+    ) {
+        self.thumb_rom.reset();
+        self.arm_rom.reset();
+        self.shared_rom = Some(shared_rom);
     }
 
     pub(super) fn invalidate_work_ram_write(
@@ -824,8 +988,13 @@ impl GbaMachineArm7tdmiDecodeCache {
                 ArmExecutionMode::Arm => &mut self.arm_rom,
                 ArmExecutionMode::Thumb => &mut self.thumb_rom,
             };
+            let shared_lane = match (self.shared_rom.as_deref(), execution_mode) {
+                (Some(shared_rom), ArmExecutionMode::Arm) => Some(&shared_rom.arm_rom),
+                (Some(shared_rom), ArmExecutionMode::Thumb) => Some(&shared_rom.thumb_rom),
+                (None, _) => None,
+            };
 
-            return decode_lane.cached_decoded_instruction(cartridge_local_address, |local_address| {
+            return decode_lane.cached_decoded_instruction(cartridge_local_address, shared_lane, |local_address| {
                 memory_map.load_common_visible_rom_opcode_bits_for_local_address(local_address, access_width)
             });
         }
@@ -836,7 +1005,7 @@ impl GbaMachineArm7tdmiDecodeCache {
                 ArmExecutionMode::Thumb => &mut self.thumb_ewram,
             };
 
-            return decode_lane.cached_decoded_instruction(ewram_local_address, |local_address| {
+            return decode_lane.cached_decoded_instruction(ewram_local_address, None, |local_address| {
                 memory_map.load_common_mapped_opcode_bits(GBA_EWRAM_START_ADDRESS + local_address, access_width)
             });
         }
@@ -847,7 +1016,7 @@ impl GbaMachineArm7tdmiDecodeCache {
                 ArmExecutionMode::Thumb => &mut self.thumb_iwram,
             };
 
-            return decode_lane.cached_decoded_instruction(iwram_local_address, |local_address| {
+            return decode_lane.cached_decoded_instruction(iwram_local_address, None, |local_address| {
                 memory_map.load_common_mapped_opcode_bits(GBA_IWRAM_START_ADDRESS + local_address, access_width)
             });
         }
@@ -877,6 +1046,14 @@ fn reserve_vec_min_capacity<T>(
 }
 
 impl GbaMachine {
+    pub fn set_shared_arm7tdmi_rom_decode_cache(
+        &mut self,
+        shared_rom: Arc<GbaMachineArm7tdmiSharedRomDecodeCache>,
+    ) {
+        self.arm7tdmi_decode_cache
+            .set_shared_rom_decode_cache(shared_rom);
+    }
+
     pub(super) fn reset_arm7tdmi_rom_decode_cache(&mut self) {
         self.arm7tdmi_decode_cache.reset_rom_lanes();
     }
@@ -1106,10 +1283,11 @@ impl From<Arm7tdmiThumbOpcodeFamily> for DecodedHandlerKind {
 mod tests {
     use emulation_arm_arm7tdmi::{Arm7tdmiArmBlockDataTransferOpcode, Arm7tdmiThumbBlockDataTransferOpcode};
     use emulation_arm_core::ArmExecutionMode;
+    use std::sync::Arc;
 
     use super::{
         DecodedHandlerKind, DecodedMemoryKind, DecodedTimingKind, GBA_ARM7TDMI_INITIAL_ROM_DECODE_RESERVE_BYTE_COUNT, GBA_EWRAM_BYTE_COUNT,
-        GBA_IWRAM_BYTE_COUNT, GbaMachine,
+        GBA_IWRAM_BYTE_COUNT, GbaMachine, GbaMachineArm7tdmiSharedRomDecodeCache,
     };
 
     fn build_test_cartridge_rom_with_entry_word(entry_word: u32) -> Vec<u8> {
@@ -1167,6 +1345,54 @@ mod tests {
 
         assert_eq!(second_thumb_opcode.map(|instruction| instruction.raw_opcode_bits), Some(0x0000_ABCD));
         assert_eq!(second_arm_opcode.map(|instruction| instruction.raw_opcode_bits), Some(0x90EF_ABCD));
+    }
+
+    #[test]
+    fn shared_common_visible_rom_decode_cache_reuses_pages_across_machines() {
+        let shared_rom_decode_cache = Arc::new(GbaMachineArm7tdmiSharedRomDecodeCache::new());
+        let rom_bytes = build_test_cartridge_rom_with_entry_word(0x5678_1234);
+        let mut first_machine = GbaMachine::new().unwrap();
+        let mut second_machine = GbaMachine::new().unwrap();
+        first_machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+        second_machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+        first_machine.set_shared_arm7tdmi_rom_decode_cache(Arc::clone(&shared_rom_decode_cache));
+        second_machine.set_shared_arm7tdmi_rom_decode_cache(Arc::clone(&shared_rom_decode_cache));
+
+        let first_thumb_opcode = first_machine
+            .cached_arm7tdmi_decoded_instruction_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb)
+            .unwrap();
+        let second_thumb_opcode = second_machine
+            .cached_arm7tdmi_decoded_instruction_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb)
+            .unwrap();
+
+        assert_eq!(first_thumb_opcode.map(|instruction| instruction.raw_opcode_bits), Some(0x0000_1234));
+        assert_eq!(second_thumb_opcode.map(|instruction| instruction.raw_opcode_bits), Some(0x0000_1234));
+        assert_eq!(shared_rom_decode_cache.thumb_rom.cached_page_count(), 1);
+    }
+
+    #[test]
+    fn cartridge_reload_clears_shared_common_visible_rom_decode_cache() {
+        let shared_rom_decode_cache = Arc::new(GbaMachineArm7tdmiSharedRomDecodeCache::new());
+        let mut machine = GbaMachine::new().unwrap();
+        machine
+            .load_cartridge_rom_bytes(&build_test_cartridge_rom_with_entry_word(0x5678_1234))
+            .unwrap();
+        machine.set_shared_arm7tdmi_rom_decode_cache(Arc::clone(&shared_rom_decode_cache));
+
+        let first_thumb_opcode = machine
+            .cached_arm7tdmi_decoded_instruction_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb)
+            .unwrap();
+        assert_eq!(first_thumb_opcode.map(|instruction| instruction.raw_opcode_bits), Some(0x0000_1234));
+        assert_eq!(shared_rom_decode_cache.thumb_rom.cached_page_count(), 1);
+
+        machine
+            .load_cartridge_rom_bytes(&build_test_cartridge_rom_with_entry_word(0x90EF_ABCD))
+            .unwrap();
+        let second_thumb_opcode = machine
+            .cached_arm7tdmi_decoded_instruction_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb)
+            .unwrap();
+
+        assert_eq!(second_thumb_opcode.map(|instruction| instruction.raw_opcode_bits), Some(0x0000_ABCD));
     }
 
     #[test]
