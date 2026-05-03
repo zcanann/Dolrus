@@ -212,6 +212,10 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
 
         let runtime_safe_tail_step_used_direct_safe_memory_plan = active_block_tail_cursor.memory_plan_kind() != GbaMachineArm7tdmiBlockMemoryPlanKind::None;
         let runtime_safe_tail_step = if runtime_safe_tail_step_used_direct_safe_memory_plan {
+            active_executable_span_candidate.observe_direct_safe_cursor(machine, active_block_tail_cursor)?;
+            if active_executable_span_candidate.should_skip_register_only_probe() {
+                continue;
+            }
             match active_executable_span_candidate.execute_direct_safe_cursor_step(machine, active_block_tail_cursor)? {
                 Some(direct_safe_step) => Some(direct_safe_step),
                 None => {

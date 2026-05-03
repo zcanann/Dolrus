@@ -1,0 +1,29 @@
+GBA direct-safe current-cursor span entry checkpoint.
+
+Context:
+- The new span-run stop counters showed most direct-safe span runs ended by exhausting their prepared direct-safe segment, while the active-tail loop still paid a one-instruction direct-safe primer before entering a span.
+- Four-GBA Mario & Luigi diagnostics before this change reported `direct_safe_span_runs=45874/70244/max14`, stops `op_budget=43259,cycle_budget=2180,span_unavailable=435`, and `direct_safe_memory_plan_missing=161488`.
+
+Changes:
+- When the active-tail loop reaches a direct-safe memory-plan cursor without an active executable span, it now observes the current cursor and immediately re-enters the span runner when proof is available.
+- The old one-instruction direct-safe fallback remains in place for unavailable current-cursor proof.
+- Captured before/after four-GBA diagnostics:
+  - `captures/gba-boot-smoke-mario-luigi-2026-05-03-direct-safe-span-run-stops.json`
+  - `captures/gba-boot-smoke-mario-luigi-2026-05-03-direct-safe-current-span-entry.json`
+
+Observed effect:
+- Idle diagnostics span-run instructions rose from `70244` to `248217`.
+- Direct-safe one-instruction stitches dropped from `159564` to `139901`.
+- `direct_safe_memory_plan_missing` fallbacks dropped from `161488` to `98431`.
+- Visible progress remained healthy with four GBAs.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine arm7tdmi_executable_span::tests
+- cargo test -p emulation-gba-machine runtime_safe
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "..\\game_library\\gba\\1 USA - I-O\\Mario & Luigi - Superstar Saga (USA).gba" --gba-count 4 --step-collection diagnostics --duration-seconds 2 --json-out "..\\captures\\gba-boot-smoke-mario-luigi-2026-05-03-direct-safe-current-span-entry.json"
+
+Next:
+- The remaining direct-safe misses are now dominated by unsupported IO/save regions and block transfers; continue by folding only safe store/load families into span-shaped proof, or start pushing immutable ROM span facts once direct-safe span behavior stabilizes.
