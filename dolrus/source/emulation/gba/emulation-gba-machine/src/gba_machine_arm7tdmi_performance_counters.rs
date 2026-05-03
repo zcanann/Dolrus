@@ -6,6 +6,7 @@ use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_I
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaControl, GbaDmaTransferTiming};
 
 pub const GBA_MACHINE_ARM7TDMI_BLOCK_FALLBACK_REASON_COUNT: usize = 10;
+pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_SPAN_RUN_STOP_REASON_COUNT: usize = 6;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ACCESS_WIDTH_COUNT: usize = 4;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT: usize = 16;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT: usize = 7;
@@ -81,6 +82,16 @@ pub enum GbaMachineArm7tdmiRejectedProofRuntimeFlushReason {
     InnerBoundaryPrefixMismatch,
     NonCarriableSchedulerBoundary,
     ProofDoesNotCoverSpan,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiDirectSafeSpanRunStopReason {
+    NotStopped,
+    CycleBudget,
+    OpBudget,
+    TailEnded,
+    SpanUnavailable,
+    SpanBlocked,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -472,6 +483,39 @@ impl GbaMachineArm7tdmiRejectedProofRuntimeFlushReason {
             Self::InnerBoundaryPrefixMismatch => "inner_boundary_prefix_mismatch",
             Self::NonCarriableSchedulerBoundary => "non_carriable_scheduler_boundary",
             Self::ProofDoesNotCoverSpan => "proof_does_not_cover_span",
+        }
+    }
+}
+
+impl GbaMachineArm7tdmiDirectSafeSpanRunStopReason {
+    pub const ALL: [Self; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_SPAN_RUN_STOP_REASON_COUNT] = [
+        Self::NotStopped,
+        Self::CycleBudget,
+        Self::OpBudget,
+        Self::TailEnded,
+        Self::SpanUnavailable,
+        Self::SpanBlocked,
+    ];
+
+    pub const fn index(self) -> usize {
+        match self {
+            Self::NotStopped => 0,
+            Self::CycleBudget => 1,
+            Self::OpBudget => 2,
+            Self::TailEnded => 3,
+            Self::SpanUnavailable => 4,
+            Self::SpanBlocked => 5,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::NotStopped => "not_stopped",
+            Self::CycleBudget => "cycle_budget",
+            Self::OpBudget => "op_budget",
+            Self::TailEnded => "tail_ended",
+            Self::SpanUnavailable => "span_unavailable",
+            Self::SpanBlocked => "span_blocked",
         }
     }
 }
@@ -1007,6 +1051,10 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_count: u64,
     runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_instruction_count: u64,
     runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_max_instruction_count: u64,
+    runtime_safe_active_block_tail_direct_safe_span_run_count: u64,
+    runtime_safe_active_block_tail_direct_safe_span_run_instruction_count: u64,
+    runtime_safe_active_block_tail_direct_safe_span_run_max_instruction_count: u64,
+    runtime_safe_active_block_tail_direct_safe_span_run_stop_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_SPAN_RUN_STOP_REASON_COUNT],
     register_only_cached_instruction_count: u64,
     register_only_cached_block_run_count: u64,
     register_only_cached_block_run_instruction_count: u64,
@@ -1125,6 +1173,24 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_max_instruction_count(self) -> u64 {
         self.runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_max_instruction_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_direct_safe_span_run_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_direct_safe_span_run_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_direct_safe_span_run_instruction_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_direct_safe_span_run_instruction_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_direct_safe_span_run_max_instruction_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_direct_safe_span_run_max_instruction_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_direct_safe_span_run_stop_reason_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_SPAN_RUN_STOP_REASON_COUNT] {
+        self.runtime_safe_active_block_tail_direct_safe_span_run_stop_reason_counts
     }
 
     pub const fn register_only_cached_instruction_count(self) -> u64 {
@@ -1607,6 +1673,28 @@ impl GbaMachineArm7tdmiPerformanceCounters {
             self.runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_max_instruction_count = self
                 .runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_max_instruction_count
                 .max(instruction_count);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_runtime_safe_active_block_tail_direct_safe_span_run(
+        &mut self,
+        stop_reason: GbaMachineArm7tdmiDirectSafeSpanRunStopReason,
+        instruction_count: u32,
+    ) {
+        if self.enabled {
+            self.runtime_safe_active_block_tail_direct_safe_span_run_count = self
+                .runtime_safe_active_block_tail_direct_safe_span_run_count
+                .saturating_add(1);
+            self.runtime_safe_active_block_tail_direct_safe_span_run_instruction_count = self
+                .runtime_safe_active_block_tail_direct_safe_span_run_instruction_count
+                .saturating_add(u64::from(instruction_count));
+            self.runtime_safe_active_block_tail_direct_safe_span_run_max_instruction_count = self
+                .runtime_safe_active_block_tail_direct_safe_span_run_max_instruction_count
+                .max(u64::from(instruction_count));
+            let stop_reason_index = stop_reason.index();
+            self.runtime_safe_active_block_tail_direct_safe_span_run_stop_reason_counts[stop_reason_index] =
+                self.runtime_safe_active_block_tail_direct_safe_span_run_stop_reason_counts[stop_reason_index].saturating_add(1);
         }
     }
 
@@ -2259,9 +2347,10 @@ mod tests {
     use super::{
         GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT, GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT,
         GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT, GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth,
-        GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiPerformanceCounters, GbaMachineArm7tdmiThumbBlockDataTransferShape,
-        GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket, GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket,
-        GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape,
+        GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiDirectSafeSpanRunStopReason, GbaMachineArm7tdmiPerformanceCounters,
+        GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket,
+        GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket, GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket,
+        GbaMachineArm7tdmiThumbLoadStoreShape,
     };
     use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 
@@ -2504,6 +2593,8 @@ mod tests {
         counters.record_runtime_safe_active_block_tail_direct_safe_instruction_stitch();
         counters.record_runtime_safe_active_block_tail_generic_instruction_stitch();
         counters.record_runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate(3);
+        counters.record_runtime_safe_active_block_tail_direct_safe_span_run(GbaMachineArm7tdmiDirectSafeSpanRunStopReason::TailEnded, 3);
+        counters.record_runtime_safe_active_block_tail_direct_safe_span_run(GbaMachineArm7tdmiDirectSafeSpanRunStopReason::CycleBudget, 2);
 
         assert_eq!(counters.runtime_safe_active_block_tail_stitch_count(), 3);
         assert_eq!(counters.runtime_safe_active_block_tail_register_run_stitch_count(), 1);
@@ -2518,6 +2609,18 @@ mod tests {
         assert_eq!(
             counters.runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_max_instruction_count(),
             3
+        );
+        assert_eq!(counters.runtime_safe_active_block_tail_direct_safe_span_run_count(), 2);
+        assert_eq!(counters.runtime_safe_active_block_tail_direct_safe_span_run_instruction_count(), 5);
+        assert_eq!(counters.runtime_safe_active_block_tail_direct_safe_span_run_max_instruction_count(), 3);
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_direct_safe_span_run_stop_reason_counts()[GbaMachineArm7tdmiDirectSafeSpanRunStopReason::TailEnded.index()],
+            1
+        );
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_direct_safe_span_run_stop_reason_counts()
+                [GbaMachineArm7tdmiDirectSafeSpanRunStopReason::CycleBudget.index()],
+            1
         );
 
         counters.reset_counts();
@@ -2535,6 +2638,13 @@ mod tests {
         );
         assert_eq!(
             counters.runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_max_instruction_count(),
+            0
+        );
+        assert_eq!(counters.runtime_safe_active_block_tail_direct_safe_span_run_count(), 0);
+        assert_eq!(counters.runtime_safe_active_block_tail_direct_safe_span_run_instruction_count(), 0);
+        assert_eq!(counters.runtime_safe_active_block_tail_direct_safe_span_run_max_instruction_count(), 0);
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_direct_safe_span_run_stop_reason_counts()[GbaMachineArm7tdmiDirectSafeSpanRunStopReason::TailEnded.index()],
             0
         );
     }

@@ -5,6 +5,7 @@ use super::arm7tdmi_block_memory_plan::{
 use super::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiBlockMemoryPlanKind};
 use super::arm7tdmi_execution::{GbaMachineArm7tdmiActiveBlockTailInstructionStep, GbaMachineArm7tdmiActiveBlockTailRunStep};
 use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionStep;
+use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiDirectSafeSpanRunStopReason;
 use common_errors::DolrusError;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -211,6 +212,17 @@ impl GbaMachineArm7tdmiDirectSafeExecutableRunStopReason {
     pub(super) const fn reached_runtime_budget(self) -> bool {
         matches!(self, Self::CycleBudget | Self::OpBudget)
     }
+
+    const fn performance_counter_reason(self) -> GbaMachineArm7tdmiDirectSafeSpanRunStopReason {
+        match self {
+            Self::NotStopped => GbaMachineArm7tdmiDirectSafeSpanRunStopReason::NotStopped,
+            Self::CycleBudget => GbaMachineArm7tdmiDirectSafeSpanRunStopReason::CycleBudget,
+            Self::OpBudget => GbaMachineArm7tdmiDirectSafeSpanRunStopReason::OpBudget,
+            Self::TailEnded => GbaMachineArm7tdmiDirectSafeSpanRunStopReason::TailEnded,
+            Self::SpanUnavailable => GbaMachineArm7tdmiDirectSafeSpanRunStopReason::SpanUnavailable,
+            Self::SpanBlocked => GbaMachineArm7tdmiDirectSafeSpanRunStopReason::SpanBlocked,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -407,6 +419,13 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanRunResult {
     ) {
         (self.active_tail_run_step, self.stop_reason)
     }
+
+    fn executed_instruction_count(&self) -> u32 {
+        self.active_tail_run_step
+            .as_ref()
+            .map(GbaMachineArm7tdmiActiveBlockTailRunStep::executed_instruction_count)
+            .unwrap_or_default()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -482,15 +501,19 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         max_op_count: u16,
     ) -> Result<GbaMachineArm7tdmiDirectSafeExecutableSpanRunResult, DolrusError> {
         let Some(direct_safe_span) = self.direct_safe_span else {
-            return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanRunResult {
+            let span_run_result = GbaMachineArm7tdmiDirectSafeExecutableSpanRunResult {
                 active_tail_run_step: None,
                 stop_reason: GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::SpanUnavailable,
-            });
+            };
+            Self::record_direct_safe_span_run_result(machine, &span_run_result);
+            return Ok(span_run_result);
         };
         let max_direct_safe_op_count = direct_safe_span.remaining_op_count().min(max_op_count);
         if max_cycle_count == 0 || max_direct_safe_op_count == 0 {
             let run_budget = GbaMachineArm7tdmiDirectSafeExecutableRunBudget::new(max_cycle_count, max_direct_safe_op_count);
-            return Ok(GbaMachineArm7tdmiDirectSafeExecutableRun::new(active_block_tail_cursor, run_budget).into_span_run_result());
+            let span_run_result = GbaMachineArm7tdmiDirectSafeExecutableRun::new(active_block_tail_cursor, run_budget).into_span_run_result();
+            Self::record_direct_safe_span_run_result(machine, &span_run_result);
+            return Ok(span_run_result);
         }
 
         let run_budget = GbaMachineArm7tdmiDirectSafeExecutableRunBudget::new(max_cycle_count, max_direct_safe_op_count);
@@ -519,7 +542,21 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
             active_block_tail_cursor = next_cursor;
         }
 
-        Ok(direct_safe_run.into_span_run_result())
+        let span_run_result = direct_safe_run.into_span_run_result();
+        Self::record_direct_safe_span_run_result(machine, &span_run_result);
+        Ok(span_run_result)
+    }
+
+    fn record_direct_safe_span_run_result(
+        machine: &mut GbaMachine,
+        span_run_result: &GbaMachineArm7tdmiDirectSafeExecutableSpanRunResult,
+    ) {
+        machine
+            .arm7tdmi_performance_counters
+            .record_runtime_safe_active_block_tail_direct_safe_span_run(
+                span_run_result.stop_reason.performance_counter_reason(),
+                span_run_result.executed_instruction_count(),
+            );
     }
 
     pub(super) fn clear(&mut self) {

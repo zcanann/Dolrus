@@ -1,0 +1,22 @@
+GBA direct-safe span run counter checkpoint.
+
+Context:
+- Continued after direct-safe span stop reasons reached the active-tail loop.
+- The architecture plan asks span/window/shared-fact work to be measurable without adding broad unrelated counter clutter.
+
+Changes:
+- Added a compact direct-safe span-run performance summary: run count, total/max executed instructions, and stop-reason distribution.
+- Recorded span-run results at the executable span boundary for tail end, budget stops, span unavailable, and span blocked.
+- Exposed labels and counts through app-headless boot smoke diagnostics JSON and the console perf summary.
+- Added counter reset coverage for the new span-run fields.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine runtime_safe_active_tail_stitch_counters_reset_while_preserving_enabled_flag
+- cargo test -p emulation-gba-machine arm7tdmi_executable_span::tests
+- cargo test -p app-headless boot_smoke_command::tests
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next:
+- Use the span-run stop distribution in a four-GBA boot-smoke diagnostics run, then decide whether to shrink the one-op direct-safe fallback or start threading shared ROM facts into span preparation.
