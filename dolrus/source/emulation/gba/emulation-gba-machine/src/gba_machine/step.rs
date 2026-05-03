@@ -1220,6 +1220,7 @@ fn next_non_low_power_scheduler_runtime_boundary(machine: &mut GbaMachine) -> Re
     Ok(next_boundary_and_sources.map(|(boundary, _)| boundary))
 }
 
+#[cfg(test)]
 fn next_scheduler_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<GbaMachineRuntimeBoundary>, DolrusError> {
     let mut next_boundary = next_non_low_power_scheduler_runtime_boundary(machine)?;
     record_runtime_boundary_candidate(
@@ -3215,31 +3216,22 @@ fn overrun_runtime_quiet_window_without_audio_replay(
     machine: &mut GbaMachine,
     active_cycle_count: u32,
 ) -> Result<Option<GbaMachineLocalQuietWindowProof>, DolrusError> {
-    let mut next_scheduler_boundary = None;
-    record_runtime_boundary_candidate(
-        &mut next_scheduler_boundary,
-        runtime_boundary_candidate(
-            irq_entry_delay_cycles_until_next_runtime_boundary(machine)?,
-            GbaMachineRuntimeBoundaryReason::IrqEntryDeadline,
-        ),
-    );
-    record_runtime_boundary_candidate(
-        &mut next_scheduler_boundary,
-        runtime_boundary_candidate(
-            audio_mmio_replay_cycles_until_next_runtime_boundary(machine)?,
-            GbaMachineRuntimeBoundaryReason::AudioMmioReplayWrite,
-        ),
-    );
-
-    let Some(next_scheduler_boundary) = next_scheduler_boundary else {
+    let Some(next_runtime_boundary) = next_non_low_power_scheduler_runtime_boundary(machine)? else {
         return Ok(Some(GbaMachineLocalQuietWindowProof::capped_by_request(active_cycle_count)));
     };
-    if next_scheduler_boundary.cycle_count >= active_cycle_count
-        && next_scheduler_boundary
-            .reasons
-            .contains_carriable_scheduler_only_runtime_boundary()
+
+    if next_runtime_boundary.cycle_count > active_cycle_count {
+        return Ok(Some(GbaMachineLocalQuietWindowProof::capped_by_request(active_cycle_count)));
+    }
+    if next_runtime_boundary
+        .reasons
+        .contains_eventful_runtime_boundary()
+        || (next_runtime_boundary.cycle_count == active_cycle_count
+            && next_runtime_boundary
+                .reasons
+                .contains_carriable_scheduler_only_runtime_boundary())
     {
-        return Ok(Some(GbaMachineLocalQuietWindowProof::stopped_by_boundary(next_scheduler_boundary)));
+        return Ok(Some(GbaMachineLocalQuietWindowProof::stopped_by_boundary(next_runtime_boundary)));
     }
 
     Ok(None)
@@ -4199,8 +4191,8 @@ mod tests {
         low_power_wake_cycles_until_next_runtime_boundary, machine_local_runtime_quiet_window, next_eventless_runtime_boundary,
         next_scheduler_runtime_boundary, overrun_runtime_quiet_window_without_audio_replay, record_runtime_boundary_candidate,
         resolve_eventless_runtime_advance_cycle_count, runtime_boundary_candidate, service_exact_runtime_boundary_cycle,
-        service_instruction_runtime_boundaries, service_runtime_step_cycles, service_runtime_step_cycles_with_proven_quiet_window, step_runtime_hardware_chunk,
-        try_advance_runtime_eventlessly,
+        service_instruction_runtime_boundaries, service_overrun_runtime_step_cycles, service_runtime_step_cycles,
+        service_runtime_step_cycles_with_proven_quiet_window, step_runtime_hardware_chunk, try_advance_runtime_eventlessly,
     };
     use crate::{
         GbaMachineArm7tdmiPerformanceHandlerKind, GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource, GbaMachineRuntimeBoundaryDiagnosticReason,
@@ -4709,6 +4701,42 @@ mod tests {
         let overrun_quiet_window = overrun_runtime_quiet_window_without_audio_replay(&mut machine, 2).unwrap();
 
         assert_eq!(overrun_quiet_window, None);
+    }
+
+    #[test]
+    fn overrun_quiet_window_carries_eventful_boundaries_without_requery() {
+        let mut machine = GbaMachine::new().unwrap();
+        let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+        machine
+            .ppu_controller
+            .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count - 1)
+            .unwrap();
+        let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+        let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+        let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+
+        machine.set_arm7tdmi_performance_counters_enabled(true);
+        machine.reset_arm7tdmi_performance_counters();
+        service_overrun_runtime_step_cycles(
+            &mut machine,
+            &mut machine_step_outcome,
+            &mut arm7tdmi_step_summary,
+            &mut runtime_boundary_accumulator,
+            2,
+            crate::GbaMachineStepCollection::Full,
+        )
+        .unwrap();
+
+        let performance_counters = machine.arm7tdmi_performance_counters();
+        assert_eq!(performance_counters.runtime_quiet_window_query_count(), 0);
+        assert_eq!(performance_counters.generic_runtime_flush_count(), 0);
+        assert_eq!(performance_counters.proven_exact_boundary_runtime_flush_count(), 1);
+        assert_eq!(
+            machine_step_outcome
+                .runtime_boundary_diagnostics()
+                .reason_counts()[GbaMachineRuntimeBoundaryDiagnosticReason::PpuPhaseEdge.index()],
+            1
+        );
     }
 
     #[test]

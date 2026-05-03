@@ -1,0 +1,38 @@
+Session start context:
+- Continued the GBA performance architecture plan from `docs/architecture/gba-performance-next-architecture-wins.md`.
+- Read the current runbook context, dependency rules, README priorities, the latest session logs, and the current profile-led architecture win list.
+- Previous checkpoint was `fdf8266f Carry active tail first run op facts`.
+
+Work completed:
+- Landed a Priority 2 runtime-boundary proof slice for audio-MMIO overrun service.
+- Changed `overrun_runtime_quiet_window_without_audio_replay` to use the full non-low-power runtime boundary helper instead of only IRQ/audio-replay scheduler deadlines.
+- Eventful boundaries inside an overrun runtime span are now carried as exact boundary proofs, avoiding a generic quiet-window requery.
+- Earlier scheduler-only boundaries remain conservative and still reject the proof; scheduler-only boundaries at the exact end of the span can still be carried.
+- Added `overrun_quiet_window_carries_eventful_boundaries_without_requery`, covering a PPU phase edge inside an overrun span with zero quiet-window queries, zero generic runtime flushes, and one proven exact-boundary flush.
+- Marked `next_scheduler_runtime_boundary` as test-only after the overrun path no longer needed it in production code.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to remove `audio_mmio_overrun` from the active rejected-proof target list and reprioritize remaining runtime-boundary work around `batched_instruction_runtime`, then small `instruction_runtime` and `runtime_safe_tail_run` rejected tails.
+- Captured a new four-GBA Mario & Luigi idle boot-smoke diagnostic at `captures/gba-boot-smoke-mario-luigi-2026-05-02-overrun-eventful-proof.json`.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine overrun_quiet_window`
+- `cargo test -p emulation-gba-machine arm7tdmi`
+- `cargo test --workspace`
+- `git diff --check`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-overrun-eventful-proof.json"`
+
+Boot-smoke result:
+- Status stayed `EndedOnSolidWhiteFrame`, quiet bucket `display-forced-blank`.
+- `generic_runtime=3602`
+- `generic_runtime_no_proof=3252`
+- `generic_runtime_rejected_proof=350`
+- `generic_runtime_post_dma=952`
+- `quiet_queries=106435`
+- `proven_flushes=120435/5481`
+- Rejected proof sources: `batched_instruction_runtime=294`, `instruction_runtime=40`, `runtime_safe_tail_run=16`.
+- `audio_mmio_overrun` no longer appears in the rejected-proof source split.
+
+Next recommended slice:
+- Stay in Priority 2 and investigate why `batched_instruction_runtime` still rejects runtime quiet-window proofs.
+- After that, inspect the small `instruction_runtime` and `runtime_safe_tail_run` rejected tails.
+- Continue using the four-GBA Mario & Luigi idle boot-smoke capture as the quick diagnostic comparison before taking a new desktop profile.
