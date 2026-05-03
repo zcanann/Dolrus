@@ -113,6 +113,7 @@ Tasks:
 - Consider a background hot-block preparation worker only if observed shared block misses still happen on the live emulation path after the first-machine publish/import path. The worker must receive observed ROM PCs and prepare immutable block/span metadata without touching mutable machine state.
 - Keep TAS scheduling in mind: because future boot events are known before their simulated time, ROM hash lookup, shared metadata creation, and optional background warmup can happen before the event becomes hardware-visible. Live desktop launch should still prefer bounded startup latency, but TAS record/frame-step modes can choose more aggressive preload.
 - Reject parallelizing normal MMIO, WRAM execution, PPU timing, DMA service, serial/link synchronization, or runtime-boundary service unless a focused deterministic contract proves it is not changing emulated ordering.
+- Display-state bitmap-direct diagnostics now skip bitmap-path classification entirely for non-bitmap display modes. Visible-frame consumers also use known-solid-row metadata before reading or converting 240 pixels, so forced-blank and other solid rows can take a fill/run path in desktop presentation and boot-smoke fingerprinting. This is a PPU/CRT presentation trim, not the CPU-shape breakthrough.
 
 Done when same-ROM four-GBA sessions no longer pay four independent costs for ROM decode/block metadata or serial load construction, and either the four-GBA boot-time benchmark improves or the audit proves the remaining shared-prep path is not large enough to justify Rayon/background infrastructure. As of the shared block-cache and scoped load-worker slices, decode-page duplication, conservative block-metadata duplication, and serial machine construction have all been reduced; the remaining proof must come from wall-clock/profile movement, not just compile counters.
 
@@ -149,7 +150,7 @@ Tasks:
 - Split bitmap-mode and tiled-mode fast paths so each skips irrelevant per-scanline setup.
 - Reuse bitmap run/pixel cache state across stable scanlines where display registers and backing memory are unchanged.
 - Keep `read_object_attribute_halfword`, bitmap no-object/alpha paths, bitmap background cache build/fill, and object-cache reads in the measurement loop; they are now high enough to guide which scanline slice comes first.
-- Keep capture/publication copies bounded and avoid extra frame-buffer copies in desktop presentation.
+- Keep capture/publication copies bounded and avoid extra frame-buffer copies in desktop presentation. Known solid rows now skip raw-row conversion in the desktop viewport paths and boot-smoke frame fingerprinting; publication still copies the visible-frame storage until a broader solid-frame representation is justified by CRT/memcpy attribution.
 - Attribute any remaining forced-blank copy/fill work through the CRT/memcpy bucket before adding more frame-store structure.
 
 Done when PPU step/capture, scanline capture, bitmap output, object visibility caching, and object scanline caching stop appearing as next-tier costs after CPU/runtime work.

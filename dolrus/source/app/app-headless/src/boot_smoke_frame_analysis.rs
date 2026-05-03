@@ -24,6 +24,22 @@ pub fn fingerprint_visible_frame(frame: &GbaMachineVisibleFrame) -> BootSmokeFra
             continue;
         }
 
+        if let Some(known_solid_color) = frame.captured_scanline_known_solid_color(scanline_index) {
+            let raw_color = known_solid_color.raw_value();
+            for _ in 0..GbaMachineVisibleFrame::VISIBLE_HORIZONTAL_PIXEL_COUNT {
+                hash = hash_fnv_u16(hash, raw_color);
+            }
+            match solid_raw_color {
+                Some(first_raw_color) if first_raw_color != raw_color => solid_color_mismatch_observed = true,
+                Some(_) => {}
+                None => solid_raw_color = Some(raw_color),
+            }
+            if raw_color != 0 {
+                non_black_pixel_count = non_black_pixel_count.saturating_add(GbaMachineVisibleFrame::VISIBLE_HORIZONTAL_PIXEL_COUNT as u32);
+            }
+            continue;
+        }
+
         for color in frame.captured_scanline_colors(scanline_index) {
             let raw_color = color.raw_value();
             hash = hash_fnv_u16(hash, raw_color);

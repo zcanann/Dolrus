@@ -108,6 +108,17 @@ impl NativeGbaViewportCompositorCache {
         source_row_index: usize,
         visible_frame_fully_captured: bool,
     ) {
+        let known_solid_color = if visible_frame_fully_captured {
+            visible_frame.captured_scanline_known_solid_color(source_row_index)
+        } else {
+            visible_frame.scanline_known_solid_color(source_row_index as u16)
+        };
+        if let Some(known_solid_color) = known_solid_color {
+            self.packed_source_row_scratch
+                .fill(native_bgra_packed_gba_color_from_raw(known_solid_color.raw_value()));
+            return;
+        }
+
         let scanline_colors = if visible_frame_fully_captured {
             Some(visible_frame.captured_scanline_colors(source_row_index))
         } else {
@@ -128,6 +139,22 @@ impl NativeGbaViewportCompositorCache {
         source_row_index: usize,
         visible_frame_fully_captured: bool,
     ) {
+        let known_solid_color = if visible_frame_fully_captured {
+            visible_frame.captured_scanline_known_solid_color(source_row_index)
+        } else {
+            visible_frame.scanline_known_solid_color(source_row_index as u16)
+        };
+        if let Some(known_solid_color) = known_solid_color {
+            self.packed_source_row_runs.reset_with_min_capacity(1);
+            self.packed_source_row_runs
+                .push(NativeGbaViewportPackedColorRun {
+                    source_start: 0,
+                    source_end: GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT,
+                    packed_color: native_bgra_packed_gba_color_from_raw(known_solid_color.raw_value()),
+                });
+            return;
+        }
+
         let bitmap_color_runs = if visible_frame_fully_captured {
             visible_frame.captured_scanline_bitmap_color_runs(source_row_index)
         } else {

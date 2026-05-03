@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use emulation_gba_ppu::{GbaPpuBitmapDirectScanlineMissReason, GbaPpuBitmapDirectScanlinePath};
 
 use super::GbaMachine;
 use crate::GbaMachineDisplayState;
@@ -14,9 +15,12 @@ impl GbaMachine {
             ))
         })?;
         let backdrop_color_raw_value = self.memory_map.read_palette_entry(0)?;
-        let bitmap_direct_scanline_path = self
-            .ppu_controller
-            .classify_bitmap_direct_scanline_path(&self.memory_map)?;
+        let bitmap_direct_scanline_path = if !matches!(display_control.display_mode(), 3..=5) {
+            GbaPpuBitmapDirectScanlinePath::Miss(GbaPpuBitmapDirectScanlineMissReason::UnsupportedDisplayMode)
+        } else {
+            self.ppu_controller
+                .classify_bitmap_direct_scanline_path(&self.memory_map)?
+        };
 
         Ok(GbaMachineDisplayState::new(
             display_control.raw_value(),

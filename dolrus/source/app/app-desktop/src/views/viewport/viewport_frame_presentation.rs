@@ -1,5 +1,5 @@
 use crate::models::desktop::desktop_gba_frame_buffer::{
-    GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT, GBA_VISIBLE_SCANLINE_COUNT, copy_raw_gba_scanline_row_to_packed_buffer,
+    GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT, GBA_VISIBLE_SCANLINE_COUNT, copy_raw_gba_scanline_row_to_packed_buffer, packed_gba_color_from_raw,
 };
 use epaint::{Color32, ColorImage};
 use runtime_gba_session::RuntimeGbaLinkedSessionPublishedFrame;
@@ -65,6 +65,16 @@ fn sync_packed_client_display_buffer_row_from_visible_frame(
     scanline_index: usize,
 ) {
     debug_assert_eq!(destination_row.len(), GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT);
+
+    let known_solid_color = if visible_frame.captured_scanline_count() == GBA_VISIBLE_SCANLINE_COUNT as u16 {
+        visible_frame.captured_scanline_known_solid_color(scanline_index)
+    } else {
+        visible_frame.scanline_known_solid_color(scanline_index as u16)
+    };
+    if let Some(known_solid_color) = known_solid_color {
+        destination_row.fill(packed_gba_color_from_raw(known_solid_color.raw_value()));
+        return;
+    }
 
     let scanline_colors = if visible_frame.captured_scanline_count() == GBA_VISIBLE_SCANLINE_COUNT as u16 {
         Some(visible_frame.captured_scanline_colors(scanline_index))

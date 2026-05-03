@@ -92,6 +92,31 @@ impl GbaMachineVisibleFrame {
     }
 
     #[inline(always)]
+    pub fn scanline_known_solid_color(
+        &self,
+        scanline: u16,
+    ) -> Option<GbaPpuColor> {
+        let scanline_index = usize::from(scanline);
+        if scanline_index >= GBA_VISIBLE_SCANLINE_COUNT || !self.captured_scanlines[scanline_index] {
+            return None;
+        }
+
+        self.scanline_known_solid_colors[scanline_index]
+    }
+
+    #[inline(always)]
+    pub fn captured_scanline_known_solid_color(
+        &self,
+        scanline_index: usize,
+    ) -> Option<GbaPpuColor> {
+        if scanline_index >= GBA_VISIBLE_SCANLINE_COUNT || !self.captured_scanlines[scanline_index] {
+            return None;
+        }
+
+        self.scanline_known_solid_colors[scanline_index]
+    }
+
+    #[inline(always)]
     pub fn scanline_bitmap_color_runs(
         &self,
         scanline: u16,
@@ -301,5 +326,25 @@ mod tests {
         visible_frame.capture_forced_blank_scanline(0, false).unwrap();
 
         assert_eq!(visible_frame.color(0, 0), Some(GbaPpuColor::new(0x7FFF)));
+    }
+
+    #[test]
+    fn known_solid_scanline_color_is_available_only_for_captured_solid_rows() {
+        let mut visible_frame = GbaMachineVisibleFrame::new();
+
+        assert_eq!(visible_frame.scanline_known_solid_color(0), None);
+
+        visible_frame.capture_forced_blank_scanline(0, false).unwrap();
+        assert_eq!(visible_frame.scanline_known_solid_color(0), Some(GbaPpuColor::new(0x7FFF)));
+        assert_eq!(visible_frame.captured_scanline_known_solid_color(0), Some(GbaPpuColor::new(0x7FFF)));
+
+        visible_frame.clear();
+        assert_eq!(visible_frame.scanline_known_solid_color(0), None);
+
+        let scanline_pixels = visible_frame.scanline_pixels_mut(0).unwrap();
+        scanline_pixels[0] = GbaPpuColor::new(0x001F);
+        visible_frame.mark_scanline_captured(0, false).unwrap();
+
+        assert_eq!(visible_frame.scanline_known_solid_color(0), None);
     }
 }
