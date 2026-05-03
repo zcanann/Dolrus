@@ -1,0 +1,19 @@
+GBA exact-boundary runtime-service checkpoint.
+
+Context:
+- Continued after moving post-instruction runtime service behind the runtime-service module/window.
+- `runtime_service.rs` still called exact-boundary and eventless-service helpers that lived back in the top-level `step.rs` loop.
+
+Changes:
+- Moved `service_recorded_exact_runtime_boundary_cycle` into `step/runtime_service.rs`.
+- Moved `service_eventless_runtime_advance` into `step/runtime_service.rs`.
+- Moved exact-boundary reason diagnostic recording with those service helpers.
+- Left `step.rs` focused on the main instruction loop and hardware-step diagnostics.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended task:
+- Continue reducing repeated exact-boundary service call shapes inside `runtime_service.rs`, especially the `active_cycle_count - 1` loops.

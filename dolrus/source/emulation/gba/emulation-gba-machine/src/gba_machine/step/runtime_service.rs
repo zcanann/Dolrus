@@ -152,6 +152,79 @@ pub(super) fn consume_cycles_until_irq_entry_deadline_if_due(
     Ok(())
 }
 
+fn service_recorded_exact_runtime_boundary_cycle(
+    machine: &mut GbaMachine,
+    step_outcome: &mut GbaMachineStepOutcome,
+    arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
+    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
+    boundary_reasons: GbaMachineRuntimeBoundaryReasonSet,
+    remaining_cycles_after_boundary: u32,
+    step_collection: GbaMachineStepCollection,
+) -> Result<(), DolrusError> {
+    machine
+        .arm7tdmi_performance_counters
+        .record_exact_runtime_boundary_cycle();
+    let next_chunk = service_exact_runtime_boundary_cycle(
+        machine,
+        boundary_reasons,
+        remaining_cycles_after_boundary,
+        step_collection.collect_dma_service_diagnostics(),
+    )?;
+    if step_collection.collect_runtime_boundary_diagnostics() {
+        step_outcome.record_runtime_boundary_exact_cycle();
+        record_runtime_boundary_reason_diagnostics(step_outcome, boundary_reasons);
+    }
+    if next_chunk.is_eventless() {
+        runtime_boundary_accumulator.record_serviced_eventless_cycles(next_chunk.active_cycle_count)?;
+    } else {
+        runtime_boundary_accumulator.record_hardware_boundary_chunk(
+            arm7tdmi_step_summary,
+            step_outcome,
+            next_chunk,
+            machine.runtime_scratch.runtime_timer_overflow_cycle_counts(),
+            step_collection,
+            false,
+        )?;
+    }
+
+    Ok(())
+}
+
+fn service_eventless_runtime_advance(
+    machine: &mut GbaMachine,
+    step_outcome: &mut GbaMachineStepOutcome,
+    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
+    active_cycle_count: u32,
+    step_collection: GbaMachineStepCollection,
+) -> Result<(), DolrusError> {
+    advance_eventless_runtime_cycles(machine, active_cycle_count)?;
+    if step_collection.collect_runtime_boundary_diagnostics() {
+        step_outcome.record_runtime_boundary_eventless_advance(active_cycle_count);
+    }
+    runtime_boundary_accumulator.record_serviced_eventless_cycles(active_cycle_count)?;
+
+    Ok(())
+}
+
+fn record_runtime_boundary_reason_diagnostics(
+    step_outcome: &mut GbaMachineStepOutcome,
+    boundary_reasons: GbaMachineRuntimeBoundaryReasonSet,
+) {
+    for boundary_reason in [
+        GbaMachineRuntimeBoundaryReason::PpuPhaseEdge,
+        GbaMachineRuntimeBoundaryReason::AudioSample,
+        GbaMachineRuntimeBoundaryReason::TimerOverflow,
+        GbaMachineRuntimeBoundaryReason::SerialTransfer,
+        GbaMachineRuntimeBoundaryReason::IrqEntryDeadline,
+        GbaMachineRuntimeBoundaryReason::LowPowerWake,
+        GbaMachineRuntimeBoundaryReason::AudioMmioReplayWrite,
+    ] {
+        if boundary_reasons.contains(boundary_reason) {
+            step_outcome.record_runtime_boundary_exact_cycle_reason(boundary_reason.diagnostic_reason());
+        }
+    }
+}
+
 pub(super) fn service_runtime_step_cycles(
     machine: &mut GbaMachine,
     step_outcome: &mut GbaMachineStepOutcome,
