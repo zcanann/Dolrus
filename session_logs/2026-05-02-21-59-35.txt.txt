@@ -1,0 +1,60 @@
+## Summary
+
+Continued the GBA performance architecture wins plan from the shared ROM preprocessing bucket.
+
+Implemented shared immutable conservative ARM7TDMI ROM block metadata for repeated-ROM sessions:
+
+- Added `GbaMachineArm7tdmiSharedRomBlockCache`.
+- Repeated-ROM linked sessions now install one shared block cache across all machines alongside the existing shared ROM decode-page cache.
+- The first machine to discover a conservative ROM block publishes immutable decoded-op metadata.
+- Other machines import that metadata into local block handles/proofs instead of recompiling the same block.
+- Machine-local generation proof, active block cursors, and committed handles remain per-machine.
+- Cartridge reload/reset still drops the machine reference to shared ROM facts to avoid stale metadata.
+
+Updated `docs/architecture/gba-performance-next-architecture-wins.md`:
+
+- Removed the now-finished "next target: immutable conservative ROM block-span metadata" direction.
+- Recorded the new shared block-cache result.
+- Reoriented Priority 2 toward measuring wall-clock/profile impact and auditing whether broader preload/background/Rayon work is still justified.
+
+Added focused coverage:
+
+- `shared_common_visible_rom_block_cache_reuses_conservative_block_metadata_across_machines`
+  verifies machine 1 publishes a shared Thumb ROM block and machine 2 imports it with zero ROM block compile attempts.
+
+## Measurement
+
+Captured:
+
+- `captures/gba-boot-smoke-mario-luigi-2026-05-02-shared-rom-block-cache.json`
+
+Command:
+
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-shared-rom-block-cache.json"`
+
+Result:
+
+- Terminal behavior remains the expected allowed `EndedOnSolidWhiteFrame` / forced-blank bucket for this probe.
+- Machine 0: `rom_block_compile=59/67/126`.
+- All machines: `rom_block_compile=105/108/213`.
+- Previous all-machine prep baseline was `rom_block_compile=420/432/852`, exactly 4x machine 0.
+- The duplicated ROM block-compile bucket is now materially reduced; this does not yet prove owner-visible boot-time improvement.
+
+## Verification
+
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine shared_common_visible_rom_block_cache_reuses_conservative_block_metadata_across_machines`
+- `cargo test -p emulation-session-orchestrator set_shared_arm7tdmi`
+- `cargo test -p runtime-gba-session writable_frame_slot`
+- `cargo test --workspace`
+
+All passed.
+
+## Next
+
+Use this checkpoint as the new Priority 2 baseline:
+
+- Measure whether shared ROM block metadata moves the four-GBA desktop boot target.
+- If boot time stays flat, stop expanding shared-prep implementation blindly.
+- Add shared block hit/publish counters only if they explain remaining misses.
+- Otherwise demote broader Rayon/background prep behind runtime-boundary, PPU, and CRT attribution work.

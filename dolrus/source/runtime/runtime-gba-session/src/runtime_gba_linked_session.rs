@@ -5,7 +5,7 @@ use crate::runtime_gba_linked_session_step_window::{RuntimeGbaLinkedSessionStepB
 use common_errors::DolrusError;
 use emulation_gba_audio::GbaAudioStereoSample;
 use emulation_gba_cartridge::GbaCartridgeRomLoadPlan;
-use emulation_gba_machine::{GbaMachineArm7tdmiSharedRomDecodeCache, GbaMachineStepCollection};
+use emulation_gba_machine::{GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache, GbaMachineStepCollection};
 use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionStepOutcome};
 use emulation_session_types::SessionId;
 use std::{
@@ -106,6 +106,7 @@ impl RuntimeGbaLinkedSession {
             .collect::<Vec<_>>();
         let mut linked_session = GbaLinkedSession::from_machine_count_and_optional_program_load_requests(session_id, machine_count, &machine_load_requests)?;
         linked_session.set_shared_arm7tdmi_rom_decode_cache_for_all_machines(Arc::new(GbaMachineArm7tdmiSharedRomDecodeCache::new()))?;
+        linked_session.set_shared_arm7tdmi_rom_block_cache_for_all_machines(Arc::new(GbaMachineArm7tdmiSharedRomBlockCache::new()))?;
         linked_session.set_execution_diagnostics_enabled_for_all_machines(execution_diagnostics_requested())?;
         linked_session.set_arm7tdmi_performance_counters_enabled_for_all_machines(step_collection.collect_public_step_diagnostics())?;
 

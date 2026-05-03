@@ -9,6 +9,10 @@ use emulation_arm_arm7tdmi::{
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
 use emulation_gba_memory::GbaMemoryMap;
+use std::{
+    collections::HashMap,
+    sync::{Arc, RwLock},
+};
 
 use super::GbaMachine;
 use super::arm7tdmi_decode_cache::{
@@ -185,6 +189,114 @@ struct DecodedBlockOp {
     raw_opcode_bits: u32,
     thumb_block_data_transfer_opcode: DecodedThumbBlockDataTransferOpcode,
     timing_kind: DecodedTimingKind,
+}
+
+#[derive(Debug)]
+struct Arm7tdmiSharedRomBlockMetadata {
+    start_address: u32,
+    execution_mode: ArmExecutionMode,
+    exit_kind: Arm7tdmiBlockExitKind,
+    prefix_metadata: DecodedBlockPrefixMetadata,
+    ops: Box<[DecodedBlockOp]>,
+}
+
+impl Arm7tdmiSharedRomBlockMetadata {
+    fn new(
+        start_address: u32,
+        execution_mode: ArmExecutionMode,
+        exit_kind: Arm7tdmiBlockExitKind,
+        ops: Vec<DecodedBlockOp>,
+    ) -> Result<Self, DolrusError> {
+        let prefix_metadata = DecodedBlockPrefixMetadata::from_ops(&ops)?;
+        Ok(Self {
+            start_address,
+            execution_mode,
+            exit_kind,
+            prefix_metadata,
+            ops: ops.into_boxed_slice(),
+        })
+    }
+}
+
+#[derive(Clone, Debug)]
+enum Arm7tdmiSharedRomBlockEntry {
+    Positive(Arc<Arm7tdmiSharedRomBlockMetadata>),
+    Negative,
+}
+
+#[derive(Debug)]
+struct Arm7tdmiSharedRomBlockLane {
+    entries_by_start_address: RwLock<HashMap<u32, Arm7tdmiSharedRomBlockEntry>>,
+}
+
+enum Arm7tdmiSharedRomBlockAccess {
+    Hit(Arc<Arm7tdmiSharedRomBlockMetadata>),
+    NegativeHit,
+    Published(Option<Arc<Arm7tdmiSharedRomBlockMetadata>>),
+}
+
+impl Arm7tdmiSharedRomBlockLane {
+    fn new() -> Self {
+        Self {
+            entries_by_start_address: RwLock::new(HashMap::new()),
+        }
+    }
+
+    fn get_or_build_block(
+        &self,
+        start_address: u32,
+        build_block: impl FnOnce() -> Result<Option<Arm7tdmiSharedRomBlockMetadata>, DolrusError>,
+    ) -> Result<Arm7tdmiSharedRomBlockAccess, DolrusError> {
+        let mut entries_by_start_address = match self.entries_by_start_address.write() {
+            Ok(guard) => guard,
+            Err(poisoned_guard) => poisoned_guard.into_inner(),
+        };
+        if let Some(entry) = entries_by_start_address.get(&start_address).cloned() {
+            return Ok(match entry {
+                Arm7tdmiSharedRomBlockEntry::Positive(metadata) => Arm7tdmiSharedRomBlockAccess::Hit(metadata),
+                Arm7tdmiSharedRomBlockEntry::Negative => Arm7tdmiSharedRomBlockAccess::NegativeHit,
+            });
+        }
+
+        let metadata = build_block()?.map(Arc::new);
+        entries_by_start_address.insert(
+            start_address,
+            match metadata.as_ref() {
+                Some(metadata) => Arm7tdmiSharedRomBlockEntry::Positive(Arc::clone(metadata)),
+                None => Arm7tdmiSharedRomBlockEntry::Negative,
+            },
+        );
+        Ok(Arm7tdmiSharedRomBlockAccess::Published(metadata))
+    }
+
+    #[cfg(test)]
+    fn cached_entry_count(&self) -> usize {
+        match self.entries_by_start_address.read() {
+            Ok(guard) => guard.len(),
+            Err(poisoned_guard) => poisoned_guard.into_inner().len(),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct GbaMachineArm7tdmiSharedRomBlockCache {
+    thumb_rom: Arm7tdmiSharedRomBlockLane,
+    arm_rom: Arm7tdmiSharedRomBlockLane,
+}
+
+impl GbaMachineArm7tdmiSharedRomBlockCache {
+    pub fn new() -> Self {
+        Self {
+            thumb_rom: Arm7tdmiSharedRomBlockLane::new(),
+            arm_rom: Arm7tdmiSharedRomBlockLane::new(),
+        }
+    }
+}
+
+impl Default for GbaMachineArm7tdmiSharedRomBlockCache {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl DecodedBlockOp {
@@ -1242,6 +1354,7 @@ pub(super) struct GbaMachineArm7tdmiBlockStore {
     headers: Arena<DecodedBlockHeader>,
     ops: DecodedBlockOpSlab,
     builder_ops: ScratchVec<DecodedBlockOp>,
+    shared_rom: Option<Arc<GbaMachineArm7tdmiSharedRomBlockCache>>,
     thumb_rom: Arm7tdmiBlockLookupLane,
     thumb_iwram: Arm7tdmiBlockLookupLane,
     thumb_ewram: Arm7tdmiBlockLookupLane,
@@ -1257,6 +1370,7 @@ impl GbaMachineArm7tdmiBlockStore {
             headers: Arena::new(),
             ops: DecodedBlockOpSlab::default(),
             builder_ops: ScratchVec::new(),
+            shared_rom: None,
             thumb_rom: Arm7tdmiBlockLookupLane::new(
                 GBA_ROM_LOCAL_BASE_ADDRESS,
                 GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32,
@@ -1362,6 +1476,16 @@ impl GbaMachineArm7tdmiBlockStore {
     fn reset_rom_lanes(&mut self) {
         self.thumb_rom.reset();
         self.arm_rom.reset();
+        self.shared_rom = None;
+    }
+
+    fn set_shared_rom_block_cache(
+        &mut self,
+        shared_rom: Arc<GbaMachineArm7tdmiSharedRomBlockCache>,
+    ) {
+        self.thumb_rom.reset();
+        self.arm_rom.reset();
+        self.shared_rom = Some(shared_rom);
     }
 
     pub(super) fn invalidate_work_ram_write(
@@ -1434,6 +1558,60 @@ impl GbaMachineArm7tdmiBlockStore {
         self.ops
             .extend_from_slice(self.builder_ops.as_slice(), execution_mode, prefix_metadata);
         self.builder_ops.reset();
+        self.cached_block_count = self.cached_block_count.saturating_add(1);
+
+        Ok(self.headers.insert(DecodedBlockHeader {
+            start_address,
+            execution_mode,
+            first_op_index,
+            op_count,
+            generation_stamp,
+            exit_kind,
+            prefix_metadata,
+            execution_region_proof,
+        }))
+    }
+
+    fn commit_shared_rom_block_metadata(
+        &mut self,
+        metadata: &Arm7tdmiSharedRomBlockMetadata,
+        lane_selector: Arm7tdmiBlockLaneSelector,
+        local_start_address: u32,
+        generation_stamp: u32,
+    ) -> Result<ArenaHandle, DolrusError> {
+        self.commit_block_ops(
+            metadata.start_address,
+            metadata.execution_mode,
+            lane_selector,
+            local_start_address,
+            generation_stamp,
+            metadata.exit_kind,
+            &metadata.ops,
+            metadata.prefix_metadata,
+        )
+    }
+
+    fn commit_block_ops(
+        &mut self,
+        start_address: u32,
+        execution_mode: ArmExecutionMode,
+        lane_selector: Arm7tdmiBlockLaneSelector,
+        local_start_address: u32,
+        generation_stamp: u32,
+        exit_kind: Arm7tdmiBlockExitKind,
+        block_ops: &[DecodedBlockOp],
+        prefix_metadata: DecodedBlockPrefixMetadata,
+    ) -> Result<ArenaHandle, DolrusError> {
+        let first_op_index = u32::try_from(self.ops.len()).map_err(|_| DolrusError::new("ARM7TDMI block cache op storage index overflowed"))?;
+        let op_count = u16::try_from(block_ops.len()).map_err(|_| DolrusError::new("ARM7TDMI block cache op count overflowed"))?;
+        let execution_region_proof = Arm7tdmiBlockExecutionRegionProof::new(
+            lane_selector,
+            local_start_address,
+            u32::from(op_count).saturating_mul(execution_mode.instruction_width_bytes()),
+            generation_stamp,
+        );
+        self.ops
+            .extend_from_slice(block_ops, execution_mode, prefix_metadata);
         self.cached_block_count = self.cached_block_count.saturating_add(1);
 
         Ok(self.headers.insert(DecodedBlockHeader {
@@ -1876,6 +2054,13 @@ fn reserve_vec_min_capacity<T>(
 }
 
 impl GbaMachine {
+    pub fn set_shared_arm7tdmi_rom_block_cache(
+        &mut self,
+        shared_rom: Arc<GbaMachineArm7tdmiSharedRomBlockCache>,
+    ) {
+        self.arm7tdmi_block_store.set_shared_rom_block_cache(shared_rom);
+    }
+
     pub(super) fn reset_arm7tdmi_rom_block_store(&mut self) {
         self.arm7tdmi_active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
         self.arm7tdmi_block_store.reset_rom_lanes();
@@ -2061,9 +2246,7 @@ impl GbaMachine {
             None => {}
         }
 
-        self.arm7tdmi_performance_counters
-            .record_block_compile_attempt(rom_lane);
-        let compiled_block_handle = compile_conservative_block_for_execution_address(
+        let block_lookup = compile_conservative_block_for_execution_address(
             &mut self.arm7tdmi_block_store,
             &mut self.arm7tdmi_decode_cache,
             &mut self.memory_map,
@@ -2072,9 +2255,13 @@ impl GbaMachine {
             lane_selector,
             local_address,
         )?;
-        self.arm7tdmi_performance_counters
-            .record_block_compile_result(compiled_block_handle.is_some(), rom_lane);
-        let Some(compiled_block_handle) = compiled_block_handle else {
+        if block_lookup.attempted_compile {
+            self.arm7tdmi_performance_counters
+                .record_block_compile_attempt(rom_lane);
+            self.arm7tdmi_performance_counters
+                .record_block_compile_result(block_lookup.block_handle.is_some(), rom_lane);
+        }
+        let Some(compiled_block_handle) = block_lookup.block_handle else {
             return Ok(None);
         };
 
@@ -2097,6 +2284,11 @@ impl GbaMachine {
     pub(crate) fn arm7tdmi_has_active_block_cursor(&self) -> bool {
         self.arm7tdmi_active_block_cursor.is_active()
     }
+}
+
+struct Arm7tdmiBlockCompileLookup {
+    block_handle: Option<ArenaHandle>,
+    attempted_compile: bool,
 }
 
 fn arm7tdmi_block_lane_selector_for_execution_address(
@@ -2139,13 +2331,50 @@ fn compile_conservative_block_for_execution_address(
     execution_mode: ArmExecutionMode,
     lane_selector: Arm7tdmiBlockLaneSelector,
     start_local_address: u32,
-) -> Result<Option<ArenaHandle>, DolrusError> {
+) -> Result<Arm7tdmiBlockCompileLookup, DolrusError> {
     let page_generation = block_store
         .page_generation(lane_selector, start_local_address)
         .ok_or_else(|| DolrusError::new("ARM7TDMI block cache page generation lookup failed"))?;
     let page_end_local_address = block_store
         .page_end_local_address(lane_selector, start_local_address)
         .ok_or_else(|| DolrusError::new("ARM7TDMI block cache page end lookup failed"))?;
+    let shared_rom = block_store.shared_rom.clone();
+    let shared_rom_block_lane = match (shared_rom.as_deref(), lane_selector) {
+        (Some(shared_rom), Arm7tdmiBlockLaneSelector::ArmRom) => Some(&shared_rom.arm_rom),
+        (Some(shared_rom), Arm7tdmiBlockLaneSelector::ThumbRom) => Some(&shared_rom.thumb_rom),
+        _ => None,
+    };
+    if let Some(shared_rom_block_lane) = shared_rom_block_lane {
+        let shared_access = shared_rom_block_lane.get_or_build_block(start_address, || {
+            compile_conservative_rom_block_metadata_for_execution_address(
+                decode_cache,
+                memory_map,
+                start_address,
+                execution_mode,
+                start_local_address,
+                page_end_local_address,
+            )
+        })?;
+        let attempted_compile = matches!(shared_access, Arm7tdmiSharedRomBlockAccess::Published(_));
+        return match shared_access {
+            Arm7tdmiSharedRomBlockAccess::Hit(metadata) | Arm7tdmiSharedRomBlockAccess::Published(Some(metadata)) => {
+                let block_handle = block_store.commit_shared_rom_block_metadata(&metadata, lane_selector, start_local_address, page_generation)?;
+                block_store.cache_block_handle(lane_selector, start_local_address, Some(block_handle))?;
+                Ok(Arm7tdmiBlockCompileLookup {
+                    block_handle: Some(block_handle),
+                    attempted_compile,
+                })
+            }
+            Arm7tdmiSharedRomBlockAccess::NegativeHit | Arm7tdmiSharedRomBlockAccess::Published(None) => {
+                block_store.cache_block_handle(lane_selector, start_local_address, None)?;
+                Ok(Arm7tdmiBlockCompileLookup {
+                    block_handle: None,
+                    attempted_compile,
+                })
+            }
+        };
+    }
+
     let instruction_width_bytes = execution_mode.instruction_width_bytes();
     let mut current_instruction_address = start_address;
     let mut current_local_address = start_local_address;
@@ -2184,7 +2413,10 @@ fn compile_conservative_block_for_execution_address(
     if block_store.builder_len() < 2 {
         block_store.cache_block_handle(lane_selector, start_local_address, None)?;
         block_store.reset_builder();
-        return Ok(None);
+        return Ok(Arm7tdmiBlockCompileLookup {
+            block_handle: None,
+            attempted_compile: true,
+        });
     }
 
     let block_handle = block_store.commit_builder_block(
@@ -2196,7 +2428,65 @@ fn compile_conservative_block_for_execution_address(
         block_exit_kind,
     )?;
     block_store.cache_block_handle(lane_selector, start_local_address, Some(block_handle))?;
-    Ok(Some(block_handle))
+    Ok(Arm7tdmiBlockCompileLookup {
+        block_handle: Some(block_handle),
+        attempted_compile: true,
+    })
+}
+
+fn compile_conservative_rom_block_metadata_for_execution_address(
+    decode_cache: &mut GbaMachineArm7tdmiDecodeCache,
+    memory_map: &mut GbaMemoryMap,
+    start_address: u32,
+    execution_mode: ArmExecutionMode,
+    start_local_address: u32,
+    page_end_local_address: u32,
+) -> Result<Option<Arm7tdmiSharedRomBlockMetadata>, DolrusError> {
+    let instruction_width_bytes = execution_mode.instruction_width_bytes();
+    let mut current_instruction_address = start_address;
+    let mut current_local_address = start_local_address;
+    let mut block_exit_kind = Arm7tdmiBlockExitKind::ConservativeBoundary;
+    let mut block_ops = Vec::with_capacity(GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT);
+
+    loop {
+        let Some(decoded_instruction) =
+            decode_cache.cached_decoded_instruction_for_execution_address(memory_map, current_instruction_address, execution_mode)?
+        else {
+            block_exit_kind = Arm7tdmiBlockExitKind::DecodeCacheMiss;
+            break;
+        };
+        if !is_conservative_block_candidate(decoded_instruction) {
+            break;
+        }
+
+        block_ops.push(DecodedBlockOp::from_decoded_instruction(current_instruction_address, decoded_instruction));
+        if block_ops.len() >= GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT {
+            block_exit_kind = Arm7tdmiBlockExitKind::MaxOpCount;
+            break;
+        }
+
+        let Some(next_local_address) = current_local_address.checked_add(instruction_width_bytes) else {
+            break;
+        };
+        if next_local_address >= page_end_local_address {
+            block_exit_kind = Arm7tdmiBlockExitKind::PageBoundary;
+            break;
+        }
+
+        current_instruction_address = current_instruction_address.wrapping_add(instruction_width_bytes);
+        current_local_address = next_local_address;
+    }
+
+    if block_ops.len() < 2 {
+        return Ok(None);
+    }
+
+    Ok(Some(Arm7tdmiSharedRomBlockMetadata::new(
+        start_address,
+        execution_mode,
+        block_exit_kind,
+        block_ops,
+    )?))
 }
 
 fn is_conservative_block_candidate(decoded_instruction: CachedDecodedInstruction) -> bool {
@@ -2561,12 +2851,14 @@ const fn iwram_local_address(address: u32) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use emulation_arm_core::ArmExecutionMode;
+    use std::sync::Arc;
 
     use super::{
         Arm7tdmiBlockExitKind, Arm7tdmiBlockLaneSelector, CachedDecodedInstruction, DecodedArmBlockDataTransferOpcode, DecodedBlockOp, DecodedHandlerKind,
         DecodedInstructionFlags, DecodedMemoryKind, DecodedThumbBlockDataTransferOpcode, DecodedTimingKind, GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT,
         GBA_EWRAM_BYTE_COUNT, GBA_IWRAM_BYTE_COUNT, GbaMachine, GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiBlockMemoryPlanKind,
         GbaMachineArm7tdmiBlockStore, GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+        GbaMachineArm7tdmiSharedRomBlockCache,
     };
 
     fn build_test_cartridge_rom() -> Vec<u8> {
@@ -2581,6 +2873,12 @@ mod tests {
             .iter()
             .fold(0u8, |running_sum, header_byte| running_sum.wrapping_add(*header_byte));
         rom_bytes[0x00BD] = 0u8.wrapping_sub(header_sum).wrapping_sub(0x19);
+        rom_bytes
+    }
+
+    fn build_test_cartridge_rom_with_entry_word(entry_word: u32) -> Vec<u8> {
+        let mut rom_bytes = build_test_cartridge_rom();
+        rom_bytes[0x0000..0x0004].copy_from_slice(&entry_word.to_le_bytes());
         rom_bytes
     }
 
@@ -2642,6 +2940,45 @@ mod tests {
                     .arm7tdmi_block_store
                     .arm_rom
                     .slot_count_for_byte_len(reserved_byte_count)
+        );
+    }
+
+    #[test]
+    fn shared_common_visible_rom_block_cache_reuses_conservative_block_metadata_across_machines() {
+        let shared_rom_block_cache = Arc::new(GbaMachineArm7tdmiSharedRomBlockCache::new());
+        let rom_bytes = build_test_cartridge_rom_with_entry_word(0x1C49_1C00);
+        let mut first_machine = GbaMachine::new().unwrap();
+        let mut second_machine = GbaMachine::new().unwrap();
+        first_machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+        second_machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+        first_machine.set_shared_arm7tdmi_rom_block_cache(Arc::clone(&shared_rom_block_cache));
+        second_machine.set_shared_arm7tdmi_rom_block_cache(Arc::clone(&shared_rom_block_cache));
+        first_machine.set_arm7tdmi_performance_counters_enabled(true);
+        second_machine.set_arm7tdmi_performance_counters_enabled(true);
+
+        let first_instruction = first_machine
+            .cached_arm7tdmi_block_decoded_instruction_for_execution(None, ArmExecutionMode::Thumb, 0x0800_0000)
+            .unwrap();
+        let second_instruction = second_machine
+            .cached_arm7tdmi_block_decoded_instruction_for_execution(None, ArmExecutionMode::Thumb, 0x0800_0000)
+            .unwrap();
+
+        assert_eq!(first_instruction.map(|instruction| instruction.raw_opcode_bits), Some(0x0000_1C00));
+        assert_eq!(second_instruction.map(|instruction| instruction.raw_opcode_bits), Some(0x0000_1C00));
+        assert_eq!(shared_rom_block_cache.thumb_rom.cached_entry_count(), 1);
+        assert_eq!(first_machine.cached_arm7tdmi_block_count(), 1);
+        assert_eq!(second_machine.cached_arm7tdmi_block_count(), 1);
+        assert_eq!(
+            first_machine
+                .arm7tdmi_performance_counters()
+                .rom_block_compile_attempt_count(),
+            1
+        );
+        assert_eq!(
+            second_machine
+                .arm7tdmi_performance_counters()
+                .rom_block_compile_attempt_count(),
+            0
         );
     }
 
