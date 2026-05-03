@@ -1,0 +1,18 @@
+GBA active-tail runtime-boundary rejection checkpoint.
+
+Context:
+- Continued active-tail loop cleanup after extracting carried-cursor and direct-safe abort exits.
+- Runtime-boundary rejection still mixed fallback-counter recording, active-cycle/window flushing, and rejected-cycle boundary servicing inline.
+
+Changes:
+- Added `service_rejected_runtime_safe_tail_run_cycles`.
+- Added `service_rejected_runtime_safe_tail_instruction_boundaries`.
+- Reused both helpers from the runtime-safe run and single-instruction rejection branches.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended task:
+- Move from branch cleanup into `GbaMachineArm7tdmiActiveTailExecutableSpanCandidate` and identify the first minimal effect-run state that can reuse the now-named abort, rejection, and handoff exits.
