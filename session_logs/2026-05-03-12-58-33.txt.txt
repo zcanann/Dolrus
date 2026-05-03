@@ -1,0 +1,18 @@
+GBA due exact-boundary helper checkpoint.
+
+Context:
+- Continued after moving exact-boundary service into `runtime_service.rs`.
+- The generic runtime-service loop repeated the same due-boundary shape: service with `active_cycle_count - 1`, then decrement active cycles.
+
+Changes:
+- Added `service_due_exact_runtime_boundary_cycle`.
+- Replaced the repeated due-boundary service/decrement blocks in the generic runtime-service loop.
+- Kept the proven-boundary paths explicit because their remaining-cycle values differ from the loop's current-cycle service shape.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended task:
+- Continue simplifying `service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler`, especially the prefix-service and failure-diagnostic branches before the main boundary loop.

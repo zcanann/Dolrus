@@ -190,6 +190,31 @@ fn service_recorded_exact_runtime_boundary_cycle(
     Ok(())
 }
 
+fn service_due_exact_runtime_boundary_cycle(
+    machine: &mut GbaMachine,
+    step_outcome: &mut GbaMachineStepOutcome,
+    arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
+    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
+    boundary_reasons: GbaMachineRuntimeBoundaryReasonSet,
+    active_cycle_count: &mut u32,
+    step_collection: GbaMachineStepCollection,
+) -> Result<(), DolrusError> {
+    let remaining_cycles_after_boundary = active_cycle_count
+        .checked_sub(1)
+        .ok_or_else(|| DolrusError::new("gba machine exact runtime boundary service had no active cycle to consume"))?;
+    service_recorded_exact_runtime_boundary_cycle(
+        machine,
+        step_outcome,
+        arm7tdmi_step_summary,
+        runtime_boundary_accumulator,
+        boundary_reasons,
+        remaining_cycles_after_boundary,
+        step_collection,
+    )?;
+    *active_cycle_count = remaining_cycles_after_boundary;
+    Ok(())
+}
+
 fn service_eventless_runtime_advance(
     machine: &mut GbaMachine,
     step_outcome: &mut GbaMachineStepOutcome,
@@ -531,31 +556,29 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
             );
         };
         if next_boundary.cycle_count <= 1 {
-            service_recorded_exact_runtime_boundary_cycle(
+            service_due_exact_runtime_boundary_cycle(
                 machine,
                 step_outcome,
                 arm7tdmi_step_summary,
                 runtime_boundary_accumulator,
                 next_boundary.reasons,
-                active_cycle_count - 1,
+                &mut active_cycle_count,
                 step_collection,
             )?;
-            active_cycle_count -= 1;
             continue;
         }
 
         let Some(eventless_advance_cycle_count) = live_eventless_runtime_advance_cycle_count(machine, active_cycle_count.min(next_boundary.cycle_count - 1))
         else {
-            service_recorded_exact_runtime_boundary_cycle(
+            service_due_exact_runtime_boundary_cycle(
                 machine,
                 step_outcome,
                 arm7tdmi_step_summary,
                 runtime_boundary_accumulator,
                 next_boundary.reasons,
-                active_cycle_count - 1,
+                &mut active_cycle_count,
                 step_collection,
             )?;
-            active_cycle_count -= 1;
             continue;
         };
         advance_eventless_runtime_cycles(machine, eventless_advance_cycle_count)?;
@@ -569,16 +592,15 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
             break;
         }
 
-        service_recorded_exact_runtime_boundary_cycle(
+        service_due_exact_runtime_boundary_cycle(
             machine,
             step_outcome,
             arm7tdmi_step_summary,
             runtime_boundary_accumulator,
             next_boundary.reasons,
-            active_cycle_count - 1,
+            &mut active_cycle_count,
             step_collection,
         )?;
-        active_cycle_count -= 1;
     }
 
     Ok(())
