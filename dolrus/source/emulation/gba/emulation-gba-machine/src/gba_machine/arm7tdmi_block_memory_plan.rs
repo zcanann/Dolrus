@@ -25,9 +25,33 @@ pub(super) struct GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
     memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
     address: u32,
     access_width: Arm7tdmiMemoryAccessWidth,
+    base_writeback: Option<GbaMachineArm7tdmiDirectSafeBaseWriteback>,
     dependencies: GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies,
     destination_register_index: usize,
     surface: GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiDirectSafeBaseWriteback {
+    register_index: usize,
+    value: u32,
+}
+
+impl GbaMachineArm7tdmiDirectSafeBaseWriteback {
+    const fn new(
+        register_index: usize,
+        value: u32,
+    ) -> Self {
+        Self { register_index, value }
+    }
+
+    pub(super) const fn register_index(self) -> usize {
+        self.register_index
+    }
+
+    pub(super) const fn value(self) -> u32 {
+        self.value
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -170,12 +194,25 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
         destination_register_index: usize,
         proof: GbaMachineDirectSafeLoadProof,
     ) -> Self {
+        Self::new_load_with_base_writeback(memory_plan_kind, address, access_width, dependencies, destination_register_index, proof, None)
+    }
+
+    fn new_load_with_base_writeback(
+        memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        dependencies: GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies,
+        destination_register_index: usize,
+        proof: GbaMachineDirectSafeLoadProof,
+        base_writeback: Option<GbaMachineArm7tdmiDirectSafeBaseWriteback>,
+    ) -> Self {
         debug_assert_eq!(proof.address(), address);
         debug_assert_eq!(proof.access_width(), access_width);
         Self {
             memory_plan_kind,
             address,
             access_width,
+            base_writeback,
             dependencies,
             destination_register_index,
             surface: GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(proof),
@@ -190,12 +227,25 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
         destination_register_index: usize,
         proof: GbaMachineDirectSafeStoreProof,
     ) -> Self {
+        Self::new_store_with_base_writeback(memory_plan_kind, address, access_width, dependencies, destination_register_index, proof, None)
+    }
+
+    fn new_store_with_base_writeback(
+        memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        dependencies: GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies,
+        destination_register_index: usize,
+        proof: GbaMachineDirectSafeStoreProof,
+        base_writeback: Option<GbaMachineArm7tdmiDirectSafeBaseWriteback>,
+    ) -> Self {
         debug_assert_eq!(proof.address(), address);
         debug_assert_eq!(proof.access_width(), access_width);
         Self {
             memory_plan_kind,
             address,
             access_width,
+            base_writeback,
             dependencies,
             destination_register_index,
             surface: GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(proof),
@@ -218,16 +268,25 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
         self.destination_register_index
     }
 
+    pub(super) const fn base_writeback(self) -> Option<GbaMachineArm7tdmiDirectSafeBaseWriteback> {
+        self.base_writeback
+    }
+
     pub(super) const fn effect(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
+        let base_writeback_mask = match self.base_writeback {
+            Some(base_writeback) => direct_safe_memory_plan_register_mask(base_writeback.register_index),
+            None => 0,
+        };
         let (effect_kind, written_register_mask) = match self.surface {
             GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(_) => (
                 GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
                 direct_safe_memory_plan_register_mask(self.destination_register_index)
-                    | direct_safe_memory_plan_register_mask(ARM_PROGRAM_COUNTER_REGISTER_INDEX),
+                    | direct_safe_memory_plan_register_mask(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+                    | base_writeback_mask,
             ),
             GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(_) => (
                 GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
-                direct_safe_memory_plan_register_mask(ARM_PROGRAM_COUNTER_REGISTER_INDEX),
+                direct_safe_memory_plan_register_mask(ARM_PROGRAM_COUNTER_REGISTER_INDEX) | base_writeback_mask,
             ),
         };
         GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
@@ -350,24 +409,24 @@ impl GbaMachine {
             destination_register_index,
             access_width,
             add_offset,
-            pre_index: true,
-            writeback: false,
+            pre_index,
+            writeback,
             offset: Arm7tdmiArmSingleDataTransferOffset::Immediate(immediate_offset),
         }) = decode_arm7tdmi_arm_single_data_transfer_opcode(opcode_bits)
         else {
             return Ok(None);
         };
 
-        if destination_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX {
+        if destination_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            || base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            || (writeback && base_register_index == destination_register_index)
+        {
             return Ok(None);
         }
 
         let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
-        let load_address = if add_offset {
-            base_address.wrapping_add(immediate_offset)
-        } else {
-            base_address.wrapping_sub(immediate_offset)
-        };
+        let indexed_address = direct_safe_arm_single_data_transfer_indexed_address(base_address, immediate_offset, add_offset);
+        let load_address = if pre_index { indexed_address } else { base_address };
         if load_address != access_width.aligned_address(load_address) {
             return Ok(None);
         }
@@ -376,13 +435,16 @@ impl GbaMachine {
             return Ok(None);
         };
 
-        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_load(
+        let base_writeback = writeback.then(|| GbaMachineArm7tdmiDirectSafeBaseWriteback::new(base_register_index, indexed_address));
+
+        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_load_with_base_writeback(
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate,
             load_address,
             access_width,
             GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::single_register(base_register_index),
             destination_register_index,
             proof,
+            base_writeback,
         )))
     }
 
@@ -451,20 +513,21 @@ impl GbaMachine {
             source_register_index,
             access_width,
             add_offset,
-            pre_index: true,
-            writeback: false,
+            pre_index,
+            writeback,
             offset: Arm7tdmiArmSingleDataTransferOffset::Immediate(immediate_offset),
         }) = decode_arm7tdmi_arm_single_data_transfer_opcode(opcode_bits)
         else {
             return Ok(None);
         };
 
+        if base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX {
+            return Ok(None);
+        }
+
         let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
-        let store_address = if add_offset {
-            base_address.wrapping_add(immediate_offset)
-        } else {
-            base_address.wrapping_sub(immediate_offset)
-        };
+        let indexed_address = direct_safe_arm_single_data_transfer_indexed_address(base_address, immediate_offset, add_offset);
+        let store_address = if pre_index { indexed_address } else { base_address };
         if store_address != access_width.aligned_address(store_address) {
             return Ok(None);
         }
@@ -473,13 +536,16 @@ impl GbaMachine {
             return Ok(None);
         };
 
-        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_store(
+        let base_writeback = writeback.then(|| GbaMachineArm7tdmiDirectSafeBaseWriteback::new(base_register_index, indexed_address));
+
+        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_store_with_base_writeback(
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreImmediate,
             store_address,
             access_width,
             GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::single_register(base_register_index),
             source_register_index,
             proof,
+            base_writeback,
         )))
     }
 
@@ -898,6 +964,18 @@ impl GbaMachine {
 
 const fn direct_safe_memory_plan_register_mask(register_index: usize) -> u16 {
     if register_index < u16::BITS as usize { 1u16 << register_index } else { 0 }
+}
+
+fn direct_safe_arm_single_data_transfer_indexed_address(
+    base_address: u32,
+    offset: u32,
+    add_offset: bool,
+) -> u32 {
+    if add_offset {
+        base_address.wrapping_add(offset)
+    } else {
+        base_address.wrapping_sub(offset)
+    }
 }
 
 const fn arm_shifted_register_operand_register_mask(offset_operand_spec: ArmShiftedRegisterOperandSpec) -> u16 {

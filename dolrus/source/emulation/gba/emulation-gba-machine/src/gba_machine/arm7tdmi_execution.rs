@@ -850,6 +850,10 @@ impl GbaMachine {
                     }
                     _ => loaded_value,
                 };
+                if let Some(base_writeback) = direct_safe_plan.base_writeback() {
+                    self.arm7tdmi_register_file
+                        .write_register(base_writeback.register_index(), base_writeback.value())?;
+                }
                 self.arm7tdmi_register_file
                     .write_register(destination_register_index, loaded_value)?;
                 advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
@@ -866,9 +870,17 @@ impl GbaMachine {
                 )?;
                 let execution_outcome = match execution_mode {
                     ArmExecutionMode::Arm => {
-                        let load_store_outcome = Arm7tdmiArmLoadStoreExecutionOutcome::LoadRegister {
-                            register_index: destination_register_index,
-                            value: loaded_value,
+                        let load_store_outcome = match direct_safe_plan.base_writeback() {
+                            Some(base_writeback) => Arm7tdmiArmLoadStoreExecutionOutcome::LoadRegisterWithWriteback {
+                                register_index: destination_register_index,
+                                value: loaded_value,
+                                base_register_index: base_writeback.register_index(),
+                                base_value: base_writeback.value(),
+                            },
+                            None => Arm7tdmiArmLoadStoreExecutionOutcome::LoadRegister {
+                                register_index: destination_register_index,
+                                value: loaded_value,
+                            },
                         };
                         match direct_safe_plan.memory_plan_kind() {
                             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
@@ -906,6 +918,10 @@ impl GbaMachine {
                 self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(direct_safe_plan.address(), direct_safe_plan.access_width());
                 self.memory_map
                     .store_direct_safe_value(store_surface, direct_safe_plan.access_width(), stored_value)?;
+                if let Some(base_writeback) = direct_safe_plan.base_writeback() {
+                    self.arm7tdmi_register_file
+                        .write_register(base_writeback.register_index(), base_writeback.value())?;
+                }
                 advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
                 let next_tail_cursor = if self.active_arm7tdmi_block_cursor_is_active() {
                     next_tail_cursor
@@ -924,15 +940,22 @@ impl GbaMachine {
                     timing_surface,
                 )?;
                 let execution_outcome = match execution_mode {
-                    ArmExecutionMode::Arm => match direct_safe_plan.memory_plan_kind() {
-                        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate
-                        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset => GbaMachineArm7tdmiInstructionExecutionOutcome::Arm(
-                            Arm7tdmiArmOpcodeExecutionOutcome::HalfwordSignedDataTransfer(Arm7tdmiArmLoadStoreExecutionOutcome::Store),
-                        ),
-                        _ => GbaMachineArm7tdmiInstructionExecutionOutcome::Arm(Arm7tdmiArmOpcodeExecutionOutcome::SingleDataTransfer(
-                            Arm7tdmiArmLoadStoreExecutionOutcome::Store,
-                        )),
-                    },
+                    ArmExecutionMode::Arm => {
+                        let load_store_outcome = match direct_safe_plan.base_writeback() {
+                            Some(base_writeback) => Arm7tdmiArmLoadStoreExecutionOutcome::StoreWithWriteback {
+                                base_register_index: base_writeback.register_index(),
+                                value: base_writeback.value(),
+                            },
+                            None => Arm7tdmiArmLoadStoreExecutionOutcome::Store,
+                        };
+                        match direct_safe_plan.memory_plan_kind() {
+                            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate
+                            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset => GbaMachineArm7tdmiInstructionExecutionOutcome::Arm(
+                                Arm7tdmiArmOpcodeExecutionOutcome::HalfwordSignedDataTransfer(load_store_outcome),
+                            ),
+                            _ => GbaMachineArm7tdmiInstructionExecutionOutcome::Arm(Arm7tdmiArmOpcodeExecutionOutcome::SingleDataTransfer(load_store_outcome)),
+                        }
+                    }
                     ArmExecutionMode::Thumb => GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb(Arm7tdmiThumbOpcodeExecutionOutcome::LoadStore(
                         Arm7tdmiThumbLoadStoreExecutionOutcome::Store,
                     )),

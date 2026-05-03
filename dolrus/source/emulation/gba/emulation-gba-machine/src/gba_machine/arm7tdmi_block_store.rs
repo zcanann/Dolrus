@@ -2922,13 +2922,15 @@ fn arm_single_immediate_load_can_attempt_direct_safe_memory_plan(raw_opcode_bits
     matches!(
         decode_arm7tdmi_arm_single_data_transfer_opcode(raw_opcode_bits),
         Some(Arm7tdmiArmSingleDataTransferOpcode::Load {
+            base_register_index,
             destination_register_index,
             access_width,
-            pre_index: true,
-            writeback: false,
+            writeback,
             offset: Arm7tdmiArmSingleDataTransferOffset::Immediate(_),
             ..
-        }) if destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+        }) if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            && (!writeback || base_register_index != destination_register_index)
             && matches!(access_width, Arm7tdmiMemoryAccessWidth::Word | Arm7tdmiMemoryAccessWidth::Byte)
     )
 }
@@ -2952,11 +2954,10 @@ fn arm_single_immediate_store_can_attempt_direct_safe_memory_plan(raw_opcode_bit
     matches!(
         decode_arm7tdmi_arm_single_data_transfer_opcode(raw_opcode_bits),
         Some(Arm7tdmiArmSingleDataTransferOpcode::Store {
-            pre_index: true,
-            writeback: false,
+            base_register_index,
             offset: Arm7tdmiArmSingleDataTransferOffset::Immediate(_),
             ..
-        })
+        }) if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
     )
 }
 

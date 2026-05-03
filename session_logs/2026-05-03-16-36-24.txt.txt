@@ -1,0 +1,22 @@
+Session focus:
+- Continued the GBA performance architecture plan by moving another hot-path ARM case toward modeled effects over instruction-by-instruction execution.
+- Picked up after the ARM block-transfer direct-safe effect checkpoint and targeted ARM single data transfers with base writeback.
+
+Changes:
+- Extended `GbaMachineArm7tdmiDirectSafeBlockMemoryPlan` so a direct-safe load/store effect can carry an optional base-register writeback effect.
+- Included base writeback in the memory-plan effect metadata, including written-register masks, so executable-span dependency checks see base mutation instead of treating it as invisible instruction side state.
+- Relaxed ARM immediate single-transfer preclassification to cover immediate pre/post-index writeback cases when the base/destination combination is conservative enough for direct-safe execution.
+- Applied optional base writeback in the direct-safe load/store execution path and reported writeback-aware ARM load/store outcomes.
+- Added generic-vs-direct active-tail tests for ARM immediate LDR/STR post-increment writeback loops, validating repeated effect execution and final runtime-visible state.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine direct_safe_arm_immediate_load_writeback_tail_matches_generic_entry_runtime_state --lib`
+- `cargo test -p emulation-gba-machine direct_safe_arm_immediate_store_writeback_tail_matches_generic_entry_runtime_state --lib`
+- `cargo test -p emulation-gba-machine direct_safe --lib`
+- `cargo test -p emulation-gba-machine executable_span --lib`
+- `cargo test --workspace`
+
+Result:
+- ARM immediate post-index writeback load/store can now run through the direct-safe active-tail path as modeled memory effects.
+- This is a concrete step toward the agreed end-state: execute proven effect spans instead of re-entering the full instruction machinery for each hot-path instruction.
