@@ -1,0 +1,17 @@
+GBA direct-safe effect run observation trim checkpoint.
+
+Context:
+- Continuing direct-safe effect-run execution cleanup after adding the first bounded run consumer.
+
+Changes:
+- Removed redundant direct-safe run observation from inside an already-active direct-safe effect run.
+- `execute_direct_safe_cursor_run` now executes the direct-safe memory-plan step directly and consumes the active run state, avoiding repeated candidate reconstruction for each op in the run.
+- First-step discovery still uses `execute_direct_safe_cursor_step`, so run candidate recording remains intact.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next recommended task:
+- Add a direct regression around contiguous direct-safe run execution counters or introduce a dedicated run result type if the current active-tail run-step starts carrying effect-specific needs.

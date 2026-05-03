@@ -115,7 +115,7 @@ impl GbaMachineArm7tdmiActiveTailEffectTapeCandidate {
         let mut executed_op_count = 0u16;
         let mut next_tail_cursor = Some(active_block_tail_cursor);
         while executed_op_count < max_direct_safe_op_count && total_cycle_count < max_cycle_count {
-            let Some(direct_safe_step) = self.execute_direct_safe_cursor_step(machine, active_block_tail_cursor)? else {
+            let Some(direct_safe_step) = machine.execute_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor)? else {
                 break;
             };
             let (instruction_step, next_cursor) = direct_safe_step.into_parts();
