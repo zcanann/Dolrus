@@ -6,7 +6,9 @@ use emulation_arm_arm7tdmi::{
 use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
 #[cfg(test)]
 use emulation_arm_core::ArmExecutionMode;
-use emulation_arm_interpreter::{evaluate_arm_shifted_register_operand, should_execute_arm_opcode};
+use emulation_arm_interpreter::{
+    ArmShiftAmount, ArmShiftType, ArmShiftedRegisterOperandSpec, evaluate_arm_shifted_register_operand, should_execute_arm_opcode,
+};
 use emulation_gba_memory::{GbaMemoryMapDirectSafeLoadSurface, GbaMemoryMapDirectSafeStoreSurface};
 
 use super::GbaMachine;
@@ -22,6 +24,7 @@ pub(super) struct GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
     memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
     address: u32,
     access_width: Arm7tdmiMemoryAccessWidth,
+    dependencies: GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies,
     destination_register_index: usize,
     surface: GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface,
 }
@@ -44,7 +47,59 @@ pub(super) struct GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
     effect_kind: GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind,
     address: u32,
     access_width: Arm7tdmiMemoryAccessWidth,
+    dependencies: GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies,
     destination_register_index: usize,
+    written_register_mask: u16,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies {
+    address_register_mask: u16,
+    address_depends_on_status: bool,
+}
+
+impl GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies {
+    pub(super) const fn new(
+        address_register_mask: u16,
+        address_depends_on_status: bool,
+    ) -> Self {
+        Self {
+            address_register_mask,
+            address_depends_on_status,
+        }
+    }
+
+    const fn single_register(register_index: usize) -> Self {
+        Self::new(direct_safe_memory_plan_register_mask(register_index), false)
+    }
+
+    const fn two_registers(
+        first_register_index: usize,
+        second_register_index: usize,
+    ) -> Self {
+        Self::new(
+            direct_safe_memory_plan_register_mask(first_register_index) | direct_safe_memory_plan_register_mask(second_register_index),
+            false,
+        )
+    }
+
+    const fn from_arm_shifted_register_offset(
+        base_register_index: usize,
+        offset_operand_spec: ArmShiftedRegisterOperandSpec,
+    ) -> Self {
+        Self::new(
+            direct_safe_memory_plan_register_mask(base_register_index) | arm_shifted_register_operand_register_mask(offset_operand_spec),
+            arm_shifted_register_operand_depends_on_status(offset_operand_spec),
+        )
+    }
+
+    pub(super) const fn address_register_mask(self) -> u16 {
+        self.address_register_mask
+    }
+
+    pub(super) const fn address_depends_on_status(self) -> bool {
+        self.address_depends_on_status
+    }
 }
 
 impl GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
@@ -53,14 +108,18 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
         effect_kind: GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind,
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
+        dependencies: GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies,
         destination_register_index: usize,
+        written_register_mask: u16,
     ) -> Self {
         Self {
             memory_plan_kind,
             effect_kind,
             address,
             access_width,
+            dependencies,
             destination_register_index,
+            written_register_mask,
         }
     }
 
@@ -71,6 +130,18 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
 
     pub(super) const fn effect_kind(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind {
         self.effect_kind
+    }
+
+    pub(super) const fn address_register_mask(self) -> u16 {
+        self.dependencies.address_register_mask()
+    }
+
+    pub(super) const fn address_depends_on_status(self) -> bool {
+        self.dependencies.address_depends_on_status()
+    }
+
+    pub(super) const fn written_register_mask(self) -> u16 {
+        self.written_register_mask
     }
 
     #[cfg(test)]
@@ -94,6 +165,7 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
         memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
+        dependencies: GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies,
         destination_register_index: usize,
         proof: GbaMachineDirectSafeLoadProof,
     ) -> Self {
@@ -103,6 +175,7 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
             memory_plan_kind,
             address,
             access_width,
+            dependencies,
             destination_register_index,
             surface: GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(proof),
         }
@@ -112,6 +185,7 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
         memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
+        dependencies: GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies,
         destination_register_index: usize,
         proof: GbaMachineDirectSafeStoreProof,
     ) -> Self {
@@ -121,6 +195,7 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
             memory_plan_kind,
             address,
             access_width,
+            dependencies,
             destination_register_index,
             surface: GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(proof),
         }
@@ -143,16 +218,21 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
     }
 
     pub(super) const fn effect(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
-        let effect_kind = match self.surface {
-            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(_) => GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
-            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(_) => GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
+        let (effect_kind, written_register_mask) = match self.surface {
+            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(_) => (
+                GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
+                direct_safe_memory_plan_register_mask(self.destination_register_index),
+            ),
+            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(_) => (GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store, 0),
         };
         GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
             self.memory_plan_kind,
             effect_kind,
             self.address,
             self.access_width,
+            self.dependencies,
             self.destination_register_index,
+            written_register_mask,
         )
     }
 
@@ -282,6 +362,7 @@ impl GbaMachine {
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate,
             load_address,
             Arm7tdmiMemoryAccessWidth::Word,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::single_register(base_register_index),
             destination_register_index,
             proof,
         )))
@@ -332,6 +413,7 @@ impl GbaMachine {
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset,
             load_address,
             Arm7tdmiMemoryAccessWidth::Word,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::from_arm_shifted_register_offset(base_register_index, offset_operand_spec),
             destination_register_index,
             proof,
         )))
@@ -361,6 +443,7 @@ impl GbaMachine {
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad,
             Arm7tdmiMemoryAccessWidth::Word.aligned_address(load_address),
             Arm7tdmiMemoryAccessWidth::Word,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::single_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX),
             destination_register_index,
             proof,
         )))
@@ -402,6 +485,7 @@ impl GbaMachine {
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset,
             load_address,
             access_width,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::single_register(base_register_index),
             data_register_index,
             proof,
         )))
@@ -446,6 +530,7 @@ impl GbaMachine {
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset,
             load_address,
             access_width,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::two_registers(base_register_index, offset_register_index),
             data_register_index,
             proof,
         )))
@@ -485,6 +570,7 @@ impl GbaMachine {
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset,
             store_address,
             access_width,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::single_register(base_register_index),
             data_register_index,
             proof,
         )))
@@ -527,6 +613,7 @@ impl GbaMachine {
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset,
             store_address,
             access_width,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::two_registers(base_register_index, offset_register_index),
             data_register_index,
             proof,
         )))
@@ -577,5 +664,59 @@ impl GbaMachine {
         };
 
         self.prove_direct_safe_arm7tdmi_block_memory_plan(active_block_tail_cursor)
+    }
+}
+
+const fn direct_safe_memory_plan_register_mask(register_index: usize) -> u16 {
+    if register_index < u16::BITS as usize { 1u16 << register_index } else { 0 }
+}
+
+const fn arm_shifted_register_operand_register_mask(offset_operand_spec: ArmShiftedRegisterOperandSpec) -> u16 {
+    let shift_register_mask = match offset_operand_spec.shift_amount {
+        ArmShiftAmount::Immediate(_) => 0,
+        ArmShiftAmount::Register(shift_register_index) => direct_safe_memory_plan_register_mask(shift_register_index),
+    };
+    direct_safe_memory_plan_register_mask(offset_operand_spec.source_register_index) | shift_register_mask
+}
+
+const fn arm_shifted_register_operand_depends_on_status(offset_operand_spec: ArmShiftedRegisterOperandSpec) -> bool {
+    matches!(
+        (offset_operand_spec.shift_type, offset_operand_spec.shift_amount),
+        (ArmShiftType::RotateRight, ArmShiftAmount::Immediate(0))
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies, arm_shifted_register_operand_depends_on_status, arm_shifted_register_operand_register_mask,
+    };
+    use emulation_arm_interpreter::{ArmShiftAmount, ArmShiftType, ArmShiftedRegisterOperandSpec};
+
+    #[test]
+    fn direct_safe_memory_dependencies_track_address_registers() {
+        let dependencies = GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::from_arm_shifted_register_offset(
+            2,
+            ArmShiftedRegisterOperandSpec {
+                source_register_index: 3,
+                shift_type: ArmShiftType::LogicalLeft,
+                shift_amount: ArmShiftAmount::Register(4),
+            },
+        );
+
+        assert_eq!(dependencies.address_register_mask(), (1 << 2) | (1 << 3) | (1 << 4));
+        assert!(!dependencies.address_depends_on_status());
+    }
+
+    #[test]
+    fn direct_safe_memory_dependencies_mark_rrx_status_dependency() {
+        let offset_operand_spec = ArmShiftedRegisterOperandSpec {
+            source_register_index: 3,
+            shift_type: ArmShiftType::RotateRight,
+            shift_amount: ArmShiftAmount::Immediate(0),
+        };
+
+        assert_eq!(arm_shifted_register_operand_register_mask(offset_operand_spec), 1 << 3);
+        assert!(arm_shifted_register_operand_depends_on_status(offset_operand_spec));
     }
 }

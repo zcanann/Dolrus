@@ -1,0 +1,21 @@
+GBA direct-safe dependency facts checkpoint.
+
+Context:
+- Continued the executable-span path after adding direct-safe effect metadata.
+- The architecture plan calls for dependency facts that can eventually prove when later direct-safe memory plans survive earlier effects.
+- This advances GBA CPU span execution by making register/status dependencies explicit instead of implicit in opcode-specific proof code.
+
+Changes:
+- Added `GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies`.
+- Direct-safe memory plans now carry address register masks and an RRX/status-dependency bit.
+- Direct-safe effects now carry address dependency metadata and written-register masks.
+- Direct-safe executable-run summaries now accumulate address dependency masks, status dependency, and written-register masks.
+- Added tests for ARM shifted-register dependency extraction and executable-run dependency summary accumulation.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended task:
+- Use dependency masks to preprove the next direct-safe plan before executing a current direct-safe op when the current effect cannot change the next plan's address registers/status and cannot stale its memory proof.

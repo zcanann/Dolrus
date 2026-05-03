@@ -118,6 +118,9 @@ struct GbaMachineArm7tdmiDirectSafeExecutableRun {
 struct GbaMachineArm7tdmiDirectSafeExecutableRunEffectSummary {
     first_effect: Option<GbaMachineArm7tdmiDirectSafeBlockMemoryEffect>,
     last_effect: Option<GbaMachineArm7tdmiDirectSafeBlockMemoryEffect>,
+    address_register_mask: u16,
+    address_depends_on_status: bool,
+    written_register_mask: u16,
     load_count: u16,
     store_count: u16,
 }
@@ -131,6 +134,9 @@ impl GbaMachineArm7tdmiDirectSafeExecutableRunEffectSummary {
             self.first_effect = Some(effect);
         }
         self.last_effect = Some(effect);
+        self.address_register_mask |= effect.address_register_mask();
+        self.address_depends_on_status |= effect.address_depends_on_status();
+        self.written_register_mask |= effect.written_register_mask();
         match effect.effect_kind() {
             GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load => {
                 self.load_count = self.load_count.saturating_add(1);
@@ -152,6 +158,21 @@ impl GbaMachineArm7tdmiDirectSafeExecutableRunEffectSummary {
     }
 
     #[cfg(test)]
+    const fn address_register_mask(self) -> u16 {
+        self.address_register_mask
+    }
+
+    #[cfg(test)]
+    const fn address_depends_on_status(self) -> bool {
+        self.address_depends_on_status
+    }
+
+    #[cfg(test)]
+    const fn written_register_mask(self) -> u16 {
+        self.written_register_mask
+    }
+
+    #[cfg(test)]
     const fn load_count(self) -> u16 {
         self.load_count
     }
@@ -168,6 +189,9 @@ impl GbaMachineArm7tdmiDirectSafeExecutableRun {
             effect_summary: GbaMachineArm7tdmiDirectSafeExecutableRunEffectSummary {
                 first_effect: None,
                 last_effect: None,
+                address_register_mask: 0,
+                address_depends_on_status: false,
+                written_register_mask: 0,
                 load_count: 0,
                 store_count: 0,
             },
@@ -369,7 +393,9 @@ mod tests {
     use super::{
         GbaMachineArm7tdmiActiveTailExecutableSpanCandidate, GbaMachineArm7tdmiDirectSafeExecutableRunEffectSummary, GbaMachineArm7tdmiDirectSafeExecutableSpan,
     };
-    use crate::gba_machine::arm7tdmi_block_memory_plan::{GbaMachineArm7tdmiDirectSafeBlockMemoryEffect, GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind};
+    use crate::gba_machine::arm7tdmi_block_memory_plan::{
+        GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies, GbaMachineArm7tdmiDirectSafeBlockMemoryEffect, GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind,
+    };
     use crate::gba_machine::arm7tdmi_block_store::GbaMachineArm7tdmiBlockMemoryPlanKind;
     use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 
@@ -431,14 +457,18 @@ mod tests {
             GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
             0x0200_2404,
             Arm7tdmiMemoryAccessWidth::Word,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::new((1 << 2) | (1 << 3), false),
             1,
+            1 << 1,
         );
         let second_effect = GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset,
             GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
             0x0200_2408,
             Arm7tdmiMemoryAccessWidth::Halfword,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::new(1 << 4, false),
             2,
+            0,
         );
         let mut effect_summary = GbaMachineArm7tdmiDirectSafeExecutableRunEffectSummary::default();
 
@@ -447,6 +477,9 @@ mod tests {
 
         assert_eq!(effect_summary.first_effect(), Some(first_effect));
         assert_eq!(effect_summary.last_effect(), Some(second_effect));
+        assert_eq!(effect_summary.address_register_mask(), (1 << 2) | (1 << 3) | (1 << 4));
+        assert!(!effect_summary.address_depends_on_status());
+        assert_eq!(effect_summary.written_register_mask(), 1 << 1);
         assert_eq!(effect_summary.load_count(), 1);
         assert_eq!(effect_summary.store_count(), 1);
         assert_eq!(
