@@ -1040,16 +1040,14 @@ fn execute_arm7tdmi_instruction_budget(
             }
 
             if let Some(next_tail_cursor) = carried_next_tail_cursor {
-                let (batched_cycle_count, quiet_window) = instruction_runtime_window.batched_cycle_count_and_quiet_window_mut();
                 let Some(next_instruction_source) = next_active_block_tail_execution_source_from_carried_cursor(
                     machine,
                     next_tail_cursor,
                     machine_step_outcome,
                     &mut arm7tdmi_step_summary,
                     &mut runtime_boundary_accumulator,
-                    batched_cycle_count,
+                    &mut instruction_runtime_window,
                     step_collection,
-                    Some(quiet_window),
                 )?
                 else {
                     break;

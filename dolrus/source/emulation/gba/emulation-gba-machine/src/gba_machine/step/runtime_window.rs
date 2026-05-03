@@ -302,10 +302,6 @@ impl<'window> GbaMachineInstructionRuntimeWindow<'window> {
         should_include_quiet_window.then_some(self.quiet_window)
     }
 
-    pub(super) fn batched_cycle_count_and_quiet_window_mut(&mut self) -> (&mut u32, &mut GbaMachineLocalQuietWindowProof) {
-        (self.batched_cycle_count, self.quiet_window)
-    }
-
     pub(super) fn flush_with_proven_quiet_window(
         &mut self,
         machine: &mut GbaMachine,
@@ -314,15 +310,23 @@ impl<'window> GbaMachineInstructionRuntimeWindow<'window> {
         runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
         step_collection: GbaMachineStepCollection,
     ) -> Result<(), DolrusError> {
-        flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
+        if !self.has_batched_cycles() {
+            return Ok(());
+        }
+
+        service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler(
             machine,
             machine_step_outcome,
             arm7tdmi_step_summary,
             runtime_boundary_accumulator,
-            self.batched_cycle_count,
+            *self.batched_cycle_count,
             step_collection,
-            self.quiet_window,
-        )
+            Some(self.quiet_window),
+            None,
+            Some(GbaMachineArm7tdmiRejectedProofRuntimeFlushSource::BatchedInstructionRuntime),
+        )?;
+        *self.batched_cycle_count = 0;
+        Ok(())
     }
 
     pub(super) fn service_rejected_cycles_with_proven_quiet_window(

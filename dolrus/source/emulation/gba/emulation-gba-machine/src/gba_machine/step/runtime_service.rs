@@ -77,59 +77,6 @@ pub(super) const fn instruction_runtime_quiet_window_allows_prebatching(quiet_wi
     quiet_window.cycle_count() > 1
 }
 
-pub(super) fn flush_batched_instruction_runtime_cycles(
-    machine: &mut GbaMachine,
-    machine_step_outcome: &mut GbaMachineStepOutcome,
-    arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
-    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
-    batched_instruction_runtime_cycle_count: &mut u32,
-    step_collection: GbaMachineStepCollection,
-) -> Result<(), DolrusError> {
-    if *batched_instruction_runtime_cycle_count == 0 {
-        return Ok(());
-    }
-
-    service_runtime_step_cycles_with_proven_quiet_window(
-        machine,
-        machine_step_outcome,
-        arm7tdmi_step_summary,
-        runtime_boundary_accumulator,
-        *batched_instruction_runtime_cycle_count,
-        step_collection,
-        None,
-    )?;
-    *batched_instruction_runtime_cycle_count = 0;
-    Ok(())
-}
-
-pub(super) fn flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
-    machine: &mut GbaMachine,
-    machine_step_outcome: &mut GbaMachineStepOutcome,
-    arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
-    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
-    batched_instruction_runtime_cycle_count: &mut u32,
-    step_collection: GbaMachineStepCollection,
-    proven_quiet_window: &mut GbaMachineLocalQuietWindowProof,
-) -> Result<(), DolrusError> {
-    if *batched_instruction_runtime_cycle_count == 0 {
-        return Ok(());
-    }
-
-    service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler(
-        machine,
-        machine_step_outcome,
-        arm7tdmi_step_summary,
-        runtime_boundary_accumulator,
-        *batched_instruction_runtime_cycle_count,
-        step_collection,
-        Some(proven_quiet_window),
-        None,
-        Some(GbaMachineArm7tdmiRejectedProofRuntimeFlushSource::BatchedInstructionRuntime),
-    )?;
-    *batched_instruction_runtime_cycle_count = 0;
-    Ok(())
-}
-
 pub(super) fn flush_runtime_safe_active_block_tail_active_cycles(
     machine: &mut GbaMachine,
     arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,

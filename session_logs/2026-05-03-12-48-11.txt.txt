@@ -1,0 +1,20 @@
+GBA runtime-window close checkpoint.
+
+Context:
+- Continued after making instruction runtime-window opening explicit.
+- The old batched-runtime flush helpers still allowed instruction execution to close batched runtime work by raw cycle-count/proof pairs.
+
+Changes:
+- Routed carried active-tail cursor closure through `GbaMachineInstructionRuntimeWindow`.
+- Inlined batched runtime close/service into `GbaMachineInstructionRuntimeWindow::flush_with_proven_quiet_window`.
+- Removed the old `flush_batched_instruction_runtime_cycles` and `flush_batched_instruction_runtime_cycles_with_proven_quiet_window` helpers.
+- Removed the temporary raw split accessor from the runtime-window wrapper.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine non_prebatchable_instruction_source_skips_runtime_quiet_window_query
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended task:
+- Continue collapsing instruction-boundary service around runtime windows, especially `service_instruction_runtime_boundaries` exact-boundary paths.

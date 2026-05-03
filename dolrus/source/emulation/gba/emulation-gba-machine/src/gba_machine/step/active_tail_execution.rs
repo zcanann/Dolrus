@@ -109,16 +109,14 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                 .map_err(|_| DolrusError::new("gba machine runtime-safe tail run instruction count exceeded tail op range"))?;
             remaining_op_count = remaining_op_count.saturating_sub(executed_run_op_count);
             if !run_fits_batch {
-                let (batched_cycle_count, quiet_window) = instruction_runtime_window.batched_cycle_count_and_quiet_window_mut();
                 return next_active_block_tail_execution_source_from_carried_cursor(
                     machine,
                     runtime_safe_tail_run_step.next_tail_cursor(),
                     machine_step_outcome,
                     arm7tdmi_step_summary,
                     runtime_boundary_accumulator,
-                    batched_cycle_count,
+                    &mut instruction_runtime_window,
                     step_collection,
-                    Some(quiet_window),
                 );
             }
             if instruction_runtime_window.is_exactly_full() {
@@ -133,16 +131,14 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                 if *available_cycles == 0 {
                     return Ok(None);
                 }
-                let (batched_cycle_count, quiet_window) = instruction_runtime_window.batched_cycle_count_and_quiet_window_mut();
                 return next_active_block_tail_execution_source_from_carried_cursor(
                     machine,
                     runtime_safe_tail_run_step.next_tail_cursor(),
                     machine_step_outcome,
                     arm7tdmi_step_summary,
                     runtime_boundary_accumulator,
-                    batched_cycle_count,
+                    &mut instruction_runtime_window,
                     step_collection,
-                    Some(quiet_window),
                 );
             }
 
@@ -376,16 +372,14 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         }
 
         flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
-        let (batched_cycle_count, quiet_window) = instruction_runtime_window.batched_cycle_count_and_quiet_window_mut();
         return next_active_block_tail_execution_source_from_carried_cursor(
             machine,
             next_tail_cursor,
             machine_step_outcome,
             arm7tdmi_step_summary,
             runtime_boundary_accumulator,
-            batched_cycle_count,
+            &mut instruction_runtime_window,
             step_collection,
-            Some(quiet_window),
         );
     }
 }
@@ -396,31 +390,17 @@ pub(super) fn next_active_block_tail_execution_source_from_carried_cursor(
     machine_step_outcome: &mut GbaMachineStepOutcome,
     arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
     runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
-    batched_instruction_runtime_cycle_count: &mut u32,
+    instruction_runtime_window: &mut GbaMachineInstructionRuntimeWindow<'_>,
     step_collection: GbaMachineStepCollection,
-    batched_instruction_runtime_quiet_window: Option<&mut GbaMachineLocalQuietWindowProof>,
 ) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
     let Some(active_block_tail_cursor) = active_block_tail_cursor else {
-        if let Some(batched_instruction_runtime_quiet_window) = batched_instruction_runtime_quiet_window {
-            flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
-                machine,
-                machine_step_outcome,
-                arm7tdmi_step_summary,
-                runtime_boundary_accumulator,
-                batched_instruction_runtime_cycle_count,
-                step_collection,
-                batched_instruction_runtime_quiet_window,
-            )?;
-        } else {
-            flush_batched_instruction_runtime_cycles(
-                machine,
-                machine_step_outcome,
-                arm7tdmi_step_summary,
-                runtime_boundary_accumulator,
-                batched_instruction_runtime_cycle_count,
-                step_collection,
-            )?;
-        }
+        instruction_runtime_window.flush_with_proven_quiet_window(
+            machine,
+            machine_step_outcome,
+            arm7tdmi_step_summary,
+            runtime_boundary_accumulator,
+            step_collection,
+        )?;
         return Ok(None);
     };
     Ok(Some(active_block_tail_execution_source_from_cursor(active_block_tail_cursor)))
