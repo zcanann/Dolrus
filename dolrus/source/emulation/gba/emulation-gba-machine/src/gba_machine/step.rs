@@ -29,7 +29,8 @@ use super::runtime_deadline_cache::GbaMachineRuntimeDeadlineSource;
 use super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState};
 use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionStep;
 use crate::gba_machine_arm7tdmi_performance_counters::{
-    GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushSource, GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource,
+    GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushSource,
+    GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource,
 };
 use crate::{
     GbaMachineDmaServiceDiagnostics, GbaMachineDmaServiceTrigger, GbaMachineRuntimeBoundaryDiagnosticReason, GbaMachineStepCollection, GbaMachineStepOutcome,
@@ -2781,21 +2782,29 @@ fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler(
     rejected_proof_handler_kind: Option<DecodedHandlerKind>,
     rejected_proof_source: Option<GbaMachineArm7tdmiRejectedProofRuntimeFlushSource>,
 ) -> Result<(), DolrusError> {
-    let had_proven_quiet_window = proven_quiet_window.is_some();
+    let mut had_proven_quiet_window = proven_quiet_window.is_some();
+    let mut rejected_proof_reason = GbaMachineArm7tdmiRejectedProofRuntimeFlushReason::Unknown;
     if let Some(proven_quiet_window) = proven_quiet_window {
-        if proven_quiet_window.proves_eventless_runtime_advance(active_cycle_count) && live_eventless_runtime_advance_is_safe(machine, active_cycle_count) {
-            service_eventless_runtime_advance(machine, step_outcome, runtime_boundary_accumulator, active_cycle_count, step_collection)?;
-            proven_quiet_window.consume_runtime_advance(active_cycle_count);
-            #[cfg(test)]
-            {
-                machine.arm7tdmi_runtime_safe_active_block_proven_runtime_flush_count = machine
-                    .arm7tdmi_runtime_safe_active_block_proven_runtime_flush_count
-                    .saturating_add(1);
+        if active_cycle_count != 0 && *proven_quiet_window == GbaMachineLocalQuietWindowProof::default() {
+            *proven_quiet_window = machine_local_runtime_quiet_window(machine, active_cycle_count)?;
+        }
+
+        if proven_quiet_window.proves_eventless_runtime_advance(active_cycle_count) {
+            if live_eventless_runtime_advance_is_safe(machine, active_cycle_count) {
+                service_eventless_runtime_advance(machine, step_outcome, runtime_boundary_accumulator, active_cycle_count, step_collection)?;
+                proven_quiet_window.consume_runtime_advance(active_cycle_count);
+                #[cfg(test)]
+                {
+                    machine.arm7tdmi_runtime_safe_active_block_proven_runtime_flush_count = machine
+                        .arm7tdmi_runtime_safe_active_block_proven_runtime_flush_count
+                        .saturating_add(1);
+                }
+                machine
+                    .arm7tdmi_performance_counters
+                    .record_proven_eventless_runtime_flush();
+                return Ok(());
             }
-            machine
-                .arm7tdmi_performance_counters
-                .record_proven_eventless_runtime_flush();
-            return Ok(());
+            rejected_proof_reason = GbaMachineArm7tdmiRejectedProofRuntimeFlushReason::EventlessLiveMismatch;
         }
 
         if let Some(boundary_reasons) = proven_quiet_window.eventful_stopping_reasons_at_exact_boundary(active_cycle_count) {
@@ -2803,6 +2812,7 @@ fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler(
             let eventless_prefix_is_safe = eventless_advance_cycle_count == 0
                 || live_eventless_runtime_advance_cycle_count(machine, eventless_advance_cycle_count) == Some(eventless_advance_cycle_count);
             if !eventless_prefix_is_safe {
+                rejected_proof_reason = GbaMachineArm7tdmiRejectedProofRuntimeFlushReason::ExactBoundaryPrefixMismatch;
                 if step_collection.collect_runtime_boundary_diagnostics() {
                     step_outcome.record_runtime_boundary_failed_eventless_advance();
                 }
@@ -2846,6 +2856,7 @@ fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler(
             let eventless_prefix_is_safe = eventless_advance_cycle_count == 0
                 || live_eventless_runtime_advance_cycle_count(machine, eventless_advance_cycle_count) == Some(eventless_advance_cycle_count);
             if !eventless_prefix_is_safe {
+                rejected_proof_reason = GbaMachineArm7tdmiRejectedProofRuntimeFlushReason::InnerBoundaryPrefixMismatch;
                 if step_collection.collect_runtime_boundary_diagnostics() {
                     step_outcome.record_runtime_boundary_failed_eventless_advance();
                 }
@@ -2906,6 +2917,28 @@ fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler(
             }
         }
 
+        if proven_quiet_window.stopping_reasons.is_none() && proven_quiet_window.cycle_count != 0 && proven_quiet_window.cycle_count < active_cycle_count {
+            if let Some(proven_prefix_cycle_count) = live_eventless_runtime_advance_cycle_count(machine, proven_quiet_window.cycle_count)
+                && proven_prefix_cycle_count != 0
+            {
+                service_eventless_runtime_advance(machine, step_outcome, runtime_boundary_accumulator, proven_prefix_cycle_count, step_collection)?;
+                proven_quiet_window.consume_runtime_advance(proven_prefix_cycle_count);
+                active_cycle_count -= proven_prefix_cycle_count;
+                *proven_quiet_window = GbaMachineLocalQuietWindowProof::default();
+                had_proven_quiet_window = false;
+            } else {
+                rejected_proof_reason = GbaMachineArm7tdmiRejectedProofRuntimeFlushReason::EventlessLiveMismatch;
+            }
+        }
+
+        if rejected_proof_reason == GbaMachineArm7tdmiRejectedProofRuntimeFlushReason::Unknown {
+            rejected_proof_reason = match proven_quiet_window.stopping_reasons {
+                Some(stopping_reasons) if stopping_reasons.contains_scheduler_only_runtime_boundary() => {
+                    GbaMachineArm7tdmiRejectedProofRuntimeFlushReason::NonCarriableSchedulerBoundary
+                }
+                _ => GbaMachineArm7tdmiRejectedProofRuntimeFlushReason::ProofDoesNotCoverSpan,
+            };
+        }
         *proven_quiet_window = GbaMachineLocalQuietWindowProof::default();
     }
 
@@ -2916,6 +2949,9 @@ fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler(
         machine
             .arm7tdmi_performance_counters
             .record_generic_runtime_flush_after_rejected_proof();
+        machine
+            .arm7tdmi_performance_counters
+            .record_generic_runtime_flush_after_rejected_proof_reason(rejected_proof_reason);
         machine
             .arm7tdmi_performance_counters
             .record_generic_runtime_flush_after_rejected_proof_source(

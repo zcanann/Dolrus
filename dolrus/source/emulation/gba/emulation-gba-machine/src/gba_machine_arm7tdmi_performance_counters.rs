@@ -9,6 +9,7 @@ pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ACCESS_WIDTH_COUNT: 
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT: usize = 16;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT: usize = 7;
 pub const GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT: usize = 18;
+pub const GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_REASON_COUNT: usize = 6;
 pub const GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_SOURCE_COUNT: usize = 8;
 pub const GBA_MACHINE_ARM7TDMI_RUNTIME_BOUNDARY_LIVE_RECONCILE_SOURCE_COUNT: usize = 4;
 pub const GBA_MACHINE_ARM7TDMI_THUMB_BLOCK_DATA_TRANSFER_SHAPE_COUNT: usize = 11;
@@ -62,6 +63,49 @@ pub enum GbaMachineArm7tdmiRejectedProofRuntimeFlushSource {
     LowPowerIrqEntryDeadline,
     AudioMmioOverrun,
     AudioMmioReplaySegment,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiRejectedProofRuntimeFlushReason {
+    Unknown,
+    EventlessLiveMismatch,
+    ExactBoundaryPrefixMismatch,
+    InnerBoundaryPrefixMismatch,
+    NonCarriableSchedulerBoundary,
+    ProofDoesNotCoverSpan,
+}
+
+impl GbaMachineArm7tdmiRejectedProofRuntimeFlushReason {
+    pub const ALL: [Self; GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_REASON_COUNT] = [
+        Self::Unknown,
+        Self::EventlessLiveMismatch,
+        Self::ExactBoundaryPrefixMismatch,
+        Self::InnerBoundaryPrefixMismatch,
+        Self::NonCarriableSchedulerBoundary,
+        Self::ProofDoesNotCoverSpan,
+    ];
+
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Unknown => 0,
+            Self::EventlessLiveMismatch => 1,
+            Self::ExactBoundaryPrefixMismatch => 2,
+            Self::InnerBoundaryPrefixMismatch => 3,
+            Self::NonCarriableSchedulerBoundary => 4,
+            Self::ProofDoesNotCoverSpan => 5,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::EventlessLiveMismatch => "eventless_live_mismatch",
+            Self::ExactBoundaryPrefixMismatch => "exact_boundary_prefix_mismatch",
+            Self::InnerBoundaryPrefixMismatch => "inner_boundary_prefix_mismatch",
+            Self::NonCarriableSchedulerBoundary => "non_carriable_scheduler_boundary",
+            Self::ProofDoesNotCoverSpan => "proof_does_not_cover_span",
+        }
+    }
 }
 
 impl GbaMachineArm7tdmiRejectedProofRuntimeFlushSource {
@@ -601,6 +645,7 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     generic_runtime_flush_after_audio_replay_unsafe_count: u64,
     generic_runtime_flush_without_proof_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
     generic_runtime_flush_after_rejected_proof_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
+    generic_runtime_flush_after_rejected_proof_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_REASON_COUNT],
     generic_runtime_flush_after_rejected_proof_source_counts: [u64; GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_SOURCE_COUNT],
     exact_runtime_boundary_cycle_count: u64,
     scheduler_only_runtime_boundary_count: u64,
@@ -706,6 +751,10 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn generic_runtime_flush_after_rejected_proof_handler_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT] {
         self.generic_runtime_flush_after_rejected_proof_handler_counts
+    }
+
+    pub const fn generic_runtime_flush_after_rejected_proof_reason_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_REASON_COUNT] {
+        self.generic_runtime_flush_after_rejected_proof_reason_counts
     }
 
     pub const fn generic_runtime_flush_after_rejected_proof_source_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_SOURCE_COUNT] {
@@ -1051,6 +1100,17 @@ impl GbaMachineArm7tdmiPerformanceCounters {
             let source_index = source.index();
             self.generic_runtime_flush_after_rejected_proof_source_counts[source_index] =
                 self.generic_runtime_flush_after_rejected_proof_source_counts[source_index].saturating_add(1);
+        }
+    }
+
+    pub(crate) fn record_generic_runtime_flush_after_rejected_proof_reason(
+        &mut self,
+        reason: GbaMachineArm7tdmiRejectedProofRuntimeFlushReason,
+    ) {
+        if self.enabled {
+            let reason_index = reason.index();
+            self.generic_runtime_flush_after_rejected_proof_reason_counts[reason_index] =
+                self.generic_runtime_flush_after_rejected_proof_reason_counts[reason_index].saturating_add(1);
         }
     }
 

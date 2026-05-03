@@ -1,0 +1,42 @@
+Session start context:
+- Continued the GBA performance architecture plan from `docs/architecture/gba-performance-next-architecture-wins.md`.
+- Read README.md, `docs/architecture/dependency-rules.md`, and the two latest session logs:
+  - `session_logs/2026-05-02-17-36-33.txt.txt`
+  - `session_logs/2026-05-02-17-24-47.txt.txt`
+- Previous checkpoint was `ae08fb78 Carry eventful overrun runtime proofs`.
+
+Work completed:
+- Stayed in Priority 2 runtime-boundary reduction and investigated the remaining `batched_instruction_runtime` rejected-proof leader.
+- Added rejected-proof reason counters alongside the existing rejected-proof source and handler counters.
+- Exposed the new rejected-proof reason labels through `app-headless gba-boot-smoke` JSON and console summaries.
+- The reason split showed the remaining rejected proofs were all `proof_does_not_cover_span`: stale capped proofs whose live hardware boundary had moved earlier than the carried cap.
+- Updated runtime proof service so a default carried proof is refreshed once for the active span before falling through to generic service.
+- Updated runtime proof service so stale capped proofs service any still-live eventless prefix first, then fall back only for the remaining cycles as no-proof work.
+- This removed the active rejected-proof sources from the Mario & Luigi four-GBA idle smoke probe: `batched_instruction_runtime`, the small `instruction_runtime` tail, and the small `runtime_safe_tail_run` tail are now zero in the final capture.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to remove rejected-proof investigation from the active queue and point the next runtime-boundary slice at remaining Thumb load/store IO-region no-proof work plus exact/eventful-boundary costs.
+- Captured the final diagnostic at `captures/gba-boot-smoke-mario-luigi-2026-05-02-batched-live-prefix-proof.json`.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine overrun_quiet_window`
+- `cargo test -p emulation-gba-machine arm7tdmi`
+- `cargo test --workspace`
+- `git diff --check`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-batched-live-prefix-proof.json"`
+
+Boot-smoke result:
+- Status stayed `EndedOnSolidWhiteFrame`, quiet bucket `display-forced-blank`.
+- Final run reached 11 frames in the same forced-blank visible-progress bucket.
+- `generic_runtime=4867`
+- `generic_runtime_no_proof=4867`
+- `generic_runtime_rejected_proof=0`
+- `generic_runtime_post_dma=1482`
+- `quiet_queries=164865`
+- `proven_flushes=187232/8300`
+- Rejected proof handlers/reasons/sources: none.
+- Remaining no-proof handlers: `thumb_load_store=4536`, `thumb_exception=11`, `arm_single_data_transfer=1`.
+
+Next recommended slice:
+- Stay in Priority 2 only if attacking the remaining no-proof runtime path: Thumb load/store IO-region accesses dominate.
+- Otherwise return to Priority 1 active-tail/decode/cursor flattening or take a refreshed desktop profile before choosing a larger slice.
+- Keep the rejected-proof reason/source diagnostics in captures; re-open rejected-proof handling only if a new capture brings nonzero counts back.
