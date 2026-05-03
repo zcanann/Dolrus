@@ -519,6 +519,14 @@ impl GbaMachine {
             return Ok(None);
         };
 
+        self.execute_proven_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor, direct_safe_plan)
+    }
+
+    pub(super) fn execute_proven_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(
+        &mut self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        direct_safe_plan: GbaMachineArm7tdmiDirectSafeBlockMemoryPlan,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailInstructionStep>, DolrusError> {
         let Some(consumed_tail_cursor) = self.consume_trusted_active_arm7tdmi_block_tail_cursor_with_next(active_block_tail_cursor)? else {
             self.arm7tdmi_performance_counters
                 .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::ActiveCursorMissing);
@@ -529,7 +537,7 @@ impl GbaMachine {
             .map(Some)
     }
 
-    fn prove_current_executable_direct_safe_arm7tdmi_memory_plan_for_cursor(
+    pub(super) fn prove_current_executable_direct_safe_arm7tdmi_memory_plan_for_cursor(
         &mut self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
@@ -2859,6 +2867,10 @@ impl GbaMachineArm7tdmiActiveBlockTailInstructionStep {
 
     pub(super) fn into_parts(self) -> (GbaMachineArm7tdmiInstructionStep, Option<GbaMachineArm7tdmiActiveBlockTailCursor>) {
         (self.instruction_step, self.next_tail_cursor)
+    }
+
+    pub(super) const fn next_tail_cursor(&self) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
+        self.next_tail_cursor
     }
 }
 

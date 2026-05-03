@@ -1,0 +1,22 @@
+GBA executable span carried-plan checkpoint.
+
+Context:
+- Continued the direct-safe executable-span path after splitting proof from execution.
+- The previous span still entered the old proof-and-execute wrapper for every op.
+
+Changes:
+- Direct-safe executable spans now carry the proven direct-safe block memory plan for the next cursor.
+- Span-run execution consumes the carried plan through the proven-plan executor instead of re-entering the one-instruction proof wrapper.
+- Direct-safe single-step execution prepares the next cursor immediately after execution so short budgets still leave a carried span plan.
+- Active-tail single-step bookkeeping no longer consumes a direct-safe span after the step, avoiding double-advancement.
+- Updated the contiguous direct-safe load test to validate direct-safe execution and machine state while allowing candidate observation to happen outside the reset window.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine executable_span
+- cargo test -p emulation-gba-machine direct_safe_memory_plan
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended task:
+- Start the runtime-window cleanup by carving the active-tail runtime-boundary decision surface into smaller helpers that make boundary polling explicit, then collapse repeated boundary checks behind a single window-like state.

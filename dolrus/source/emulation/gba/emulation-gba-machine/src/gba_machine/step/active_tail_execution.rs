@@ -377,7 +377,9 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         }
 
         remaining_op_count = remaining_op_count.saturating_sub(1);
-        active_executable_span_candidate.consume_next_cursor(next_tail_cursor);
+        if !runtime_safe_tail_step_used_direct_safe_memory_plan {
+            active_executable_span_candidate.consume_next_cursor(machine, next_tail_cursor)?;
+        }
         if let Some(next_cursor) = next_tail_cursor {
             if remaining_op_count > 0 {
                 active_block_tail_cursor = next_cursor;

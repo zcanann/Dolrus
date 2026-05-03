@@ -1,4 +1,5 @@
 use super::GbaMachine;
+use super::arm7tdmi_block_memory_plan::GbaMachineArm7tdmiDirectSafeBlockMemoryPlan;
 use super::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiBlockMemoryPlanKind};
 use super::arm7tdmi_execution::{GbaMachineArm7tdmiActiveBlockTailInstructionStep, GbaMachineArm7tdmiActiveBlockTailRunStep};
 use common_errors::DolrusError;
@@ -8,6 +9,7 @@ struct GbaMachineArm7tdmiDirectSafeExecutableSpan {
     memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
     next_instruction_address: u32,
     remaining_op_count: u16,
+    direct_safe_plan: Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>,
 }
 
 impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
@@ -15,6 +17,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
         memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
         start_instruction_address: u32,
         remaining_op_count: u16,
+        direct_safe_plan: Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>,
     ) -> Option<Self> {
         if remaining_op_count == 0 || matches!(memory_plan_kind, GbaMachineArm7tdmiBlockMemoryPlanKind::None) {
             None
@@ -23,16 +26,24 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
                 memory_plan_kind,
                 next_instruction_address: start_instruction_address,
                 remaining_op_count,
+                direct_safe_plan,
             })
         }
     }
 
-    fn from_active_tail_cursor(active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor) -> Option<Self> {
-        Self::new(
+    fn from_active_tail_cursor(
+        machine: &mut GbaMachine,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<Self>, DolrusError> {
+        let Some(direct_safe_plan) = machine.prove_current_executable_direct_safe_arm7tdmi_memory_plan_for_cursor(active_block_tail_cursor)? else {
+            return Ok(None);
+        };
+        Ok(Self::new(
             active_block_tail_cursor.memory_plan_kind(),
             active_block_tail_cursor.instruction_address(),
             active_block_tail_cursor.remaining_direct_safe_memory_plan_run_op_count(),
-        )
+            Some(direct_safe_plan),
+        ))
     }
 
     const fn should_skip_register_only_probe(self) -> bool {
@@ -54,17 +65,32 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
         self.remaining_op_count
     }
 
+    const fn direct_safe_plan(self) -> Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan> {
+        self.direct_safe_plan
+    }
+
     fn consume_next_cursor(
         &mut self,
+        machine: &mut GbaMachine,
         next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
-    ) {
+    ) -> Result<(), DolrusError> {
         self.remaining_op_count = self.remaining_op_count.saturating_sub(1);
         let Some(next_tail_cursor) = next_tail_cursor else {
             self.remaining_op_count = 0;
-            return;
+            self.direct_safe_plan = None;
+            return Ok(());
         };
         self.next_instruction_address = next_tail_cursor.instruction_address();
         self.memory_plan_kind = next_tail_cursor.memory_plan_kind();
+        self.direct_safe_plan = if self.remaining_op_count == 0 {
+            None
+        } else {
+            machine.prove_current_executable_direct_safe_arm7tdmi_memory_plan_for_cursor(next_tail_cursor)?
+        };
+        if self.direct_safe_plan.is_none() {
+            self.remaining_op_count = 0;
+        }
+        Ok(())
     }
 
     #[cfg(test)]
@@ -92,9 +118,9 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         &mut self,
         machine: &mut GbaMachine,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-    ) {
-        let Some(candidate_span) = GbaMachineArm7tdmiDirectSafeExecutableSpan::from_active_tail_cursor(active_block_tail_cursor) else {
-            return;
+    ) -> Result<(), DolrusError> {
+        let Some(candidate_span) = GbaMachineArm7tdmiDirectSafeExecutableSpan::from_active_tail_cursor(machine, active_block_tail_cursor)? else {
+            return Ok(());
         };
         debug_assert_eq!(candidate_span.next_instruction_address(), active_block_tail_cursor.instruction_address());
         if candidate_span.remaining_op_count() > self.remaining_direct_safe_op_count() {
@@ -103,6 +129,19 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
                 .record_runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate(candidate_span.remaining_op_count());
             self.direct_safe_span = Some(candidate_span);
         }
+        Ok(())
+    }
+
+    pub(super) fn observe_next_direct_safe_cursor(
+        &mut self,
+        machine: &mut GbaMachine,
+        next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    ) -> Result<(), DolrusError> {
+        let Some(next_tail_cursor) = next_tail_cursor else {
+            self.clear();
+            return Ok(());
+        };
+        self.observe_direct_safe_cursor(machine, next_tail_cursor)
     }
 
     pub(super) fn execute_direct_safe_cursor_step(
@@ -110,9 +149,22 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         machine: &mut GbaMachine,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailInstructionStep>, DolrusError> {
-        let direct_safe_step = machine.execute_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor)?;
-        if direct_safe_step.is_some() {
-            self.observe_direct_safe_cursor(machine, active_block_tail_cursor);
+        let direct_safe_step = if let Some(direct_safe_span) = self.direct_safe_span {
+            if direct_safe_span.can_continue_from(active_block_tail_cursor) {
+                if let Some(direct_safe_plan) = direct_safe_span.direct_safe_plan() {
+                    machine.execute_proven_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor, direct_safe_plan)?
+                } else {
+                    machine.execute_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor)?
+                }
+            } else {
+                machine.execute_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor)?
+            }
+        } else {
+            machine.execute_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor)?
+        };
+
+        if let Some(direct_safe_step) = &direct_safe_step {
+            self.observe_next_direct_safe_cursor(machine, direct_safe_step.next_tail_cursor())?;
         }
         Ok(direct_safe_step)
     }
@@ -143,7 +195,13 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
                 self.clear();
                 break;
             }
-            let Some(direct_safe_step) = machine.execute_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor)? else {
+            let Some(direct_safe_plan) = direct_safe_span.direct_safe_plan() else {
+                self.clear();
+                break;
+            };
+            let Some(direct_safe_step) =
+                machine.execute_proven_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor, direct_safe_plan)?
+            else {
                 self.clear();
                 break;
             };
@@ -153,7 +211,7 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
                 .ok_or_else(|| DolrusError::new("gba machine direct-safe executable span cycle count overflowed"))?;
             executed_op_count = executed_op_count.saturating_add(1);
             next_tail_cursor = next_cursor;
-            self.consume_next_cursor(next_tail_cursor);
+            self.consume_next_cursor(machine, next_tail_cursor)?;
             let Some(next_cursor) = next_cursor else {
                 break;
             };
@@ -177,15 +235,17 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
 
     pub(super) fn consume_next_cursor(
         &mut self,
+        machine: &mut GbaMachine,
         next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
-    ) {
+    ) -> Result<(), DolrusError> {
         let Some(direct_safe_span) = self.direct_safe_span.as_mut() else {
-            return;
+            return Ok(());
         };
-        direct_safe_span.consume_next_cursor(next_tail_cursor);
+        direct_safe_span.consume_next_cursor(machine, next_tail_cursor)?;
         if direct_safe_span.is_empty() {
             self.clear();
         }
+        Ok(())
     }
 
     #[cfg(test)]
@@ -214,15 +274,15 @@ mod tests {
     #[test]
     fn direct_safe_executable_span_ignores_empty_runs() {
         assert_eq!(
-            GbaMachineArm7tdmiDirectSafeExecutableSpan::new(GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset, 0x0800_0000, 0),
+            GbaMachineArm7tdmiDirectSafeExecutableSpan::new(GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset, 0x0800_0000, 0, None),
             None
         );
         assert_eq!(
-            GbaMachineArm7tdmiDirectSafeExecutableSpan::new(GbaMachineArm7tdmiBlockMemoryPlanKind::None, 0x0800_0000, 3),
+            GbaMachineArm7tdmiDirectSafeExecutableSpan::new(GbaMachineArm7tdmiBlockMemoryPlanKind::None, 0x0800_0000, 3, None),
             None
         );
         assert_eq!(
-            GbaMachineArm7tdmiDirectSafeExecutableSpan::new(GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset, 0x0800_0000, 3,)
+            GbaMachineArm7tdmiDirectSafeExecutableSpan::new(GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset, 0x0800_0000, 3, None,)
                 .map(GbaMachineArm7tdmiDirectSafeExecutableSpan::remaining_op_count),
             Some(3)
         );
@@ -231,7 +291,12 @@ mod tests {
     #[test]
     fn active_tail_executable_span_candidate_consumes_direct_safe_span() {
         let mut candidate = GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
-            direct_safe_span: GbaMachineArm7tdmiDirectSafeExecutableSpan::new(GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset, 0x0800_0000, 2),
+            direct_safe_span: GbaMachineArm7tdmiDirectSafeExecutableSpan::new(
+                GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset,
+                0x0800_0000,
+                2,
+                None,
+            ),
         };
 
         assert!(candidate.should_skip_register_only_probe());
@@ -244,7 +309,12 @@ mod tests {
     #[test]
     fn active_tail_executable_span_candidate_clear_discards_direct_safe_span() {
         let mut candidate = GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
-            direct_safe_span: GbaMachineArm7tdmiDirectSafeExecutableSpan::new(GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset, 0x0800_0000, 2),
+            direct_safe_span: GbaMachineArm7tdmiDirectSafeExecutableSpan::new(
+                GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset,
+                0x0800_0000,
+                2,
+                None,
+            ),
         };
 
         candidate.clear();
