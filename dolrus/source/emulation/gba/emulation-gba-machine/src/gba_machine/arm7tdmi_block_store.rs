@@ -516,6 +516,8 @@ pub(super) enum GbaMachineArm7tdmiBlockMemoryPlanKind {
     ArmSingleStoreRegisterOffset,
     ArmHalfwordSignedLoadImmediate,
     ArmHalfwordSignedLoadRegisterOffset,
+    ArmHalfwordStoreImmediate,
+    ArmHalfwordStoreRegisterOffset,
     ThumbLiteralLoad,
     ThumbLoadImmediateOffset,
     ThumbLoadRegisterOffset,
@@ -546,6 +548,8 @@ impl GbaMachineArm7tdmiBlockMemoryPlanKind {
                 | Self::ArmSingleStoreRegisterOffset
                 | Self::ArmHalfwordSignedLoadImmediate
                 | Self::ArmHalfwordSignedLoadRegisterOffset
+                | Self::ArmHalfwordStoreImmediate
+                | Self::ArmHalfwordStoreRegisterOffset
                 | Self::ThumbLiteralLoad
                 | Self::ThumbLoadImmediateOffset
                 | Self::ThumbLoadRegisterOffset
@@ -2742,7 +2746,7 @@ fn is_conservative_block_candidate(decoded_instruction: CachedDecodedInstruction
         | DecodedHandlerKind::ThumbAddressOperation
         | DecodedHandlerKind::ThumbDataProcessing => true,
         DecodedHandlerKind::ArmSingleDataTransfer => is_arm_single_data_transfer_load_store_candidate(decoded_instruction.raw_opcode_bits),
-        DecodedHandlerKind::ArmHalfwordSignedDataTransfer => is_arm_halfword_signed_data_transfer_load_candidate(decoded_instruction.raw_opcode_bits),
+        DecodedHandlerKind::ArmHalfwordSignedDataTransfer => is_arm_halfword_signed_data_transfer_load_store_candidate(decoded_instruction.raw_opcode_bits),
         DecodedHandlerKind::ThumbLoadStore => is_thumb_load_store_block_candidate(decoded_instruction.raw_opcode_bits as u16),
         DecodedHandlerKind::ThumbBlockDataTransfer => thumb_block_data_transfer_can_attempt_direct_safe_memory_plan(decoded_instruction.raw_opcode_bits as u16),
         _ => false,
@@ -2770,13 +2774,14 @@ fn arm_single_data_transfer_memory_plan_kind(raw_opcode_bits: u32) -> GbaMachine
     }
 }
 
-fn is_arm_halfword_signed_data_transfer_load_candidate(raw_opcode_bits: u32) -> bool {
+fn is_arm_halfword_signed_data_transfer_load_store_candidate(raw_opcode_bits: u32) -> bool {
     matches!(
         decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(raw_opcode_bits),
         Some(
             Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadHalfword { .. }
                 | Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedByte { .. }
                 | Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedHalfword { .. }
+                | Arm7tdmiArmHalfwordSignedDataTransferOpcode::StoreHalfword { .. }
         )
     )
 }
@@ -2790,6 +2795,10 @@ fn arm_halfword_signed_data_transfer_memory_plan_kind(raw_opcode_bits: u32) -> G
         ) => match offset {
             Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(_) => GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate,
             Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(_) => GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset,
+        },
+        Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::StoreHalfword { offset, .. }) => match offset {
+            Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(_) => GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate,
+            Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(_) => GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset,
         },
         _ => GbaMachineArm7tdmiBlockMemoryPlanKind::None,
     }
@@ -2886,6 +2895,12 @@ fn block_op_can_attempt_direct_safe_runtime_memory_plan(block_op: DecodedBlockOp
         }
         GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset => {
             arm_halfword_signed_register_offset_load_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits)
+        }
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate => {
+            arm_halfword_immediate_store_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits)
+        }
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset => {
+            arm_halfword_register_offset_store_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits)
         }
         GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad => true,
         GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset => thumb_load_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16),
@@ -3006,6 +3021,30 @@ fn arm_halfword_signed_register_offset_load_can_attempt_direct_safe_memory_plan(
                     ..
                 }
         ) if destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+    )
+}
+
+fn arm_halfword_immediate_store_can_attempt_direct_safe_memory_plan(raw_opcode_bits: u32) -> bool {
+    matches!(
+        decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(raw_opcode_bits),
+        Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::StoreHalfword {
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(_),
+            ..
+        })
+    )
+}
+
+fn arm_halfword_register_offset_store_can_attempt_direct_safe_memory_plan(raw_opcode_bits: u32) -> bool {
+    matches!(
+        decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(raw_opcode_bits),
+        Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::StoreHalfword {
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(_),
+            ..
+        })
     )
 }
 

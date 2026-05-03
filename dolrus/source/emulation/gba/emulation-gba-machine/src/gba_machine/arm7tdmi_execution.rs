@@ -665,6 +665,8 @@ impl GbaMachine {
                 | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreRegisterOffset
                 | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
                 | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset
+                | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate
+                | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset
                 | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
                 | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
                 | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset
@@ -704,6 +706,9 @@ impl GbaMachine {
             }
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset => ArmExecutionMode::Arm,
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset => {
+                ArmExecutionMode::Arm
+            }
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset
@@ -788,12 +793,19 @@ impl GbaMachine {
                     timing_surface,
                 )?;
                 let execution_outcome = match execution_mode {
-                    ArmExecutionMode::Arm => GbaMachineArm7tdmiInstructionExecutionOutcome::Arm(Arm7tdmiArmOpcodeExecutionOutcome::SingleDataTransfer(
-                        Arm7tdmiArmLoadStoreExecutionOutcome::LoadRegister {
+                    ArmExecutionMode::Arm => {
+                        let load_store_outcome = Arm7tdmiArmLoadStoreExecutionOutcome::LoadRegister {
                             register_index: destination_register_index,
                             value: loaded_value,
-                        },
-                    )),
+                        };
+                        match direct_safe_plan.memory_plan_kind() {
+                            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
+                            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset => GbaMachineArm7tdmiInstructionExecutionOutcome::Arm(
+                                Arm7tdmiArmOpcodeExecutionOutcome::HalfwordSignedDataTransfer(load_store_outcome),
+                            ),
+                            _ => GbaMachineArm7tdmiInstructionExecutionOutcome::Arm(Arm7tdmiArmOpcodeExecutionOutcome::SingleDataTransfer(load_store_outcome)),
+                        }
+                    }
                     ArmExecutionMode::Thumb => GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb(Arm7tdmiThumbOpcodeExecutionOutcome::LoadStore(
                         Arm7tdmiThumbLoadStoreExecutionOutcome::LoadRegister {
                             register_index: destination_register_index,
@@ -806,6 +818,8 @@ impl GbaMachine {
             }
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreImmediate
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreRegisterOffset
+            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate
+            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset => {
                 let store_surface = direct_safe_plan
@@ -838,9 +852,15 @@ impl GbaMachine {
                     timing_surface,
                 )?;
                 let execution_outcome = match execution_mode {
-                    ArmExecutionMode::Arm => GbaMachineArm7tdmiInstructionExecutionOutcome::Arm(Arm7tdmiArmOpcodeExecutionOutcome::SingleDataTransfer(
-                        Arm7tdmiArmLoadStoreExecutionOutcome::Store,
-                    )),
+                    ArmExecutionMode::Arm => match direct_safe_plan.memory_plan_kind() {
+                        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate
+                        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset => GbaMachineArm7tdmiInstructionExecutionOutcome::Arm(
+                            Arm7tdmiArmOpcodeExecutionOutcome::HalfwordSignedDataTransfer(Arm7tdmiArmLoadStoreExecutionOutcome::Store),
+                        ),
+                        _ => GbaMachineArm7tdmiInstructionExecutionOutcome::Arm(Arm7tdmiArmOpcodeExecutionOutcome::SingleDataTransfer(
+                            Arm7tdmiArmLoadStoreExecutionOutcome::Store,
+                        )),
+                    },
                     ArmExecutionMode::Thumb => GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb(Arm7tdmiThumbOpcodeExecutionOutcome::LoadStore(
                         Arm7tdmiThumbLoadStoreExecutionOutcome::Store,
                     )),

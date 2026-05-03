@@ -819,6 +819,8 @@ const fn direct_safe_block_memory_plan_is_executable(direct_safe_plan: GbaMachin
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreRegisterOffset
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset
+            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate
+            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset

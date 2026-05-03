@@ -1,0 +1,21 @@
+Session focus:
+- Continued pushing the GBA CPU hot path toward executable spans/effect tapes.
+- Added direct-safe ARM halfword-store plan kinds for immediate and register-offset addressing.
+- Proved pre-index/no-writeback ARM STRH stores against direct-safe halfword RAM store surfaces.
+- Executed ARM halfword-store effects through the span memory-plan store path alongside ARM single stores and Thumb stores.
+- Corrected direct-safe ARM halfword load/store execution outcomes to report the halfword/signed-data-transfer family instead of the single-data-transfer family.
+- Added proof-level and generic-vs-direct execution tests for immediate and register-offset ARM halfword stores.
+
+Why this matters:
+- Another ARM memory side-effect family now participates in the effect-plan path instead of falling back to ordinary cached instruction execution.
+- The active-tail span machinery now covers ARM word stores, ARM halfword stores, ARM halfword/signed loads, and the existing Thumb memory effect families, moving the hot path toward modeling effects over instructions.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine arm_halfword_immediate_store_memory_plan_proves_direct_safe_ewram_halfword_surface --lib
+- cargo test -p emulation-gba-machine arm_halfword_register_offset_store_memory_plan_proves_direct_safe_ewram_halfword_surface --lib
+- cargo test -p emulation-gba-machine direct_safe_arm_halfword_immediate_store_tail_matches_generic_entry_runtime_state --lib
+- cargo test -p emulation-gba-machine direct_safe_arm_halfword_register_offset_store_tail_matches_generic_entry_runtime_state --lib
+- cargo test -p emulation-gba-machine direct_safe --lib
+- cargo test -p emulation-gba-machine executable_span --lib
+- cargo test --workspace
