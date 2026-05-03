@@ -1,0 +1,29 @@
+Continued the GBA performance architecture wins plan from the current four-GBA profile and recent session logs.
+
+Work completed:
+
+- Added a display-state shortcut so non-bitmap display modes report the bitmap-direct diagnostic miss without building bitmap-path classification state.
+- Exposed visible-frame known-solid-row metadata and used it in desktop viewport presentation, native viewport compositing, and boot-smoke frame fingerprinting before falling back to 240-pixel row reads/conversion.
+- Changed visible-frame publication copying so known solid rows are filled only when the solid color changes and skipped when the destination already has the same solid row, while preserving the public pixel-row API.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to record these as PPU/CRT presentation-copy trims, not CPU-shape wins.
+
+Measurements:
+
+- `gba-boot-smoke-mario-luigi-2026-05-02-display-state-bitmap-shortcut.json`: `load_ms=158`, `first_frame_ms=409`, 11 frames, stable `EndedOnSolidWhiteFrame`.
+- `gba-boot-smoke-mario-luigi-2026-05-02-solid-row-presentation-fast-path.json`: `load_ms=160`, `first_frame_ms=392`, 10 frames, stable `EndedOnSolidWhiteFrame`.
+- `gba-boot-smoke-mario-luigi-2026-05-02-solid-row-publication-copy.json`: `load_ms=169`, `first_frame_ms=424`, 9 frames, stable `EndedOnSolidWhiteFrame`.
+- These changes did not prove a boot-time win in dev-mode smoke runs. They reduce display diagnostic and solid-frame copy/conversion work, but the big remaining target is still CPU execution shape and runtime-boundary service.
+
+Verification:
+
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine visible_frame`
+- `cargo test -p app-headless boot_smoke_frame_analysis`
+- `cargo test -p app-desktop`
+- `cargo test -p runtime-gba-session`
+- `cargo test --workspace`
+
+Commits pushed to `master`:
+
+- `069e4065 Use solid rows in GBA frame presentation`
+- `42625b2a Trim solid GBA frame publication copies`
