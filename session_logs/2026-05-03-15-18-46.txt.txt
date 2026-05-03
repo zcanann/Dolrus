@@ -1,0 +1,21 @@
+Session focus:
+- Continued the GBA performance architecture push toward modeling reusable effects over instructions.
+- Responded to the current perf direction by moving another hot Thumb register-only family out of per-instruction decode/dispatch and into prepared block metadata plus active-tail effect tape execution.
+
+Changes:
+- Added `ThumbRegisterOperationEffect` in `emulation-arm-interpreter`.
+- Rewrote the Thumb register operation interpreter entry to decode and apply the reusable effect model.
+- Stored prepared Thumb register operation effects in GBA decoded block metadata and active block tail run ops.
+- Routed GBA Thumb register-operation active-tail runs through effect tape execution.
+- Removed the old cached Thumb run closure helper after the register/address/data effect runners no longer needed it.
+
+Verification:
+- `cargo fmt`
+- `cargo test --workspace`
+
+Result:
+- Workspace tests pass.
+- The effect-over-instruction migration now covers Thumb data-processing, address operations, and register operations in the GBA active-tail path.
+
+Next:
+- Consolidate the now-duplicated Thumb effect tape machinery into a single register-only effect run representation, then keep expanding the model into the remaining high-frequency instruction families.

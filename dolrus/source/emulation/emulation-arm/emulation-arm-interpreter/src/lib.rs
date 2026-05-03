@@ -34,6 +34,7 @@ mod thumb_data_processing_effect;
 mod thumb_data_processing_execution;
 mod thumb_data_processing_execution_outcome;
 mod thumb_data_processing_opcode;
+mod thumb_register_operation_effect;
 mod thumb_register_operation_execution;
 mod thumb_register_operation_execution_outcome;
 mod thumb_register_operation_opcode;
@@ -68,5 +69,6 @@ pub use thumb_data_processing_execution_outcome::ThumbDataProcessingExecutionOut
 pub use thumb_data_processing_opcode::{
     ThumbAddSubtractSecondOperand, ThumbDataProcessingOpcode, ThumbImmediateDataProcessingOperation, decode_thumb_data_processing_opcode,
 };
+pub use thumb_register_operation_effect::{ThumbHighRegisterEffectOperation, ThumbRegisterAluEffectOperation, ThumbRegisterOperationEffect};
 pub use thumb_register_operation_execution::try_execute_thumb_register_operation_opcode;
 pub use thumb_register_operation_execution_outcome::ThumbRegisterOperationExecutionOutcome;
