@@ -1,0 +1,19 @@
+GBA runtime-service extraction checkpoint.
+
+Context:
+- Continuing the owner-directed cleanup away from local micro-optimizations and toward an explicit effect execution/runtime proof architecture.
+- Previous checkpoint extracted runtime-window proofing from the main `step.rs` monolith.
+
+Changes:
+- Extracted runtime active-cycle servicing from `gba_machine/step.rs` into `gba_machine/step/runtime_service.rs`.
+  - Moved active-cycle recording/consumption, elapsed-cycle advance, runtime prebatch quiet-window lookup, batch fitting, batched runtime flushes, low-power/idling active-cycle handling, IRQ-entry deadline consumption, and the main proven/unproven runtime service loop.
+  - Kept exact hardware boundary stepping in `step.rs` for the next slice so this checkpoint remains a no-behavior-change move.
+  - `step.rs` is down to roughly 2510 lines; `runtime_service.rs` is roughly 553 lines.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next recommended task:
+- Extract exact runtime hardware boundary stepping and PPU/DMA boundary servicing from `step.rs`. After that, the remaining main step file should mostly be CPU instruction budget/control-flow proof selection, which is where direct-safe effect tapes can be wired in without fighting unrelated scheduler code.
