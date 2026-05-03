@@ -32,22 +32,14 @@ pub struct GbaCartridgeRomLoadPlan {
     detected_rtc_gpio: bool,
     detected_save_type: Option<GbaCartridgeSaveType>,
     header: GbaCartridgeHeader,
-    normalized_rom_bytes: Arc<[u8]>,
+    normalized_rom_bytes: Arc<Vec<u8>>,
     pristine_rom_byte_count: usize,
     visible_rom_byte_count: usize,
 }
 
 impl GbaCartridgeRomLoadPlan {
     pub fn from_rom_bytes(rom_bytes: &[u8]) -> Result<Self, DolrusError> {
-        if rom_bytes.is_empty() {
-            return Err(DolrusError::new("gba cartridge ROM must contain at least one byte"));
-        }
-
-        if rom_bytes.len() > GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT {
-            return Err(DolrusError::new(format!(
-                "gba cartridge ROMs larger than {GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT} bytes are not supported by the current cartridge slice"
-            )));
-        }
+        validate_rom_byte_count(rom_bytes.len())?;
 
         let header = GbaCartridgeHeader::from_rom_bytes(rom_bytes)?;
         let rom_detection = detect_rom_features(rom_bytes);
@@ -59,6 +51,24 @@ impl GbaCartridgeRomLoadPlan {
             header,
             normalized_rom_bytes,
             pristine_rom_byte_count: rom_bytes.len(),
+            visible_rom_byte_count,
+        })
+    }
+
+    pub fn from_rom_byte_vec(rom_bytes: Vec<u8>) -> Result<Self, DolrusError> {
+        validate_rom_byte_count(rom_bytes.len())?;
+
+        let header = GbaCartridgeHeader::from_rom_bytes(&rom_bytes)?;
+        let rom_detection = detect_rom_features(&rom_bytes);
+        let pristine_rom_byte_count = rom_bytes.len();
+        let (normalized_rom_bytes, visible_rom_byte_count) = normalize_rom_byte_vec(rom_bytes);
+
+        Ok(Self {
+            detected_rtc_gpio: rom_detection.rtc_gpio(),
+            detected_save_type: rom_detection.save_type(),
+            header,
+            normalized_rom_bytes,
+            pristine_rom_byte_count,
             visible_rom_byte_count,
         })
     }
@@ -92,7 +102,7 @@ pub struct GbaCartridge {
     gpio: Option<GbaCartridgeGpio>,
     header: Option<GbaCartridgeHeader>,
     loaded_save_byte_count: Option<usize>,
-    rom_bytes: Arc<[u8]>,
+    rom_bytes: Arc<Vec<u8>>,
     pristine_rom_byte_count: usize,
     save_device: GbaCartridgeSaveDevice,
     tilt_sensor: Option<GbaCartridgeTiltSensor>,
@@ -114,7 +124,7 @@ impl GbaCartridge {
             gpio: None,
             header: None,
             loaded_save_byte_count: None,
-            rom_bytes: Arc::from([]),
+            rom_bytes: Arc::new(Vec::new()),
             pristine_rom_byte_count: 0,
             save_device: GbaCartridgeSaveDevice::None,
             tilt_sensor: None,
@@ -1110,7 +1120,7 @@ impl GbaCartridge {
     }
 }
 
-fn normalize_rom_bytes(rom_bytes: &[u8]) -> (Arc<[u8]>, usize) {
+fn normalize_rom_bytes(rom_bytes: &[u8]) -> (Arc<Vec<u8>>, usize) {
     if rom_bytes.len() == GBA_CLASSIC_NES_ROM_BYTE_COUNT {
         // Classic NES cartridges expose a 1 MiB image as four mirrored megabytes.
         let mut normalized_rom_bytes = Vec::with_capacity(GBA_CLASSIC_NES_VISIBLE_ROM_BYTE_COUNT);
@@ -1118,10 +1128,33 @@ fn normalize_rom_bytes(rom_bytes: &[u8]) -> (Arc<[u8]>, usize) {
             normalized_rom_bytes.extend_from_slice(rom_bytes);
         }
 
-        return (normalized_rom_bytes.into(), GBA_CLASSIC_NES_VISIBLE_ROM_BYTE_COUNT);
+        return (Arc::new(normalized_rom_bytes), GBA_CLASSIC_NES_VISIBLE_ROM_BYTE_COUNT);
     }
 
-    (Arc::from(rom_bytes), rom_bytes.len())
+    (Arc::new(rom_bytes.to_vec()), rom_bytes.len())
+}
+
+fn normalize_rom_byte_vec(rom_bytes: Vec<u8>) -> (Arc<Vec<u8>>, usize) {
+    if rom_bytes.len() == GBA_CLASSIC_NES_ROM_BYTE_COUNT {
+        return normalize_rom_bytes(&rom_bytes);
+    }
+
+    let visible_rom_byte_count = rom_bytes.len();
+    (Arc::new(rom_bytes), visible_rom_byte_count)
+}
+
+fn validate_rom_byte_count(rom_byte_count: usize) -> Result<(), DolrusError> {
+    if rom_byte_count == 0 {
+        return Err(DolrusError::new("gba cartridge ROM must contain at least one byte"));
+    }
+
+    if rom_byte_count > GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT {
+        return Err(DolrusError::new(format!(
+            "gba cartridge ROMs larger than {GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT} bytes are not supported by the current cartridge slice"
+        )));
+    }
+
+    Ok(())
 }
 
 fn open_bus_byte(local_address: u32) -> u8 {

@@ -3,6 +3,7 @@ mod runtime_gba_linked_session;
 mod runtime_gba_linked_session_diagnostics;
 mod runtime_gba_linked_session_published_frame;
 mod runtime_gba_linked_session_step_window;
+mod runtime_gba_rom_load_plan_cache;
 
 pub use runtime_gba_linked_session::{RuntimeGbaLinkedSession, RuntimeGbaLinkedSessionAudioCallback};
 pub use runtime_gba_linked_session_diagnostics::RuntimeGbaLinkedSessionDiagnosticsSnapshot;

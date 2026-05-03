@@ -6,7 +6,9 @@ use super::test_support::{
 };
 use crate::GbaCartridgeEepromCommandState;
 use crate::gba_cartridge_eeprom_save_device::GBA_EEPROM_SETTLE_CYCLES;
-use crate::{GBA_CARTRIDGE_HEADER_BYTE_COUNT, GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeHeader, GbaCartridgeSaveType};
+use crate::{
+    GBA_CARTRIDGE_HEADER_BYTE_COUNT, GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT, GbaCartridge, GbaCartridgeHeader, GbaCartridgeRomLoadPlan, GbaCartridgeSaveType,
+};
 
 #[test]
 fn loads_header_fields_from_rom_bytes() {
@@ -43,6 +45,39 @@ fn mirrors_one_mebibyte_roms_four_times() {
     rom_bytes[0x000F_FFFE] = 0xA7;
 
     cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    assert_eq!(cartridge.pristine_rom_byte_count(), 0x0010_0000);
+    assert_eq!(cartridge.visible_rom_byte_count(), 0x0040_0000);
+    assert_eq!(cartridge.read_rom_u8(0x0001_2345).unwrap(), 0x6C);
+    assert_eq!(cartridge.read_rom_u8(0x0011_2345).unwrap(), 0x6C);
+    assert_eq!(cartridge.read_rom_u8(0x002F_FFFE).unwrap(), 0xA7);
+    assert_eq!(cartridge.read_rom_u8(0x003F_FFFE).unwrap(), 0xA7);
+}
+
+#[test]
+fn owned_rom_load_plans_match_borrowed_rom_load_plans() {
+    let mut rom_bytes = build_test_rtc_rom(0x0020_0000);
+    rom_bytes[0x0100..0x0108].copy_from_slice(b"EEPROM_V");
+
+    let borrowed_plan = GbaCartridgeRomLoadPlan::from_rom_bytes(&rom_bytes).unwrap();
+    let owned_plan = GbaCartridgeRomLoadPlan::from_rom_byte_vec(rom_bytes).unwrap();
+
+    assert_eq!(owned_plan.detected_rtc_gpio(), borrowed_plan.detected_rtc_gpio());
+    assert_eq!(owned_plan.detected_save_type(), borrowed_plan.detected_save_type());
+    assert_eq!(owned_plan.header(), borrowed_plan.header());
+    assert_eq!(owned_plan.pristine_rom_byte_count(), borrowed_plan.pristine_rom_byte_count());
+    assert_eq!(owned_plan.visible_rom_byte_count(), borrowed_plan.visible_rom_byte_count());
+}
+
+#[test]
+fn owned_classic_nes_load_plans_keep_four_mebibyte_visible_mirror() {
+    let mut rom_bytes = build_test_rom(0x0010_0000);
+    rom_bytes[0x0001_2345] = 0x6C;
+    rom_bytes[0x000F_FFFE] = 0xA7;
+    let rom_load_plan = GbaCartridgeRomLoadPlan::from_rom_byte_vec(rom_bytes).unwrap();
+    let mut cartridge = GbaCartridge::new();
+
+    cartridge.load_rom_plan(&rom_load_plan).unwrap();
 
     assert_eq!(cartridge.pristine_rom_byte_count(), 0x0010_0000);
     assert_eq!(cartridge.visible_rom_byte_count(), 0x0040_0000);

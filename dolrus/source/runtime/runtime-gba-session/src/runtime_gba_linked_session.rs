@@ -2,9 +2,9 @@ use crate::RuntimeGbaLinkedSessionPublishedFrame;
 use crate::runtime_gba_linked_machine_stepper::RuntimeGbaLinkedMachineStepper;
 use crate::runtime_gba_linked_session_diagnostics::{RuntimeGbaLinkedSessionDiagnosticsAccumulator, RuntimeGbaLinkedSessionDiagnosticsSnapshot};
 use crate::runtime_gba_linked_session_step_window::{RuntimeGbaLinkedSessionStepBoundaryState, RuntimeGbaLinkedSessionStepWindowPolicy};
+use crate::runtime_gba_rom_load_plan_cache::load_cached_rom_load_plan_from_path;
 use common_errors::DolrusError;
 use emulation_gba_audio::GbaAudioStereoSample;
-use emulation_gba_cartridge::GbaCartridgeRomLoadPlan;
 use emulation_gba_machine::{GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache, GbaMachineStepCollection};
 use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionStepOutcome};
 use emulation_session_types::SessionId;
@@ -97,12 +97,10 @@ impl RuntimeGbaLinkedSession {
         step_collection: GbaMachineStepCollection,
         audio_callback: Option<RuntimeGbaLinkedSessionAudioCallback>,
     ) -> Result<Self, DolrusError> {
-        let rom_bytes =
-            std::fs::read(rom_path).map_err(|error| DolrusError::new(format!("Failed to read ROM bytes from {}: {}", rom_path.display(), error)))?;
-        let rom_load_plan = GbaCartridgeRomLoadPlan::from_rom_bytes(&rom_bytes)?;
+        let rom_load_plan = load_cached_rom_load_plan_from_path(rom_path)?;
         let session_id = SessionId(NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed));
         let machine_load_requests = (0..machine_count)
-            .map(|_| Some(emulation_gba_loader::GbaProgramLoadRequest::new().with_cartridge_rom_load_plan(&rom_load_plan)))
+            .map(|_| Some(emulation_gba_loader::GbaProgramLoadRequest::new().with_cartridge_rom_load_plan(rom_load_plan.as_ref())))
             .collect::<Vec<_>>();
         let mut linked_session = GbaLinkedSession::from_machine_count_and_optional_program_load_requests(session_id, machine_count, &machine_load_requests)?;
         linked_session.set_shared_arm7tdmi_rom_decode_cache_for_all_machines(Arc::new(GbaMachineArm7tdmiSharedRomDecodeCache::new()))?;
