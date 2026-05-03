@@ -6,7 +6,7 @@ use common_errors::DolrusError;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiDirectSafeEffectRun {
     memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
-    start_instruction_address: u32,
+    next_instruction_address: u32,
     remaining_op_count: u16,
 }
 
@@ -21,7 +21,7 @@ impl GbaMachineArm7tdmiDirectSafeEffectRun {
         } else {
             Some(Self {
                 memory_plan_kind,
-                start_instruction_address,
+                next_instruction_address: start_instruction_address,
                 remaining_op_count,
             })
         }
@@ -39,15 +39,36 @@ impl GbaMachineArm7tdmiDirectSafeEffectRun {
         !matches!(self.memory_plan_kind, GbaMachineArm7tdmiBlockMemoryPlanKind::None) && self.remaining_op_count != 0
     }
 
-    const fn start_instruction_address(self) -> u32 {
-        self.start_instruction_address
+    const fn next_instruction_address(self) -> u32 {
+        self.next_instruction_address
+    }
+
+    fn can_continue_from(
+        self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> bool {
+        self.next_instruction_address == active_block_tail_cursor.instruction_address() && self.memory_plan_kind == active_block_tail_cursor.memory_plan_kind()
     }
 
     const fn remaining_op_count(self) -> u16 {
         self.remaining_op_count
     }
 
-    fn consume_one(&mut self) {
+    fn consume_next_cursor(
+        &mut self,
+        next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    ) {
+        self.remaining_op_count = self.remaining_op_count.saturating_sub(1);
+        let Some(next_tail_cursor) = next_tail_cursor else {
+            self.remaining_op_count = 0;
+            return;
+        };
+        self.next_instruction_address = next_tail_cursor.instruction_address();
+        self.memory_plan_kind = next_tail_cursor.memory_plan_kind();
+    }
+
+    #[cfg(test)]
+    fn consume_one_for_test(&mut self) {
         self.remaining_op_count = self.remaining_op_count.saturating_sub(1);
     }
 
@@ -75,7 +96,7 @@ impl GbaMachineArm7tdmiActiveTailEffectTapeCandidate {
         let Some(candidate_run) = GbaMachineArm7tdmiDirectSafeEffectRun::from_active_tail_cursor(active_block_tail_cursor) else {
             return;
         };
-        debug_assert_eq!(candidate_run.start_instruction_address(), active_block_tail_cursor.instruction_address());
+        debug_assert_eq!(candidate_run.next_instruction_address(), active_block_tail_cursor.instruction_address());
         if candidate_run.remaining_op_count() > self.remaining_direct_safe_op_count() {
             machine
                 .arm7tdmi_performance_counters
@@ -115,6 +136,13 @@ impl GbaMachineArm7tdmiActiveTailEffectTapeCandidate {
         let mut executed_op_count = 0u16;
         let mut next_tail_cursor = Some(active_block_tail_cursor);
         while executed_op_count < max_direct_safe_op_count && total_cycle_count < max_cycle_count {
+            let Some(direct_safe_run) = self.direct_safe_run else {
+                break;
+            };
+            if !direct_safe_run.can_continue_from(active_block_tail_cursor) {
+                self.clear();
+                break;
+            }
             let Some(direct_safe_step) = machine.execute_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor)? else {
                 break;
             };
@@ -123,8 +151,8 @@ impl GbaMachineArm7tdmiActiveTailEffectTapeCandidate {
                 .checked_add(instruction_step.cycle_count())
                 .ok_or_else(|| DolrusError::new("gba machine direct-safe effect run cycle count overflowed"))?;
             executed_op_count = executed_op_count.saturating_add(1);
-            self.consume_one();
             next_tail_cursor = next_cursor;
+            self.consume_next_cursor(next_tail_cursor);
             let Some(next_cursor) = next_cursor else {
                 break;
             };
@@ -146,11 +174,25 @@ impl GbaMachineArm7tdmiActiveTailEffectTapeCandidate {
         self.direct_safe_run = None;
     }
 
-    pub(super) fn consume_one(&mut self) {
+    pub(super) fn consume_next_cursor(
+        &mut self,
+        next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    ) {
         let Some(direct_safe_run) = self.direct_safe_run.as_mut() else {
             return;
         };
-        direct_safe_run.consume_one();
+        direct_safe_run.consume_next_cursor(next_tail_cursor);
+        if direct_safe_run.is_empty() {
+            self.clear();
+        }
+    }
+
+    #[cfg(test)]
+    fn consume_one_for_test(&mut self) {
+        let Some(direct_safe_run) = self.direct_safe_run.as_mut() else {
+            return;
+        };
+        direct_safe_run.consume_one_for_test();
         if direct_safe_run.is_empty() {
             self.clear();
         }
@@ -192,9 +234,9 @@ mod tests {
         };
 
         assert!(candidate.should_skip_register_only_probe());
-        candidate.consume_one();
+        candidate.consume_one_for_test();
         assert!(candidate.should_skip_register_only_probe());
-        candidate.consume_one();
+        candidate.consume_one_for_test();
         assert!(!candidate.should_skip_register_only_probe());
     }
 

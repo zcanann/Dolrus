@@ -1,0 +1,22 @@
+GBA direct-safe effect-run cursor guard checkpoint.
+
+Context:
+- Continued the owner-directed rewrite toward proof-gated effect execution rather than instruction-boundary micro-optimizations.
+- The previous checkpoint let direct-safe effect runs cross old runtime-safe fence segments; this checkpoint makes those runs self-checking so stale proofs fall back cleanly.
+
+Changes:
+- Direct-safe effect runs now carry the next expected instruction address and memory-plan kind instead of only the original start address.
+- Direct-safe run consumption updates that expected cursor state after each executed direct-safe step.
+- Direct-safe run execution validates the active tail cursor against the expected cursor facts before each consumed op, clearing the run and falling back when the proof no longer matches.
+- Per-instruction active-tail fallback now advances the direct-safe candidate with the actual next cursor instead of blindly decrementing the count.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine active_tail_effect_candidate`
+- `cargo test -p emulation-gba-machine direct_safe_effect_run`
+- `cargo test -p emulation-gba-machine contiguous_direct_safe_thumb_immediate_load_tail_records_effect_run`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next recommended task:
+- Continue reducing direct-safe effect-run overhead by letting the run carry more preclassified execution facts directly, so the hot loop can avoid re-deriving cursor/proof metadata while still retaining exact fallback behavior for changed code, unsupported memory plans, and weird PC flow.
