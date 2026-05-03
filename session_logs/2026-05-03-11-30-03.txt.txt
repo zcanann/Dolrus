@@ -1,0 +1,19 @@
+GBA instruction runtime proof extraction checkpoint.
+
+Context:
+- Continuing the owner-directed code-rot cleanup toward proof-gated effect execution.
+- Previous checkpoints extracted runtime windows, runtime cycle service, runtime hardware stepping, and instruction audio-MMIO replay from the GBA step monolith.
+
+Changes:
+- Extracted instruction-source runtime proof selection from `gba_machine/step.rs` into `gba_machine/step/instruction_runtime_proof.rs`.
+  - Moved current execution source selection, active-tail source classification, runtime-prebatch/quiet-window carry decisions, direct-safe Thumb load/store and block-store proof checks, safe IO-store proofing, and no-proof Thumb load/store diagnostics.
+  - `step.rs` is now roughly 1384 lines; the new proof module is roughly 416 lines.
+- Behavior is intentionally unchanged. This isolates the proof/classification surface that the direct-safe effect tape path will consume next.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next recommended task:
+- Replace the active-tail direct-safe candidate shell with a concrete direct-safe effect-tape record that carries op-count/run proof information explicitly, then thread that through the active-tail execution loop.
