@@ -1,0 +1,15 @@
+Session focus:
+- Continued the GBA performance architecture work on executable spans and effect tapes.
+- Changed the direct-safe executable span runner so a span prepares a bounded direct-safe effect tape before executing, instead of preparing/proving only one instruction-shaped op per loop turn.
+- The tape records direct-safe memory plans plus compact effect metadata and executes the prepared ops until the runtime budget, op budget, tail end, or conservative proof break.
+- Store effects stop prepared tape continuation conservatively so later work-RAM proof freshness can be re-established after the write.
+
+Why this matters:
+- This moves the direct-safe path closer to the architecture target in `docs/architecture/gba-performance-next-architecture-wins.md`: prepared executable spans with effects, proof requirements, and stop reasons.
+- It reduces the one-op-at-a-time shape in the area the profile and diagnostics identified as real runway.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine direct_safe --lib
+- cargo test -p emulation-gba-machine runtime_safe_tail_count_exposes_direct_safe_memory_plan_ops --lib
+- cargo test --workspace
