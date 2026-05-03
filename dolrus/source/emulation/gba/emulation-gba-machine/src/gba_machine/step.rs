@@ -1731,7 +1731,7 @@ fn execute_arm7tdmi_instruction_budget(
                 }
             }
 
-            let Some(active_block_tail_cursor) = machine.active_arm7tdmi_block_tail_cursor_for_current_execution()? else {
+            let Some(active_block_tail_cursor) = machine.active_arm7tdmi_block_tail_cursor_for_sequential_fallthrough(&instruction_step) else {
                 flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
                     machine,
                     machine_step_outcome,

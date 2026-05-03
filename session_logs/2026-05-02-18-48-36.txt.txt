@@ -1,0 +1,32 @@
+Session: 2026-05-02 18:48:36
+
+Runbook:
+- Read README.md, docs/architecture/dependency-rules.md, and the two latest session logs before continuing.
+- Continued the GBA performance architecture plan from docs/architecture/gba-performance-next-architecture-wins.md.
+
+Work completed:
+- Stayed in Priority 1 cached-dispatch/decode/active-tail flattening.
+- Added a sequential-fallthrough active-tail cursor lookup for completed non-PC-writing instructions. The step loop now re-enters active-tail execution from the completed instruction step's address/mode instead of rereading current PC/mode at the bottom of the instruction loop.
+- Added regression coverage showing fallthrough cursor lookup can use the instruction step position independently of the live register-file PC.
+- Carried consumed active-tail cursor address/mode into generic cached-dispatch calls, avoiding another live current PC/mode read after cursor consumption on active-tail generic fallback paths.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md so these cursor/source carry-through slices are no longer active loose ends.
+
+Boot smoke:
+- Command: cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-active-tail-position-carry.json"
+- Result: EndedOnSolidWhiteFrame, forced blank, 11 frames.
+- Runtime counters: generic_runtime=3771, generic_runtime_no_proof=3771, generic_runtime_rejected_proof=0, generic_runtime_post_dma=1664, quiet_queries=183340, proven_flushes=211662/9309.
+- Remaining no-proof handlers: thumb_load_store=3437, thumb_exception=11, arm_single_data_transfer=1.
+- Remaining no-proof Thumb load/store IO buckets stayed conservative: immediate_store_word:dma=1755, immediate_store_halfword:interrupt=1673, immediate_load_halfword:dma=9.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine active_tail_cursor_view
+- cargo test -p emulation-gba-machine arm7tdmi
+- cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-active-tail-position-carry.json"
+- cargo test --workspace
+- git diff --check
+
+Notes for next session:
+- Continue Priority 1 with the remaining active-tail loop churn and block-slot/decode lookup reuse.
+- The next likely slice is to reduce repeated active-tail/block lookup work around `execute_runtime_safe_active_block_tail_loop`, `peek_active_arm7tdmi_block_tail_run`, block-slot state lookups, and decoded-op slab lookup.
+- Keep DMA and interrupt MMIO runtime proof paths conservative until focused ordering proofs exist.

@@ -195,6 +195,12 @@ impl CachedDecodedInstructionExecutionSource {
     }
 }
 
+const fn standard_execution_source_from_consumed_active_block_tail_cursor(
+    consumed_tail_cursor: GbaMachineArm7tdmiConsumedActiveBlockTailCursor
+) -> GbaMachineArm7tdmiStandardExecutionSource {
+    GbaMachineArm7tdmiStandardExecutionSource::new(consumed_tail_cursor.instruction_address(), consumed_tail_cursor.execution_mode())
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct CachedDecodedInstructionFetchFacts {
     instruction_address: u32,
@@ -405,8 +411,12 @@ impl GbaMachine {
         let cached_decoded_instruction_source = CachedDecodedInstructionExecutionSource::from_consumed_active_block_tail_cursor(consumed_tail_cursor);
         debug_assert_eq!(cached_decoded_instruction_source.decoded_instruction, cached_decoded_instruction);
 
-        let (instruction_step, _) =
-            self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(Some(cached_decoded_instruction_source), None, None)?;
+        let standard_execution_source = standard_execution_source_from_consumed_active_block_tail_cursor(consumed_tail_cursor);
+        let (instruction_step, _) = self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(
+            Some(cached_decoded_instruction_source),
+            None,
+            Some(standard_execution_source),
+        )?;
         self.arm7tdmi_performance_counters
             .record_active_block_tail_generic_instruction();
         Ok(Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)))
@@ -431,8 +441,12 @@ impl GbaMachine {
         let cached_decoded_instruction_source = CachedDecodedInstructionExecutionSource::from_consumed_active_block_tail_cursor(consumed_tail_cursor);
         debug_assert_eq!(cached_decoded_instruction_source.decoded_instruction, cached_decoded_instruction);
 
-        let (instruction_step, _) =
-            self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(Some(cached_decoded_instruction_source), None, None)?;
+        let standard_execution_source = standard_execution_source_from_consumed_active_block_tail_cursor(consumed_tail_cursor);
+        let (instruction_step, _) = self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(
+            Some(cached_decoded_instruction_source),
+            None,
+            Some(standard_execution_source),
+        )?;
         self.arm7tdmi_performance_counters
             .record_active_block_tail_generic_instruction();
         Ok(Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)))
@@ -480,12 +494,12 @@ impl GbaMachine {
                 .map(|instruction_step| Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)));
         }
 
+        let cached_decoded_instruction_source = CachedDecodedInstructionExecutionSource::from_consumed_active_block_tail_cursor(consumed_tail_cursor);
+        let standard_execution_source = standard_execution_source_from_consumed_active_block_tail_cursor(consumed_tail_cursor);
         let (instruction_step, _) = self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(
-            Some(CachedDecodedInstructionExecutionSource::from_consumed_active_block_tail_cursor(
-                consumed_tail_cursor,
-            )),
+            Some(cached_decoded_instruction_source),
             None,
-            None,
+            Some(standard_execution_source),
         )?;
         self.arm7tdmi_performance_counters
             .record_runtime_safe_active_block_tail_generic_instruction();
@@ -1971,6 +1985,24 @@ impl GbaMachine {
     ) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
         let execution_mode = standard_execution_source.execution_mode();
         let instruction_address = standard_execution_source.instruction_address();
+        let active_block_tail_cursor = self.active_arm7tdmi_block_tail_cursor_for_execution(execution_mode, instruction_address);
+        self.arm7tdmi_performance_counters
+            .record_active_block_tail_cursor_lookup(active_block_tail_cursor.is_some());
+        active_block_tail_cursor
+    }
+
+    pub(super) fn active_arm7tdmi_block_tail_cursor_for_sequential_fallthrough(
+        &mut self,
+        instruction_step: &GbaMachineArm7tdmiInstructionStep,
+    ) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
+        if instruction_step.writes_program_counter() {
+            return None;
+        }
+
+        let execution_mode = instruction_step.execution_mode();
+        let instruction_address = instruction_step
+            .instruction_address()
+            .wrapping_add(execution_mode.instruction_width_bytes());
         let active_block_tail_cursor = self.active_arm7tdmi_block_tail_cursor_for_execution(execution_mode, instruction_address);
         self.arm7tdmi_performance_counters
             .record_active_block_tail_cursor_lookup(active_block_tail_cursor.is_some());

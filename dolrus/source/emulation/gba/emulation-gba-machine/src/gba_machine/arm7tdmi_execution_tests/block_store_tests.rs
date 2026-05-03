@@ -181,6 +181,25 @@ fn active_tail_cursor_view_bundles_next_op_address_mode_and_runtime_safe_count()
 }
 
 #[test]
+fn active_tail_cursor_view_can_use_instruction_step_fallthrough_without_rereading_current_pc() {
+    let mut machine = build_arm_work_ram_block_test_machine();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THIRD_INSTRUCTION_ADDRESS + 8))
+        .unwrap();
+    let active_tail_cursor = machine
+        .active_arm7tdmi_block_tail_cursor_for_sequential_fallthrough(&first_instruction_step)
+        .expect("expected an active tail cursor from the first instruction fallthrough");
+
+    assert_eq!(active_tail_cursor.instruction_address(), SECOND_INSTRUCTION_ADDRESS);
+    assert_eq!(active_tail_cursor.execution_mode(), ArmExecutionMode::Arm);
+    assert_eq!(active_tail_cursor.decoded_instruction().raw_opcode_bits, ARM_ADD_R1_OPCODE);
+}
+
+#[test]
 fn active_tail_cursor_view_rejects_mismatched_execution_address() {
     let mut machine = build_arm_work_ram_block_test_machine();
 
