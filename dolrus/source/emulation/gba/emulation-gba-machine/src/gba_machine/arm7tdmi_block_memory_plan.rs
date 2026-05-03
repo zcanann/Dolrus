@@ -3,7 +3,9 @@ use emulation_arm_arm7tdmi::{
     Arm7tdmiArmSingleDataTransferOffset, Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbLoadStoreOpcode,
     Arm7tdmiThumbLoadStoreOperation, decode_arm7tdmi_arm_single_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
-use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
+use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
+#[cfg(test)]
+use emulation_arm_core::ArmExecutionMode;
 use emulation_arm_interpreter::{evaluate_arm_shifted_register_operand, should_execute_arm_opcode};
 use emulation_gba_memory::{GbaMemoryMapDirectSafeLoadSurface, GbaMemoryMapDirectSafeStoreSurface};
 
@@ -125,6 +127,7 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
 }
 
 impl GbaMachine {
+    #[cfg(test)]
     pub(super) fn prove_direct_safe_arm7tdmi_block_memory_plan(
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
@@ -133,6 +136,13 @@ impl GbaMachine {
             return Ok(None);
         }
 
+        self.prove_direct_safe_arm7tdmi_block_memory_plan_for_trusted_cursor(active_block_tail_cursor)
+    }
+
+    pub(super) fn prove_direct_safe_arm7tdmi_block_memory_plan_for_trusted_cursor(
+        &self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
         match active_block_tail_cursor.memory_plan_kind() {
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate => {
                 self.prove_direct_safe_arm_single_immediate_load_block_memory_plan(active_block_tail_cursor)
@@ -451,6 +461,7 @@ impl GbaMachine {
         )))
     }
 
+    #[cfg(test)]
     fn active_block_tail_cursor_matches_current_execution(
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,

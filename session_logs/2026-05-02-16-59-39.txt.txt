@@ -1,0 +1,26 @@
+Session: 2026-05-02 16:59:39
+
+Context:
+- Continued Priority 1 in docs/architecture/gba-performance-next-architecture-wins.md after checkpoint ef43e333.
+- Followed the same active-tail cursor/decode lookup performance thread.
+
+Changes:
+- Added a trusted-cursor direct-safe memory-plan proof entry point for the executor path.
+- Kept the checked current-execution proof entry point for test-only probes.
+- Updated direct-safe active-tail execution to prove memory plans through the trusted cursor entry point, avoiding another PC/mode read before the same trusted cursor is consumed.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md to reflect the trusted direct-safe plan-proof path.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine arm7tdmi
+- cargo test --workspace
+- cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-trusted-plan-proof.json"
+
+Boot smoke:
+- Result: EndedOnSolidWhiteFrame, forced-blank visible-progress bucket, 10 frames, first nonblank at 391 ms.
+- Key counters: generic_runtime=5410, no_proof=4539, rejected_proof=871, post_dma=1478, direct_safe=97474, register_only=511459, tail_cursor=76788/301124.
+- Report written to captures/gba-boot-smoke-mario-luigi-2026-05-02-trusted-plan-proof.json.
+
+Next:
+- Continue carrying compact decoded-op/fetch/timing facts beside active-tail cursor state.
+- Reprofile after a fuller cursor/fact slice rather than after this small validation peel-off.

@@ -506,7 +506,7 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let Some(direct_safe_plan) = self.prove_direct_safe_arm7tdmi_block_memory_plan(active_block_tail_cursor)? else {
+        let Some(direct_safe_plan) = self.prove_direct_safe_arm7tdmi_block_memory_plan_for_trusted_cursor(active_block_tail_cursor)? else {
             self.arm7tdmi_performance_counters
                 .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::DirectSafeMemoryPlanMissing);
             self.arm7tdmi_performance_counters

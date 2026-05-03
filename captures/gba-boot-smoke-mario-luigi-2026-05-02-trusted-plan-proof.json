@@ -1,0 +1,4106 @@
+{
+  "case_reports": [
+    {
+      "duration_milliseconds": 2000,
+      "final_status": "ended-on-solid-white-frame",
+      "quiet_failure_bucket": "display-forced-blank",
+      "first_frame_milliseconds": 391,
+      "first_non_blank_frame_milliseconds": 391,
+      "final_captured_scanline_count": 160,
+      "final_non_black_pixel_count": 38400,
+      "final_solid_raw_color": 32767,
+      "frame_serial_updates_observed": 10,
+      "gba_count": 4,
+      "max_captured_scanline_count": 160,
+      "max_non_black_pixel_count": 38400,
+      "rom_path": "..\\game_library\\gba\\Mario & Luigi - Superstar Saga (USA).gba",
+      "scenario": "idle",
+      "unique_frame_fingerprint_count": 1,
+      "unique_non_blank_frame_fingerprint_count": 1,
+      "runtime_diagnostics": {
+        "step_chunk_count": 882,
+        "executed_arm7tdmi_instruction_count": 771235,
+        "zero_instruction_step_chunk_count": 315,
+        "linked_stepper_serial_step_batch_count": 1,
+        "linked_stepper_parallel_step_batch_count": 881,
+        "linked_stepper_serial_machine_step_count": 4,
+        "linked_stepper_parallel_machine_step_count": 3524,
+        "linked_stepper_parallel_worker_dispatch_count": 2643,
+        "linked_stepper_serial_step_elapsed_nanoseconds": 4900,
+        "linked_stepper_parallel_batch_elapsed_nanoseconds": 2181279800,
+        "linked_stepper_parallel_command_dispatch_elapsed_nanoseconds": 7817100,
+        "linked_stepper_parallel_coordinator_step_elapsed_nanoseconds": 1952923900,
+        "linked_stepper_parallel_result_wait_elapsed_nanoseconds": 220179000,
+        "linked_stepper_parallel_worker_step_elapsed_nanoseconds": 5829771800,
+        "completed_frame_handoff_count": 13,
+        "hblank_start_count": 2907,
+        "vblank_entry_count": 13,
+        "vblank_exit_count": 12,
+        "serviced_dma_transfer_count": 62815,
+        "dma_completed_channel_transfer_count": 1478,
+        "dma_audio_mmio_replay_unsafe_transfer_count": 0,
+        "dma_service_trigger_counts": [
+          {
+            "label": "immediate_pending",
+            "count": 0
+          },
+          {
+            "label": "post_instruction",
+            "count": 62815
+          },
+          {
+            "label": "audio_fifo",
+            "count": 0
+          },
+          {
+            "label": "hblank",
+            "count": 0
+          },
+          {
+            "label": "vblank",
+            "count": 0
+          }
+        ],
+        "dma_transfer_timing_counts": [
+          {
+            "label": "immediate",
+            "count": 62815
+          },
+          {
+            "label": "vblank",
+            "count": 0
+          },
+          {
+            "label": "hblank",
+            "count": 0
+          },
+          {
+            "label": "special",
+            "count": 0
+          }
+        ],
+        "dma_channel_counts": [
+          {
+            "label": "dma0",
+            "count": 0
+          },
+          {
+            "label": "dma1",
+            "count": 0
+          },
+          {
+            "label": "dma2",
+            "count": 0
+          },
+          {
+            "label": "dma3",
+            "count": 62815
+          }
+        ],
+        "dma_transfer_width_counts": [
+          {
+            "label": "halfword",
+            "count": 62815
+          },
+          {
+            "label": "word",
+            "count": 0
+          }
+        ],
+        "dma_source_region_counts": [
+          {
+            "label": "bios",
+            "count": 0
+          },
+          {
+            "label": "unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "ewram",
+            "count": 0
+          },
+          {
+            "label": "iwram",
+            "count": 12563
+          },
+          {
+            "label": "io",
+            "count": 0
+          },
+          {
+            "label": "palette",
+            "count": 0
+          },
+          {
+            "label": "vram",
+            "count": 0
+          },
+          {
+            "label": "oam",
+            "count": 0
+          },
+          {
+            "label": "game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "save_or_gpio",
+            "count": 50252
+          },
+          {
+            "label": "unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "unused_0xf",
+            "count": 0
+          }
+        ],
+        "dma_destination_region_counts": [
+          {
+            "label": "bios",
+            "count": 0
+          },
+          {
+            "label": "unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "ewram",
+            "count": 0
+          },
+          {
+            "label": "iwram",
+            "count": 50252
+          },
+          {
+            "label": "io",
+            "count": 0
+          },
+          {
+            "label": "palette",
+            "count": 0
+          },
+          {
+            "label": "vram",
+            "count": 0
+          },
+          {
+            "label": "oam",
+            "count": 0
+          },
+          {
+            "label": "game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "save_or_gpio",
+            "count": 12563
+          },
+          {
+            "label": "unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "unused_0xf",
+            "count": 0
+          }
+        ],
+        "dma_remaining_transfer_unit_bucket_counts": [
+          {
+            "label": "0",
+            "count": 1478
+          },
+          {
+            "label": "1",
+            "count": 1478
+          },
+          {
+            "label": "2-4",
+            "count": 4434
+          },
+          {
+            "label": "5-16",
+            "count": 17736
+          },
+          {
+            "label": "17-64",
+            "count": 35472
+          },
+          {
+            "label": "65-256",
+            "count": 2217
+          },
+          {
+            "label": "257-1024",
+            "count": 0
+          },
+          {
+            "label": "1025+",
+            "count": 0
+          }
+        ],
+        "hblank_dma_activation_count": 0,
+        "vblank_dma_activation_count": 0,
+        "special_dma_activation_count": 0,
+        "timer_overflow_count": 0,
+        "runtime_boundary_exact_cycle_count": 12625,
+        "runtime_boundary_failed_eventless_advance_count": 401,
+        "runtime_boundary_hardware_chunk_count": 0,
+        "runtime_boundary_eventless_advance_count": 207670,
+        "runtime_boundary_reason_counts": [
+          {
+            "label": "ppu_phase_edge",
+            "count": 5813
+          },
+          {
+            "label": "audio_sample",
+            "count": 6993
+          },
+          {
+            "label": "timer_overflow",
+            "count": 0
+          },
+          {
+            "label": "serial_transfer",
+            "count": 0
+          },
+          {
+            "label": "irq_entry_deadline",
+            "count": 0
+          },
+          {
+            "label": "low_power_wake",
+            "count": 0
+          },
+          {
+            "label": "audio_mmio_replay_write",
+            "count": 0
+          }
+        ],
+        "runtime_boundary_span_bucket_counts": [
+          {
+            "label": "0",
+            "count": 0
+          },
+          {
+            "label": "1",
+            "count": 16406
+          },
+          {
+            "label": "2-8",
+            "count": 124730
+          },
+          {
+            "label": "9-32",
+            "count": 72152
+          },
+          {
+            "label": "33-128",
+            "count": 3351
+          },
+          {
+            "label": "129-512",
+            "count": 3656
+          },
+          {
+            "label": "513-2048",
+            "count": 0
+          },
+          {
+            "label": "2049+",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_performance_counters_enabled": true,
+        "arm7tdmi_generic_cached_dispatch_instruction_count": 162302,
+        "arm7tdmi_active_block_tail_generic_instruction_count": 12003,
+        "arm7tdmi_runtime_safe_active_block_tail_generic_instruction_count": 2,
+        "arm7tdmi_register_only_cached_instruction_count": 511459,
+        "arm7tdmi_register_only_cached_block_run_count": 252918,
+        "arm7tdmi_register_only_cached_block_run_instruction_count": 511459,
+        "arm7tdmi_direct_safe_memory_plan_instruction_count": 97474,
+        "arm7tdmi_runtime_quiet_window_query_count": 164296,
+        "arm7tdmi_proven_eventless_runtime_flush_count": 186032,
+        "arm7tdmi_proven_exact_boundary_runtime_flush_count": 7948,
+        "arm7tdmi_generic_runtime_flush_count": 5410,
+        "arm7tdmi_generic_runtime_flush_without_proof_count": 4539,
+        "arm7tdmi_generic_runtime_flush_after_rejected_proof_count": 871,
+        "arm7tdmi_generic_runtime_flush_after_post_instruction_dma_count": 1478,
+        "arm7tdmi_generic_runtime_flush_after_audio_replay_unsafe_count": 0,
+        "arm7tdmi_generic_runtime_flush_without_proof_handler_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "arm_branch",
+            "count": 0
+          },
+          {
+            "label": "arm_program_status_transfer",
+            "count": 0
+          },
+          {
+            "label": "arm_single_data_swap",
+            "count": 0
+          },
+          {
+            "label": "arm_halfword_signed_data_transfer",
+            "count": 0
+          },
+          {
+            "label": "arm_multiply",
+            "count": 0
+          },
+          {
+            "label": "arm_block_data_transfer",
+            "count": 0
+          },
+          {
+            "label": "arm_single_data_transfer",
+            "count": 1
+          },
+          {
+            "label": "arm_exception",
+            "count": 0
+          },
+          {
+            "label": "arm_data_processing_register",
+            "count": 0
+          },
+          {
+            "label": "arm_data_processing_immediate",
+            "count": 0
+          },
+          {
+            "label": "thumb_data_processing",
+            "count": 0
+          },
+          {
+            "label": "thumb_register_operation",
+            "count": 0
+          },
+          {
+            "label": "thumb_load_store",
+            "count": 4527
+          },
+          {
+            "label": "thumb_address_operation",
+            "count": 0
+          },
+          {
+            "label": "thumb_block_data_transfer",
+            "count": 0
+          },
+          {
+            "label": "thumb_branch",
+            "count": 0
+          },
+          {
+            "label": "thumb_exception",
+            "count": 11
+          }
+        ],
+        "arm7tdmi_generic_runtime_flush_after_rejected_proof_handler_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "arm_branch",
+            "count": 0
+          },
+          {
+            "label": "arm_program_status_transfer",
+            "count": 0
+          },
+          {
+            "label": "arm_single_data_swap",
+            "count": 0
+          },
+          {
+            "label": "arm_halfword_signed_data_transfer",
+            "count": 0
+          },
+          {
+            "label": "arm_multiply",
+            "count": 0
+          },
+          {
+            "label": "arm_block_data_transfer",
+            "count": 0
+          },
+          {
+            "label": "arm_single_data_transfer",
+            "count": 0
+          },
+          {
+            "label": "arm_exception",
+            "count": 0
+          },
+          {
+            "label": "arm_data_processing_register",
+            "count": 0
+          },
+          {
+            "label": "arm_data_processing_immediate",
+            "count": 0
+          },
+          {
+            "label": "thumb_data_processing",
+            "count": 0
+          },
+          {
+            "label": "thumb_register_operation",
+            "count": 0
+          },
+          {
+            "label": "thumb_load_store",
+            "count": 62
+          },
+          {
+            "label": "thumb_address_operation",
+            "count": 0
+          },
+          {
+            "label": "thumb_block_data_transfer",
+            "count": 0
+          },
+          {
+            "label": "thumb_branch",
+            "count": 0
+          },
+          {
+            "label": "thumb_exception",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_generic_runtime_flush_after_rejected_proof_source_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "instruction_runtime",
+            "count": 62
+          },
+          {
+            "label": "batched_instruction_runtime",
+            "count": 460
+          },
+          {
+            "label": "runtime_safe_tail_run",
+            "count": 25
+          },
+          {
+            "label": "irq_entry_deadline",
+            "count": 0
+          },
+          {
+            "label": "low_power_irq_entry_deadline",
+            "count": 0
+          },
+          {
+            "label": "audio_mmio_overrun",
+            "count": 324
+          },
+          {
+            "label": "audio_mmio_replay_segment",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_exact_runtime_boundary_cycle_count": 12625,
+        "arm7tdmi_scheduler_only_runtime_boundary_count": 0,
+        "arm7tdmi_runtime_boundary_live_reconcile_count": 0,
+        "arm7tdmi_runtime_boundary_live_reconcile_source_counts": [
+          {
+            "label": "ppu",
+            "count": 0
+          },
+          {
+            "label": "audio",
+            "count": 0
+          },
+          {
+            "label": "timer",
+            "count": 0
+          },
+          {
+            "label": "serial",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_decode_cache_lookup_count": 150297,
+        "arm7tdmi_decode_cache_hit_count": 150297,
+        "arm7tdmi_block_cache_lookup_count": 150297,
+        "arm7tdmi_block_cache_hit_count": 76012,
+        "arm7tdmi_active_block_tail_cursor_lookup_count": 301124,
+        "arm7tdmi_active_block_tail_cursor_hit_count": 76788,
+        "arm7tdmi_fallback_reason_counts": [
+          {
+            "label": "diagnostics_enabled",
+            "count": 0
+          },
+          {
+            "label": "runtime_budget_empty",
+            "count": 0
+          },
+          {
+            "label": "active_cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "active_cursor_missing",
+            "count": 1475
+          },
+          {
+            "label": "low_power_or_irq",
+            "count": 0
+          },
+          {
+            "label": "direct_safe_memory_plan_missing",
+            "count": 11834
+          },
+          {
+            "label": "direct_safe_memory_plan_unsupported",
+            "count": 0
+          },
+          {
+            "label": "direct_safe_memory_plan_stale",
+            "count": 0
+          },
+          {
+            "label": "register_only_run_unavailable",
+            "count": 110785
+          },
+          {
+            "label": "runtime_boundary_deadline",
+            "count": 3222
+          }
+        ],
+        "arm7tdmi_generic_cached_dispatch_handler_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "arm_branch",
+            "count": 2
+          },
+          {
+            "label": "arm_program_status_transfer",
+            "count": 2
+          },
+          {
+            "label": "arm_single_data_swap",
+            "count": 0
+          },
+          {
+            "label": "arm_halfword_signed_data_transfer",
+            "count": 0
+          },
+          {
+            "label": "arm_multiply",
+            "count": 0
+          },
+          {
+            "label": "arm_block_data_transfer",
+            "count": 0
+          },
+          {
+            "label": "arm_single_data_transfer",
+            "count": 2
+          },
+          {
+            "label": "arm_exception",
+            "count": 0
+          },
+          {
+            "label": "arm_data_processing_register",
+            "count": 0
+          },
+          {
+            "label": "arm_data_processing_immediate",
+            "count": 1
+          },
+          {
+            "label": "thumb_data_processing",
+            "count": 54154
+          },
+          {
+            "label": "thumb_register_operation",
+            "count": 3899
+          },
+          {
+            "label": "thumb_load_store",
+            "count": 29319
+          },
+          {
+            "label": "thumb_address_operation",
+            "count": 741
+          },
+          {
+            "label": "thumb_block_data_transfer",
+            "count": 2249
+          },
+          {
+            "label": "thumb_branch",
+            "count": 71922
+          },
+          {
+            "label": "thumb_exception",
+            "count": 11
+          }
+        ],
+        "arm7tdmi_direct_safe_memory_plan_missing_handler_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "arm_branch",
+            "count": 0
+          },
+          {
+            "label": "arm_program_status_transfer",
+            "count": 0
+          },
+          {
+            "label": "arm_single_data_swap",
+            "count": 0
+          },
+          {
+            "label": "arm_halfword_signed_data_transfer",
+            "count": 0
+          },
+          {
+            "label": "arm_multiply",
+            "count": 0
+          },
+          {
+            "label": "arm_block_data_transfer",
+            "count": 0
+          },
+          {
+            "label": "arm_single_data_transfer",
+            "count": 0
+          },
+          {
+            "label": "arm_exception",
+            "count": 0
+          },
+          {
+            "label": "arm_data_processing_register",
+            "count": 0
+          },
+          {
+            "label": "arm_data_processing_immediate",
+            "count": 0
+          },
+          {
+            "label": "thumb_data_processing",
+            "count": 0
+          },
+          {
+            "label": "thumb_register_operation",
+            "count": 0
+          },
+          {
+            "label": "thumb_load_store",
+            "count": 11834
+          },
+          {
+            "label": "thumb_address_operation",
+            "count": 0
+          },
+          {
+            "label": "thumb_block_data_transfer",
+            "count": 0
+          },
+          {
+            "label": "thumb_branch",
+            "count": 0
+          },
+          {
+            "label": "thumb_exception",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_direct_safe_memory_plan_missing_access_width_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "byte",
+            "count": 0
+          },
+          {
+            "label": "halfword",
+            "count": 7408
+          },
+          {
+            "label": "word",
+            "count": 4426
+          }
+        ],
+        "arm7tdmi_direct_safe_memory_plan_missing_address_region_counts": [
+          {
+            "label": "bios",
+            "count": 0
+          },
+          {
+            "label": "unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "ewram",
+            "count": 0
+          },
+          {
+            "label": "iwram",
+            "count": 0
+          },
+          {
+            "label": "io",
+            "count": 11834
+          },
+          {
+            "label": "palette",
+            "count": 0
+          },
+          {
+            "label": "vram",
+            "count": 0
+          },
+          {
+            "label": "oam",
+            "count": 0
+          },
+          {
+            "label": "game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "unused_0xf",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_direct_safe_memory_plan_missing_reason_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "unsupported_region",
+            "count": 11834
+          },
+          {
+            "label": "surface_unavailable",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_register_only_run_unavailable_handler_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "arm_branch",
+            "count": 0
+          },
+          {
+            "label": "arm_program_status_transfer",
+            "count": 2
+          },
+          {
+            "label": "arm_single_data_swap",
+            "count": 0
+          },
+          {
+            "label": "arm_halfword_signed_data_transfer",
+            "count": 0
+          },
+          {
+            "label": "arm_multiply",
+            "count": 0
+          },
+          {
+            "label": "arm_block_data_transfer",
+            "count": 0
+          },
+          {
+            "label": "arm_single_data_transfer",
+            "count": 3
+          },
+          {
+            "label": "arm_exception",
+            "count": 0
+          },
+          {
+            "label": "arm_data_processing_register",
+            "count": 0
+          },
+          {
+            "label": "arm_data_processing_immediate",
+            "count": 0
+          },
+          {
+            "label": "thumb_data_processing",
+            "count": 1467
+          },
+          {
+            "label": "thumb_register_operation",
+            "count": 8
+          },
+          {
+            "label": "thumb_load_store",
+            "count": 104853
+          },
+          {
+            "label": "thumb_address_operation",
+            "count": 0
+          },
+          {
+            "label": "thumb_block_data_transfer",
+            "count": 4452
+          },
+          {
+            "label": "thumb_branch",
+            "count": 0
+          },
+          {
+            "label": "thumb_exception",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_generic_cached_dispatch_thumb_block_data_transfer_shape_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr",
+            "count": 0
+          },
+          {
+            "label": "push_lr",
+            "count": 2234
+          },
+          {
+            "label": "pop_no_pc",
+            "count": 15
+          },
+          {
+            "label": "pop_pc",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr",
+            "count": 0
+          },
+          {
+            "label": "push_lr",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc",
+            "count": 0
+          },
+          {
+            "label": "pop_pc",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_reason_counts": [
+          {
+            "label": "unknown:unknown",
+            "count": 0
+          },
+          {
+            "label": "unknown:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "unknown:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "unknown:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "unknown:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "unknown:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "unknown:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc:unknown",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc:unknown",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc:unknown",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc:unknown",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc:unknown",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc:unknown",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr:unknown",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "push_lr:unknown",
+            "count": 0
+          },
+          {
+            "label": "push_lr:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "push_lr:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "push_lr:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "push_lr:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "push_lr:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "push_lr:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc:unknown",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "pop_pc:unknown",
+            "count": 0
+          },
+          {
+            "label": "pop_pc:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "pop_pc:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "pop_pc:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "pop_pc:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "pop_pc:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "pop_pc:surface_unavailable",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_region_counts": [
+          {
+            "label": "unknown:bios",
+            "count": 0
+          },
+          {
+            "label": "unknown:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "unknown:ewram",
+            "count": 0
+          },
+          {
+            "label": "unknown:iwram",
+            "count": 0
+          },
+          {
+            "label": "unknown:io",
+            "count": 0
+          },
+          {
+            "label": "unknown:palette",
+            "count": 0
+          },
+          {
+            "label": "unknown:vram",
+            "count": 0
+          },
+          {
+            "label": "unknown:oam",
+            "count": 0
+          },
+          {
+            "label": "unknown:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "unknown:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "unknown:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "unknown:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "unknown:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "unknown:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "unknown:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "unknown:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc:bios",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc:ewram",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc:iwram",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc:io",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc:palette",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc:vram",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc:oam",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc:bios",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc:ewram",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc:iwram",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc:io",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc:palette",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc:vram",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc:oam",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc:bios",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc:ewram",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc:iwram",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc:io",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc:palette",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc:vram",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc:oam",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc:bios",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc:ewram",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc:iwram",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc:io",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc:palette",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc:vram",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc:oam",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc:bios",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc:ewram",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc:iwram",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc:io",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc:palette",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc:vram",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc:oam",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc:bios",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc:ewram",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc:iwram",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc:io",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc:palette",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc:vram",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc:oam",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr:bios",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr:ewram",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr:iwram",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr:io",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr:palette",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr:vram",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr:oam",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "push_lr:bios",
+            "count": 0
+          },
+          {
+            "label": "push_lr:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "push_lr:ewram",
+            "count": 0
+          },
+          {
+            "label": "push_lr:iwram",
+            "count": 0
+          },
+          {
+            "label": "push_lr:io",
+            "count": 0
+          },
+          {
+            "label": "push_lr:palette",
+            "count": 0
+          },
+          {
+            "label": "push_lr:vram",
+            "count": 0
+          },
+          {
+            "label": "push_lr:oam",
+            "count": 0
+          },
+          {
+            "label": "push_lr:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "push_lr:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "push_lr:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "push_lr:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "push_lr:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "push_lr:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "push_lr:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "push_lr:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc:bios",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc:ewram",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc:iwram",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc:io",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc:palette",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc:vram",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc:oam",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "pop_pc:bios",
+            "count": 0
+          },
+          {
+            "label": "pop_pc:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "pop_pc:ewram",
+            "count": 0
+          },
+          {
+            "label": "pop_pc:iwram",
+            "count": 0
+          },
+          {
+            "label": "pop_pc:io",
+            "count": 0
+          },
+          {
+            "label": "pop_pc:palette",
+            "count": 0
+          },
+          {
+            "label": "pop_pc:vram",
+            "count": 0
+          },
+          {
+            "label": "pop_pc:oam",
+            "count": 0
+          },
+          {
+            "label": "pop_pc:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "pop_pc:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "pop_pc:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "pop_pc:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "pop_pc:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "pop_pc:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "pop_pc:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "pop_pc:unused_0xf",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_register_only_run_unavailable_thumb_block_data_transfer_shape_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_writeback_no_pc",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_base_in_list_no_pc",
+            "count": 0
+          },
+          {
+            "label": "load_multiple_pc",
+            "count": 0
+          },
+          {
+            "label": "empty_load_pc",
+            "count": 0
+          },
+          {
+            "label": "store_multiple_no_pc",
+            "count": 0
+          },
+          {
+            "label": "empty_store_pc",
+            "count": 0
+          },
+          {
+            "label": "push_no_lr",
+            "count": 4
+          },
+          {
+            "label": "push_lr",
+            "count": 0
+          },
+          {
+            "label": "pop_no_pc",
+            "count": 4448
+          },
+          {
+            "label": "pop_pc",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_generic_cached_dispatch_thumb_load_store_shape_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word",
+            "count": 2326
+          },
+          {
+            "label": "immediate_load_word",
+            "count": 165
+          },
+          {
+            "label": "immediate_load_byte",
+            "count": 11
+          },
+          {
+            "label": "immediate_load_halfword",
+            "count": 4445
+          },
+          {
+            "label": "immediate_load_signed_byte",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word",
+            "count": 4629
+          },
+          {
+            "label": "immediate_store_byte",
+            "count": 1
+          },
+          {
+            "label": "immediate_store_halfword",
+            "count": 17742
+          },
+          {
+            "label": "register_load_word",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword",
+            "count": 0
+          },
+          {
+            "label": "register_store_word",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_direct_safe_memory_plan_missing_thumb_load_store_shape_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_byte",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_halfword",
+            "count": 4444
+          },
+          {
+            "label": "immediate_load_signed_byte",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word",
+            "count": 4426
+          },
+          {
+            "label": "immediate_store_byte",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_halfword",
+            "count": 2964
+          },
+          {
+            "label": "register_load_word",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword",
+            "count": 0
+          },
+          {
+            "label": "register_store_word",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_direct_safe_memory_plan_missing_thumb_load_store_shape_reason_counts": [
+          {
+            "label": "unknown:unknown",
+            "count": 0
+          },
+          {
+            "label": "unknown:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "unknown:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "unknown:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "unknown:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "unknown:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "unknown:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word:unknown",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word:unknown",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_byte:unknown",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_byte:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_byte:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_byte:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_byte:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_byte:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_byte:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_halfword:unknown",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_halfword:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_halfword:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_halfword:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_halfword:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_halfword:unsupported_region",
+            "count": 4444
+          },
+          {
+            "label": "immediate_load_halfword:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_byte:unknown",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_byte:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_byte:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_byte:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_byte:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_byte:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_byte:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword:unknown",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word:unknown",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word:unsupported_region",
+            "count": 4426
+          },
+          {
+            "label": "immediate_store_word:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_byte:unknown",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_byte:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_byte:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_byte:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_byte:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_byte:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_byte:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_halfword:unknown",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_halfword:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_halfword:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_halfword:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_halfword:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_halfword:unsupported_region",
+            "count": 2964
+          },
+          {
+            "label": "immediate_store_halfword:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "register_load_word:unknown",
+            "count": 0
+          },
+          {
+            "label": "register_load_word:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "register_load_word:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "register_load_word:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "register_load_word:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "register_load_word:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "register_load_word:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte:unknown",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword:unknown",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte:unknown",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword:unknown",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "register_store_word:unknown",
+            "count": 0
+          },
+          {
+            "label": "register_store_word:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "register_store_word:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "register_store_word:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "register_store_word:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "register_store_word:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "register_store_word:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte:unknown",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte:surface_unavailable",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword:unknown",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword:cursor_mismatch",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword:decode_mismatch",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword:unsupported_operation",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword:unaligned_address",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword:unsupported_region",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword:surface_unavailable",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_direct_safe_memory_plan_missing_thumb_load_store_shape_region_counts": [
+          {
+            "label": "unknown:bios",
+            "count": 0
+          },
+          {
+            "label": "unknown:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "unknown:ewram",
+            "count": 0
+          },
+          {
+            "label": "unknown:iwram",
+            "count": 0
+          },
+          {
+            "label": "unknown:io",
+            "count": 0
+          },
+          {
+            "label": "unknown:palette",
+            "count": 0
+          },
+          {
+            "label": "unknown:vram",
+            "count": 0
+          },
+          {
+            "label": "unknown:oam",
+            "count": 0
+          },
+          {
+            "label": "unknown:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "unknown:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "unknown:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "unknown:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "unknown:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "unknown:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "unknown:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "unknown:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word:bios",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word:ewram",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word:iwram",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word:io",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word:palette",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word:vram",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word:oam",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word:bios",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word:ewram",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word:iwram",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word:io",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word:palette",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word:vram",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word:oam",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_word:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_byte:bios",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_byte:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_byte:ewram",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_byte:iwram",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_byte:io",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_byte:palette",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_byte:vram",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_byte:oam",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_byte:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_byte:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_byte:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_byte:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_byte:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_byte:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_byte:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_byte:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_halfword:bios",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_halfword:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_halfword:ewram",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_halfword:iwram",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_halfword:io",
+            "count": 4444
+          },
+          {
+            "label": "immediate_load_halfword:palette",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_halfword:vram",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_halfword:oam",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_halfword:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_halfword:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_halfword:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_halfword:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_halfword:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_halfword:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_halfword:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_halfword:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_byte:bios",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_byte:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_byte:ewram",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_byte:iwram",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_byte:io",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_byte:palette",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_byte:vram",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_byte:oam",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_byte:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_byte:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_byte:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_byte:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_byte:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_byte:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_byte:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_byte:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword:bios",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword:ewram",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword:iwram",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword:io",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword:palette",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword:vram",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword:oam",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word:bios",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word:ewram",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word:iwram",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word:io",
+            "count": 4426
+          },
+          {
+            "label": "immediate_store_word:palette",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word:vram",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word:oam",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_byte:bios",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_byte:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_byte:ewram",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_byte:iwram",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_byte:io",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_byte:palette",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_byte:vram",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_byte:oam",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_byte:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_byte:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_byte:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_byte:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_byte:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_byte:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_byte:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_byte:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_halfword:bios",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_halfword:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_halfword:ewram",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_halfword:iwram",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_halfword:io",
+            "count": 2964
+          },
+          {
+            "label": "immediate_store_halfword:palette",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_halfword:vram",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_halfword:oam",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_halfword:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_halfword:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_halfword:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_halfword:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_halfword:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_halfword:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_halfword:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_halfword:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "register_load_word:bios",
+            "count": 0
+          },
+          {
+            "label": "register_load_word:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "register_load_word:ewram",
+            "count": 0
+          },
+          {
+            "label": "register_load_word:iwram",
+            "count": 0
+          },
+          {
+            "label": "register_load_word:io",
+            "count": 0
+          },
+          {
+            "label": "register_load_word:palette",
+            "count": 0
+          },
+          {
+            "label": "register_load_word:vram",
+            "count": 0
+          },
+          {
+            "label": "register_load_word:oam",
+            "count": 0
+          },
+          {
+            "label": "register_load_word:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "register_load_word:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "register_load_word:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "register_load_word:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "register_load_word:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "register_load_word:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "register_load_word:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "register_load_word:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte:bios",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte:ewram",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte:iwram",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte:io",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte:palette",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte:vram",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte:oam",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword:bios",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword:ewram",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword:iwram",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword:io",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword:palette",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword:vram",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword:oam",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte:bios",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte:ewram",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte:iwram",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte:io",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte:palette",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte:vram",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte:oam",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword:bios",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword:ewram",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword:iwram",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword:io",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword:palette",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword:vram",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword:oam",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "register_store_word:bios",
+            "count": 0
+          },
+          {
+            "label": "register_store_word:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "register_store_word:ewram",
+            "count": 0
+          },
+          {
+            "label": "register_store_word:iwram",
+            "count": 0
+          },
+          {
+            "label": "register_store_word:io",
+            "count": 0
+          },
+          {
+            "label": "register_store_word:palette",
+            "count": 0
+          },
+          {
+            "label": "register_store_word:vram",
+            "count": 0
+          },
+          {
+            "label": "register_store_word:oam",
+            "count": 0
+          },
+          {
+            "label": "register_store_word:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "register_store_word:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "register_store_word:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "register_store_word:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "register_store_word:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "register_store_word:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "register_store_word:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "register_store_word:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte:bios",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte:ewram",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte:iwram",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte:io",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte:palette",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte:vram",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte:oam",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte:unused_0xf",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword:bios",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword:unused_0x1",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword:ewram",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword:iwram",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword:io",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword:palette",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword:vram",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword:oam",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword:game_pak_wait0",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword:game_pak_wait0_mirror",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword:game_pak_wait1",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword:game_pak_wait1_mirror",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword:game_pak_wait2",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword:save_or_gpio",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword:unused_0xe",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword:unused_0xf",
+            "count": 0
+          }
+        ],
+        "arm7tdmi_register_only_run_unavailable_thumb_load_store_shape_counts": [
+          {
+            "label": "unknown",
+            "count": 0
+          },
+          {
+            "label": "literal_load_word",
+            "count": 12538
+          },
+          {
+            "label": "immediate_load_word",
+            "count": 15886
+          },
+          {
+            "label": "immediate_load_byte",
+            "count": 11863
+          },
+          {
+            "label": "immediate_load_halfword",
+            "count": 54641
+          },
+          {
+            "label": "immediate_load_signed_byte",
+            "count": 0
+          },
+          {
+            "label": "immediate_load_signed_halfword",
+            "count": 0
+          },
+          {
+            "label": "immediate_store_word",
+            "count": 5421
+          },
+          {
+            "label": "immediate_store_byte",
+            "count": 59
+          },
+          {
+            "label": "immediate_store_halfword",
+            "count": 4445
+          },
+          {
+            "label": "register_load_word",
+            "count": 0
+          },
+          {
+            "label": "register_load_byte",
+            "count": 0
+          },
+          {
+            "label": "register_load_halfword",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_byte",
+            "count": 0
+          },
+          {
+            "label": "register_load_signed_halfword",
+            "count": 0
+          },
+          {
+            "label": "register_store_word",
+            "count": 0
+          },
+          {
+            "label": "register_store_byte",
+            "count": 0
+          },
+          {
+            "label": "register_store_halfword",
+            "count": 0
+          }
+        ],
+        "sampled_instruction_address_count": 882,
+        "unique_sampled_instruction_address_count": 96,
+        "repeated_instruction_address_streak": 1,
+        "max_repeated_instruction_address_streak": 305,
+        "display_state_sample_count": 882,
+        "display_mode_sample_counts": [
+          {
+            "label": "0",
+            "count": 882
+          },
+          {
+            "label": "1",
+            "count": 0
+          },
+          {
+            "label": "2",
+            "count": 0
+          },
+          {
+            "label": "3",
+            "count": 0
+          },
+          {
+            "label": "4",
+            "count": 0
+          },
+          {
+            "label": "5",
+            "count": 0
+          },
+          {
+            "label": "6",
+            "count": 0
+          },
+          {
+            "label": "7",
+            "count": 0
+          }
+        ],
+        "objects_enabled_sample_count": 0,
+        "any_window_enabled_sample_count": 0,
+        "object_window_enabled_sample_count": 0,
+        "blend_effect_active_sample_count": 0,
+        "bitmap_direct_scanline_hit_sample_count": 0,
+        "bitmap_direct_scanline_miss_sample_count": 882,
+        "bitmap_direct_scanline_miss_reason_sample_counts": [
+          {
+            "label": "unsupported_display_mode",
+            "count": 882
+          },
+          {
+            "label": "background2_disabled",
+            "count": 0
+          },
+          {
+            "label": "window_enabled",
+            "count": 0
+          },
+          {
+            "label": "blending_enabled",
+            "count": 0
+          },
+          {
+            "label": "background_mosaic_enabled",
+            "count": 0
+          },
+          {
+            "label": "affine_transform_unsupported",
+            "count": 0
+          },
+          {
+            "label": "subpixel_source_origin",
+            "count": 0
+          }
+        ],
+        "frame_publication_attempted_frame_count": 52,
+        "frame_publication_written_frame_count": 52,
+        "frame_publication_dropped_frame_count": 0,
+        "frame_publication_lock_miss_batch_count": 0,
+        "frame_publication_missing_console_slot_count": 0,
+        "frame_publication_busy_frame_slot_count": 0,
+        "frame_publication_borrowed_frame_slot_count": 0,
+        "execution_enabled": true,
+        "current_instruction_address": 136161322,
+        "execution_mode": "Thumb",
+        "privilege_mode": "System",
+        "irq_disabled": false,
+        "low_power_state": null,
+        "pending_no_bios_intr_wait_interrupt_mask": null,
+        "master_interrupt_enable": 0,
+        "interrupt_enable": 0,
+        "interrupt_request": 0,
+        "enabled_pending_interrupt": 0,
+        "post_boot_flag": 1,
+        "display_control": 128,
+        "display_status": 1,
+        "vertical_count": 170,
+        "backdrop_color": 0,
+        "display_mode": 0,
+        "frame_select": false,
+        "forced_blank": true,
+        "enabled_background_mask": 0,
+        "objects_enabled": false,
+        "any_window_enabled": false,
+        "bitmap_direct_scanline_path": "miss",
+        "bitmap_direct_scanline_miss_reason": "unsupported_display_mode",
+        "eeprom_command": "None",
+        "eeprom_busy": false,
+        "eeprom_settle_remaining_cycles": 0,
+        "eeprom_read_bits_remaining": 0,
+        "eeprom_read_bit_address": 47232,
+        "eeprom_write_bit_address": 0,
+        "eeprom_storage_byte_count": 8192,
+        "snapshot_error_message": null
+      },
+      "startup_error_message": null,
+      "worker_error_message": null
+    }
+  ]
+}
