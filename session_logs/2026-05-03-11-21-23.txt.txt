@@ -1,0 +1,18 @@
+GBA runtime-hardware extraction checkpoint.
+
+Context:
+- Continuing the effect-execution cleanup path. The goal is to make runtime proofing, runtime cycle service, and hardware stepping explicit modules so direct-safe effect tapes can plug into a smaller CPU-control surface.
+
+Changes:
+- Extracted runtime hardware stepping from `gba_machine/step.rs` into `gba_machine/step/runtime_hardware.rs`.
+  - Moved normal runtime hardware chunks, exact boundary service, serial exact-boundary handling, eventful deadline source accounting, exact-now cache publication, eventless advance resolution, eventless hardware advance, audio/PPU DMA refill requests, PPU phase stepping/frame capture, and post-event IRQ-delay consumption.
+  - Left instruction audio-MMIO replay in `step.rs` for a later dedicated extraction.
+  - `step.rs` is now roughly 1977 lines; `runtime_hardware.rs` is roughly 536 lines.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next recommended task:
+- Extract instruction audio-MMIO replay into a small module, then tackle the remaining instruction-source proofing section. That should leave `step.rs` close to the instruction budget loop plus proof selection, which is the right place to start replacing direct-safe tail runs with real effect-tape records.
