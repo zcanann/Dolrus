@@ -107,6 +107,10 @@ impl GbaMachineArm7tdmiInstructionFetchTimingPlan {
         self.access_region
     }
 
+    pub(crate) const fn access_width(self) -> Arm7tdmiMemoryAccessWidth {
+        access_width_for_index(self.access_width_index)
+    }
+
     pub(crate) const fn instruction_fetch_halfword_count(self) -> u8 {
         self.instruction_fetch_halfword_count
     }

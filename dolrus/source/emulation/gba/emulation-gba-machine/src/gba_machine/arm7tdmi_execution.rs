@@ -557,8 +557,8 @@ impl GbaMachine {
         };
         let cached_decoded_instruction = consumed_tail_cursor.decoded_instruction();
         let instruction_address = consumed_tail_cursor.instruction_address();
-        let instruction_access_region = consumed_tail_cursor.instruction_access_region();
-        let instruction_access_width = consumed_tail_cursor.instruction_access_width();
+        let instruction_fetch_timing_plan = consumed_tail_cursor.instruction_fetch_timing_plan();
+        let instruction_access_width = instruction_fetch_timing_plan.access_width();
         let execution_mode = consumed_tail_cursor.execution_mode();
         let next_tail_cursor = consumed_tail_cursor.next_tail_cursor();
         let expected_execution_mode = match direct_safe_plan.memory_plan_kind() {
@@ -635,7 +635,7 @@ impl GbaMachine {
                 let timing_outcome = direct_safe_load_materialized_instruction_timing_outcome(
                     fetch_kind,
                     instruction_address,
-                    GbaMachineArm7tdmiInstructionFetchTimingPlan::new(instruction_access_region, execution_mode),
+                    instruction_fetch_timing_plan,
                     instruction_access_width,
                     direct_safe_plan.address(),
                     direct_safe_plan.access_width(),
@@ -679,7 +679,7 @@ impl GbaMachine {
                 let timing_outcome = direct_safe_store_materialized_instruction_timing_outcome(
                     fetch_kind,
                     instruction_address,
-                    GbaMachineArm7tdmiInstructionFetchTimingPlan::new(instruction_access_region, execution_mode),
+                    instruction_fetch_timing_plan,
                     instruction_access_width,
                     direct_safe_plan.address(),
                     direct_safe_plan.access_width(),
@@ -759,8 +759,8 @@ impl GbaMachine {
         };
         let cached_decoded_instruction = consumed_tail_cursor.decoded_instruction();
         let instruction_address = consumed_tail_cursor.instruction_address();
-        let instruction_access_region = consumed_tail_cursor.instruction_access_region();
-        let instruction_access_width = consumed_tail_cursor.instruction_access_width();
+        let instruction_fetch_timing_plan = consumed_tail_cursor.instruction_fetch_timing_plan();
+        let instruction_access_width = instruction_fetch_timing_plan.access_width();
         let execution_mode = consumed_tail_cursor.execution_mode();
         let next_tail_cursor = consumed_tail_cursor.next_tail_cursor();
         if execution_mode != ArmExecutionMode::Thumb {
@@ -818,7 +818,7 @@ impl GbaMachine {
                 let timing_outcome = direct_safe_load_block_transfer_materialized_instruction_timing_outcome(
                     fetch_kind,
                     instruction_address,
-                    GbaMachineArm7tdmiInstructionFetchTimingPlan::new(instruction_access_region, execution_mode),
+                    instruction_fetch_timing_plan,
                     instruction_access_width,
                     block_transfer_plan.start_address,
                     block_transfer_plan.transfer_word_count,
@@ -864,7 +864,7 @@ impl GbaMachine {
                 let timing_outcome = direct_safe_store_block_transfer_materialized_instruction_timing_outcome(
                     fetch_kind,
                     instruction_address,
-                    GbaMachineArm7tdmiInstructionFetchTimingPlan::new(instruction_access_region, execution_mode),
+                    instruction_fetch_timing_plan,
                     instruction_access_width,
                     block_transfer_plan.start_address,
                     block_transfer_plan.transfer_word_count,

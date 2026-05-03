@@ -407,13 +407,6 @@ impl DecodedBlockOpSlab {
         ))
     }
 
-    fn register_only_run_op_count(
-        &self,
-        index: usize,
-    ) -> Option<u16> {
-        self.register_only_run_op_counts.get(index).copied()
-    }
-
     fn handler_kind(
         &self,
         index: usize,
@@ -421,11 +414,29 @@ impl DecodedBlockOpSlab {
         self.handler_kinds.get(index).copied()
     }
 
-    fn memory_plan_kind(
+    fn active_block_tail_cursor(
         &self,
-        index: usize,
-    ) -> Option<GbaMachineArm7tdmiBlockMemoryPlanKind> {
-        self.memory_plan_kinds.get(index).copied()
+        active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor,
+        block_op_index: usize,
+        next_op_offset: u16,
+        header: &DecodedBlockHeader,
+        remaining_runtime_safe_op_count: u16,
+    ) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
+        let block_op = self.block_op(block_op_index)?;
+        Some(GbaMachineArm7tdmiActiveBlockTailCursor {
+            active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor {
+                header_handle: active_block_cursor.header_handle,
+                next_op_offset,
+            },
+            block_op_index,
+            decoded_instruction: block_op.decoded_instruction(),
+            instruction_fetch_timing_plan: *self.instruction_fetch_timing_plans.get(block_op_index)?,
+            execution_mode: header.execution_mode,
+            instruction_address: block_op.instruction_address,
+            memory_plan_kind: *self.memory_plan_kinds.get(block_op_index)?,
+            remaining_runtime_safe_op_count,
+            remaining_register_only_run_op_count: *self.register_only_run_op_counts.get(block_op_index)?,
+        })
     }
 
     #[cfg(test)]
@@ -451,8 +462,7 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailCursor {
     active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor,
     block_op_index: usize,
     decoded_instruction: CachedDecodedInstruction,
-    instruction_access_region: GbaMachineArm7tdmiAccessRegion,
-    instruction_access_width: Arm7tdmiMemoryAccessWidth,
+    instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
     memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
@@ -477,12 +487,14 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
         self.memory_plan_kind
     }
 
+    #[cfg(test)]
     pub(super) const fn instruction_access_region(self) -> GbaMachineArm7tdmiAccessRegion {
-        self.instruction_access_region
+        self.instruction_fetch_timing_plan.access_region()
     }
 
+    #[cfg(test)]
     pub(super) const fn instruction_access_width(self) -> Arm7tdmiMemoryAccessWidth {
-        self.instruction_access_width
+        self.instruction_fetch_timing_plan.access_width()
     }
 
     pub(super) const fn remaining_runtime_safe_op_count(self) -> u16 {
@@ -497,8 +509,7 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
     decoded_instruction: CachedDecodedInstruction,
-    instruction_access_region: GbaMachineArm7tdmiAccessRegion,
-    instruction_access_width: Arm7tdmiMemoryAccessWidth,
+    instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
     next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
@@ -584,11 +595,15 @@ impl GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
     }
 
     pub(super) const fn instruction_access_region(self) -> GbaMachineArm7tdmiAccessRegion {
-        self.instruction_access_region
+        self.instruction_fetch_timing_plan.access_region()
     }
 
     pub(super) const fn instruction_access_width(self) -> Arm7tdmiMemoryAccessWidth {
-        self.instruction_access_width
+        self.instruction_fetch_timing_plan.access_width()
+    }
+
+    pub(super) const fn instruction_fetch_timing_plan(self) -> GbaMachineArm7tdmiInstructionFetchTimingPlan {
+        self.instruction_fetch_timing_plan
     }
 
     pub(super) const fn next_tail_cursor(self) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
@@ -1323,29 +1338,13 @@ impl GbaMachineArm7tdmiBlockStore {
         let next_op_offset = active_block_cursor.next_op_offset.saturating_add(1);
         let next_tail_cursor = if next_op_offset < header.op_count {
             let next_block_op_index = active_block_tail_cursor.block_op_index.checked_add(1)?;
-            self.ops
-                .block_op(next_block_op_index)
-                .map(|next_block_op| GbaMachineArm7tdmiActiveBlockTailCursor {
-                    active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor {
-                        header_handle: active_block_cursor.header_handle,
-                        next_op_offset,
-                    },
-                    block_op_index: next_block_op_index,
-                    decoded_instruction: next_block_op.decoded_instruction(),
-                    instruction_access_region: GbaMachineArm7tdmiAccessRegion::from_address(next_block_op.instruction_address),
-                    instruction_access_width: instruction_access_width_for_execution_mode(header.execution_mode),
-                    execution_mode: header.execution_mode,
-                    instruction_address: next_block_op.instruction_address,
-                    memory_plan_kind: self
-                        .ops
-                        .memory_plan_kind(next_block_op_index)
-                        .unwrap_or_default(),
-                    remaining_runtime_safe_op_count: self.runtime_safe_active_tail_op_count_from_header(header, next_op_offset),
-                    remaining_register_only_run_op_count: self
-                        .ops
-                        .register_only_run_op_count(next_block_op_index)
-                        .unwrap_or(0),
-                })
+            self.ops.active_block_tail_cursor(
+                *active_block_cursor,
+                next_block_op_index,
+                next_op_offset,
+                header,
+                self.runtime_safe_active_tail_op_count_from_header(header, next_op_offset),
+            )
         } else {
             None
         };
@@ -1358,8 +1357,7 @@ impl GbaMachineArm7tdmiBlockStore {
 
         Some(GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
             decoded_instruction: active_block_tail_cursor.decoded_instruction,
-            instruction_access_region: active_block_tail_cursor.instruction_access_region,
-            instruction_access_width: active_block_tail_cursor.instruction_access_width,
+            instruction_fetch_timing_plan: active_block_tail_cursor.instruction_fetch_timing_plan,
             execution_mode: active_block_tail_cursor.execution_mode,
             instruction_address: active_block_tail_cursor.instruction_address,
             next_tail_cursor,
@@ -1458,25 +1456,15 @@ impl GbaMachineArm7tdmiBlockStore {
         let next_block_op_index = active_block_tail_cursor
             .block_op_index
             .checked_add(usize::from(executed_op_count))?;
-        let next_block_op = self.ops.block_op(next_block_op_index)?;
-        Some(Some(GbaMachineArm7tdmiActiveBlockTailCursor {
-            active_block_cursor: *active_block_cursor,
-            block_op_index: next_block_op_index,
-            decoded_instruction: next_block_op.decoded_instruction(),
-            instruction_access_region: GbaMachineArm7tdmiAccessRegion::from_address(next_block_op.instruction_address),
-            instruction_access_width: instruction_access_width_for_execution_mode(header.execution_mode),
-            execution_mode: header.execution_mode,
-            instruction_address: next_block_op.instruction_address,
-            memory_plan_kind: self
-                .ops
-                .memory_plan_kind(next_block_op_index)
-                .unwrap_or_default(),
-            remaining_runtime_safe_op_count: self.runtime_safe_active_tail_op_count_from_header(header, next_op_offset),
-            remaining_register_only_run_op_count: self
-                .ops
-                .register_only_run_op_count(next_block_op_index)
-                .unwrap_or(0),
-        }))
+        self.ops
+            .active_block_tail_cursor(
+                *active_block_cursor,
+                next_block_op_index,
+                next_op_offset,
+                header,
+                self.runtime_safe_active_tail_op_count_from_header(header, next_op_offset),
+            )
+            .map(Some)
     }
 
     fn active_block_tail_cursor(
@@ -1505,18 +1493,13 @@ impl GbaMachineArm7tdmiBlockStore {
             return None;
         }
 
-        Some(GbaMachineArm7tdmiActiveBlockTailCursor {
+        self.ops.active_block_tail_cursor(
             active_block_cursor,
             block_op_index,
-            decoded_instruction: block_op.decoded_instruction(),
-            instruction_access_region: GbaMachineArm7tdmiAccessRegion::from_address(block_op.instruction_address),
-            instruction_access_width: instruction_access_width_for_execution_mode(execution_mode),
-            execution_mode,
-            instruction_address,
-            memory_plan_kind: self.ops.memory_plan_kind(block_op_index).unwrap_or_default(),
-            remaining_runtime_safe_op_count: self.runtime_safe_active_tail_op_count_from_header(header, active_block_cursor.next_op_offset),
-            remaining_register_only_run_op_count: self.ops.register_only_run_op_count(block_op_index).unwrap_or(0),
-        })
+            active_block_cursor.next_op_offset,
+            header,
+            self.runtime_safe_active_tail_op_count_from_header(header, active_block_cursor.next_op_offset),
+        )
     }
 
     fn runtime_safe_active_tail_op_count_from_header(
@@ -2283,13 +2266,6 @@ const fn iwram_local_address(address: u32) -> Option<u32> {
     }
 
     Some(address.wrapping_sub(GBA_IWRAM_START_ADDRESS) % GBA_IWRAM_BYTE_COUNT)
-}
-
-const fn instruction_access_width_for_execution_mode(execution_mode: ArmExecutionMode) -> Arm7tdmiMemoryAccessWidth {
-    match execution_mode {
-        ArmExecutionMode::Arm => Arm7tdmiMemoryAccessWidth::Word,
-        ArmExecutionMode::Thumb => Arm7tdmiMemoryAccessWidth::Halfword,
-    }
 }
 
 #[cfg(test)]

@@ -1,0 +1,41 @@
+Session: 2026-05-02 17:16:49
+
+Read before continuing:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-02-16-59-39.txt.txt
+- session_logs/2026-05-02-16-54-45.txt.txt
+- docs/architecture/gba-performance-next-architecture-wins.md
+
+Plan slice:
+- Continued Priority 1 cached ARM7TDMI dispatch / active-tail cursor flattening.
+- The chosen target was the fetch-timing fact churn left after trusted active-tail cursor carry: direct-safe active-tail memory and block-transfer timing paths were still rebuilding an instruction fetch timing plan from instruction address and execution mode even though the decoded block slab already cached that plan.
+
+Changes:
+- Added `GbaMachineArm7tdmiInstructionFetchTimingPlan::access_width()` so consumers can recover the cached fetch width from the compact plan.
+- Changed `GbaMachineArm7tdmiActiveBlockTailCursor` and consumed tail cursors to carry the slab-cached `GbaMachineArm7tdmiInstructionFetchTimingPlan` instead of separate derived instruction access region/width fields.
+- Added a `DecodedBlockOpSlab::active_block_tail_cursor(...)` helper that centralizes active-tail cursor construction from slab-cached decoded op, fetch timing plan, memory plan kind, and register-only run count facts.
+- Updated direct-safe active-tail memory and Thumb block-transfer execution to pass the carried fetch timing plan directly into materialized timing outcome builders instead of rebuilding it.
+- Trimmed the now-unused release-build active-tail instruction access accessors to test-only use.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to remove this finished fetch-plan carry from the open task shape and keep the next Priority 1 target focused on decoded metadata, execution source, fetch facts, and data timing-surface reuse.
+- Wrote four-GBA Mario & Luigi boot-smoke capture:
+  - `captures/gba-boot-smoke-mario-luigi-2026-05-02-tail-fetch-plan.json`
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine arm7tdmi`
+- `cargo test --workspace`
+- `git diff --check`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-tail-fetch-plan.json"`
+
+Boot-smoke result:
+- Status stayed in the expected current visual bucket: `EndedOnSolidWhiteFrame`, `quiet_bucket=display-forced-blank`.
+- Frames: 10 observed, first frame/nonblank at 409 ms, final scanlines 160, final nonblack pixels 38400.
+- Runtime counters: `generic_runtime=5454`, `generic_sources=no_proof:4577,rejected_proof:877,post_dma:1492,audio_unsafe:0`, `direct_safe=98403`, `quiet_queries=165907`.
+- Remaining no-proof handlers: `thumb_load_store=4565`, `thumb_exception=11`, `arm_single_data_transfer=1`.
+- Rejected proof sources remain led by `batched_instruction_runtime=464`, `audio_mmio_overrun=324`, then `instruction_runtime=64`, `runtime_safe_tail_run=25`.
+- Cursor/decode counters to compare after future slices: `decode_cache=151775/151775`, `block_cache=76758/151775`, `tail_cursor=77550/304094`.
+
+Next good slice:
+- Stay in Priority 1 and carry more active-tail decoded/execution-source facts through loop advancement so active-tail safe runs avoid repeated block/decode lookup churn.
+- If that gets blocked, move to Priority 2 rejected-proof investigation, starting with `batched_instruction_runtime` and `audio_mmio_overrun` because the current capture still shows those as the rejected-proof leaders.
