@@ -144,6 +144,7 @@ impl GbaMachineArm7tdmiActiveTailEffectTapeCandidate {
                 break;
             }
             let Some(direct_safe_step) = machine.execute_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor)? else {
+                self.clear();
                 break;
             };
             let (instruction_step, next_cursor) = direct_safe_step.into_parts();

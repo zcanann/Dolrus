@@ -1,0 +1,20 @@
+GBA direct-safe span proof-miss cleanup checkpoint.
+
+Context:
+- Continued the proof-gated direct-safe effect span work after adding per-op cursor guards.
+- The active span path should run until a proof breaks, then abandon that span immediately.
+
+Changes:
+- Direct-safe span execution now clears the active run candidate as soon as the promised next direct-safe memory-plan step cannot execute.
+- This prevents a stale direct-safe run from surviving a proof miss and being retried on the next active-tail loop iteration.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine active_tail_effect_candidate`
+- `cargo test -p emulation-gba-machine direct_safe_effect_run`
+- `cargo test -p emulation-gba-machine contiguous_direct_safe_thumb_immediate_load_tail_records_effect_run`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next recommended task:
+- Stop treating this as an effect-tape side channel and formalize it as the first small `ExecutableSpan` surface over the existing direct-safe memory-plan run, then move more preclassified execution facts into that span.
