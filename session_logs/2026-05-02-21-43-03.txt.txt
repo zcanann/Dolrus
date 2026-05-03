@@ -1,0 +1,24 @@
+Session: 2026-05-02 21:43:03
+
+Focus:
+- Continue the shared ROM preprocessing lane from `docs/architecture/gba-performance-next-architecture-wins.md`.
+- Verify and tighten same-ROM shared decode-page behavior under simultaneous four-GBA startup.
+
+Changes:
+- Replaced the shared ROM decode-page publish-after-rebuild path with a per-page singleflight slot.
+- The first machine to miss a shared page now builds while holding that page's shared slot; concurrent machines wait and copy the finished page instead of rebuilding and losing the publish race.
+- Added a focused shared-lane test proving a second `get_or_build_page` hits an existing page without invoking the builder.
+- Updated the architecture wins doc with the observed before/after counter shape.
+
+Measurements:
+- Before singleflight, `captures/gba-boot-smoke-mario-luigi-2026-05-02-shared-rom-decode-pages.json` reported all-machine `shared_rom_decode_pages=hit:13,publish:11`.
+- After singleflight, `captures/gba-boot-smoke-mario-luigi-2026-05-02-shared-rom-decode-singleflight.json` reported all-machine `shared_rom_decode_pages=hit:33,publish:11`, matching three shared consumers for 11 unique published pages.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine arm7tdmi_decode_cache`
+- `cargo test --workspace`
+
+Notes:
+- This removes a real four-machine cold-cache contention corner in the shared decode-page foothold.
+- The larger remaining shared-prep win is immutable ROM block-span metadata so the four machines stop independently compiling the same block facts.

@@ -588,21 +588,26 @@ impl Arm7tdmiDecodeLane {
         };
         let page_index = (address_offset / self.page_size_bytes) as usize;
         if self.page_decoded_generations[page_index] != self.page_memory_generations[page_index] {
-            if let Some(shared_page) = shared_lane.and_then(|shared_lane| shared_lane.page(page_index)) {
-                self.copy_shared_page_into_local_storage(page_index, &shared_page)?;
-                if let Some(counters) = shared_rom_page_counters.as_deref_mut() {
-                    counters.record_hit();
-                }
-            } else {
-                self.rebuild_page(page_index, &mut build_opcode_bits_for_local_address)?;
-                if let Some(shared_lane) = shared_lane {
-                    let published = shared_lane.publish_page(page_index, Arc::new(Arm7tdmiSharedDecodePage::from_local_lane_page(self, page_index)?));
-                    if published {
+            if let Some(shared_lane) = shared_lane {
+                match shared_lane.get_or_build_page(page_index, || {
+                    self.rebuild_page(page_index, &mut build_opcode_bits_for_local_address)?;
+                    Ok(Arc::new(Arm7tdmiSharedDecodePage::from_local_lane_page(self, page_index)?))
+                })? {
+                    Some(Arm7tdmiSharedRomDecodePageAccess::Hit(shared_page)) => {
+                        self.copy_shared_page_into_local_storage(page_index, &shared_page)?;
+                        if let Some(counters) = shared_rom_page_counters.as_deref_mut() {
+                            counters.record_hit();
+                        }
+                    }
+                    Some(Arm7tdmiSharedRomDecodePageAccess::Published) => {
                         if let Some(counters) = shared_rom_page_counters.as_deref_mut() {
                             counters.record_publish();
                         }
                     }
+                    None => self.rebuild_page(page_index, &mut build_opcode_bits_for_local_address)?,
                 }
+            } else {
+                self.rebuild_page(page_index, &mut build_opcode_bits_for_local_address)?;
             }
         }
 
@@ -809,6 +814,11 @@ struct Arm7tdmiSharedRomDecodeLane {
     pages: Vec<RwLock<Option<Arc<Arm7tdmiSharedDecodePage>>>>,
 }
 
+enum Arm7tdmiSharedRomDecodePageAccess {
+    Hit(Arc<Arm7tdmiSharedDecodePage>),
+    Published,
+}
+
 impl Arm7tdmiSharedRomDecodeLane {
     fn new() -> Self {
         let page_count = (GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32).div_ceil(GBA_ARM7TDMI_DECODE_CACHE_PAGE_SIZE_BYTES) as usize;
@@ -817,35 +827,24 @@ impl Arm7tdmiSharedRomDecodeLane {
         }
     }
 
-    fn page(
+    fn get_or_build_page(
         &self,
         page_index: usize,
-    ) -> Option<Arc<Arm7tdmiSharedDecodePage>> {
-        let page_slot = self.pages.get(page_index)?;
-        match page_slot.read() {
-            Ok(guard) => guard.clone(),
-            Err(poisoned_guard) => poisoned_guard.into_inner().clone(),
-        }
-    }
-
-    fn publish_page(
-        &self,
-        page_index: usize,
-        page: Arc<Arm7tdmiSharedDecodePage>,
-    ) -> bool {
+        build_page: impl FnOnce() -> Result<Arc<Arm7tdmiSharedDecodePage>, DolrusError>,
+    ) -> Result<Option<Arm7tdmiSharedRomDecodePageAccess>, DolrusError> {
         let Some(page_slot) = self.pages.get(page_index) else {
-            return false;
+            return Ok(None);
         };
         let mut guard = match page_slot.write() {
             Ok(guard) => guard,
             Err(poisoned_guard) => poisoned_guard.into_inner(),
         };
-        if guard.is_none() {
-            *guard = Some(page);
-            true
-        } else {
-            false
+        if let Some(page) = guard.clone() {
+            return Ok(Some(Arm7tdmiSharedRomDecodePageAccess::Hit(page)));
         }
+
+        *guard = Some(build_page()?);
+        Ok(Some(Arm7tdmiSharedRomDecodePageAccess::Published))
     }
 
     #[cfg(test)]
@@ -1357,8 +1356,8 @@ mod tests {
     use std::sync::Arc;
 
     use super::{
-        DecodedHandlerKind, DecodedMemoryKind, DecodedTimingKind, GBA_ARM7TDMI_INITIAL_ROM_DECODE_RESERVE_BYTE_COUNT, GBA_EWRAM_BYTE_COUNT,
-        GBA_IWRAM_BYTE_COUNT, GbaMachine, GbaMachineArm7tdmiSharedRomDecodeCache,
+        Arm7tdmiSharedDecodePage, Arm7tdmiSharedRomDecodeLane, Arm7tdmiSharedRomDecodePageAccess, DecodedHandlerKind, DecodedMemoryKind, DecodedTimingKind,
+        GBA_ARM7TDMI_INITIAL_ROM_DECODE_RESERVE_BYTE_COUNT, GBA_EWRAM_BYTE_COUNT, GBA_IWRAM_BYTE_COUNT, GbaMachine, GbaMachineArm7tdmiSharedRomDecodeCache,
     };
 
     fn build_test_cartridge_rom_with_entry_word(entry_word: u32) -> Vec<u8> {
@@ -1384,6 +1383,41 @@ mod tests {
             .fold(0u8, |running_sum, header_byte| running_sum.wrapping_add(*header_byte));
 
         0u8.wrapping_sub(header_sum).wrapping_sub(0x19)
+    }
+
+    fn empty_shared_decode_page() -> Arc<Arm7tdmiSharedDecodePage> {
+        Arc::new(Arm7tdmiSharedDecodePage {
+            raw_opcode_bits: Box::new([]),
+            handler_kinds: Box::new([]),
+            flags: Box::new([]),
+            timing_kinds: Box::new([]),
+            memory_kinds: Box::new([]),
+            arm_block_data_transfer_opcodes: Box::new([]),
+            thumb_block_data_transfer_opcodes: Box::new([]),
+        })
+    }
+
+    #[test]
+    fn shared_rom_decode_lane_reuses_page_without_rebuilding_after_publish() {
+        let shared_rom_decode_lane = Arm7tdmiSharedRomDecodeLane::new();
+        let mut build_count = 0;
+
+        let first_access = shared_rom_decode_lane
+            .get_or_build_page(0, || {
+                build_count += 1;
+                Ok(empty_shared_decode_page())
+            })
+            .unwrap();
+        let second_access = shared_rom_decode_lane
+            .get_or_build_page(0, || {
+                build_count += 1;
+                Ok(empty_shared_decode_page())
+            })
+            .unwrap();
+
+        assert!(matches!(first_access, Some(Arm7tdmiSharedRomDecodePageAccess::Published)));
+        assert!(matches!(second_access, Some(Arm7tdmiSharedRomDecodePageAccess::Hit(_))));
+        assert_eq!(build_count, 1);
     }
 
     #[test]
