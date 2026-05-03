@@ -1,0 +1,18 @@
+GBA active-tail direct-safe abort checkpoint.
+
+Context:
+- Continued active-tail loop cleanup after extracting the shared active-cycle/runtime-window close.
+- The direct-safe executable-span abort paths still repeated their trusted-cursor handoff logic inline.
+
+Changes:
+- Added `trusted_active_block_tail_source_after_flushing_active_cycles`.
+- Reused it for both direct-safe run and direct-safe step aborts.
+- Preserved the existing trusted-tail behavior rather than reclassifying the cursor through the runtime-safe source helper.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended task:
+- Extract the carried-cursor handoff after active-cycle flushing, then inspect whether the active-tail loop can split into run-result handling and single-step-result handling.

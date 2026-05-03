@@ -27,10 +27,12 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             match active_executable_span_candidate.execute_direct_safe_cursor_run(machine, active_block_tail_cursor, runtime_safe_run_cycle_budget, u16::MAX)? {
                 Some(direct_safe_run_step) => Some(direct_safe_run_step),
                 None => {
-                    flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
-                    return Ok(Some(GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(
+                    return trusted_active_block_tail_source_after_flushing_active_cycles(
+                        machine,
+                        arm7tdmi_step_summary,
+                        &mut batched_active_cycle_count,
                         active_block_tail_cursor,
-                    )));
+                    );
                 }
             }
         } else {
@@ -201,10 +203,12 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             match active_executable_span_candidate.execute_direct_safe_cursor_step(machine, active_block_tail_cursor)? {
                 Some(direct_safe_step) => Some(direct_safe_step),
                 None => {
-                    flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
-                    return Ok(Some(GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(
+                    return trusted_active_block_tail_source_after_flushing_active_cycles(
+                        machine,
+                        arm7tdmi_step_summary,
+                        &mut batched_active_cycle_count,
                         active_block_tail_cursor,
-                    )));
+                    );
                 }
             }
         } else {
@@ -394,6 +398,18 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             step_collection,
         );
     }
+}
+
+fn trusted_active_block_tail_source_after_flushing_active_cycles(
+    machine: &mut GbaMachine,
+    arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
+    batched_active_cycle_count: &mut u32,
+    active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
+    flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, batched_active_cycle_count)?;
+    Ok(Some(GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(
+        active_block_tail_cursor,
+    )))
 }
 
 fn flush_active_tail_cycles_and_runtime_window(
