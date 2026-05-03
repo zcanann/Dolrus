@@ -1,0 +1,22 @@
+GBA direct-safe runtime-budget stop reason checkpoint.
+
+Context:
+- Continued the direct-safe span/runtime-window architecture work after the current-span transition helper checkpoint.
+- The next useful bridge was making direct-safe span run stops explicit without changing the public active-tail run-step return shape yet.
+
+Changes:
+- Added a direct-safe executable run budget type that owns the cycle and op limits for a span run.
+- Added explicit direct-safe run stop reasons for cycle budget, op budget, tail end, span unavailable, and span blocked.
+- Routed span execution through the run-owned budget/stop state so the loop no longer carries loose limit arguments.
+- Preserved existing public behavior by keeping the direct-safe run conversion to `GbaMachineArm7tdmiActiveBlockTailRunStep` unchanged.
+- Added focused tests for runtime-window stop reason classification, including cycle-budget priority when cycle and op limits end together.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine arm7tdmi_executable_span::tests`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next:
+- Expose the stop reason through a private direct-safe span run result wrapper so active-tail/runtime-window code can react to why the span stopped without inspecting control flow.
+- Keep the one-op executor under the span boundary until that result shape is represented cleanly.

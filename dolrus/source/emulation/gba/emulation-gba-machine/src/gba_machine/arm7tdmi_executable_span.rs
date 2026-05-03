@@ -194,8 +194,55 @@ enum GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum GbaMachineArm7tdmiDirectSafeExecutableRunStopReason {
+    NotStopped,
+    CycleBudget,
+    OpBudget,
+    TailEnded,
+    SpanUnavailable,
+    SpanBlocked,
+}
+
+impl GbaMachineArm7tdmiDirectSafeExecutableRunStopReason {
+    const fn is_stopped(self) -> bool {
+        !matches!(self, Self::NotStopped)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiDirectSafeExecutableRunBudget {
+    max_cycle_count: u32,
+    max_op_count: u16,
+}
+
+impl GbaMachineArm7tdmiDirectSafeExecutableRunBudget {
+    const fn new(
+        max_cycle_count: u32,
+        max_op_count: u16,
+    ) -> Self {
+        Self { max_cycle_count, max_op_count }
+    }
+
+    const fn stop_reason_after(
+        self,
+        total_cycle_count: u32,
+        executed_op_count: u16,
+    ) -> GbaMachineArm7tdmiDirectSafeExecutableRunStopReason {
+        if total_cycle_count >= self.max_cycle_count {
+            GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::CycleBudget
+        } else if executed_op_count >= self.max_op_count {
+            GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::OpBudget
+        } else {
+            GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::NotStopped
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiDirectSafeExecutableRun {
+    budget: GbaMachineArm7tdmiDirectSafeExecutableRunBudget,
     effect_summary: GbaMachineArm7tdmiDirectSafeExecutableRunEffectSummary,
+    stop_reason: GbaMachineArm7tdmiDirectSafeExecutableRunStopReason,
     total_cycle_count: u32,
     executed_op_count: u16,
     next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
@@ -271,8 +318,12 @@ impl GbaMachineArm7tdmiDirectSafeExecutableRunEffectSummary {
 }
 
 impl GbaMachineArm7tdmiDirectSafeExecutableRun {
-    const fn new(active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor) -> Self {
+    const fn new(
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        budget: GbaMachineArm7tdmiDirectSafeExecutableRunBudget,
+    ) -> Self {
         Self {
+            budget,
             effect_summary: GbaMachineArm7tdmiDirectSafeExecutableRunEffectSummary {
                 first_effect: None,
                 last_effect: None,
@@ -282,18 +333,15 @@ impl GbaMachineArm7tdmiDirectSafeExecutableRun {
                 load_count: 0,
                 store_count: 0,
             },
+            stop_reason: budget.stop_reason_after(0, 0),
             total_cycle_count: 0,
             executed_op_count: 0,
             next_tail_cursor: Some(active_block_tail_cursor),
         }
     }
 
-    const fn can_accept_next_step(
-        self,
-        max_cycle_count: u32,
-        max_op_count: u16,
-    ) -> bool {
-        self.executed_op_count < max_op_count && self.total_cycle_count < max_cycle_count
+    const fn can_accept_next_step(self) -> bool {
+        !self.stop_reason.is_stopped()
     }
 
     fn record_step(
@@ -309,7 +357,19 @@ impl GbaMachineArm7tdmiDirectSafeExecutableRun {
             .ok_or_else(|| DolrusError::new("gba machine direct-safe executable span cycle count overflowed"))?;
         self.executed_op_count = self.executed_op_count.saturating_add(1);
         self.next_tail_cursor = next_tail_cursor;
+        self.stop_reason = self
+            .budget
+            .stop_reason_after(self.total_cycle_count, self.executed_op_count);
         Ok(())
+    }
+
+    fn record_stop_reason(
+        &mut self,
+        stop_reason: GbaMachineArm7tdmiDirectSafeExecutableRunStopReason,
+    ) {
+        if !self.stop_reason.is_stopped() {
+            self.stop_reason = stop_reason;
+        }
     }
 
     fn into_active_tail_run_step(self) -> Option<GbaMachineArm7tdmiActiveBlockTailRunStep> {
@@ -405,11 +465,18 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
             return Ok(None);
         }
 
-        let mut direct_safe_run = GbaMachineArm7tdmiDirectSafeExecutableRun::new(active_block_tail_cursor);
-        while direct_safe_run.can_accept_next_step(max_cycle_count, max_direct_safe_op_count) {
+        let run_budget = GbaMachineArm7tdmiDirectSafeExecutableRunBudget::new(max_cycle_count, max_direct_safe_op_count);
+        let mut direct_safe_run = GbaMachineArm7tdmiDirectSafeExecutableRun::new(active_block_tail_cursor, run_budget);
+        while direct_safe_run.can_accept_next_step() {
             let span_step = match self.execute_current_direct_safe_span_step(machine, active_block_tail_cursor)? {
                 GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Executed(span_step) => span_step,
-                GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Unavailable | GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Blocked => {
+                GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Unavailable => {
+                    direct_safe_run.record_stop_reason(GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::SpanUnavailable);
+                    self.clear();
+                    break;
+                }
+                GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Blocked => {
+                    direct_safe_run.record_stop_reason(GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::SpanBlocked);
                     self.clear();
                     break;
                 }
@@ -418,6 +485,7 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
             let next_cursor = span_step.record_into_run(&mut direct_safe_run)?;
             self.consume_next_cursor_with_preproved_plan(machine, next_cursor, preproved_next_direct_safe_plan)?;
             let Some(next_cursor) = next_cursor else {
+                direct_safe_run.record_stop_reason(GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::TailEnded);
                 break;
             };
             active_block_tail_cursor = next_cursor;
@@ -541,7 +609,8 @@ const fn direct_safe_plan_is_executable(direct_safe_plan: GbaMachineArm7tdmiDire
 #[cfg(test)]
 mod tests {
     use super::{
-        GbaMachineArm7tdmiActiveTailExecutableSpanCandidate, GbaMachineArm7tdmiDirectSafeExecutableRunEffectSummary,
+        GbaMachineArm7tdmiActiveTailExecutableSpanCandidate, GbaMachineArm7tdmiDirectSafeExecutableRunBudget,
+        GbaMachineArm7tdmiDirectSafeExecutableRunEffectSummary, GbaMachineArm7tdmiDirectSafeExecutableRunStopReason,
         GbaMachineArm7tdmiDirectSafeExecutableSpan, current_effect_can_preserve_next_plan_address,
     };
     use crate::gba_machine::arm7tdmi_block_memory_plan::{
@@ -656,6 +725,29 @@ mod tests {
                 .last_effect()
                 .map(GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::destination_register_index),
             Some(2)
+        );
+    }
+
+    #[test]
+    fn direct_safe_run_budget_reports_runtime_window_stop_reasons() {
+        let budget = GbaMachineArm7tdmiDirectSafeExecutableRunBudget::new(12, 4);
+
+        assert_eq!(budget.stop_reason_after(0, 0), GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::NotStopped);
+        assert_eq!(budget.stop_reason_after(11, 3), GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::NotStopped);
+        assert_eq!(
+            budget.stop_reason_after(12, 3),
+            GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::CycleBudget
+        );
+        assert_eq!(budget.stop_reason_after(11, 4), GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::OpBudget);
+    }
+
+    #[test]
+    fn direct_safe_run_budget_prefers_cycle_budget_when_limits_end_together() {
+        let budget = GbaMachineArm7tdmiDirectSafeExecutableRunBudget::new(12, 4);
+
+        assert_eq!(
+            budget.stop_reason_after(12, 4),
+            GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::CycleBudget
         );
     }
 
