@@ -1,6 +1,6 @@
 use emulation_arm_core::{ArmCondition, ArmProgramStatusRegister};
 
-const fn decode_arm_opcode_condition(opcode: u32) -> ArmCondition {
+pub(crate) const fn decode_arm_opcode_condition(opcode: u32) -> ArmCondition {
     match ((opcode >> 28) & 0x0F) as u8 {
         0x0 => ArmCondition::Equal,
         0x1 => ArmCondition::NotEqual,

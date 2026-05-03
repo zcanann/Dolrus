@@ -1,0 +1,21 @@
+Session focus:
+- Continued moving the hot GBA active-tail path toward prepared effects over raw instruction execution.
+
+Changes:
+- Added `ArmDataProcessingImmediateEffect` in `emulation-arm-interpreter`.
+- Split ARM data-processing immediate execution so the legacy opcode entry and the prepared effect share decoded execution.
+- Stored prepared ARM data-processing immediate effects in GBA block metadata/run ops.
+- Routed GBA ARM data-processing immediate active-tail runs through an ARM register-only effect tape.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-arm-interpreter arm_data_processing_immediate --lib`
+- `cargo test -p emulation-gba-machine step_budget_executes_active_block_tail_as_a_burst --lib`
+- `cargo test --workspace`
+
+Result:
+- Workspace tests pass.
+- The effect-over-instruction model now covers Thumb data-processing, Thumb address operations, Thumb register operations, and ARM data-processing immediate in the active-tail path.
+
+Next:
+- Expand the ARM register-only effect enum to cover ARM data-processing register and multiply, then collapse ARM/Thumb tape loops into a common register-only runner once enough variants share the same surface.

@@ -7,7 +7,7 @@ use emulation_arm_arm7tdmi::{
     decode_arm7tdmi_thumb_block_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
-use emulation_arm_interpreter::{ThumbAddressOperationEffect, ThumbDataProcessingEffect, ThumbRegisterOperationEffect};
+use emulation_arm_interpreter::{ArmDataProcessingImmediateEffect, ThumbAddressOperationEffect, ThumbDataProcessingEffect, ThumbRegisterOperationEffect};
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
 use emulation_gba_memory::GbaMemoryMap;
 use std::{
@@ -214,10 +214,27 @@ impl GbaMachineArm7tdmiThumbRegisterOnlyEffect {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum GbaMachineArm7tdmiArmRegisterOnlyEffect {
+    DataProcessingImmediate(ArmDataProcessingImmediateEffect),
+}
+
+impl GbaMachineArm7tdmiArmRegisterOnlyEffect {
+    fn from_block_op(block_op: DecodedBlockOp) -> Option<Self> {
+        match block_op.handler_kind {
+            DecodedHandlerKind::ArmDataProcessingImmediate => {
+                ArmDataProcessingImmediateEffect::from_opcode_bits(block_op.raw_opcode_bits).map(Self::DataProcessingImmediate)
+            }
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug)]
 struct Arm7tdmiSharedRomBlockPreparedMetadata {
     instruction_fetch_timing_plans: Box<[GbaMachineArm7tdmiInstructionFetchTimingPlan]>,
     register_only_internal_wait_kinds: Box<[GbaMachineArm7tdmiRegisterOnlyInternalWaitKind]>,
+    arm_register_only_effects: Box<[Option<GbaMachineArm7tdmiArmRegisterOnlyEffect>]>,
     thumb_register_only_effects: Box<[Option<GbaMachineArm7tdmiThumbRegisterOnlyEffect>]>,
     memory_plan_kinds: Box<[GbaMachineArm7tdmiBlockMemoryPlanKind]>,
     runtime_safe_active_tail_op_counts: Box<[u16]>,
@@ -276,6 +293,11 @@ impl Arm7tdmiSharedRomBlockPreparedMetadata {
                 .iter()
                 .copied()
                 .map(GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::from_block_op)
+                .collect(),
+            arm_register_only_effects: block_ops
+                .iter()
+                .copied()
+                .map(GbaMachineArm7tdmiArmRegisterOnlyEffect::from_block_op)
                 .collect(),
             thumb_register_only_effects: block_ops
                 .iter()
@@ -521,6 +543,7 @@ struct DecodedBlockOpSlab {
     raw_opcode_bits: Vec<u32>,
     handler_kinds: Vec<DecodedHandlerKind>,
     register_only_internal_wait_kinds: Vec<GbaMachineArm7tdmiRegisterOnlyInternalWaitKind>,
+    arm_register_only_effects: Vec<Option<GbaMachineArm7tdmiArmRegisterOnlyEffect>>,
     thumb_register_only_effects: Vec<Option<GbaMachineArm7tdmiThumbRegisterOnlyEffect>>,
     memory_plan_kinds: Vec<GbaMachineArm7tdmiBlockMemoryPlanKind>,
     instruction_fetch_timing_plans: Vec<GbaMachineArm7tdmiInstructionFetchTimingPlan>,
@@ -547,6 +570,7 @@ impl DecodedBlockOpSlab {
         reserve_vec_min_capacity(&mut self.raw_opcode_bits, min_capacity);
         reserve_vec_min_capacity(&mut self.handler_kinds, min_capacity);
         reserve_vec_min_capacity(&mut self.register_only_internal_wait_kinds, min_capacity);
+        reserve_vec_min_capacity(&mut self.arm_register_only_effects, min_capacity);
         reserve_vec_min_capacity(&mut self.thumb_register_only_effects, min_capacity);
         reserve_vec_min_capacity(&mut self.memory_plan_kinds, min_capacity);
         reserve_vec_min_capacity(&mut self.instruction_fetch_timing_plans, min_capacity);
@@ -565,6 +589,7 @@ impl DecodedBlockOpSlab {
         block_op: DecodedBlockOp,
         instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
         register_only_internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+        arm_register_only_effect: Option<GbaMachineArm7tdmiArmRegisterOnlyEffect>,
         thumb_register_only_effect: Option<GbaMachineArm7tdmiThumbRegisterOnlyEffect>,
         memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
         runtime_safe_active_tail_op_count: u16,
@@ -576,6 +601,7 @@ impl DecodedBlockOpSlab {
         self.handler_kinds.push(block_op.handler_kind);
         self.register_only_internal_wait_kinds
             .push(register_only_internal_wait_kind);
+        self.arm_register_only_effects.push(arm_register_only_effect);
         self.thumb_register_only_effects
             .push(thumb_register_only_effect);
         self.memory_plan_kinds.push(memory_plan_kind);
@@ -639,12 +665,14 @@ impl DecodedBlockOpSlab {
             let instruction_fetch_timing_plan =
                 GbaMachineArm7tdmiInstructionFetchTimingPlan::new(GbaMachineArm7tdmiAccessRegion::from_address(block_op.instruction_address), execution_mode);
             let register_only_internal_wait_kind = GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::from_block_op(block_op);
+            let arm_register_only_effect = GbaMachineArm7tdmiArmRegisterOnlyEffect::from_block_op(block_op);
             let thumb_register_only_effect = GbaMachineArm7tdmiThumbRegisterOnlyEffect::from_block_op(block_op);
             let memory_plan_kind = GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op(block_op);
             self.push(
                 block_op,
                 instruction_fetch_timing_plan,
                 register_only_internal_wait_kind,
+                arm_register_only_effect,
                 thumb_register_only_effect,
                 memory_plan_kind,
                 runtime_safe_active_tail_op_counts[block_op_offset],
@@ -666,6 +694,7 @@ impl DecodedBlockOpSlab {
                 block_op,
                 prepared_metadata.instruction_fetch_timing_plans[block_op_offset],
                 prepared_metadata.register_only_internal_wait_kinds[block_op_offset],
+                prepared_metadata.arm_register_only_effects[block_op_offset],
                 prepared_metadata.thumb_register_only_effects[block_op_offset],
                 prepared_metadata.memory_plan_kinds[block_op_offset],
                 prepared_metadata.runtime_safe_active_tail_op_counts[block_op_offset],
@@ -720,6 +749,7 @@ impl DecodedBlockOpSlab {
         Some(GbaMachineArm7tdmiActiveBlockTailRunOp::from_slab_parts(
             *self.raw_opcode_bits.get(index)?,
             *self.register_only_internal_wait_kinds.get(index)?,
+            *self.arm_register_only_effects.get(index)?,
             *self.thumb_register_only_effects.get(index)?,
             *self.instruction_fetch_timing_plans.get(index)?,
             *self.instruction_addresses.get(index)?,
@@ -767,6 +797,7 @@ impl DecodedBlockOpSlab {
             instruction_address: *self.instruction_addresses.get(block_op_index)?,
             memory_plan_kind: *self.memory_plan_kinds.get(block_op_index)?,
             register_only_internal_wait_kind: *self.register_only_internal_wait_kinds.get(block_op_index)?,
+            arm_register_only_effect: *self.arm_register_only_effects.get(block_op_index)?,
             thumb_register_only_effect: *self.thumb_register_only_effects.get(block_op_index)?,
             second_register_only_run_op,
             remaining_runtime_safe_op_count: *self.runtime_safe_active_tail_op_counts.get(block_op_index)?,
@@ -843,6 +874,7 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailCursor {
     instruction_address: u32,
     memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
     register_only_internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+    arm_register_only_effect: Option<GbaMachineArm7tdmiArmRegisterOnlyEffect>,
     thumb_register_only_effect: Option<GbaMachineArm7tdmiThumbRegisterOnlyEffect>,
     second_register_only_run_op: Option<GbaMachineArm7tdmiActiveBlockTailRunOp>,
     remaining_runtime_safe_op_count: u16,
@@ -860,6 +892,7 @@ struct GbaMachineArm7tdmiActiveBlockTailCursorContinuation {
     instruction_address: u32,
     memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
     register_only_internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+    arm_register_only_effect: Option<GbaMachineArm7tdmiArmRegisterOnlyEffect>,
     thumb_register_only_effect: Option<GbaMachineArm7tdmiThumbRegisterOnlyEffect>,
     second_register_only_run_op: Option<GbaMachineArm7tdmiActiveBlockTailRunOp>,
     remaining_runtime_safe_op_count: u16,
@@ -882,6 +915,7 @@ impl GbaMachineArm7tdmiActiveBlockTailCursorContinuation {
             instruction_address: self.instruction_address,
             memory_plan_kind: self.memory_plan_kind,
             register_only_internal_wait_kind: self.register_only_internal_wait_kind,
+            arm_register_only_effect: self.arm_register_only_effect,
             thumb_register_only_effect: self.thumb_register_only_effect,
             second_register_only_run_op: self.second_register_only_run_op,
             remaining_runtime_safe_op_count: self.remaining_runtime_safe_op_count,
@@ -913,6 +947,7 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
         GbaMachineArm7tdmiActiveBlockTailRunOp::from_slab_parts(
             self.decoded_instruction.raw_opcode_bits,
             self.register_only_internal_wait_kind,
+            self.arm_register_only_effect,
             self.thumb_register_only_effect,
             self.instruction_fetch_timing_plan,
             self.instruction_address,
@@ -1012,6 +1047,7 @@ pub(super) struct GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
 pub(super) struct GbaMachineArm7tdmiActiveBlockTailRunOp {
     raw_opcode_bits: u32,
     register_only_internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+    arm_register_only_effect: Option<GbaMachineArm7tdmiArmRegisterOnlyEffect>,
     thumb_register_only_effect: Option<GbaMachineArm7tdmiThumbRegisterOnlyEffect>,
     instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
     instruction_address: u32,
@@ -1021,6 +1057,7 @@ impl GbaMachineArm7tdmiActiveBlockTailRunOp {
     const fn from_slab_parts(
         raw_opcode_bits: u32,
         register_only_internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+        arm_register_only_effect: Option<GbaMachineArm7tdmiArmRegisterOnlyEffect>,
         thumb_register_only_effect: Option<GbaMachineArm7tdmiThumbRegisterOnlyEffect>,
         instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
         instruction_address: u32,
@@ -1028,6 +1065,7 @@ impl GbaMachineArm7tdmiActiveBlockTailRunOp {
         Self {
             raw_opcode_bits,
             register_only_internal_wait_kind,
+            arm_register_only_effect,
             thumb_register_only_effect,
             instruction_fetch_timing_plan,
             instruction_address,
@@ -1040,6 +1078,10 @@ impl GbaMachineArm7tdmiActiveBlockTailRunOp {
 
     pub(super) const fn register_only_internal_wait_kind(self) -> GbaMachineArm7tdmiRegisterOnlyInternalWaitKind {
         self.register_only_internal_wait_kind
+    }
+
+    pub(super) const fn arm_register_only_effect(self) -> Option<GbaMachineArm7tdmiArmRegisterOnlyEffect> {
+        self.arm_register_only_effect
     }
 
     pub(super) const fn thumb_register_only_effect(self) -> Option<GbaMachineArm7tdmiThumbRegisterOnlyEffect> {
