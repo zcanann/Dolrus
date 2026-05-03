@@ -430,6 +430,12 @@ impl DecodedBlockOpSlab {
         header: &DecodedBlockHeader,
     ) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
         let block_op = self.block_op(block_op_index)?;
+        let remaining_register_only_run_op_count = *self.register_only_run_op_counts.get(block_op_index)?;
+        let second_register_only_run_op = if remaining_register_only_run_op_count > 1 {
+            Some(self.register_only_run_op(block_op_index.checked_add(1)?)?)
+        } else {
+            None
+        };
         Some(GbaMachineArm7tdmiActiveBlockTailCursor {
             active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor {
                 header_handle: active_block_cursor.header_handle,
@@ -442,8 +448,9 @@ impl DecodedBlockOpSlab {
             instruction_address: block_op.instruction_address,
             memory_plan_kind: *self.memory_plan_kinds.get(block_op_index)?,
             register_only_internal_wait_kind: *self.register_only_internal_wait_kinds.get(block_op_index)?,
+            second_register_only_run_op,
             remaining_runtime_safe_op_count: *self.runtime_safe_active_tail_op_counts.get(block_op_index)?,
-            remaining_register_only_run_op_count: *self.register_only_run_op_counts.get(block_op_index)?,
+            remaining_register_only_run_op_count,
         })
     }
 
@@ -515,6 +522,7 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailCursor {
     instruction_address: u32,
     memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
     register_only_internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+    second_register_only_run_op: Option<GbaMachineArm7tdmiActiveBlockTailRunOp>,
     remaining_runtime_safe_op_count: u16,
     remaining_register_only_run_op_count: u16,
 }
@@ -575,6 +583,11 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
         Some(GbaMachineArm7tdmiActiveBlockTailRun {
             first_block_op_index: self.block_op_index,
             first_run_op: self.register_only_run_op(),
+            second_run_op: if max_run_op_count > 1 {
+                Some(self.second_register_only_run_op?)
+            } else {
+                None
+            },
             op_count: max_run_op_count,
             execution_mode: self.execution_mode,
             handler_kind: self.decoded_instruction.handler_kind,
@@ -635,6 +648,7 @@ impl GbaMachineArm7tdmiActiveBlockTailRunOp {
 pub(super) struct GbaMachineArm7tdmiActiveBlockTailRun {
     first_block_op_index: usize,
     first_run_op: GbaMachineArm7tdmiActiveBlockTailRunOp,
+    second_run_op: Option<GbaMachineArm7tdmiActiveBlockTailRunOp>,
     op_count: usize,
     execution_mode: ArmExecutionMode,
     handler_kind: DecodedHandlerKind,
@@ -645,8 +659,15 @@ impl GbaMachineArm7tdmiActiveBlockTailRun {
         self.first_block_op_index
     }
 
-    pub(super) const fn first_run_op(self) -> GbaMachineArm7tdmiActiveBlockTailRunOp {
-        self.first_run_op
+    pub(super) const fn run_op(
+        self,
+        run_op_offset: usize,
+    ) -> Option<GbaMachineArm7tdmiActiveBlockTailRunOp> {
+        match run_op_offset {
+            0 => Some(self.first_run_op),
+            1 => self.second_run_op,
+            _ => None,
+        }
     }
 
     pub(super) const fn op_count(self) -> usize {
@@ -1483,6 +1504,11 @@ impl GbaMachineArm7tdmiBlockStore {
         Some(GbaMachineArm7tdmiActiveBlockTailRun {
             first_block_op_index: active_block_tail_cursor.block_op_index,
             first_run_op: active_block_tail_cursor.register_only_run_op(),
+            second_run_op: if max_run_op_count > 1 {
+                Some(active_block_tail_cursor.second_register_only_run_op?)
+            } else {
+                None
+            },
             op_count: max_run_op_count,
             execution_mode: header.execution_mode,
             handler_kind: active_block_tail_cursor.decoded_instruction.handler_kind,
@@ -1708,8 +1734,8 @@ impl GbaMachine {
         if run_op_offset >= run.op_count() {
             return None;
         }
-        if run_op_offset == 0 {
-            return Some(run.first_run_op());
+        if let Some(run_op) = run.run_op(run_op_offset) {
+            return Some(run_op);
         }
 
         self.arm7tdmi_block_store
@@ -2591,6 +2617,7 @@ mod tests {
             .peek_active_block_tail_run(active_block_cursor, active_block_tail_cursor, 2)
             .unwrap();
         assert_eq!(run.op_count(), 2);
+        assert_eq!(run.run_op(1).unwrap().raw_opcode_bits(), 0xE282_2001);
 
         let next_tail_cursor = block_store
             .advance_active_block_tail_cursor_after_trusted_run(&mut active_block_cursor, active_block_tail_cursor, 1)
@@ -2654,7 +2681,8 @@ mod tests {
         let trusted_run = active_block_tail_cursor.trusted_register_only_run(8).unwrap();
         assert_eq!(trusted_run.first_block_op_index(), 1);
         assert_eq!(trusted_run.op_count(), 2);
-        assert_eq!(trusted_run.first_run_op().raw_opcode_bits(), 0xE281_1001);
+        assert_eq!(trusted_run.run_op(0).unwrap().raw_opcode_bits(), 0xE281_1001);
+        assert_eq!(trusted_run.run_op(1).unwrap().raw_opcode_bits(), 0xE282_2001);
         assert_eq!(trusted_run.execution_mode(), ArmExecutionMode::Arm);
         assert_eq!(trusted_run.handler_kind(), DecodedHandlerKind::ArmDataProcessingImmediate);
     }

@@ -1,0 +1,27 @@
+Session: 2026-05-02 20:11:38
+
+Context
+- Continued the GBA performance architecture wins plan after the active-tail register-only setup work.
+- Read README.md, docs/architecture/dependency-rules.md, and the two latest session logs before choosing the next slice.
+- The current Priority 1 profile still points at cached dispatch, active-tail cursor lookup, decoded-op slab lookup, and register-only active-tail run churn.
+
+Changes
+- Cached the second register-only active-tail run op on GbaMachineArm7tdmiActiveBlockTailCursor and carried it into GbaMachineArm7tdmiActiveBlockTailRun.
+- Updated active_arm7tdmi_block_tail_run_op to serve cached run ops for offsets 0 and 1 before falling back to the decoded-op slab for longer runs.
+- Extended block-store regression coverage so checked and trusted two-op register-only runs prove the second run op is carried correctly.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md to mark first/second-op register-only metadata carry as landed and keep Priority 1 aimed at the remaining active-tail/decode lookup churn.
+
+Verification
+- cargo fmt --all
+- cargo test --workspace
+- git diff --check
+- cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-second-run-op-cache.json"
+
+Smoke result
+- Status remained EndedOnSolidWhiteFrame with final_scanlines=160, final_nonblack_pixels=38400, quiet_bucket=display-forced-blank.
+- ARM7TDMI counters included register_only=438852, register_only_runs=217183/438852, direct_safe=83776, active_tail_generic=10267, tail_cursor=65861/203001.
+- Runtime proof counters stayed conservative with exact_runtime=11486, rejected_proof=0, and direct_safe_missing_handlers focused on Thumb IO load/store shapes.
+
+Next
+- Continue Priority 1 by reducing checked first-entry/post-flush tail-run peeks and post-run active-tail cursor/block-slot lookup churn.
+- Keep decode/cache lookup reuse conservative around executable RAM writes, WAITCNT/prefetch changes, media changes, and control-flow exits.
