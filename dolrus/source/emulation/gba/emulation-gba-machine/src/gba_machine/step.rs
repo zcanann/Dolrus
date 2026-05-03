@@ -8,6 +8,7 @@ use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_R
 use emulation_gba_audio::GbaAudioTimerStepChunk;
 use emulation_gba_dma::GbaDmaTransferTiming;
 use emulation_gba_interrupts::GbaInterruptKind;
+use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET};
 use emulation_gba_ppu::GbaPpuStepOutcome;
 use emulation_gba_serial::GbaSerialStepOutcome;
 use emulation_gba_timers::{GBA_TIMER_COUNT, GbaTimerId, GbaTimerStepChunk};
@@ -38,7 +39,13 @@ use crate::{
 
 const GBA_HLE_IRQ_RETURN_INSTRUCTION_ADDRESS: u32 = 0x0000_0198;
 const GBA_HLE_IRQ_RETURN_OPCODE: u32 = 0xE25E_F004;
-const GBA_IO_REGISTER_WAITCNT_ADDRESS: u32 = 0x0400_0204;
+const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
+const GBA_IO_INTERRUPT_MASK: u16 = 0x3FFF;
+const GBA_IO_IME_MASK: u16 = 0x0001;
+const GBA_IO_REGISTER_WAITCNT_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_WAITCNT_OFFSET as u32;
+const GBA_IO_REGISTER_IE_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_IE_OFFSET as u32;
+const GBA_IO_REGISTER_IF_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_IF_OFFSET as u32;
+const GBA_IO_REGISTER_IME_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_IME_OFFSET as u32;
 
 impl GbaMachine {
     #[deprecated(note = "Prefer step_into(...) to reuse caller-owned outcome storage and avoid owned step allocation.")]
@@ -1434,11 +1441,7 @@ fn execute_arm7tdmi_instruction_budget(
             let runtime_prebatchable_candidate = instruction_source_is_runtime_prebatchable(current_instruction_source, cached_decoded_instruction);
             let runtime_quiet_window_candidate = instruction_source_can_carry_runtime_quiet_window(current_instruction_source, cached_decoded_instruction)
                 || instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(machine, current_instruction_source, cached_decoded_instruction)?
-                || instruction_source_can_carry_runtime_quiet_window_with_timing_only_io_store(
-                    machine,
-                    current_instruction_source,
-                    cached_decoded_instruction,
-                )?;
+                || instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(machine, current_instruction_source, cached_decoded_instruction)?;
             let current_runtime_quiet_window = batchable_instruction_runtime_quiet_window(
                 machine,
                 available_cycles,
@@ -1846,7 +1849,7 @@ fn instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(
         .is_some())
 }
 
-fn instruction_source_can_carry_runtime_quiet_window_with_timing_only_io_store(
+fn instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(
     machine: &GbaMachine,
     instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
     cached_decoded_instruction: Option<CachedDecodedInstruction>,
@@ -1867,7 +1870,40 @@ fn instruction_source_can_carry_runtime_quiet_window_with_timing_only_io_store(
     let Some((store_address, access_width)) = direct_safe_thumb_load_store_runtime_store_access(machine, decoded_instruction.raw_opcode_bits as u16)? else {
         return Ok(false);
     };
-    Ok(store_address == GBA_IO_REGISTER_WAITCNT_ADDRESS && access_width == Arm7tdmiMemoryAccessWidth::Halfword)
+    if access_width != Arm7tdmiMemoryAccessWidth::Halfword {
+        return Ok(false);
+    }
+    if store_address != access_width.aligned_address(store_address) {
+        return Ok(false);
+    }
+    if store_address == GBA_IO_REGISTER_WAITCNT_ADDRESS {
+        return Ok(true);
+    }
+
+    let Some(stored_value) = thumb_load_store_runtime_stored_value(machine, decoded_instruction.raw_opcode_bits as u16)? else {
+        return Ok(false);
+    };
+    interrupt_control_halfword_store_leaves_no_serviceable_pending_irq(machine, store_address, stored_value as u16)
+}
+
+fn interrupt_control_halfword_store_leaves_no_serviceable_pending_irq(
+    machine: &GbaMachine,
+    store_address: u32,
+    stored_value: u16,
+) -> Result<bool, DolrusError> {
+    let register_bank = machine.memory_map.io_register_bank()?;
+    let mut interrupt_enable = register_bank.interrupt_enable();
+    let mut interrupt_request = register_bank.interrupt_request();
+    let mut master_interrupt_enable = register_bank.master_interrupt_enable();
+
+    match store_address {
+        GBA_IO_REGISTER_IE_ADDRESS => interrupt_enable = stored_value & GBA_IO_INTERRUPT_MASK,
+        GBA_IO_REGISTER_IF_ADDRESS => interrupt_request &= !(stored_value & GBA_IO_INTERRUPT_MASK),
+        GBA_IO_REGISTER_IME_ADDRESS => master_interrupt_enable = stored_value & GBA_IO_IME_MASK,
+        _ => return Ok(false),
+    }
+
+    Ok(master_interrupt_enable == 0 || (interrupt_enable & interrupt_request) == 0)
 }
 
 fn direct_safe_thumb_load_store_runtime_store_access(
@@ -1908,6 +1944,30 @@ fn direct_safe_thumb_load_store_runtime_store_access(
         }
         _ => Ok(None),
     }
+}
+
+fn thumb_load_store_runtime_stored_value(
+    machine: &GbaMachine,
+    raw_opcode_bits: u16,
+) -> Result<Option<u32>, DolrusError> {
+    let data_register_index = match decode_arm7tdmi_thumb_load_store_opcode(raw_opcode_bits) {
+        Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset {
+            data_register_index,
+            operation,
+            ..
+        })
+        | Some(Arm7tdmiThumbLoadStoreOpcode::RegisterOffset {
+            data_register_index,
+            operation,
+            ..
+        }) if thumb_store_access_width(operation).is_some() => data_register_index,
+        _ => return Ok(None),
+    };
+
+    machine
+        .arm7tdmi_register_file
+        .read_register(data_register_index)
+        .map(Some)
 }
 
 const fn thumb_store_access_width(operation: Arm7tdmiThumbLoadStoreOperation) -> Option<Arm7tdmiMemoryAccessWidth> {
@@ -4345,7 +4405,7 @@ mod tests {
         GbaMachineRuntimeBoundaryReason, GbaMachineRuntimeBoundaryReasonSet, GbaMachineRuntimeDeadlineSource, batchable_instruction_runtime_quiet_window,
         consume_cycles_until_irq_entry_deadline_if_due, consume_machine_active_cycles, exact_eventless_runtime_boundary_is_due,
         instruction_audio_mmio_replay_is_allowed, instruction_source_can_carry_runtime_quiet_window,
-        instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store, instruction_source_can_carry_runtime_quiet_window_with_timing_only_io_store,
+        instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store, instruction_source_can_carry_runtime_quiet_window_with_safe_io_store,
         instruction_source_is_dma_quiet, instruction_source_is_runtime_prebatchable, low_power_wake_cycles_until_next_runtime_boundary,
         machine_local_runtime_quiet_window, next_eventless_runtime_boundary, next_scheduler_runtime_boundary,
         overrun_runtime_quiet_window_without_audio_replay, record_runtime_boundary_candidate, resolve_eventless_runtime_advance_cycle_count,
@@ -4551,13 +4611,13 @@ mod tests {
             cached_decoded_instruction
         ));
         assert!(!instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
-        assert!(instruction_source_can_carry_runtime_quiet_window_with_timing_only_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+        assert!(instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
         assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
         assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
     }
 
     #[test]
-    fn thumb_interrupt_store_sources_stay_on_generic_runtime_path() {
+    fn thumb_interrupt_store_sources_can_carry_runtime_proofs_when_they_leave_no_serviceable_irq() {
         let mut machine = GbaMachine::new().unwrap();
         let instruction_address = 0x0200_1000;
         let interrupt_enable_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IE_OFFSET);
@@ -4576,9 +4636,39 @@ mod tests {
             .unwrap();
         let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
 
-        assert!(
-            !instruction_source_can_carry_runtime_quiet_window_with_timing_only_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap()
-        );
+        assert!(instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+        assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+        assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+    }
+
+    #[test]
+    fn thumb_interrupt_store_sources_stay_generic_when_they_enable_a_pending_irq() {
+        let mut machine = GbaMachine::new().unwrap();
+        let instruction_address = 0x0200_1000;
+        let interrupt_enable_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IE_OFFSET);
+        let thumb_halfword_store = 0x8001;
+        write_halfword(&mut machine, instruction_address, thumb_halfword_store);
+        initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+        machine
+            .memory_map
+            .with_io_register_bank_mut(|register_bank| {
+                request_interrupt(register_bank, GbaInterruptKind::VBlank);
+                register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)
+            })
+            .unwrap();
+        machine
+            .with_arm7tdmi_register_file_mut(|register_file| {
+                register_file.write_register(0, interrupt_enable_address)?;
+                register_file.write_register(1, GbaInterruptKind::VBlank.bit_mask().into())
+            })
+            .unwrap();
+
+        let cached_decoded_instruction = machine
+            .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+            .unwrap();
+        let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+        assert!(!instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
     }
 
     #[test]

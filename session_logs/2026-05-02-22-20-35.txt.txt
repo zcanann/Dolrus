@@ -1,0 +1,51 @@
+## Summary
+
+Continued the GBA performance architecture wins plan from the remaining no-proof Thumb load/store IO bucket.
+
+Implemented conservative interrupt-control halfword store proof carry:
+
+- Renamed the narrow WAITCNT-only IO proof helper to a safe IO store proof helper.
+- Kept WAITCNT halfword stores on the existing proof-carry path.
+- Added IE/IF/IME halfword-store proof carry only when simulating the actual register write leaves no serviceable pending IRQ.
+- Stores that can enable a pending IRQ remain on the generic runtime path.
+- Added focused tests for both the safe no-serviceable-IRQ case and the unsafe pending-IRQ-enable case.
+
+Updated `docs/architecture/gba-performance-next-architecture-wins.md`:
+
+- Recorded the safe interrupt-control IO proof result.
+- Removed interrupt/IME stores from the active no-proof IO task list except for cases that can leave a serviceable pending IRQ.
+- Reoriented the remaining no-proof Thumb load/store IO work around DMA word stores and the tiny DMA halfword-load tail.
+
+## Measurement
+
+Captured:
+
+- `captures/gba-boot-smoke-mario-luigi-2026-05-02-safe-interrupt-io-proof.json`
+
+Command:
+
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-safe-interrupt-io-proof.json"`
+
+Result:
+
+- Terminal behavior remains the expected allowed `EndedOnSolidWhiteFrame` / forced-blank bucket.
+- First visible/nonblank frame: 489ms.
+- `generic_runtime=1290`, `generic_runtime_no_proof=1290`, `generic_runtime_rejected_proof=0`, `generic_runtime_post_dma=904`.
+- `quiet_queries=98301`.
+- No WAITCNT or interrupt-control no-proof bucket remains.
+- Remaining no-proof Thumb load/store IO buckets are `immediate_store_word:dma=951` and `immediate_load_halfword:dma=5`.
+- All-machine `rom_block_compile=105/108/213`, matching the shared ROM block baseline.
+
+## Verification
+
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine thumb_interrupt_store_sources_can_carry_runtime_proofs_when_they_leave_no_serviceable_irq`
+- `cargo test -p emulation-gba-machine thumb_interrupt_store_sources_stay_generic_when_they_enable_a_pending_irq`
+- `cargo test -p emulation-gba-machine thumb_waitcnt_store_sources_can_carry_runtime_proofs_without_batching_or_skipping_dma`
+- `cargo test --workspace`
+
+All passed.
+
+## Next
+
+The remaining no-proof IO bucket is almost entirely DMA word stores. Keep it conservative unless a focused post-instruction DMA ordering proof can prove that a DMA register write cannot activate pending DMA inside the consumed instruction span. The most likely useful split is distinguishing non-activating DMA address/count writes from control writes that enable immediate DMA.
