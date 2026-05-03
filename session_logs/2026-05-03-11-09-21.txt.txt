@@ -1,0 +1,24 @@
+GBA active-tail gutting checkpoint.
+
+Context:
+- The owner explicitly called the current micro-optimizations trash and asked to start gutting and rewriting toward the new effect-execution direction.
+- The latest architecture direction is effect tapes as proof-gated state effects, with exact interpreter fallback for uncertain or glitch behavior.
+
+Changes:
+- Extracted active-tail execution from the 4000+ line `gba_machine/step.rs` into `gba_machine/step/active_tail_execution.rs`.
+  - This isolates the old active-tail maze from the main instruction-budget loop.
+  - `step.rs` is now 3918 lines; the extracted active-tail file is 521 lines.
+- Added `gba_machine/arm7tdmi_effect_tape.rs`.
+  - Introduced `GbaMachineArm7tdmiActiveTailEffectTapeCandidate`.
+  - Replaced the local `observed_direct_safe_memory_plan_run_remaining_op_count` bookkeeping with this effect-tape candidate primitive.
+  - Behavior is intentionally unchanged: the candidate currently owns the same direct-safe continuation/probe-skip decision, but it now lives in the module that will grow into real effect tapes.
+- Deleted an unused `GbaMachinePpuRuntimeStepOutcome::accumulate_with_trailing_cycles` helper exposed by the refactor warning.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next recommended task:
+- Keep gutting `step.rs` by extracting runtime window/open/consume/close behavior into a dedicated module.
+- Then replace the active-tail direct-safe candidate with an actual tiny `EffectTape` record over direct-safe memory-plan spans.
