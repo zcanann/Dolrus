@@ -1,0 +1,23 @@
+Architecture wins doc condensation.
+
+Context:
+- The owner called out that the previous `docs/architecture/gba-performance-next-architecture-wins.md` had become too long and buried the actual high-leverage work.
+- The new desktop profile supplied in chat is PID 24744 and still shows the same core issue: live four-GBA execution is dominated by per-instruction ARM7TDMI dispatch, runtime-boundary service, active-tail execution, and related repeated interpreter costs.
+
+Changes:
+- Replaced the long historical architecture wins document with a short active plan.
+- Put the plausible 10x work first:
+  - execute spans instead of individual instructions.
+  - shared hot-span preparation for same-ROM four-GBA sessions.
+  - runtime-boundary amortization around spans.
+  - explicit note that a dynarec/JIT is the honest classic 10x lever if interpreter spans stall.
+- Kept only the recent checkpoints that directly guide the next span/shared-prep work.
+- Kept measurement rules focused on four-GBA desktop wall-clock/profile movement instead of counter-only wins.
+- Added guardrails for off-CPU/background work: immutable ROM metadata only; no parallel mutable hardware ordering.
+
+Validation:
+- Documentation-only change. Reviewed the resulting document after patching.
+
+Next recommended task:
+- Stop micro-trimming active-tail/cursor/decode paths unless they directly enable span execution.
+- Start the grouped direct-safe memory-plan span executor, then follow with shared ROM hot-span preparation/background publication.
