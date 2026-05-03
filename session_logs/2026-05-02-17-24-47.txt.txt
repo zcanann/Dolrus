@@ -1,0 +1,41 @@
+Session: 2026-05-02 17:24:47
+
+Read before continuing:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-02-17-16-49.txt.txt
+- session_logs/2026-05-02-16-59-39.txt.txt
+- docs/architecture/gba-performance-next-architecture-wins.md
+
+Plan slice:
+- Continued Priority 1 cached ARM7TDMI dispatch / active-tail cursor flattening.
+- The chosen target was the remaining duplicated first-op slab work in active-tail lookup and register-only tail-run setup.
+
+Changes:
+- Added a compact instruction-address accessor on `DecodedBlockOpSlab` so `active_block_tail_cursor_for_execution` can validate the current tail address without reconstructing a full decoded op before cursor construction.
+- Carried `GbaMachineArm7tdmiRegisterOnlyInternalWaitKind` on `GbaMachineArm7tdmiActiveBlockTailCursor`.
+- Added a first-run-op field to `GbaMachineArm7tdmiActiveBlockTailRun`, populated from the carried cursor metadata.
+- Updated register-only tail-run execution so `run_op_offset == 0` uses the carried first run op instead of reading the slab again.
+- Removed the now-unused decoded-op slab `handler_kind` accessor.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to record that active-tail cursor lookup and register-only run setup now reuse carried first-op metadata.
+- Wrote four-GBA Mario & Luigi boot-smoke capture:
+  - `captures/gba-boot-smoke-mario-luigi-2026-05-02-tail-run-first-op.json`
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine arm7tdmi`
+- `cargo test --workspace`
+- `git diff --check`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-tail-run-first-op.json"`
+
+Boot-smoke result:
+- Status stayed in the expected current visual bucket: `EndedOnSolidWhiteFrame`, `quiet_bucket=display-forced-blank`.
+- Frames: 8 observed, first frame/nonblank at 425 ms, final scanlines 160, final nonblack pixels 38400.
+- Runtime counters: `generic_runtime=4141`, `generic_sources=no_proof:3407,rejected_proof:734,post_dma:1106,audio_unsafe:0`, `direct_safe=73531`, `quiet_queries=123362`.
+- Remaining no-proof handlers: `thumb_load_store=3395`, `thumb_exception=11`, `arm_single_data_transfer=1`.
+- Rejected proof sources remain led by `batched_instruction_runtime=343`, `audio_mmio_overrun=324`, then `instruction_runtime=47`, `runtime_safe_tail_run=20`.
+- Cursor/decode counters from this shorter live window: `decode_cache=112786/112786`, `block_cache=57070/112786`, `tail_cursor=57688/225974`.
+
+Next good slice:
+- Continue Priority 1 only if there is another obvious active-tail fact reuse without large churn; otherwise move to Priority 2 and investigate rejected-proof leaders (`batched_instruction_runtime` and `audio_mmio_overrun`).
+- A useful Priority 1 follow-up would be carrying more active-tail decoded/run facts through loop advancement, but avoid making the run object borrow the slab because run execution needs mutable machine access.

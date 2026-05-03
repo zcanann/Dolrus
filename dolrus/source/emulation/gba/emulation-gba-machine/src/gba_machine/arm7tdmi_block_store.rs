@@ -395,6 +395,13 @@ impl DecodedBlockOpSlab {
         })
     }
 
+    fn instruction_address(
+        &self,
+        block_op_index: usize,
+    ) -> Option<u32> {
+        self.instruction_addresses.get(block_op_index).copied()
+    }
+
     fn register_only_run_op(
         &self,
         index: usize,
@@ -405,13 +412,6 @@ impl DecodedBlockOpSlab {
             *self.instruction_fetch_timing_plans.get(index)?,
             *self.instruction_addresses.get(index)?,
         ))
-    }
-
-    fn handler_kind(
-        &self,
-        index: usize,
-    ) -> Option<DecodedHandlerKind> {
-        self.handler_kinds.get(index).copied()
     }
 
     fn active_block_tail_cursor(
@@ -434,6 +434,7 @@ impl DecodedBlockOpSlab {
             execution_mode: header.execution_mode,
             instruction_address: block_op.instruction_address,
             memory_plan_kind: *self.memory_plan_kinds.get(block_op_index)?,
+            register_only_internal_wait_kind: *self.register_only_internal_wait_kinds.get(block_op_index)?,
             remaining_runtime_safe_op_count,
             remaining_register_only_run_op_count: *self.register_only_run_op_counts.get(block_op_index)?,
         })
@@ -466,6 +467,7 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailCursor {
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
     memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
+    register_only_internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
     remaining_runtime_safe_op_count: u16,
     remaining_register_only_run_op_count: u16,
 }
@@ -485,6 +487,15 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
 
     pub(super) const fn memory_plan_kind(self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
         self.memory_plan_kind
+    }
+
+    const fn register_only_run_op(self) -> GbaMachineArm7tdmiActiveBlockTailRunOp {
+        GbaMachineArm7tdmiActiveBlockTailRunOp::from_slab_parts(
+            self.decoded_instruction.raw_opcode_bits,
+            self.register_only_internal_wait_kind,
+            self.instruction_fetch_timing_plan,
+            self.instruction_address,
+        )
     }
 
     #[cfg(test)]
@@ -524,7 +535,7 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailRunOp {
 }
 
 impl GbaMachineArm7tdmiActiveBlockTailRunOp {
-    fn from_slab_parts(
+    const fn from_slab_parts(
         raw_opcode_bits: u32,
         register_only_internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
         instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
@@ -558,6 +569,7 @@ impl GbaMachineArm7tdmiActiveBlockTailRunOp {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiActiveBlockTailRun {
     first_block_op_index: usize,
+    first_run_op: GbaMachineArm7tdmiActiveBlockTailRunOp,
     op_count: usize,
     execution_mode: ArmExecutionMode,
     handler_kind: DecodedHandlerKind,
@@ -566,6 +578,10 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailRun {
 impl GbaMachineArm7tdmiActiveBlockTailRun {
     pub(super) const fn first_block_op_index(self) -> usize {
         self.first_block_op_index
+    }
+
+    pub(super) const fn first_run_op(self) -> GbaMachineArm7tdmiActiveBlockTailRunOp {
+        self.first_run_op
     }
 
     pub(super) const fn op_count(self) -> usize {
@@ -1397,14 +1413,6 @@ impl GbaMachineArm7tdmiBlockStore {
             return None;
         }
 
-        let first_run_op = self
-            .ops
-            .register_only_run_op(active_block_tail_cursor.block_op_index)?;
-        if first_run_op.instruction_address != active_block_tail_cursor.instruction_address {
-            return None;
-        }
-        let first_run_handler_kind = self.ops.handler_kind(active_block_tail_cursor.block_op_index)?;
-
         let final_block_op_index = active_block_tail_cursor
             .block_op_index
             .checked_add(max_run_op_count.saturating_sub(1))?;
@@ -1414,9 +1422,10 @@ impl GbaMachineArm7tdmiBlockStore {
 
         Some(GbaMachineArm7tdmiActiveBlockTailRun {
             first_block_op_index: active_block_tail_cursor.block_op_index,
+            first_run_op: active_block_tail_cursor.register_only_run_op(),
             op_count: max_run_op_count,
             execution_mode: header.execution_mode,
-            handler_kind: first_run_handler_kind,
+            handler_kind: active_block_tail_cursor.decoded_instruction.handler_kind,
         })
     }
 
@@ -1488,8 +1497,7 @@ impl GbaMachineArm7tdmiBlockStore {
         let block_op_index = usize::try_from(header.first_op_index)
             .ok()?
             .checked_add(active_block_cursor.next_op_offset as usize)?;
-        let block_op = self.ops.block_op(block_op_index)?;
-        if block_op.instruction_address != instruction_address {
+        if self.ops.instruction_address(block_op_index)? != instruction_address {
             return None;
         }
 
@@ -1684,6 +1692,9 @@ impl GbaMachine {
     ) -> Option<GbaMachineArm7tdmiActiveBlockTailRunOp> {
         if run_op_offset >= run.op_count() {
             return None;
+        }
+        if run_op_offset == 0 {
+            return Some(run.first_run_op());
         }
 
         self.arm7tdmi_block_store
