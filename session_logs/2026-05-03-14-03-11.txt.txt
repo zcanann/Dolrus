@@ -1,0 +1,21 @@
+GBA direct-safe span-op checkpoint.
+
+Context:
+- Continued the direct-safe executable-span work after adding next-plan preproof reuse to run and single-step paths.
+- The run and step paths were both carrying the same current plan, effect metadata, and optional next preproof as loose local variables.
+
+Changes:
+- Added a small direct-safe executable span-op type that prepares one proven direct-safe operation.
+- The span op carries the current direct-safe plan, its effect metadata, and any conservative next-plan preproof.
+- Updated both direct-safe run execution and direct-safe single-step execution to use the prepared span op.
+- This gives the direct-safe span path a clearer first "effect tape op" boundary without changing the semantic executor underneath.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine arm7tdmi_executable_span::tests
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended work:
+- Move direct-safe span consumption toward a prepared-op result so execute/record/consume becomes one reusable span transition.
+- After that, begin collapsing runtime-window interaction around direct-safe spans instead of per-instruction boundary handling.
