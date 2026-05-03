@@ -1,0 +1,2201 @@
+
+use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
+use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
+use emulation_gba_audio::GbaAudioStereoSample;
+use emulation_gba_cartridge::GbaCartridgeHeader;
+use emulation_gba_dma::GbaDmaChannelId;
+use emulation_gba_interrupts::{GbaInterruptKind, request_interrupt};
+use emulation_gba_io::{
+    GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET,
+    GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET,
+    GBA_IO_REGISTER_WAITCNT_OFFSET,
+};
+use emulation_gba_serial::{GbaSerialStepOutcome, GbaSerialTransferRequest};
+use emulation_gba_timers::GbaTimerId;
+
+use super::super::{
+    GbaMachine, arm7tdmi_decode_cache::DecodedHandlerKind, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState, dma_service::GbaMachineDmaServiceSummary,
+};
+use super::{
+    GbaMachineArm7tdmiInstructionExecutionSource, GbaMachineLocalQuietWindowProof, GbaMachineRuntimeBoundary, GbaMachineRuntimeBoundaryAccumulator,
+    GbaMachineRuntimeBoundaryReason, GbaMachineRuntimeBoundaryReasonSet, GbaMachineRuntimeDeadlineSource, batchable_instruction_runtime_quiet_window,
+    consume_cycles_until_irq_entry_deadline_if_due, consume_machine_active_cycles, exact_eventless_runtime_boundary_is_due,
+    instruction_audio_mmio_replay_is_allowed, instruction_source_can_carry_runtime_quiet_window,
+    instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store, instruction_source_can_carry_runtime_quiet_window_with_safe_io_store,
+    instruction_source_is_dma_quiet, instruction_source_is_runtime_prebatchable, low_power_wake_cycles_until_next_runtime_boundary,
+    machine_local_runtime_quiet_window, next_eventless_runtime_boundary, next_scheduler_runtime_boundary, overrun_runtime_quiet_window_without_audio_replay,
+    record_runtime_boundary_candidate, resolve_eventless_runtime_advance_cycle_count, runtime_boundary_candidate, service_exact_runtime_boundary_cycle,
+    service_instruction_runtime_boundaries, service_overrun_runtime_step_cycles, service_runtime_step_cycles,
+    service_runtime_step_cycles_with_proven_quiet_window, step_runtime_hardware_chunk, try_advance_runtime_eventlessly,
+};
+use crate::{
+    GbaMachineArm7tdmiPerformanceHandlerKind, GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource, GbaMachineRuntimeBoundaryDiagnosticReason,
+    gba_machine_arm7tdmi_instruction_step::{GbaMachineArm7tdmiInstructionExecutionOutcome, GbaMachineArm7tdmiInstructionStep},
+};
+
+const AUDIO_CONTROL_HALFWORD_STORE_OPCODE: u32 = 0xE1C0_10B0;
+const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
+const GBA_RTC_SECOND_CYCLE_COUNT: u32 = 16_777_216;
+
+#[test]
+fn non_prebatchable_instruction_source_skips_runtime_quiet_window_query() {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut cached_quiet_window = GbaMachineLocalQuietWindowProof::default();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let skipped_quiet_window = batchable_instruction_runtime_quiet_window(&mut machine, 8, 0, &mut cached_quiet_window, false).unwrap();
+
+    assert_eq!(skipped_quiet_window, None);
+    assert_eq!(cached_quiet_window, GbaMachineLocalQuietWindowProof::default());
+    assert_eq!(
+        machine
+            .arm7tdmi_performance_counters()
+            .runtime_quiet_window_query_count(),
+        0
+    );
+
+    cached_quiet_window = GbaMachineLocalQuietWindowProof::capped_by_request(5);
+    let carried_quiet_window = batchable_instruction_runtime_quiet_window(&mut machine, 8, 3, &mut cached_quiet_window, false).unwrap();
+
+    assert_eq!(carried_quiet_window, Some(cached_quiet_window));
+    assert_eq!(
+        machine
+            .arm7tdmi_performance_counters()
+            .runtime_quiet_window_query_count(),
+        0
+    );
+
+    let reused_quiet_window = batchable_instruction_runtime_quiet_window(&mut machine, 8, 0, &mut cached_quiet_window, true).unwrap();
+
+    assert_eq!(reused_quiet_window, Some(GbaMachineLocalQuietWindowProof::capped_by_request(5)));
+    assert_eq!(
+        machine
+            .arm7tdmi_performance_counters()
+            .runtime_quiet_window_query_count(),
+        0
+    );
+
+    cached_quiet_window = GbaMachineLocalQuietWindowProof::default();
+    let queried_quiet_window = batchable_instruction_runtime_quiet_window(&mut machine, 8, 0, &mut cached_quiet_window, true).unwrap();
+
+    assert!(queried_quiet_window.is_some());
+    assert_eq!(
+        machine
+            .arm7tdmi_performance_counters()
+            .runtime_quiet_window_query_count(),
+        1
+    );
+}
+
+#[test]
+fn branch_sources_can_carry_runtime_proofs_without_batching_or_skipping_dma() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let arm_branch_to_next_instruction = 0xEA00_0000;
+    write_word(&mut machine, instruction_address, arm_branch_to_next_instruction);
+    initialize_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(instruction_source_can_carry_runtime_quiet_window(
+        instruction_source,
+        cached_decoded_instruction
+    ));
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+}
+
+#[test]
+fn thumb_load_sources_can_carry_runtime_proofs_without_batching_or_skipping_dma() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let thumb_halfword_load = 0x89D1;
+    write_halfword(&mut machine, instruction_address, thumb_halfword_load);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(instruction_source_can_carry_runtime_quiet_window(
+        instruction_source,
+        cached_decoded_instruction
+    ));
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+}
+
+#[test]
+fn thumb_store_sources_do_not_carry_runtime_proofs() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let thumb_byte_store = 0x71D1;
+    write_halfword(&mut machine, instruction_address, thumb_byte_store);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(!instruction_source_can_carry_runtime_quiet_window(
+        instruction_source,
+        cached_decoded_instruction
+    ));
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+}
+
+#[test]
+fn thumb_store_sources_can_carry_runtime_proofs_with_direct_safe_region_facts() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let store_address = 0x0200_2000;
+    let thumb_word_store = 0x6001;
+    write_halfword(&mut machine, instruction_address, thumb_word_store);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, store_address)?;
+            register_file.write_register(1, 0x1234_5678)
+        })
+        .unwrap();
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(!instruction_source_can_carry_runtime_quiet_window(
+        instruction_source,
+        cached_decoded_instruction
+    ));
+    assert!(instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+}
+
+#[test]
+fn thumb_store_sources_keep_mmio_stores_on_generic_runtime_path() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let thumb_word_store = 0x6001;
+    write_halfword(&mut machine, instruction_address, thumb_word_store);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, GBA_IO_START_ADDRESS)?;
+            register_file.write_register(1, 0x1234_5678)
+        })
+        .unwrap();
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(!instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+}
+
+#[test]
+fn thumb_waitcnt_store_sources_can_carry_runtime_proofs_without_batching_or_skipping_dma() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let waitcnt_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET);
+    let thumb_halfword_store = 0x8001;
+    write_halfword(&mut machine, instruction_address, thumb_halfword_store);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, waitcnt_address)?;
+            register_file.write_register(1, 0x0414)
+        })
+        .unwrap();
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(!instruction_source_can_carry_runtime_quiet_window(
+        instruction_source,
+        cached_decoded_instruction
+    ));
+    assert!(!instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+    assert!(instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+}
+
+#[test]
+fn thumb_interrupt_store_sources_can_carry_runtime_proofs_when_they_leave_no_serviceable_irq() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let interrupt_enable_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IE_OFFSET);
+    let thumb_halfword_store = 0x8001;
+    write_halfword(&mut machine, instruction_address, thumb_halfword_store);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, interrupt_enable_address)?;
+            register_file.write_register(1, 0x0001)
+        })
+        .unwrap();
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+}
+
+#[test]
+fn thumb_interrupt_store_sources_stay_generic_when_they_enable_a_pending_irq() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let interrupt_enable_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IE_OFFSET);
+    let thumb_halfword_store = 0x8001;
+    write_halfword(&mut machine, instruction_address, thumb_halfword_store);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            request_interrupt(register_bank, GbaInterruptKind::VBlank);
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)
+        })
+        .unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, interrupt_enable_address)?;
+            register_file.write_register(1, GbaInterruptKind::VBlank.bit_mask().into())
+        })
+        .unwrap();
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(!instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+}
+
+#[test]
+fn arm_load_sources_can_carry_runtime_proofs_without_batching_or_skipping_dma() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let arm_word_load = 0xE590_1000;
+    write_word(&mut machine, instruction_address, arm_word_load);
+    initialize_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(instruction_source_can_carry_runtime_quiet_window(
+        instruction_source,
+        cached_decoded_instruction
+    ));
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+}
+
+#[test]
+fn arm_store_sources_do_not_carry_runtime_proofs() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let arm_word_store = 0xE580_1000;
+    write_word(&mut machine, instruction_address, arm_word_store);
+    initialize_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(!instruction_source_can_carry_runtime_quiet_window(
+        instruction_source,
+        cached_decoded_instruction
+    ));
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+}
+
+#[test]
+fn arm_program_counter_load_sources_do_not_carry_runtime_proofs() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let arm_program_counter_load = 0xE590_F000;
+    write_word(&mut machine, instruction_address, arm_program_counter_load);
+    initialize_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(!instruction_source_can_carry_runtime_quiet_window(
+        instruction_source,
+        cached_decoded_instruction
+    ));
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+}
+
+#[test]
+fn arm_halfword_load_sources_can_carry_runtime_proofs_without_batching_or_skipping_dma() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let arm_halfword_load = 0xE1D0_10F0;
+    write_word(&mut machine, instruction_address, arm_halfword_load);
+    initialize_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(instruction_source_can_carry_runtime_quiet_window(
+        instruction_source,
+        cached_decoded_instruction
+    ));
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+}
+
+#[test]
+fn arm_block_load_sources_can_carry_runtime_proofs_without_batching_or_skipping_dma() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let arm_load_multiple = 0xE890_0006;
+    write_word(&mut machine, instruction_address, arm_load_multiple);
+    initialize_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(instruction_source_can_carry_runtime_quiet_window(
+        instruction_source,
+        cached_decoded_instruction
+    ));
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+}
+
+#[test]
+fn arm_block_store_sources_do_not_carry_runtime_proofs() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let arm_store_multiple = 0xE880_0006;
+    write_word(&mut machine, instruction_address, arm_store_multiple);
+    initialize_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(!instruction_source_can_carry_runtime_quiet_window(
+        instruction_source,
+        cached_decoded_instruction
+    ));
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+}
+
+#[test]
+fn thumb_block_load_sources_can_carry_runtime_proofs_without_batching_or_skipping_dma() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let thumb_pop_no_program_counter = 0xBC10;
+    write_halfword(&mut machine, instruction_address, thumb_pop_no_program_counter);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(instruction_source_can_carry_runtime_quiet_window(
+        instruction_source,
+        cached_decoded_instruction
+    ));
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+}
+
+#[test]
+fn thumb_block_store_sources_do_not_carry_runtime_proofs() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let thumb_push_link_register = 0xB510;
+    write_halfword(&mut machine, instruction_address, thumb_push_link_register);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(!instruction_source_can_carry_runtime_quiet_window(
+        instruction_source,
+        cached_decoded_instruction
+    ));
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+}
+
+#[test]
+fn thumb_block_store_sources_can_carry_runtime_proofs_with_direct_safe_region_facts() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let stack_pointer = 0x0200_2008;
+    let thumb_push_link_register = 0xB510;
+    write_halfword(&mut machine, instruction_address, thumb_push_link_register);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, stack_pointer))
+        .unwrap();
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(!instruction_source_can_carry_runtime_quiet_window(
+        instruction_source,
+        cached_decoded_instruction
+    ));
+    assert!(instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+}
+
+#[test]
+fn thumb_block_store_sources_keep_mmio_stores_on_generic_runtime_path() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let stack_pointer = GBA_IO_START_ADDRESS + 8;
+    let thumb_push_link_register = 0xB510;
+    write_halfword(&mut machine, instruction_address, thumb_push_link_register);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, stack_pointer))
+        .unwrap();
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(!instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+}
+
+#[test]
+fn thumb_block_program_counter_load_sources_do_not_carry_runtime_proofs() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let thumb_pop_program_counter = 0xBD00;
+    write_halfword(&mut machine, instruction_address, thumb_pop_program_counter);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(!instruction_source_can_carry_runtime_quiet_window(
+        instruction_source,
+        cached_decoded_instruction
+    ));
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+}
+
+#[test]
+fn thumb_register_control_transfer_sources_can_carry_runtime_proofs_without_batching_or_skipping_dma() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let thumb_branch_exchange_link_register = 0x4770;
+    write_halfword(&mut machine, instruction_address, thumb_branch_exchange_link_register);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(instruction_source_can_carry_runtime_quiet_window(
+        instruction_source,
+        cached_decoded_instruction
+    ));
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+}
+
+#[test]
+fn irq_entry_deadline_cycle_consume_uses_scheduler_proof_without_requery() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(3);
+    let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+    let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+    let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+    let mut available_cycles = 3;
+
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+    consume_cycles_until_irq_entry_deadline_if_due(
+        &mut machine,
+        &mut machine_step_outcome,
+        &mut arm7tdmi_step_summary,
+        &mut runtime_boundary_accumulator,
+        &mut available_cycles,
+        crate::GbaMachineStepCollection::Full,
+    )
+    .unwrap();
+
+    let performance_counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(available_cycles, 0);
+    assert_eq!(arm7tdmi_step_summary.machine_active_cycle_count, 3);
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(0));
+    assert_eq!(performance_counters.runtime_quiet_window_query_count(), 0);
+    assert_eq!(performance_counters.generic_runtime_flush_count(), 0);
+    assert_eq!(performance_counters.proven_eventless_runtime_flush_count(), 1);
+}
+
+#[test]
+fn irq_entry_deadline_cycle_consume_requeries_when_live_boundary_intervenes() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(3);
+    let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+    machine
+        .ppu_controller
+        .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count - 1)
+        .unwrap();
+    let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+    let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+    let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+    let mut available_cycles = 3;
+
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+    consume_cycles_until_irq_entry_deadline_if_due(
+        &mut machine,
+        &mut machine_step_outcome,
+        &mut arm7tdmi_step_summary,
+        &mut runtime_boundary_accumulator,
+        &mut available_cycles,
+        crate::GbaMachineStepCollection::Full,
+    )
+    .unwrap();
+
+    let performance_counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(available_cycles, 0);
+    assert_eq!(performance_counters.proven_eventless_runtime_flush_count(), 0);
+    assert_eq!(performance_counters.generic_runtime_flush_count(), 1);
+    assert_eq!(performance_counters.runtime_quiet_window_query_count(), 1);
+    assert_eq!(
+        machine_step_outcome
+            .runtime_boundary_diagnostics()
+            .reason_counts()[GbaMachineRuntimeBoundaryDiagnosticReason::PpuPhaseEdge.index()],
+        1
+    );
+}
+
+#[test]
+fn overrun_quiet_window_rejects_earlier_irq_entry_deadline() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(1);
+
+    let overrun_quiet_window = overrun_runtime_quiet_window_without_audio_replay(&mut machine, 2).unwrap();
+
+    assert_eq!(overrun_quiet_window, None);
+}
+
+#[test]
+fn overrun_quiet_window_carries_eventful_boundaries_without_requery() {
+    let mut machine = GbaMachine::new().unwrap();
+    let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+    machine
+        .ppu_controller
+        .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count - 1)
+        .unwrap();
+    let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+    let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+    let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+    service_overrun_runtime_step_cycles(
+        &mut machine,
+        &mut machine_step_outcome,
+        &mut arm7tdmi_step_summary,
+        &mut runtime_boundary_accumulator,
+        2,
+        crate::GbaMachineStepCollection::Full,
+    )
+    .unwrap();
+
+    let performance_counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(performance_counters.runtime_quiet_window_query_count(), 0);
+    assert_eq!(performance_counters.generic_runtime_flush_count(), 0);
+    assert_eq!(performance_counters.proven_exact_boundary_runtime_flush_count(), 1);
+    assert_eq!(
+        machine_step_outcome
+            .runtime_boundary_diagnostics()
+            .reason_counts()[GbaMachineRuntimeBoundaryDiagnosticReason::PpuPhaseEdge.index()],
+        1
+    );
+}
+
+#[test]
+fn one_cycle_instruction_runtime_boundary_reuses_proven_window_without_requery() {
+    let mut machine = GbaMachine::new().unwrap();
+    let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+    machine
+        .ppu_controller
+        .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count - 1)
+        .unwrap();
+    let mut proven_quiet_window = machine_local_runtime_quiet_window(&mut machine, 1).unwrap();
+    let instruction_step = test_instruction_step(1);
+    let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+    let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+    let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+    service_instruction_runtime_boundaries(
+        &mut machine,
+        &mut machine_step_outcome,
+        &mut arm7tdmi_step_summary,
+        &mut runtime_boundary_accumulator,
+        &instruction_step,
+        None,
+        None,
+        1,
+        None,
+        crate::GbaMachineStepCollection::Full,
+        Some(&mut proven_quiet_window),
+    )
+    .unwrap();
+
+    let performance_counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(performance_counters.runtime_quiet_window_query_count(), 0);
+    assert_eq!(performance_counters.generic_runtime_flush_count(), 0);
+    assert_eq!(performance_counters.proven_exact_boundary_runtime_flush_count(), 1);
+    assert_eq!(performance_counters.exact_runtime_boundary_cycle_count(), 1);
+    assert_eq!(
+        machine_step_outcome
+            .runtime_boundary_diagnostics()
+            .reason_counts()[GbaMachineRuntimeBoundaryDiagnosticReason::PpuPhaseEdge.index()],
+        1
+    );
+}
+
+#[test]
+fn instruction_runtime_boundary_requeries_after_post_instruction_dma() {
+    let mut machine = GbaMachine::new().unwrap();
+    let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+    machine
+        .ppu_controller
+        .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count - 1)
+        .unwrap();
+    let mut proven_quiet_window = machine_local_runtime_quiet_window(&mut machine, 1).unwrap();
+    let instruction_step = test_instruction_step(1);
+    let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+    let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+    let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+    service_instruction_runtime_boundaries(
+        &mut machine,
+        &mut machine_step_outcome,
+        &mut arm7tdmi_step_summary,
+        &mut runtime_boundary_accumulator,
+        &instruction_step,
+        Some(DecodedHandlerKind::ThumbBranch),
+        None,
+        1,
+        Some(GbaMachineDmaServiceSummary::new(1, true)),
+        crate::GbaMachineStepCollection::Full,
+        Some(&mut proven_quiet_window),
+    )
+    .unwrap();
+
+    let performance_counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(performance_counters.proven_exact_boundary_runtime_flush_count(), 0);
+    assert_eq!(performance_counters.generic_runtime_flush_count(), 1);
+    assert_eq!(performance_counters.generic_runtime_flush_without_proof_count(), 1);
+    assert_eq!(
+        performance_counters.generic_runtime_flush_without_proof_handler_counts()[GbaMachineArm7tdmiPerformanceHandlerKind::ThumbBranch.index()],
+        1
+    );
+    assert_eq!(performance_counters.runtime_quiet_window_query_count(), 1);
+    assert_eq!(performance_counters.exact_runtime_boundary_cycle_count(), 1);
+}
+
+#[test]
+fn replay_gate_allows_replay_safe_post_instruction_dma_work() {
+    let mut machine = build_sound1_restart_halfword_store_test_machine();
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert!(instruction_audio_mmio_replay_is_allowed(
+        &instruction_step,
+        GbaMachineDmaServiceSummary::new(1, true),
+    ));
+}
+
+#[test]
+fn replay_gate_blocks_replay_unsafe_post_instruction_dma_work() {
+    let mut machine = build_sound1_restart_halfword_store_test_machine();
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert!(!instruction_audio_mmio_replay_is_allowed(
+        &instruction_step,
+        GbaMachineDmaServiceSummary::new(1, false),
+    ));
+}
+
+#[test]
+fn dma_service_can_skip_shape_diagnostics_while_counting_transfers() {
+    let mut machine = build_sound1_restart_halfword_store_test_machine();
+    let waitcnt_dma_source_address = 0x0200_1C10;
+    let waitcnt_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET);
+
+    write_word(&mut machine, waitcnt_dma_source_address, 0x0000_0414);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            machine
+                .dma_controller
+                .write_source_address(register_bank, GbaDmaChannelId::Dma0, waitcnt_dma_source_address)?;
+            machine
+                .dma_controller
+                .write_destination_address(register_bank, GbaDmaChannelId::Dma0, waitcnt_address)?;
+            machine
+                .dma_controller
+                .write_transfer_unit_count(register_bank, GbaDmaChannelId::Dma0, 1)?;
+            machine
+                .dma_controller
+                .write_control(register_bank, GbaDmaChannelId::Dma0, 0x8000)
+        })
+        .unwrap();
+
+    let dma_service_summary = machine
+        .service_all_pending_dma_transfers_with_audio_mmio_replay_summary_and_diagnostics(false)
+        .unwrap();
+
+    assert_eq!(dma_service_summary.serviced_transfer_count(), 1);
+    assert_eq!(dma_service_summary.diagnostics().transfer_count(), 0);
+}
+
+#[test]
+fn waitcnt_dma_writes_keep_instruction_audio_mmio_replay_timing_available() {
+    let mut machine = build_sound1_restart_halfword_store_test_machine();
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let instruction_cycle_count = instruction_step.cycle_count();
+    let waitcnt_dma_source_address = 0x0200_1C10;
+    let waitcnt_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET);
+
+    write_word(&mut machine, waitcnt_dma_source_address, 0x0000_0414);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            machine
+                .dma_controller
+                .write_source_address(register_bank, GbaDmaChannelId::Dma0, waitcnt_dma_source_address)?;
+            machine
+                .dma_controller
+                .write_destination_address(register_bank, GbaDmaChannelId::Dma0, waitcnt_address)?;
+            machine
+                .dma_controller
+                .write_transfer_unit_count(register_bank, GbaDmaChannelId::Dma0, 1)?;
+            machine
+                .dma_controller
+                .write_control(register_bank, GbaDmaChannelId::Dma0, 0x8000)
+        })
+        .unwrap();
+
+    let dma_service_summary = machine
+        .service_all_pending_dma_transfers_with_audio_mmio_replay_summary()
+        .unwrap();
+    let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+    let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+    let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+
+    assert_eq!(dma_service_summary, GbaMachineDmaServiceSummary::new(1, true));
+    let dma_service_diagnostics = dma_service_summary.diagnostics();
+    assert_eq!(dma_service_diagnostics.transfer_count(), 1);
+    assert_eq!(dma_service_diagnostics.completed_channel_transfer_count(), 1);
+    assert_eq!(dma_service_diagnostics.audio_mmio_replay_unsafe_transfer_count(), 0);
+    assert_eq!(
+        dma_service_diagnostics.trigger_counts()[crate::GbaMachineDmaServiceTrigger::PostInstruction.index()],
+        1
+    );
+    assert_eq!(
+        dma_service_diagnostics.transfer_timing_counts()[emulation_gba_dma::GbaDmaTransferTiming::Immediate.index()],
+        1
+    );
+    assert_eq!(dma_service_diagnostics.channel_counts()[GbaDmaChannelId::Dma0.index()], 1);
+    assert_eq!(
+        dma_service_diagnostics.transfer_width_counts()[emulation_gba_dma::GbaDmaTransferWidth::Halfword.index()],
+        1
+    );
+
+    service_instruction_runtime_boundaries(
+        &mut machine,
+        &mut machine_step_outcome,
+        &mut arm7tdmi_step_summary,
+        &mut runtime_boundary_accumulator,
+        &instruction_step,
+        None,
+        None,
+        instruction_cycle_count,
+        Some(dma_service_summary),
+        crate::GbaMachineStepCollection::Full,
+        None,
+    )
+    .unwrap();
+
+    assert_eq!(runtime_boundary_accumulator.recorded_active_cycle_count, instruction_cycle_count);
+    machine
+        .memory_map
+        .with_io_register_bank(|register_bank| {
+            assert_eq!(register_bank.read_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET))?, 0x0414);
+            assert_eq!(
+                machine
+                    .audio_controller
+                    .current_mixed_stereo_sample(register_bank)?,
+                GbaAudioStereoSample::default(),
+            );
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn machine_step_advances_cartridge_rtc_from_elapsed_cycles() {
+    let mut machine = GbaMachine::new().unwrap();
+    let rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.step(GBA_RTC_SECOND_CYCLE_COUNT).unwrap();
+
+    let cartridge_hardware_state = machine.cartridge_hardware_state().unwrap().unwrap();
+    assert_eq!(cartridge_hardware_state.rtc_time_bytes(), Some([0x00, 0x01, 0x01, 0x06, 0x00, 0x00, 0x01]));
+}
+
+#[test]
+fn eventless_runtime_advance_steps_when_below_all_boundaries() {
+    let mut machine = GbaMachine::new().unwrap();
+    let starting_ppu_phase_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+
+    assert!(try_advance_runtime_eventlessly(&mut machine, 1).unwrap());
+    assert_eq!(machine.ppu_controller.cycles_until_next_phase_edge(), starting_ppu_phase_cycle_count - 1,);
+}
+
+#[test]
+fn eventless_runtime_advance_rejects_exact_audio_boundary() {
+    let mut machine = GbaMachine::new().unwrap();
+    let exact_audio_boundary_cycle_count = machine.audio_controller.cycles_until_next_eventless_boundary();
+    let starting_ppu_phase_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+
+    assert!(!try_advance_runtime_eventlessly(&mut machine, exact_audio_boundary_cycle_count).unwrap());
+    assert_eq!(machine.ppu_controller.cycles_until_next_phase_edge(), starting_ppu_phase_cycle_count,);
+}
+
+#[test]
+fn eventless_runtime_advance_cycle_count_stops_before_the_earliest_boundary() {
+    let mut machine = GbaMachine::new().unwrap();
+    let next_boundary = next_eventless_runtime_boundary(&mut machine).unwrap().unwrap();
+
+    assert_eq!(
+        resolve_eventless_runtime_advance_cycle_count(&mut machine, next_boundary.cycle_count + 16).unwrap(),
+        if next_boundary.cycle_count <= 1 {
+            None
+        } else {
+            Some(next_boundary.cycle_count - 1)
+        },
+    );
+}
+
+#[test]
+fn fresh_eventful_runtime_boundary_does_not_record_live_reconciliation() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let next_boundary = next_eventless_runtime_boundary(&mut machine).unwrap();
+
+    assert!(next_boundary.is_some());
+    assert_eq!(
+        machine
+            .arm7tdmi_performance_counters()
+            .runtime_boundary_live_reconcile_count(),
+        0
+    );
+}
+
+#[test]
+fn eventless_runtime_advance_cycle_count_uses_positive_cached_boundary() {
+    let mut machine = GbaMachine::new().unwrap();
+    let ppu_source_bitmask = GbaMachineRuntimeDeadlineSource::Ppu.bitmask();
+    machine.set_cached_eventful_runtime_boundary(Some((9, ppu_source_bitmask)));
+
+    assert_eq!(resolve_eventless_runtime_advance_cycle_count(&mut machine, 20).unwrap(), Some(8));
+    assert_eq!(machine.cached_eventful_runtime_boundary(), Some(Some((9, ppu_source_bitmask))));
+}
+
+#[test]
+fn eventless_runtime_advance_cycle_count_clamps_stale_cached_boundary_to_ppu_phase_edge() {
+    let mut machine = GbaMachine::new().unwrap();
+    let ppu_source_bitmask = GbaMachineRuntimeDeadlineSource::Ppu.bitmask();
+    let ppu_advance_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge() - 5;
+    machine
+        .ppu_controller
+        .advance_cycles_without_phase_edge(ppu_advance_cycle_count)
+        .unwrap();
+    machine.set_cached_eventful_runtime_boundary(Some((20, ppu_source_bitmask)));
+
+    assert_eq!(resolve_eventless_runtime_advance_cycle_count(&mut machine, 20).unwrap(), Some(4));
+}
+
+#[test]
+fn next_eventless_runtime_boundary_clamps_stale_cached_boundary_to_live_ppu_phase_edge() {
+    let mut machine = GbaMachine::new().unwrap();
+    let ppu_source_bitmask = GbaMachineRuntimeDeadlineSource::Ppu.bitmask();
+    let ppu_advance_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge() - 6;
+    machine
+        .ppu_controller
+        .advance_cycles_without_phase_edge(ppu_advance_cycle_count)
+        .unwrap();
+    machine.set_cached_eventful_runtime_boundary(Some((20, ppu_source_bitmask)));
+
+    let next_boundary = next_eventless_runtime_boundary(&mut machine).unwrap().unwrap();
+
+    assert_eq!(next_boundary.cycle_count, 6);
+    assert!(
+        next_boundary
+            .reasons
+            .contains(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge)
+    );
+    assert_eq!(machine.cached_eventful_runtime_boundary(), Some(Some((6, ppu_source_bitmask))));
+}
+
+#[test]
+fn stale_cached_eventful_runtime_boundary_records_live_reconciliation_source() {
+    let mut machine = GbaMachine::new().unwrap();
+    let ppu_source_bitmask = GbaMachineRuntimeDeadlineSource::Ppu.bitmask();
+    let ppu_advance_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge() - 6;
+    machine
+        .ppu_controller
+        .advance_cycles_without_phase_edge(ppu_advance_cycle_count)
+        .unwrap();
+    machine.set_cached_eventful_runtime_boundary(Some((20, ppu_source_bitmask)));
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let next_boundary = next_eventless_runtime_boundary(&mut machine).unwrap().unwrap();
+    let performance_counters = machine.arm7tdmi_performance_counters();
+
+    assert_eq!(next_boundary.cycle_count, 6);
+    assert_eq!(performance_counters.runtime_boundary_live_reconcile_count(), 1);
+    assert_eq!(
+        performance_counters.runtime_boundary_live_reconcile_source_counts()[GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource::Ppu.index()],
+        1
+    );
+}
+
+#[test]
+fn eventless_runtime_advance_cycle_count_clamps_stale_cached_boundary_to_timer_overflow() {
+    let mut machine = GbaMachine::new().unwrap();
+    let ppu_source_bitmask = GbaMachineRuntimeDeadlineSource::Ppu.bitmask();
+    machine
+        .timer_controller
+        .write_reload(GbaTimerId::Timer0, 0xFFFE);
+    machine
+        .timer_controller
+        .write_control(machine.memory_map.io_register_bank_mut().unwrap(), GbaTimerId::Timer0, 0x0080)
+        .unwrap();
+    machine.set_cached_eventful_runtime_boundary(Some((20, ppu_source_bitmask)));
+
+    assert_eq!(resolve_eventless_runtime_advance_cycle_count(&mut machine, 20).unwrap(), Some(1));
+}
+
+#[test]
+fn eventless_runtime_advance_cycle_count_publishes_due_cached_boundary() {
+    let mut machine = GbaMachine::new().unwrap();
+    let timer_source_bitmask = GbaMachineRuntimeDeadlineSource::Timer.bitmask();
+    machine.set_cached_eventful_runtime_boundary(Some((0, timer_source_bitmask)));
+
+    assert_eq!(resolve_eventless_runtime_advance_cycle_count(&mut machine, 20).unwrap(), None);
+    assert_eq!(machine.cached_eventful_runtime_boundary(), Some(Some((0, timer_source_bitmask))));
+    assert_eq!(machine.cached_non_low_power_scheduler_runtime_boundary(), Some(Some((0, timer_source_bitmask))));
+}
+
+#[test]
+fn exact_boundary_service_handles_live_timer_overflow_even_when_cached_reasons_omit_timer() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine
+        .timer_controller
+        .write_reload(GbaTimerId::Timer0, 0xFFFF);
+    machine
+        .timer_controller
+        .write_control(machine.memory_map.io_register_bank_mut().unwrap(), GbaTimerId::Timer0, 0x0080)
+        .unwrap();
+    let mut boundary_reasons = GbaMachineRuntimeBoundaryReasonSet::default();
+    boundary_reasons.insert(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge);
+
+    let exact_step = service_exact_runtime_boundary_cycle(&mut machine, boundary_reasons, 0, false).unwrap();
+
+    assert_eq!(exact_step.timer_step_chunk.overflow_count(GbaTimerId::Timer0), 1);
+}
+
+#[test]
+fn exact_boundary_service_handles_live_ppu_edge_even_when_cached_reasons_omit_ppu() {
+    let mut machine = GbaMachine::new().unwrap();
+    let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+    machine
+        .ppu_controller
+        .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count - 1)
+        .unwrap();
+    let mut boundary_reasons = GbaMachineRuntimeBoundaryReasonSet::default();
+    boundary_reasons.insert(GbaMachineRuntimeBoundaryReason::AudioSample);
+
+    service_exact_runtime_boundary_cycle(&mut machine, boundary_reasons, 0, false).unwrap();
+}
+
+#[test]
+fn proven_quiet_window_rechecks_live_timer_boundary_before_eventless_advance() {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut stale_quiet_window = GbaMachineLocalQuietWindowProof::capped_by_request(10);
+    machine
+        .timer_controller
+        .write_reload(GbaTimerId::Timer0, 0xFFFE);
+    machine
+        .timer_controller
+        .write_control(machine.memory_map.io_register_bank_mut().unwrap(), GbaTimerId::Timer0, 0x0080)
+        .unwrap();
+    let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+    let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+    let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+
+    service_runtime_step_cycles_with_proven_quiet_window(
+        &mut machine,
+        &mut machine_step_outcome,
+        &mut arm7tdmi_step_summary,
+        &mut runtime_boundary_accumulator,
+        2,
+        crate::GbaMachineStepCollection::Full,
+        Some(&mut stale_quiet_window),
+    )
+    .unwrap();
+
+    assert_eq!(machine.timer_controller.cycles_until_next_eventless_boundary(), Some(2));
+    assert_eq!(stale_quiet_window, GbaMachineLocalQuietWindowProof::default());
+}
+
+#[test]
+fn exact_eventless_runtime_boundary_uses_cached_boundary_state() {
+    let mut machine = GbaMachine::new().unwrap();
+    let ppu_source_bitmask = GbaMachineRuntimeDeadlineSource::Ppu.bitmask();
+
+    machine.set_cached_eventful_runtime_boundary(Some((0, ppu_source_bitmask)));
+    assert!(exact_eventless_runtime_boundary_is_due(&mut machine).unwrap());
+    assert_eq!(machine.cached_eventful_runtime_boundary(), Some(Some((0, ppu_source_bitmask))));
+    assert_eq!(machine.cached_non_low_power_scheduler_runtime_boundary(), Some(Some((0, ppu_source_bitmask))));
+
+    machine.set_cached_eventful_runtime_boundary(Some((7, ppu_source_bitmask)));
+    assert!(!exact_eventless_runtime_boundary_is_due(&mut machine).unwrap());
+    assert_eq!(machine.cached_eventful_runtime_boundary(), Some(Some((7, ppu_source_bitmask))));
+
+    machine.set_cached_eventful_runtime_boundary(None);
+    assert!(!exact_eventless_runtime_boundary_is_due(&mut machine).unwrap());
+    assert_eq!(machine.cached_eventful_runtime_boundary(), Some(None));
+}
+
+#[test]
+fn exact_eventless_runtime_boundary_publishes_live_due_ppu_when_cached_boundary_is_positive() {
+    let mut machine = GbaMachine::new().unwrap();
+    let ppu_source_bitmask = GbaMachineRuntimeDeadlineSource::Ppu.bitmask();
+    let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+    machine
+        .ppu_controller
+        .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count)
+        .unwrap();
+    machine.set_cached_eventful_runtime_boundary(Some((7, ppu_source_bitmask)));
+
+    assert!(exact_eventless_runtime_boundary_is_due(&mut machine).unwrap());
+    assert_eq!(machine.cached_eventful_runtime_boundary(), Some(Some((0, ppu_source_bitmask))));
+    assert_eq!(machine.cached_non_low_power_scheduler_runtime_boundary(), Some(Some((0, ppu_source_bitmask))));
+}
+
+#[test]
+fn runtime_hardware_chunk_preserves_unserviced_deadline_cache_entries() {
+    let mut machine = GbaMachine::new().unwrap();
+    let audio_boundary_cycle_count = machine.audio_controller.cycles_until_next_eventless_boundary();
+    let ppu_boundary_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+    assert!(audio_boundary_cycle_count < ppu_boundary_cycle_count);
+
+    machine
+        .refreshed_runtime_deadline_cycle_count(GbaMachineRuntimeDeadlineSource::Ppu)
+        .unwrap();
+    machine
+        .refreshed_runtime_deadline_cycle_count(GbaMachineRuntimeDeadlineSource::Audio)
+        .unwrap();
+    machine
+        .refreshed_runtime_deadline_cycle_count(GbaMachineRuntimeDeadlineSource::Timer)
+        .unwrap();
+
+    let runtime_hardware_step = step_runtime_hardware_chunk(&mut machine, audio_boundary_cycle_count).unwrap();
+
+    assert!(!runtime_hardware_step.audio_step_chunk.is_eventless());
+    assert!(runtime_hardware_step.ppu_runtime_step_outcome.is_eventless());
+    assert_eq!(
+        machine
+            .cached_runtime_deadline_cycle_count(GbaMachineRuntimeDeadlineSource::Ppu)
+            .unwrap(),
+        Some(ppu_boundary_cycle_count - audio_boundary_cycle_count),
+    );
+}
+
+#[test]
+fn runtime_boundary_service_preserves_active_cycle_accounting_at_exact_boundaries() {
+    let mut machine = GbaMachine::new().unwrap();
+    let next_boundary = next_eventless_runtime_boundary(&mut machine).unwrap().unwrap();
+    let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+    let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+    let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+    arm7tdmi_step_summary.machine_active_cycle_count = next_boundary.cycle_count;
+
+    service_runtime_step_cycles(
+        &mut machine,
+        &mut machine_step_outcome,
+        &mut arm7tdmi_step_summary,
+        &mut runtime_boundary_accumulator,
+        next_boundary.cycle_count,
+        crate::GbaMachineStepCollection::Full,
+    )
+    .unwrap();
+
+    assert_eq!(runtime_boundary_accumulator.recorded_active_cycle_count, next_boundary.cycle_count);
+    runtime_boundary_accumulator
+        .finalize(&mut arm7tdmi_step_summary, &mut machine_step_outcome)
+        .unwrap();
+}
+
+#[test]
+fn runtime_boundary_diagnostics_record_eventless_advances_only_for_full_collection() {
+    let mut full_machine = GbaMachine::new().unwrap();
+    let mut runtime_essentials_machine = GbaMachine::new().unwrap();
+    let mut full_outcome = crate::GbaMachineStepOutcome::default();
+    let mut runtime_essentials_outcome = crate::GbaMachineStepOutcome::default();
+    let mut full_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+    let mut runtime_essentials_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+    let mut full_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+    let mut runtime_essentials_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+    full_step_summary.machine_active_cycle_count = 1;
+    runtime_essentials_step_summary.machine_active_cycle_count = 1;
+
+    service_runtime_step_cycles(
+        &mut full_machine,
+        &mut full_outcome,
+        &mut full_step_summary,
+        &mut full_boundary_accumulator,
+        1,
+        crate::GbaMachineStepCollection::Full,
+    )
+    .unwrap();
+    service_runtime_step_cycles(
+        &mut runtime_essentials_machine,
+        &mut runtime_essentials_outcome,
+        &mut runtime_essentials_step_summary,
+        &mut runtime_essentials_boundary_accumulator,
+        1,
+        crate::GbaMachineStepCollection::RuntimeEssentials,
+    )
+    .unwrap();
+
+    assert_eq!(
+        full_outcome
+            .runtime_boundary_diagnostics()
+            .eventless_advance_count(),
+        1
+    );
+    assert_eq!(
+        runtime_essentials_outcome
+            .runtime_boundary_diagnostics()
+            .eventless_advance_count(),
+        0
+    );
+}
+
+#[test]
+fn runtime_service_matches_randomized_local_window_splits() {
+    const TOTAL_RUNTIME_CYCLE_COUNT: u32 = 5_000;
+
+    let whole_window_run = service_runtime_cycle_windows_for_test(&[TOTAL_RUNTIME_CYCLE_COUNT]);
+    let split_window_run = service_runtime_cycle_windows_for_test(&deterministic_runtime_window_sequence(TOTAL_RUNTIME_CYCLE_COUNT));
+
+    assert_eq!(split_window_run.step_summary, whole_window_run.step_summary);
+    assert_eq!(
+        split_window_run
+            .machine
+            .ppu_controller
+            .cycles_until_next_phase_edge(),
+        whole_window_run
+            .machine
+            .ppu_controller
+            .cycles_until_next_phase_edge()
+    );
+    assert_eq!(
+        split_window_run
+            .machine
+            .audio_controller
+            .cycles_until_next_eventless_boundary(),
+        whole_window_run
+            .machine
+            .audio_controller
+            .cycles_until_next_eventless_boundary()
+    );
+    assert_eq!(
+        split_window_run
+            .machine
+            .timer_controller
+            .cycles_until_next_eventless_boundary(),
+        whole_window_run
+            .machine
+            .timer_controller
+            .cycles_until_next_eventless_boundary()
+    );
+}
+
+#[test]
+fn runtime_boundary_diagnostics_record_exact_boundary_reasons() {
+    let mut machine = GbaMachine::new().unwrap();
+    let next_boundary = next_eventless_runtime_boundary(&mut machine).unwrap().unwrap();
+    let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+    let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+    let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+    arm7tdmi_step_summary.machine_active_cycle_count = next_boundary.cycle_count;
+
+    service_runtime_step_cycles(
+        &mut machine,
+        &mut machine_step_outcome,
+        &mut arm7tdmi_step_summary,
+        &mut runtime_boundary_accumulator,
+        next_boundary.cycle_count,
+        crate::GbaMachineStepCollection::Full,
+    )
+    .unwrap();
+
+    let diagnostics = machine_step_outcome.runtime_boundary_diagnostics();
+    assert_eq!(diagnostics.exact_boundary_cycle_count(), 1);
+    assert_eq!(diagnostics.hardware_chunk_count(), 0);
+    assert_eq!(diagnostics.eventless_advance_count(), 1);
+    for boundary_reason in [
+        GbaMachineRuntimeBoundaryReason::PpuPhaseEdge,
+        GbaMachineRuntimeBoundaryReason::AudioSample,
+        GbaMachineRuntimeBoundaryReason::TimerOverflow,
+        GbaMachineRuntimeBoundaryReason::SerialTransfer,
+        GbaMachineRuntimeBoundaryReason::IrqEntryDeadline,
+        GbaMachineRuntimeBoundaryReason::LowPowerWake,
+        GbaMachineRuntimeBoundaryReason::AudioMmioReplayWrite,
+    ] {
+        let diagnostic_reason = boundary_reason.diagnostic_reason();
+        assert_eq!(
+            diagnostics.reason_counts()[diagnostic_reason.index()] != 0,
+            next_boundary.reasons.contains(boundary_reason),
+            "unexpected diagnostic count for {}",
+            diagnostic_reason.label(),
+        );
+    }
+}
+
+#[test]
+fn proven_quiet_window_services_exact_eventful_boundary_without_requery() {
+    let mut machine = GbaMachine::new().unwrap();
+    let next_boundary = next_eventless_runtime_boundary(&mut machine).unwrap().unwrap();
+    let mut proven_quiet_window = machine_local_runtime_quiet_window(&mut machine, next_boundary.cycle_count).unwrap();
+    let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+    let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+    let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+    arm7tdmi_step_summary.machine_active_cycle_count = next_boundary.cycle_count;
+
+    assert_eq!(machine.arm7tdmi_runtime_safe_active_block_proven_exact_boundary_flush_count(), 0);
+    service_runtime_step_cycles_with_proven_quiet_window(
+        &mut machine,
+        &mut machine_step_outcome,
+        &mut arm7tdmi_step_summary,
+        &mut runtime_boundary_accumulator,
+        next_boundary.cycle_count,
+        crate::GbaMachineStepCollection::Full,
+        Some(&mut proven_quiet_window),
+    )
+    .unwrap();
+
+    assert_eq!(machine.arm7tdmi_runtime_safe_active_block_proven_exact_boundary_flush_count(), 1);
+    assert_eq!(proven_quiet_window.cycle_count(), 0);
+    assert_eq!(runtime_boundary_accumulator.recorded_active_cycle_count, next_boundary.cycle_count);
+    let diagnostics = machine_step_outcome.runtime_boundary_diagnostics();
+    assert_eq!(diagnostics.exact_boundary_cycle_count(), 1);
+    assert_eq!(diagnostics.eventless_advance_count(), 1);
+    runtime_boundary_accumulator
+        .finalize(&mut arm7tdmi_step_summary, &mut machine_step_outcome)
+        .unwrap();
+}
+
+#[test]
+fn proven_quiet_window_services_inner_eventful_boundary_without_requery_when_remainder_is_live_quiet() {
+    let mut machine = GbaMachine::new().unwrap();
+    let next_boundary = next_eventless_runtime_boundary(&mut machine).unwrap().unwrap();
+    let mut proven_quiet_window = machine_local_runtime_quiet_window(&mut machine, next_boundary.cycle_count).unwrap();
+    let active_cycle_count = next_boundary.cycle_count + 2;
+    let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+    let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+    let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+    arm7tdmi_step_summary.machine_active_cycle_count = active_cycle_count;
+
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+    service_runtime_step_cycles_with_proven_quiet_window(
+        &mut machine,
+        &mut machine_step_outcome,
+        &mut arm7tdmi_step_summary,
+        &mut runtime_boundary_accumulator,
+        active_cycle_count,
+        crate::GbaMachineStepCollection::Full,
+        Some(&mut proven_quiet_window),
+    )
+    .unwrap();
+
+    let performance_counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(performance_counters.runtime_quiet_window_query_count(), 0);
+    assert_eq!(performance_counters.generic_runtime_flush_count(), 0);
+    assert_eq!(performance_counters.proven_exact_boundary_runtime_flush_count(), 1);
+    assert_eq!(proven_quiet_window.cycle_count(), 0);
+    assert_eq!(runtime_boundary_accumulator.recorded_active_cycle_count, active_cycle_count);
+    let diagnostics = machine_step_outcome.runtime_boundary_diagnostics();
+    assert_eq!(diagnostics.exact_boundary_cycle_count(), 1);
+    assert_eq!(diagnostics.eventless_advance_count(), 2);
+}
+
+#[test]
+fn proven_quiet_window_services_irq_entry_deadline_without_requery() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(3);
+    let mut proven_quiet_window = machine_local_runtime_quiet_window(&mut machine, 3).unwrap();
+    let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+    let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+    let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+    consume_machine_active_cycles(&mut machine, &mut arm7tdmi_step_summary, 3).unwrap();
+    service_runtime_step_cycles_with_proven_quiet_window(
+        &mut machine,
+        &mut machine_step_outcome,
+        &mut arm7tdmi_step_summary,
+        &mut runtime_boundary_accumulator,
+        3,
+        crate::GbaMachineStepCollection::Full,
+        Some(&mut proven_quiet_window),
+    )
+    .unwrap();
+
+    let performance_counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(performance_counters.runtime_quiet_window_query_count(), 0);
+    assert_eq!(performance_counters.generic_runtime_flush_count(), 0);
+    assert_eq!(performance_counters.proven_eventless_runtime_flush_count(), 1);
+    assert_eq!(proven_quiet_window.cycle_count(), 0);
+    assert_eq!(runtime_boundary_accumulator.recorded_active_cycle_count, 3);
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(0));
+}
+
+#[test]
+fn proven_quiet_window_keeps_low_power_wake_on_generic_path() {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut proven_quiet_window =
+        GbaMachineLocalQuietWindowProof::stopped_by_boundary(GbaMachineRuntimeBoundary::new(3, GbaMachineRuntimeBoundaryReason::LowPowerWake));
+    let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+    let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+    let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+    service_runtime_step_cycles_with_proven_quiet_window(
+        &mut machine,
+        &mut machine_step_outcome,
+        &mut arm7tdmi_step_summary,
+        &mut runtime_boundary_accumulator,
+        3,
+        crate::GbaMachineStepCollection::Full,
+        Some(&mut proven_quiet_window),
+    )
+    .unwrap();
+
+    let performance_counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(performance_counters.proven_eventless_runtime_flush_count(), 0);
+    assert_eq!(performance_counters.generic_runtime_flush_count(), 1);
+    assert_eq!(performance_counters.runtime_quiet_window_query_count(), 1);
+}
+
+#[test]
+fn proven_exact_eventful_quiet_window_rechecks_live_timer_boundary_before_prefix() {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut proven_quiet_window =
+        GbaMachineLocalQuietWindowProof::stopped_by_boundary(GbaMachineRuntimeBoundary::new(3, GbaMachineRuntimeBoundaryReason::PpuPhaseEdge));
+    machine
+        .timer_controller
+        .write_reload(GbaTimerId::Timer0, 0xFFFE);
+    machine
+        .timer_controller
+        .write_control(machine.memory_map.io_register_bank_mut().unwrap(), GbaTimerId::Timer0, 0x0080)
+        .unwrap();
+    let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+    let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+    let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+    service_runtime_step_cycles_with_proven_quiet_window(
+        &mut machine,
+        &mut machine_step_outcome,
+        &mut arm7tdmi_step_summary,
+        &mut runtime_boundary_accumulator,
+        3,
+        crate::GbaMachineStepCollection::Full,
+        Some(&mut proven_quiet_window),
+    )
+    .unwrap();
+
+    let performance_counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(performance_counters.proven_exact_boundary_runtime_flush_count(), 0);
+    assert_eq!(performance_counters.generic_runtime_flush_count(), 1);
+    assert!(
+        machine_step_outcome
+            .runtime_boundary_diagnostics()
+            .failed_eventless_advance_count()
+            != 0
+    );
+}
+
+struct RuntimeCycleWindowRun {
+    machine: GbaMachine,
+    step_summary: super::GbaMachineArm7tdmiStepSummary,
+}
+
+fn service_runtime_cycle_windows_for_test(runtime_cycle_windows: &[u32]) -> RuntimeCycleWindowRun {
+    let total_runtime_cycle_count = runtime_cycle_windows.iter().copied().sum();
+    let mut machine = GbaMachine::new().unwrap();
+    let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+    let mut step_summary = super::GbaMachineArm7tdmiStepSummary {
+        machine_active_cycle_count: total_runtime_cycle_count,
+        ..Default::default()
+    };
+    let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+
+    for &runtime_cycle_window in runtime_cycle_windows {
+        service_runtime_step_cycles(
+            &mut machine,
+            &mut machine_step_outcome,
+            &mut step_summary,
+            &mut runtime_boundary_accumulator,
+            runtime_cycle_window,
+            crate::GbaMachineStepCollection::RuntimeEssentials,
+        )
+        .unwrap();
+    }
+
+    runtime_boundary_accumulator
+        .finalize(&mut step_summary, &mut machine_step_outcome)
+        .unwrap();
+
+    RuntimeCycleWindowRun { machine, step_summary }
+}
+
+fn deterministic_runtime_window_sequence(total_runtime_cycle_count: u32) -> Vec<u32> {
+    let mut remaining_cycle_count = total_runtime_cycle_count;
+    let mut runtime_cycle_windows = Vec::new();
+    let mut random_state = 0xC0DE_5197u32;
+
+    while remaining_cycle_count != 0 {
+        random_state = random_state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let max_window_cycle_count = remaining_cycle_count.min(197);
+        let runtime_cycle_window = (random_state % max_window_cycle_count).saturating_add(1);
+        runtime_cycle_windows.push(runtime_cycle_window);
+        remaining_cycle_count -= runtime_cycle_window;
+    }
+
+    runtime_cycle_windows
+}
+
+const fn test_instruction_step(cycle_count: u32) -> GbaMachineArm7tdmiInstructionStep {
+    GbaMachineArm7tdmiInstructionStep::new(
+        cycle_count,
+        ArmExecutionMode::Arm,
+        0x0800_0000,
+        0,
+        GbaMachineArm7tdmiInstructionExecutionOutcome::WiiUVirtualConsoleNoOp,
+        None,
+    )
+}
+
+#[test]
+fn one_cycle_runtime_boundaries_use_exact_service_instead_of_broad_hardware_chunks() {
+    let mut machine = GbaMachine::new().unwrap();
+    let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+    assert!(ppu_phase_edge_cycle_count > 1);
+    machine
+        .ppu_controller
+        .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count - 1)
+        .unwrap();
+
+    let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+    let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+    let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+    arm7tdmi_step_summary.machine_active_cycle_count = 1;
+
+    service_runtime_step_cycles(
+        &mut machine,
+        &mut machine_step_outcome,
+        &mut arm7tdmi_step_summary,
+        &mut runtime_boundary_accumulator,
+        1,
+        crate::GbaMachineStepCollection::Full,
+    )
+    .unwrap();
+
+    let diagnostics = machine_step_outcome.runtime_boundary_diagnostics();
+    assert_eq!(runtime_boundary_accumulator.recorded_active_cycle_count, 1);
+    assert_eq!(diagnostics.exact_boundary_cycle_count(), 1);
+    assert_eq!(diagnostics.hardware_chunk_count(), 0);
+    assert_eq!(diagnostics.reason_counts()[GbaMachineRuntimeBoundaryDiagnosticReason::PpuPhaseEdge.index()], 1);
+    assert_eq!(
+        arm7tdmi_step_summary
+            .ppu_runtime_step_outcome
+            .ppu_step_outcome
+            .hblank_start_count(),
+        1
+    );
+}
+
+#[test]
+fn due_now_runtime_boundaries_use_exact_service_instead_of_broad_hardware_chunks() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine.set_cached_eventful_runtime_boundary(Some((0, GbaMachineRuntimeDeadlineSource::Ppu.bitmask())));
+    let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+    let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+    let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+    arm7tdmi_step_summary.machine_active_cycle_count = 1;
+
+    service_runtime_step_cycles(
+        &mut machine,
+        &mut machine_step_outcome,
+        &mut arm7tdmi_step_summary,
+        &mut runtime_boundary_accumulator,
+        1,
+        crate::GbaMachineStepCollection::Full,
+    )
+    .unwrap();
+
+    let diagnostics = machine_step_outcome.runtime_boundary_diagnostics();
+    assert_eq!(runtime_boundary_accumulator.recorded_active_cycle_count, 1);
+    assert_eq!(diagnostics.exact_boundary_cycle_count(), 1);
+    assert_eq!(diagnostics.hardware_chunk_count(), 0);
+    assert_eq!(diagnostics.reason_counts()[GbaMachineRuntimeBoundaryDiagnosticReason::PpuPhaseEdge.index()], 1);
+}
+
+#[test]
+fn exact_service_matches_broad_hardware_chunk_for_simultaneous_ppu_timer_boundary() {
+    let mut exact_machine = build_timer0_overflow_irq_test_machine();
+    let mut broad_machine = build_timer0_overflow_irq_test_machine();
+    let ppu_phase_edge_cycle_count = exact_machine.ppu_controller.cycles_until_next_phase_edge();
+    assert!(ppu_phase_edge_cycle_count > 1);
+    exact_machine
+        .ppu_controller
+        .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count - 1)
+        .unwrap();
+    broad_machine
+        .ppu_controller
+        .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count - 1)
+        .unwrap();
+
+    let next_boundary = next_eventless_runtime_boundary(&mut exact_machine)
+        .unwrap()
+        .unwrap();
+    assert_eq!(next_boundary.cycle_count, 1);
+    assert!(
+        next_boundary
+            .reasons
+            .contains(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge)
+    );
+    assert!(
+        next_boundary
+            .reasons
+            .contains(GbaMachineRuntimeBoundaryReason::TimerOverflow)
+    );
+    let exact_step = service_exact_runtime_boundary_cycle(&mut exact_machine, next_boundary.reasons, 0, false).unwrap();
+    let broad_step = step_runtime_hardware_chunk(&mut broad_machine, 1).unwrap();
+
+    let mut exact_step_without_dma_accounting = exact_step;
+    exact_step_without_dma_accounting.ppu_dma_boundary_summary = super::GbaMachinePpuDmaBoundarySummary::default();
+    exact_step_without_dma_accounting.timer_overflow_irq_delay_handled_counts_at_exact_boundary = [0; super::GBA_TIMER_COUNT];
+    assert_eq!(exact_step_without_dma_accounting, broad_step);
+    assert_eq!(exact_step.ppu_dma_boundary_summary.hblank_trigger_count, 1);
+    assert_eq!(read_timer0_count(&exact_machine), read_timer0_count(&broad_machine));
+    assert_eq!(
+        exact_machine.ppu_controller.cycles_until_next_phase_edge(),
+        broad_machine.ppu_controller.cycles_until_next_phase_edge()
+    );
+    assert_eq!(
+        exact_machine
+            .memory_map
+            .io_register_bank()
+            .unwrap()
+            .interrupt_request(),
+        broad_machine
+            .memory_map
+            .io_register_bank()
+            .unwrap()
+            .interrupt_request(),
+    );
+}
+
+#[test]
+fn exact_service_eventlessly_advances_active_serial_transfer_during_due_ppu_boundary_cycle() {
+    let mut exact_machine = GbaMachine::new().unwrap();
+    let mut broad_machine = GbaMachine::new().unwrap();
+    exact_machine.write_serial_mode_control(0x0000).unwrap();
+    broad_machine.write_serial_mode_control(0x0000).unwrap();
+    exact_machine.activate_secondary_normal_transfer(64).unwrap();
+    broad_machine.activate_secondary_normal_transfer(64).unwrap();
+    let ppu_phase_edge_cycle_count = exact_machine.ppu_controller.cycles_until_next_phase_edge();
+    assert!(ppu_phase_edge_cycle_count > 1);
+    exact_machine
+        .ppu_controller
+        .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count)
+        .unwrap();
+    broad_machine
+        .ppu_controller
+        .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count)
+        .unwrap();
+
+    let next_boundary = next_eventless_runtime_boundary(&mut exact_machine)
+        .unwrap()
+        .unwrap();
+    assert_eq!(next_boundary.cycle_count, 0);
+    assert!(
+        next_boundary
+            .reasons
+            .contains(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge)
+    );
+    assert!(
+        !next_boundary
+            .reasons
+            .contains(GbaMachineRuntimeBoundaryReason::SerialTransfer)
+    );
+    let exact_step = service_exact_runtime_boundary_cycle(&mut exact_machine, next_boundary.reasons, 0, false).unwrap();
+    let broad_step = step_runtime_hardware_chunk(&mut broad_machine, 1).unwrap();
+
+    assert_eq!(exact_step.active_cycle_count, broad_step.active_cycle_count);
+    assert_eq!(exact_step.timer_step_chunk, broad_step.timer_step_chunk);
+    assert_eq!(exact_step.audio_step_chunk, broad_step.audio_step_chunk);
+    assert_eq!(exact_step.ppu_runtime_step_outcome, broad_step.ppu_runtime_step_outcome);
+    assert_eq!(exact_step.serial_step_outcome, GbaSerialStepOutcome::default());
+    assert_eq!(exact_step.ppu_dma_boundary_summary.hblank_trigger_count, 1);
+    assert_eq!(
+        exact_machine.active_serial_transfer().unwrap(),
+        Some(GbaSerialTransferRequest::Normal8 {
+            send_data: 0,
+            remaining_cycle_count: 63,
+            total_cycle_count: 64,
+        })
+    );
+    assert_eq!(exact_machine.active_serial_transfer().unwrap(), broad_machine.active_serial_transfer().unwrap());
+}
+
+#[test]
+fn due_ppu_boundary_services_hblank_dma_before_public_step_fallback() {
+    let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, 0x0200_0200, 0x1111);
+    write_halfword(&mut machine, 0x0200_0202, 0x2222);
+    configure_dma_registers(&mut machine, GbaDmaChannelId::Dma1, 0x0200_0200, 0x0300_0200, 1, 0xA200);
+    let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+    machine
+        .ppu_controller
+        .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count)
+        .unwrap();
+
+    let mut step_outcome = crate::GbaMachineStepOutcome::default();
+    machine
+        .step_into_with_collection(1, &mut step_outcome, crate::GbaMachineStepCollection::Full)
+        .unwrap();
+
+    assert_eq!(step_outcome.ppu_step_outcome().hblank_start_count(), 1);
+    assert_eq!(step_outcome.hblank_dma_activation_count(), 1);
+    assert_eq!(step_outcome.serviced_dma_transfer_count(), 1);
+    assert_eq!(read_halfword(&machine, 0x0300_0200), 0x1111);
+    assert_eq!(read_halfword(&machine, 0x0300_0202), 0);
+}
+
+#[test]
+fn exact_timer_boundary_consumes_timer_irq_delay_with_remaining_cycles() {
+    let mut machine = build_timer0_overflow_irq_test_machine();
+    let next_boundary = next_eventless_runtime_boundary(&mut machine).unwrap().unwrap();
+
+    assert_eq!(next_boundary.cycle_count, 1);
+    assert!(
+        next_boundary
+            .reasons
+            .contains(GbaMachineRuntimeBoundaryReason::TimerOverflow)
+    );
+
+    let exact_step = service_exact_runtime_boundary_cycle(&mut machine, next_boundary.reasons, 3, false).unwrap();
+
+    assert_eq!(exact_step.timer_step_chunk.overflow_count(GbaTimerId::Timer0), 1);
+    assert_eq!(
+        exact_step.timer_overflow_irq_delay_handled_counts_at_exact_boundary[GbaTimerId::Timer0.index()],
+        1
+    );
+    assert_eq!(machine.arm7tdmi_irq_entry_delay_remaining_cycles, Some(4));
+}
+
+#[test]
+fn runtime_essentials_keeps_timer_irq_timing_without_public_timer_chunks() {
+    let mut full_machine = build_timer0_overflow_irq_test_machine();
+    let mut runtime_essentials_machine = build_timer0_overflow_irq_test_machine();
+    let mut full_outcome = crate::GbaMachineStepOutcome::default();
+    let mut runtime_essentials_outcome = crate::GbaMachineStepOutcome::default();
+
+    full_machine
+        .step_into_with_collection(1, &mut full_outcome, crate::GbaMachineStepCollection::Full)
+        .unwrap();
+    runtime_essentials_machine
+        .step_into_with_collection(1, &mut runtime_essentials_outcome, crate::GbaMachineStepCollection::RuntimeEssentials)
+        .unwrap();
+
+    assert_eq!(
+        full_outcome
+            .timer_step_outcome()
+            .overflow_count(GbaTimerId::Timer0),
+        1
+    );
+    assert_eq!(
+        runtime_essentials_outcome
+            .timer_step_outcome()
+            .overflow_count(GbaTimerId::Timer0),
+        0
+    );
+    assert_eq!(read_timer0_count(&runtime_essentials_machine), read_timer0_count(&full_machine));
+    assert_eq!(
+        runtime_essentials_machine
+            .memory_map
+            .io_register_bank()
+            .unwrap()
+            .interrupt_request(),
+        full_machine
+            .memory_map
+            .io_register_bank()
+            .unwrap()
+            .interrupt_request()
+    );
+    assert_eq!(
+        runtime_essentials_machine.arm7tdmi_irq_entry_delay_remaining_cycles,
+        full_machine.arm7tdmi_irq_entry_delay_remaining_cycles
+    );
+}
+
+#[test]
+fn eventless_runtime_boundary_reports_the_earliest_default_boundary() {
+    let mut machine = GbaMachine::new().unwrap();
+    let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+    let audio_boundary_cycle_count = machine.audio_controller.cycles_until_next_eventless_boundary();
+    let next_boundary = next_eventless_runtime_boundary(&mut machine).unwrap().unwrap();
+
+    assert_eq!(next_boundary.cycle_count, ppu_phase_edge_cycle_count.min(audio_boundary_cycle_count));
+    assert_eq!(
+        next_boundary
+            .reasons
+            .contains(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge),
+        ppu_phase_edge_cycle_count == next_boundary.cycle_count,
+    );
+    assert_eq!(
+        next_boundary
+            .reasons
+            .contains(GbaMachineRuntimeBoundaryReason::AudioSample),
+        audio_boundary_cycle_count == next_boundary.cycle_count,
+    );
+}
+
+#[test]
+fn local_quiet_window_reports_request_cap_without_a_near_boundary() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    let quiet_window = machine_local_runtime_quiet_window(&mut machine, 10).unwrap();
+
+    assert_eq!(quiet_window.cycle_count(), 10);
+    assert_eq!(quiet_window.stopping_reasons(), None);
+}
+
+#[test]
+fn local_quiet_window_reports_the_boundary_that_stops_the_proof() {
+    let mut machine = GbaMachine::new().unwrap();
+    let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+    assert!(ppu_phase_edge_cycle_count > 1);
+    machine
+        .ppu_controller
+        .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count - 1)
+        .unwrap();
+
+    let quiet_window = machine_local_runtime_quiet_window(&mut machine, 10).unwrap();
+    let stopping_reasons = quiet_window
+        .stopping_reasons()
+        .expect("expected the quiet-window proof to stop at a PPU boundary");
+
+    assert_eq!(quiet_window.cycle_count(), 1);
+    assert!(stopping_reasons.contains(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge));
+}
+
+#[test]
+fn local_quiet_window_eventless_prefix_stops_before_eventful_boundary() {
+    let mut machine = GbaMachine::new().unwrap();
+    let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+    assert!(ppu_phase_edge_cycle_count > 4);
+    machine
+        .ppu_controller
+        .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count - 4)
+        .unwrap();
+
+    let quiet_window = machine_local_runtime_quiet_window(&mut machine, 10).unwrap();
+
+    assert_eq!(quiet_window.cycle_count(), 4);
+    assert_eq!(quiet_window.eventless_prefix_before_eventful_boundary(), Some(3));
+}
+
+#[test]
+fn local_quiet_window_clamps_stale_cached_scheduler_boundary_to_live_ppu_phase_edge() {
+    let mut machine = GbaMachine::new().unwrap();
+    let ppu_source_bitmask = GbaMachineRuntimeDeadlineSource::Ppu.bitmask();
+    let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+    assert!(ppu_phase_edge_cycle_count > 6);
+    machine
+        .ppu_controller
+        .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count - 6)
+        .unwrap();
+    machine.set_cached_non_low_power_scheduler_runtime_boundary(Some((14, ppu_source_bitmask)));
+
+    let quiet_window = machine_local_runtime_quiet_window(&mut machine, 14).unwrap();
+    let stopping_reasons = quiet_window
+        .stopping_reasons()
+        .expect("expected stale scheduler cache to be clamped by the live PPU edge");
+
+    assert_eq!(quiet_window.cycle_count(), 6);
+    assert!(stopping_reasons.contains(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge));
+    assert_eq!(machine.cached_non_low_power_scheduler_runtime_boundary(), Some(Some((6, ppu_source_bitmask))));
+}
+
+#[test]
+fn local_quiet_window_eventless_prefix_rejects_scheduler_only_boundary() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(3);
+
+    let quiet_window = machine_local_runtime_quiet_window(&mut machine, 10).unwrap();
+
+    assert_eq!(quiet_window.cycle_count(), 3);
+    assert_eq!(quiet_window.eventless_prefix_before_eventful_boundary(), None);
+}
+
+#[test]
+fn exact_eventless_runtime_guard_publishes_due_boundary_cache() {
+    let mut machine = GbaMachine::new().unwrap();
+    let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+    machine
+        .ppu_controller
+        .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count)
+        .unwrap();
+
+    assert!(exact_eventless_runtime_boundary_is_due(&mut machine).unwrap());
+    assert_eq!(
+        machine.cached_eventful_runtime_boundary(),
+        Some(Some((0, GbaMachineRuntimeDeadlineSource::Ppu.bitmask())))
+    );
+    assert_eq!(
+        machine.cached_non_low_power_scheduler_runtime_boundary(),
+        Some(Some((0, GbaMachineRuntimeDeadlineSource::Ppu.bitmask())))
+    );
+
+    let next_boundary = next_eventless_runtime_boundary(&mut machine).unwrap().unwrap();
+    assert_eq!(next_boundary.cycle_count, 0);
+    assert!(
+        next_boundary
+            .reasons
+            .contains(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge)
+    );
+}
+
+#[test]
+fn scheduler_runtime_boundary_surfaces_exact_irq_deadlines() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(0);
+
+    let next_boundary = next_scheduler_runtime_boundary(&mut machine).unwrap().unwrap();
+
+    assert_eq!(next_boundary.cycle_count, 0);
+    assert!(
+        next_boundary
+            .reasons
+            .contains(GbaMachineRuntimeBoundaryReason::IrqEntryDeadline)
+    );
+}
+
+#[test]
+fn scheduler_runtime_boundary_surfaces_positive_irq_deadlines() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(1);
+
+    let next_boundary = next_scheduler_runtime_boundary(&mut machine).unwrap().unwrap();
+
+    assert_eq!(next_boundary.cycle_count, 1);
+    assert!(
+        next_boundary
+            .reasons
+            .contains(GbaMachineRuntimeBoundaryReason::IrqEntryDeadline)
+    );
+}
+
+#[test]
+fn low_power_wake_runtime_boundary_is_unarmed_without_a_pending_wake_source() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine.arm7tdmi_low_power_state = Some(GbaMachineArm7tdmiLowPowerState::Halt);
+
+    assert_eq!(low_power_wake_cycles_until_next_runtime_boundary(&mut machine).unwrap(), None);
+}
+
+#[test]
+fn scheduler_runtime_boundary_surfaces_low_power_wake_edges() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine.arm7tdmi_low_power_state = Some(GbaMachineArm7tdmiLowPowerState::Halt);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::VBlank.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)?;
+            request_interrupt(register_bank, GbaInterruptKind::VBlank);
+            Ok(())
+        })
+        .unwrap();
+
+    let next_boundary = next_scheduler_runtime_boundary(&mut machine).unwrap().unwrap();
+
+    assert_eq!(next_boundary.cycle_count, 0);
+    assert!(
+        next_boundary
+            .reasons
+            .contains(GbaMachineRuntimeBoundaryReason::LowPowerWake)
+    );
+}
+
+#[test]
+fn runtime_boundary_candidate_merges_equal_cycle_reasons() {
+    let mut next_boundary = Some(GbaMachineRuntimeBoundary::new(4, GbaMachineRuntimeBoundaryReason::PpuPhaseEdge));
+
+    record_runtime_boundary_candidate(
+        &mut next_boundary,
+        runtime_boundary_candidate(Some(4), GbaMachineRuntimeBoundaryReason::AudioSample),
+    );
+
+    let next_boundary = next_boundary.unwrap();
+    assert_eq!(next_boundary.cycle_count, 4);
+    assert!(
+        next_boundary
+            .reasons
+            .contains(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge)
+    );
+    assert!(
+        next_boundary
+            .reasons
+            .contains(GbaMachineRuntimeBoundaryReason::AudioSample)
+    );
+}
+
+fn build_sound1_restart_halfword_store_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1C00;
+    let sound1_restart_control_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUND1CNT_X_OFFSET);
+    let sound1_restart_control_value = 0x87FF;
+
+    write_word(&mut machine, instruction_address, AUDIO_CONTROL_HALFWORD_STORE_OPCODE);
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUNDCNT_X_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0x0080,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0x1070,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0x0001,
+            )?;
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Halfword,
+                0xF0C0,
+            )
+        })
+        .unwrap();
+    initialize_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, sound1_restart_control_address)?;
+            register_file.write_register(1, sound1_restart_control_value)
+        })
+        .unwrap();
+
+    machine
+}
+
+fn build_timer0_overflow_irq_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(
+                GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_TM0CNT_LO_OFFSET),
+                Arm7tdmiMemoryAccessWidth::Word,
+                0x00C0_FFFF,
+            )
+        })
+        .unwrap();
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), GbaInterruptKind::Timer0.bit_mask())?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)
+        })
+        .unwrap();
+
+    machine
+}
+
+fn read_timer0_count(machine: &GbaMachine) -> u16 {
+    machine
+        .memory_map
+        .io_register_bank()
+        .unwrap()
+        .read_halfword(u32::from(GBA_IO_REGISTER_TM0CNT_LO_OFFSET))
+        .unwrap()
+}
+
+fn configure_dma_registers(
+    machine: &mut GbaMachine,
+    channel_id: GbaDmaChannelId,
+    source_address: u32,
+    destination_address: u32,
+    transfer_unit_count: u16,
+    control_value: u16,
+) {
+    let source_register_address = GBA_IO_START_ADDRESS + u32::from(channel_id.source_register_offsets().0);
+    let destination_register_address = GBA_IO_START_ADDRESS + u32::from(channel_id.destination_register_offsets().0);
+    let count_and_control_register_address = GBA_IO_START_ADDRESS + u32::from(channel_id.transfer_unit_count_register_offset());
+    let count_and_control_value = u32::from(transfer_unit_count) | (u32::from(control_value) << 16);
+
+    machine
+        .with_arm7tdmi_memory(|memory| {
+            memory.store(source_register_address, Arm7tdmiMemoryAccessWidth::Word, source_address)?;
+            memory.store(destination_register_address, Arm7tdmiMemoryAccessWidth::Word, destination_address)?;
+            memory.store(count_and_control_register_address, Arm7tdmiMemoryAccessWidth::Word, count_and_control_value)
+        })
+        .unwrap();
+}
+
+fn initialize_arm7tdmi_instruction_execution(
+    machine: &mut GbaMachine,
+    instruction_address: u32,
+) {
+    machine.arm7tdmi_execution_enabled = true;
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 8))
+        .unwrap();
+}
+
+fn initialize_thumb_arm7tdmi_instruction_execution(
+    machine: &mut GbaMachine,
+    instruction_address: u32,
+) {
+    machine.arm7tdmi_execution_enabled = true;
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, instruction_address + 4)
+        })
+        .unwrap();
+}
+
+fn read_halfword(
+    machine: &GbaMachine,
+    address: u32,
+) -> u16 {
+    let byte_0 = machine.memory_map.read_u8(address).unwrap();
+    let byte_1 = machine.memory_map.read_u8(address + 1).unwrap();
+    u16::from_le_bytes([byte_0, byte_1])
+}
+
+fn write_halfword(
+    machine: &mut GbaMachine,
+    address: u32,
+    value: u16,
+) {
+    let [byte_0, byte_1] = value.to_le_bytes();
+    machine.memory_map.write_u8(address, byte_0).unwrap();
+    machine.memory_map.write_u8(address + 1, byte_1).unwrap();
+}
+
+fn write_word(
+    machine: &mut GbaMachine,
+    address: u32,
+    value: u32,
+) {
+    let [byte_0, byte_1, byte_2, byte_3] = value.to_le_bytes();
+    machine.memory_map.write_u8(address, byte_0).unwrap();
+    machine.memory_map.write_u8(address + 1, byte_1).unwrap();
+    machine.memory_map.write_u8(address + 2, byte_2).unwrap();
+    machine.memory_map.write_u8(address + 3, byte_3).unwrap();
+}
+
+fn build_test_rtc_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {
+    let mut rom_bytes = vec![0xFF; rom_byte_count];
+
+    rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_0000u32.to_le_bytes());
+    rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
+    rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
+    rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
+    rom_bytes[0x00B2] = 0x96;
+    rom_bytes[0x00B3] = 0x00;
+    rom_bytes[0x00B4] = 0x00;
+    rom_bytes[0x00B5..0x00BC].copy_from_slice(&[0x00; 7]);
+    rom_bytes[0x00BC] = 3;
+    rom_bytes[0x00BD] = GbaCartridgeHeader::compute_checksum_from_rom_bytes(&rom_bytes).unwrap();
+    rom_bytes[0x0100..0x0108].copy_from_slice(b"SIIRTC_V");
+
+    rom_bytes
+}

@@ -1,104 +1,117 @@
 # GBA Performance Architecture Wins
 
-This is the active performance plan. Keep it short. If a change does not attack an entire hot bucket, change execution shape, or improve four-GBA wall-clock behavior, it is probably not architecture-win work.
+This is the active performance and simplification plan. The last few hundred commits have not moved the owner-visible desktop profile enough. Treat that as a signal: the code is optimizing symptoms instead of changing the hot-path shape.
+
+The goal is not more caches, more counters, more clever bypasses, or more one-off fast paths. The goal is to reduce GBA execution to the few representations that let the emulator skip whole ranges of work.
 
 ## Current Read
 
 Latest desktop profile: `app-desktop`, PID 24744, supplied 2026-05-03. Treat this as the current four-GBA production baseline.
 
-The emulator is still dominated by live GBA CPU execution. Recent micro-optimizations and diagnostic polish did not make a meaningful dent in owner-visible boot/performance. Stop nibbling. The big work is reducing per-instruction interpreter cost, reducing repeated runtime-boundary service, and avoiding four independent discoveries of the same ROM hot paths.
+The profile is still dominated by live GBA CPU execution:
 
-Top profile buckets:
-
-- Whole machine CPU loop: `GbaMachine::step_into_with_collection` ~96.9%, `execute_arm7tdmi_instruction_budget` ~96.7%.
-- Worker machine stepping: `run_machine_step_worker` ~73.8%. This is mostly real per-machine emulation work, not just thread overhead.
+- Machine stepping: `GbaMachine::step_into_with_collection` ~96.9%, `execute_arm7tdmi_instruction_budget` ~96.7%, `run_machine_step_worker` ~73.8%.
 - Cached ARM7TDMI dispatch: standard/cached execution source path ~39%, cached decoded instruction path ~39%, inner cached-dispatch closure ~28.6%.
 - Runtime-boundary tax: proven runtime service ~16.5%, runtime-safe active-tail loop ~13.9%, instruction runtime boundaries ~11.3%, exact-boundary service ~8.4% and ~7.8%, quiet-window lookup ~5.5%, next scheduler boundary ~4.9%.
-- Generic opcode and active-tail execution: Thumb opcode execution ~9.4%, register-only active-tail run ~8.6%, Thumb block-transfer decode/execution ~5.6%.
-- PPU/capture: PPU step/capture ~6.8%, visible scanline capture ~6.5%, bitmap scanline output/prep ~5.4% and ~5.2%, object visibility/cache ~2.2-2.3%.
+- Generic opcode work: Thumb opcode execution ~9.4%, register-only active-tail run ~8.6%, Thumb block-transfer execution ~5.6%.
+- PPU/capture: PPU step/capture ~6.8%, visible scanline capture ~6.5%, bitmap scanline output/prep ~5.4% and ~5.2%.
 - Unattributed native/copy cost: `vcruntime140.dll` buckets ~7.1%, ~3.2%, ~2.0%, and more ~1%; `memcpy` ~1.6%.
 
-## 10x Work First
+Do not celebrate counters that do not remove these buckets or improve four-GBA wall-clock behavior.
 
-These are the only bets with plausible order-of-magnitude upside. Prefer them over local cleanup unless a cleanup directly enables one.
+## The Three Things That Matter
 
-### 1. Execute Spans, Not Instructions
+### 1. Executable Spans
 
-Goal: convert hot ROM/WRAM execution from per-instruction cached dispatch into prepared span execution.
+Hot execution must become "enter prepared span, run until proof breaks" instead of "decode/dispatch/service one instruction at a time."
 
-What must change:
+An executable span is the GBA equivalent of Squalr's compact scan filter: one representation that covers a range. It should contain:
 
-- Build executable spans that contain decoded op sequence, compact executor choices, fetch/timing facts, memory-region proof requirements, and runtime-cycle budget needs.
-- Enter one span from an active block/source and execute multiple instructions before returning to generic dispatch.
-- Ask runtime once for a safe cycle window, then consume it across the span until a proven boundary, overrun, DMA, IRQ, low-power, PC load, self-modifying write, or unsupported memory side effect stops execution.
-- Keep direct-safe memory spans as the first practical version. A 2026-05-03 Mario & Luigi diagnostics probe saw `direct_safe_run_candidates=67713/186370/max15`, so there is real span runway.
+- decoded op sequence.
+- compact executor choices.
+- fetch/timing facts.
+- memory-region proof requirements.
+- stop reasons: event boundary, cycle budget, DMA, IRQ, low-power, PC load, stale proof, self-modifying write, unsupported side effect.
 
-Done when `execute_next_arm7tdmi_instruction_with_*` and the cached-dispatch closure shrink materially in the desktop profile.
+The first useful version should be direct-safe memory-plan spans. A 2026-05-03 Mario & Luigi diagnostics probe saw `direct_safe_run_candidates=67713/186370/max15`, so there is real runway.
 
-### 2. Shared Hot-Span Preparation For Same-ROM Four-GBA Sessions
+Done when `execute_next_arm7tdmi_instruction_with_*` and the cached-dispatch closure shrink materially.
 
-Goal: stop four machines from independently discovering and preparing identical immutable ROM execution shape.
+### 2. Runtime Windows
 
-This is the right form of off-CPU/multithreaded caching. Do not just parallelize existing decode for its own sake.
+Runtime-boundary work must become a span/window cost, not an instruction tax.
 
-What must change:
+A runtime window is the GBA equivalent of Squalr's merged snapshot region: one range where the emulator can safely advance without rediscovering the same boundaries every instruction. It should represent:
 
-- Record hot ROM PCs/spans from live execution.
-- Background worker prepares shared immutable hot-span metadata for those ROM addresses.
-- Machines import prepared spans and attach only their local mutable proof state, timing generations, runtime facts, and cursor handles.
-- The worker may decode, classify, build span metadata, precompute direct-safe plan requirements, and publish immutable ROM facts. It must not touch WRAM/MMIO state, timers, DMA, PPU, serial/link, or machine-local runtime state.
-
-Done when repeated-ROM four-GBA sessions no longer pay four independent hot-path discovery costs and desktop wall-clock/profile movement confirms it.
-
-### 3. Runtime Boundary Amortization
-
-Goal: make runtime-boundary work a span-level cost instead of an instruction-level tax.
-
-What must change:
-
-- Query a quiet/runtime window once for a span or batch.
-- Carry exact eventful boundary facts through span execution.
-- Service eventful boundaries without repeatedly rebuilding quiet-window proofs.
-- Resume from post-DMA/post-event state without forced generic requery when a focused ordering proof allows it.
+- safe cycle budget.
+- exact next eventful boundary.
+- proof of which subsystems are quiet.
+- focused re-entry state after DMA/event service.
 
 Done when proven runtime service, instruction-boundary service, exact-boundary service, quiet-window lookup, and scheduler-boundary lookup fall together.
 
-### 4. Consider A Dynarec/JIT Only If Interpreter Spans Stall
+### 3. Shared ROM Facts
 
-Current target remains a block-threaded/direct-safe interpreter. But be honest: the classic 10x lever for this profile is generated code. If span execution plus shared hot-span prep cannot move the desktop baseline enough, revisit the no-JIT constraint explicitly instead of continuing micro-optimizations.
+Four same-ROM machines must not discover the same immutable execution shape four times.
+
+Shared ROM facts are the only multithreaded/off-CPU cache work that currently makes architectural sense. They may include:
+
+- hot ROM PCs and span boundaries.
+- decoded immutable ROM ops.
+- span classifications.
+- direct-safe plan requirements.
+- immutable fetch/timing facts.
+
+They must not include mutable machine state: WRAM, MMIO, timers, DMA, PPU, serial/link, IRQ, low-power state, or runtime-boundary service.
+
+Done when repeated-ROM four-GBA sessions show real wall-clock/profile movement from shared preparation/import.
+
+## Simplicity Plan
+
+Refactor around the three shapes above. Delete or isolate machinery that only exists because execution is still per-instruction.
+
+### Keep
+
+- `ExecutableSpan`: the prepared range of decoded CPU work.
+- `RuntimeWindow`: the proven range of safe runtime cycles.
+- `SharedRomFacts`: immutable same-ROM metadata reused across machines.
+
+### Collapse
+
+- Active-tail, register-only tail, direct-safe instruction, cached decoded instruction, and runtime-safe stitch paths should become entry/fallback details for spans, not separate architectural layers.
+- Runtime-boundary service helpers should converge on "open window, consume window, close/service boundary" instead of being called from every local fast path.
+- Diagnostics should measure span/window/shared-fact wins, not spawn another permanent counter family for every failed idea.
+
+### Delete Or Quarantine
+
+- Micro-fast-paths that only shave one predicate or one failed probe.
+- Duplicate cursor/proof carry paths that do not feed span execution.
+- Long-lived diagnostics for experiments that already answered their question.
+- Any new branch/control-flow batching attempt that cannot be expressed as an executable span with conservative stop reasons.
+
+### Refactor Order
+
+1. Carve the current giant step logic into clear files by responsibility:
+   - instruction budget and machine stepping.
+   - runtime window/open/consume/close.
+   - active-tail/span execution.
+   - runtime-boundary service.
+   - diagnostics/counters.
+2. Preserve behavior while carving. The first refactor win is readability and removing duplicate decision paths, not speed.
+3. Introduce `ExecutableSpan` as a small type over existing direct-safe memory-plan continuation metadata.
+4. Move the active-tail loop toward "try span, otherwise one instruction fallback."
+5. Only then add shared ROM fact publication/import.
+
+If a refactor does not make one of the three shapes easier to express, do not do it.
 
 ## Near-Term Execution Order
 
-1. Implement the smallest grouped direct-safe memory-plan span executor.
-   - Use existing one-instruction direct-safe execution as the semantic core first.
-   - Share/extract the post-instruction service path rather than duplicating runtime-boundary, overrun, no-BIOS IRQ return, fetch-queue, cursor, and post-DMA behavior.
-   - Preserve generic fallback on unsupported memory, stale proof, PC-changing load, low-power/IRQ, diagnostics, deadline, or cursor invalidation.
-
-2. Add a shared ROM hot-span cache.
-   - First version can be synchronous publish/import if that proves the shape.
-   - Then add a background worker fed by observed hot PCs.
-   - Measure foreground wait/miss/hit/publish counts separately from load time.
-
+1. Refactor `emulation-gba-machine` stepping so span/window responsibilities are visible and separable.
+2. Implement the smallest grouped direct-safe memory-plan span executor using the existing one-instruction direct-safe executor as the semantic core.
 3. Collapse runtime-boundary service around spans.
-   - Only after spans exist.
-   - Avoid broad branch/control-flow batching; previous branch batching changed Mario & Luigi behavior.
-   - Keep DMA/IRQ/serial/audio/low-power ordering conservative until each focused proof is in place.
-
-4. Attribute CRT/copy buckets.
-   - `vcruntime140.dll` and `memcpy` are too large to ignore, but do not guess.
-   - Identify whether they are frame copies, small-array/proof movement, default/reset, block-transfer arrays, mapped memory helpers, or profiler artifacts.
-
-5. Optimize PPU only after CPU-shape work has landed or stalls.
-   - PPU is real, but CPU dispatch/runtime still dominates.
-   - Target stable scanline/object/bitmap reuse, not presentation polish.
-
-## Recent Checkpoints That Matter
-
-- `captures/gba-boot-smoke-mario-luigi-2026-05-03-runtime-safe-tail-stitch-live.json`: release live four-GBA smoke, `VisibleProgress`, `load_ms=26`, `first_frame_ms=16`.
-- `captures/gba-boot-smoke-mario-luigi-2026-05-03-runtime-safe-tail-stitch-diagnostics.json`: `runtime_safe_stitches=257976`, split `register_run=83700`, `direct_safe_instruction=174274`, `generic_instruction=2`.
-- `captures/gba-boot-smoke-mario-luigi-2026-05-03-direct-safe-run-candidates.json`: direct-safe run candidates `67715/186338/max15`.
-- `captures/gba-boot-smoke-mario-luigi-2026-05-03-direct-safe-run-skip-register-probe.json`: small follow-up reduced impossible `register_only_run_unavailable` probes from ~297k to `201695`; useful, but not a big win.
-- Shared ROM decode pages, shared ROM block metadata, fast ROM detection, runtime-proof carry, direct-safe store/block-store proof carry, and solid-row presentation/copy work have landed. Treat them as baseline, not active big-bet work.
+4. Add shared ROM fact publish/import synchronously first, then move preparation off-CPU.
+5. Attribute CRT/copy buckets after the execution shape is no longer dominated by per-instruction dispatch.
+6. Optimize PPU only after CPU-shape work lands or stalls.
 
 ## Measurement Rules
 
@@ -106,15 +119,22 @@ Current target remains a block-threaded/direct-safe interpreter. But be honest: 
 - Use `app-headless gba-boot-smoke --gba-count 4 --step-collection live` for desktop-like wall-clock probes.
 - Use diagnostics collection only when counters are needed.
 - Compare wall-clock first: load time, first-frame time, visible progress/frame count, and desktop CPU profile movement.
-- For span/shared-prep work, track span hit/miss/publish/import, background queue wait, prepared hot PCs, direct-safe span lengths, fallback reasons, and remaining cached-dispatch profile share.
-- Do not celebrate counter movement unless it removes a desktop profile bucket or improves owner-visible wall-clock behavior.
-- Do not reprofile after every tiny cleanup. Reprofile after a complete execution-shape slice.
+- For span/window/shared-fact work, track span hit/miss, span length, fallback reasons, runtime-window cycles consumed, boundary service count, shared fact publish/import, and foreground wait.
+- Do not reprofile after every cleanup. Reprofile after a complete refactor/shape slice.
 
 ## Guardrails
 
-- Do not parallelize mutable emulated hardware ordering: MMIO, WRAM execution, PPU timing, DMA service, timers, audio, serial/link, IRQ delivery, low-power wake, or runtime-boundary service.
+- Do not parallelize mutable emulated hardware ordering.
 - Background/off-CPU work may prepare immutable ROM metadata only.
-- Keep BIOS, MMIO, save/GPIO/RTC/EEPROM, palette, VRAM, OAM, open-bus-like behavior, PC loads, and uncertain cartridge behavior conservative until focused contracts prove otherwise.
-- Do not add more narrow direct-safe opcode variants unless counters show a specific hot shape/region pair and it feeds span execution.
-- Do not spend sessions on active-tail/cursor/decode micro-trims unless they are part of span execution.
-- Do not optimize only for single-GBA isolation while the four-GBA desktop baseline is the product target.
+- Keep BIOS, MMIO, save/GPIO/RTC/EEPROM, palette, VRAM, OAM, PC loads, DMA, IRQ, serial/link, audio, low-power wake, and uncertain cartridge behavior conservative.
+- Do not add more narrow direct-safe opcode variants unless they directly feed span execution.
+- Do not spend another session on active-tail/cursor/decode micro-trims unless the change collapses into `ExecutableSpan`, `RuntimeWindow`, or `SharedRomFacts`.
+- If interpreter spans cannot move the profile, revisit dynarec/JIT explicitly instead of spending another hundred commits on interpreter trivia.
+
+## Recent Checkpoints
+
+- `captures/gba-boot-smoke-mario-luigi-2026-05-03-runtime-safe-tail-stitch-live.json`: release live four-GBA smoke, `VisibleProgress`, `load_ms=26`, `first_frame_ms=16`.
+- `captures/gba-boot-smoke-mario-luigi-2026-05-03-runtime-safe-tail-stitch-diagnostics.json`: `runtime_safe_stitches=257976`, split `register_run=83700`, `direct_safe_instruction=174274`, `generic_instruction=2`.
+- `captures/gba-boot-smoke-mario-luigi-2026-05-03-direct-safe-run-candidates.json`: direct-safe run candidates `67715/186338/max15`.
+- `captures/gba-boot-smoke-mario-luigi-2026-05-03-direct-safe-run-skip-register-probe.json`: reduced impossible `register_only_run_unavailable` probes from ~297k to `201695`; useful evidence, not a meaningful win.
+

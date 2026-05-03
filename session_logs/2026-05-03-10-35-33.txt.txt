@@ -1,0 +1,27 @@
+GBA performance simplicity plan and first step refactor.
+
+Context:
+- The owner called out that the last 200-300+ commits have not materially moved the meaningful desktop performance profile.
+- The useful lesson from the Squalr memory scanner architecture is not "more data structures"; it is choosing the few representations that let the hot path skip whole ranges of work.
+- Recent profile still points at per-instruction ARM7TDMI dispatch, repeated runtime-boundary service, and active-tail machinery as the dominant cost.
+
+Changes:
+- Reworked `docs/architecture/gba-performance-next-architecture-wins.md` again around three shapes:
+  - `ExecutableSpan`: prepared decoded CPU ranges.
+  - `RuntimeWindow`: proven ranges of safe runtime cycles.
+  - `SharedRomFacts`: immutable same-ROM metadata reused across linked machines.
+- Added a simplicity plan to the architecture doc:
+  - collapse active-tail/register-only/direct-safe/cached-dispatch paths into span entry/fallback details.
+  - converge runtime-boundary helpers on open/consume/close window behavior.
+  - delete/quarantine micro-fast-paths and long-lived diagnostics that do not feed the three shapes.
+- Moved the inline `step.rs` test module into `gba_machine/step/tests.rs`.
+  - `step.rs` dropped from 6671 lines to 4469 lines.
+  - This is a behavior-preserving cleanup so the next refactor can focus on production step/window/span code instead of fighting a huge mixed file.
+
+Validation:
+- `cargo fmt`
+- `cargo test --workspace`
+
+Next recommended task:
+- Continue the structural split of `gba_machine/step.rs` by extracting runtime window/boundary responsibilities into a dedicated file without behavior changes.
+- After that, introduce the smallest `ExecutableSpan` type over existing direct-safe memory-plan continuation metadata and route the active-tail loop through "try span, otherwise one instruction fallback."
