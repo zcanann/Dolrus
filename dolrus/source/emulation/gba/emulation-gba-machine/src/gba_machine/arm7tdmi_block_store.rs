@@ -540,6 +540,8 @@ impl GbaMachineArm7tdmiBlockMemoryPlanKind {
             self,
             Self::ArmSingleLoadImmediate
                 | Self::ArmSingleLoadRegisterOffset
+                | Self::ArmHalfwordSignedLoadImmediate
+                | Self::ArmHalfwordSignedLoadRegisterOffset
                 | Self::ThumbLiteralLoad
                 | Self::ThumbLoadImmediateOffset
                 | Self::ThumbLoadRegisterOffset
@@ -2865,6 +2867,12 @@ fn block_op_can_attempt_direct_safe_runtime_memory_plan(block_op: DecodedBlockOp
         GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset => {
             arm_single_register_offset_load_word_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits)
         }
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate => {
+            arm_halfword_signed_immediate_load_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits)
+        }
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset => {
+            arm_halfword_signed_register_offset_load_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits)
+        }
         GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad => true,
         GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset => thumb_load_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16),
         GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => thumb_load_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16),
@@ -2902,6 +2910,64 @@ fn arm_single_register_offset_load_word_can_attempt_direct_safe_memory_plan(raw_
             offset: Arm7tdmiArmSingleDataTransferOffset::Register(_),
             ..
         }) if destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+    )
+}
+
+fn arm_halfword_signed_immediate_load_can_attempt_direct_safe_memory_plan(raw_opcode_bits: u32) -> bool {
+    matches!(
+        decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(raw_opcode_bits),
+        Some(
+            Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadHalfword {
+                destination_register_index,
+                pre_index: true,
+                writeback: false,
+                offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(_),
+                ..
+            }
+                | Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedByte {
+                    destination_register_index,
+                    pre_index: true,
+                    writeback: false,
+                    offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(_),
+                    ..
+                }
+                | Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedHalfword {
+                    destination_register_index,
+                    pre_index: true,
+                    writeback: false,
+                    offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(_),
+                    ..
+                }
+        ) if destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+    )
+}
+
+fn arm_halfword_signed_register_offset_load_can_attempt_direct_safe_memory_plan(raw_opcode_bits: u32) -> bool {
+    matches!(
+        decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(raw_opcode_bits),
+        Some(
+            Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadHalfword {
+                destination_register_index,
+                pre_index: true,
+                writeback: false,
+                offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(_),
+                ..
+            }
+                | Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedByte {
+                    destination_register_index,
+                    pre_index: true,
+                    writeback: false,
+                    offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(_),
+                    ..
+                }
+                | Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedHalfword {
+                    destination_register_index,
+                    pre_index: true,
+                    writeback: false,
+                    offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(_),
+                    ..
+                }
+        ) if destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
     )
 }
 

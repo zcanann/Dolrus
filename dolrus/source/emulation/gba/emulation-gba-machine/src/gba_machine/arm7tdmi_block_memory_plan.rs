@@ -1,7 +1,8 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{
-    Arm7tdmiArmSingleDataTransferOffset, Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbLoadStoreOpcode,
-    Arm7tdmiThumbLoadStoreOperation, decode_arm7tdmi_arm_single_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
+    Arm7tdmiArmHalfwordSignedDataTransferOffset, Arm7tdmiArmHalfwordSignedDataTransferOpcode, Arm7tdmiArmSingleDataTransferOffset,
+    Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation,
+    decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
 use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
 #[cfg(test)]
@@ -305,6 +306,10 @@ impl GbaMachine {
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset => {
                 self.prove_direct_safe_arm_single_register_offset_load_block_memory_plan(active_block_tail_cursor)
             }
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
+            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset => {
+                self.prove_direct_safe_arm_halfword_signed_load_block_memory_plan(active_block_tail_cursor)
+            }
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad => self.prove_direct_safe_thumb_literal_load_block_memory_plan(active_block_tail_cursor),
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset => {
                 self.prove_direct_safe_thumb_immediate_offset_load_block_memory_plan(active_block_tail_cursor)
@@ -418,6 +423,63 @@ impl GbaMachine {
             load_address,
             Arm7tdmiMemoryAccessWidth::Word,
             GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::from_arm_shifted_register_offset(base_register_index, offset_operand_spec),
+            destination_register_index,
+            proof,
+        )))
+    }
+
+    fn prove_direct_safe_arm_halfword_signed_load_block_memory_plan(
+        &self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
+        let opcode_bits = active_block_tail_cursor.decoded_instruction().raw_opcode_bits;
+        if !should_execute_arm_opcode(opcode_bits, self.arm7tdmi_register_file.program_status_register()) {
+            return Ok(None);
+        }
+
+        let Some((base_register_index, destination_register_index, add_offset, offset, access_width)) = direct_safe_arm_halfword_signed_load_shape(opcode_bits)
+        else {
+            return Ok(None);
+        };
+        if destination_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX {
+            return Ok(None);
+        }
+
+        let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
+        let offset_value = match offset {
+            Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(immediate_offset) => immediate_offset,
+            Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(offset_register_index) => self
+                .arm7tdmi_register_file
+                .read_register(offset_register_index)?,
+        };
+        let load_address = if add_offset {
+            base_address.wrapping_add(offset_value)
+        } else {
+            base_address.wrapping_sub(offset_value)
+        };
+        if load_address != access_width.aligned_address(load_address) {
+            return Ok(None);
+        }
+
+        let Some(proof) = self.prove_direct_safe_load_region(load_address, access_width)? else {
+            return Ok(None);
+        };
+        let (memory_plan_kind, dependencies) = match offset {
+            Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(_) => (
+                GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate,
+                GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::single_register(base_register_index),
+            ),
+            Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(offset_register_index) => (
+                GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset,
+                GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::two_registers(base_register_index, offset_register_index),
+            ),
+        };
+
+        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_load(
+            memory_plan_kind,
+            load_address,
+            access_width,
+            dependencies,
             destination_register_index,
             proof,
         )))
@@ -688,6 +750,56 @@ const fn arm_shifted_register_operand_depends_on_status(offset_operand_spec: Arm
         (offset_operand_spec.shift_type, offset_operand_spec.shift_amount),
         (ArmShiftType::RotateRight, ArmShiftAmount::Immediate(0))
     )
+}
+
+fn direct_safe_arm_halfword_signed_load_shape(
+    opcode_bits: u32
+) -> Option<(usize, usize, bool, Arm7tdmiArmHalfwordSignedDataTransferOffset, Arm7tdmiMemoryAccessWidth)> {
+    match decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(opcode_bits)? {
+        Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadHalfword {
+            base_register_index,
+            destination_register_index,
+            add_offset,
+            pre_index: true,
+            writeback: false,
+            offset,
+        } => Some((
+            base_register_index,
+            destination_register_index,
+            add_offset,
+            offset,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+        )),
+        Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedByte {
+            base_register_index,
+            destination_register_index,
+            add_offset,
+            pre_index: true,
+            writeback: false,
+            offset,
+        } => Some((
+            base_register_index,
+            destination_register_index,
+            add_offset,
+            offset,
+            Arm7tdmiMemoryAccessWidth::Byte,
+        )),
+        Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedHalfword {
+            base_register_index,
+            destination_register_index,
+            add_offset,
+            pre_index: true,
+            writeback: false,
+            offset,
+        } => Some((
+            base_register_index,
+            destination_register_index,
+            add_offset,
+            offset,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+        )),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

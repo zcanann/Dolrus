@@ -1,9 +1,10 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{
-    Arm7tdmiArmBlockDataTransferExecutionOutcome, Arm7tdmiArmLoadStoreExecutionOutcome, Arm7tdmiArmOpcodeExecutionOutcome, Arm7tdmiArmOpcodeFamily,
-    Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferBaseWriteback, Arm7tdmiThumbBlockDataTransferExecutionOutcome,
-    Arm7tdmiThumbBlockDataTransferOpcode, Arm7tdmiThumbBlockDataTransferRegisterWalkPlan, Arm7tdmiThumbLoadStoreExecutionOutcome, Arm7tdmiThumbLoadStoreOpcode,
-    Arm7tdmiThumbLoadStoreOperation, Arm7tdmiThumbOpcodeExecutionOutcome, Arm7tdmiThumbOpcodeFamily, decode_arm7tdmi_thumb_load_store_opcode,
+    Arm7tdmiArmBlockDataTransferExecutionOutcome, Arm7tdmiArmHalfwordSignedDataTransferOpcode, Arm7tdmiArmLoadStoreExecutionOutcome,
+    Arm7tdmiArmOpcodeExecutionOutcome, Arm7tdmiArmOpcodeFamily, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferBaseWriteback,
+    Arm7tdmiThumbBlockDataTransferExecutionOutcome, Arm7tdmiThumbBlockDataTransferOpcode, Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
+    Arm7tdmiThumbLoadStoreExecutionOutcome, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation, Arm7tdmiThumbOpcodeExecutionOutcome,
+    Arm7tdmiThumbOpcodeFamily, decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
     execute_decoded_arm7tdmi_arm_block_data_transfer_opcode, execute_decoded_arm7tdmi_thumb_block_data_transfer_opcode, try_execute_arm7tdmi_arm_opcode,
     try_execute_arm7tdmi_arm_opcode_in_family, try_execute_arm7tdmi_thumb_opcode, try_execute_arm7tdmi_thumb_opcode_in_family,
 };
@@ -179,6 +180,34 @@ fn direct_safe_thumb_register_offset_load_value(
     } else {
         sign_extend_direct_safe_halfword(loaded_value as u16)
     }
+}
+
+fn direct_safe_arm_halfword_signed_load_value(
+    opcode_bits: u32,
+    load_address: u32,
+    loaded_value: u32,
+) -> Result<u32, DolrusError> {
+    let Some(opcode) = decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(opcode_bits) else {
+        return Err(DolrusError::new(
+            "gba machine direct-safe ARM halfword/signed load plan could not decode during execution",
+        ));
+    };
+    Ok(match opcode {
+        Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadHalfword { .. } => loaded_value,
+        Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedByte { .. } => sign_extend_direct_safe_byte(loaded_value as u8),
+        Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedHalfword { .. } => {
+            if load_address & 1 != 0 {
+                sign_extend_direct_safe_byte(loaded_value as u8)
+            } else {
+                sign_extend_direct_safe_halfword(loaded_value as u16)
+            }
+        }
+        Arm7tdmiArmHalfwordSignedDataTransferOpcode::StoreHalfword { .. } => {
+            return Err(DolrusError::new(
+                "gba machine direct-safe ARM halfword/signed load plan decoded as a store during execution",
+            ));
+        }
+    })
 }
 
 fn sign_extend_direct_safe_byte(value: u8) -> u32 {
@@ -621,6 +650,8 @@ impl GbaMachine {
             direct_safe_plan.memory_plan_kind(),
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate
                 | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset
+                | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
+                | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset
                 | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
                 | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
                 | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset
@@ -655,6 +686,8 @@ impl GbaMachine {
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset => {
                 ArmExecutionMode::Arm
             }
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
+            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset => ArmExecutionMode::Arm,
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset
@@ -703,6 +736,8 @@ impl GbaMachine {
         let (timing_outcome, execution_outcome, next_tail_cursor) = match direct_safe_plan.memory_plan_kind() {
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset
+            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
+            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => {
@@ -713,6 +748,10 @@ impl GbaMachine {
                     .memory_map
                     .load_direct_safe_value(load_surface, direct_safe_plan.access_width())?;
                 let loaded_value = match direct_safe_plan.memory_plan_kind() {
+                    GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
+                    | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset => {
+                        direct_safe_arm_halfword_signed_load_value(opcode_bits, direct_safe_plan.address(), loaded_value)?
+                    }
                     GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => {
                         direct_safe_thumb_register_offset_load_value(opcode_bits as u16, loaded_value)
                     }
