@@ -12,7 +12,7 @@ use emulation_arm_core::{
     ArmPrivilegeMode, ArmProgramStatusRegister, ArmRegisterFile,
 };
 use emulation_arm_interpreter::{
-    ArmExceptionKind, prepare_program_counter_for_control_transfer, try_execute_arm_data_processing_immediate_opcode,
+    ArmExceptionKind, ThumbDataProcessingEffect, prepare_program_counter_for_control_transfer, try_execute_arm_data_processing_immediate_opcode,
     try_execute_arm_data_processing_register_opcode, try_execute_arm_multiply_opcode, try_execute_arm_program_status_transfer_opcode,
     try_execute_thumb_address_operation_opcode, try_execute_thumb_data_processing_opcode, try_execute_thumb_register_operation_opcode,
 };
@@ -21,8 +21,9 @@ use emulation_gba_firmware::{GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD, GBA_FIR
 use super::GbaMachine;
 use super::arm7tdmi_block_memory_plan::GbaMachineArm7tdmiDirectSafeBlockMemoryPlan;
 use super::arm7tdmi_block_store::{
-    GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailRunOp, GbaMachineArm7tdmiBlockMemoryPlanKind,
-    GbaMachineArm7tdmiConsumedActiveBlockTailCursor, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+    GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT, GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailRun,
+    GbaMachineArm7tdmiActiveBlockTailRunOp, GbaMachineArm7tdmiBlockMemoryPlanKind, GbaMachineArm7tdmiConsumedActiveBlockTailCursor,
+    GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
 };
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind, DecodedMemoryKind};
 use super::arm7tdmi_execution_region_facts::GbaMachineDirectSafeLoadProof;
@@ -260,6 +261,12 @@ struct RegisterOnlyCachedArm7tdmiBlockRunOutcome {
     last_instruction_address: u32,
     last_execution_mode: ArmExecutionMode,
     total_cycle_count: u32,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct ThumbDataProcessingEffectTapeOp {
+    run_op: GbaMachineArm7tdmiActiveBlockTailRunOp,
+    effect: ThumbDataProcessingEffect,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -1888,29 +1895,9 @@ impl GbaMachine {
                     )
                 },
             ),
-            DecodedHandlerKind::ThumbDataProcessing => self.execute_register_only_cached_active_block_tail_run_core(
-                run,
-                max_cycle_count,
-                fetch_kind,
-                game_pak_prefetch_state,
-                timing_surface,
-                ArmExecutionMode::Thumb,
-                |machine, run_op, fetch_kind, game_pak_prefetch_state, timing_surface| {
-                    machine.execute_register_only_cached_thumb_run_instruction_outcome_with_executor(
-                        run_op.raw_opcode_bits() as u16,
-                        run_op.register_only_internal_wait_kind(),
-                        run_op.instruction_address(),
-                        run_op.instruction_fetch_timing_plan(),
-                        fetch_kind,
-                        game_pak_prefetch_state,
-                        timing_surface,
-                        |register_file, opcode_bits| {
-                            try_execute_thumb_data_processing_opcode(register_file, opcode_bits)
-                                .map(|execution_outcome| execution_outcome.map(Arm7tdmiThumbOpcodeExecutionOutcome::DataProcessing))
-                        },
-                    )
-                },
-            ),
+            DecodedHandlerKind::ThumbDataProcessing => {
+                self.execute_thumb_data_processing_effect_tape_active_block_tail_run(run, max_cycle_count, fetch_kind, game_pak_prefetch_state, timing_surface)
+            }
             other_handler_kind => Err(DolrusError::new(format!(
                 "gba machine register-only active-tail Thumb run does not support handler kind {:?}",
                 other_handler_kind
@@ -1918,9 +1905,130 @@ impl GbaMachine {
         }
     }
 
+    fn execute_thumb_data_processing_effect_tape_active_block_tail_run(
+        &mut self,
+        run: GbaMachineArm7tdmiActiveBlockTailRun,
+        max_cycle_count: u32,
+        mut fetch_kind: GbaMachineArm7tdmiFetchKind,
+        mut game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+        timing_surface: GbaMachineArm7tdmiTimingSurface,
+    ) -> Result<RegisterOnlyCachedArm7tdmiBlockRunOutcome, DolrusError> {
+        let effect_tape = self.prepare_thumb_data_processing_effect_tape(run)?;
+        let mut executed_instruction_count = 0u32;
+        let mut total_cycle_count = 0u32;
+        let mut last_instruction_address = None;
+
+        for run_op_offset in 0..run.op_count() {
+            let Some(tape_op) = effect_tape[run_op_offset] else {
+                return Err(DolrusError::new(
+                    "gba machine Thumb data-processing effect tape ended before the active-tail run",
+                ));
+            };
+            #[cfg(test)]
+            {
+                self.arm7tdmi_active_block_burst_execution_count = self
+                    .arm7tdmi_active_block_burst_execution_count
+                    .saturating_add(1);
+                self.arm7tdmi_runtime_safe_active_block_fast_execution_count = self
+                    .arm7tdmi_runtime_safe_active_block_fast_execution_count
+                    .saturating_add(1);
+                self.arm7tdmi_register_only_cached_execution_count = self
+                    .arm7tdmi_register_only_cached_execution_count
+                    .saturating_add(1);
+            }
+            self.arm7tdmi_performance_counters
+                .record_register_only_cached_instruction();
+
+            let instruction_outcome = self.execute_thumb_data_processing_effect_tape_op(tape_op, fetch_kind, game_pak_prefetch_state, timing_surface)?;
+            if instruction_outcome.cycle_count == 0 {
+                return Err(DolrusError::new(
+                    "gba machine ARM7TDMI timing recorded a zero-cycle Thumb data-processing effect-tape instruction",
+                ));
+            }
+
+            total_cycle_count = total_cycle_count
+                .checked_add(instruction_outcome.cycle_count)
+                .ok_or_else(|| DolrusError::new("gba machine Thumb data-processing effect-tape run cycle count overflowed"))?;
+            executed_instruction_count = executed_instruction_count
+                .checked_add(1)
+                .ok_or_else(|| DolrusError::new("gba machine Thumb data-processing effect-tape run instruction count overflowed"))?;
+            last_instruction_address = Some(instruction_outcome.instruction_address);
+            game_pak_prefetch_state = instruction_outcome.game_pak_prefetch_state;
+            fetch_kind = GbaMachineArm7tdmiFetchKind::Sequential;
+            if total_cycle_count >= max_cycle_count {
+                break;
+            }
+        }
+
+        let Some(last_instruction_address) = last_instruction_address else {
+            return Err(DolrusError::new("gba machine Thumb data-processing effect-tape run executed no instructions"));
+        };
+
+        Ok(RegisterOnlyCachedArm7tdmiBlockRunOutcome {
+            executed_instruction_count,
+            game_pak_prefetch_state,
+            last_instruction_address,
+            last_execution_mode: ArmExecutionMode::Thumb,
+            total_cycle_count,
+        })
+    }
+
+    fn prepare_thumb_data_processing_effect_tape(
+        &mut self,
+        run: GbaMachineArm7tdmiActiveBlockTailRun,
+    ) -> Result<[Option<ThumbDataProcessingEffectTapeOp>; GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT], DolrusError> {
+        let mut effect_tape = [None; GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT];
+        for run_op_offset in 0..run.op_count() {
+            let Some(run_op) = self.active_arm7tdmi_block_tail_run_op(run, run_op_offset) else {
+                return Err(DolrusError::new(
+                    "gba machine register-only active-tail run op disappeared before effect-tape preparation",
+                ));
+            };
+            let opcode_bits = run_op.raw_opcode_bits() as u16;
+            let Some(effect) = ThumbDataProcessingEffect::from_opcode_bits(opcode_bits) else {
+                return Err(unsupported_opcode_error(
+                    ArmExecutionMode::Thumb,
+                    run_op.instruction_address(),
+                    u32::from(opcode_bits),
+                ));
+            };
+            effect_tape[run_op_offset] = Some(ThumbDataProcessingEffectTapeOp { run_op, effect });
+        }
+
+        Ok(effect_tape)
+    }
+
+    fn execute_thumb_data_processing_effect_tape_op(
+        &mut self,
+        tape_op: ThumbDataProcessingEffectTapeOp,
+        fetch_kind: GbaMachineArm7tdmiFetchKind,
+        game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+        timing_surface: GbaMachineArm7tdmiTimingSurface,
+    ) -> Result<RegisterOnlyCachedArm7tdmiRunInstructionOutcome, DolrusError> {
+        let register_file = &mut self.arm7tdmi_register_file;
+        let wait_cycle_count = register_only_internal_wait_cycle_count(
+            register_file,
+            tape_op.run_op.raw_opcode_bits(),
+            tape_op.run_op.register_only_internal_wait_kind(),
+        )?;
+        tape_op.effect.apply(register_file)?;
+
+        finish_register_only_cached_arm7tdmi_run_instruction_outcome(
+            register_file,
+            tape_op.run_op.instruction_address(),
+            tape_op.run_op.instruction_fetch_timing_plan(),
+            ArmExecutionMode::Thumb,
+            fetch_kind,
+            game_pak_prefetch_state,
+            timing_surface,
+            wait_cycle_count,
+            false,
+        )
+    }
+
     fn execute_register_only_cached_active_block_tail_run_core<ExecuteRunOp>(
         &mut self,
-        run: super::arm7tdmi_block_store::GbaMachineArm7tdmiActiveBlockTailRun,
+        run: GbaMachineArm7tdmiActiveBlockTailRun,
         max_cycle_count: u32,
         mut fetch_kind: GbaMachineArm7tdmiFetchKind,
         mut game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,

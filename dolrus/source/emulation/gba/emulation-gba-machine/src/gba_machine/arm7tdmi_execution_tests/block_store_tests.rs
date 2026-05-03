@@ -37,6 +37,9 @@ const ARM_MUL_R1_R2_R3_OPCODE: u32 = 0xE001_0392;
 const ARM_MRS_R1_CPSR_OPCODE: u32 = 0xE10F_1000;
 const ARM_MSR_CPSR_FLAGS_IMMEDIATE_OPCODE: u32 = 0xE328_F480;
 const THUMB_HIGH_REGISTER_NOP_OPCODE: u16 = 0x46C0;
+const THUMB_MOV_R0_ONE_OPCODE: u16 = 0x2001;
+const THUMB_ADD_R0_TWO_OPCODE: u16 = 0x3002;
+const THUMB_CMP_R0_THREE_OPCODE: u16 = 0x2803;
 const THUMB_LDR_R1_R2_IMMEDIATE_OPCODE: u16 = 0x6851;
 const THUMB_LDRB_R1_R2_IMMEDIATE_OPCODE: u16 = 0x79D1;
 const THUMB_LDRH_R1_R2_IMMEDIATE_OPCODE: u16 = 0x89D1;
@@ -1403,6 +1406,38 @@ fn register_only_cached_tail_matches_generic_entry_runtime_state() {
     );
     assert_eq!(generic_step_outcome, cached_step_outcome);
     assert_runtime_visible_machine_state_matches(&generic_machine, &cached_machine);
+}
+
+#[test]
+fn thumb_data_processing_effect_tape_tail_matches_generic_entry_runtime_state() {
+    let mut generic_machine = build_thumb_data_processing_tail_block_test_machine();
+    let mut effect_tape_machine = build_thumb_data_processing_tail_block_test_machine();
+    effect_tape_machine.set_execution_diagnostics_enabled(false);
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let effect_tape_first_instruction_step = effect_tape_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(generic_first_instruction_step, effect_tape_first_instruction_step);
+    assert_eq!(generic_machine.arm7tdmi_register_only_cached_execution_count(), 0);
+    assert_eq!(effect_tape_machine.arm7tdmi_register_only_cached_execution_count(), 0);
+
+    let mut generic_step_outcome = GbaMachineStepOutcome::default();
+    let mut effect_tape_step_outcome = GbaMachineStepOutcome::default();
+    generic_machine
+        .step_into(64, &mut generic_step_outcome)
+        .unwrap();
+    effect_tape_machine
+        .step_into(64, &mut effect_tape_step_outcome)
+        .unwrap();
+
+    assert_eq!(generic_machine.arm7tdmi_register_only_cached_execution_count(), 0);
+    assert!(
+        effect_tape_machine.arm7tdmi_register_only_cached_execution_count() >= 2,
+        "expected the Thumb data-processing tail to run through the effect tape, saw register_only_count={}",
+        effect_tape_machine.arm7tdmi_register_only_cached_execution_count()
+    );
+    assert_eq!(generic_step_outcome, effect_tape_step_outcome);
+    assert_runtime_visible_machine_state_matches(&generic_machine, &effect_tape_machine);
 }
 
 #[test]
@@ -2990,6 +3025,25 @@ fn build_thumb_register_operation_block_test_machine() -> GbaMachine {
             program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
             register_file.apply_cpsr(program_status_register)?;
             register_file.write_register(8, 0x1234_5678)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_thumb_data_processing_tail_block_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, THUMB_FIRST_INSTRUCTION_ADDRESS, THUMB_MOV_R0_ONE_OPCODE);
+    write_halfword(&mut machine, THUMB_SECOND_INSTRUCTION_ADDRESS, THUMB_ADD_R0_TWO_OPCODE);
+    write_halfword(&mut machine, THUMB_THIRD_INSTRUCTION_ADDRESS, THUMB_CMP_R0_THREE_OPCODE);
+    write_halfword(&mut machine, THUMB_BRANCH_INSTRUCTION_ADDRESS, THUMB_BRANCH_TO_BLOCK_START_OPCODE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
         })
         .unwrap();

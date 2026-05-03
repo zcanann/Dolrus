@@ -29,6 +29,7 @@ mod thumb_address_operation_opcode;
 mod thumb_branch_execution;
 mod thumb_branch_execution_outcome;
 mod thumb_branch_opcode;
+mod thumb_data_processing_effect;
 mod thumb_data_processing_execution;
 mod thumb_data_processing_execution_outcome;
 mod thumb_data_processing_opcode;
@@ -59,6 +60,7 @@ pub use thumb_address_operation_execution_outcome::ThumbAddressOperationExecutio
 pub use thumb_address_operation_opcode::{ThumbAddressOperationOpcode, decode_thumb_address_operation_opcode};
 pub use thumb_branch_execution::try_execute_thumb_branch_opcode;
 pub use thumb_branch_execution_outcome::ThumbBranchExecutionOutcome;
+pub use thumb_data_processing_effect::ThumbDataProcessingEffect;
 pub use thumb_data_processing_execution::try_execute_thumb_data_processing_opcode;
 pub use thumb_data_processing_execution_outcome::ThumbDataProcessingExecutionOutcome;
 pub use thumb_data_processing_opcode::{

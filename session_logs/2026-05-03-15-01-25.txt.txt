@@ -1,0 +1,16 @@
+Focused on the performance architecture pivot toward modeling effects over instructions, based on the current profile showing the hot path still dominated by per-instruction ARM7TDMI execution, cached decoded instruction dispatch, Thumb data-processing execution, and runtime-boundary service.
+
+Implemented the first concrete effect-modeling migration:
+- Added `ThumbDataProcessingEffect` in `emulation-arm-interpreter` as a prepared effect representation for Thumb data-processing instructions.
+- Reworked the existing Thumb data-processing opcode executor to decode into an effect and apply that effect, so semantics live in the effect model instead of a one-off opcode executor body.
+- Routed GBA register-only active-tail runs for `DecodedHandlerKind::ThumbDataProcessing` through a Thumb data-processing effect tape instead of the generic per-op cached-instruction closure.
+- Kept timing, prefetch, active-tail cursor advancement, and existing register-only performance counters intact while changing the execution shape.
+- Added a GBA machine equivalence test that runs a Thumb data-processing active-tail through the new effect-tape path and compares it against the generic instruction path.
+
+Verification:
+- `cargo test -p emulation-arm-interpreter thumb_data_processing --lib`
+- `cargo test -p emulation-gba-machine thumb_data_processing_effect_tape_tail_matches_generic_entry_runtime_state --lib`
+- `cargo test --workspace`
+
+Notes:
+- This is intentionally the first migration slice, not the finish line. The effect tape is currently prepared at active-tail run time. The next higher-value step is to store prepared effects in the block store alongside raw op metadata so repeated active-tail entries stop rebuilding effect ops and more instruction families can migrate into the same effect-run path.
