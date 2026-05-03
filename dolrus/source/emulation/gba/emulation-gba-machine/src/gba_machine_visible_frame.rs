@@ -5,6 +5,7 @@ use emulation_gba_ppu::{GbaPpuBitmapColorRun, GbaPpuColor};
 const GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
 const GBA_VISIBLE_SCANLINE_COUNT: usize = 160;
 const GBA_CLEAR_VISIBLE_FRAME_COLOR: GbaPpuColor = GbaPpuColor::new(0);
+const GBA_FORCED_BLANK_VISIBLE_FRAME_COLOR: GbaPpuColor = GbaPpuColor::new(0x7FFF);
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaMachineVisibleFrame {
@@ -176,6 +177,34 @@ impl GbaMachineVisibleFrame {
         };
 
         Ok((scanline_pixels, scanline_bitmap_runs))
+    }
+
+    pub(crate) fn capture_forced_blank_scanline(
+        &mut self,
+        scanline: u16,
+        uses_bitmap_runs: bool,
+    ) -> Result<(), DolrusError> {
+        let scanline_pixels = self.scanline_pixels_mut(scanline)?;
+        scanline_pixels.fill(GBA_FORCED_BLANK_VISIBLE_FRAME_COLOR);
+
+        if uses_bitmap_runs {
+            let scanline_bitmap_runs = self
+                .bitmap_scanline_runs
+                .get_mut(scanline as usize)
+                .ok_or_else(|| {
+                    DolrusError::new(format!(
+                        "gba machine visible frame cannot capture bitmap runs for non-visible scanline {scanline}"
+                    ))
+                })?;
+            scanline_bitmap_runs.reset_with_min_capacity(1);
+            scanline_bitmap_runs.push(GbaPpuBitmapColorRun::new(
+                0,
+                GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT as u16,
+                GBA_FORCED_BLANK_VISIBLE_FRAME_COLOR,
+            ));
+        }
+
+        self.mark_scanline_captured(scanline, uses_bitmap_runs)
     }
 
     pub(crate) fn mark_scanline_captured(

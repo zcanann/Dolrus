@@ -56,7 +56,8 @@ impl GbaMachine {
     pub(crate) fn capture_current_visible_scanline(&mut self) -> Result<(), DolrusError> {
         let register_bank = self.memory_map.io_register_bank()?;
         let current_scanline = register_bank.vertical_count();
-        let display_mode = register_bank.display_control_register().display_mode();
+        let display_control = register_bank.display_control_register();
+        let display_mode = display_control.display_mode();
 
         if usize::from(current_scanline) >= GbaMachineVisibleFrame::VISIBLE_SCANLINE_COUNT || display_mode > 5 {
             return Ok(());
@@ -64,6 +65,10 @@ impl GbaMachine {
 
         let visible_frame = &mut self.frame_store.visible_frame;
         let uses_bitmap_runs = matches!(display_mode, 3..=5);
+        if display_control.forced_blank() {
+            return visible_frame.capture_forced_blank_scanline(current_scanline, uses_bitmap_runs);
+        }
+
         if uses_bitmap_runs {
             let (scanline_pixels, scanline_bitmap_runs) = visible_frame.scanline_capture_buffers_mut(current_scanline)?;
             self.ppu_controller

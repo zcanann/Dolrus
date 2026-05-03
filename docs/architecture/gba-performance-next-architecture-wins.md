@@ -4,22 +4,22 @@ This is the active, profile-led short list for GBA performance work. It should b
 
 ## Current Profile Read
 
-Latest desktop profile: `app-desktop`, PID 34344, supplied 2026-05-02 after the rejected-proof runtime diagnostic split. Treat this as the current four-GBA production-style profile. Use `--gba-count 1` only as an explicit isolation run when separating per-machine runtime cost from linked topology, compositor, and audio costs.
+Latest desktop profile: `app-desktop`, PID 15952, supplied 2026-05-02 after the active-tail cursor work. Treat this as the current four-GBA production-style profile. Use `--gba-count 1` only as an explicit isolation run when separating per-machine runtime cost from linked topology, compositor, and audio costs.
 
-The emulator is still CPU-bound inside the live GBA path. The newest four-GBA profile puts cached ARM7TDMI dispatch at the top of the named work again, with runtime-boundary service, active-tail/decode lookup, visible scanline generation, Thumb/block-transfer execution, and unsymbolized CRT helpers as the next meaningful buckets.
+The emulator is still CPU-bound inside the live GBA path, and the last long sequence of micro-optimizations has not produced a meaningful four-GBA boot-time win. Do not keep treating sub-bucket cursor/decode trims as standalone wins unless they remove a whole bucket or show a measured wall-clock improvement. The next large wins need to change execution shape: fewer per-instruction cached-dispatch trips, fewer runtime-boundary service passes, and fewer renderer entries during forced blank/stable display spans.
 
 Important buckets from the latest profile:
 
-- `GbaMachine::step_into_with_collection`: about 96.2%, and `execute_arm7tdmi_instruction_budget`: about 96.0%. The machine hot loop still dominates once the four-GBA topology is accounted for.
-- `runtime_gba_session::runtime_gba_linked_machine_stepper::run_machine_step_worker`: about 73.0% total CPU. This is mostly real per-machine emulation work in the four-GBA product baseline, not just dispatch overhead.
-- Cached ARM7TDMI execution is the largest named CPU bucket: `execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_hint` about 41.0%, `execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint` about 40.5%, and its inner closure about 30.2%.
-- Runtime-boundary work is still the hottest cross-cutting tax: `service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler` about 17.3%, `service_instruction_runtime_boundaries` about 13.4%, `service_recorded_exact_runtime_boundary_cycle` about 9.1%, `service_exact_runtime_boundary_cycle` about 8.6%, `machine_local_runtime_quiet_window` about 5.9%, and `next_non_low_power_scheduler_runtime_boundary` about 5.1%.
-- Linked-session coordination remains visible but secondary to the per-machine loop: `run_linked_session_worker` about 24.8%, `GbaLinkedSession::step_into_with_machine_stepper_and_collection` about 24.6%, and `step_machines_into_outcomes` about 24.0%.
-- Active-tail/register-only execution is still worth improving: `execute_runtime_safe_active_block_tail_loop` about 10.3%, `execute_register_only_cached_arm7tdmi_active_block_tail_run` about 6.9%, `execute_register_only_cached_active_block_tail_thumb_run_core` about 3.2%, and the shared active-tail run core about 3.0%.
-- Decode and cursor lookup costs are persistent: cached block decoded-instruction lookup about 4.1%, current decoded-instruction peek about 3.7%, cached decoded-instruction lookup for address about 3.1%, active tail cursor lookup for current execution about 3.1%, decode-cache lookup about 2.4%, block-store active cursor about 1.6%, and execution-source/address helpers about 1.3-1.4%.
-- PPU visible-frame work is now a first-class middle-tier target: PPU step/capture about 7.6%, scanline capture about 7.2%, bitmap scanline output about 6.1%, bitmap scanline preparation about 5.9%, object visibility cache about 2.6-2.7%, and object scanline caching about 2.5%.
-- Thumb, block-transfer, memory, and timing helpers remain real: generic Thumb opcode execution about 9.7%, decoded Thumb block-transfer about 5.6%, block-transfer store about 2.9%, ARM block-transfer store support about 2.6%, materialized cycle counting about 2.6%, mapped store-word paths about 2.4-2.5%, and block-transfer timing correction about 1.7%.
-- Several unsymbolized `vcruntime140.dll` calls remain too large to ignore: about 8.1%, 3.5%, 2.4%, and 1.3%. `memcpy` is also visible at about 1.7%. These must be attributed before optimization.
+- `GbaMachine::step_into_with_collection`: about 96.0%, and `execute_arm7tdmi_instruction_budget`: about 95.9%. The machine hot loop still dominates once the four-GBA topology is accounted for.
+- `runtime_gba_session::runtime_gba_linked_machine_stepper::run_machine_step_worker`: about 73.1% total CPU. This is mostly real per-machine emulation work in the four-GBA product baseline, not just dispatch overhead.
+- Cached ARM7TDMI execution is still the largest named CPU bucket: `execute_next_arm7tdmi_instruction_with_standard_execution_source_and_cached_decoded_instruction_hint` about 39.6%, `execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint` about 39.3%, and its inner closure about 29.0%.
+- Runtime-boundary work is still the hottest cross-cutting tax after dispatch: `service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler` about 16.4%, `service_instruction_runtime_boundaries` about 12.7%, `service_recorded_exact_runtime_boundary_cycle` about 8.7%, `service_exact_runtime_boundary_cycle` about 8.2%, `machine_local_runtime_quiet_window` about 5.7%, and `next_non_low_power_scheduler_runtime_boundary` about 5.0%.
+- Linked-session coordination remains visible but secondary to the per-machine loop: `run_linked_session_worker` about 24.5%, `GbaLinkedSession::step_into_with_machine_stepper_and_collection` about 24.3%, and `step_machines_into_outcomes` about 23.6%.
+- Active-tail/register-only execution is still hot but the prior small cursor trims did not move the owner-visible boot target: runtime-safe tail loop about 11.6%, register-only active-tail run about 8.1%, Thumb run core about 3.3%, and the shared active-tail run core about 3.1%.
+- Decode and cursor lookup costs are persistent: cached block decoded-instruction lookup about 3.9%, standard-source decoded-instruction peek about 3.5%, cached decoded-instruction lookup for address about 3.1%, sequential-fallthrough cursor lookup about 2.9%, active cursor lookup about 2.4%, block-store active cursor about 2.3%, slab active cursor about 2.2%, and cursor continuation about 1.6%.
+- PPU visible-frame work remains a concrete middle-tier target: PPU step/capture about 7.2%, scanline capture about 6.9%, bitmap scanline output/preparation about 5.7% and 5.5%, object visibility cache about 2.5%, and object scanline caching about 2.4%.
+- Thumb, block-transfer, memory, and timing helpers remain real: generic Thumb opcode execution about 9.5%, decoded Thumb block-transfer about 5.6%, block-transfer store about 3.0%, ARM block-transfer store support about 2.7%, materialized cycle counting about 2.6%, mapped store-word paths about 2.5%, and block-transfer timing correction about 1.6%.
+- Several unsymbolized `vcruntime140.dll` calls remain too large to ignore: about 7.3%, 3.4%, 2.1%, and additional 1% buckets. `memcpy` is also visible at about 1.6%. These must be attributed before optimization.
 - Desktop shell and audio output are not the primary issue. The UI path is around 1-2%, and WASAPI/rodio output is not visible as a top bucket in this profile.
 
 Latest comparable boot-smoke counter read: `Mario & Luigi - Superstar Saga`, idle, 2026-05-02, after adding Thumb load/store joined miss diagnostics, direct-safe Game Pak ROM byte loads, direct-safe signed Thumb register-offset loads, generic runtime flush source/handler splits, narrow branch runtime-proof carry, cached Thumb block-transfer load proofs, idle DMA-summary skipping, read-only memory transfer runtime-proof carry, Thumb register control-transfer proof carry, direct-safe Thumb store runtime-proof carry, direct-safe Thumb block-store runtime-proof carry, inner eventful-boundary proof service, stale-prefix proof draining, no-proof Thumb load/store shape/IO diagnostics, and WAITCNT halfword-store timing-only proof carry. The ROM byte lane converted the previous `immediate_load_byte:game_pak_wait0` direct-safe miss bucket into direct-safe execution. The signed-load slice removed the earlier `register_load_signed_byte:unsupported_operation` and `register_load_signed_halfword:unsupported_operation` buckets from the top miss list, leaving Thumb load/store misses dominated by IO halfword loads/stores and save/GPIO halfword loads. The no-proof handler split showed generic runtime flushes at 287.6k total: 277.2k no-proof, 10.4k rejected-proof, 2.2k post-DMA forced generic requery, and 0 unsafe-audio forced generic requery. The branch-proof capture reached visible progress and cut generic runtime flushes to 97.6k: 84.1k no-proof, 13.5k rejected-proof, 2.2k post-DMA forced generic requery, and 0 unsafe-audio forced generic requery. The Thumb block-transfer load-proof cache kept four-GBA boot-smoke behavior stable while moving direct-safe Thumb load/pop block transfers off per-word load-region reproving. The post-DMA idle-summary skip then kept four-GBA boot-smoke behavior stable with `generic_runtime=30858`, `generic_runtime_no_proof=25130`, `generic_runtime_rejected_proof=5728`, `generic_runtime_post_dma=1480`, and `direct_safe=97706`. Read-only Thumb load/store runtime-proof carry kept behavior stable and moved the same probe to `generic_runtime=24859`, `generic_runtime_no_proof=19712`, `generic_runtime_rejected_proof=5147`, `generic_runtime_post_dma=1292`, `quiet_queries=161720`, and `direct_safe=85521`; this was a proof-carry win, not a new direct-safe memory lane. The warmed read-only transfer/control capture reached 11 frames with `generic_runtime=26037`, `generic_runtime_no_proof=20181`, `generic_runtime_rejected_proof=5856`, `generic_runtime_post_dma=1472`, `quiet_queries=184096`, and no `thumb_register_operation` no-proof handler entry; remaining no-proof handlers were `thumb_load_store=17944`, `thumb_block_data_transfer=2225`, `thumb_exception=11`, and `arm_single_data_transfer=1`. Direct-safe Thumb store runtime-proof carry kept the same forced-blank visible-progress bucket and reached 13 frames with `generic_runtime=14353`, `generic_runtime_no_proof=7597`, `generic_runtime_rejected_proof=6756`, `generic_runtime_post_dma=1658`, `quiet_queries=192488`, and `direct_safe=109123`; remaining no-proof handlers were `thumb_load_store=5081`, `thumb_block_data_transfer=2504`, `thumb_exception=11`, and `arm_single_data_transfer=1`, while remaining direct-safe Thumb load/store misses were IO-region loads/stores. Direct-safe Thumb block-store runtime-proof carry kept forced-blank visible progress and reached 9 frames with `generic_runtime=9272`, `generic_runtime_no_proof=3928`, `generic_runtime_rejected_proof=5344`, `generic_runtime_post_dma=1280`, `quiet_queries=146982`, and `direct_safe=84709`; `thumb_block_data_transfer` disappeared from `no_proof_handlers`, leaving `thumb_load_store=3916`, `thumb_exception=11`, and `arm_single_data_transfer=1`. Inner eventful-boundary proof service then reached 11 frames with `generic_runtime=5395`, `generic_runtime_no_proof=4527`, `generic_runtime_rejected_proof=868`, `generic_runtime_post_dma=1476`, `quiet_queries=164158`, `proven_exact_boundary=7943`, and `direct_safe=97378`; remaining no-proof handlers were `thumb_load_store=4515`, `thumb_exception=11`, and `arm_single_data_transfer=1`. The current no-proof Thumb load/store diagnostic probe reports `generic_runtime=3354`, `generic_runtime_no_proof=3354`, `generic_runtime_rejected_proof=0`, `generic_runtime_post_dma=1462`, `quiet_queries=161134`, and no WAITCNT no-proof bucket; remaining no-proof Thumb load/store IO buckets are DMA word stores, interrupt halfword stores, and a tiny DMA halfword-load tail. Runtime-boundary pressure remains a core tax, but the largest branch no-proof source, Thumb register control-transfer no-proof source, Thumb block-transfer load/store reproving, read-only memory transfer proof gaps, direct-safe Thumb store proof gaps, WAITCNT halfword-store proof gap, rejected inner-boundary proofs, and hot idle DMA-summary construction have been removed from the active win list. `live_reconcile` remained 0 in the earlier runtime-proof captures. The single-console linked stepper still reports serial-only stepping with 0 worker dispatches in headless live-session form; keep that as a comparison probe, not the desktop default target.
@@ -28,7 +28,8 @@ Latest comparable boot-smoke counter read: `Mario & Luigi - Superstar Saga`, idl
 
 Keep this short. Finished implementation details belong in session logs, not in the active architecture win list.
 
-- The four-GBA desktop default is restored, and PID 34344 is the current four-GBA production baseline.
+- The four-GBA desktop default is restored.
+- PID 15952 supersedes PID 34344 as the current four-GBA desktop baseline. The last roughly 100 commits did not produce a meaningful owner-visible four-GBA boot-time win, so the plan is now biased toward whole-bucket changes and measured wall-clock checkpoints rather than continued cursor/decode micro-trims.
 - Single-GBA remains available through `--gba-count 1` / `--gba-machine-count 1` as a comparison and isolation mode.
 - `app-headless gba-boot-smoke` accepts `--gba-count <1-4>` and records linked-stepper wall-clock diagnostic splits for serial stepping, parallel batch time, command dispatch, coordinator machine stepping, result wait, and summed worker machine stepping.
 - A 2026-05-02 four-GBA Mario & Luigi idle boot-smoke probe with visual failures allowed wrote `captures/gba-boot-smoke-mario-luigi-2026-05-02-linked-stepper-timing.json`: parallel batch time was about 2.04s, dispatch about 7.0ms, coordinator stepping about 1.82s, result wait about 213ms, and summed worker stepping about 5.48s. This suggests the large worker-thread CPU bucket is mostly real per-machine emulation work, while wait/dispatch still matter enough to guide an adaptive stepping threshold.
@@ -54,32 +55,33 @@ Keep this short. Finished implementation details belong in session logs, not in 
 - Checked register-only tail-run peeks now carry the next active-tail cursor for full-run advancement, so first-entry/post-flush runs that complete no longer rebuild that cursor from the decoded-op slab after execution.
 - Active-tail cursors now carry one-step continuation metadata, so single-instruction cursor consumption and partial one-op trusted-run advancement can move to the next cursor without rebuilding it from the decoded-op slab.
 - Active-tail cursor continuation construction now builds cached decoded instructions directly from slab columns instead of materializing temporary decoded block ops.
+- Forced-blank visible scanline capture now bypasses the PPU scanline renderer and fills/marks the machine visible frame directly.
 
 ## Active Priority Order
 
 Execute tasks in this order unless a newer profile changes the hot buckets.
 
-### Priority 1: Flatten Cached ARM7TDMI Dispatch, Decode Facts, And Active Block Cursors
+### Priority 1: Change CPU Execution Shape
 
-Goal: pay cached-dispatch, block lookup, decode-cache, execution-source, fetch-fact, and active-tail cursor costs once per run, not once per instruction-shaped step.
+Goal: execute common safe instruction spans through a true block/threaded interpreter path so cached dispatch, block lookup, decode-cache lookup, execution-source lookup, runtime-boundary checks, and active-tail cursor setup are paid once per span, not once per instruction-shaped step.
 
-Why now: cached execution is the largest named CPU bucket in PID 34344: cached-dispatch entry points are about 41.0% and 40.5%, with the inner cached-dispatch closure at about 30.2%. Active-tail and decode/cursor helpers add another visible cluster: runtime-safe tail loop about 10.3%, register-only active-tail run about 6.9%, cached block decoded-instruction lookup about 4.1%, current decoded-instruction peek about 3.7%, cached decoded-instruction lookup by address about 3.1%, and active-tail cursor lookup about 3.1%.
+Why now: cached execution is the largest named CPU bucket in PID 15952: cached-dispatch entry points are about 39.6% and 39.3%, with the inner cached-dispatch closure at about 29.0%. The prior cursor/decode micro-work reduced some counters but did not materially improve four-GBA boot time, so the next work needs to reduce the number of trips through the dispatch/runtime loop.
 
 Tasks:
 
-- Carry active-tail cursor state farther through fallback-safe transitions so hot safe runs do not bounce back into full cached-dispatch lookup every instruction. Runtime-safe register-only/direct-safe paths and trusted generic active-tail fallback now consume current/carried cursors without release-build PC/mode revalidation; direct-safe memory-plan proof also has a trusted-cursor entry point for the executor path.
-- Keep compact decoded op metadata, execution source, fetch facts, and data timing-surface facts next to the active-tail cursor so common Thumb/ARM paths do not re-query the decode cache or rebuild `CachedDecodedInstructionFetchFacts`. Active-tail cursors already carry slab-cached instruction fetch timing plans into direct-safe timing outcomes, first/second-op register-only run metadata into tail-run setup, and preclassified runtime-safe run lengths into cursor construction.
-- Reduce repeated calls to `instruction_address_for_execution`, `arm7tdmi_instruction_execution_source_for_current_execution`, cached decoded-instruction lookup, and cached block-slot state lookup during active-tail loops. Standard no-tail execution already carries PC/mode across source discovery, peek, non-flushed execution, and post-instruction fallthrough cursor rediscovery; the next slice should focus on active-tail loop churn and block-slot/decode lookup reuse.
-- Keep remaining active-tail setup cheap enough that checked first-entry/post-flush tail-run peeks and block-slot state lookups do not replace decode-cache lookup as the new bottleneck. Full checked register-only runs and one-op active-tail advances already carry their post-advance cursor forward, and cursor continuation construction now skips temporary decoded block-op materialization.
+- Build or extend the active block executor so common register-only/direct-safe spans execute from cached block metadata without re-entering the generic cached-dispatch entry point for each instruction.
+- Batch runtime-boundary consumption across those spans when the block has a live proof, and split only at proven hardware/runtime boundaries.
+- Treat remaining active-tail cursor/decode lookup cleanup as support work for this block-span executor, not as standalone progress.
+- Add a wall-clock four-GBA Mario & Luigi launch/boot benchmark before and after each CPU-shape slice, alongside the profiler buckets.
 - Add focused regression coverage for cursor invalidation after executable RAM writes, WAITCNT/prefetch changes, media changes, and control-flow exits.
 
-Done when active-tail cursor lookup, cached decoded-instruction lookup, decode-cache lane lookup, block slot lookup, and decoded-op slab lookup stop appearing as meaningful costs during safe ROM/WRAM block runs.
+Done when the cached-dispatch entry buckets, runtime-boundary service buckets, active-tail cursor lookup, cached decoded-instruction lookup, decode-cache lane lookup, block slot lookup, and decoded-op slab lookup all fall together in safe ROM/WRAM block runs and the four-GBA boot-time benchmark improves.
 
 ### Priority 2: Reduce Runtime-Boundary And Exact-Boundary Service
 
 Goal: ask once how many CPU cycles are safe before a hardware/runtime boundary, let block/direct-safe execution consume that budget, and service exact eventful boundaries without repeated quiet-window rediscovery.
 
-Why now: runtime-boundary work remains the biggest cross-cutting tax after cached dispatch. PID 34344 shows `service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler` about 17.3%, `service_instruction_runtime_boundaries` about 13.4%, exact-boundary service about 9.1% and 8.6%, `machine_local_runtime_quiet_window` about 5.9%, `next_non_low_power_scheduler_runtime_boundary` about 5.1%, `batchable_instruction_runtime_quiet_window` about 3.1%, and eventful-boundary refresh/discovery around 2-3%.
+Why now: runtime-boundary work remains the biggest cross-cutting tax after cached dispatch. PID 15952 shows `service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler` about 16.4%, `service_instruction_runtime_boundaries` about 12.7%, exact-boundary service about 8.7% and 8.2%, `machine_local_runtime_quiet_window` about 5.7%, `next_non_low_power_scheduler_runtime_boundary` about 5.0%, `batchable_instruction_runtime_quiet_window` about 3.3%, and eventful-boundary refresh/discovery around 2-3%.
 
 Tasks:
 
@@ -99,7 +101,7 @@ Done when proven-window service, instruction-boundary service, exact-boundary he
 
 Goal: reduce visible-frame capture cost without changing hardware-visible rendering order.
 
-Why now: PPU is no longer background noise. PID 34344 shows PPU step/capture about 7.6%, scanline capture about 7.3%, bitmap scanline output/preparation about 6.2% and 6.0%, object visibility cache about 2.7-2.8%, object scanline caching about 2.6%, and bitmap background cache/fill paths around 1.1-1.2%.
+Why now: PPU is no longer background noise. PID 15952 shows PPU step/capture about 7.2%, scanline capture about 6.9%, bitmap scanline output/preparation about 5.7% and 5.5%, object visibility cache about 2.5%, object scanline caching about 2.4%, and bitmap background cache/fill paths around 1.1%.
 
 Tasks:
 
@@ -133,7 +135,7 @@ Done when generic Thumb dispatch, block-transfer helpers, materialized instructi
 
 Goal: identify whether the hot `vcruntime140.dll` buckets are compiler-emitted copies/fills, Rust/C runtime helpers, profiler attribution artifacts, or specific call-site costs inside our loops.
 
-Why now: PID 34344 shows one `vcruntime140.dll` bucket at about 8.1%, plus additional buckets around 3.5%, 2.4%, and 1.3%. `memcpy` is also about 1.7%. That is too large to ignore, but too vague to optimize without attribution.
+Why now: PID 15952 shows one `vcruntime140.dll` bucket at about 7.3%, plus additional buckets around 3.4%, 2.1%, and several 1% buckets. `memcpy` is also about 1.6%. That is too large to ignore, but too vague to optimize without attribution.
 
 Tasks:
 
@@ -148,7 +150,7 @@ Done when the hot CRT buckets are either mapped to named Rust call sites or disa
 
 Goal: when multi-GBA sessions are requested, avoid one-size-fits-all worker-thread dispatch. Use the cheapest stepping topology for the current window, machine count, and host situation.
 
-Why now: four-GBA desktop profiling is the production baseline, and helper worker execution is still about 73.0% total CPU. However, the linked-stepper timing capture and PID 34344 profile both suggest workers are mostly doing real emulation, so topology work should follow the CPU-loop, runtime-boundary, PPU, and CRT buckets unless dispatch/wait counters prove avoidable overhead.
+Why now: four-GBA desktop profiling is the production baseline, and helper worker execution is still about 73.1% total CPU. However, the linked-stepper timing capture and PID 15952 profile both suggest workers are mostly doing real emulation, so topology work should follow the CPU-loop, runtime-boundary, PPU, and CRT buckets unless dispatch/wait counters prove avoidable overhead.
 
 Tasks:
 
@@ -164,7 +166,7 @@ Done when four-GBA profiles no longer spend avoidable CPU in helper-thread dispa
 
 Goal: clean up the smaller but broad costs that remain after the higher buckets are under control.
 
-Why now: the idle DMA-summary default bucket is no longer visible in PID 34344, but IRQ-entry delay synchronization, elapsed-cycle advancement, step-outcome default/reset, mapped memory helpers, access-cycle helpers, and smaller timing paths still sit around 1-2%.
+Why now: the idle DMA-summary default bucket is no longer visible in PID 15952, but IRQ-entry delay synchronization, elapsed-cycle advancement, step-outcome default/reset, mapped memory helpers, access-cycle helpers, and smaller timing paths still sit around 1-2%.
 
 Tasks:
 
@@ -178,7 +180,7 @@ Done when the remaining 1-2% outcome-reset, IRQ-delay, timing, and memory helper
 
 ## Measurement Rules
 
-- Treat PID 34344 as the current four-GBA desktop baseline until a complete optimization slice lands.
+- Treat PID 15952 as the current four-GBA desktop baseline until a complete optimization slice lands.
 - Keep an explicit `--gba-count 1` comparison profile nearby when separating per-machine runtime cost from linked topology, compositor, and audio costs.
 - Use `app-headless gba-boot-smoke --gba-count 4 --allow-visual-failures` as a quick four-GBA diagnostic probe when measuring linked-stepper timing splits without desktop compositor noise.
 - After decode/cursor work, compare cached decoded-instruction lookup, active-tail cursor lookup, block slot lookup, decoded-op slab lookup, fetch-fact reconstruction, and execution-source/address helpers.

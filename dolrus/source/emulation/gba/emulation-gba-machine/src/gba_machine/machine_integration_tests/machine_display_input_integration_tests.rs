@@ -11,7 +11,7 @@ use emulation_gba_io::{
     GbaAffineBackgroundReferenceAxis, GbaBackgroundId, GbaBackgroundOffsetAxis, GbaBlendEffect, GbaColorEffectTarget, GbaWindowAxis, GbaWindowControlRegion,
     GbaWindowId,
 };
-use emulation_gba_ppu::{GbaPpuColor, GbaPpuScanlineOutput};
+use emulation_gba_ppu::{GbaPpuBitmapColorRun, GbaPpuColor, GbaPpuScanlineOutput};
 
 use super::super::GbaMachine;
 use super::super::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState;
@@ -313,6 +313,10 @@ fn machine_visible_and_completed_frames_capture_white_pixels_while_forced_blank_
     assert_eq!(machine.visible_frame().captured_scanline_count(), 160);
     assert_eq!(machine.visible_frame().color(0, 0), Some(GbaPpuColor::new(0x7FFF)));
     assert_eq!(machine.visible_frame().color(159, 0), Some(GbaPpuColor::new(0x7FFF)));
+    assert_eq!(
+        machine.visible_frame().scanline_bitmap_color_runs(0).unwrap(),
+        &[GbaPpuBitmapColorRun::new(0, 240, GbaPpuColor::new(0x7FFF))]
+    );
     assert_eq!(machine.completed_frame().unwrap().visible_frame().color(0, 0), Some(GbaPpuColor::new(0x7FFF)));
     assert_eq!(machine.completed_frame().unwrap().visible_frame().color(159, 0), Some(GbaPpuColor::new(0x7FFF)));
 }

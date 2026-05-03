@@ -1,0 +1,26 @@
+Session: 2026-05-02 20:50
+
+Context:
+- The repo owner supplied PID 15952 and called out, correctly, that the last long sequence of GBA performance commits has not produced a meaningful four-GBA Mario & Luigi boot-time win.
+- Read README.md, docs/architecture/dependency-rules.md, and the two latest session logs before changing direction.
+
+Course correction:
+- Updated docs/architecture/gba-performance-next-architecture-wins.md to make PID 15952 the current baseline.
+- Reframed Priority 1 from cursor/decode micro-trimming to changing CPU execution shape: fewer per-instruction cached-dispatch trips, fewer runtime-boundary service passes, and measured four-GBA wall-clock checkpoints.
+- Added an explicit note that the recent micro-optimization stretch should not be considered real progress unless it removes whole buckets or moves wall-clock boot time.
+
+Code change:
+- Added a forced-blank visible-frame capture fast path in `GbaMachine::capture_current_visible_scanline`.
+- Forced-blank scanlines now fill and mark the machine visible frame directly instead of entering PPU bitmap/text/object scanline renderers.
+- Extended the forced-blank display integration test to verify the bitmap run metadata is also the single white full-width run.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine machine_visible_and_completed_frames_capture_white_pixels_while_forced_blank_is_enabled`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-forced-blank-capture-fast-path.json"`
+- `git diff --check` passed with only the usual LF-to-CRLF warnings.
+- `cargo test --workspace`
+
+Notes:
+- This is a whole renderer-entry avoidance during forced blank, not the full answer to the owner-visible boot-time complaint.
+- The next meaningful CPU work should be a block/span executor or runtime-boundary batching slice with an explicit four-GBA wall-clock before/after measurement.
