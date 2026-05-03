@@ -1,0 +1,32 @@
+Direct-safe continuation register-only probe skip checkpoint.
+
+Context:
+- Continued immediately after `ab4add7f` exposed direct-safe active-tail run candidate metadata and counters.
+- The metadata capture showed real direct-safe memory-plan run runway: `direct_safe_run_candidates=67715/186338/max15`.
+
+Changes:
+- Used the active-tail direct-safe run metadata inside `execute_runtime_safe_active_block_tail_loop`.
+- When the loop is already inside a trusted contiguous direct-safe memory-plan run, it now skips the register-only active-tail run probe and falls straight through to the direct-safe memory-plan path.
+- This preserves the existing per-instruction direct-safe executor and all existing runtime service, overrun, no-BIOS IRQ return, deadline, cursor, and fallback behavior.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine direct_safe_memory_plan_run_counts_preclassify_contiguous_supported_memory_plans`
+- `cargo test --workspace`
+- Release four-GBA Mario & Luigi diagnostics smoke:
+  - Command:
+    `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --gba-count 4 --scenario idle --duration-seconds 2 --poll-ms 16 --step-collection diagnostics --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-03-direct-safe-run-skip-register-probe.json"`
+  - Result:
+    - `final_status=VisibleProgress`
+    - `load_ms=19`
+    - `first_frame_ms=32`
+    - `runtime_safe_stitches=256167`
+    - `direct_safe_run_candidates=67713/186370/max15`
+    - `register_only_run_unavailable=201695`
+
+Comparison:
+- The metadata-only capture reported `register_only_run_unavailable=297227`.
+- This follow-up reduced that impossible-probe fallback count by about 95k while keeping the same visible-progress behavior.
+
+Next recommended task:
+- Build the actual grouped direct-safe memory-plan span executor. The safest first version should keep the existing one-op direct-safe executor as the semantic core and share/extract the post-instruction service path carefully, rather than duplicating runtime-boundary and overrun behavior in a parallel loop.

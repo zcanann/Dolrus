@@ -2429,16 +2429,26 @@ fn execute_runtime_safe_active_block_tail_loop(
     let mut register_only_run_setup_is_trusted = false;
     let mut observed_direct_safe_memory_plan_run_remaining_op_count = 0u16;
     loop {
-        let current_register_only_run_setup_is_trusted = core::mem::take(&mut register_only_run_setup_is_trusted);
-        let runtime_safe_run_cycle_budget = batched_instruction_runtime_deadline_cycle_count
-            .saturating_sub(*batched_instruction_runtime_cycle_count)
-            .min(*available_cycles);
-        if let Some(runtime_safe_tail_run_step) = machine.execute_register_only_cached_arm7tdmi_active_block_tail_run(
-            active_block_tail_cursor,
-            runtime_safe_run_cycle_budget,
-            remaining_op_count,
-            current_register_only_run_setup_is_trusted,
-        )? {
+        let direct_safe_memory_plan_run_continuation_is_trusted = observed_direct_safe_memory_plan_run_remaining_op_count != 0;
+        let current_register_only_run_setup_is_trusted = if direct_safe_memory_plan_run_continuation_is_trusted {
+            false
+        } else {
+            core::mem::take(&mut register_only_run_setup_is_trusted)
+        };
+        let runtime_safe_tail_run_step = if direct_safe_memory_plan_run_continuation_is_trusted {
+            None
+        } else {
+            let runtime_safe_run_cycle_budget = batched_instruction_runtime_deadline_cycle_count
+                .saturating_sub(*batched_instruction_runtime_cycle_count)
+                .min(*available_cycles);
+            machine.execute_register_only_cached_arm7tdmi_active_block_tail_run(
+                active_block_tail_cursor,
+                runtime_safe_run_cycle_budget,
+                remaining_op_count,
+                current_register_only_run_setup_is_trusted,
+            )?
+        };
+        if let Some(runtime_safe_tail_run_step) = runtime_safe_tail_run_step {
             observed_direct_safe_memory_plan_run_remaining_op_count = 0;
             let run_cycle_count = runtime_safe_tail_run_step.cycle_count();
             if run_cycle_count == 0 {
