@@ -1,0 +1,19 @@
+GBA active-tail runtime window close checkpoint.
+
+Context:
+- Continued the GBA performance architecture cleanup after splitting generic runtime service prefix/drain paths.
+- Kept the current focus on effect-execution enabling structure rather than adding another speculative micro-optimization.
+- The active-tail loop still had many duplicated exits that flushed active cycles and then flushed the instruction runtime window inline.
+
+Changes:
+- Added `flush_active_tail_cycles_and_runtime_window`.
+- Reused the helper across runtime-safe active-tail run and single-instruction exit paths.
+- Left active-cycle-only handoff paths alone where the carried cursor helper still owns the runtime window decision.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended task:
+- Continue carving active-tail loop exits so carried-cursor return, runtime-boundary rejection, and direct-safe abort paths become explicit effect-run insertion points.
