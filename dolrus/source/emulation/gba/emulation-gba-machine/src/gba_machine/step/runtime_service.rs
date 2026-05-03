@@ -590,6 +590,24 @@ fn service_generic_runtime_step_cycles(
         record_failed_eventless_runtime_advance_if_collecting(step_outcome, step_collection);
     }
 
+    drain_generic_runtime_boundaries(
+        machine,
+        step_outcome,
+        arm7tdmi_step_summary,
+        runtime_boundary_accumulator,
+        active_cycle_count,
+        step_collection,
+    )
+}
+
+fn drain_generic_runtime_boundaries(
+    machine: &mut GbaMachine,
+    step_outcome: &mut GbaMachineStepOutcome,
+    arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
+    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
+    mut active_cycle_count: u32,
+    step_collection: GbaMachineStepCollection,
+) -> Result<(), DolrusError> {
     while active_cycle_count != 0 {
         exact_eventless_runtime_boundary_is_due(machine)?;
 

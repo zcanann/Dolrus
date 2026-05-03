@@ -1,0 +1,18 @@
+GBA generic runtime boundary drain checkpoint.
+
+Context:
+- Continued after splitting generic runtime drain out of the proof-aware runtime service.
+- `service_generic_runtime_step_cycles` still contained both prefix selection and the full eventful-boundary drain loop.
+
+Changes:
+- Added `drain_generic_runtime_boundaries`.
+- Moved exact-boundary checks, next-boundary lookup, eventless draining, and runtime hardware chunk servicing into the helper.
+- Left `service_generic_runtime_step_cycles` focused on quiet-window prefix selection before handing off to the drain loop.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended task:
+- Continue simplifying `service_generic_runtime_step_cycles` by extracting the fallback prefix-selection logic, or move to the next architecture-enabling runtime-window/effect-span task once this service path is readable enough.
