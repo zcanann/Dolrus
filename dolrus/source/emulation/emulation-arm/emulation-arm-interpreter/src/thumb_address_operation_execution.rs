@@ -1,80 +1,18 @@
 use common_errors::DolrusError;
-use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
+use emulation_arm_core::ArmRegisterFile;
 
+use crate::thumb_address_operation_effect::ThumbAddressOperationEffect;
 use crate::thumb_address_operation_execution_outcome::ThumbAddressOperationExecutionOutcome;
-use crate::thumb_address_operation_opcode::{ThumbAddressOperationOpcode, decode_thumb_address_operation_opcode};
-
-const THUMB_PROGRAM_COUNTER_RELATIVE_BASE_MASK: u32 = 0xFFFF_FFFC;
 
 pub fn try_execute_thumb_address_operation_opcode(
     register_file: &mut ArmRegisterFile,
     opcode: u16,
 ) -> Result<Option<ThumbAddressOperationExecutionOutcome>, DolrusError> {
-    let Some(address_operation_opcode) = decode_thumb_address_operation_opcode(opcode) else {
+    let Some(effect) = ThumbAddressOperationEffect::from_opcode_bits(opcode) else {
         return Ok(None);
     };
 
-    if register_file.program_status_register().execution_mode() != ArmExecutionMode::Thumb {
-        return Err(thumb_address_operation_execution_mode_error());
-    }
-
-    let execution_outcome = match address_operation_opcode {
-        ThumbAddressOperationOpcode::AddToRegister {
-            destination_register_index,
-            base_register_index,
-            immediate_offset,
-        } => execute_thumb_add_to_register(register_file, destination_register_index, base_register_index, immediate_offset)?,
-        ThumbAddressOperationOpcode::AdjustStackPointer { subtract, immediate_offset } => {
-            execute_thumb_adjust_stack_pointer(register_file, subtract, immediate_offset)?
-        }
-    };
-
-    Ok(Some(execution_outcome))
-}
-
-fn execute_thumb_add_to_register(
-    register_file: &mut ArmRegisterFile,
-    destination_register_index: usize,
-    base_register_index: usize,
-    immediate_offset: u32,
-) -> Result<ThumbAddressOperationExecutionOutcome, DolrusError> {
-    let base_value = register_file.read_register(base_register_index)?;
-    let resolved_base_value = if base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX {
-        base_value & THUMB_PROGRAM_COUNTER_RELATIVE_BASE_MASK
-    } else {
-        base_value
-    };
-    let result_value = resolved_base_value.wrapping_add(immediate_offset);
-
-    write_thumb_address_result(register_file, destination_register_index, result_value)
-}
-
-fn execute_thumb_adjust_stack_pointer(
-    register_file: &mut ArmRegisterFile,
-    subtract: bool,
-    immediate_offset: u32,
-) -> Result<ThumbAddressOperationExecutionOutcome, DolrusError> {
-    let stack_pointer_value = register_file.read_register(ARM_STACK_POINTER_REGISTER_INDEX)?;
-    let result_value = if subtract {
-        stack_pointer_value.wrapping_sub(immediate_offset)
-    } else {
-        stack_pointer_value.wrapping_add(immediate_offset)
-    };
-
-    write_thumb_address_result(register_file, ARM_STACK_POINTER_REGISTER_INDEX, result_value)
-}
-
-fn write_thumb_address_result(
-    register_file: &mut ArmRegisterFile,
-    register_index: usize,
-    value: u32,
-) -> Result<ThumbAddressOperationExecutionOutcome, DolrusError> {
-    register_file.write_register(register_index, value)?;
-    Ok(ThumbAddressOperationExecutionOutcome::RegisterWrite { register_index, value })
-}
-
-fn thumb_address_operation_execution_mode_error() -> DolrusError {
-    DolrusError::new("thumb address-operation opcode execution requires Thumb state")
+    effect.apply(register_file).map(Some)
 }
 
 #[cfg(test)]

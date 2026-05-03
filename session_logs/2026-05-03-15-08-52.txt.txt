@@ -1,0 +1,16 @@
+Continued the effect-modeling migration beyond Thumb data-processing.
+
+Implemented:
+- Added `ThumbAddressOperationEffect` in `emulation-arm-interpreter`.
+- Reworked the Thumb address-operation opcode executor to decode and apply the effect model.
+- Stored prepared Thumb address-operation effects in GBA block metadata and active-tail run ops.
+- Routed `DecodedHandlerKind::ThumbAddressOperation` active-tail runs through an effect-tape executor instead of the old generic cached-op closure.
+
+Verification:
+- `cargo test -p emulation-arm-interpreter thumb_address_operation --lib`
+- `cargo test -p emulation-gba-machine step_budget_executes_active_block_tail_as_a_burst --lib`
+- `cargo test --workspace`
+
+Notes:
+- The Thumb register-only active-tail lane now has prepared-effect execution for Thumb data-processing and Thumb address-operation families.
+- Remaining obvious work: Thumb register operations still use the old closure path, and the two effect-tape runners should be collapsed into one register-only effect-run executor once that third family is migrated.
