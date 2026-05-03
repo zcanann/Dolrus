@@ -10,6 +10,7 @@ const GBA_FORCED_BLANK_VISIBLE_FRAME_COLOR: GbaPpuColor = GbaPpuColor::new(0x7FF
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaMachineVisibleFrame {
     pixels: [[GbaPpuColor; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT]; GBA_VISIBLE_SCANLINE_COUNT],
+    scanline_known_solid_colors: [Option<GbaPpuColor>; GBA_VISIBLE_SCANLINE_COUNT],
     bitmap_scanline_runs: Vec<ScratchVec<GbaPpuBitmapColorRun>>,
     captured_scanlines: [bool; GBA_VISIBLE_SCANLINE_COUNT],
     captured_scanlines_use_bitmap_runs: [bool; GBA_VISIBLE_SCANLINE_COUNT],
@@ -29,6 +30,7 @@ impl GbaMachineVisibleFrame {
     pub fn new() -> Self {
         Self {
             pixels: [[GBA_CLEAR_VISIBLE_FRAME_COLOR; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT]; GBA_VISIBLE_SCANLINE_COUNT],
+            scanline_known_solid_colors: [Some(GBA_CLEAR_VISIBLE_FRAME_COLOR); GBA_VISIBLE_SCANLINE_COUNT],
             bitmap_scanline_runs: std::iter::repeat_with(ScratchVec::new)
                 .take(GBA_VISIBLE_SCANLINE_COUNT)
                 .collect(),
@@ -131,6 +133,7 @@ impl GbaMachineVisibleFrame {
         source: &Self,
     ) {
         self.pixels = source.pixels;
+        self.scanline_known_solid_colors = source.scanline_known_solid_colors;
         self.captured_scanlines = source.captured_scanlines;
         self.captured_scanlines_use_bitmap_runs = source.captured_scanlines_use_bitmap_runs;
         self.captured_scanline_count = source.captured_scanline_count;
@@ -155,8 +158,13 @@ impl GbaMachineVisibleFrame {
         &mut self,
         scanline: u16,
     ) -> Result<&mut [GbaPpuColor; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT], DolrusError> {
+        let scanline_index = scanline as usize;
+        self.scanline_known_solid_colors
+            .get_mut(scanline_index)
+            .ok_or_else(|| DolrusError::new(format!("gba machine visible frame cannot capture non-visible scanline {scanline}")))
+            .map(|known_solid_color| *known_solid_color = None)?;
         self.pixels
-            .get_mut(scanline as usize)
+            .get_mut(scanline_index)
             .ok_or_else(|| DolrusError::new(format!("gba machine visible frame cannot capture non-visible scanline {scanline}")))
     }
 
@@ -170,6 +178,12 @@ impl GbaMachineVisibleFrame {
                 "gba machine visible frame cannot capture non-visible scanline {scanline}"
             )));
         };
+        let Some(known_solid_color) = self.scanline_known_solid_colors.get_mut(scanline_index) else {
+            return Err(DolrusError::new(format!(
+                "gba machine visible frame cannot track solid color state for non-visible scanline {scanline}"
+            )));
+        };
+        *known_solid_color = None;
         let Some(scanline_bitmap_runs) = self.bitmap_scanline_runs.get_mut(scanline_index) else {
             return Err(DolrusError::new(format!(
                 "gba machine visible frame cannot capture bitmap runs for non-visible scanline {scanline}"
@@ -184,13 +198,26 @@ impl GbaMachineVisibleFrame {
         scanline: u16,
         uses_bitmap_runs: bool,
     ) -> Result<(), DolrusError> {
-        let scanline_pixels = self.scanline_pixels_mut(scanline)?;
-        scanline_pixels.fill(GBA_FORCED_BLANK_VISIBLE_FRAME_COLOR);
+        let scanline_index = scanline as usize;
+        let Some(scanline_pixels) = self.pixels.get_mut(scanline_index) else {
+            return Err(DolrusError::new(format!(
+                "gba machine visible frame cannot capture non-visible scanline {scanline}"
+            )));
+        };
+        let Some(known_solid_color) = self.scanline_known_solid_colors.get_mut(scanline_index) else {
+            return Err(DolrusError::new(format!(
+                "gba machine visible frame cannot track solid color state for non-visible scanline {scanline}"
+            )));
+        };
+        if *known_solid_color != Some(GBA_FORCED_BLANK_VISIBLE_FRAME_COLOR) {
+            scanline_pixels.fill(GBA_FORCED_BLANK_VISIBLE_FRAME_COLOR);
+            *known_solid_color = Some(GBA_FORCED_BLANK_VISIBLE_FRAME_COLOR);
+        }
 
         if uses_bitmap_runs {
             let scanline_bitmap_runs = self
                 .bitmap_scanline_runs
-                .get_mut(scanline as usize)
+                .get_mut(scanline_index)
                 .ok_or_else(|| {
                     DolrusError::new(format!(
                         "gba machine visible frame cannot capture bitmap runs for non-visible scanline {scanline}"
@@ -257,5 +284,22 @@ mod tests {
                 GbaPpuBitmapColorRun::new(1, 240, GbaPpuColor::new(0x03E0)),
             ]
         );
+    }
+
+    #[test]
+    fn forced_blank_capture_repaints_after_normal_scanline_mutation() {
+        let mut visible_frame = GbaMachineVisibleFrame::new();
+
+        visible_frame.capture_forced_blank_scanline(0, false).unwrap();
+        visible_frame.clear();
+
+        let scanline_pixels = visible_frame.scanline_pixels_mut(0).unwrap();
+        scanline_pixels[0] = GbaPpuColor::new(0x001F);
+        visible_frame.mark_scanline_captured(0, false).unwrap();
+        visible_frame.clear();
+
+        visible_frame.capture_forced_blank_scanline(0, false).unwrap();
+
+        assert_eq!(visible_frame.color(0, 0), Some(GbaPpuColor::new(0x7FFF)));
     }
 }

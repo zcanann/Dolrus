@@ -1,0 +1,58 @@
+## Summary
+
+Continued the GBA performance architecture wins plan from the PPU/forced-blank side after the shared ROM block metadata checkpoint.
+
+Implemented a small forced-blank frame-store cleanup:
+
+- `GbaMachineVisibleFrame` now carries per-scanline known-solid-color state across frame clears.
+- Repeated forced-blank scanline capture can mark a row without repainting its 240 pixels when the row is already known white.
+- Normal scanline rendering and bitmap scanline capture invalidate the row's known-solid-color fact before exposing mutable pixels.
+- Completed-frame copies preserve the row facts alongside pixels and scanline/run capture metadata.
+- Added a regression test proving a normally mutated row is repainted white by a later forced-blank capture.
+
+Updated `docs/architecture/gba-performance-next-architecture-wins.md`:
+
+- Corrected the shared-ROM preprocessing wording now that decode pages and conservative ROM block metadata are shared.
+- Recorded the forced-blank solid-row carry as a copy/fill cleanup, not proof of an owner-visible boot win.
+- Reoriented the remaining forced-blank PPU work toward phase-edge service, HBlank/VBlank bookkeeping, frame publication, and CRT/memcpy attribution.
+
+## Measurement
+
+Captured:
+
+- `captures/gba-boot-smoke-mario-luigi-2026-05-02-forced-blank-solid-row-cache.json`
+
+Command:
+
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-forced-blank-solid-row-cache.json"`
+
+Result:
+
+- Terminal behavior remains the expected allowed `EndedOnSolidWhiteFrame` / forced-blank bucket.
+- First visible/nonblank frame: 472ms.
+- Final frame remains solid white: `0x7FFF`, 160 captured scanlines, 38,400 nonblack pixels.
+- All-machine `rom_block_compile` remains `105/108/213`, matching the shared block-cache baseline.
+- PPU samples remain phase/capture dominated: `671` mode-0 forced-blank samples, bitmap direct path `0/671`.
+
+This is intentionally a fill/copy cleanup and profiler attribution helper. It does not prove the four-GBA desktop boot target moved.
+
+## Verification
+
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine machine_visible_and_completed_frames_capture_white_pixels_while_forced_blank_is_enabled`
+- `cargo test -p emulation-gba-machine copy_from_frame_preserves_bitmap_runs_and_pixels`
+- `cargo test -p emulation-gba-machine machine_visible_frame_is_cleared_when_the_ppu_starts_a_new_frame`
+- `cargo test -p emulation-gba-machine forced_blank_capture_repaints_after_normal_scanline_mutation`
+- `cargo test --workspace`
+
+All passed.
+
+## Next
+
+The forced-blank renderer path is already bypassed, and repeated white-row repainting is now avoided. Do not keep digging there unless a native profile attributes a large CRT/memcpy bucket to frame-store fill/copy.
+
+Next high-value work should return to the larger buckets:
+
+- Runtime-boundary/exact-boundary service around PPU/audio phase edges and quiet-window queries.
+- PPU phase/publication attribution if the desktop profile still shows `step_ppu_and_capture_visible_frame`.
+- CRT/vcruntime attribution for copy/fill buckets before adding more frame-store structure.
