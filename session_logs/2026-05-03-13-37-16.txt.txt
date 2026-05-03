@@ -1,0 +1,19 @@
+GBA direct-safe executable run accumulator checkpoint.
+
+Context:
+- Moved from active-tail branch cleanup into the executable-span candidate.
+- The direct-safe run loop still needs to execute one proven memory effect at a time because effective addresses can depend on registers.
+- A full prebuilt tape remains unsafe until dependency/effect facts can prove later effective addresses are stable.
+
+Changes:
+- Added `GbaMachineArm7tdmiDirectSafeExecutableRun`.
+- Moved direct-safe run cycle counting, executed-op counting, next-cursor tracking, overflow checks, and run-step creation into the accumulator.
+- Left per-op proof refresh semantics unchanged.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended task:
+- Teach the accumulator to carry the first explicit effect metadata, or add dependency facts that identify when a direct-safe span can skip reproving later memory plans.

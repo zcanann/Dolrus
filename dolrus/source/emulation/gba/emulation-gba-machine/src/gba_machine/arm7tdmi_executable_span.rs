@@ -2,6 +2,7 @@ use super::GbaMachine;
 use super::arm7tdmi_block_memory_plan::GbaMachineArm7tdmiDirectSafeBlockMemoryPlan;
 use super::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiBlockMemoryPlanKind};
 use super::arm7tdmi_execution::{GbaMachineArm7tdmiActiveBlockTailInstructionStep, GbaMachineArm7tdmiActiveBlockTailRunStep};
+use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionStep;
 use common_errors::DolrusError;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -103,6 +104,57 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiDirectSafeExecutableRun {
+    total_cycle_count: u32,
+    executed_op_count: u16,
+    next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+}
+
+impl GbaMachineArm7tdmiDirectSafeExecutableRun {
+    const fn new(active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor) -> Self {
+        Self {
+            total_cycle_count: 0,
+            executed_op_count: 0,
+            next_tail_cursor: Some(active_block_tail_cursor),
+        }
+    }
+
+    const fn can_accept_next_step(
+        self,
+        max_cycle_count: u32,
+        max_op_count: u16,
+    ) -> bool {
+        self.executed_op_count < max_op_count && self.total_cycle_count < max_cycle_count
+    }
+
+    fn record_step(
+        &mut self,
+        instruction_step: GbaMachineArm7tdmiInstructionStep,
+        next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    ) -> Result<(), DolrusError> {
+        self.total_cycle_count = self
+            .total_cycle_count
+            .checked_add(instruction_step.cycle_count())
+            .ok_or_else(|| DolrusError::new("gba machine direct-safe executable span cycle count overflowed"))?;
+        self.executed_op_count = self.executed_op_count.saturating_add(1);
+        self.next_tail_cursor = next_tail_cursor;
+        Ok(())
+    }
+
+    fn into_active_tail_run_step(self) -> Option<GbaMachineArm7tdmiActiveBlockTailRunStep> {
+        if self.executed_op_count == 0 {
+            return None;
+        }
+
+        Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
+            self.total_cycle_count,
+            u32::from(self.executed_op_count),
+            self.next_tail_cursor,
+        ))
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
     direct_safe_span: Option<GbaMachineArm7tdmiDirectSafeExecutableSpan>,
@@ -184,10 +236,8 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
             return Ok(None);
         }
 
-        let mut total_cycle_count = 0u32;
-        let mut executed_op_count = 0u16;
-        let mut next_tail_cursor = Some(active_block_tail_cursor);
-        while executed_op_count < max_direct_safe_op_count && total_cycle_count < max_cycle_count {
+        let mut direct_safe_run = GbaMachineArm7tdmiDirectSafeExecutableRun::new(active_block_tail_cursor);
+        while direct_safe_run.can_accept_next_step(max_cycle_count, max_direct_safe_op_count) {
             let Some(direct_safe_span) = self.direct_safe_span else {
                 break;
             };
@@ -206,27 +256,15 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
                 break;
             };
             let (instruction_step, next_cursor) = direct_safe_step.into_parts();
-            total_cycle_count = total_cycle_count
-                .checked_add(instruction_step.cycle_count())
-                .ok_or_else(|| DolrusError::new("gba machine direct-safe executable span cycle count overflowed"))?;
-            executed_op_count = executed_op_count.saturating_add(1);
-            next_tail_cursor = next_cursor;
-            self.consume_next_cursor(machine, next_tail_cursor)?;
+            direct_safe_run.record_step(instruction_step, next_cursor)?;
+            self.consume_next_cursor(machine, next_cursor)?;
             let Some(next_cursor) = next_cursor else {
                 break;
             };
             active_block_tail_cursor = next_cursor;
         }
 
-        if executed_op_count == 0 {
-            return Ok(None);
-        }
-
-        Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
-            total_cycle_count,
-            u32::from(executed_op_count),
-            next_tail_cursor,
-        )))
+        Ok(direct_safe_run.into_active_tail_run_step())
     }
 
     pub(super) fn clear(&mut self) {
