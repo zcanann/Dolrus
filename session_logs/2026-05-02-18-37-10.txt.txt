@@ -1,0 +1,30 @@
+Session: 2026-05-02 18:37:10
+
+Runbook:
+- Read README.md, docs/architecture/dependency-rules.md, and the two latest session logs before continuing.
+- Continued the GBA performance architecture plan from docs/architecture/gba-performance-next-architecture-wins.md.
+
+Work completed:
+- Stayed in Priority 1 cached-dispatch/decode/active-tail flattening.
+- Preclassified runtime-safe active-tail run lengths per decoded block op when committing blocks.
+- Removed the old per-cursor runtime-safe tail span rediscovery scan from active-tail cursor construction. Cursor construction now reads the preclassified span from the block-op slab, matching the existing register-only run-count model.
+- Added regression coverage for the new preclassified runtime-safe tail counts and extended the parallel-slab test to cover the new slab.
+- Tightened no-proof Thumb load/store diagnostics so the address diagnostic is only computed when the current instruction can actually record a no-proof or post-DMA diagnostic, avoiding register/address decode work on already-proven quiet-window paths.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md to mark this Priority 1 state-carry slice as landed.
+
+Boot smoke:
+- Command: cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-active-tail-runtime-counts.json"
+- Result: EndedOnSolidWhiteFrame, forced blank, 11 frames.
+- Runtime counters: generic_runtime=3762, generic_runtime_no_proof=3762, generic_runtime_rejected_proof=0, generic_runtime_post_dma=1658, quiet_queries=182517, proven_flushes=210714/9272.
+- Remaining no-proof handlers: thumb_load_store=3427, thumb_exception=11, arm_single_data_transfer=1.
+- Remaining no-proof Thumb load/store IO buckets stayed conservative: immediate_store_word:dma=1749, immediate_store_halfword:interrupt=1669, immediate_load_halfword:dma=9. WAITCNT did not reappear.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine arm7tdmi
+- cargo test --workspace
+- git diff --check
+
+Notes for next session:
+- Continue Priority 1 with the remaining active-tail/block lookup churn: cached decoded-instruction lookup, block-slot lookup, decoded-op slab lookup, and current decoded-instruction peek are still the named targets.
+- Keep DMA and interrupt MMIO runtime proof paths conservative until focused ordering proofs exist.

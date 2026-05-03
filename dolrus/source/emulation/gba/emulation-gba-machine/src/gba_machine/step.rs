@@ -1431,7 +1431,6 @@ fn execute_arm7tdmi_instruction_budget(
                 | GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, .. } => Some(cursor.decoded_instruction()),
             };
             let mut cached_decoded_instruction_hint = cached_decoded_instruction;
-            let no_proof_thumb_load_store_diagnostic = no_proof_thumb_load_store_runtime_flush_diagnostic(machine, cached_decoded_instruction)?;
             let runtime_prebatchable_candidate = instruction_source_is_runtime_prebatchable(current_instruction_source, cached_decoded_instruction);
             let runtime_quiet_window_candidate = instruction_source_can_carry_runtime_quiet_window(current_instruction_source, cached_decoded_instruction)
                 || instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(machine, current_instruction_source, cached_decoded_instruction)?
@@ -1447,6 +1446,12 @@ fn execute_arm7tdmi_instruction_budget(
                 &mut batched_instruction_runtime_quiet_window,
                 runtime_quiet_window_candidate,
             )?;
+            let dma_quiet_instruction_source = instruction_source_is_dma_quiet(current_instruction_source, cached_decoded_instruction);
+            let no_proof_thumb_load_store_diagnostic = if current_runtime_quiet_window.is_none() || !dma_quiet_instruction_source {
+                no_proof_thumb_load_store_runtime_flush_diagnostic(machine, cached_decoded_instruction)?
+            } else {
+                None
+            };
             let batched_instruction_runtime_deadline_cycle_count = current_runtime_quiet_window.map_or(0, GbaMachineLocalQuietWindowProof::cycle_count);
             let prebatchable_instruction =
                 runtime_prebatchable_candidate && current_runtime_quiet_window.is_some_and(instruction_runtime_quiet_window_allows_prebatching);
@@ -1574,9 +1579,7 @@ fn execute_arm7tdmi_instruction_budget(
                 .executed_instruction_count
                 .checked_add(1)
                 .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI instruction count overflowed during machine stepping"))?;
-            let post_instruction_dma_service_summary = if instruction_source_is_dma_quiet(current_instruction_source, cached_decoded_instruction)
-                || machine.dma_controller.pending_channel().is_none()
-            {
+            let post_instruction_dma_service_summary = if dma_quiet_instruction_source || machine.dma_controller.pending_channel().is_none() {
                 None
             } else {
                 Some(machine.service_all_pending_dma_transfers_with_audio_mmio_replay_summary_and_diagnostics(collect_dma_service_diagnostics)?)
