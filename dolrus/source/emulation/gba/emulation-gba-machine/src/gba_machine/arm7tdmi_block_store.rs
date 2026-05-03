@@ -192,12 +192,87 @@ struct DecodedBlockOp {
 }
 
 #[derive(Debug)]
+struct Arm7tdmiSharedRomBlockPreparedMetadata {
+    instruction_fetch_timing_plans: Box<[GbaMachineArm7tdmiInstructionFetchTimingPlan]>,
+    register_only_internal_wait_kinds: Box<[GbaMachineArm7tdmiRegisterOnlyInternalWaitKind]>,
+    memory_plan_kinds: Box<[GbaMachineArm7tdmiBlockMemoryPlanKind]>,
+    runtime_safe_active_tail_op_counts: Box<[u16]>,
+    register_only_run_op_counts: Box<[u16]>,
+    direct_safe_memory_plan_run_op_counts: Box<[u16]>,
+}
+
+impl Arm7tdmiSharedRomBlockPreparedMetadata {
+    fn from_ops(
+        block_ops: &[DecodedBlockOp],
+        execution_mode: ArmExecutionMode,
+        prefix_metadata: DecodedBlockPrefixMetadata,
+    ) -> Self {
+        let runtime_safe_active_tail_op_counts = runtime_safe_active_tail_op_counts(block_ops, prefix_metadata);
+        let mut register_only_run_op_counts = vec![0u16; block_ops.len()];
+        let mut direct_safe_memory_plan_run_op_counts = vec![0u16; block_ops.len()];
+        let mut next_register_only_break_op_offset = block_ops.len();
+        let mut next_register_only_handler_kind = None;
+        let mut next_direct_safe_memory_plan_break_op_offset = block_ops.len();
+        for block_op_offset in (0..block_ops.len()).rev() {
+            let block_op = block_ops[block_op_offset];
+            if block_op_is_register_only_run_candidate_for_execution_mode(block_op, execution_mode) {
+                if next_register_only_handler_kind != Some(block_op.handler_kind) {
+                    next_register_only_break_op_offset = block_op_offset.saturating_add(1);
+                    next_register_only_handler_kind = Some(block_op.handler_kind);
+                }
+
+                register_only_run_op_counts[block_op_offset] =
+                    u16::try_from(next_register_only_break_op_offset.saturating_sub(block_op_offset)).unwrap_or(u16::MAX);
+            } else {
+                next_register_only_break_op_offset = block_op_offset;
+                next_register_only_handler_kind = None;
+            }
+
+            let memory_plan_kind = GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op(block_op);
+            if !memory_plan_kind.is_runtime_safe_active_tail_direct_safe_run_candidate() {
+                next_direct_safe_memory_plan_break_op_offset = block_op_offset;
+                continue;
+            }
+
+            let contiguous_run_op_count = next_direct_safe_memory_plan_break_op_offset.saturating_sub(block_op_offset);
+            direct_safe_memory_plan_run_op_counts[block_op_offset] = u16::try_from(contiguous_run_op_count).unwrap_or(u16::MAX);
+        }
+
+        Self {
+            instruction_fetch_timing_plans: block_ops
+                .iter()
+                .map(|block_op| {
+                    GbaMachineArm7tdmiInstructionFetchTimingPlan::new(
+                        GbaMachineArm7tdmiAccessRegion::from_address(block_op.instruction_address),
+                        execution_mode,
+                    )
+                })
+                .collect(),
+            register_only_internal_wait_kinds: block_ops
+                .iter()
+                .copied()
+                .map(GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::from_block_op)
+                .collect(),
+            memory_plan_kinds: block_ops
+                .iter()
+                .copied()
+                .map(GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op)
+                .collect(),
+            runtime_safe_active_tail_op_counts: runtime_safe_active_tail_op_counts[..block_ops.len()].into(),
+            register_only_run_op_counts: register_only_run_op_counts.into_boxed_slice(),
+            direct_safe_memory_plan_run_op_counts: direct_safe_memory_plan_run_op_counts.into_boxed_slice(),
+        }
+    }
+}
+
+#[derive(Debug)]
 struct Arm7tdmiSharedRomBlockMetadata {
     start_address: u32,
     execution_mode: ArmExecutionMode,
     exit_kind: Arm7tdmiBlockExitKind,
     prefix_metadata: DecodedBlockPrefixMetadata,
     ops: Box<[DecodedBlockOp]>,
+    prepared_metadata: Arm7tdmiSharedRomBlockPreparedMetadata,
 }
 
 impl Arm7tdmiSharedRomBlockMetadata {
@@ -208,12 +283,14 @@ impl Arm7tdmiSharedRomBlockMetadata {
         ops: Vec<DecodedBlockOp>,
     ) -> Result<Self, DolrusError> {
         let prefix_metadata = DecodedBlockPrefixMetadata::from_ops(&ops)?;
+        let prepared_metadata = Arm7tdmiSharedRomBlockPreparedMetadata::from_ops(&ops, execution_mode, prefix_metadata);
         Ok(Self {
             start_address,
             execution_mode,
             exit_kind,
             prefix_metadata,
             ops: ops.into_boxed_slice(),
+            prepared_metadata,
         })
     }
 }
@@ -537,6 +614,26 @@ impl DecodedBlockOpSlab {
                 runtime_safe_active_tail_op_counts[block_op_offset],
                 register_only_run_op_counts[block_op_offset],
                 direct_safe_memory_plan_run_op_counts[block_op_offset],
+            );
+        }
+    }
+
+    fn extend_from_prepared_slice(
+        &mut self,
+        block_ops: &[DecodedBlockOp],
+        prepared_metadata: &Arm7tdmiSharedRomBlockPreparedMetadata,
+    ) {
+        let next_len = self.len().saturating_add(block_ops.len());
+        self.reserve_min_capacity(next_len);
+        for (block_op_offset, &block_op) in block_ops.iter().enumerate() {
+            self.push(
+                block_op,
+                prepared_metadata.instruction_fetch_timing_plans[block_op_offset],
+                prepared_metadata.register_only_internal_wait_kinds[block_op_offset],
+                prepared_metadata.memory_plan_kinds[block_op_offset],
+                prepared_metadata.runtime_safe_active_tail_op_counts[block_op_offset],
+                prepared_metadata.register_only_run_op_counts[block_op_offset],
+                prepared_metadata.direct_safe_memory_plan_run_op_counts[block_op_offset],
             );
         }
     }
@@ -1630,49 +1727,26 @@ impl GbaMachineArm7tdmiBlockStore {
         local_start_address: u32,
         generation_stamp: u32,
     ) -> Result<ArenaHandle, DolrusError> {
-        self.commit_block_ops(
-            metadata.start_address,
-            metadata.execution_mode,
-            lane_selector,
-            local_start_address,
-            generation_stamp,
-            metadata.exit_kind,
-            &metadata.ops,
-            metadata.prefix_metadata,
-        )
-    }
-
-    fn commit_block_ops(
-        &mut self,
-        start_address: u32,
-        execution_mode: ArmExecutionMode,
-        lane_selector: Arm7tdmiBlockLaneSelector,
-        local_start_address: u32,
-        generation_stamp: u32,
-        exit_kind: Arm7tdmiBlockExitKind,
-        block_ops: &[DecodedBlockOp],
-        prefix_metadata: DecodedBlockPrefixMetadata,
-    ) -> Result<ArenaHandle, DolrusError> {
         let first_op_index = u32::try_from(self.ops.len()).map_err(|_| DolrusError::new("ARM7TDMI block cache op storage index overflowed"))?;
-        let op_count = u16::try_from(block_ops.len()).map_err(|_| DolrusError::new("ARM7TDMI block cache op count overflowed"))?;
+        let op_count = u16::try_from(metadata.ops.len()).map_err(|_| DolrusError::new("ARM7TDMI block cache op count overflowed"))?;
         let execution_region_proof = Arm7tdmiBlockExecutionRegionProof::new(
             lane_selector,
             local_start_address,
-            u32::from(op_count).saturating_mul(execution_mode.instruction_width_bytes()),
+            u32::from(op_count).saturating_mul(metadata.execution_mode.instruction_width_bytes()),
             generation_stamp,
         );
         self.ops
-            .extend_from_slice(block_ops, execution_mode, prefix_metadata);
+            .extend_from_prepared_slice(&metadata.ops, &metadata.prepared_metadata);
         self.cached_block_count = self.cached_block_count.saturating_add(1);
 
         Ok(self.headers.insert(DecodedBlockHeader {
-            start_address,
-            execution_mode,
+            start_address: metadata.start_address,
+            execution_mode: metadata.execution_mode,
             first_op_index,
             op_count,
             generation_stamp,
-            exit_kind,
-            prefix_metadata,
+            exit_kind: metadata.exit_kind,
+            prefix_metadata: metadata.prefix_metadata,
             execution_region_proof,
         }))
     }

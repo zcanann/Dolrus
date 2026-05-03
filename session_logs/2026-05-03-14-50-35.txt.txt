@@ -1,0 +1,34 @@
+GBA shared ROM prepared block facts checkpoint.
+
+Context:
+- Continued the shared ROM facts lane after read-hit locks landed for shared decode/block caches.
+- Shared ROM block metadata already let repeated-ROM machines reuse conservative decoded block shapes, but each importing machine still re-derived immutable per-op block facts while copying the block into local slabs.
+
+Changes:
+- Added prepared metadata to shared ROM block entries:
+  - instruction fetch timing plans.
+  - register-only internal wait kinds.
+  - memory-plan kinds.
+  - runtime-safe active-tail op counts.
+  - register-only run op counts.
+  - direct-safe memory-plan run op counts.
+- Shared ROM block publish now prepares those facts once.
+- Shared ROM block import now copies prepared facts into the local slab instead of recomputing them per machine.
+- Removed the now-dead generic shared commit helper after prepared import replaced it.
+
+Observed effect:
+- Four-GBA live Mario & Luigi smoke remained healthy:
+  - `captures/gba-boot-smoke-mario-luigi-2026-05-03-shared-rom-prepared-block-facts-live.json`
+  - idle `VisibleProgress`, `load_ms=20`, `frames=116`, `first_frame_ms=16`.
+  - tap-a-start `VisibleProgress`, `load_ms=3`, `frames=110`, `first_frame_ms=16`.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine shared_common_visible_rom_block_cache_reuses_conservative_block_metadata_across_machines
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "..\\game_library\\gba\\1 USA - I-O\\Mario & Luigi - Superstar Saga (USA).gba" --gba-count 4 --step-collection live --duration-seconds 2 --json-out "..\\captures\\gba-boot-smoke-mario-luigi-2026-05-03-shared-rom-prepared-block-facts-live.json"
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next:
+- Continue looking for shared ROM fact import costs that can become "publish once, copy prepared facts" work.
+- If shared fact work runs dry, move runtime-boundary service toward a clearer runtime-window consume/close API.
