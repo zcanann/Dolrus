@@ -157,8 +157,15 @@ impl GbaMachineVisibleFrame {
         &mut self,
         source: &Self,
     ) {
-        self.pixels = source.pixels;
-        self.scanline_known_solid_colors = source.scanline_known_solid_colors;
+        for scanline_index in 0..GBA_VISIBLE_SCANLINE_COUNT {
+            let source_known_solid_color = source.scanline_known_solid_colors[scanline_index];
+            match source_known_solid_color {
+                Some(source_known_solid_color) if self.scanline_known_solid_colors[scanline_index] == Some(source_known_solid_color) => {}
+                Some(source_known_solid_color) => self.pixels[scanline_index].fill(source_known_solid_color),
+                None => self.pixels[scanline_index] = source.pixels[scanline_index],
+            }
+            self.scanline_known_solid_colors[scanline_index] = source_known_solid_color;
+        }
         self.captured_scanlines = source.captured_scanlines;
         self.captured_scanlines_use_bitmap_runs = source.captured_scanlines_use_bitmap_runs;
         self.captured_scanline_count = source.captured_scanline_count;
@@ -309,6 +316,20 @@ mod tests {
                 GbaPpuBitmapColorRun::new(1, 240, GbaPpuColor::new(0x03E0)),
             ]
         );
+    }
+
+    #[test]
+    fn copy_from_frame_fills_solid_rows_from_metadata() {
+        let mut source = GbaMachineVisibleFrame::new();
+        source.capture_forced_blank_scanline(0, false).unwrap();
+
+        let mut destination = GbaMachineVisibleFrame::new();
+        destination.copy_from_frame(&source);
+
+        assert_eq!(destination.captured_scanline_count(), 1);
+        assert_eq!(destination.scanline_known_solid_color(0), Some(GbaPpuColor::new(0x7FFF)));
+        assert_eq!(destination.color(0, 0), Some(GbaPpuColor::new(0x7FFF)));
+        assert_eq!(destination.color(0, 239), Some(GbaPpuColor::new(0x7FFF)));
     }
 
     #[test]

@@ -150,7 +150,7 @@ Tasks:
 - Split bitmap-mode and tiled-mode fast paths so each skips irrelevant per-scanline setup.
 - Reuse bitmap run/pixel cache state across stable scanlines where display registers and backing memory are unchanged.
 - Keep `read_object_attribute_halfword`, bitmap no-object/alpha paths, bitmap background cache build/fill, and object-cache reads in the measurement loop; they are now high enough to guide which scanline slice comes first.
-- Keep capture/publication copies bounded and avoid extra frame-buffer copies in desktop presentation. Known solid rows now skip raw-row conversion in the desktop viewport paths and boot-smoke frame fingerprinting; publication still copies the visible-frame storage until a broader solid-frame representation is justified by CRT/memcpy attribution.
+- Keep capture/publication copies bounded and avoid extra frame-buffer copies in desktop presentation. Known solid rows now skip raw-row conversion in the desktop viewport paths and boot-smoke frame fingerprinting, and publication copy now fills or skips solid rows instead of copying every pixel row blindly.
 - Attribute any remaining forced-blank copy/fill work through the CRT/memcpy bucket before adding more frame-store structure.
 
 Done when PPU step/capture, scanline capture, bitmap output, object visibility caching, and object scanline caching stop appearing as next-tier costs after CPU/runtime work.
