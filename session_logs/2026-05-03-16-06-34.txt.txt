@@ -1,0 +1,20 @@
+Session focus:
+- Continued pushing the GBA CPU hot path toward executable spans/effect tapes.
+- Added direct-safe ARM single-store plan kinds for immediate and register-offset addressing.
+- Proved pre-index/no-writeback ARM single stores against direct-safe RAM store surfaces.
+- Executed ARM single-store effects through the same span memory-plan store path as Thumb stores, including ARM program-counter store value adjustment and work-RAM decode invalidation.
+- Added proof-level and generic-vs-direct execution tests for immediate and register-offset ARM stores.
+
+Why this matters:
+- ARM single stores now participate in the span/effect architecture instead of forcing per-instruction cached dispatch for an ordinary memory side effect.
+- Stores still stop prepared tape continuation conservatively, but the plan/effect model now owns another broad memory family and keeps moving toward effects over instructions.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine direct_safe_arm_immediate_store_tail_matches_generic_entry_runtime_state --lib
+- cargo test -p emulation-gba-machine arm_immediate_store_memory_plan_proves_direct_safe_ewram_word_surface --lib
+- cargo test -p emulation-gba-machine direct_safe_arm_register_offset_store_tail_matches_generic_entry_runtime_state --lib
+- cargo test -p emulation-gba-machine arm_register_offset_store_memory_plan_proves_direct_safe_ewram_word_surface --lib
+- cargo test -p emulation-gba-machine direct_safe --lib
+- cargo test -p emulation-gba-machine executable_span --lib
+- cargo test --workspace

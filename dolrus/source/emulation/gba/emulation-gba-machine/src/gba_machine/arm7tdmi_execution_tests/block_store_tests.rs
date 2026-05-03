@@ -33,6 +33,8 @@ const ARM_EQ_LDR_R1_FROM_R0_R3_REGISTER_OFFSET_OPCODE: u32 = 0x0790_1003;
 const ARM_LDR_R1_FROM_R0_OPCODE: u32 = 0xE590_1000;
 const ARM_LDR_R1_FROM_R0_R3_REGISTER_OFFSET_OPCODE: u32 = 0xE790_1003;
 const ARM_LDRSH_R1_FROM_R0_OPCODE: u32 = 0xE1D0_10F0;
+const ARM_STR_R1_TO_R0_OPCODE: u32 = 0xE580_1000;
+const ARM_STR_R1_TO_R0_R3_REGISTER_OFFSET_OPCODE: u32 = 0xE780_1003;
 const ARM_MUL_R1_R2_R3_OPCODE: u32 = 0xE001_0392;
 const ARM_MRS_R1_CPSR_OPCODE: u32 = 0xE10F_1000;
 const ARM_MSR_CPSR_FLAGS_IMMEDIATE_OPCODE: u32 = 0xE328_F480;
@@ -1056,6 +1058,61 @@ fn arm_register_offset_load_memory_plan_rejects_condition_failed_opcode() {
 }
 
 #[test]
+fn arm_immediate_store_memory_plan_proves_direct_safe_ewram_word_surface() {
+    let mut machine = build_arm_register_then_immediate_ewram_store_block_test_machine(ARM_STR_R1_TO_R0_OPCODE, ARM_DATA_ADDRESS);
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    let direct_safe_plan = machine
+        .prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution()
+        .unwrap()
+        .expect("expected the ARM immediate store to prove a direct-safe EWRAM word surface");
+
+    assert_eq!(
+        direct_safe_plan.memory_plan_kind(),
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreImmediate
+    );
+    assert_eq!(direct_safe_plan.access_width(), Arm7tdmiMemoryAccessWidth::Word);
+    assert_eq!(direct_safe_plan.address(), ARM_DATA_ADDRESS);
+    assert_eq!(direct_safe_plan.destination_register_index(), 1);
+    assert_eq!(
+        direct_safe_plan.store_surface(),
+        Some(GbaMemoryMapDirectSafeStoreSurface::Ewram {
+            local_address: ARM_DATA_ADDRESS - 0x0200_0000,
+        })
+    );
+}
+
+#[test]
+fn arm_register_offset_store_memory_plan_proves_direct_safe_ewram_word_surface() {
+    let mut machine =
+        build_arm_register_then_register_offset_ewram_store_block_test_machine(ARM_STR_R1_TO_R0_R3_REGISTER_OFFSET_OPCODE, ARM_DATA_ADDRESS - 4, 4);
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    let direct_safe_plan = machine
+        .prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution()
+        .unwrap()
+        .expect("expected the ARM register-offset store to prove a direct-safe EWRAM word surface");
+
+    assert_eq!(
+        direct_safe_plan.memory_plan_kind(),
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreRegisterOffset
+    );
+    assert_eq!(direct_safe_plan.access_width(), Arm7tdmiMemoryAccessWidth::Word);
+    assert_eq!(direct_safe_plan.address(), ARM_DATA_ADDRESS);
+    assert_eq!(direct_safe_plan.destination_register_index(), 1);
+    assert_eq!(
+        direct_safe_plan.store_surface(),
+        Some(GbaMemoryMapDirectSafeStoreSurface::Ewram {
+            local_address: ARM_DATA_ADDRESS - 0x0200_0000,
+        })
+    );
+}
+
+#[test]
 fn thumb_literal_load_memory_plan_rejects_io_surface() {
     let mut machine = build_thumb_iwram_register_then_literal_io_load_block_test_machine();
 
@@ -1545,6 +1602,76 @@ fn direct_safe_arm_register_offset_load_tail_matches_generic_entry_runtime_state
             .unwrap(),
         0x1357_9BDF
     );
+    assert_eq!(
+        generic_step_outcome.executed_arm7tdmi_instruction_count(),
+        direct_step_outcome.executed_arm7tdmi_instruction_count()
+    );
+    assert_runtime_visible_machine_state_matches(&generic_machine, &direct_machine);
+}
+
+#[test]
+fn direct_safe_arm_immediate_store_tail_matches_generic_entry_runtime_state() {
+    let mut generic_machine = build_arm_register_then_immediate_ewram_store_block_test_machine(ARM_STR_R1_TO_R0_OPCODE, ARM_DATA_ADDRESS);
+    let mut direct_machine = build_arm_register_then_immediate_ewram_store_block_test_machine(ARM_STR_R1_TO_R0_OPCODE, ARM_DATA_ADDRESS);
+    direct_machine.set_execution_diagnostics_enabled(false);
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+
+    let mut generic_step_outcome = GbaMachineStepOutcome::default();
+    let mut direct_step_outcome = GbaMachineStepOutcome::default();
+    generic_machine
+        .step_into(64, &mut generic_step_outcome)
+        .unwrap();
+    direct_machine.step_into(64, &mut direct_step_outcome).unwrap();
+
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert!(
+        direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count() >= 1,
+        "expected the direct-safe machine to execute at least one ARM immediate store through the direct path"
+    );
+    assert_eq!(direct_machine.memory_map.read_word(ARM_DATA_ADDRESS).unwrap(), 0xA5A5_1234);
+    assert_eq!(
+        generic_step_outcome.executed_arm7tdmi_instruction_count(),
+        direct_step_outcome.executed_arm7tdmi_instruction_count()
+    );
+    assert_runtime_visible_machine_state_matches(&generic_machine, &direct_machine);
+}
+
+#[test]
+fn direct_safe_arm_register_offset_store_tail_matches_generic_entry_runtime_state() {
+    let mut generic_machine =
+        build_arm_register_then_register_offset_ewram_store_block_test_machine(ARM_STR_R1_TO_R0_R3_REGISTER_OFFSET_OPCODE, ARM_DATA_ADDRESS - 4, 4);
+    let mut direct_machine =
+        build_arm_register_then_register_offset_ewram_store_block_test_machine(ARM_STR_R1_TO_R0_R3_REGISTER_OFFSET_OPCODE, ARM_DATA_ADDRESS - 4, 4);
+    direct_machine.set_execution_diagnostics_enabled(false);
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+
+    let mut generic_step_outcome = GbaMachineStepOutcome::default();
+    let mut direct_step_outcome = GbaMachineStepOutcome::default();
+    generic_machine
+        .step_into(64, &mut generic_step_outcome)
+        .unwrap();
+    direct_machine.step_into(64, &mut direct_step_outcome).unwrap();
+
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert!(
+        direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count() >= 1,
+        "expected the direct-safe machine to execute at least one ARM register-offset store through the direct path"
+    );
+    assert_eq!(direct_machine.memory_map.read_word(ARM_DATA_ADDRESS).unwrap(), 0xA5A5_1234);
     assert_eq!(
         generic_step_outcome.executed_arm7tdmi_instruction_count(),
         direct_step_outcome.executed_arm7tdmi_instruction_count()
@@ -3612,6 +3739,54 @@ fn build_arm_register_then_register_offset_ewram_load_block_test_machine(
         .with_arm7tdmi_register_file_mut(|register_file| {
             register_file.write_register(0, base_register_value)?;
             register_file.write_register(1, 0)?;
+            register_file.write_register(2, 0)?;
+            register_file.write_register(3, offset_register_value)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, FIRST_INSTRUCTION_ADDRESS + 8)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_arm_register_then_immediate_ewram_store_block_test_machine(
+    store_opcode: u32,
+    base_register_value: u32,
+) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_word(&mut machine, FIRST_INSTRUCTION_ADDRESS, ARM_ADD_R2_OPCODE);
+    write_word(&mut machine, SECOND_INSTRUCTION_ADDRESS, store_opcode);
+    write_word(&mut machine, THIRD_INSTRUCTION_ADDRESS, ARM_ADD_R2_OPCODE);
+    write_word(&mut machine, BRANCH_INSTRUCTION_ADDRESS, ARM_BRANCH_TO_BLOCK_START_OPCODE);
+    write_word(&mut machine, ARM_DATA_ADDRESS, 0);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, base_register_value)?;
+            register_file.write_register(1, 0xA5A5_1234)?;
+            register_file.write_register(2, 0)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, FIRST_INSTRUCTION_ADDRESS + 8)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_arm_register_then_register_offset_ewram_store_block_test_machine(
+    store_opcode: u32,
+    base_register_value: u32,
+    offset_register_value: u32,
+) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_word(&mut machine, FIRST_INSTRUCTION_ADDRESS, ARM_ADD_R2_OPCODE);
+    write_word(&mut machine, SECOND_INSTRUCTION_ADDRESS, store_opcode);
+    write_word(&mut machine, THIRD_INSTRUCTION_ADDRESS, ARM_ADD_R2_OPCODE);
+    write_word(&mut machine, BRANCH_INSTRUCTION_ADDRESS, ARM_BRANCH_TO_BLOCK_START_OPCODE);
+    write_word(&mut machine, ARM_DATA_ADDRESS, 0);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, base_register_value)?;
+            register_file.write_register(1, 0xA5A5_1234)?;
             register_file.write_register(2, 0)?;
             register_file.write_register(3, offset_register_value)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, FIRST_INSTRUCTION_ADDRESS + 8)

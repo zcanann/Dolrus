@@ -306,6 +306,12 @@ impl GbaMachine {
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset => {
                 self.prove_direct_safe_arm_single_register_offset_load_block_memory_plan(active_block_tail_cursor)
             }
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreImmediate => {
+                self.prove_direct_safe_arm_single_immediate_store_block_memory_plan(active_block_tail_cursor)
+            }
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreRegisterOffset => {
+                self.prove_direct_safe_arm_single_register_offset_store_block_memory_plan(active_block_tail_cursor)
+            }
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset => {
                 self.prove_direct_safe_arm_halfword_signed_load_block_memory_plan(active_block_tail_cursor)
@@ -424,6 +430,99 @@ impl GbaMachine {
             Arm7tdmiMemoryAccessWidth::Word,
             GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::from_arm_shifted_register_offset(base_register_index, offset_operand_spec),
             destination_register_index,
+            proof,
+        )))
+    }
+
+    fn prove_direct_safe_arm_single_immediate_store_block_memory_plan(
+        &self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
+        let opcode_bits = active_block_tail_cursor.decoded_instruction().raw_opcode_bits;
+        if !should_execute_arm_opcode(opcode_bits, self.arm7tdmi_register_file.program_status_register()) {
+            return Ok(None);
+        }
+
+        let Some(Arm7tdmiArmSingleDataTransferOpcode::Store {
+            base_register_index,
+            source_register_index,
+            access_width,
+            add_offset,
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmSingleDataTransferOffset::Immediate(immediate_offset),
+        }) = decode_arm7tdmi_arm_single_data_transfer_opcode(opcode_bits)
+        else {
+            return Ok(None);
+        };
+
+        let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
+        let store_address = if add_offset {
+            base_address.wrapping_add(immediate_offset)
+        } else {
+            base_address.wrapping_sub(immediate_offset)
+        };
+        if store_address != access_width.aligned_address(store_address) {
+            return Ok(None);
+        }
+
+        let Some(proof) = self.prove_direct_safe_store_region(store_address, access_width)? else {
+            return Ok(None);
+        };
+
+        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_store(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreImmediate,
+            store_address,
+            access_width,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::single_register(base_register_index),
+            source_register_index,
+            proof,
+        )))
+    }
+
+    fn prove_direct_safe_arm_single_register_offset_store_block_memory_plan(
+        &self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
+        let opcode_bits = active_block_tail_cursor.decoded_instruction().raw_opcode_bits;
+        if !should_execute_arm_opcode(opcode_bits, self.arm7tdmi_register_file.program_status_register()) {
+            return Ok(None);
+        }
+
+        let Some(Arm7tdmiArmSingleDataTransferOpcode::Store {
+            base_register_index,
+            source_register_index,
+            access_width,
+            add_offset,
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmSingleDataTransferOffset::Register(offset_operand_spec),
+        }) = decode_arm7tdmi_arm_single_data_transfer_opcode(opcode_bits)
+        else {
+            return Ok(None);
+        };
+
+        let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
+        let offset_value = evaluate_arm_shifted_register_operand(&self.arm7tdmi_register_file, offset_operand_spec)?.value;
+        let store_address = if add_offset {
+            base_address.wrapping_add(offset_value)
+        } else {
+            base_address.wrapping_sub(offset_value)
+        };
+        if store_address != access_width.aligned_address(store_address) {
+            return Ok(None);
+        }
+
+        let Some(proof) = self.prove_direct_safe_store_region(store_address, access_width)? else {
+            return Ok(None);
+        };
+
+        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_store(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreRegisterOffset,
+            store_address,
+            access_width,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::from_arm_shifted_register_offset(base_register_index, offset_operand_spec),
+            source_register_index,
             proof,
         )))
     }
