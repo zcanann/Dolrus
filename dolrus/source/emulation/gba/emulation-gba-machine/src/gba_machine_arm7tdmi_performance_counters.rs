@@ -3,6 +3,7 @@ use emulation_arm_arm7tdmi::{
     decode_arm7tdmi_thumb_block_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
 use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX};
+use emulation_gba_dma::{GbaDmaChannelId, GbaDmaControl, GbaDmaTransferTiming};
 
 pub const GBA_MACHINE_ARM7TDMI_BLOCK_FALLBACK_REASON_COUNT: usize = 10;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ACCESS_WIDTH_COUNT: usize = 4;
@@ -25,6 +26,10 @@ pub const GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_REGION_COUNT: usize =
 pub const GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT: usize = 13;
 pub const GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_IO_ADDRESS_BUCKET_COUNT: usize =
     GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT * GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT;
+pub const GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_REGISTER_BUCKET_COUNT: usize = 27;
+pub const GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_ALIGNMENT_BUCKET_COUNT: usize = 4;
+pub const GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_PENDING_BUCKET_COUNT: usize = 4;
+pub const GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_CONTROL_BUCKET_COUNT: usize = 14;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GbaMachineArm7tdmiPerformanceHandlerKind {
@@ -167,6 +172,273 @@ impl GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket {
             0x0300..=0x0301 => Self::Halt,
             0x0800..=0x0803 => Self::InternalMemoryControl,
             _ => Self::OtherIo,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket {
+    Unknown,
+    NonDma,
+    Dma0SourceLow,
+    Dma0SourceHigh,
+    Dma0DestinationLow,
+    Dma0DestinationHigh,
+    Dma0Count,
+    Dma0Control,
+    Dma1SourceLow,
+    Dma1SourceHigh,
+    Dma1DestinationLow,
+    Dma1DestinationHigh,
+    Dma1Count,
+    Dma1Control,
+    Dma2SourceLow,
+    Dma2SourceHigh,
+    Dma2DestinationLow,
+    Dma2DestinationHigh,
+    Dma2Count,
+    Dma2Control,
+    Dma3SourceLow,
+    Dma3SourceHigh,
+    Dma3DestinationLow,
+    Dma3DestinationHigh,
+    Dma3Count,
+    Dma3Control,
+    OtherDma,
+}
+
+impl GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket {
+    pub const ALL: [Self; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_REGISTER_BUCKET_COUNT] = [
+        Self::Unknown,
+        Self::NonDma,
+        Self::Dma0SourceLow,
+        Self::Dma0SourceHigh,
+        Self::Dma0DestinationLow,
+        Self::Dma0DestinationHigh,
+        Self::Dma0Count,
+        Self::Dma0Control,
+        Self::Dma1SourceLow,
+        Self::Dma1SourceHigh,
+        Self::Dma1DestinationLow,
+        Self::Dma1DestinationHigh,
+        Self::Dma1Count,
+        Self::Dma1Control,
+        Self::Dma2SourceLow,
+        Self::Dma2SourceHigh,
+        Self::Dma2DestinationLow,
+        Self::Dma2DestinationHigh,
+        Self::Dma2Count,
+        Self::Dma2Control,
+        Self::Dma3SourceLow,
+        Self::Dma3SourceHigh,
+        Self::Dma3DestinationLow,
+        Self::Dma3DestinationHigh,
+        Self::Dma3Count,
+        Self::Dma3Control,
+        Self::OtherDma,
+    ];
+
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Unknown => 0,
+            Self::NonDma => 1,
+            Self::Dma0SourceLow => 2,
+            Self::Dma0SourceHigh => 3,
+            Self::Dma0DestinationLow => 4,
+            Self::Dma0DestinationHigh => 5,
+            Self::Dma0Count => 6,
+            Self::Dma0Control => 7,
+            Self::Dma1SourceLow => 8,
+            Self::Dma1SourceHigh => 9,
+            Self::Dma1DestinationLow => 10,
+            Self::Dma1DestinationHigh => 11,
+            Self::Dma1Count => 12,
+            Self::Dma1Control => 13,
+            Self::Dma2SourceLow => 14,
+            Self::Dma2SourceHigh => 15,
+            Self::Dma2DestinationLow => 16,
+            Self::Dma2DestinationHigh => 17,
+            Self::Dma2Count => 18,
+            Self::Dma2Control => 19,
+            Self::Dma3SourceLow => 20,
+            Self::Dma3SourceHigh => 21,
+            Self::Dma3DestinationLow => 22,
+            Self::Dma3DestinationHigh => 23,
+            Self::Dma3Count => 24,
+            Self::Dma3Control => 25,
+            Self::OtherDma => 26,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::NonDma => "non_dma",
+            Self::Dma0SourceLow => "dma0_source_low",
+            Self::Dma0SourceHigh => "dma0_source_high",
+            Self::Dma0DestinationLow => "dma0_destination_low",
+            Self::Dma0DestinationHigh => "dma0_destination_high",
+            Self::Dma0Count => "dma0_count",
+            Self::Dma0Control => "dma0_control",
+            Self::Dma1SourceLow => "dma1_source_low",
+            Self::Dma1SourceHigh => "dma1_source_high",
+            Self::Dma1DestinationLow => "dma1_destination_low",
+            Self::Dma1DestinationHigh => "dma1_destination_high",
+            Self::Dma1Count => "dma1_count",
+            Self::Dma1Control => "dma1_control",
+            Self::Dma2SourceLow => "dma2_source_low",
+            Self::Dma2SourceHigh => "dma2_source_high",
+            Self::Dma2DestinationLow => "dma2_destination_low",
+            Self::Dma2DestinationHigh => "dma2_destination_high",
+            Self::Dma2Count => "dma2_count",
+            Self::Dma2Control => "dma2_control",
+            Self::Dma3SourceLow => "dma3_source_low",
+            Self::Dma3SourceHigh => "dma3_source_high",
+            Self::Dma3DestinationLow => "dma3_destination_low",
+            Self::Dma3DestinationHigh => "dma3_destination_high",
+            Self::Dma3Count => "dma3_count",
+            Self::Dma3Control => "dma3_control",
+            Self::OtherDma => "other_dma",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket {
+    Unknown,
+    NonDma,
+    Aligned,
+    Unaligned,
+}
+
+impl GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket {
+    pub const ALL: [Self; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_ALIGNMENT_BUCKET_COUNT] = [Self::Unknown, Self::NonDma, Self::Aligned, Self::Unaligned];
+
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Unknown => 0,
+            Self::NonDma => 1,
+            Self::Aligned => 2,
+            Self::Unaligned => 3,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::NonDma => "non_dma",
+            Self::Aligned => "aligned",
+            Self::Unaligned => "unaligned",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket {
+    Unknown,
+    NonDma,
+    NoPendingDma,
+    PendingDma,
+}
+
+impl GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket {
+    pub const ALL: [Self; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_PENDING_BUCKET_COUNT] = [
+        Self::Unknown,
+        Self::NonDma,
+        Self::NoPendingDma,
+        Self::PendingDma,
+    ];
+
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Unknown => 0,
+            Self::NonDma => 1,
+            Self::NoPendingDma => 2,
+            Self::PendingDma => 3,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::NonDma => "non_dma",
+            Self::NoPendingDma => "no_pending_dma",
+            Self::PendingDma => "pending_dma",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket {
+    Unknown,
+    NonDma,
+    NotControlWrite,
+    DisabledNoPending,
+    DisabledPending,
+    ImmediateNoPending,
+    ImmediatePending,
+    VBlankNoPending,
+    VBlankPending,
+    HBlankNoPending,
+    HBlankPending,
+    SpecialNoPending,
+    SpecialPending,
+    Other,
+}
+
+impl GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket {
+    pub const ALL: [Self; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_CONTROL_BUCKET_COUNT] = [
+        Self::Unknown,
+        Self::NonDma,
+        Self::NotControlWrite,
+        Self::DisabledNoPending,
+        Self::DisabledPending,
+        Self::ImmediateNoPending,
+        Self::ImmediatePending,
+        Self::VBlankNoPending,
+        Self::VBlankPending,
+        Self::HBlankNoPending,
+        Self::HBlankPending,
+        Self::SpecialNoPending,
+        Self::SpecialPending,
+        Self::Other,
+    ];
+
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Unknown => 0,
+            Self::NonDma => 1,
+            Self::NotControlWrite => 2,
+            Self::DisabledNoPending => 3,
+            Self::DisabledPending => 4,
+            Self::ImmediateNoPending => 5,
+            Self::ImmediatePending => 6,
+            Self::VBlankNoPending => 7,
+            Self::VBlankPending => 8,
+            Self::HBlankNoPending => 9,
+            Self::HBlankPending => 10,
+            Self::SpecialNoPending => 11,
+            Self::SpecialPending => 12,
+            Self::Other => 13,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::NonDma => "non_dma",
+            Self::NotControlWrite => "not_control_write",
+            Self::DisabledNoPending => "disabled_no_pending",
+            Self::DisabledPending => "disabled_pending",
+            Self::ImmediateNoPending => "immediate_no_pending",
+            Self::ImmediatePending => "immediate_pending",
+            Self::VBlankNoPending => "vblank_no_pending",
+            Self::VBlankPending => "vblank_pending",
+            Self::HBlankNoPending => "hblank_no_pending",
+            Self::HBlankPending => "hblank_pending",
+            Self::SpecialNoPending => "special_no_pending",
+            Self::SpecialPending => "special_pending",
+            Self::Other => "other",
         }
     }
 }
@@ -748,6 +1020,11 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
         [[u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT]; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT],
     generic_runtime_flush_without_proof_thumb_load_store_shape_io_address_bucket_counts:
         [[u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT]; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT],
+    generic_runtime_flush_without_proof_thumb_load_store_dma_effective_register_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_REGISTER_BUCKET_COUNT],
+    generic_runtime_flush_without_proof_thumb_load_store_dma_aligned_register_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_REGISTER_BUCKET_COUNT],
+    generic_runtime_flush_without_proof_thumb_load_store_dma_alignment_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_ALIGNMENT_BUCKET_COUNT],
+    generic_runtime_flush_without_proof_thumb_load_store_dma_pending_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_PENDING_BUCKET_COUNT],
+    generic_runtime_flush_without_proof_thumb_load_store_dma_control_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_CONTROL_BUCKET_COUNT],
     exact_runtime_boundary_cycle_count: u64,
     scheduler_only_runtime_boundary_count: u64,
     runtime_boundary_live_reconcile_count: u64,
@@ -906,6 +1183,36 @@ impl GbaMachineArm7tdmiPerformanceCounters {
             }
         }
         counts
+    }
+
+    pub const fn generic_runtime_flush_without_proof_thumb_load_store_dma_effective_register_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_REGISTER_BUCKET_COUNT] {
+        self.generic_runtime_flush_without_proof_thumb_load_store_dma_effective_register_counts
+    }
+
+    pub const fn generic_runtime_flush_without_proof_thumb_load_store_dma_aligned_register_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_REGISTER_BUCKET_COUNT] {
+        self.generic_runtime_flush_without_proof_thumb_load_store_dma_aligned_register_counts
+    }
+
+    pub const fn generic_runtime_flush_without_proof_thumb_load_store_dma_alignment_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_ALIGNMENT_BUCKET_COUNT] {
+        self.generic_runtime_flush_without_proof_thumb_load_store_dma_alignment_counts
+    }
+
+    pub const fn generic_runtime_flush_without_proof_thumb_load_store_dma_pending_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_PENDING_BUCKET_COUNT] {
+        self.generic_runtime_flush_without_proof_thumb_load_store_dma_pending_counts
+    }
+
+    pub const fn generic_runtime_flush_without_proof_thumb_load_store_dma_control_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_CONTROL_BUCKET_COUNT] {
+        self.generic_runtime_flush_without_proof_thumb_load_store_dma_control_counts
     }
 
     pub const fn exact_runtime_boundary_cycle_count(self) -> u64 {
@@ -1281,11 +1588,23 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         &mut self,
         raw_opcode_bits: u16,
         address: Option<u32>,
+        access_width: Option<Arm7tdmiMemoryAccessWidth>,
+        stored_value: Option<u32>,
+        dma_pending: bool,
     ) {
         if self.enabled {
             let shape_index = GbaMachineArm7tdmiThumbLoadStoreShape::from_opcode_bits(raw_opcode_bits).index();
             let region_index = direct_safe_miss_address_region_index(address);
             let io_address_bucket_index = GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::from_address(address).index();
+            let effective_dma_register_index = thumb_load_store_dma_register_bucket(address).index();
+            let aligned_address = match (address, access_width) {
+                (Some(address), Some(access_width)) => Some(access_width.aligned_address(address)),
+                _ => address,
+            };
+            let aligned_dma_register_index = thumb_load_store_dma_register_bucket(aligned_address).index();
+            let dma_alignment_index = thumb_load_store_dma_alignment_bucket(address, access_width).index();
+            let dma_pending_index = thumb_load_store_dma_pending_bucket(address, dma_pending).index();
+            let dma_control_index = thumb_load_store_dma_control_bucket(address, aligned_address, access_width, stored_value, dma_pending).index();
             self.generic_runtime_flush_without_proof_thumb_load_store_shape_counts[shape_index] =
                 self.generic_runtime_flush_without_proof_thumb_load_store_shape_counts[shape_index].saturating_add(1);
             self.generic_runtime_flush_without_proof_thumb_load_store_shape_region_counts[shape_index][region_index] =
@@ -1293,6 +1612,16 @@ impl GbaMachineArm7tdmiPerformanceCounters {
             self.generic_runtime_flush_without_proof_thumb_load_store_shape_io_address_bucket_counts[shape_index][io_address_bucket_index] = self
                 .generic_runtime_flush_without_proof_thumb_load_store_shape_io_address_bucket_counts[shape_index][io_address_bucket_index]
                 .saturating_add(1);
+            self.generic_runtime_flush_without_proof_thumb_load_store_dma_effective_register_counts[effective_dma_register_index] =
+                self.generic_runtime_flush_without_proof_thumb_load_store_dma_effective_register_counts[effective_dma_register_index].saturating_add(1);
+            self.generic_runtime_flush_without_proof_thumb_load_store_dma_aligned_register_counts[aligned_dma_register_index] =
+                self.generic_runtime_flush_without_proof_thumb_load_store_dma_aligned_register_counts[aligned_dma_register_index].saturating_add(1);
+            self.generic_runtime_flush_without_proof_thumb_load_store_dma_alignment_counts[dma_alignment_index] =
+                self.generic_runtime_flush_without_proof_thumb_load_store_dma_alignment_counts[dma_alignment_index].saturating_add(1);
+            self.generic_runtime_flush_without_proof_thumb_load_store_dma_pending_counts[dma_pending_index] =
+                self.generic_runtime_flush_without_proof_thumb_load_store_dma_pending_counts[dma_pending_index].saturating_add(1);
+            self.generic_runtime_flush_without_proof_thumb_load_store_dma_control_counts[dma_control_index] =
+                self.generic_runtime_flush_without_proof_thumb_load_store_dma_control_counts[dma_control_index].saturating_add(1);
         }
     }
 
@@ -1638,13 +1967,200 @@ const fn direct_safe_miss_address_region_index(address: Option<u32>) -> usize {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ThumbLoadStoreDmaRegisterKind {
+    SourceLow,
+    SourceHigh,
+    DestinationLow,
+    DestinationHigh,
+    Count,
+    Control,
+}
+
+fn thumb_load_store_dma_register_bucket(address: Option<u32>) -> GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket {
+    let Some(address) = address else {
+        return GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Unknown;
+    };
+    if address >> 24 != 0x04 {
+        return GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::NonDma;
+    }
+    let offset = (address & 0x0000_FFFF) as u16;
+    let Some((channel_id, register_kind)) = thumb_load_store_dma_channel_register_kind(offset) else {
+        return if (0x00B0..=0x00DF).contains(&offset) {
+            GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::OtherDma
+        } else {
+            GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::NonDma
+        };
+    };
+
+    match (channel_id, register_kind) {
+        (GbaDmaChannelId::Dma0, ThumbLoadStoreDmaRegisterKind::SourceLow) => GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma0SourceLow,
+        (GbaDmaChannelId::Dma0, ThumbLoadStoreDmaRegisterKind::SourceHigh) => GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma0SourceHigh,
+        (GbaDmaChannelId::Dma0, ThumbLoadStoreDmaRegisterKind::DestinationLow) => GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma0DestinationLow,
+        (GbaDmaChannelId::Dma0, ThumbLoadStoreDmaRegisterKind::DestinationHigh) => GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma0DestinationHigh,
+        (GbaDmaChannelId::Dma0, ThumbLoadStoreDmaRegisterKind::Count) => GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma0Count,
+        (GbaDmaChannelId::Dma0, ThumbLoadStoreDmaRegisterKind::Control) => GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma0Control,
+        (GbaDmaChannelId::Dma1, ThumbLoadStoreDmaRegisterKind::SourceLow) => GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma1SourceLow,
+        (GbaDmaChannelId::Dma1, ThumbLoadStoreDmaRegisterKind::SourceHigh) => GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma1SourceHigh,
+        (GbaDmaChannelId::Dma1, ThumbLoadStoreDmaRegisterKind::DestinationLow) => GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma1DestinationLow,
+        (GbaDmaChannelId::Dma1, ThumbLoadStoreDmaRegisterKind::DestinationHigh) => GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma1DestinationHigh,
+        (GbaDmaChannelId::Dma1, ThumbLoadStoreDmaRegisterKind::Count) => GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma1Count,
+        (GbaDmaChannelId::Dma1, ThumbLoadStoreDmaRegisterKind::Control) => GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma1Control,
+        (GbaDmaChannelId::Dma2, ThumbLoadStoreDmaRegisterKind::SourceLow) => GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma2SourceLow,
+        (GbaDmaChannelId::Dma2, ThumbLoadStoreDmaRegisterKind::SourceHigh) => GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma2SourceHigh,
+        (GbaDmaChannelId::Dma2, ThumbLoadStoreDmaRegisterKind::DestinationLow) => GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma2DestinationLow,
+        (GbaDmaChannelId::Dma2, ThumbLoadStoreDmaRegisterKind::DestinationHigh) => GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma2DestinationHigh,
+        (GbaDmaChannelId::Dma2, ThumbLoadStoreDmaRegisterKind::Count) => GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma2Count,
+        (GbaDmaChannelId::Dma2, ThumbLoadStoreDmaRegisterKind::Control) => GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma2Control,
+        (GbaDmaChannelId::Dma3, ThumbLoadStoreDmaRegisterKind::SourceLow) => GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma3SourceLow,
+        (GbaDmaChannelId::Dma3, ThumbLoadStoreDmaRegisterKind::SourceHigh) => GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma3SourceHigh,
+        (GbaDmaChannelId::Dma3, ThumbLoadStoreDmaRegisterKind::DestinationLow) => GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma3DestinationLow,
+        (GbaDmaChannelId::Dma3, ThumbLoadStoreDmaRegisterKind::DestinationHigh) => GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma3DestinationHigh,
+        (GbaDmaChannelId::Dma3, ThumbLoadStoreDmaRegisterKind::Count) => GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma3Count,
+        (GbaDmaChannelId::Dma3, ThumbLoadStoreDmaRegisterKind::Control) => GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma3Control,
+    }
+}
+
+fn thumb_load_store_dma_channel_register_kind(offset: u16) -> Option<(GbaDmaChannelId, ThumbLoadStoreDmaRegisterKind)> {
+    for channel_id in GbaDmaChannelId::ALL {
+        let (source_low, source_high) = channel_id.source_register_offsets();
+        if offset == source_low {
+            return Some((channel_id, ThumbLoadStoreDmaRegisterKind::SourceLow));
+        }
+        if offset == source_high {
+            return Some((channel_id, ThumbLoadStoreDmaRegisterKind::SourceHigh));
+        }
+
+        let (destination_low, destination_high) = channel_id.destination_register_offsets();
+        if offset == destination_low {
+            return Some((channel_id, ThumbLoadStoreDmaRegisterKind::DestinationLow));
+        }
+        if offset == destination_high {
+            return Some((channel_id, ThumbLoadStoreDmaRegisterKind::DestinationHigh));
+        }
+
+        if offset == channel_id.transfer_unit_count_register_offset() {
+            return Some((channel_id, ThumbLoadStoreDmaRegisterKind::Count));
+        }
+        if offset == channel_id.control_register_offset() {
+            return Some((channel_id, ThumbLoadStoreDmaRegisterKind::Control));
+        }
+    }
+    None
+}
+
+fn thumb_load_store_dma_alignment_bucket(
+    address: Option<u32>,
+    access_width: Option<Arm7tdmiMemoryAccessWidth>,
+) -> GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket {
+    let Some(address) = address else {
+        return GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket::Unknown;
+    };
+    if !thumb_load_store_address_is_dma_io(address) {
+        return GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket::NonDma;
+    }
+    let Some(access_width) = access_width else {
+        return GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket::Unknown;
+    };
+    if address == access_width.aligned_address(address) {
+        GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket::Aligned
+    } else {
+        GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket::Unaligned
+    }
+}
+
+fn thumb_load_store_dma_pending_bucket(
+    address: Option<u32>,
+    dma_pending: bool,
+) -> GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket {
+    let Some(address) = address else {
+        return GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket::Unknown;
+    };
+    if !thumb_load_store_address_is_dma_io(address) {
+        return GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket::NonDma;
+    }
+    if dma_pending {
+        GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket::PendingDma
+    } else {
+        GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket::NoPendingDma
+    }
+}
+
+fn thumb_load_store_dma_control_bucket(
+    effective_address: Option<u32>,
+    aligned_address: Option<u32>,
+    access_width: Option<Arm7tdmiMemoryAccessWidth>,
+    stored_value: Option<u32>,
+    dma_pending: bool,
+) -> GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket {
+    let Some(effective_address) = effective_address else {
+        return GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket::Unknown;
+    };
+    if !thumb_load_store_address_is_dma_io(effective_address) {
+        return GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket::NonDma;
+    }
+    let Some((channel_id, control_raw_value)) =
+        thumb_load_store_dma_control_raw_value_for_store(effective_address, aligned_address, access_width, stored_value)
+    else {
+        return GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket::NotControlWrite;
+    };
+
+    let control = GbaDmaControl::new(control_raw_value).masked_for_channel(channel_id);
+    if !control.enabled() {
+        return if dma_pending {
+            GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket::DisabledPending
+        } else {
+            GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket::DisabledNoPending
+        };
+    }
+    match (control.timing(), dma_pending) {
+        (GbaDmaTransferTiming::Immediate, false) => GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket::ImmediateNoPending,
+        (GbaDmaTransferTiming::Immediate, true) => GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket::ImmediatePending,
+        (GbaDmaTransferTiming::VBlank, false) => GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket::VBlankNoPending,
+        (GbaDmaTransferTiming::VBlank, true) => GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket::VBlankPending,
+        (GbaDmaTransferTiming::HBlank, false) => GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket::HBlankNoPending,
+        (GbaDmaTransferTiming::HBlank, true) => GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket::HBlankPending,
+        (GbaDmaTransferTiming::Special, false) => GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket::SpecialNoPending,
+        (GbaDmaTransferTiming::Special, true) => GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket::SpecialPending,
+    }
+}
+
+fn thumb_load_store_dma_control_raw_value_for_store(
+    effective_address: u32,
+    aligned_address: Option<u32>,
+    access_width: Option<Arm7tdmiMemoryAccessWidth>,
+    stored_value: Option<u32>,
+) -> Option<(GbaDmaChannelId, u16)> {
+    let access_width = access_width?;
+    let stored_value = stored_value?;
+    match access_width {
+        Arm7tdmiMemoryAccessWidth::Halfword => {
+            let offset = (effective_address & 0x0000_FFFF) as u16;
+            let (channel_id, register_kind) = thumb_load_store_dma_channel_register_kind(offset)?;
+            (register_kind == ThumbLoadStoreDmaRegisterKind::Control).then_some((channel_id, stored_value as u16))
+        }
+        Arm7tdmiMemoryAccessWidth::Word => {
+            let aligned_address = aligned_address?;
+            let offset = (aligned_address & 0x0000_FFFF) as u16;
+            let (channel_id, register_kind) = thumb_load_store_dma_channel_register_kind(offset)?;
+            (register_kind == ThumbLoadStoreDmaRegisterKind::Count).then_some((channel_id, (stored_value >> 16) as u16))
+        }
+        Arm7tdmiMemoryAccessWidth::Byte => None,
+    }
+}
+
+fn thumb_load_store_address_is_dma_io(address: u32) -> bool {
+    address >> 24 == 0x04 && (0x00B0..=0x00DF).contains(&((address & 0x0000_FFFF) as u16))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
         GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT, GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT,
         GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT, GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth,
         GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiPerformanceCounters, GbaMachineArm7tdmiThumbBlockDataTransferShape,
-        GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape,
+        GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket, GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket,
+        GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape,
     };
     use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 
@@ -1676,7 +2192,13 @@ mod tests {
     fn thumb_load_store_shape_counters_reset_while_preserving_enabled_flag() {
         let mut counters = GbaMachineArm7tdmiPerformanceCounters::default();
         counters.set_enabled(true);
-        counters.record_generic_runtime_flush_without_proof_thumb_load_store_shape_diagnostic(0x69D1, Some(0x0400_0000));
+        counters.record_generic_runtime_flush_without_proof_thumb_load_store_shape_diagnostic(
+            0x69D1,
+            Some(0x0400_0000),
+            Some(Arm7tdmiMemoryAccessWidth::Word),
+            None,
+            false,
+        );
         counters.record_direct_safe_memory_plan_missing_thumb_load_store_shape(0x69D1);
         counters.record_direct_safe_memory_plan_missing_thumb_load_store_shape_diagnostic(
             0x69D1,
@@ -1767,6 +2289,63 @@ mod tests {
         assert_eq!(
             counters.direct_safe_memory_plan_missing_reason_counts()[GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedRegion.index()],
             0
+        );
+    }
+
+    #[test]
+    fn thumb_load_store_no_proof_dma_diagnostics_split_effective_aligned_pending_and_control_state() {
+        let mut counters = GbaMachineArm7tdmiPerformanceCounters::default();
+        counters.set_enabled(true);
+
+        counters.record_generic_runtime_flush_without_proof_thumb_load_store_shape_diagnostic(
+            0x6051,
+            Some(0x0400_00BA),
+            Some(Arm7tdmiMemoryAccessWidth::Word),
+            Some(0x8000_0001),
+            false,
+        );
+        counters.record_generic_runtime_flush_without_proof_thumb_load_store_shape_diagnostic(
+            0x6051,
+            Some(0x0400_00BA),
+            Some(Arm7tdmiMemoryAccessWidth::Word),
+            Some(0x9000_0001),
+            true,
+        );
+
+        assert_eq!(
+            counters.generic_runtime_flush_without_proof_thumb_load_store_dma_effective_register_counts()
+                [GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma0Control.index()],
+            2
+        );
+        assert_eq!(
+            counters.generic_runtime_flush_without_proof_thumb_load_store_dma_aligned_register_counts()
+                [GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma0Count.index()],
+            2
+        );
+        assert_eq!(
+            counters.generic_runtime_flush_without_proof_thumb_load_store_dma_alignment_counts()
+                [GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket::Unaligned.index()],
+            2
+        );
+        assert_eq!(
+            counters.generic_runtime_flush_without_proof_thumb_load_store_dma_pending_counts()
+                [GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket::NoPendingDma.index()],
+            1
+        );
+        assert_eq!(
+            counters.generic_runtime_flush_without_proof_thumb_load_store_dma_pending_counts()
+                [GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket::PendingDma.index()],
+            1
+        );
+        assert_eq!(
+            counters.generic_runtime_flush_without_proof_thumb_load_store_dma_control_counts()
+                [GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket::ImmediateNoPending.index()],
+            1
+        );
+        assert_eq!(
+            counters.generic_runtime_flush_without_proof_thumb_load_store_dma_control_counts()
+                [GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket::VBlankPending.index()],
+            1
         );
     }
 

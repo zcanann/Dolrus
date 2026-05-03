@@ -1,0 +1,34 @@
+Session focus:
+- Continued the GBA performance architecture-wins plan after documenting the failed blind DMA proof attempts.
+- Added instrumentation for the remaining no-proof Thumb load/store DMA IO bucket instead of writing another speculative proof.
+
+What changed:
+- Added DMA-specific no-proof Thumb load/store counters:
+  - effective DMA register bucket,
+  - access-width-aligned DMA register bucket,
+  - DMA alignment bucket,
+  - pending-DMA state bucket,
+  - written DMA control enable/timing bucket.
+- Surfaced the new counters through `app-headless gba-boot-smoke` JSON and console summaries.
+- Guarded detailed no-proof Thumb load/store diagnostic construction behind enabled ARM7TDMI performance counters so normal runs do not pay for the richer split.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the new DMA read and next target.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine thumb_load_store`
+- `cargo test -p app-headless --no-run`
+- Four-GBA Mario & Luigi boot smoke:
+  `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-dma-word-store-diagnostics.json"`
+- `cargo test --workspace`
+
+Observed smoke result:
+- Terminal bucket stayed `EndedOnSolidWhiteFrame`.
+- `generic_runtime=1486`, `generic_runtime_no_proof=1486`, `generic_runtime_rejected_proof=0`, `generic_runtime_post_dma=1086`, `quiet_queries=117918`.
+- Remaining no-proof Thumb load/store IO: `immediate_store_word:dma=1143`, `immediate_load_halfword:dma=8`.
+- New split: `no_proof_dma_effective=[dma3_count=1078,dma3_destination_low=34,dma3_source_low=31,dma3_control=8]`.
+- New split: `no_proof_dma_pending=[no_pending_dma=1143,pending_dma=8]`.
+- New split: `no_proof_dma_control=[immediate_no_pending=1078,not_control_write=73]`.
+
+Next recommended step:
+- Treat the dominant bucket as post-instruction DMA requery-shaped: aligned DMA3 count/control word stores enable immediate DMA with no preexisting pending DMA, then the post-DMA path forces generic requery.
+- Only pursue this if we can prove that immediate DMA service can resume the already-proven execution source without missing an earlier boundary. Otherwise move back to larger buckets: CPU execution shape, exact-boundary service, PPU capture, or CRT/copy attribution.

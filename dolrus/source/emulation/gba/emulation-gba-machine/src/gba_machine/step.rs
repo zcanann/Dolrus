@@ -1450,11 +1450,12 @@ fn execute_arm7tdmi_instruction_budget(
                 runtime_quiet_window_candidate,
             )?;
             let dma_quiet_instruction_source = instruction_source_is_dma_quiet(current_instruction_source, cached_decoded_instruction);
-            let no_proof_thumb_load_store_diagnostic = if current_runtime_quiet_window.is_none() || !dma_quiet_instruction_source {
-                no_proof_thumb_load_store_runtime_flush_diagnostic(machine, cached_decoded_instruction)?
-            } else {
-                None
-            };
+            let no_proof_thumb_load_store_diagnostic =
+                if machine.arm7tdmi_performance_counters.enabled() && (current_runtime_quiet_window.is_none() || !dma_quiet_instruction_source) {
+                    no_proof_thumb_load_store_runtime_flush_diagnostic(machine, cached_decoded_instruction)?
+                } else {
+                    None
+                };
             let batched_instruction_runtime_deadline_cycle_count = current_runtime_quiet_window.map_or(0, GbaMachineLocalQuietWindowProof::cycle_count);
             let prebatchable_instruction =
                 runtime_prebatchable_candidate && current_runtime_quiet_window.is_some_and(instruction_runtime_quiet_window_allows_prebatching);
@@ -1983,6 +1984,9 @@ const fn thumb_store_access_width(operation: Arm7tdmiThumbLoadStoreOperation) ->
 struct GbaMachineArm7tdmiNoProofThumbLoadStoreDiagnostic {
     raw_opcode_bits: u16,
     address: Option<u32>,
+    access_width: Option<Arm7tdmiMemoryAccessWidth>,
+    stored_value: Option<u32>,
+    dma_pending: bool,
 }
 
 fn no_proof_thumb_load_store_runtime_flush_diagnostic(
@@ -2000,7 +2004,28 @@ fn no_proof_thumb_load_store_runtime_flush_diagnostic(
     Ok(Some(GbaMachineArm7tdmiNoProofThumbLoadStoreDiagnostic {
         raw_opcode_bits,
         address: thumb_load_store_runtime_access_address(machine, raw_opcode_bits)?,
+        access_width: thumb_load_store_runtime_access_width(raw_opcode_bits),
+        stored_value: thumb_load_store_runtime_stored_value(machine, raw_opcode_bits)?,
+        dma_pending: machine.dma_controller.pending_channel().is_some(),
     }))
+}
+
+fn thumb_load_store_runtime_access_width(raw_opcode_bits: u16) -> Option<Arm7tdmiMemoryAccessWidth> {
+    match decode_arm7tdmi_thumb_load_store_opcode(raw_opcode_bits) {
+        Some(Arm7tdmiThumbLoadStoreOpcode::LiteralLoad { .. }) => Some(Arm7tdmiMemoryAccessWidth::Word),
+        Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset { operation, .. }) | Some(Arm7tdmiThumbLoadStoreOpcode::RegisterOffset { operation, .. }) => {
+            match operation {
+                Arm7tdmiThumbLoadStoreOperation::LoadWord | Arm7tdmiThumbLoadStoreOperation::StoreWord => Some(Arm7tdmiMemoryAccessWidth::Word),
+                Arm7tdmiThumbLoadStoreOperation::LoadByte | Arm7tdmiThumbLoadStoreOperation::LoadSignedByte | Arm7tdmiThumbLoadStoreOperation::StoreByte => {
+                    Some(Arm7tdmiMemoryAccessWidth::Byte)
+                }
+                Arm7tdmiThumbLoadStoreOperation::LoadHalfword
+                | Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword
+                | Arm7tdmiThumbLoadStoreOperation::StoreHalfword => Some(Arm7tdmiMemoryAccessWidth::Halfword),
+            }
+        }
+        None => None,
+    }
 }
 
 fn thumb_load_store_runtime_access_address(
@@ -3562,6 +3587,9 @@ fn record_generic_runtime_flush_without_proof_diagnostics(
             .record_generic_runtime_flush_without_proof_thumb_load_store_shape_diagnostic(
                 no_proof_thumb_load_store_diagnostic.raw_opcode_bits,
                 no_proof_thumb_load_store_diagnostic.address,
+                no_proof_thumb_load_store_diagnostic.access_width,
+                no_proof_thumb_load_store_diagnostic.stored_value,
+                no_proof_thumb_load_store_diagnostic.dma_pending,
             );
     }
 }

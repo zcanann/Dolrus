@@ -4,8 +4,9 @@ use emulation_gba_input::GbaKey;
 use emulation_gba_machine::{
     GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason,
     GbaMachineArm7tdmiPerformanceHandlerKind, GbaMachineArm7tdmiRejectedProofRuntimeFlushReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushSource,
-    GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource, GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket,
-    GbaMachineArm7tdmiThumbLoadStoreShape,
+    GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource, GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket,
+    GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket, GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket, GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket,
+    GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape,
 };
 use runtime_gba_session::{RuntimeGbaLinkedSession, RuntimeGbaLinkedSessionDiagnosticsSnapshot};
 use serde::Serialize;
@@ -232,6 +233,11 @@ pub struct BootSmokeRuntimeDiagnostics {
     arm7tdmi_generic_runtime_flush_without_proof_thumb_load_store_shape_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_generic_runtime_flush_without_proof_thumb_load_store_shape_region_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_generic_runtime_flush_without_proof_thumb_load_store_shape_io_address_bucket_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_generic_runtime_flush_without_proof_thumb_load_store_dma_effective_register_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_generic_runtime_flush_without_proof_thumb_load_store_dma_aligned_register_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_generic_runtime_flush_without_proof_thumb_load_store_dma_alignment_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_generic_runtime_flush_without_proof_thumb_load_store_dma_pending_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_generic_runtime_flush_without_proof_thumb_load_store_dma_control_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_exact_runtime_boundary_cycle_count: u64,
     arm7tdmi_scheduler_only_runtime_boundary_count: u64,
     arm7tdmi_runtime_boundary_live_reconcile_count: u64,
@@ -386,6 +392,14 @@ impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagno
         let arm7tdmi_thumb_load_store_shape_labels = GbaMachineArm7tdmiThumbLoadStoreShape::ALL.map(GbaMachineArm7tdmiThumbLoadStoreShape::label);
         let arm7tdmi_thumb_load_store_io_address_bucket_labels =
             GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::ALL.map(GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::label);
+        let arm7tdmi_thumb_load_store_dma_register_labels =
+            GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::ALL.map(GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::label);
+        let arm7tdmi_thumb_load_store_dma_alignment_labels =
+            GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket::ALL.map(GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket::label);
+        let arm7tdmi_thumb_load_store_dma_pending_labels =
+            GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket::ALL.map(GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket::label);
+        let arm7tdmi_thumb_load_store_dma_control_labels =
+            GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket::ALL.map(GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket::label);
         Self {
             step_chunk_count: snapshot.step_chunk_count(),
             executed_arm7tdmi_instruction_count: snapshot.executed_arm7tdmi_instruction_count(),
@@ -501,6 +515,26 @@ impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagno
                 &arm7tdmi_thumb_load_store_shape_labels,
                 &arm7tdmi_thumb_load_store_io_address_bucket_labels,
                 &arm7tdmi_performance_counters.generic_runtime_flush_without_proof_thumb_load_store_shape_io_address_bucket_counts(),
+            ),
+            arm7tdmi_generic_runtime_flush_without_proof_thumb_load_store_dma_effective_register_counts: named_counter_vec(
+                &arm7tdmi_thumb_load_store_dma_register_labels,
+                &arm7tdmi_performance_counters.generic_runtime_flush_without_proof_thumb_load_store_dma_effective_register_counts(),
+            ),
+            arm7tdmi_generic_runtime_flush_without_proof_thumb_load_store_dma_aligned_register_counts: named_counter_vec(
+                &arm7tdmi_thumb_load_store_dma_register_labels,
+                &arm7tdmi_performance_counters.generic_runtime_flush_without_proof_thumb_load_store_dma_aligned_register_counts(),
+            ),
+            arm7tdmi_generic_runtime_flush_without_proof_thumb_load_store_dma_alignment_counts: named_counter_vec(
+                &arm7tdmi_thumb_load_store_dma_alignment_labels,
+                &arm7tdmi_performance_counters.generic_runtime_flush_without_proof_thumb_load_store_dma_alignment_counts(),
+            ),
+            arm7tdmi_generic_runtime_flush_without_proof_thumb_load_store_dma_pending_counts: named_counter_vec(
+                &arm7tdmi_thumb_load_store_dma_pending_labels,
+                &arm7tdmi_performance_counters.generic_runtime_flush_without_proof_thumb_load_store_dma_pending_counts(),
+            ),
+            arm7tdmi_generic_runtime_flush_without_proof_thumb_load_store_dma_control_counts: named_counter_vec(
+                &arm7tdmi_thumb_load_store_dma_control_labels,
+                &arm7tdmi_performance_counters.generic_runtime_flush_without_proof_thumb_load_store_dma_control_counts(),
             ),
             arm7tdmi_exact_runtime_boundary_cycle_count: arm7tdmi_performance_counters.exact_runtime_boundary_cycle_count(),
             arm7tdmi_scheduler_only_runtime_boundary_count: arm7tdmi_performance_counters.scheduler_only_runtime_boundary_count(),
@@ -1356,7 +1390,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.linked_stepper_parallel_worker_step_elapsed_nanoseconds,
         );
         println!(
-            "  perf: arm7tdmi_counters={} generic={} generic_handlers=[{}] thumb_load_store_shapes=[{}] thumb_block_shapes=[{}] active_tail_generic={} runtime_safe_generic={} register_only={} register_only_runs={}/{} register_only_miss_handlers=[{}] register_only_tls_miss_shapes=[{}] register_only_tbdt_miss_shapes=[{}] direct_safe={} direct_safe_missing_handlers=[{}] direct_safe_tls_missing_shapes=[{}] direct_safe_tls_shape_reasons=[{}] direct_safe_tls_shape_regions=[{}] direct_safe_tbdt_missing_shapes=[{}] direct_safe_tbdt_shape_reasons=[{}] direct_safe_tbdt_shape_regions=[{}] direct_safe_miss_reasons=[{}] direct_safe_miss_regions=[{}] direct_safe_miss_widths=[{}] quiet_queries={} proven_flushes={}/{} generic_runtime={} generic_sources=no_proof:{},rejected_proof:{},post_dma:{},audio_unsafe:{} no_proof_handlers=[{}] no_proof_tls_shapes=[{}] no_proof_tls_shape_regions=[{}] no_proof_tls_io=[{}] rejected_proof_handlers=[{}] rejected_proof_reasons=[{}] rejected_proof_sources=[{}] exact_runtime={} scheduler_only={} live_reconcile={} live_sources=[{}] decode_cache={}/{} rom_decode_cache={}/{} shared_rom_decode_pages=hit:{},publish:{} block_cache={}/{} rom_block_cache={}/{} block_compile={}/{}/{} rom_block_compile={}/{}/{} tail_cursor={}/{} fallbacks=[{}]",
+            "  perf: arm7tdmi_counters={} generic={} generic_handlers=[{}] thumb_load_store_shapes=[{}] thumb_block_shapes=[{}] active_tail_generic={} runtime_safe_generic={} register_only={} register_only_runs={}/{} register_only_miss_handlers=[{}] register_only_tls_miss_shapes=[{}] register_only_tbdt_miss_shapes=[{}] direct_safe={} direct_safe_missing_handlers=[{}] direct_safe_tls_missing_shapes=[{}] direct_safe_tls_shape_reasons=[{}] direct_safe_tls_shape_regions=[{}] direct_safe_tbdt_missing_shapes=[{}] direct_safe_tbdt_shape_reasons=[{}] direct_safe_tbdt_shape_regions=[{}] direct_safe_miss_reasons=[{}] direct_safe_miss_regions=[{}] direct_safe_miss_widths=[{}] quiet_queries={} proven_flushes={}/{} generic_runtime={} generic_sources=no_proof:{},rejected_proof:{},post_dma:{},audio_unsafe:{} no_proof_handlers=[{}] no_proof_tls_shapes=[{}] no_proof_tls_shape_regions=[{}] no_proof_tls_io=[{}] no_proof_dma_effective=[{}] no_proof_dma_aligned=[{}] no_proof_dma_alignment=[{}] no_proof_dma_pending=[{}] no_proof_dma_control=[{}] rejected_proof_handlers=[{}] rejected_proof_reasons=[{}] rejected_proof_sources=[{}] exact_runtime={} scheduler_only={} live_reconcile={} live_sources=[{}] decode_cache={}/{} rom_decode_cache={}/{} shared_rom_decode_pages=hit:{},publish:{} block_cache={}/{} rom_block_cache={}/{} block_compile={}/{}/{} rom_block_compile={}/{}/{} tail_cursor={}/{} fallbacks=[{}]",
             runtime_diagnostics.arm7tdmi_performance_counters_enabled,
             runtime_diagnostics.arm7tdmi_generic_cached_dispatch_instruction_count,
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_generic_cached_dispatch_handler_counts, 4),
@@ -1418,6 +1452,26 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             ),
             top_named_counter_summary(
                 &runtime_diagnostics.arm7tdmi_generic_runtime_flush_without_proof_thumb_load_store_shape_io_address_bucket_counts,
+                4,
+            ),
+            top_named_counter_summary(
+                &runtime_diagnostics.arm7tdmi_generic_runtime_flush_without_proof_thumb_load_store_dma_effective_register_counts,
+                4,
+            ),
+            top_named_counter_summary(
+                &runtime_diagnostics.arm7tdmi_generic_runtime_flush_without_proof_thumb_load_store_dma_aligned_register_counts,
+                4,
+            ),
+            top_named_counter_summary(
+                &runtime_diagnostics.arm7tdmi_generic_runtime_flush_without_proof_thumb_load_store_dma_alignment_counts,
+                4,
+            ),
+            top_named_counter_summary(
+                &runtime_diagnostics.arm7tdmi_generic_runtime_flush_without_proof_thumb_load_store_dma_pending_counts,
+                4,
+            ),
+            top_named_counter_summary(
+                &runtime_diagnostics.arm7tdmi_generic_runtime_flush_without_proof_thumb_load_store_dma_control_counts,
                 4,
             ),
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_generic_runtime_flush_after_rejected_proof_handler_counts, 4,),
