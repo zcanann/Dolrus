@@ -1,0 +1,45 @@
+Session: 2026-05-02 23:23:15
+
+Request
+- Continue executing `docs/architecture/gba-performance-next-architecture-wins.md`.
+- Keep checkpointing performance wins and push to `master`.
+
+What changed
+- Pushed `726cfa8b Cache GBA ROM load plans`.
+- Added `GbaCartridgeRomLoadPlan::from_rom_byte_vec`.
+  - Path-based runtime launches can now build from the owned buffer returned by `std::fs::read`.
+  - Normal ROM bytes are now stored as `Arc<Vec<u8>>`, letting the owned constructor move the file buffer into shared ownership instead of copying ROM bytes through a borrowed-slice load path.
+  - Borrowed-slice callers keep the old behavior.
+  - Classic NES 1 MiB mirroring still expands into a four-mebibyte visible ROM image.
+- Added a runtime ROM load-plan cache.
+  - Keyed by canonical ROM path, byte count, and modified time.
+  - Stores immutable `Arc<GbaCartridgeRomLoadPlan>` values.
+  - Uses short read/write lock sections and builds outside the write lock.
+  - This does not matter much for one-shot `app-headless` CLI runs because the process exits, but it gives desktop/lab/TAS workflows an in-process cache for repeated boots of unchanged ROMs.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md`.
+  - Recorded owned ROM load-plan construction and the runtime load-plan cache as landed preload/cache work.
+  - Kept the doc oriented around the real cold-load movement: the fast signature detection slice moved the four-GBA Mario & Luigi load from the 875ms baseline to about 166ms, and this slice tightened the remaining path.
+
+Measurements
+- Four-GBA Mario & Luigi cold smoke:
+  - Capture: `captures/gba-boot-smoke-mario-luigi-2026-05-02-rom-load-plan-cache.json`
+  - `load_ms=156`
+  - `first_frame_ms=391`
+  - `terminal=EndedOnSolidWhiteFrame`
+  - `rom_block_compile=105/108/213`
+- The in-process warm-cache behavior is covered by the runtime cache unit test with `Arc::ptr_eq` for unchanged paths.
+
+Verification
+- `cargo fmt`
+- `cargo test -p emulation-gba-cartridge`
+- `cargo test -p runtime-gba-session`
+- Four-GBA Mario & Luigi boot smoke with visual failures allowed.
+- `cargo test --workspace`
+
+Next
+- Priority 2 preload work has now produced the only large measured load-path movement so far. Continue to measure desktop boot wall-clock before adding broader Rayon/background machinery.
+- The next likely real buckets are still live CPU/runtime work:
+  - DMA post-instruction requery/runtime-boundary proof, but only with a focused ordering proof.
+  - Exact-boundary/runtime quiet-window service.
+  - PPU scanline/capture and CRT/copy attribution.
+- The linked stepper is already doing real parallel machine work in current diagnostics; do not change its topology unless dispatch/wait counters, not total worker CPU, become the bottleneck.
