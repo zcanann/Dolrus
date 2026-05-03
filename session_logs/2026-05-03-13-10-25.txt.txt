@@ -1,0 +1,17 @@
+GBA fallback eventless service checkpoint.
+
+Context:
+- Continued after extracting the proven eventless runtime service helper.
+- The generic fallback loop still manually advanced eventless runtime cycles and updated diagnostics/accumulator state even though `service_eventless_runtime_advance` already owned that behavior.
+
+Changes:
+- Reused `service_eventless_runtime_advance` inside the fallback eventless-prefix loop.
+- Kept the loop-owned remaining-cycle decrement local to the loop.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended task:
+- Extract the generic fallback prelude or the due-boundary loop into smaller named helpers so `service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler` can become a dispatcher over runtime-window outcomes.

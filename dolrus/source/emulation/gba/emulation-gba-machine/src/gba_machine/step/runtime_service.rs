@@ -633,11 +633,13 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
             )?;
             continue;
         };
-        advance_eventless_runtime_cycles(machine, eventless_advance_cycle_count)?;
-        if step_collection.collect_runtime_boundary_diagnostics() {
-            step_outcome.record_runtime_boundary_eventless_advance(eventless_advance_cycle_count);
-        }
-        runtime_boundary_accumulator.record_serviced_eventless_cycles(eventless_advance_cycle_count)?;
+        service_eventless_runtime_advance(
+            machine,
+            step_outcome,
+            runtime_boundary_accumulator,
+            eventless_advance_cycle_count,
+            step_collection,
+        )?;
         active_cycle_count -= eventless_advance_cycle_count;
 
         if active_cycle_count == 0 {
