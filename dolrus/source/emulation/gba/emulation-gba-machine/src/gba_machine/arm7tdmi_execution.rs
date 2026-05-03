@@ -20,7 +20,10 @@ use emulation_arm_interpreter::{
 use emulation_gba_firmware::{GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD, GBA_FIRMWARE_HLE_IRQ_RETURN_PREFETCH_WORD};
 
 use super::GbaMachine;
-use super::arm7tdmi_block_memory_plan::GbaMachineArm7tdmiDirectSafeBlockMemoryPlan;
+use super::arm7tdmi_block_memory_plan::{
+    GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies, GbaMachineArm7tdmiDirectSafeBlockMemoryEffect, GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind,
+    GbaMachineArm7tdmiDirectSafeBlockMemoryPlan,
+};
 use super::arm7tdmi_block_store::{
     GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT, GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailRun,
     GbaMachineArm7tdmiActiveBlockTailRunOp, GbaMachineArm7tdmiArmRegisterOnlyEffect, GbaMachineArm7tdmiBlockMemoryPlanKind,
@@ -89,7 +92,7 @@ struct GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
+pub(super) struct GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
     base_writeback: Arm7tdmiThumbBlockDataTransferBaseWriteback,
     load_proofs: [Option<GbaMachineDirectSafeLoadProof>; THUMB_BLOCK_TRANSFER_MAX_REGISTER_COUNT],
     operation: GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation,
@@ -100,7 +103,7 @@ struct GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation {
+pub(super) enum GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation {
     Load,
     Store,
 }
@@ -116,6 +119,31 @@ impl GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic {
 }
 
 impl GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
+    pub(super) const fn effect(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
+        let effect_kind = match self.operation {
+            GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation::Load => GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
+            GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation::Store => GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
+        };
+        GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbBlockDataTransfer,
+            effect_kind,
+            self.start_address,
+            Arm7tdmiMemoryAccessWidth::Word,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::new(direct_safe_thumb_block_transfer_register_mask(self.base_writeback.register_index), false),
+            self.base_writeback.register_index,
+            self.written_register_mask(),
+        )
+    }
+
+    const fn written_register_mask(self) -> u16 {
+        let base_and_pc_mask = direct_safe_thumb_block_transfer_register_mask(self.base_writeback.register_index)
+            | direct_safe_thumb_block_transfer_register_mask(ARM_PROGRAM_COUNTER_REGISTER_INDEX);
+        match self.operation {
+            GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation::Load => base_and_pc_mask | self.register_list,
+            GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation::Store => base_and_pc_mask,
+        }
+    }
+
     fn load_proof_for_transfer(
         &self,
         transfer_index: u8,
@@ -130,6 +158,10 @@ impl GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
 
 const fn empty_direct_safe_thumb_block_transfer_load_proofs() -> [Option<GbaMachineDirectSafeLoadProof>; THUMB_BLOCK_TRANSFER_MAX_REGISTER_COUNT] {
     [None; THUMB_BLOCK_TRANSFER_MAX_REGISTER_COUNT]
+}
+
+const fn direct_safe_thumb_block_transfer_register_mask(register_index: usize) -> u16 {
+    if register_index < u16::BITS as usize { 1u16 << register_index } else { 0 }
 }
 
 fn direct_safe_thumb_register_offset_load_value(
@@ -773,6 +805,17 @@ impl GbaMachine {
         &mut self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailInstructionStep>, DolrusError> {
+        let Some(block_transfer_plan) = self.prove_current_executable_direct_safe_thumb_block_transfer_plan_for_cursor(active_block_tail_cursor)? else {
+            return Ok(None);
+        };
+
+        self.execute_proven_direct_safe_thumb_block_transfer_from_active_block_tail_cursor(active_block_tail_cursor, block_transfer_plan)
+    }
+
+    pub(super) fn prove_current_executable_direct_safe_thumb_block_transfer_plan_for_cursor(
+        &mut self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan>, DolrusError> {
         if self.execution_diagnostics_enabled() {
             self.arm7tdmi_performance_counters
                 .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::DiagnosticsEnabled);
@@ -810,6 +853,14 @@ impl GbaMachine {
             return Ok(None);
         }
 
+        Ok(Some(block_transfer_plan))
+    }
+
+    pub(super) fn execute_proven_direct_safe_thumb_block_transfer_from_active_block_tail_cursor(
+        &mut self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        block_transfer_plan: GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailInstructionStep>, DolrusError> {
         let Some(consumed_tail_cursor) = self.consume_trusted_active_arm7tdmi_block_tail_cursor_with_next(active_block_tail_cursor)? else {
             self.arm7tdmi_performance_counters
                 .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::ActiveCursorMissing);
@@ -1198,7 +1249,7 @@ impl GbaMachine {
         }))
     }
 
-    fn direct_safe_thumb_block_transfer_plan_is_current(
+    pub(super) fn direct_safe_thumb_block_transfer_plan_is_current(
         &self,
         block_transfer_plan: &GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan,
     ) -> Result<bool, DolrusError> {
