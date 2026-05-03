@@ -1,0 +1,32 @@
+Session: 2026-05-02 20:20:29
+
+Context
+- Continued Priority 1 from docs/architecture/gba-performance-next-architecture-wins.md after the second active-tail run-op cache checkpoint.
+- Read README.md, docs/architecture/dependency-rules.md, and the two latest session logs before choosing the next slice.
+- The next narrow target was first-entry/post-flush checked register-only tail-run peeks and post-run cursor advancement.
+
+Changes
+- Checked register-only active-tail run peeks now carry the next active-tail cursor for full-run advancement.
+- Register-only run execution uses that carried full-run next cursor when the run completes, avoiding a second decoded-op slab cursor rebuild during post-run advancement.
+- Cursor-only trusted run setup remains conservative: it still carries only execution-equivalent run metadata, not checked-peek-only next-cursor metadata.
+- Updated the debug invariant for trusted setup so it compares the executable run shape rather than checked-peek advancement metadata.
+- Extended block-store tests to prove full-run next cursor carry, end-of-block full-run carry, and trusted cursor-only setup behavior.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md to move full checked-run cursor advancement out of the active bucket.
+
+Verification
+- cargo fmt --all
+- cargo test -p emulation-gba-machine trusted_run_advance_carries_validated_active_tail_cursor
+- cargo test -p emulation-gba-machine trusted_register_only_run_uses_carried_tail_cursor_metadata
+- cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-full-run-next-cursor.json"
+- cargo test --workspace
+- git diff --check
+
+Smoke result
+- Status remained EndedOnSolidWhiteFrame with frames=10, final_scanlines=160, final_nonblack_pixels=38400, quiet_bucket=display-forced-blank.
+- ARM7TDMI counters included register_only=503805, register_only_runs=249151/503805, direct_safe=96010, active_tail_generic=11809, tail_cursor=75656/233214.
+- Runtime proof counters stayed conservative with exact_runtime=12504, rejected_proof=0, generic_runtime=3326.
+- An initial smoke attempt caught the debug invariant comparing the new checked-peek next-cursor metadata against cursor-only trusted setup. The invariant was corrected to compare execution-equivalent run shape, then the smoke passed and overwrote the capture.
+
+Next
+- Continue Priority 1 by reducing remaining partial-run cursor advancement, active-tail loop block-slot/decode lookup churn, and first-entry/post-flush checked setup cost.
+- Keep any broader trusted first-entry/post-flush setup conservative around runtime flushes, executable RAM invalidation, WAITCNT/prefetch changes, media changes, and control-flow exits.

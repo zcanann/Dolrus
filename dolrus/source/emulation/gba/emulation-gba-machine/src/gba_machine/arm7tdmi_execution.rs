@@ -1659,9 +1659,21 @@ impl GbaMachine {
                 .saturating_add(1);
         }
 
-        let Some(next_tail_cursor) =
-            self.advance_active_arm7tdmi_block_tail_cursor_after_trusted_run(active_block_tail_cursor, run_outcome.executed_instruction_count as usize)
-        else {
+        let executed_instruction_count = run_outcome.executed_instruction_count as usize;
+        let next_tail_cursor = if executed_instruction_count == run.op_count() {
+            if let Some(next_tail_cursor_after_full_run) = run.trusted_next_tail_cursor_after_full_run() {
+                self.advance_active_arm7tdmi_block_tail_cursor_after_trusted_full_run(
+                    active_block_tail_cursor,
+                    executed_instruction_count,
+                    next_tail_cursor_after_full_run,
+                )
+            } else {
+                self.advance_active_arm7tdmi_block_tail_cursor_after_trusted_run(active_block_tail_cursor, executed_instruction_count)
+            }
+        } else {
+            self.advance_active_arm7tdmi_block_tail_cursor_after_trusted_run(active_block_tail_cursor, executed_instruction_count)
+        };
+        let Some(next_tail_cursor) = next_tail_cursor else {
             return Ok(None);
         };
         #[cfg(test)]
