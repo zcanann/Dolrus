@@ -198,6 +198,9 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanOp {
         machine: &mut GbaMachine,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeExecutableSpanStep>, DolrusError> {
+        if !self.direct_safe_plan.proof_is_current(machine)? {
+            return Ok(None);
+        }
         let Some(active_tail_instruction_step) = self
             .direct_safe_plan
             .execute_from_active_block_tail_cursor(machine, active_block_tail_cursor)?
@@ -244,9 +247,6 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanTape {
             op_count = op_count.saturating_add(1);
             next_cursor = active_block_tail_cursor.trusted_next_tail_cursor_after_one_op();
             next_direct_safe_plan = span_op.preproved_next_direct_safe_plan;
-            if !direct_safe_effect_can_continue_prepared_tape(span_op.effect) {
-                break;
-            }
         }
 
         Ok(Self { ops, op_count })
@@ -820,10 +820,6 @@ const fn current_effect_can_preserve_next_plan_address(
     next_effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect,
 ) -> bool {
     current_effect.written_register_mask() & next_effect.address_register_mask() == 0
-}
-
-const fn direct_safe_effect_can_continue_prepared_tape(current_effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect) -> bool {
-    matches!(current_effect.effect_kind(), GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load)
 }
 
 const fn direct_safe_block_memory_plan_is_executable(direct_safe_plan: GbaMachineArm7tdmiDirectSafeBlockMemoryPlan) -> bool {

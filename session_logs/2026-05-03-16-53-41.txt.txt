@@ -1,0 +1,18 @@
+Session log 2026-05-03 16:53:41
+
+Continued the GBA performance architecture work on effect-driven executable spans.
+
+Completed:
+- Removed the instruction-kind barrier that forced prepared direct-safe span tapes to stop after every store effect.
+- Added execution-time proof validation for prepared span ops so stores can continue when their effect leaves the following plan current, while stale self-modifying/work-RAM proofs still block safely.
+- Added a regression covering two contiguous ARM immediate stores to different EWRAM invalidation pages. The direct-safe span now executes past the first store effect and records a multi-instruction span run.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine contiguous_direct_safe_arm_immediate_store_tail_executes_past_store_effects --lib
+- cargo test -p emulation-gba-machine direct_safe --lib
+- cargo test -p emulation-gba-machine executable_span --lib
+- cargo test --workspace
+
+Notes:
+- A Thumb two-store probe correctly showed same-page WorkRAM invalidation staling the next proof, so the final regression uses ARM immediates to prove the intended non-global store-effect behavior.
