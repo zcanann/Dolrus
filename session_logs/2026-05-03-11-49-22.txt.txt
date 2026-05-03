@@ -1,0 +1,21 @@
+GBA direct-safe effect run execution checkpoint.
+
+Context:
+- Continuing the owner-directed rewrite from instruction-by-instruction direct-safe bookkeeping toward proof-gated effect execution.
+- Previous checkpoint moved direct-safe cursor stepping behind the effect-tape candidate.
+
+Changes:
+- Added `GbaMachineArm7tdmiActiveTailEffectTapeCandidate::execute_direct_safe_cursor_run`.
+  - Executes multiple contiguous direct-safe cursor steps while respecting the current op and cycle budget.
+  - Returns the existing `GbaMachineArm7tdmiActiveBlockTailRunStep` shape so the active-tail loop can reuse the same run accounting path as register-only cached runs.
+  - Falls back cleanly if the direct-safe proof/cursor path disappears before any effect is executed.
+- Updated the runtime-safe active-tail loop to consume an active direct-safe effect run before attempting another register-only probe.
+- Made the active-tail run-step constructor visible to sibling machine modules so the effect-tape module can return run-level work.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next recommended task:
+- Reduce the remaining per-effect overhead inside `execute_direct_safe_cursor_run` by hoisting stable run facts and avoiding repeated candidate observation once the run is active.

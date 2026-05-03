@@ -269,7 +269,7 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailRunStep {
 }
 
 impl GbaMachineArm7tdmiActiveBlockTailRunStep {
-    const fn new(
+    pub(super) const fn new(
         cycle_count: u32,
         executed_instruction_count: u32,
         next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,

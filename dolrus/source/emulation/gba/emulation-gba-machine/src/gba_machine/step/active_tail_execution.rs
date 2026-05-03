@@ -18,17 +18,31 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
     let mut register_only_run_setup_is_trusted = false;
     let mut active_effect_tape_candidate = GbaMachineArm7tdmiActiveTailEffectTapeCandidate::default();
     loop {
-        let current_register_only_run_setup_is_trusted = if active_effect_tape_candidate.should_skip_register_only_probe() {
+        let direct_safe_effect_run_is_active = active_effect_tape_candidate.should_skip_register_only_probe();
+        let current_register_only_run_setup_is_trusted = if direct_safe_effect_run_is_active {
             false
         } else {
             core::mem::take(&mut register_only_run_setup_is_trusted)
         };
-        let runtime_safe_tail_run_step = if active_effect_tape_candidate.should_skip_register_only_probe() {
-            None
+        let runtime_safe_run_cycle_budget = batched_instruction_runtime_deadline_cycle_count
+            .saturating_sub(*batched_instruction_runtime_cycle_count)
+            .min(*available_cycles);
+        let runtime_safe_tail_run_step = if direct_safe_effect_run_is_active {
+            match active_effect_tape_candidate.execute_direct_safe_cursor_run(
+                machine,
+                active_block_tail_cursor,
+                runtime_safe_run_cycle_budget,
+                remaining_op_count,
+            )? {
+                Some(direct_safe_run_step) => Some(direct_safe_run_step),
+                None => {
+                    flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
+                    return Ok(Some(GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(
+                        active_block_tail_cursor,
+                    )));
+                }
+            }
         } else {
-            let runtime_safe_run_cycle_budget = batched_instruction_runtime_deadline_cycle_count
-                .saturating_sub(*batched_instruction_runtime_cycle_count)
-                .min(*available_cycles);
             machine.execute_register_only_cached_arm7tdmi_active_block_tail_run(
                 active_block_tail_cursor,
                 runtime_safe_run_cycle_budget,
