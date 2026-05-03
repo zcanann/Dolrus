@@ -253,6 +253,28 @@ impl<'window> GbaMachineInstructionRuntimeWindow<'window> {
         *self.batched_cycle_count != 0
     }
 
+    pub(super) fn open_quiet_window(
+        &mut self,
+        machine: &mut GbaMachine,
+        available_cycles: u32,
+        runtime_quiet_window_candidate: bool,
+    ) -> Result<Option<GbaMachineLocalQuietWindowProof>, DolrusError> {
+        let quiet_window = if self.has_batched_cycles() {
+            Some(*self.quiet_window)
+        } else if !runtime_quiet_window_candidate {
+            *self.quiet_window = GbaMachineLocalQuietWindowProof::default();
+            None
+        } else if self.quiet_window.cycle_count() != 0 {
+            Some(*self.quiet_window)
+        } else {
+            *self.quiet_window = machine_local_runtime_quiet_window(machine, available_cycles)?;
+            Some(*self.quiet_window)
+        };
+
+        self.deadline_cycle_count = quiet_window.map_or(0, GbaMachineLocalQuietWindowProof::cycle_count);
+        Ok(quiet_window)
+    }
+
     pub(super) fn record_batched_cycles(
         &mut self,
         cycle_count: u32,

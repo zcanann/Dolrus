@@ -818,13 +818,9 @@ fn execute_arm7tdmi_instruction_budget(
             let runtime_quiet_window_candidate = instruction_source_can_carry_runtime_quiet_window(current_instruction_source, cached_decoded_instruction)
                 || instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(machine, current_instruction_source, cached_decoded_instruction)?
                 || instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(machine, current_instruction_source, cached_decoded_instruction)?;
-            let current_runtime_quiet_window = batchable_instruction_runtime_quiet_window(
-                machine,
-                available_cycles,
-                batched_instruction_runtime_cycle_count,
-                &mut batched_instruction_runtime_quiet_window,
-                runtime_quiet_window_candidate,
-            )?;
+            let mut instruction_runtime_window =
+                GbaMachineInstructionRuntimeWindow::new(&mut batched_instruction_runtime_cycle_count, 0, &mut batched_instruction_runtime_quiet_window);
+            let current_runtime_quiet_window = instruction_runtime_window.open_quiet_window(machine, available_cycles, runtime_quiet_window_candidate)?;
             let dma_quiet_instruction_source = instruction_source_is_dma_quiet(current_instruction_source, cached_decoded_instruction);
             let no_proof_thumb_load_store_diagnostic =
                 if collect_public_step_diagnostics && (current_runtime_quiet_window.is_none() || !dma_quiet_instruction_source) {
@@ -832,14 +828,8 @@ fn execute_arm7tdmi_instruction_budget(
                 } else {
                     None
                 };
-            let batched_instruction_runtime_deadline_cycle_count = current_runtime_quiet_window.map_or(0, GbaMachineLocalQuietWindowProof::cycle_count);
             let prebatchable_instruction =
                 runtime_prebatchable_candidate && current_runtime_quiet_window.is_some_and(instruction_runtime_quiet_window_allows_prebatching);
-            let mut instruction_runtime_window = GbaMachineInstructionRuntimeWindow::new(
-                &mut batched_instruction_runtime_cycle_count,
-                batched_instruction_runtime_deadline_cycle_count,
-                &mut batched_instruction_runtime_quiet_window,
-            );
             if !prebatchable_instruction {
                 if instruction_runtime_window.has_batched_cycles() {
                     cached_decoded_instruction_hint = None;

@@ -49,28 +49,6 @@ pub(super) fn advance_machine_elapsed_cycles(
     Ok(())
 }
 
-pub(super) fn batchable_instruction_runtime_quiet_window(
-    machine: &mut GbaMachine,
-    available_cycles: u32,
-    batched_instruction_runtime_cycle_count: u32,
-    cached_quiet_window: &mut GbaMachineLocalQuietWindowProof,
-    runtime_prebatchable_candidate: bool,
-) -> Result<Option<GbaMachineLocalQuietWindowProof>, DolrusError> {
-    if batched_instruction_runtime_cycle_count != 0 {
-        return Ok(Some(*cached_quiet_window));
-    }
-    if !runtime_prebatchable_candidate {
-        *cached_quiet_window = GbaMachineLocalQuietWindowProof::default();
-        return Ok(None);
-    }
-    if cached_quiet_window.cycle_count() != 0 {
-        return Ok(Some(*cached_quiet_window));
-    }
-
-    *cached_quiet_window = machine_local_runtime_quiet_window(machine, available_cycles)?;
-    Ok(Some(*cached_quiet_window))
-}
-
 pub(super) fn instruction_is_runtime_prebatchable_candidate(cached_decoded_instruction: Option<CachedDecodedInstruction>) -> bool {
     let Some(decoded_instruction) = cached_decoded_instruction else {
         return false;

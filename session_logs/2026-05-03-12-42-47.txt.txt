@@ -1,0 +1,21 @@
+GBA runtime-window open checkpoint.
+
+Context:
+- Continued after routing instruction batching through `GbaMachineInstructionRuntimeWindow`.
+- Quiet-window discovery still lived as a free helper even though the rest of batching had moved onto the runtime-window object.
+
+Changes:
+- Added `GbaMachineInstructionRuntimeWindow::open_quiet_window`.
+- Moved quiet-window discovery and deadline setup into the runtime-window object.
+- Updated the instruction-budget loop to open the runtime window before prebatch/span execution decisions.
+- Updated the existing quiet-window query test to exercise the runtime-window object directly.
+- Removed the old `batchable_instruction_runtime_quiet_window` helper.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine non_prebatchable_instruction_source_skips_runtime_quiet_window_query
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended task:
+- Start collapsing runtime service calls behind explicit runtime-window close/service methods, then look for places where exact-boundary service still leaks back into instruction execution decisions.
