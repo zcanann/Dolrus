@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
-use emulation_arm_core::{ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister, ArmRegisterFile};
+use emulation_arm_core::{ArmCondition, ArmExecutionMode, ArmPrivilegeMode, ArmProgramStatusRegister, ArmRegisterFile};
 
-use crate::arm_condition_gate::should_execute_arm_opcode;
+use crate::arm_condition_gate::decode_arm_opcode_condition;
 use crate::arm_immediate_operand::decode_arm_immediate_operand;
 use crate::arm_program_status_transfer_execution_outcome::ArmProgramStatusTransferExecutionOutcome;
 use crate::arm_program_status_transfer_opcode::{
@@ -20,12 +20,20 @@ pub fn try_execute_arm_program_status_transfer_opcode(
         return Ok(None);
     };
 
+    execute_decoded_arm_program_status_transfer_opcode(register_file, decode_arm_opcode_condition(opcode), program_status_transfer_opcode).map(Some)
+}
+
+pub(crate) fn execute_decoded_arm_program_status_transfer_opcode(
+    register_file: &mut ArmRegisterFile,
+    condition: ArmCondition,
+    program_status_transfer_opcode: ArmProgramStatusTransferOpcode,
+) -> Result<ArmProgramStatusTransferExecutionOutcome, DolrusError> {
     if register_file.program_status_register().execution_mode() != ArmExecutionMode::Arm {
         return Err(arm_program_status_transfer_execution_mode_error());
     }
 
-    if !should_execute_arm_opcode(opcode, register_file.program_status_register()) {
-        return Ok(Some(ArmProgramStatusTransferExecutionOutcome::ConditionFailed));
+    if !condition.is_met(register_file.program_status_register()) {
+        return Ok(ArmProgramStatusTransferExecutionOutcome::ConditionFailed);
     }
 
     let execution_outcome = match program_status_transfer_opcode {
@@ -61,7 +69,7 @@ pub fn try_execute_arm_program_status_transfer_opcode(
         }
     };
 
-    Ok(Some(execution_outcome))
+    Ok(execution_outcome)
 }
 
 fn read_program_status_transfer_status_register(

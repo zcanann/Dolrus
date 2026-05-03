@@ -8,8 +8,8 @@ use emulation_arm_arm7tdmi::{
 };
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_arm_interpreter::{
-    ArmDataProcessingImmediateEffect, ArmDataProcessingRegisterEffect, ArmMultiplyEffect, ThumbAddressOperationEffect, ThumbDataProcessingEffect,
-    ThumbRegisterOperationEffect,
+    ArmDataProcessingImmediateEffect, ArmDataProcessingRegisterEffect, ArmMultiplyEffect, ArmProgramStatusTransferEffect, ThumbAddressOperationEffect,
+    ThumbDataProcessingEffect, ThumbRegisterOperationEffect,
 };
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
 use emulation_gba_memory::GbaMemoryMap;
@@ -222,6 +222,7 @@ pub(super) enum GbaMachineArm7tdmiArmRegisterOnlyEffect {
     DataProcessingImmediate(ArmDataProcessingImmediateEffect),
     DataProcessingRegister(ArmDataProcessingRegisterEffect),
     Multiply(ArmMultiplyEffect),
+    ProgramStatusTransfer(ArmProgramStatusTransferEffect),
 }
 
 impl GbaMachineArm7tdmiArmRegisterOnlyEffect {
@@ -234,6 +235,9 @@ impl GbaMachineArm7tdmiArmRegisterOnlyEffect {
                 ArmDataProcessingRegisterEffect::from_opcode_bits(block_op.raw_opcode_bits).map(Self::DataProcessingRegister)
             }
             DecodedHandlerKind::ArmMultiply => ArmMultiplyEffect::from_opcode_bits(block_op.raw_opcode_bits).map(Self::Multiply),
+            DecodedHandlerKind::ArmProgramStatusTransfer => {
+                ArmProgramStatusTransferEffect::from_opcode_bits(block_op.raw_opcode_bits).map(Self::ProgramStatusTransfer)
+            }
             _ => None,
         }
     }

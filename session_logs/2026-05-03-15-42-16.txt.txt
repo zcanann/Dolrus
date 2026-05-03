@@ -1,0 +1,15 @@
+Session focus:
+- Continued the GBA performance architecture work toward modeling register-only CPU effects over instructions.
+- Added an ARM program-status-transfer effect type and routed safe active-tail ARM status-transfer ops through the ARM register-only effect tape.
+- Refactored ARM program-status-transfer execution around a decoded helper so the prepared effect can apply without re-decoding the full instruction path.
+- Removed obsolete ARM active-tail closure-runner helpers after the ARM tail path no longer needed them.
+
+Why this matters:
+- This continues the shift from cached decoded instructions plus per-op execution closures toward prepared effect tapes that active block tails can execute directly.
+- The change also reduces legacy active-tail dispatch surface instead of adding another parallel fast path.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-arm-interpreter arm_program_status_transfer --lib
+- cargo test -p emulation-gba-machine step_budget_executes_active_block_tail_as_a_burst --lib
+- cargo test --workspace
