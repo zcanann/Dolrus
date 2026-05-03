@@ -1,0 +1,18 @@
+GBA generic runtime flush counter checkpoint.
+
+Context:
+- Continued after reusing the eventless runtime service helper in the fallback loop.
+- The main runtime-service function still carried the generic-flush performance counter branch inline between proof handling and fallback servicing.
+
+Changes:
+- Added `record_generic_runtime_flush_performance`.
+- Moved generic flush, rejected-proof, rejected-proof source/reason, handler, and no-proof counter recording into the helper.
+- Left runtime service control flow intact while removing profiler bookkeeping from the hot dispatcher body.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended task:
+- Extract the generic fallback prelude or fallback due-boundary loop so the service function reads as proof fast path, generic prelude, generic drain.

@@ -522,27 +522,13 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
         *proven_quiet_window = GbaMachineLocalQuietWindowProof::default();
     }
 
-    machine
-        .arm7tdmi_performance_counters
-        .record_generic_runtime_flush();
-    if had_proven_quiet_window {
-        machine
-            .arm7tdmi_performance_counters
-            .record_generic_runtime_flush_after_rejected_proof();
-        machine
-            .arm7tdmi_performance_counters
-            .record_generic_runtime_flush_after_rejected_proof_reason(rejected_proof_reason);
-        machine
-            .arm7tdmi_performance_counters
-            .record_generic_runtime_flush_after_rejected_proof_source(
-                rejected_proof_source.unwrap_or(GbaMachineArm7tdmiRejectedProofRuntimeFlushSource::Unknown),
-            );
-        record_generic_runtime_flush_after_rejected_proof_handler(machine, rejected_proof_handler_kind);
-    } else {
-        machine
-            .arm7tdmi_performance_counters
-            .record_generic_runtime_flush_without_proof();
-    }
+    record_generic_runtime_flush_performance(
+        machine,
+        had_proven_quiet_window,
+        rejected_proof_reason,
+        rejected_proof_source,
+        rejected_proof_handler_kind,
+    );
     let quiet_window = machine_local_runtime_quiet_window(machine, active_cycle_count)?;
     if quiet_window.reaches_request_cap(active_cycle_count) && live_eventless_runtime_advance_is_safe(machine, active_cycle_count) {
         return service_eventless_runtime_advance(machine, step_outcome, runtime_boundary_accumulator, active_cycle_count, step_collection);
@@ -788,6 +774,36 @@ fn record_generic_runtime_flush_without_proof_diagnostics(
                 no_proof_thumb_load_store_diagnostic.stored_value,
                 no_proof_thumb_load_store_diagnostic.dma_pending,
             );
+    }
+}
+
+fn record_generic_runtime_flush_performance(
+    machine: &mut GbaMachine,
+    had_proven_quiet_window: bool,
+    rejected_proof_reason: GbaMachineArm7tdmiRejectedProofRuntimeFlushReason,
+    rejected_proof_source: Option<GbaMachineArm7tdmiRejectedProofRuntimeFlushSource>,
+    rejected_proof_handler_kind: Option<DecodedHandlerKind>,
+) {
+    machine
+        .arm7tdmi_performance_counters
+        .record_generic_runtime_flush();
+    if had_proven_quiet_window {
+        machine
+            .arm7tdmi_performance_counters
+            .record_generic_runtime_flush_after_rejected_proof();
+        machine
+            .arm7tdmi_performance_counters
+            .record_generic_runtime_flush_after_rejected_proof_reason(rejected_proof_reason);
+        machine
+            .arm7tdmi_performance_counters
+            .record_generic_runtime_flush_after_rejected_proof_source(
+                rejected_proof_source.unwrap_or(GbaMachineArm7tdmiRejectedProofRuntimeFlushSource::Unknown),
+            );
+        record_generic_runtime_flush_after_rejected_proof_handler(machine, rejected_proof_handler_kind);
+    } else {
+        machine
+            .arm7tdmi_performance_counters
+            .record_generic_runtime_flush_without_proof();
     }
 }
 
