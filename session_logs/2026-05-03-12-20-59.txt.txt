@@ -1,0 +1,22 @@
+GBA direct-safe proof/execution split checkpoint.
+
+Context:
+- Continued the executable-span path after naming the direct-safe grouped path as spans.
+- The direct-safe active-tail entry point still proved, validated, consumed, and executed one op in one method, which blocked spans from carrying proven plan facts cleanly.
+
+Changes:
+- Split direct-safe memory-plan proof/currentness from direct-safe execution in `arm7tdmi_execution.rs`.
+- Added a proof helper that returns the current executable direct-safe memory plan or records the same fallback diagnostics as before.
+- Added a proven-plan executor that takes a consumed active-tail cursor plus the already-proven direct-safe plan.
+- Kept the public direct-safe cursor entry point behavior-preserving as wrapper glue.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine direct_safe_memory_plan`
+- `cargo test -p emulation-gba-machine executable_span`
+- `cargo test -p emulation-gba-machine contiguous_direct_safe_thumb_immediate_load_tail_records_executable_span`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next recommended task:
+- Let `GbaMachineArm7tdmiDirectSafeExecutableSpan` carry a proven direct-safe plan for its next cursor step, then consume that plan through the proven-plan executor while falling back to proof regeneration when the cursor/proof no longer matches.

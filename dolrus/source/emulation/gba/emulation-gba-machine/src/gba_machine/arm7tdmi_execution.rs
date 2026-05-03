@@ -19,6 +19,7 @@ use emulation_arm_interpreter::{
 use emulation_gba_firmware::{GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD, GBA_FIRMWARE_HLE_IRQ_RETURN_PREFETCH_WORD};
 
 use super::GbaMachine;
+use super::arm7tdmi_block_memory_plan::GbaMachineArm7tdmiDirectSafeBlockMemoryPlan;
 use super::arm7tdmi_block_store::{
     GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailRunOp, GbaMachineArm7tdmiBlockMemoryPlanKind,
     GbaMachineArm7tdmiConsumedActiveBlockTailCursor, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
@@ -514,6 +515,24 @@ impl GbaMachine {
             return self.execute_direct_safe_thumb_block_data_transfer_from_active_block_tail_cursor(active_block_tail_cursor);
         }
 
+        let Some(direct_safe_plan) = self.prove_current_executable_direct_safe_arm7tdmi_memory_plan_for_cursor(active_block_tail_cursor)? else {
+            return Ok(None);
+        };
+
+        let Some(consumed_tail_cursor) = self.consume_trusted_active_arm7tdmi_block_tail_cursor_with_next(active_block_tail_cursor)? else {
+            self.arm7tdmi_performance_counters
+                .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::ActiveCursorMissing);
+            return Ok(None);
+        };
+
+        self.execute_proven_direct_safe_arm7tdmi_memory_plan_from_consumed_tail_cursor(consumed_tail_cursor, direct_safe_plan)
+            .map(Some)
+    }
+
+    fn prove_current_executable_direct_safe_arm7tdmi_memory_plan_for_cursor(
+        &mut self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
         if self.execution_diagnostics_enabled() {
             self.arm7tdmi_performance_counters
                 .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::DiagnosticsEnabled);
@@ -564,11 +583,14 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let Some(consumed_tail_cursor) = self.consume_trusted_active_arm7tdmi_block_tail_cursor_with_next(active_block_tail_cursor)? else {
-            self.arm7tdmi_performance_counters
-                .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::ActiveCursorMissing);
-            return Ok(None);
-        };
+        Ok(Some(direct_safe_plan))
+    }
+
+    fn execute_proven_direct_safe_arm7tdmi_memory_plan_from_consumed_tail_cursor(
+        &mut self,
+        consumed_tail_cursor: GbaMachineArm7tdmiConsumedActiveBlockTailCursor,
+        direct_safe_plan: GbaMachineArm7tdmiDirectSafeBlockMemoryPlan,
+    ) -> Result<GbaMachineArm7tdmiActiveBlockTailInstructionStep, DolrusError> {
         let cached_decoded_instruction = consumed_tail_cursor.decoded_instruction();
         let instruction_address = consumed_tail_cursor.instruction_address();
         let instruction_fetch_timing_plan = consumed_tail_cursor.instruction_fetch_timing_plan();
@@ -584,7 +606,7 @@ impl GbaMachine {
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset => ArmExecutionMode::Thumb,
-            _ => return Ok(None),
+            _ => return Err(DolrusError::new("gba machine proven direct-safe memory plan kind was not executable")),
         };
         if execution_mode != expected_execution_mode {
             return Err(DolrusError::new("gba machine direct-safe memory plan execution mode mismatch"));
@@ -706,7 +728,7 @@ impl GbaMachine {
 
                 (timing_outcome, execution_outcome, next_tail_cursor)
             }
-            _ => return Ok(None),
+            _ => return Err(DolrusError::new("gba machine proven direct-safe memory plan kind was not executable")),
         };
 
         self.arm7tdmi_game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
@@ -722,7 +744,7 @@ impl GbaMachine {
             execution_outcome,
             None,
         );
-        Ok(Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)))
+        Ok(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor))
     }
 
     fn execute_direct_safe_thumb_block_data_transfer_from_active_block_tail_cursor(
