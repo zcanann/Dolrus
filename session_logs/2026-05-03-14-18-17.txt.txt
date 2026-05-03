@@ -1,0 +1,20 @@
+GBA direct-safe span run result wrapper checkpoint.
+
+Context:
+- Continued after the direct-safe runtime-budget stop reason checkpoint.
+- The stop reason was recorded inside the run, but the span execution boundary still immediately collapsed back to the old active-tail run-step option.
+
+Changes:
+- Added a private direct-safe executable span run result that carries both the optional active-tail run step and the stop reason.
+- Split direct-safe cursor run execution into a private span-run method plus the existing public compatibility wrapper.
+- Kept `execute_direct_safe_cursor_run` returning the existing `Option<GbaMachineArm7tdmiActiveBlockTailRunStep>` so active-tail callers remain unchanged.
+- Added a debug assertion that every span-run result has a concrete stop reason before it is collapsed back to the compatibility return.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine arm7tdmi_executable_span::tests`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next:
+- Start using the span-run stop reason in `step/active_tail_execution.rs`, most likely by letting direct-safe cycle-budget/op-budget stops continue through the normal run path while span-unavailable/span-blocked stops choose the existing trusted fallback path.
