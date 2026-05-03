@@ -1,0 +1,21 @@
+Session log 2026-05-03 16:58:51
+
+Measured the effect-driven direct-safe span work after the latest checkpoints.
+
+Capture:
+- captures/gba-boot-smoke-mario-luigi-2026-05-03-effect-span-reproof-diagnostics.json
+
+Command:
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --gba-count 4 --step-collection diagnostics --duration-seconds 2 --poll-ms 16 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-03-effect-span-reproof-diagnostics.json"
+
+Result:
+- Status remained VisibleProgress.
+- Idle scenario: load_ms=23, first_frame_ms=32, frames=84.
+- Idle direct-safe span counters: direct_safe_span_runs=172662/233935/max15.
+- Idle direct-safe total: direct_safe=233935.
+- Tap-a-start direct-safe span counters: direct_safe_span_runs=195327/264686/max15.
+- Tap-a-start direct-safe total: direct_safe=264686.
+
+Comparison:
+- The architecture doc's prior 2026-05-03 diagnostics checkpoint listed direct_safe_span_runs=45874/70244/max14 before this effect/re-proof work.
+- This is a material counter movement in the intended direction, though wall-clock desktop CPU profiling still needs a fresh owner-profile comparison before calling it a user-visible performance win.
