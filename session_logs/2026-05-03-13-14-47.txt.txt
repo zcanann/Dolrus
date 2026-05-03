@@ -1,0 +1,18 @@
+GBA generic runtime drain split checkpoint.
+
+Context:
+- Continued after extracting generic runtime flush counter recording.
+- The proof-aware runtime service still owned the entire generic fallback prelude and fallback drain loop directly.
+
+Changes:
+- Added `service_generic_runtime_step_cycles`.
+- Moved the quiet-window fallback prelude and eventful-boundary drain loop under that helper.
+- Left `service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler` focused on proof handling, fallback counter recording, and dispatching to the generic drain.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended task:
+- Inspect `runtime_service.rs` module size and split helper groups if it is still carrying multiple responsibilities in one file; otherwise continue extracting the generic drain loop into named prelude/drain helpers.

@@ -529,6 +529,24 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
         rejected_proof_source,
         rejected_proof_handler_kind,
     );
+    service_generic_runtime_step_cycles(
+        machine,
+        step_outcome,
+        arm7tdmi_step_summary,
+        runtime_boundary_accumulator,
+        active_cycle_count,
+        step_collection,
+    )
+}
+
+fn service_generic_runtime_step_cycles(
+    machine: &mut GbaMachine,
+    step_outcome: &mut GbaMachineStepOutcome,
+    arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
+    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
+    mut active_cycle_count: u32,
+    step_collection: GbaMachineStepCollection,
+) -> Result<(), DolrusError> {
     let quiet_window = machine_local_runtime_quiet_window(machine, active_cycle_count)?;
     if quiet_window.reaches_request_cap(active_cycle_count) && live_eventless_runtime_advance_is_safe(machine, active_cycle_count) {
         return service_eventless_runtime_advance(machine, step_outcome, runtime_boundary_accumulator, active_cycle_count, step_collection);
