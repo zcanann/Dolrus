@@ -1,0 +1,20 @@
+GBA runtime-window extraction checkpoint.
+
+Context:
+- Continuing the owner-directed cleanup away from micro-optimizations and toward proof-gated effect execution.
+- Previous checkpoint isolated active-tail execution and introduced the first effect-tape candidate shell.
+
+Changes:
+- Extracted runtime boundary/window discovery from `gba_machine/step.rs` into `gba_machine/step/runtime_window.rs`.
+  - Moved runtime boundary reasons, reason sets, boundary records, quiet-window proofs, deadline-source reconciliation, cached boundary lookup, and machine-local quiet-window proof construction.
+  - `step.rs` now imports that module instead of owning the scheduler-window machinery inline.
+  - `step.rs` is down to roughly 3060 lines; `runtime_window.rs` is roughly 544 lines.
+- Behavior is intentionally unchanged. This is a structural checkpoint so the future effect-tape executor can depend on an explicit runtime-window proof surface instead of threading boundary polling through the monolith.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next recommended task:
+- Extract runtime cycle servicing/advance code from `step.rs` next, then start turning `GbaMachineLocalQuietWindowProof` into the explicit proof object consumed by direct-safe effect-tape execution.
