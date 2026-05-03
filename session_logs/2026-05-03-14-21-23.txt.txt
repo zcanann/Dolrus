@@ -1,0 +1,21 @@
+GBA direct-safe span stop reasons reach active-tail checkpoint.
+
+Context:
+- Continued after adding the private direct-safe span run result wrapper.
+- The active-tail runtime loop still consumed the compatibility `Option` shape, so it could not distinguish runtime-window budget stops from span-unavailable/span-blocked stops.
+
+Changes:
+- Made the direct-safe span run result and stop reason visible to the active-tail execution module.
+- Removed the old compatibility `execute_direct_safe_cursor_run` wrapper and switched active-tail execution to consume `(run_step, stop_reason)` directly.
+- Kept span-unavailable/span-blocked empty results on the existing trusted active-tail fallback path.
+- Let empty runtime-budget direct-safe results flush the active-tail/runtime-window state and end the step instead of trying to execute through a full window.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine arm7tdmi_executable_span::tests`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next:
+- Consider whether direct-safe stop reasons should be reflected in performance counters or diagnostics for runtime-window decisions.
+- Continue reducing the remaining one-op direct-safe execution fallback once the span result boundary has enough metadata for safe batching decisions.

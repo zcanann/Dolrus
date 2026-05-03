@@ -194,7 +194,7 @@ enum GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum GbaMachineArm7tdmiDirectSafeExecutableRunStopReason {
+pub(super) enum GbaMachineArm7tdmiDirectSafeExecutableRunStopReason {
     NotStopped,
     CycleBudget,
     OpBudget,
@@ -204,8 +204,12 @@ enum GbaMachineArm7tdmiDirectSafeExecutableRunStopReason {
 }
 
 impl GbaMachineArm7tdmiDirectSafeExecutableRunStopReason {
-    const fn is_stopped(self) -> bool {
+    pub(super) const fn is_stopped(self) -> bool {
         !matches!(self, Self::NotStopped)
+    }
+
+    pub(super) const fn reached_runtime_budget(self) -> bool {
+        matches!(self, Self::CycleBudget | Self::OpBudget)
     }
 }
 
@@ -389,18 +393,19 @@ impl GbaMachineArm7tdmiDirectSafeExecutableRun {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct GbaMachineArm7tdmiDirectSafeExecutableSpanRunResult {
+pub(super) struct GbaMachineArm7tdmiDirectSafeExecutableSpanRunResult {
     active_tail_run_step: Option<GbaMachineArm7tdmiActiveBlockTailRunStep>,
     stop_reason: GbaMachineArm7tdmiDirectSafeExecutableRunStopReason,
 }
 
 impl GbaMachineArm7tdmiDirectSafeExecutableSpanRunResult {
-    const fn stop_reason(&self) -> GbaMachineArm7tdmiDirectSafeExecutableRunStopReason {
-        self.stop_reason
-    }
-
-    fn into_active_tail_run_step(self) -> Option<GbaMachineArm7tdmiActiveBlockTailRunStep> {
-        self.active_tail_run_step
+    pub(super) fn into_parts(
+        self
+    ) -> (
+        Option<GbaMachineArm7tdmiActiveBlockTailRunStep>,
+        GbaMachineArm7tdmiDirectSafeExecutableRunStopReason,
+    ) {
+        (self.active_tail_run_step, self.stop_reason)
     }
 }
 
@@ -469,19 +474,7 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         }
     }
 
-    pub(super) fn execute_direct_safe_cursor_run(
-        &mut self,
-        machine: &mut GbaMachine,
-        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-        max_cycle_count: u32,
-        max_op_count: u16,
-    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        let span_run_result = self.execute_direct_safe_cursor_span_run(machine, active_block_tail_cursor, max_cycle_count, max_op_count)?;
-        debug_assert!(span_run_result.stop_reason().is_stopped());
-        Ok(span_run_result.into_active_tail_run_step())
-    }
-
-    fn execute_direct_safe_cursor_span_run(
+    pub(super) fn execute_direct_safe_cursor_span_run(
         &mut self,
         machine: &mut GbaMachine,
         mut active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,

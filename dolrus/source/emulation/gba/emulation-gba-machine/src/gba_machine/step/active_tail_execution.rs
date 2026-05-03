@@ -24,9 +24,24 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         };
         let runtime_safe_run_cycle_budget = instruction_runtime_window.cycle_budget(*available_cycles);
         let runtime_safe_tail_run_step = if direct_safe_executable_span_is_active {
-            match active_executable_span_candidate.execute_direct_safe_cursor_run(machine, active_block_tail_cursor, runtime_safe_run_cycle_budget, u16::MAX)? {
+            let (direct_safe_run_step, direct_safe_stop_reason) = active_executable_span_candidate
+                .execute_direct_safe_cursor_span_run(machine, active_block_tail_cursor, runtime_safe_run_cycle_budget, u16::MAX)?
+                .into_parts();
+            match direct_safe_run_step {
                 Some(direct_safe_run_step) => Some(direct_safe_run_step),
                 None => {
+                    if direct_safe_stop_reason.reached_runtime_budget() {
+                        flush_active_tail_cycles_and_runtime_window(
+                            machine,
+                            machine_step_outcome,
+                            arm7tdmi_step_summary,
+                            runtime_boundary_accumulator,
+                            &mut batched_active_cycle_count,
+                            &mut instruction_runtime_window,
+                            step_collection,
+                        )?;
+                        return Ok(None);
+                    }
                     return trusted_active_block_tail_source_after_flushing_active_cycles(
                         machine,
                         arm7tdmi_step_summary,
