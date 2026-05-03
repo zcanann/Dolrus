@@ -150,6 +150,7 @@ impl BootSmokeStatus {
 #[derive(Clone, Debug, Serialize)]
 pub struct BootSmokeCaseReport {
     duration_milliseconds: u64,
+    session_load_milliseconds: Option<u64>,
     final_status: BootSmokeStatus,
     quiet_failure_bucket: Option<String>,
     first_frame_milliseconds: Option<u64>,
@@ -982,6 +983,7 @@ fn run_boot_smoke_case(
     scenario: BootSmokeScenario,
     options: &BootSmokeOptions,
 ) -> Result<BootSmokeCaseReport> {
+    let session_load_start = Instant::now();
     let mut session = match RuntimeGbaLinkedSession::load_repeated_rom_path_with_step_collection(
         rom_path,
         options.gba_count,
@@ -990,13 +992,16 @@ fn run_boot_smoke_case(
     ) {
         Ok(session) => session,
         Err(error) => {
+            let session_load_milliseconds = session_load_start.elapsed().as_millis() as u64;
             return Ok(startup_error_boot_smoke_case_report(
                 rom_path,
                 scenario,
+                Some(session_load_milliseconds),
                 format!("Failed to start headless GBA session for {}: {}", rom_path.display(), error.message()),
             ));
         }
     };
+    let session_load_milliseconds = session_load_start.elapsed().as_millis() as u64;
     let start_instant = Instant::now();
     let mut first_frame_milliseconds = None;
     let mut first_non_blank_frame_milliseconds = None;
@@ -1076,6 +1081,7 @@ fn run_boot_smoke_case(
 
     Ok(BootSmokeCaseReport {
         duration_milliseconds: options.duration.as_millis() as u64,
+        session_load_milliseconds: Some(session_load_milliseconds),
         final_status,
         quiet_failure_bucket,
         first_frame_milliseconds,
@@ -1100,10 +1106,12 @@ fn run_boot_smoke_case(
 fn startup_error_boot_smoke_case_report(
     rom_path: &Path,
     scenario: BootSmokeScenario,
+    session_load_milliseconds: Option<u64>,
     startup_error_message: String,
 ) -> BootSmokeCaseReport {
     BootSmokeCaseReport {
         duration_milliseconds: 0,
+        session_load_milliseconds,
         final_status: BootSmokeStatus::StartupError,
         quiet_failure_bucket: None,
         first_frame_milliseconds: None,
@@ -1339,10 +1347,14 @@ fn write_json_report(
 
 fn print_case_report(case_report: &BootSmokeCaseReport) {
     println!(
-        "[{:?}] {} [{}] frames={} unique={} nonblank_unique={} first_frame_ms={} first_nonblank_ms={} final_scanlines={} final_nonblack_pixels={} final_solid_color={} max_scanlines={} max_nonblack_pixels={} quiet_bucket={}",
+        "[{:?}] {} [{}] load_ms={} frames={} unique={} nonblank_unique={} first_frame_ms={} first_nonblank_ms={} final_scanlines={} final_nonblack_pixels={} final_solid_color={} max_scanlines={} max_nonblack_pixels={} quiet_bucket={}",
         case_report.final_status,
         case_report.rom_path,
         scenario_label(case_report.scenario),
+        case_report
+            .session_load_milliseconds
+            .map(|milliseconds| milliseconds.to_string())
+            .unwrap_or_else(|| "-".to_string()),
         case_report.frame_serial_updates_observed,
         case_report.unique_frame_fingerprint_count,
         case_report.unique_non_blank_frame_fingerprint_count,
