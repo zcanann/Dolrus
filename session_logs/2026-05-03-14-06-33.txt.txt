@@ -1,0 +1,21 @@
+GBA direct-safe span-step transition checkpoint.
+
+Context:
+- Continued shaping direct-safe executable spans toward effect-tape style transitions.
+- The span-op checkpoint prepared a current operation, but run and step still each executed and unpacked the operation in local control flow.
+
+Changes:
+- Added a direct-safe executable span-step transition object returned by executing a prepared span op.
+- The transition owns the active-tail instruction step plus effect metadata and the optional next-plan preproof.
+- Direct-safe run execution now records the transition into its run summary through one helper and then consumes the span with the transition's preproof.
+- Direct-safe single-step execution now unwraps the transition only when returning the active-tail instruction step, keeping span consumption metadata attached until then.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine arm7tdmi_executable_span::tests
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended work:
+- Collapse the remaining run/step control-flow duplication by adding a helper that prepares and executes the current span transition when the active tail cursor still matches.
+- Then start wiring runtime-window budget/stop-reason state around these span transitions.

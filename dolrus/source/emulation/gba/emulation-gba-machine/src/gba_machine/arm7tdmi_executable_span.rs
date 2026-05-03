@@ -137,16 +137,48 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanOp {
         })
     }
 
-    const fn direct_safe_plan(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
-        self.direct_safe_plan
-    }
+    fn execute_from_active_block_tail_cursor(
+        self,
+        machine: &mut GbaMachine,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeExecutableSpanStep>, DolrusError> {
+        let Some(active_tail_instruction_step) =
+            machine.execute_proven_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor, self.direct_safe_plan)?
+        else {
+            return Ok(None);
+        };
 
-    const fn effect(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
-        self.effect
+        Ok(Some(GbaMachineArm7tdmiDirectSafeExecutableSpanStep {
+            active_tail_instruction_step,
+            effect: self.effect,
+            preproved_next_direct_safe_plan: self.preproved_next_direct_safe_plan,
+        }))
     }
+}
 
-    const fn preproved_next_direct_safe_plan(self) -> Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan> {
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiDirectSafeExecutableSpanStep {
+    active_tail_instruction_step: GbaMachineArm7tdmiActiveBlockTailInstructionStep,
+    effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect,
+    preproved_next_direct_safe_plan: Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>,
+}
+
+impl GbaMachineArm7tdmiDirectSafeExecutableSpanStep {
+    const fn preproved_next_direct_safe_plan(&self) -> Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan> {
         self.preproved_next_direct_safe_plan
+    }
+
+    fn into_active_tail_instruction_step(self) -> GbaMachineArm7tdmiActiveBlockTailInstructionStep {
+        self.active_tail_instruction_step
+    }
+
+    fn record_into_run(
+        self,
+        direct_safe_run: &mut GbaMachineArm7tdmiDirectSafeExecutableRun,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailCursor>, DolrusError> {
+        let (instruction_step, next_tail_cursor) = self.active_tail_instruction_step.into_parts();
+        direct_safe_run.record_step(self.effect, instruction_step, next_tail_cursor)?;
+        Ok(next_tail_cursor)
     }
 }
 
@@ -335,9 +367,13 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
                 if let Some(direct_safe_plan) = direct_safe_span.direct_safe_plan() {
                     should_consume_current_span = true;
                     let span_op = GbaMachineArm7tdmiDirectSafeExecutableSpanOp::prepare(machine, active_block_tail_cursor, direct_safe_plan)?;
-                    preproved_next_direct_safe_plan = span_op.preproved_next_direct_safe_plan();
-                    machine
-                        .execute_proven_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor, span_op.direct_safe_plan())?
+                    match span_op.execute_from_active_block_tail_cursor(machine, active_block_tail_cursor)? {
+                        Some(span_step) => {
+                            preproved_next_direct_safe_plan = span_step.preproved_next_direct_safe_plan();
+                            Some(span_step.into_active_tail_instruction_step())
+                        }
+                        None => None,
+                    }
                 } else {
                     machine.execute_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor)?
                 }
@@ -387,15 +423,13 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
                 break;
             };
             let span_op = GbaMachineArm7tdmiDirectSafeExecutableSpanOp::prepare(machine, active_block_tail_cursor, direct_safe_plan)?;
-            let Some(direct_safe_step) =
-                machine.execute_proven_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor, span_op.direct_safe_plan())?
-            else {
+            let Some(span_step) = span_op.execute_from_active_block_tail_cursor(machine, active_block_tail_cursor)? else {
                 self.clear();
                 break;
             };
-            let (instruction_step, next_cursor) = direct_safe_step.into_parts();
-            direct_safe_run.record_step(span_op.effect(), instruction_step, next_cursor)?;
-            self.consume_next_cursor_with_preproved_plan(machine, next_cursor, span_op.preproved_next_direct_safe_plan())?;
+            let preproved_next_direct_safe_plan = span_step.preproved_next_direct_safe_plan();
+            let next_cursor = span_step.record_into_run(&mut direct_safe_run)?;
+            self.consume_next_cursor_with_preproved_plan(machine, next_cursor, preproved_next_direct_safe_plan)?;
             let Some(next_cursor) = next_cursor else {
                 break;
             };
