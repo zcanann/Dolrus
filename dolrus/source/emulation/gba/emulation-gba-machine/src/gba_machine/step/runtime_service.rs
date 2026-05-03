@@ -99,17 +99,6 @@ pub(super) const fn instruction_runtime_quiet_window_allows_prebatching(quiet_wi
     quiet_window.cycle_count() > 1
 }
 
-pub(super) fn instruction_runtime_batch_fits_within_deadline(
-    batched_instruction_runtime_cycle_count: u32,
-    instruction_cycle_count: u32,
-    batch_deadline_cycle_count: u32,
-) -> Result<bool, DolrusError> {
-    Ok(batched_instruction_runtime_cycle_count
-        .checked_add(instruction_cycle_count)
-        .ok_or_else(|| DolrusError::new("gba machine batched runtime instruction cycle count overflowed while checking the active deadline"))?
-        <= batch_deadline_cycle_count)
-}
-
 pub(super) fn flush_batched_instruction_runtime_cycles(
     machine: &mut GbaMachine,
     machine_step_outcome: &mut GbaMachineStepOutcome,

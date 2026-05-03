@@ -1,0 +1,19 @@
+GBA instruction-budget runtime-window cleanup checkpoint.
+
+Context:
+- Continued after introducing `GbaMachineInstructionRuntimeWindow` at the active-tail boundary.
+- The main instruction-budget loop still used the old primitive batching operations directly.
+
+Changes:
+- Routed normal instruction-loop batch fit checks, batch recording, exact-full checks, proven-window flushes, and carried-cursor closure through `GbaMachineInstructionRuntimeWindow`.
+- Kept quiet-window discovery as the remaining primitive setup boundary so the refactor stays behavior-preserving.
+- Removed the now-dead `instruction_runtime_batch_fits_within_deadline` helper.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine executable_span
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended task:
+- Convert quiet-window discovery into an open/update method on `GbaMachineInstructionRuntimeWindow` so the loop shape becomes open window, execute, close/service.

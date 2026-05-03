@@ -835,8 +835,13 @@ fn execute_arm7tdmi_instruction_budget(
             let batched_instruction_runtime_deadline_cycle_count = current_runtime_quiet_window.map_or(0, GbaMachineLocalQuietWindowProof::cycle_count);
             let prebatchable_instruction =
                 runtime_prebatchable_candidate && current_runtime_quiet_window.is_some_and(instruction_runtime_quiet_window_allows_prebatching);
+            let mut instruction_runtime_window = GbaMachineInstructionRuntimeWindow::new(
+                &mut batched_instruction_runtime_cycle_count,
+                batched_instruction_runtime_deadline_cycle_count,
+                &mut batched_instruction_runtime_quiet_window,
+            );
             if !prebatchable_instruction {
-                if batched_instruction_runtime_cycle_count != 0 {
+                if instruction_runtime_window.has_batched_cycles() {
                     cached_decoded_instruction_hint = None;
                     current_instruction_source = match current_instruction_source {
                         GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_) => GbaMachineArm7tdmiInstructionExecutionSource::Standard,
@@ -846,14 +851,12 @@ fn execute_arm7tdmi_instruction_budget(
                         instruction_source => instruction_source,
                     };
                 }
-                flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
+                instruction_runtime_window.flush_with_proven_quiet_window(
                     machine,
                     machine_step_outcome,
                     &mut arm7tdmi_step_summary,
                     &mut runtime_boundary_accumulator,
-                    &mut batched_instruction_runtime_cycle_count,
                     step_collection,
-                    &mut batched_instruction_runtime_quiet_window,
                 )?;
             }
 
@@ -868,11 +871,7 @@ fn execute_arm7tdmi_instruction_budget(
                     &mut arm7tdmi_step_summary,
                     &mut runtime_boundary_accumulator,
                     &mut available_cycles,
-                    GbaMachineInstructionRuntimeWindow::new(
-                        &mut batched_instruction_runtime_cycle_count,
-                        batched_instruction_runtime_deadline_cycle_count,
-                        &mut batched_instruction_runtime_quiet_window,
-                    ),
+                    instruction_runtime_window,
                     step_collection,
                     cursor,
                     remaining_op_count,
@@ -899,14 +898,12 @@ fn execute_arm7tdmi_instruction_budget(
                         // Runtime chunk flushing can surface interrupts or clear the active block cursor
                         // between tail discovery and the next tail execution attempt. Fall back to the
                         // outer instruction loop instead of treating that as a fatal invariant break.
-                        flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
+                        instruction_runtime_window.flush_with_proven_quiet_window(
                             machine,
                             machine_step_outcome,
                             &mut arm7tdmi_step_summary,
                             &mut runtime_boundary_accumulator,
-                            &mut batched_instruction_runtime_cycle_count,
                             step_collection,
-                            &mut batched_instruction_runtime_quiet_window,
                         )?;
                         break;
                     };
@@ -916,14 +913,12 @@ fn execute_arm7tdmi_instruction_budget(
                 }
                 GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(cursor) => {
                     let Some(active_block_tail_step) = try_execute_next_trusted_active_block_tail_instruction(machine, cursor)? else {
-                        flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
+                        instruction_runtime_window.flush_with_proven_quiet_window(
                             machine,
                             machine_step_outcome,
                             &mut arm7tdmi_step_summary,
                             &mut runtime_boundary_accumulator,
-                            &mut batched_instruction_runtime_cycle_count,
                             step_collection,
-                            &mut batched_instruction_runtime_quiet_window,
                         )?;
                         break;
                     };
@@ -938,14 +933,12 @@ fn execute_arm7tdmi_instruction_budget(
                         try_execute_next_active_block_tail_instruction(machine, cursor)?
                     };
                     let Some(active_block_tail_step) = active_block_tail_step else {
-                        flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
+                        instruction_runtime_window.flush_with_proven_quiet_window(
                             machine,
                             machine_step_outcome,
                             &mut arm7tdmi_step_summary,
                             &mut runtime_boundary_accumulator,
-                            &mut batched_instruction_runtime_cycle_count,
                             step_collection,
-                            &mut batched_instruction_runtime_quiet_window,
                         )?;
                         break;
                     };
@@ -977,26 +970,19 @@ fn execute_arm7tdmi_instruction_budget(
             consume_machine_active_cycles(machine, &mut arm7tdmi_step_summary, consumed_instruction_cycle_count)?;
             if prebatchable_instruction
                 && instruction_step.cycle_count() <= available_cycles
-                && instruction_runtime_batch_fits_within_deadline(
-                    batched_instruction_runtime_cycle_count,
-                    instruction_step.cycle_count(),
-                    batched_instruction_runtime_deadline_cycle_count,
-                )?
+                && instruction_runtime_window.can_batch_cycles(instruction_step.cycle_count())?
                 && post_instruction_dma_service_summary.is_none_or(GbaMachineDmaServiceSummary::matches_idle_summary)
                 && instruction_step.audio_mmio_replay_plan().is_none()
             {
-                batched_instruction_runtime_cycle_count = batched_instruction_runtime_cycle_count
-                    .checked_add(instruction_step.cycle_count())
-                    .ok_or_else(|| DolrusError::new("gba machine batched runtime instruction cycle count overflowed"))?;
+                instruction_runtime_window
+                    .record_batched_cycles(instruction_step.cycle_count(), "gba machine batched runtime instruction cycle count overflowed")?;
             } else {
-                flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
+                instruction_runtime_window.flush_with_proven_quiet_window(
                     machine,
                     machine_step_outcome,
                     &mut arm7tdmi_step_summary,
                     &mut runtime_boundary_accumulator,
-                    &mut batched_instruction_runtime_cycle_count,
                     step_collection,
-                    &mut batched_instruction_runtime_quiet_window,
                 )?;
                 service_instruction_runtime_boundaries(
                     machine,
@@ -1009,23 +995,19 @@ fn execute_arm7tdmi_instruction_budget(
                     consumed_instruction_cycle_count,
                     post_instruction_dma_service_summary,
                     step_collection,
-                    current_runtime_quiet_window
-                        .is_some()
-                        .then_some(&mut batched_instruction_runtime_quiet_window),
+                    instruction_runtime_window.quiet_window_mut_if(current_runtime_quiet_window.is_some()),
                 )?;
             }
 
             if instruction_completes_no_bios_irq_handler_return(&instruction_step) {
                 machine.no_bios_irq_handler_active = false;
                 if !machine.complete_pending_no_bios_intr_wait_after_irq_handler_return()? {
-                    flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
+                    instruction_runtime_window.flush_with_proven_quiet_window(
                         machine,
                         machine_step_outcome,
                         &mut arm7tdmi_step_summary,
                         &mut runtime_boundary_accumulator,
-                        &mut batched_instruction_runtime_cycle_count,
                         step_collection,
-                        &mut batched_instruction_runtime_quiet_window,
                     )?;
                     break;
                 }
@@ -1034,55 +1016,50 @@ fn execute_arm7tdmi_instruction_budget(
             if instruction_step.cycle_count() > available_cycles {
                 machine.arm7tdmi_cycle_overrun = instruction_step.cycle_count() - available_cycles;
                 available_cycles = 0;
-                flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
+                instruction_runtime_window.flush_with_proven_quiet_window(
                     machine,
                     machine_step_outcome,
                     &mut arm7tdmi_step_summary,
                     &mut runtime_boundary_accumulator,
-                    &mut batched_instruction_runtime_cycle_count,
                     step_collection,
-                    &mut batched_instruction_runtime_quiet_window,
                 )?;
                 break;
             }
 
             available_cycles -= instruction_step.cycle_count();
-            if batched_instruction_runtime_cycle_count != 0 && batched_instruction_runtime_cycle_count == batched_instruction_runtime_deadline_cycle_count {
-                flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
+            if instruction_runtime_window.is_exactly_full() {
+                instruction_runtime_window.flush_with_proven_quiet_window(
                     machine,
                     machine_step_outcome,
                     &mut arm7tdmi_step_summary,
                     &mut runtime_boundary_accumulator,
-                    &mut batched_instruction_runtime_cycle_count,
                     step_collection,
-                    &mut batched_instruction_runtime_quiet_window,
                 )?;
                 break;
             }
 
             if available_cycles == 0 {
-                flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
+                instruction_runtime_window.flush_with_proven_quiet_window(
                     machine,
                     machine_step_outcome,
                     &mut arm7tdmi_step_summary,
                     &mut runtime_boundary_accumulator,
-                    &mut batched_instruction_runtime_cycle_count,
                     step_collection,
-                    &mut batched_instruction_runtime_quiet_window,
                 )?;
                 break;
             }
 
             if let Some(next_tail_cursor) = carried_next_tail_cursor {
+                let (batched_cycle_count, quiet_window) = instruction_runtime_window.batched_cycle_count_and_quiet_window_mut();
                 let Some(next_instruction_source) = next_active_block_tail_execution_source_from_carried_cursor(
                     machine,
                     next_tail_cursor,
                     machine_step_outcome,
                     &mut arm7tdmi_step_summary,
                     &mut runtime_boundary_accumulator,
-                    &mut batched_instruction_runtime_cycle_count,
+                    batched_cycle_count,
                     step_collection,
-                    Some(&mut batched_instruction_runtime_quiet_window),
+                    Some(quiet_window),
                 )?
                 else {
                     break;
@@ -1094,14 +1071,12 @@ fn execute_arm7tdmi_instruction_budget(
             if let GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { remaining_op_count, .. } = current_instruction_source {
                 if remaining_op_count > 1 {
                     let Some(next_cursor) = machine.active_arm7tdmi_block_tail_cursor_for_current_execution()? else {
-                        flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
+                        instruction_runtime_window.flush_with_proven_quiet_window(
                             machine,
                             machine_step_outcome,
                             &mut arm7tdmi_step_summary,
                             &mut runtime_boundary_accumulator,
-                            &mut batched_instruction_runtime_cycle_count,
                             step_collection,
-                            &mut batched_instruction_runtime_quiet_window,
                         )?;
                         break;
                     };
@@ -1114,14 +1089,12 @@ fn execute_arm7tdmi_instruction_budget(
             }
 
             let Some(active_block_tail_cursor) = machine.active_arm7tdmi_block_tail_cursor_for_sequential_fallthrough(&instruction_step) else {
-                flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
+                instruction_runtime_window.flush_with_proven_quiet_window(
                     machine,
                     machine_step_outcome,
                     &mut arm7tdmi_step_summary,
                     &mut runtime_boundary_accumulator,
-                    &mut batched_instruction_runtime_cycle_count,
                     step_collection,
-                    &mut batched_instruction_runtime_quiet_window,
                 )?;
                 break;
             };

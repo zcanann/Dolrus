@@ -249,6 +249,10 @@ impl<'window> GbaMachineInstructionRuntimeWindow<'window> {
             <= self.deadline_cycle_count)
     }
 
+    pub(super) fn has_batched_cycles(&self) -> bool {
+        *self.batched_cycle_count != 0
+    }
+
     pub(super) fn record_batched_cycles(
         &mut self,
         cycle_count: u32,
@@ -267,6 +271,13 @@ impl<'window> GbaMachineInstructionRuntimeWindow<'window> {
 
     pub(super) fn quiet_window_mut(&mut self) -> &mut GbaMachineLocalQuietWindowProof {
         self.quiet_window
+    }
+
+    pub(super) fn quiet_window_mut_if(
+        &mut self,
+        should_include_quiet_window: bool,
+    ) -> Option<&mut GbaMachineLocalQuietWindowProof> {
+        should_include_quiet_window.then_some(self.quiet_window)
     }
 
     pub(super) fn batched_cycle_count_and_quiet_window_mut(&mut self) -> (&mut u32, &mut GbaMachineLocalQuietWindowProof) {
