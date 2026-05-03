@@ -6,7 +6,7 @@ This is the active, profile-led short list for GBA performance work. It should b
 
 Latest desktop profile: `app-desktop`, PID 15952, supplied 2026-05-02 after the active-tail cursor work. Treat this as the current four-GBA production-style profile. Use `--gba-count 1` only as an explicit isolation run when separating per-machine runtime cost from linked topology, compositor, and audio costs.
 
-The emulator is still CPU-bound inside the live GBA path, and the last long sequence of micro-optimizations has not produced a meaningful four-GBA boot-time win. Do not keep treating sub-bucket cursor/decode trims as standalone wins unless they remove a whole bucket or show a measured wall-clock improvement. The next large wins need to change execution shape: fewer per-instruction cached-dispatch trips, fewer runtime-boundary service passes, and fewer renderer entries during forced blank/stable display spans.
+The emulator is still CPU-bound inside the live GBA path, and the last long sequence of micro-optimizations has not produced a meaningful four-GBA boot-time win. Do not keep treating sub-bucket cursor/decode trims as standalone wins unless they remove a whole bucket or show a measured wall-clock improvement. The next large wins need to change execution shape: fewer per-instruction cached-dispatch trips, fewer runtime-boundary service passes, fewer renderer entries during forced blank/stable display spans, and less duplicated ROM/decode/block preparation across four machines running the same cartridge.
 
 Important buckets from the latest profile:
 
@@ -21,6 +21,7 @@ Important buckets from the latest profile:
 - Thumb, block-transfer, memory, and timing helpers remain real: generic Thumb opcode execution about 9.5%, decoded Thumb block-transfer about 5.6%, block-transfer store about 3.0%, ARM block-transfer store support about 2.7%, materialized cycle counting about 2.6%, mapped store-word paths about 2.5%, and block-transfer timing correction about 1.6%.
 - Several unsymbolized `vcruntime140.dll` calls remain too large to ignore: about 7.3%, 3.4%, 2.1%, and additional 1% buckets. `memcpy` is also visible at about 1.6%. These must be attributed before optimization.
 - Desktop shell and audio output are not the primary issue. The UI path is around 1-2%, and WASAPI/rodio output is not visible as a top bucket in this profile.
+- Parallel/off-CPU work is worth auditing only where it removes duplicated work from the hot path. Current repeated-ROM launch already builds one `GbaCartridgeRomLoadPlan` and shares normalized ROM bytes with `Arc`, but each machine still owns its own ARM7TDMI decode cache and active block store. That makes shared immutable ROM predecode/block preparation the best parallel-preprocessing candidate.
 
 Latest comparable boot-smoke counter read: `Mario & Luigi - Superstar Saga`, idle, 2026-05-02, after adding Thumb load/store joined miss diagnostics, direct-safe Game Pak ROM byte loads, direct-safe signed Thumb register-offset loads, generic runtime flush source/handler splits, narrow branch runtime-proof carry, cached Thumb block-transfer load proofs, idle DMA-summary skipping, read-only memory transfer runtime-proof carry, Thumb register control-transfer proof carry, direct-safe Thumb store runtime-proof carry, direct-safe Thumb block-store runtime-proof carry, inner eventful-boundary proof service, stale-prefix proof draining, no-proof Thumb load/store shape/IO diagnostics, and WAITCNT halfword-store timing-only proof carry. The ROM byte lane converted the previous `immediate_load_byte:game_pak_wait0` direct-safe miss bucket into direct-safe execution. The signed-load slice removed the earlier `register_load_signed_byte:unsupported_operation` and `register_load_signed_halfword:unsupported_operation` buckets from the top miss list, leaving Thumb load/store misses dominated by IO halfword loads/stores and save/GPIO halfword loads. The no-proof handler split showed generic runtime flushes at 287.6k total: 277.2k no-proof, 10.4k rejected-proof, 2.2k post-DMA forced generic requery, and 0 unsafe-audio forced generic requery. The branch-proof capture reached visible progress and cut generic runtime flushes to 97.6k: 84.1k no-proof, 13.5k rejected-proof, 2.2k post-DMA forced generic requery, and 0 unsafe-audio forced generic requery. The Thumb block-transfer load-proof cache kept four-GBA boot-smoke behavior stable while moving direct-safe Thumb load/pop block transfers off per-word load-region reproving. The post-DMA idle-summary skip then kept four-GBA boot-smoke behavior stable with `generic_runtime=30858`, `generic_runtime_no_proof=25130`, `generic_runtime_rejected_proof=5728`, `generic_runtime_post_dma=1480`, and `direct_safe=97706`. Read-only Thumb load/store runtime-proof carry kept behavior stable and moved the same probe to `generic_runtime=24859`, `generic_runtime_no_proof=19712`, `generic_runtime_rejected_proof=5147`, `generic_runtime_post_dma=1292`, `quiet_queries=161720`, and `direct_safe=85521`; this was a proof-carry win, not a new direct-safe memory lane. The warmed read-only transfer/control capture reached 11 frames with `generic_runtime=26037`, `generic_runtime_no_proof=20181`, `generic_runtime_rejected_proof=5856`, `generic_runtime_post_dma=1472`, `quiet_queries=184096`, and no `thumb_register_operation` no-proof handler entry; remaining no-proof handlers were `thumb_load_store=17944`, `thumb_block_data_transfer=2225`, `thumb_exception=11`, and `arm_single_data_transfer=1`. Direct-safe Thumb store runtime-proof carry kept the same forced-blank visible-progress bucket and reached 13 frames with `generic_runtime=14353`, `generic_runtime_no_proof=7597`, `generic_runtime_rejected_proof=6756`, `generic_runtime_post_dma=1658`, `quiet_queries=192488`, and `direct_safe=109123`; remaining no-proof handlers were `thumb_load_store=5081`, `thumb_block_data_transfer=2504`, `thumb_exception=11`, and `arm_single_data_transfer=1`, while remaining direct-safe Thumb load/store misses were IO-region loads/stores. Direct-safe Thumb block-store runtime-proof carry kept forced-blank visible progress and reached 9 frames with `generic_runtime=9272`, `generic_runtime_no_proof=3928`, `generic_runtime_rejected_proof=5344`, `generic_runtime_post_dma=1280`, `quiet_queries=146982`, and `direct_safe=84709`; `thumb_block_data_transfer` disappeared from `no_proof_handlers`, leaving `thumb_load_store=3916`, `thumb_exception=11`, and `arm_single_data_transfer=1`. Inner eventful-boundary proof service then reached 11 frames with `generic_runtime=5395`, `generic_runtime_no_proof=4527`, `generic_runtime_rejected_proof=868`, `generic_runtime_post_dma=1476`, `quiet_queries=164158`, `proven_exact_boundary=7943`, and `direct_safe=97378`; remaining no-proof handlers were `thumb_load_store=4515`, `thumb_exception=11`, and `arm_single_data_transfer=1`. The current no-proof Thumb load/store diagnostic probe reports `generic_runtime=3354`, `generic_runtime_no_proof=3354`, `generic_runtime_rejected_proof=0`, `generic_runtime_post_dma=1462`, `quiet_queries=161134`, and no WAITCNT no-proof bucket; remaining no-proof Thumb load/store IO buckets are DMA word stores, interrupt halfword stores, and a tiny DMA halfword-load tail. Runtime-boundary pressure remains a core tax, but the largest branch no-proof source, Thumb register control-transfer no-proof source, Thumb block-transfer load/store reproving, read-only memory transfer proof gaps, direct-safe Thumb store proof gaps, WAITCNT halfword-store proof gap, rejected inner-boundary proofs, and hot idle DMA-summary construction have been removed from the active win list. `live_reconcile` remained 0 in the earlier runtime-proof captures. The single-console linked stepper still reports serial-only stepping with 0 worker dispatches in headless live-session form; keep that as a comparison probe, not the desktop default target.
 
@@ -56,6 +57,7 @@ Keep this short. Finished implementation details belong in session logs, not in 
 - Active-tail cursors now carry one-step continuation metadata, so single-instruction cursor consumption and partial one-op trusted-run advancement can move to the next cursor without rebuilding it from the decoded-op slab.
 - Active-tail cursor continuation construction now builds cached decoded instructions directly from slab columns instead of materializing temporary decoded block ops.
 - Forced-blank visible scanline capture now bypasses the PPU scanline renderer and fills/marks the machine visible frame directly.
+- Repeated-ROM session loading currently shares cartridge load-plan bytes, but not per-ROM decoded instruction metadata or block-span metadata. There is no direct workspace Rayon dependency today; Rayon is present only transitively, so any parallel preprocessing slice should add an explicit dependency only after counters show duplicated prep work worth moving off the live path.
 
 ## Active Priority Order
 
@@ -77,7 +79,26 @@ Tasks:
 
 Done when the cached-dispatch entry buckets, runtime-boundary service buckets, active-tail cursor lookup, cached decoded-instruction lookup, decode-cache lane lookup, block slot lookup, and decoded-op slab lookup all fall together in safe ROM/WRAM block runs and the four-GBA boot-time benchmark improves.
 
-### Priority 2: Reduce Runtime-Boundary And Exact-Boundary Service
+### Priority 2: Audit Shared Parallel ROM Preprocessing And Background Block Prep
+
+Goal: stop four identical GBA machines from independently discovering immutable ROM facts, and use off-CPU parallel work only when it feeds the hot CPU-shape path.
+
+Why now: four-GBA Mario & Luigi is the production baseline, and the profile is dominated by per-machine cached dispatch, decode lookup, block lookup, and runtime-boundary work. Runtime loading already constructs one repeated-ROM load plan and shares normalized ROM bytes, but ROM decode lanes and active block stores are still machine-local. That means same-ROM sessions may be paying four times for metadata that could be immutable, shared, and prepared in parallel or in the background.
+
+Tasks:
+
+- Add counters or a boot-smoke timing split for ROM decode-cache misses, ROM block-cache builds, active block commits, block-span readiness, ROM load-plan time, and duplicated same-ROM work across the four machines.
+- Inventory what can be immutable and shared by ROM identity: raw opcode bits, Thumb/ARM decoded instruction records, opcode family/handler classification, static control-flow boundaries, direct-safe candidate shapes, register-only run lengths, block-transfer shape metadata, and region-independent timing classes.
+- Keep mutable facts machine-local or generation-keyed: WAITCNT/prefetch timing, executable WRAM, MMIO, save/GPIO/RTC/EEPROM, interrupt/DMA/timer/audio/serial state, and any runtime-boundary proof.
+- Prototype a shared ROM analysis object keyed by normalized ROM bytes or ROM hash, then let each machine validate cheap per-machine generations before consuming shared decoded instruction or block-span metadata.
+- Consider Rayon for load-time parallel ROM page decode and static block-boundary discovery only after the counters show enough cold/prep cost to amortize thread-pool overhead.
+- Consider a background hot-block preparation worker that receives observed ROM PCs and prepares immutable block/span metadata ahead of the emulation thread, without touching mutable machine state.
+- Consider cross-machine sharing where the first machine that discovers a hot ROM block publishes immutable metadata for the other three machines to consume.
+- Reject parallelizing normal MMIO, WRAM execution, PPU timing, DMA service, serial/link synchronization, or runtime-boundary service unless a focused deterministic contract proves it is not changing emulated ordering.
+
+Done when same-ROM four-GBA sessions no longer pay four independent costs for ROM decode/block metadata, and either the four-GBA boot-time benchmark improves or the audit proves this path is not large enough to justify Rayon/background infrastructure.
+
+### Priority 3: Reduce Runtime-Boundary And Exact-Boundary Service
 
 Goal: ask once how many CPU cycles are safe before a hardware/runtime boundary, let block/direct-safe execution consume that budget, and service exact eventful boundaries without repeated quiet-window rediscovery.
 
@@ -97,7 +118,7 @@ Tasks:
 
 Done when proven-window service, instruction-boundary service, exact-boundary helpers, quiet-window queries, eventful-boundary helpers, and generic runtime flushes fall in quiet ROM/WRAM profiles.
 
-### Priority 3: Optimize PPU Scanline And Object Visibility Work
+### Priority 4: Optimize PPU Scanline And Object Visibility Work
 
 Goal: reduce visible-frame capture cost without changing hardware-visible rendering order.
 
@@ -113,7 +134,7 @@ Tasks:
 
 Done when PPU step/capture, scanline capture, bitmap output, object visibility caching, and object scanline caching stop appearing as next-tier costs after CPU/runtime work.
 
-### Priority 4: Reduce Generic Thumb, Block-Transfer, And Memory Timing Heat
+### Priority 5: Reduce Generic Thumb, Block-Transfer, And Memory Timing Heat
 
 Goal: lower the remaining Thumb dispatch, block-transfer, mapped-memory, and timing-correction costs without adding unsafe MMIO shortcuts.
 
@@ -131,7 +152,7 @@ Tasks:
 
 Done when generic Thumb dispatch, block-transfer helpers, materialized instruction cycle counting, data access timing, mapped load/store dispatch, address normalization, and cartridge-cycle advancement fall below runtime-boundary, cursor/decode, and PPU scanline costs in steady-state profiles.
 
-### Priority 5: Attribute Unsymbolized CRT And Copy/Fill Costs
+### Priority 6: Attribute Unsymbolized CRT And Copy/Fill Costs
 
 Goal: identify whether the hot `vcruntime140.dll` buckets are compiler-emitted copies/fills, Rust/C runtime helpers, profiler attribution artifacts, or specific call-site costs inside our loops.
 
@@ -146,7 +167,7 @@ Tasks:
 
 Done when the hot CRT buckets are either mapped to named Rust call sites or disappear under more specific profile symbols.
 
-### Priority 6: Right-Size Live Linked Machine Stepping
+### Priority 7: Right-Size Live Linked Machine Stepping
 
 Goal: when multi-GBA sessions are requested, avoid one-size-fits-all worker-thread dispatch. Use the cheapest stepping topology for the current window, machine count, and host situation.
 
@@ -162,7 +183,7 @@ Tasks:
 
 Done when four-GBA profiles no longer spend avoidable CPU in helper-thread dispatch, wait, or inactive-machine stepping for tiny or mostly idle windows.
 
-### Priority 7: Trim Remaining DMA, Step-Outcome, IRQ, And Timing Micro-Costs
+### Priority 8: Trim Remaining DMA, Step-Outcome, IRQ, And Timing Micro-Costs
 
 Goal: clean up the smaller but broad costs that remain after the higher buckets are under control.
 
@@ -184,6 +205,7 @@ Done when the remaining 1-2% outcome-reset, IRQ-delay, timing, and memory helper
 - Keep an explicit `--gba-count 1` comparison profile nearby when separating per-machine runtime cost from linked topology, compositor, and audio costs.
 - Use `app-headless gba-boot-smoke --gba-count 4 --allow-visual-failures` as a quick four-GBA diagnostic probe when measuring linked-stepper timing splits without desktop compositor noise.
 - After decode/cursor work, compare cached decoded-instruction lookup, active-tail cursor lookup, block slot lookup, decoded-op slab lookup, fetch-fact reconstruction, and execution-source/address helpers.
+- After shared preprocessing work, compare ROM decode-cache misses, block-cache builds, block commits, shared metadata hit rate, background preparation wait/miss rate, load-time prep cost, thread-pool overhead, and four-GBA boot wall-clock.
 - After runtime-boundary work, compare proven-window service, instruction boundary service, exact-boundary service, quiet-window lookup, scheduler-boundary lookup, generic runtime flushes, rejected-proof source splits, and quiet-window query counts.
 - After PPU work, compare PPU step/capture, scanline capture, bitmap scanline output/preparation, object visibility cache, object scanline cache, and publication copy/fill costs.
 - After linked-stepper work, compare helper worker total CPU, `run_linked_session_worker`, `step_machines_into_outcomes`, dispatch/wait splits, and the number of active GBA machines against the refreshed four-GBA baseline.
@@ -200,6 +222,7 @@ Working model:
 - Attach fact state to each region: direct readable, direct writable, executable, side-effect-free read, side-effect-free write, invalidates code on write, timing class, prefetch/waitstate generation, and hardware-observation hazards.
 - Let block/direct-safe executors request proof tokens from this map instead of open-coding address-region checks in every opcode lane.
 - Store proof tokens and generation IDs in block plans so stale region facts are rejected cheaply when memory or timing state changes.
+- Allow immutable shared ROM analysis to store only facts that survive across machines. Machine-local block plans may reference shared ROM facts, but they must still validate per-machine timing/runtime generations before executing a span.
 - Invalidate or bump region generations on executable WRAM writes, WAITCNT/prefetch changes, MMIO writes that alter hardware timing, cartridge mapping changes, and any PPU/audio/timer/serial/link state change that makes a previously safe runtime proof uncertain.
 
 This does not mean regions execute themselves. A fast block still needs three simultaneous proofs:
@@ -217,5 +240,6 @@ Keep special regions conservative by default. BIOS, MMIO, save memory, GPIO/RTC/
 - Do not reintroduce scheduler-only fast paths that bypass eventless-prefix reconciliation.
 - Do not add more narrow direct-safe ARM or Thumb memory variants until counters show a specific hot shape/region pair.
 - Do not add more proof helpers without a generation/invalidation story.
+- Do not add Rayon or background workers as a goal by itself. Parallel preprocessing is justified only when it removes duplicated same-ROM decode/block work or prepares block spans that measurably reduce live hot-path CPU.
 - Do not optimize only for single-GBA isolation if the four-GBA production desktop baseline remains dominated by linked-session or compositor costs.
 - Do not chase unsymbolized CRT buckets until they are attributed to concrete copy/fill/helper call sites.

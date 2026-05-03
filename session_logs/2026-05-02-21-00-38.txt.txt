@@ -1,0 +1,19 @@
+Session: 2026-05-02 21:00
+
+Context:
+- Owner asked whether theoretical multi-threaded preprocessing/off-CPU work could expose real wins and explicitly asked to audit the concept into the GBA performance wins doc.
+- Read README.md, docs/architecture/dependency-rules.md, and the two latest session logs before editing.
+
+Audit:
+- Repeated-ROM live session loading already reads the ROM once, builds one `GbaCartridgeRomLoadPlan`, and shares normalized ROM bytes through `Arc`.
+- The ARM7TDMI decode cache and active block store are still per-machine in `GbaMachine`, so four identical GBAs can still independently discover ROM decoded-instruction and block metadata.
+- The workspace does not currently declare Rayon directly. Rayon is present only transitively through existing dependencies, so adding it should be gated by counters or a prototype that proves enough duplicated prep work exists.
+
+Doc changes:
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to include duplicated ROM/decode/block preparation as a possible real win source.
+- Added Priority 2: shared parallel ROM preprocessing and background block preparation.
+- Added guardrails: immutable shared ROM facts only, machine-local/generation-keyed mutable facts, no parallel MMIO/WRAM/runtime-boundary/serial/link execution without deterministic proof.
+- Added measurement rules for ROM decode-cache misses, block-cache builds, block commits, shared metadata hit rate, background prep miss/wait rate, load-time prep cost, thread-pool overhead, and four-GBA boot wall-clock.
+
+Verification:
+- Documentation-only change; no Rust verification required.
