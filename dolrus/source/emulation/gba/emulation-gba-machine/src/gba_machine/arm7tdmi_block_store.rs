@@ -247,6 +247,18 @@ impl Arm7tdmiSharedRomBlockLane {
         start_address: u32,
         build_block: impl FnOnce() -> Result<Option<Arm7tdmiSharedRomBlockMetadata>, DolrusError>,
     ) -> Result<Arm7tdmiSharedRomBlockAccess, DolrusError> {
+        let entries_by_start_address = match self.entries_by_start_address.read() {
+            Ok(guard) => guard,
+            Err(poisoned_guard) => poisoned_guard.into_inner(),
+        };
+        if let Some(entry) = entries_by_start_address.get(&start_address).cloned() {
+            return Ok(match entry {
+                Arm7tdmiSharedRomBlockEntry::Positive(metadata) => Arm7tdmiSharedRomBlockAccess::Hit(metadata),
+                Arm7tdmiSharedRomBlockEntry::Negative => Arm7tdmiSharedRomBlockAccess::NegativeHit,
+            });
+        }
+        drop(entries_by_start_address);
+
         let mut entries_by_start_address = match self.entries_by_start_address.write() {
             Ok(guard) => guard,
             Err(poisoned_guard) => poisoned_guard.into_inner(),

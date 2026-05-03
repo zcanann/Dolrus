@@ -1,0 +1,29 @@
+GBA shared ROM read-hit lock checkpoint.
+
+Context:
+- Continued the GBA performance architecture plan after the direct-safe current-cursor span entry checkpoint.
+- Tried letting Thumb block transfers enter the direct-safe span shell, but the four-GBA diagnostics smoke regressed the idle case from visible progress to a solid-white final frame. Backed that experiment out and did not keep the failed capture.
+- Shifted to the shared ROM facts lane because repeated-ROM four-GBA sessions already share decode pages and conservative ROM block metadata.
+
+Changes:
+- Added read-hit fast paths for shared ROM decode pages before taking the per-page write lock.
+- Added read-hit fast paths for shared ROM block metadata before taking the per-lane write lock.
+- Miss handling still rechecks under the write lock before publishing, preserving existing single-publish semantics and counters.
+
+Observed effect:
+- Four-GBA live Mario & Luigi smoke remained healthy:
+  - `captures/gba-boot-smoke-mario-luigi-2026-05-03-shared-rom-read-hit-locks-live.json`
+  - idle `VisibleProgress`, `load_ms=23`, `frames=111`, `first_frame_ms=32`.
+  - tap-a-start `VisibleProgress`, `load_ms=3`, `frames=113`, `first_frame_ms=16`.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine shared_common_visible_rom_decode_cache_reuses_pages_across_machines
+- cargo test -p emulation-gba-machine shared_common_visible_rom_block_cache_reuses_conservative_block_metadata_across_machines
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "..\\game_library\\gba\\1 USA - I-O\\Mario & Luigi - Superstar Saga (USA).gba" --gba-count 4 --step-collection live --duration-seconds 2 --json-out "..\\captures\\gba-boot-smoke-mario-luigi-2026-05-03-shared-rom-read-hit-locks-live.json"
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next:
+- Continue in the shared ROM facts lane by looking for remaining write-lock or publish/import overhead in shared ROM block preparation, or move runtime-window boundary service toward a window-shaped API.
+- Avoid committing the Thumb block-transfer span experiment until the span-run path can preserve the live smoke baseline.

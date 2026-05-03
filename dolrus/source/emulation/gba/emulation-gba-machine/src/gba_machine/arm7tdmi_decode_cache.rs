@@ -835,6 +835,15 @@ impl Arm7tdmiSharedRomDecodeLane {
         let Some(page_slot) = self.pages.get(page_index) else {
             return Ok(None);
         };
+        let read_guard = match page_slot.read() {
+            Ok(guard) => guard,
+            Err(poisoned_guard) => poisoned_guard.into_inner(),
+        };
+        if let Some(page) = read_guard.clone() {
+            return Ok(Some(Arm7tdmiSharedRomDecodePageAccess::Hit(page)));
+        }
+        drop(read_guard);
+
         let mut guard = match page_slot.write() {
             Ok(guard) => guard,
             Err(poisoned_guard) => poisoned_guard.into_inner(),
