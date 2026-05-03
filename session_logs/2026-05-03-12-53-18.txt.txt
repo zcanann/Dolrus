@@ -1,0 +1,19 @@
+GBA instruction-boundary runtime-service checkpoint.
+
+Context:
+- Continued after closing batched instruction runtime windows explicitly.
+- Post-instruction runtime boundary service still lived in `step.rs`, and call sites still reached into `GbaMachineInstructionRuntimeWindow` to borrow the quiet-window proof.
+
+Changes:
+- Moved `service_instruction_runtime_boundaries` and its generic-runtime-flush diagnostics helpers into `step/runtime_service.rs`.
+- Added `GbaMachineInstructionRuntimeWindow::service_instruction_boundaries` so main-loop and active-tail callers route post-instruction runtime service through the window object.
+- Removed the now-unused direct quiet-window mutable accessor from the runtime-window wrapper.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine instruction_audio_mmio_replay_is_allowed
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended task:
+- Continue pushing exact-boundary service into narrower runtime-service/window methods, with special attention to removing repeated `service_recorded_exact_runtime_boundary_cycle` call shapes.

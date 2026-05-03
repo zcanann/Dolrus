@@ -263,7 +263,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                 runtime_boundary_accumulator,
                 step_collection,
             )?;
-            service_instruction_runtime_boundaries(
+            instruction_runtime_window.service_instruction_boundaries(
                 machine,
                 machine_step_outcome,
                 arm7tdmi_step_summary,
@@ -274,7 +274,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                 consumed_instruction_cycle_count,
                 None,
                 step_collection,
-                Some(instruction_runtime_window.quiet_window_mut()),
+                true,
             )?;
         }
 

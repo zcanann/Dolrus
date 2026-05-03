@@ -291,10 +291,6 @@ impl<'window> GbaMachineInstructionRuntimeWindow<'window> {
         *self.batched_cycle_count != 0 && *self.batched_cycle_count == self.deadline_cycle_count
     }
 
-    pub(super) fn quiet_window_mut(&mut self) -> &mut GbaMachineLocalQuietWindowProof {
-        self.quiet_window
-    }
-
     pub(super) fn quiet_window_mut_if(
         &mut self,
         should_include_quiet_window: bool,
@@ -349,6 +345,35 @@ impl<'window> GbaMachineInstructionRuntimeWindow<'window> {
             Some(self.quiet_window),
             None,
             Some(rejected_proof_source),
+        )
+    }
+
+    pub(super) fn service_instruction_boundaries(
+        &mut self,
+        machine: &mut GbaMachine,
+        machine_step_outcome: &mut GbaMachineStepOutcome,
+        arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
+        runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
+        instruction_step: &GbaMachineArm7tdmiInstructionStep,
+        decoded_handler_kind: Option<DecodedHandlerKind>,
+        no_proof_thumb_load_store_diagnostic: Option<GbaMachineArm7tdmiNoProofThumbLoadStoreDiagnostic>,
+        active_cycle_count: u32,
+        post_instruction_dma_service_summary: Option<GbaMachineDmaServiceSummary>,
+        step_collection: GbaMachineStepCollection,
+        should_include_quiet_window: bool,
+    ) -> Result<(), DolrusError> {
+        service_instruction_runtime_boundaries(
+            machine,
+            machine_step_outcome,
+            arm7tdmi_step_summary,
+            runtime_boundary_accumulator,
+            instruction_step,
+            decoded_handler_kind,
+            no_proof_thumb_load_store_diagnostic,
+            active_cycle_count,
+            post_instruction_dma_service_summary,
+            step_collection,
+            self.quiet_window_mut_if(should_include_quiet_window),
         )
     }
 }

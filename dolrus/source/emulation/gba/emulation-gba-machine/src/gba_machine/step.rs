@@ -974,7 +974,7 @@ fn execute_arm7tdmi_instruction_budget(
                     &mut runtime_boundary_accumulator,
                     step_collection,
                 )?;
-                service_instruction_runtime_boundaries(
+                instruction_runtime_window.service_instruction_boundaries(
                     machine,
                     machine_step_outcome,
                     &mut arm7tdmi_step_summary,
@@ -985,7 +985,7 @@ fn execute_arm7tdmi_instruction_budget(
                     consumed_instruction_cycle_count,
                     post_instruction_dma_service_summary,
                     step_collection,
-                    instruction_runtime_window.quiet_window_mut_if(current_runtime_quiet_window.is_some()),
+                    current_runtime_quiet_window.is_some(),
                 )?;
             }
 
@@ -1276,158 +1276,6 @@ fn overrun_runtime_quiet_window_without_audio_replay(
     }
 
     Ok(None)
-}
-
-fn service_instruction_runtime_boundaries(
-    machine: &mut GbaMachine,
-    step_outcome: &mut GbaMachineStepOutcome,
-    arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
-    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
-    instruction_step: &GbaMachineArm7tdmiInstructionStep,
-    decoded_handler_kind: Option<DecodedHandlerKind>,
-    no_proof_thumb_load_store_diagnostic: Option<GbaMachineArm7tdmiNoProofThumbLoadStoreDiagnostic>,
-    active_cycle_count: u32,
-    post_instruction_dma_service_summary: Option<GbaMachineDmaServiceSummary>,
-    step_collection: GbaMachineStepCollection,
-    proven_quiet_window: Option<&mut GbaMachineLocalQuietWindowProof>,
-) -> Result<(), DolrusError> {
-    if active_cycle_count == 0 {
-        return Ok(());
-    }
-    let Some(audio_mmio_replay_plan) = instruction_step.audio_mmio_replay_plan() else {
-        if post_instruction_dma_service_summary.is_some_and(|post_instruction_dma_service_summary| !post_instruction_dma_service_summary.matches_idle_summary())
-        {
-            if let Some(proven_quiet_window) = proven_quiet_window {
-                *proven_quiet_window = GbaMachineLocalQuietWindowProof::default();
-            }
-            machine
-                .arm7tdmi_performance_counters
-                .record_generic_runtime_flush_after_post_instruction_dma();
-            record_generic_runtime_flush_without_proof_diagnostics(machine, decoded_handler_kind, no_proof_thumb_load_store_diagnostic);
-            return service_runtime_step_cycles(
-                machine,
-                step_outcome,
-                arm7tdmi_step_summary,
-                runtime_boundary_accumulator,
-                active_cycle_count,
-                step_collection,
-            );
-        }
-        if proven_quiet_window.is_none() {
-            record_generic_runtime_flush_without_proof_diagnostics(machine, decoded_handler_kind, no_proof_thumb_load_store_diagnostic);
-        }
-        return service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler(
-            machine,
-            step_outcome,
-            arm7tdmi_step_summary,
-            runtime_boundary_accumulator,
-            active_cycle_count,
-            step_collection,
-            proven_quiet_window,
-            decoded_handler_kind,
-            Some(GbaMachineArm7tdmiRejectedProofRuntimeFlushSource::InstructionRuntime),
-        );
-    };
-    if post_instruction_dma_service_summary
-        .is_some_and(|post_instruction_dma_service_summary| !post_instruction_dma_service_summary.audio_mmio_timed_replay_safe())
-        || !audio_mmio_replay_plan.replay_is_safe()
-    {
-        if let Some(proven_quiet_window) = proven_quiet_window {
-            *proven_quiet_window = GbaMachineLocalQuietWindowProof::default();
-        }
-        machine
-            .arm7tdmi_performance_counters
-            .record_generic_runtime_flush_after_audio_replay_unsafe();
-        record_generic_runtime_flush_without_proof_diagnostics(machine, decoded_handler_kind, no_proof_thumb_load_store_diagnostic);
-        return service_runtime_step_cycles(
-            machine,
-            step_outcome,
-            arm7tdmi_step_summary,
-            runtime_boundary_accumulator,
-            active_cycle_count,
-            step_collection,
-        );
-    }
-    if let Some(proven_quiet_window) = proven_quiet_window {
-        *proven_quiet_window = GbaMachineLocalQuietWindowProof::default();
-    }
-
-    replay_instruction_audio_mmio_timed_step(
-        machine,
-        step_outcome,
-        arm7tdmi_step_summary,
-        runtime_boundary_accumulator,
-        audio_mmio_replay_plan,
-        active_cycle_count,
-        step_collection,
-    )?;
-    if active_cycle_count == instruction_step.cycle_count() {
-        return Ok(());
-    }
-    if machine.arm7tdmi_audio_mmio_replay_overrun.is_some() {
-        return Err(DolrusError::new(
-            "gba machine attempted to stage a second audio MMIO replay overrun before the prior replay overrun was consumed",
-        ));
-    }
-
-    machine.arm7tdmi_audio_mmio_replay_overrun = Some(GbaMachinePendingInstructionAudioMmioReplay::new(
-        audio_mmio_replay_plan.clone(),
-        instruction_step.cycle_count(),
-        active_cycle_count,
-    )?);
-    machine.invalidate_runtime_audio_mmio_replay_deadline();
-    Ok(())
-}
-
-fn record_generic_runtime_flush_without_proof_handler(
-    machine: &mut GbaMachine,
-    decoded_handler_kind: Option<DecodedHandlerKind>,
-) {
-    if let Some(decoded_handler_kind) = decoded_handler_kind {
-        machine
-            .arm7tdmi_performance_counters
-            .record_generic_runtime_flush_without_proof_handler(performance_handler_kind(decoded_handler_kind));
-    }
-}
-
-fn record_generic_runtime_flush_without_proof_diagnostics(
-    machine: &mut GbaMachine,
-    decoded_handler_kind: Option<DecodedHandlerKind>,
-    no_proof_thumb_load_store_diagnostic: Option<GbaMachineArm7tdmiNoProofThumbLoadStoreDiagnostic>,
-) {
-    record_generic_runtime_flush_without_proof_handler(machine, decoded_handler_kind);
-    if let Some(no_proof_thumb_load_store_diagnostic) = no_proof_thumb_load_store_diagnostic {
-        machine
-            .arm7tdmi_performance_counters
-            .record_generic_runtime_flush_without_proof_thumb_load_store_shape_diagnostic(
-                no_proof_thumb_load_store_diagnostic.raw_opcode_bits,
-                no_proof_thumb_load_store_diagnostic.address,
-                no_proof_thumb_load_store_diagnostic.access_width,
-                no_proof_thumb_load_store_diagnostic.stored_value,
-                no_proof_thumb_load_store_diagnostic.dma_pending,
-            );
-    }
-}
-
-fn record_generic_runtime_flush_after_rejected_proof_handler(
-    machine: &mut GbaMachine,
-    decoded_handler_kind: Option<DecodedHandlerKind>,
-) {
-    if let Some(decoded_handler_kind) = decoded_handler_kind {
-        machine
-            .arm7tdmi_performance_counters
-            .record_generic_runtime_flush_after_rejected_proof_handler(performance_handler_kind(decoded_handler_kind));
-    }
-}
-
-fn instruction_audio_mmio_replay_is_allowed(
-    instruction_step: &GbaMachineArm7tdmiInstructionStep,
-    post_instruction_dma_service_summary: GbaMachineDmaServiceSummary,
-) -> bool {
-    post_instruction_dma_service_summary.audio_mmio_timed_replay_safe()
-        && instruction_step
-            .audio_mmio_replay_plan()
-            .is_some_and(GbaMachineInstructionAudioMmioReplayPlan::replay_is_safe)
 }
 
 #[cfg(test)]
