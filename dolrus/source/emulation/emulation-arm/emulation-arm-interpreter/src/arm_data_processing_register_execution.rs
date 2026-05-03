@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
-use emulation_arm_core::{ArmExecutionMode, ArmRegisterFile};
+use emulation_arm_core::{ArmCondition, ArmExecutionMode, ArmRegisterFile};
 
-use crate::arm_condition_gate::should_execute_arm_opcode;
+use crate::arm_condition_gate::decode_arm_opcode_condition;
 use crate::arm_data_processing_execution_outcome::ArmDataProcessingExecutionOutcome;
 use crate::arm_data_processing_program_status_register_update::{
     ArmFlagUpdateAction, apply_data_processing_program_status_register_update, resolve_data_processing_program_status_register_update,
@@ -18,12 +18,20 @@ pub fn try_execute_arm_data_processing_register_opcode(
         return Ok(None);
     };
 
+    execute_decoded_arm_data_processing_register_opcode(register_file, decode_arm_opcode_condition(opcode), data_processing_opcode).map(Some)
+}
+
+pub(crate) fn execute_decoded_arm_data_processing_register_opcode(
+    register_file: &mut ArmRegisterFile,
+    condition: ArmCondition,
+    data_processing_opcode: ArmDataProcessingRegisterOpcode,
+) -> Result<ArmDataProcessingExecutionOutcome, DolrusError> {
     if register_file.program_status_register().execution_mode() != ArmExecutionMode::Arm {
         return Err(arm_data_processing_register_execution_mode_error());
     }
 
-    if !should_execute_arm_opcode(opcode, register_file.program_status_register()) {
-        return Ok(Some(ArmDataProcessingExecutionOutcome::ConditionFailed));
+    if !condition.is_met(register_file.program_status_register()) {
+        return Ok(ArmDataProcessingExecutionOutcome::ConditionFailed);
     }
 
     let execution_outcome = match data_processing_opcode {
@@ -414,7 +422,7 @@ pub fn try_execute_arm_data_processing_register_opcode(
         }
     };
 
-    Ok(Some(execution_outcome))
+    Ok(execution_outcome)
 }
 
 fn arm_data_processing_register_execution_mode_error() -> DolrusError {

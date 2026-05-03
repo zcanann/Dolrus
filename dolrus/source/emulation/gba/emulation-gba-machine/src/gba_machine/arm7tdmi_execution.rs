@@ -1797,29 +1797,9 @@ impl GbaMachine {
             DecodedHandlerKind::ArmDataProcessingImmediate => {
                 self.execute_arm_register_only_effect_tape_active_block_tail_run(run, max_cycle_count, fetch_kind, game_pak_prefetch_state, timing_surface)
             }
-            DecodedHandlerKind::ArmDataProcessingRegister => self.execute_register_only_cached_active_block_tail_run_core(
-                run,
-                max_cycle_count,
-                fetch_kind,
-                game_pak_prefetch_state,
-                timing_surface,
-                ArmExecutionMode::Arm,
-                |machine, run_op, fetch_kind, game_pak_prefetch_state, timing_surface| {
-                    machine.execute_register_only_cached_arm_run_instruction_outcome_with_executor(
-                        run_op.raw_opcode_bits(),
-                        run_op.register_only_internal_wait_kind(),
-                        run_op.instruction_address(),
-                        run_op.instruction_fetch_timing_plan(),
-                        fetch_kind,
-                        game_pak_prefetch_state,
-                        timing_surface,
-                        |register_file, opcode_bits| {
-                            try_execute_arm_data_processing_register_opcode(register_file, opcode_bits)
-                                .map(|execution_outcome| execution_outcome.map(Arm7tdmiArmOpcodeExecutionOutcome::DataProcessingRegister))
-                        },
-                    )
-                },
-            ),
+            DecodedHandlerKind::ArmDataProcessingRegister => {
+                self.execute_arm_register_only_effect_tape_active_block_tail_run(run, max_cycle_count, fetch_kind, game_pak_prefetch_state, timing_surface)
+            }
             other_handler_kind => Err(DolrusError::new(format!(
                 "gba machine register-only active-tail ARM run does not support handler kind {:?}",
                 other_handler_kind
@@ -1932,6 +1912,9 @@ impl GbaMachine {
         )?;
         let execution_writes_program_counter = match tape_op.effect {
             GbaMachineArm7tdmiArmRegisterOnlyEffect::DataProcessingImmediate(effect) => {
+                matches!(effect.apply(register_file)?, ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. })
+            }
+            GbaMachineArm7tdmiArmRegisterOnlyEffect::DataProcessingRegister(effect) => {
                 matches!(effect.apply(register_file)?, ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. })
             }
         };

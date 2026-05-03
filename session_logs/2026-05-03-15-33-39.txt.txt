@@ -1,0 +1,21 @@
+Session focus:
+- Continued the effect-over-instruction migration by covering the other ARM data-processing register-only family.
+
+Changes:
+- Added `ArmDataProcessingRegisterEffect` in `emulation-arm-interpreter`.
+- Split ARM data-processing register execution so decoded effects and the legacy opcode entry share the same execution body.
+- Extended the GBA ARM register-only effect enum to include data-processing register effects.
+- Routed GBA ARM data-processing register active-tail runs through the prepared ARM register-only effect tape.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-arm-interpreter arm_data_processing_register --lib`
+- `cargo test -p emulation-gba-machine step_budget_executes_active_block_tail_as_a_burst --lib`
+- `cargo test --workspace`
+
+Result:
+- Workspace tests pass.
+- ARM data-processing immediate and register active-tail runs now both use prepared effects instead of decoding the opcode in the hot run loop.
+
+Next:
+- Move ARM multiply into the same ARM register-only effect surface, then remove the old ARM closure runner from any families no longer using it.

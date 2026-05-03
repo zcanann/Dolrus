@@ -9,6 +9,7 @@ mod arm_data_processing_immediate_effect;
 mod arm_data_processing_immediate_execution;
 mod arm_data_processing_immediate_opcode;
 mod arm_data_processing_program_status_register_update;
+mod arm_data_processing_register_effect;
 mod arm_data_processing_register_execution;
 mod arm_data_processing_register_opcode;
 mod arm_data_processing_result_writeback;
@@ -47,6 +48,7 @@ pub use arm_control_transfer_program_counter::prepare_program_counter_for_contro
 pub use arm_data_processing_execution_outcome::ArmDataProcessingExecutionOutcome;
 pub use arm_data_processing_immediate_effect::ArmDataProcessingImmediateEffect;
 pub use arm_data_processing_immediate_execution::try_execute_arm_data_processing_immediate_opcode;
+pub use arm_data_processing_register_effect::ArmDataProcessingRegisterEffect;
 pub use arm_data_processing_register_execution::try_execute_arm_data_processing_register_opcode;
 pub use arm_exception_entry::enter_exception;
 pub use arm_exception_kind::ArmExceptionKind;

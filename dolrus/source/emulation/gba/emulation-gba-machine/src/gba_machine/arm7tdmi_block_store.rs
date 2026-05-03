@@ -7,7 +7,9 @@ use emulation_arm_arm7tdmi::{
     decode_arm7tdmi_thumb_block_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
-use emulation_arm_interpreter::{ArmDataProcessingImmediateEffect, ThumbAddressOperationEffect, ThumbDataProcessingEffect, ThumbRegisterOperationEffect};
+use emulation_arm_interpreter::{
+    ArmDataProcessingImmediateEffect, ArmDataProcessingRegisterEffect, ThumbAddressOperationEffect, ThumbDataProcessingEffect, ThumbRegisterOperationEffect,
+};
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
 use emulation_gba_memory::GbaMemoryMap;
 use std::{
@@ -217,6 +219,7 @@ impl GbaMachineArm7tdmiThumbRegisterOnlyEffect {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum GbaMachineArm7tdmiArmRegisterOnlyEffect {
     DataProcessingImmediate(ArmDataProcessingImmediateEffect),
+    DataProcessingRegister(ArmDataProcessingRegisterEffect),
 }
 
 impl GbaMachineArm7tdmiArmRegisterOnlyEffect {
@@ -224,6 +227,9 @@ impl GbaMachineArm7tdmiArmRegisterOnlyEffect {
         match block_op.handler_kind {
             DecodedHandlerKind::ArmDataProcessingImmediate => {
                 ArmDataProcessingImmediateEffect::from_opcode_bits(block_op.raw_opcode_bits).map(Self::DataProcessingImmediate)
+            }
+            DecodedHandlerKind::ArmDataProcessingRegister => {
+                ArmDataProcessingRegisterEffect::from_opcode_bits(block_op.raw_opcode_bits).map(Self::DataProcessingRegister)
             }
             _ => None,
         }
