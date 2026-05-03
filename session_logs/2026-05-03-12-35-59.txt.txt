@@ -1,0 +1,20 @@
+GBA instruction runtime-window cleanup checkpoint.
+
+Context:
+- Continued from the executable-span carried-plan checkpoint.
+- The active-tail loop still threaded batched runtime cycle count, deadline, and quiet-window proof as loose primitives.
+
+Changes:
+- Added `GbaMachineInstructionRuntimeWindow` as a small borrowed wrapper around the active instruction-runtime batch state.
+- Routed `execute_runtime_safe_active_block_tail_loop` through the runtime-window wrapper instead of passing separate batch count, deadline, and proof parameters.
+- Moved repeated active-tail runtime-window operations behind methods for cycle budget, fit checks, batch recording, exact-full checks, proven-window flushes, and rejected-cycle service.
+- Preserved the existing carried-cursor fallback helper so this remains a behavior-preserving carve toward the larger runtime-window shape.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine executable_span
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended task:
+- Move the remaining inner instruction-budget loop batching operations onto `GbaMachineInstructionRuntimeWindow`, then make the flush/close operation the only way the loop services a batched runtime window.

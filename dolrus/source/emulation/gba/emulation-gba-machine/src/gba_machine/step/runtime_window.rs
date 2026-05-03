@@ -210,6 +210,112 @@ impl GbaMachineLocalQuietWindowProof {
     }
 }
 
+pub(super) struct GbaMachineInstructionRuntimeWindow<'window> {
+    batched_cycle_count: &'window mut u32,
+    deadline_cycle_count: u32,
+    quiet_window: &'window mut GbaMachineLocalQuietWindowProof,
+}
+
+impl<'window> GbaMachineInstructionRuntimeWindow<'window> {
+    pub(super) fn new(
+        batched_cycle_count: &'window mut u32,
+        deadline_cycle_count: u32,
+        quiet_window: &'window mut GbaMachineLocalQuietWindowProof,
+    ) -> Self {
+        Self {
+            batched_cycle_count,
+            deadline_cycle_count,
+            quiet_window,
+        }
+    }
+
+    pub(super) fn cycle_budget(
+        &self,
+        available_cycles: u32,
+    ) -> u32 {
+        self.deadline_cycle_count
+            .saturating_sub(*self.batched_cycle_count)
+            .min(available_cycles)
+    }
+
+    pub(super) fn can_batch_cycles(
+        &self,
+        cycle_count: u32,
+    ) -> Result<bool, DolrusError> {
+        Ok(self
+            .batched_cycle_count
+            .checked_add(cycle_count)
+            .ok_or_else(|| DolrusError::new("gba machine batched runtime instruction cycle count overflowed while checking the active window"))?
+            <= self.deadline_cycle_count)
+    }
+
+    pub(super) fn record_batched_cycles(
+        &mut self,
+        cycle_count: u32,
+        overflow_message: &str,
+    ) -> Result<(), DolrusError> {
+        *self.batched_cycle_count = self
+            .batched_cycle_count
+            .checked_add(cycle_count)
+            .ok_or_else(|| DolrusError::new(overflow_message))?;
+        Ok(())
+    }
+
+    pub(super) fn is_exactly_full(&self) -> bool {
+        *self.batched_cycle_count != 0 && *self.batched_cycle_count == self.deadline_cycle_count
+    }
+
+    pub(super) fn quiet_window_mut(&mut self) -> &mut GbaMachineLocalQuietWindowProof {
+        self.quiet_window
+    }
+
+    pub(super) fn batched_cycle_count_and_quiet_window_mut(&mut self) -> (&mut u32, &mut GbaMachineLocalQuietWindowProof) {
+        (self.batched_cycle_count, self.quiet_window)
+    }
+
+    pub(super) fn flush_with_proven_quiet_window(
+        &mut self,
+        machine: &mut GbaMachine,
+        machine_step_outcome: &mut GbaMachineStepOutcome,
+        arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
+        runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
+        step_collection: GbaMachineStepCollection,
+    ) -> Result<(), DolrusError> {
+        flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
+            machine,
+            machine_step_outcome,
+            arm7tdmi_step_summary,
+            runtime_boundary_accumulator,
+            self.batched_cycle_count,
+            step_collection,
+            self.quiet_window,
+        )
+    }
+
+    pub(super) fn service_rejected_cycles_with_proven_quiet_window(
+        &mut self,
+        machine: &mut GbaMachine,
+        machine_step_outcome: &mut GbaMachineStepOutcome,
+        arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
+        runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
+        active_cycle_count: u32,
+        step_collection: GbaMachineStepCollection,
+        rejected_proof_source: GbaMachineArm7tdmiRejectedProofRuntimeFlushSource,
+    ) -> Result<(), DolrusError> {
+        service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler(
+            machine,
+            machine_step_outcome,
+            arm7tdmi_step_summary,
+            runtime_boundary_accumulator,
+            active_cycle_count,
+            step_collection,
+            Some(self.quiet_window),
+            None,
+            Some(rejected_proof_source),
+        )
+    }
+}
+
 pub(super) fn runtime_boundary_candidate(
     cycle_count: Option<u32>,
     reason: GbaMachineRuntimeBoundaryReason,
