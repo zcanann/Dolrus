@@ -172,18 +172,6 @@ fn load_optional_machine_slots(
     ),
     DolrusError,
 > {
-    if optional_machine_load_requests.len() <= 1 {
-        let mut machines = super::super::GbaLinkedSessionMachineVec::new();
-        let mut machine_load_reports = super::super::GbaLinkedSessionMachineVec::new();
-        for machine_load_request in optional_machine_load_requests {
-            let loaded_slot = load_optional_machine_slot(machine_load_request.clone())?;
-            machines.push(loaded_slot.machine);
-            machine_load_reports.push(loaded_slot.load_report);
-        }
-
-        return Ok((machines, machine_load_reports));
-    }
-
     let loaded_slots = thread::scope(|scope| -> Result<super::super::GbaLinkedSessionMachineVec<LoadedMachineSlot>, DolrusError> {
         let mut handles = super::super::GbaLinkedSessionMachineVec::with_capacity(optional_machine_load_requests.len());
         for (machine_index, machine_load_request) in optional_machine_load_requests.iter().cloned().enumerate() {
