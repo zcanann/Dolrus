@@ -1,0 +1,19 @@
+GBA direct-safe effect metadata checkpoint.
+
+Context:
+- Continued `docs/architecture/gba-performance-next-architecture-wins.md` after the direct-safe run accumulator landed.
+- The immediate goal was to give executable-span work a concrete effect record instead of only carrying proof/execution machinery.
+- This advances GBA bootability/performance architecture by making future effect tapes easier to express without changing current semantics.
+
+Changes:
+- Added `GbaMachineArm7tdmiDirectSafeBlockMemoryEffect` and load/store effect kind metadata on direct-safe memory plans.
+- Taught `GbaMachineArm7tdmiDirectSafeExecutableRun` to record first/last direct-safe effects plus load/store counts while accumulating a run.
+- Added a focused unit test for direct-safe run effect metadata.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended task:
+- Use the carried effect metadata to add the first conservative dependency fact, starting with cases where a prior direct-safe effect cannot change the next direct-safe plan address/proof.

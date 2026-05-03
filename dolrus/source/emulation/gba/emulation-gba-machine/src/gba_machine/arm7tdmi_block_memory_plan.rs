@@ -32,6 +32,63 @@ pub(super) enum GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface {
     Store(GbaMachineDirectSafeStoreProof),
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind {
+    Load,
+    Store,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
+    memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
+    effect_kind: GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind,
+    address: u32,
+    access_width: Arm7tdmiMemoryAccessWidth,
+    destination_register_index: usize,
+}
+
+impl GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
+    pub(super) const fn new(
+        memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
+        effect_kind: GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        destination_register_index: usize,
+    ) -> Self {
+        Self {
+            memory_plan_kind,
+            effect_kind,
+            address,
+            access_width,
+            destination_register_index,
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) const fn memory_plan_kind(self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
+        self.memory_plan_kind
+    }
+
+    pub(super) const fn effect_kind(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind {
+        self.effect_kind
+    }
+
+    #[cfg(test)]
+    pub(super) const fn address(self) -> u32 {
+        self.address
+    }
+
+    #[cfg(test)]
+    pub(super) const fn access_width(self) -> Arm7tdmiMemoryAccessWidth {
+        self.access_width
+    }
+
+    #[cfg(test)]
+    pub(super) const fn destination_register_index(self) -> usize {
+        self.destination_register_index
+    }
+}
+
 impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
     fn new_load(
         memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
@@ -83,6 +140,20 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
 
     pub(super) const fn destination_register_index(self) -> usize {
         self.destination_register_index
+    }
+
+    pub(super) const fn effect(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
+        let effect_kind = match self.surface {
+            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(_) => GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(_) => GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
+        };
+        GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
+            self.memory_plan_kind,
+            effect_kind,
+            self.address,
+            self.access_width,
+            self.destination_register_index,
+        )
     }
 
     pub(super) const fn load_surface(self) -> Option<GbaMemoryMapDirectSafeLoadSurface> {
