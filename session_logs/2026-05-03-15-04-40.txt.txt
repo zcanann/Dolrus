@@ -1,0 +1,17 @@
+Continued the effect-modeling performance migration after the first Thumb data-processing effect-tape checkpoint.
+
+Implemented:
+- Stored `ThumbDataProcessingEffect` in GBA active block metadata and slab storage.
+- Threaded prepared Thumb data-processing effects through active-tail cursors and `GbaMachineArm7tdmiActiveBlockTailRunOp`.
+- Changed the Thumb data-processing effect-tape runner to consume the stored effect from the run op instead of decoding opcode bits when preparing a run.
+
+Why this matters:
+- The prior checkpoint changed the execution shape but still rebuilt effects at active-tail run entry.
+- This checkpoint moves the model closer to the target architecture: block decode prepares instruction effects once, and hot execution consumes prepared effects.
+
+Verification:
+- `cargo test -p emulation-gba-machine thumb_data_processing_effect_tape_tail_matches_generic_entry_runtime_state --lib`
+- `cargo test --workspace`
+
+Next best step:
+- Start generalizing the same block-stored effect-run path beyond Thumb data-processing, likely Thumb register/address operations next, then collapse duplicated register-only active-tail loops into one effect-run executor.

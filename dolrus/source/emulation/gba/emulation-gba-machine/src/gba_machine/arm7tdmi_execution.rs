@@ -1984,12 +1984,11 @@ impl GbaMachine {
                     "gba machine register-only active-tail run op disappeared before effect-tape preparation",
                 ));
             };
-            let opcode_bits = run_op.raw_opcode_bits() as u16;
-            let Some(effect) = ThumbDataProcessingEffect::from_opcode_bits(opcode_bits) else {
+            let Some(effect) = run_op.thumb_data_processing_effect() else {
                 return Err(unsupported_opcode_error(
                     ArmExecutionMode::Thumb,
                     run_op.instruction_address(),
-                    u32::from(opcode_bits),
+                    run_op.raw_opcode_bits(),
                 ));
             };
             effect_tape[run_op_offset] = Some(ThumbDataProcessingEffectTapeOp { run_op, effect });
