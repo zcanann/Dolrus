@@ -1,0 +1,20 @@
+Session focus:
+- Continued pushing the GBA CPU hot path toward executable spans/effect tapes.
+- Removed the word-only restriction from ARM single-load direct-safe memory plans.
+- Let ARM LDRB immediate and register-offset loads carry decoded byte width through the existing memory-plan/effect path.
+- Kept destination-PC and pre-index/no-writeback proof restrictions intact.
+- Added proof-level and generic-vs-direct execution tests for immediate and register-offset ARM byte loads.
+
+Why this matters:
+- ARM byte loads now model their memory read and register write as direct-safe effects instead of being filtered back into per-instruction cached dispatch.
+- The ARM single-data-transfer effect family now covers word loads, byte loads, word/byte stores, and register/immediate addressing under the same span machinery.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine arm_immediate_byte_load_memory_plan_proves_direct_safe_ewram_byte_surface --lib
+- cargo test -p emulation-gba-machine arm_register_offset_byte_load_memory_plan_proves_direct_safe_ewram_byte_surface --lib
+- cargo test -p emulation-gba-machine direct_safe_arm_immediate_byte_load_tail_matches_generic_entry_runtime_state --lib
+- cargo test -p emulation-gba-machine direct_safe_arm_register_offset_byte_load_tail_matches_generic_entry_runtime_state --lib
+- cargo test -p emulation-gba-machine direct_safe --lib
+- cargo test -p emulation-gba-machine executable_span --lib
+- cargo test --workspace

@@ -348,7 +348,7 @@ impl GbaMachine {
         let Some(Arm7tdmiArmSingleDataTransferOpcode::Load {
             base_register_index,
             destination_register_index,
-            access_width: Arm7tdmiMemoryAccessWidth::Word,
+            access_width,
             add_offset,
             pre_index: true,
             writeback: false,
@@ -368,18 +368,18 @@ impl GbaMachine {
         } else {
             base_address.wrapping_sub(immediate_offset)
         };
-        if load_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(load_address) {
+        if load_address != access_width.aligned_address(load_address) {
             return Ok(None);
         }
 
-        let Some(proof) = self.prove_direct_safe_load_region(load_address, Arm7tdmiMemoryAccessWidth::Word)? else {
+        let Some(proof) = self.prove_direct_safe_load_region(load_address, access_width)? else {
             return Ok(None);
         };
 
         Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_load(
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate,
             load_address,
-            Arm7tdmiMemoryAccessWidth::Word,
+            access_width,
             GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::single_register(base_register_index),
             destination_register_index,
             proof,
@@ -398,7 +398,7 @@ impl GbaMachine {
         let Some(Arm7tdmiArmSingleDataTransferOpcode::Load {
             base_register_index,
             destination_register_index,
-            access_width: Arm7tdmiMemoryAccessWidth::Word,
+            access_width,
             add_offset,
             pre_index: true,
             writeback: false,
@@ -419,18 +419,18 @@ impl GbaMachine {
         } else {
             base_address.wrapping_sub(offset_value)
         };
-        if load_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(load_address) {
+        if load_address != access_width.aligned_address(load_address) {
             return Ok(None);
         }
 
-        let Some(proof) = self.prove_direct_safe_load_region(load_address, Arm7tdmiMemoryAccessWidth::Word)? else {
+        let Some(proof) = self.prove_direct_safe_load_region(load_address, access_width)? else {
             return Ok(None);
         };
 
         Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_load(
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset,
             load_address,
-            Arm7tdmiMemoryAccessWidth::Word,
+            access_width,
             GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::from_arm_shifted_register_offset(base_register_index, offset_operand_spec),
             destination_register_index,
             proof,
