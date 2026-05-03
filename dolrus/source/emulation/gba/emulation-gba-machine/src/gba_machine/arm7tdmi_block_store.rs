@@ -1,9 +1,10 @@
 use common_errors::DolrusError;
 use common_types::{Arena, ArenaHandle, ScratchVec};
 use emulation_arm_arm7tdmi::{
-    Arm7tdmiArmHalfwordSignedDataTransferOffset, Arm7tdmiArmHalfwordSignedDataTransferOpcode, Arm7tdmiArmSingleDataTransferOffset,
-    Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferOpcode, Arm7tdmiThumbLoadStoreOpcode,
-    Arm7tdmiThumbLoadStoreOperation, decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode,
+    Arm7tdmiArmBlockDataTransferOpcode, Arm7tdmiArmHalfwordSignedDataTransferOffset, Arm7tdmiArmHalfwordSignedDataTransferOpcode,
+    Arm7tdmiArmSingleDataTransferOffset, Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferOpcode,
+    Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation, decode_arm7tdmi_arm_block_data_transfer_opcode,
+    decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode,
     decode_arm7tdmi_thumb_block_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
@@ -550,6 +551,7 @@ impl GbaMachineArm7tdmiBlockMemoryPlanKind {
                 | Self::ArmHalfwordSignedLoadRegisterOffset
                 | Self::ArmHalfwordStoreImmediate
                 | Self::ArmHalfwordStoreRegisterOffset
+                | Self::ArmBlockDataTransfer
                 | Self::ThumbLiteralLoad
                 | Self::ThumbLoadImmediateOffset
                 | Self::ThumbLoadRegisterOffset
@@ -2747,6 +2749,7 @@ fn is_conservative_block_candidate(decoded_instruction: CachedDecodedInstruction
         | DecodedHandlerKind::ThumbDataProcessing => true,
         DecodedHandlerKind::ArmSingleDataTransfer => is_arm_single_data_transfer_load_store_candidate(decoded_instruction.raw_opcode_bits),
         DecodedHandlerKind::ArmHalfwordSignedDataTransfer => is_arm_halfword_signed_data_transfer_load_store_candidate(decoded_instruction.raw_opcode_bits),
+        DecodedHandlerKind::ArmBlockDataTransfer => arm_block_data_transfer_can_attempt_direct_safe_memory_plan(decoded_instruction.raw_opcode_bits),
         DecodedHandlerKind::ThumbLoadStore => is_thumb_load_store_block_candidate(decoded_instruction.raw_opcode_bits as u16),
         DecodedHandlerKind::ThumbBlockDataTransfer => thumb_block_data_transfer_can_attempt_direct_safe_memory_plan(decoded_instruction.raw_opcode_bits as u16),
         _ => false,
@@ -2902,6 +2905,7 @@ fn block_op_can_attempt_direct_safe_runtime_memory_plan(block_op: DecodedBlockOp
         GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset => {
             arm_halfword_register_offset_store_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits)
         }
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmBlockDataTransfer => arm_block_data_transfer_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits),
         GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad => true,
         GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset => thumb_load_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16),
         GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => thumb_load_can_attempt_direct_safe_memory_plan(block_op.raw_opcode_bits as u16),
@@ -3106,6 +3110,28 @@ fn thumb_block_data_transfer_can_attempt_direct_safe_memory_plan(raw_opcode_bits
             pre_index: false,
             ..
         }) => register_list != 0,
+        _ => false,
+    }
+}
+
+fn arm_block_data_transfer_can_attempt_direct_safe_memory_plan(raw_opcode_bits: u32) -> bool {
+    match decode_arm7tdmi_arm_block_data_transfer_opcode(raw_opcode_bits) {
+        Some(Arm7tdmiArmBlockDataTransferOpcode::Load {
+            base_register_index,
+            register_list,
+            special_register_bank: false,
+            writeback,
+            ..
+        }) => {
+            register_list != 0
+                && register_list & (1 << ARM_PROGRAM_COUNTER_REGISTER_INDEX) == 0
+                && (!writeback || register_list & (1 << base_register_index) == 0)
+        }
+        Some(Arm7tdmiArmBlockDataTransferOpcode::Store {
+            register_list,
+            special_register_bank: false,
+            ..
+        }) => register_list != 0 && register_list & (1 << ARM_PROGRAM_COUNTER_REGISTER_INDEX) == 0,
         _ => false,
     }
 }

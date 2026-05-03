@@ -6,7 +6,8 @@ use super::arm7tdmi_block_store::{
     GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT, GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiBlockMemoryPlanKind,
 };
 use super::arm7tdmi_execution::{
-    GbaMachineArm7tdmiActiveBlockTailInstructionStep, GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan,
+    GbaMachineArm7tdmiActiveBlockTailInstructionStep, GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan,
+    GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan,
 };
 use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionStep;
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiDirectSafeSpanRunStopReason;
@@ -22,6 +23,7 @@ struct GbaMachineArm7tdmiDirectSafeExecutableSpan {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
+    ArmBlockTransfer(GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan),
     BlockMemory(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan),
     ThumbBlockTransfer(GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan),
 }
@@ -29,6 +31,7 @@ enum GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
 impl GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
     const fn memory_plan_kind(self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
         match self {
+            Self::ArmBlockTransfer(_) => GbaMachineArm7tdmiBlockMemoryPlanKind::ArmBlockDataTransfer,
             Self::BlockMemory(plan) => plan.memory_plan_kind(),
             Self::ThumbBlockTransfer(_) => GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbBlockDataTransfer,
         }
@@ -36,6 +39,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
 
     const fn effect(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
         match self {
+            Self::ArmBlockTransfer(plan) => plan.effect(),
             Self::BlockMemory(plan) => plan.effect(),
             Self::ThumbBlockTransfer(plan) => plan.effect(),
         }
@@ -46,6 +50,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
         machine: &GbaMachine,
     ) -> Result<bool, DolrusError> {
         match self {
+            Self::ArmBlockTransfer(plan) => machine.direct_safe_arm_block_transfer_plan_is_current(&plan),
             Self::BlockMemory(plan) => plan.proof_is_current(machine),
             Self::ThumbBlockTransfer(plan) => machine.direct_safe_thumb_block_transfer_plan_is_current(&plan),
         }
@@ -57,6 +62,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailInstructionStep>, DolrusError> {
         match self {
+            Self::ArmBlockTransfer(plan) => machine.execute_proven_direct_safe_arm_block_transfer_from_active_block_tail_cursor(active_block_tail_cursor, plan),
             Self::BlockMemory(plan) => machine.execute_proven_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor, plan),
             Self::ThumbBlockTransfer(plan) => {
                 machine.execute_proven_direct_safe_thumb_block_transfer_from_active_block_tail_cursor(active_block_tail_cursor, plan)
@@ -770,6 +776,11 @@ fn prove_direct_safe_executable_span_plan_for_cursor(
             .prove_current_executable_direct_safe_thumb_block_transfer_plan_for_cursor(active_block_tail_cursor)
             .map(|plan| plan.map(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::ThumbBlockTransfer));
     }
+    if active_block_tail_cursor.memory_plan_kind() == GbaMachineArm7tdmiBlockMemoryPlanKind::ArmBlockDataTransfer {
+        return machine
+            .prove_current_executable_direct_safe_arm_block_transfer_plan_for_cursor(active_block_tail_cursor)
+            .map(|plan| plan.map(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::ArmBlockTransfer));
+    }
 
     machine
         .prove_current_executable_direct_safe_arm7tdmi_memory_plan_for_cursor(active_block_tail_cursor)
@@ -784,6 +795,11 @@ fn prove_direct_safe_executable_span_plan_for_trusted_cursor(
         return machine
             .prove_current_executable_direct_safe_thumb_block_transfer_plan_for_cursor(active_block_tail_cursor)
             .map(|plan| plan.map(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::ThumbBlockTransfer));
+    }
+    if active_block_tail_cursor.memory_plan_kind() == GbaMachineArm7tdmiBlockMemoryPlanKind::ArmBlockDataTransfer {
+        return machine
+            .prove_current_executable_direct_safe_arm_block_transfer_plan_for_cursor(active_block_tail_cursor)
+            .map(|plan| plan.map(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::ArmBlockTransfer));
     }
 
     let Some(direct_safe_plan) = machine.prove_direct_safe_arm7tdmi_block_memory_plan_for_trusted_cursor(active_block_tail_cursor)? else {

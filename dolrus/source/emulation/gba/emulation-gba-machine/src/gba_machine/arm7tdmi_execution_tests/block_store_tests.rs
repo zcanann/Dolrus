@@ -39,6 +39,8 @@ const ARM_STR_R1_TO_R0_OPCODE: u32 = 0xE580_1000;
 const ARM_STR_R1_TO_R0_R3_REGISTER_OFFSET_OPCODE: u32 = 0xE780_1003;
 const ARM_STRH_R1_TO_R0_OPCODE: u32 = 0xE1C0_10B0;
 const ARM_STRH_R1_TO_R0_R3_REGISTER_OFFSET_OPCODE: u32 = 0xE180_10B3;
+const ARM_LDMIA_R0_WRITEBACK_R1_R3_OPCODE: u32 = 0xE8B0_000A;
+const ARM_STMIA_R0_WRITEBACK_R1_R3_OPCODE: u32 = 0xE8A0_000A;
 const ARM_MUL_R1_R2_R3_OPCODE: u32 = 0xE001_0392;
 const ARM_MRS_R1_CPSR_OPCODE: u32 = 0xE10F_1000;
 const ARM_MSR_CPSR_FLAGS_IMMEDIATE_OPCODE: u32 = 0xE328_F480;
@@ -1958,6 +1960,108 @@ fn direct_safe_arm_halfword_register_offset_store_tail_matches_generic_entry_run
             .read_halfword(ARM_HALFWORD_DATA_ADDRESS)
             .unwrap(),
         0x1234
+    );
+    assert_eq!(
+        generic_step_outcome.executed_arm7tdmi_instruction_count(),
+        direct_step_outcome.executed_arm7tdmi_instruction_count()
+    );
+    assert_runtime_visible_machine_state_matches(&generic_machine, &direct_machine);
+}
+
+#[test]
+fn direct_safe_arm_load_multiple_writeback_no_program_counter_tail_matches_generic_entry_runtime_state() {
+    let mut generic_machine = build_arm_register_then_load_multiple_writeback_no_program_counter_block_test_machine(ARM_DATA_ADDRESS);
+    let mut direct_machine = build_arm_register_then_load_multiple_writeback_no_program_counter_block_test_machine(ARM_DATA_ADDRESS);
+    direct_machine.set_execution_diagnostics_enabled(false);
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+
+    let mut generic_step_outcome = GbaMachineStepOutcome::default();
+    let mut direct_step_outcome = GbaMachineStepOutcome::default();
+    generic_machine
+        .step_into(16, &mut generic_step_outcome)
+        .unwrap();
+    direct_machine.step_into(16, &mut direct_step_outcome).unwrap();
+
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert!(
+        direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count() >= 1,
+        "expected the direct-safe machine to execute the ARM load-multiple through the direct path"
+    );
+    assert_eq!(
+        direct_machine
+            .arm7tdmi_register_file()
+            .read_register(1)
+            .unwrap(),
+        THUMB_STACK_FIRST_VALUE
+    );
+    assert_eq!(
+        direct_machine
+            .arm7tdmi_register_file()
+            .read_register(3)
+            .unwrap(),
+        THUMB_STACK_SECOND_VALUE
+    );
+    assert_eq!(
+        direct_machine
+            .arm7tdmi_register_file()
+            .read_register(0)
+            .unwrap(),
+        ARM_DATA_ADDRESS + 8
+    );
+    assert_eq!(
+        generic_step_outcome.executed_arm7tdmi_instruction_count(),
+        direct_step_outcome.executed_arm7tdmi_instruction_count()
+    );
+    assert_runtime_visible_machine_state_matches(&generic_machine, &direct_machine);
+}
+
+#[test]
+fn direct_safe_arm_store_multiple_writeback_no_program_counter_tail_matches_generic_entry_runtime_state() {
+    let mut generic_machine = build_arm_register_then_store_multiple_writeback_no_program_counter_block_test_machine(ARM_DATA_ADDRESS);
+    let mut direct_machine = build_arm_register_then_store_multiple_writeback_no_program_counter_block_test_machine(ARM_DATA_ADDRESS);
+    direct_machine.set_execution_diagnostics_enabled(false);
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+
+    let mut generic_step_outcome = GbaMachineStepOutcome::default();
+    let mut direct_step_outcome = GbaMachineStepOutcome::default();
+    generic_machine
+        .step_into(16, &mut generic_step_outcome)
+        .unwrap();
+    direct_machine.step_into(16, &mut direct_step_outcome).unwrap();
+
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert!(
+        direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count() >= 1,
+        "expected the direct-safe machine to execute the ARM store-multiple through the direct path"
+    );
+    assert_eq!(
+        direct_machine
+            .arm7tdmi_register_file()
+            .read_register(0)
+            .unwrap(),
+        ARM_DATA_ADDRESS + 8
+    );
+    assert_eq!(direct_machine.memory_map.read_word(ARM_DATA_ADDRESS).unwrap(), THUMB_STACK_FIRST_VALUE);
+    assert_eq!(
+        direct_machine
+            .memory_map
+            .read_word(ARM_DATA_ADDRESS + 4)
+            .unwrap(),
+        THUMB_STACK_SECOND_VALUE
     );
     assert_eq!(
         generic_step_outcome.executed_arm7tdmi_instruction_count(),
@@ -4124,6 +4228,50 @@ fn build_arm_register_then_register_offset_ewram_halfword_store_block_test_machi
             register_file.write_register(1, 0xA5A5_1234)?;
             register_file.write_register(2, 0)?;
             register_file.write_register(3, offset_register_value)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, FIRST_INSTRUCTION_ADDRESS + 8)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_arm_register_then_load_multiple_writeback_no_program_counter_block_test_machine(base_register_value: u32) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_word(&mut machine, FIRST_INSTRUCTION_ADDRESS, ARM_ADD_R2_OPCODE);
+    write_word(&mut machine, SECOND_INSTRUCTION_ADDRESS, ARM_LDMIA_R0_WRITEBACK_R1_R3_OPCODE);
+    write_word(&mut machine, THIRD_INSTRUCTION_ADDRESS, ARM_ADD_R2_OPCODE);
+    write_word(&mut machine, BRANCH_INSTRUCTION_ADDRESS, ARM_BRANCH_TO_BLOCK_START_OPCODE);
+    write_word(&mut machine, ARM_DATA_ADDRESS, THUMB_STACK_FIRST_VALUE);
+    write_word(&mut machine, ARM_DATA_ADDRESS + 4, THUMB_STACK_SECOND_VALUE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, base_register_value)?;
+            register_file.write_register(1, 0)?;
+            register_file.write_register(2, 0)?;
+            register_file.write_register(3, 0)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, FIRST_INSTRUCTION_ADDRESS + 8)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_arm_register_then_store_multiple_writeback_no_program_counter_block_test_machine(base_register_value: u32) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_word(&mut machine, FIRST_INSTRUCTION_ADDRESS, ARM_ADD_R2_OPCODE);
+    write_word(&mut machine, SECOND_INSTRUCTION_ADDRESS, ARM_STMIA_R0_WRITEBACK_R1_R3_OPCODE);
+    write_word(&mut machine, THIRD_INSTRUCTION_ADDRESS, ARM_ADD_R2_OPCODE);
+    write_word(&mut machine, BRANCH_INSTRUCTION_ADDRESS, ARM_BRANCH_TO_BLOCK_START_OPCODE);
+    write_word(&mut machine, ARM_DATA_ADDRESS, 0);
+    write_word(&mut machine, ARM_DATA_ADDRESS + 4, 0);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, base_register_value)?;
+            register_file.write_register(1, THUMB_STACK_FIRST_VALUE)?;
+            register_file.write_register(2, 0)?;
+            register_file.write_register(3, THUMB_STACK_SECOND_VALUE)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, FIRST_INSTRUCTION_ADDRESS + 8)
         })
         .unwrap();
