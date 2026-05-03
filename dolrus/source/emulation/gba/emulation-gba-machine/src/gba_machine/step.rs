@@ -2428,8 +2428,7 @@ fn execute_runtime_safe_active_block_tail_loop(
     let mut batched_active_cycle_count = 0u32;
     let mut register_only_run_setup_is_trusted = false;
     loop {
-        let current_register_only_run_setup_is_trusted = register_only_run_setup_is_trusted;
-        register_only_run_setup_is_trusted = false;
+        let current_register_only_run_setup_is_trusted = core::mem::take(&mut register_only_run_setup_is_trusted);
         let runtime_safe_run_cycle_budget = batched_instruction_runtime_deadline_cycle_count
             .saturating_sub(*batched_instruction_runtime_cycle_count)
             .min(*available_cycles);
@@ -2581,6 +2580,13 @@ fn execute_runtime_safe_active_block_tail_loop(
                 return Ok(None);
             };
             if remaining_op_count == 0 {
+                let next_remaining_op_count = next_cursor.remaining_runtime_safe_op_count();
+                if next_remaining_op_count != 0 {
+                    active_block_tail_cursor = next_cursor;
+                    remaining_op_count = next_remaining_op_count;
+                    register_only_run_setup_is_trusted = true;
+                    continue;
+                }
                 flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
                 return Ok(Some(active_block_tail_execution_source_from_cursor(next_cursor)));
             }
@@ -2749,22 +2755,32 @@ fn execute_runtime_safe_active_block_tail_loop(
         }
 
         remaining_op_count = remaining_op_count.saturating_sub(1);
-        if remaining_op_count > 0 {
-            let Some(next_cursor) = next_tail_cursor else {
-                flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
-                flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
-                    machine,
-                    machine_step_outcome,
-                    arm7tdmi_step_summary,
-                    runtime_boundary_accumulator,
-                    batched_instruction_runtime_cycle_count,
-                    step_collection,
-                    &mut *batched_instruction_runtime_quiet_window,
-                )?;
-                return Ok(None);
-            };
-            active_block_tail_cursor = next_cursor;
-            continue;
+        if let Some(next_cursor) = next_tail_cursor {
+            if remaining_op_count > 0 {
+                active_block_tail_cursor = next_cursor;
+                register_only_run_setup_is_trusted = true;
+                continue;
+            }
+
+            let next_remaining_op_count = next_cursor.remaining_runtime_safe_op_count();
+            if next_remaining_op_count != 0 {
+                active_block_tail_cursor = next_cursor;
+                remaining_op_count = next_remaining_op_count;
+                register_only_run_setup_is_trusted = true;
+                continue;
+            }
+        } else if remaining_op_count > 0 {
+            flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
+            flush_batched_instruction_runtime_cycles_with_proven_quiet_window(
+                machine,
+                machine_step_outcome,
+                arm7tdmi_step_summary,
+                runtime_boundary_accumulator,
+                batched_instruction_runtime_cycle_count,
+                step_collection,
+                &mut *batched_instruction_runtime_quiet_window,
+            )?;
+            return Ok(None);
         }
 
         flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;

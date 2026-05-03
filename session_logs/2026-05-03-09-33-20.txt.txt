@@ -1,0 +1,19 @@
+Session summary:
+- Continued `docs/architecture/gba-performance-next-architecture-wins.md` from the latest logs/commits, staying on Priority 1 CPU execution shape.
+- Updated the runtime-safe active-tail loop so a completed register-only run or direct-safe memory op can immediately continue into the next carried runtime-safe tail cursor when the next cursor has its own preclassified safe span.
+- This keeps active-cycle/runtime batching inside the local tail loop across adjacent safe span boundaries instead of returning to the outer cached-dispatch loop solely to rediscover the next runtime-safe cursor.
+- Used `core::mem::take` for the trusted run-setup flag so the carry/consume behavior is explicit and does not leave a stale assignment in the loop.
+- Added a release live-mode four-GBA Mario & Luigi smoke checkpoint at `captures/gba-boot-smoke-mario-luigi-2026-05-03-runtime-safe-tail-stitch-live.json`.
+- Updated the active performance plan with that checkpoint: `load_ms=26`, `first_frame_ms=16`, 117 frame serial updates, and `final_status=visible-progress`. This is a release smoke checkpoint, not a replacement desktop profile baseline.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine single_runtime_safe_tail_op_uses_the_local_loop`
+- `cargo test -p emulation-gba-machine step_budget_executes_active_block_tail_as_a_burst`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --gba-count 4 --scenario idle --duration-seconds 2 --poll-ms 16 --step-collection live --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-03-runtime-safe-tail-stitch-live.json"`
+- `cargo test --workspace`
+
+Next recommended work:
+- Keep working on Priority 1, but the next slice needs a more measurable whole-bucket executor change than this boundary stitch.
+- Add or expose a focused counter for runtime-safe active-tail loop continuation/stitch hits before spending more time on adjacent-span stitching.
+- If a refreshed desktop profile still shows cached-dispatch as the dominant bucket, move toward a direct-safe memory/block-transfer span executor or a block-owned compact executor that avoids the generic cached-dispatch closure for more than register-only runs.
