@@ -403,6 +403,21 @@ impl DecodedBlockOpSlab {
         })
     }
 
+    fn decoded_instruction(
+        &self,
+        index: usize,
+    ) -> Option<CachedDecodedInstruction> {
+        Some(CachedDecodedInstruction {
+            raw_opcode_bits: *self.raw_opcode_bits.get(index)?,
+            handler_kind: *self.handler_kinds.get(index)?,
+            flags: *self.flags.get(index)?,
+            timing_kind: *self.timing_kinds.get(index)?,
+            memory_kind: *self.memory_kinds.get(index)?,
+            arm_block_data_transfer_opcode: *self.arm_block_data_transfer_opcodes.get(index)?,
+            thumb_block_data_transfer_opcode: *self.thumb_block_data_transfer_opcodes.get(index)?,
+        })
+    }
+
     fn instruction_address(
         &self,
         block_op_index: usize,
@@ -449,7 +464,6 @@ impl DecodedBlockOpSlab {
         block_op_index: usize,
         header: &DecodedBlockHeader,
     ) -> Option<GbaMachineArm7tdmiActiveBlockTailCursorContinuation> {
-        let block_op = self.block_op(block_op_index)?;
         let remaining_register_only_run_op_count = *self.register_only_run_op_counts.get(block_op_index)?;
         let second_register_only_run_op = if remaining_register_only_run_op_count > 1 {
             Some(self.register_only_run_op(block_op_index.checked_add(1)?)?)
@@ -458,10 +472,10 @@ impl DecodedBlockOpSlab {
         };
         Some(GbaMachineArm7tdmiActiveBlockTailCursorContinuation {
             block_op_index,
-            decoded_instruction: block_op.decoded_instruction(),
+            decoded_instruction: self.decoded_instruction(block_op_index)?,
             instruction_fetch_timing_plan: *self.instruction_fetch_timing_plans.get(block_op_index)?,
             execution_mode: header.execution_mode,
-            instruction_address: block_op.instruction_address,
+            instruction_address: *self.instruction_addresses.get(block_op_index)?,
             memory_plan_kind: *self.memory_plan_kinds.get(block_op_index)?,
             register_only_internal_wait_kind: *self.register_only_internal_wait_kinds.get(block_op_index)?,
             second_register_only_run_op,

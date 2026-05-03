@@ -1,0 +1,23 @@
+Session: 2026-05-02 20:37
+
+Focus:
+- Continued the GBA performance wins plan from Priority 1 active-tail/decode cursor setup.
+- Targeted a narrow active-tail continuation setup cost after the previous one-step cursor carry work.
+
+Changes:
+- Added direct cached-instruction construction from decoded block slab columns in `arm7tdmi_block_store.rs`.
+- Updated active-tail cursor continuation construction to avoid materializing a temporary `DecodedBlockOp` before producing `CachedDecodedInstruction`.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to record the completed cursor-continuation decode setup reduction and keep the remaining Priority 1 task wording current.
+- Captured a new four-GBA Mario & Luigi idle smoke report:
+  `captures/gba-boot-smoke-mario-luigi-2026-05-02-direct-tail-continuation-decode.json`
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine trusted_run_advance_carries_validated_active_tail_cursor`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-direct-tail-continuation-decode.json"`
+- `git diff --check` passed with only the usual LF-to-CRLF warnings.
+- `cargo test --workspace`
+
+Notes:
+- Smoke stayed in the expected forced-blank bucket. Rejected runtime proofs remained zero.
+- Current counters still point at the next Priority 1 work: decode/cache and block-slot lookup reuse around active-tail loops, plus the expected IO-shaped direct-safe/runtime no-proof misses.
