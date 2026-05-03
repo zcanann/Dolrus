@@ -1,0 +1,18 @@
+GBA failed-eventless diagnostic helper checkpoint.
+
+Context:
+- Continued after extracting the due exact-boundary service helper.
+- `service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler` repeated the same diagnostics guard around failed eventless runtime advances.
+
+Changes:
+- Added `record_failed_eventless_runtime_advance_if_collecting`.
+- Replaced repeated guarded diagnostic blocks in proof-prefix and fallback eventless-advance branches.
+- Kept behavior-preserving branch structure while removing duplicate diagnostics plumbing.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended task:
+- Continue extracting the eventless-prefix consumption path so proof rejection and generic fallback paths share a smaller runtime-window/service vocabulary.

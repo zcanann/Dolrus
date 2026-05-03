@@ -250,6 +250,15 @@ fn record_runtime_boundary_reason_diagnostics(
     }
 }
 
+fn record_failed_eventless_runtime_advance_if_collecting(
+    step_outcome: &mut GbaMachineStepOutcome,
+    step_collection: GbaMachineStepCollection,
+) {
+    if step_collection.collect_runtime_boundary_diagnostics() {
+        step_outcome.record_runtime_boundary_failed_eventless_advance();
+    }
+}
+
 pub(super) fn service_runtime_step_cycles(
     machine: &mut GbaMachine,
     step_outcome: &mut GbaMachineStepOutcome,
@@ -333,9 +342,7 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
                 || live_eventless_runtime_advance_cycle_count(machine, eventless_advance_cycle_count) == Some(eventless_advance_cycle_count);
             if !eventless_prefix_is_safe {
                 rejected_proof_reason = GbaMachineArm7tdmiRejectedProofRuntimeFlushReason::ExactBoundaryPrefixMismatch;
-                if step_collection.collect_runtime_boundary_diagnostics() {
-                    step_outcome.record_runtime_boundary_failed_eventless_advance();
-                }
+                record_failed_eventless_runtime_advance_if_collecting(step_outcome, step_collection);
             } else {
                 if eventless_advance_cycle_count != 0 {
                     service_eventless_runtime_advance(
@@ -377,9 +384,7 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
                 || live_eventless_runtime_advance_cycle_count(machine, eventless_advance_cycle_count) == Some(eventless_advance_cycle_count);
             if !eventless_prefix_is_safe {
                 rejected_proof_reason = GbaMachineArm7tdmiRejectedProofRuntimeFlushReason::InnerBoundaryPrefixMismatch;
-                if step_collection.collect_runtime_boundary_diagnostics() {
-                    step_outcome.record_runtime_boundary_failed_eventless_advance();
-                }
+                record_failed_eventless_runtime_advance_if_collecting(step_outcome, step_collection);
             } else {
                 if eventless_advance_cycle_count != 0 {
                     service_eventless_runtime_advance(
@@ -491,13 +496,9 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
     if let Some(eventless_advance_cycle_count) = quiet_window.eventless_prefix_before_eventful_boundary() {
         if let Some(eventless_advance_cycle_count) = live_eventless_runtime_advance_cycle_count(machine, eventless_advance_cycle_count) {
             if eventless_advance_cycle_count == 0 {
-                if step_collection.collect_runtime_boundary_diagnostics() {
-                    step_outcome.record_runtime_boundary_failed_eventless_advance();
-                }
+                record_failed_eventless_runtime_advance_if_collecting(step_outcome, step_collection);
             } else {
-                if step_collection.collect_runtime_boundary_diagnostics() {
-                    step_outcome.record_runtime_boundary_failed_eventless_advance();
-                }
+                record_failed_eventless_runtime_advance_if_collecting(step_outcome, step_collection);
                 service_eventless_runtime_advance(
                     machine,
                     step_outcome,
@@ -507,8 +508,8 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
                 )?;
                 active_cycle_count -= eventless_advance_cycle_count;
             }
-        } else if step_collection.collect_runtime_boundary_diagnostics() {
-            step_outcome.record_runtime_boundary_failed_eventless_advance();
+        } else {
+            record_failed_eventless_runtime_advance_if_collecting(step_outcome, step_collection);
         }
     } else if let Some(eventless_advance_cycle_count) = resolve_eventless_runtime_advance_cycle_count(machine, active_cycle_count)? {
         if eventless_advance_cycle_count == active_cycle_count {
@@ -516,9 +517,7 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
         }
 
         if eventless_advance_cycle_count != 0 {
-            if step_collection.collect_runtime_boundary_diagnostics() {
-                step_outcome.record_runtime_boundary_failed_eventless_advance();
-            }
+            record_failed_eventless_runtime_advance_if_collecting(step_outcome, step_collection);
             service_eventless_runtime_advance(
                 machine,
                 step_outcome,
@@ -527,11 +526,11 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
                 step_collection,
             )?;
             active_cycle_count -= eventless_advance_cycle_count;
-        } else if step_collection.collect_runtime_boundary_diagnostics() {
-            step_outcome.record_runtime_boundary_failed_eventless_advance();
+        } else {
+            record_failed_eventless_runtime_advance_if_collecting(step_outcome, step_collection);
         }
-    } else if step_collection.collect_runtime_boundary_diagnostics() {
-        step_outcome.record_runtime_boundary_failed_eventless_advance();
+    } else {
+        record_failed_eventless_runtime_advance_if_collecting(step_outcome, step_collection);
     }
 
     while active_cycle_count != 0 {
