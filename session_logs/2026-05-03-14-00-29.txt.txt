@@ -1,0 +1,20 @@
+GBA direct-safe single-step preproof checkpoint.
+
+Context:
+- Followed the direct-safe next-plan preproof work into the single direct-safe cursor-step path.
+- That path could execute a proven span plan, but then rediscovered the next candidate instead of consuming the current span with any preproved next plan.
+
+Changes:
+- When a single direct-safe step comes from the current proven executable span, it now preproves the trusted next cursor before executing the current plan.
+- After execution, that path consumes the current span and forwards the optional preproved next plan for reuse.
+- Fallback direct-safe steps still observe the next cursor normally, preserving the existing conservative behavior when no current proven span was used.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine arm7tdmi_executable_span::tests
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended work:
+- Start pulling the direct-safe preproof/execution bookkeeping into a clearer span helper so run and step paths share less local control-flow scaffolding.
+- Then use that shape as the first small direct-safe effect tape boundary for runtime-window work.

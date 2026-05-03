@@ -292,9 +292,17 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         machine: &mut GbaMachine,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailInstructionStep>, DolrusError> {
+        let mut should_consume_current_span = false;
+        let mut preproved_next_direct_safe_plan = None;
         let direct_safe_step = if let Some(direct_safe_span) = self.direct_safe_span {
             if direct_safe_span.can_continue_from(active_block_tail_cursor) {
                 if let Some(direct_safe_plan) = direct_safe_span.direct_safe_plan() {
+                    should_consume_current_span = true;
+                    preproved_next_direct_safe_plan = preprove_next_direct_safe_plan_before_effect(
+                        machine,
+                        active_block_tail_cursor.trusted_next_tail_cursor_after_one_op(),
+                        direct_safe_plan.effect(),
+                    )?;
                     machine.execute_proven_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor, direct_safe_plan)?
                 } else {
                     machine.execute_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor)?
@@ -307,7 +315,11 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         };
 
         if let Some(direct_safe_step) = &direct_safe_step {
-            self.observe_next_direct_safe_cursor(machine, direct_safe_step.next_tail_cursor())?;
+            if should_consume_current_span {
+                self.consume_next_cursor_with_preproved_plan(machine, direct_safe_step.next_tail_cursor(), preproved_next_direct_safe_plan)?;
+            } else {
+                self.observe_next_direct_safe_cursor(machine, direct_safe_step.next_tail_cursor())?;
+            }
         }
         Ok(direct_safe_step)
     }
