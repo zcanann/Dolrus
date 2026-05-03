@@ -56,6 +56,8 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     all_machine_arm7tdmi_decode_cache_hit_count: u64,
     all_machine_arm7tdmi_rom_decode_cache_lookup_count: u64,
     all_machine_arm7tdmi_rom_decode_cache_hit_count: u64,
+    all_machine_arm7tdmi_shared_rom_decode_page_hit_count: u64,
+    all_machine_arm7tdmi_shared_rom_decode_page_publish_count: u64,
     all_machine_arm7tdmi_block_cache_lookup_count: u64,
     all_machine_arm7tdmi_block_cache_hit_count: u64,
     all_machine_arm7tdmi_rom_block_cache_lookup_count: u64,
@@ -291,6 +293,14 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub const fn all_machine_arm7tdmi_rom_decode_cache_hit_count(&self) -> u64 {
         self.all_machine_arm7tdmi_rom_decode_cache_hit_count
+    }
+
+    pub const fn all_machine_arm7tdmi_shared_rom_decode_page_hit_count(&self) -> u64 {
+        self.all_machine_arm7tdmi_shared_rom_decode_page_hit_count
+    }
+
+    pub const fn all_machine_arm7tdmi_shared_rom_decode_page_publish_count(&self) -> u64 {
+        self.all_machine_arm7tdmi_shared_rom_decode_page_publish_count
     }
 
     pub const fn all_machine_arm7tdmi_block_cache_lookup_count(&self) -> u64 {
@@ -710,6 +720,10 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
         self.snapshot.all_machine_arm7tdmi_decode_cache_hit_count = 0;
         self.snapshot.all_machine_arm7tdmi_rom_decode_cache_lookup_count = 0;
         self.snapshot.all_machine_arm7tdmi_rom_decode_cache_hit_count = 0;
+        self.snapshot
+            .all_machine_arm7tdmi_shared_rom_decode_page_hit_count = 0;
+        self.snapshot
+            .all_machine_arm7tdmi_shared_rom_decode_page_publish_count = 0;
         self.snapshot.all_machine_arm7tdmi_block_cache_lookup_count = 0;
         self.snapshot.all_machine_arm7tdmi_block_cache_hit_count = 0;
         self.snapshot.all_machine_arm7tdmi_rom_block_cache_lookup_count = 0;
@@ -741,6 +755,16 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
                 .snapshot
                 .all_machine_arm7tdmi_rom_decode_cache_hit_count
                 .saturating_add(counters.rom_decode_cache_hit_count());
+            self.snapshot
+                .all_machine_arm7tdmi_shared_rom_decode_page_hit_count = self
+                .snapshot
+                .all_machine_arm7tdmi_shared_rom_decode_page_hit_count
+                .saturating_add(counters.shared_rom_decode_page_hit_count());
+            self.snapshot
+                .all_machine_arm7tdmi_shared_rom_decode_page_publish_count = self
+                .snapshot
+                .all_machine_arm7tdmi_shared_rom_decode_page_publish_count
+                .saturating_add(counters.shared_rom_decode_page_publish_count());
             self.snapshot.all_machine_arm7tdmi_block_cache_lookup_count = self
                 .snapshot
                 .all_machine_arm7tdmi_block_cache_lookup_count

@@ -291,13 +291,19 @@ impl GbaMachine {
         enabled: bool,
     ) {
         self.arm7tdmi_performance_counters.set_enabled(enabled);
+        self.arm7tdmi_decode_cache
+            .set_performance_counters_enabled(enabled);
     }
 
     pub fn reset_arm7tdmi_performance_counters(&mut self) {
         self.arm7tdmi_performance_counters.reset_counts();
+        self.arm7tdmi_decode_cache.reset_performance_counters();
     }
 
-    pub const fn arm7tdmi_performance_counters(&self) -> GbaMachineArm7tdmiPerformanceCounters {
-        self.arm7tdmi_performance_counters
+    pub fn arm7tdmi_performance_counters(&self) -> GbaMachineArm7tdmiPerformanceCounters {
+        let mut performance_counters = self.arm7tdmi_performance_counters;
+        let (shared_rom_decode_page_hit_count, shared_rom_decode_page_publish_count) = self.arm7tdmi_decode_cache.shared_rom_decode_page_counts();
+        performance_counters.set_shared_rom_decode_page_counts(shared_rom_decode_page_hit_count, shared_rom_decode_page_publish_count);
+        performance_counters
     }
 }

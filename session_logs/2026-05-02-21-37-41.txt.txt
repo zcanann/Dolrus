@@ -1,0 +1,21 @@
+Session: 2026-05-02 21:37:41
+
+Focus:
+- Continue the GBA performance architecture wins plan after landing the repeated-ROM shared decode-page cache.
+- Finish the measurement slice needed before moving from shared ROM decode pages to shared block-span metadata.
+
+Changes:
+- Added shared ROM decode-page hit/publish counters to the ARM7TDMI decode cache.
+- Surfaced shared decode-page counts through `GbaMachineArm7tdmiPerformanceCounters` while preserving the existing enabled/reset behavior.
+- Aggregated shared decode-page hits/publishes across all machines in runtime linked-session diagnostics.
+- Added machine-0 and all-machine shared decode-page counts to app-headless boot-smoke JSON and console output as `shared_rom_decode_pages=hit:{},publish:{}`.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to remove the finished diagnostics task, keep TAS-friendly preloading context, and make the next gate explicit: prove 1x publish plus shared hits before starting shared block-span metadata.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine gba_machine_arm7tdmi_performance_counters`
+- `cargo test --workspace`
+
+Notes:
+- The narrow counter test and full workspace test passed. Existing warning noise remains around deprecated step helpers and unused code.
+- This is instrumentation for a real cache win, not the big execution-shape win itself. The next meaningful shared-prep task is immutable conservative ROM block-span metadata, with cheap per-machine validation for waitstate/prefetch/runtime facts.

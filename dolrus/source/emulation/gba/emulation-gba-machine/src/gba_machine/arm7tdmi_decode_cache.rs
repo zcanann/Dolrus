@@ -579,8 +579,10 @@ impl Arm7tdmiDecodeLane {
         &mut self,
         local_address: u32,
         shared_lane: Option<&Arm7tdmiSharedRomDecodeLane>,
+        shared_rom_page_counters: Option<&mut Arm7tdmiSharedRomDecodePageCounters>,
         mut build_opcode_bits_for_local_address: impl FnMut(u32) -> Result<u32, DolrusError>,
     ) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
+        let mut shared_rom_page_counters = shared_rom_page_counters;
         let Some(address_offset) = self.local_address_offset(local_address) else {
             return Ok(None);
         };
@@ -588,10 +590,18 @@ impl Arm7tdmiDecodeLane {
         if self.page_decoded_generations[page_index] != self.page_memory_generations[page_index] {
             if let Some(shared_page) = shared_lane.and_then(|shared_lane| shared_lane.page(page_index)) {
                 self.copy_shared_page_into_local_storage(page_index, &shared_page)?;
+                if let Some(counters) = shared_rom_page_counters.as_deref_mut() {
+                    counters.record_hit();
+                }
             } else {
                 self.rebuild_page(page_index, &mut build_opcode_bits_for_local_address)?;
                 if let Some(shared_lane) = shared_lane {
-                    shared_lane.publish_page(page_index, Arc::new(Arm7tdmiSharedDecodePage::from_local_lane_page(self, page_index)?));
+                    let published = shared_lane.publish_page(page_index, Arc::new(Arm7tdmiSharedDecodePage::from_local_lane_page(self, page_index)?));
+                    if published {
+                        if let Some(counters) = shared_rom_page_counters.as_deref_mut() {
+                            counters.record_publish();
+                        }
+                    }
                 }
             }
         }
@@ -822,9 +832,9 @@ impl Arm7tdmiSharedRomDecodeLane {
         &self,
         page_index: usize,
         page: Arc<Arm7tdmiSharedDecodePage>,
-    ) {
+    ) -> bool {
         let Some(page_slot) = self.pages.get(page_index) else {
-            return;
+            return false;
         };
         let mut guard = match page_slot.write() {
             Ok(guard) => guard,
@@ -832,6 +842,9 @@ impl Arm7tdmiSharedRomDecodeLane {
         };
         if guard.is_none() {
             *guard = Some(page);
+            true
+        } else {
+            false
         }
     }
 
@@ -868,6 +881,39 @@ impl Default for GbaMachineArm7tdmiSharedRomDecodeCache {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct Arm7tdmiSharedRomDecodePageCounters {
+    enabled: bool,
+    hit_count: u64,
+    publish_count: u64,
+}
+
+impl Arm7tdmiSharedRomDecodePageCounters {
+    fn set_enabled(
+        &mut self,
+        enabled: bool,
+    ) {
+        self.enabled = enabled;
+    }
+
+    fn reset_counts(&mut self) {
+        let enabled = self.enabled;
+        *self = Self { enabled, ..Self::default() };
+    }
+
+    fn record_hit(&mut self) {
+        if self.enabled {
+            self.hit_count = self.hit_count.saturating_add(1);
+        }
+    }
+
+    fn record_publish(&mut self) {
+        if self.enabled {
+            self.publish_count = self.publish_count.saturating_add(1);
+        }
+    }
+}
+
 #[allow(dead_code)]
 #[derive(Debug)]
 pub(super) struct GbaMachineArm7tdmiDecodeCache {
@@ -878,6 +924,7 @@ pub(super) struct GbaMachineArm7tdmiDecodeCache {
     arm_iwram: Arm7tdmiDecodeLane,
     arm_ewram: Arm7tdmiDecodeLane,
     shared_rom: Option<Arc<GbaMachineArm7tdmiSharedRomDecodeCache>>,
+    shared_rom_decode_page_counters: Arm7tdmiSharedRomDecodePageCounters,
 }
 
 impl GbaMachineArm7tdmiDecodeCache {
@@ -920,6 +967,7 @@ impl GbaMachineArm7tdmiDecodeCache {
                 Arm7tdmiMemoryAccessWidth::Word.byte_count() as u8,
             ),
             shared_rom: None,
+            shared_rom_decode_page_counters: Arm7tdmiSharedRomDecodePageCounters::default(),
         };
         decode_cache.reserve_work_ram_lane_slot_capacity();
         decode_cache
@@ -938,6 +986,24 @@ impl GbaMachineArm7tdmiDecodeCache {
         self.thumb_rom.reset();
         self.arm_rom.reset();
         self.shared_rom = Some(shared_rom);
+    }
+
+    pub(super) fn set_performance_counters_enabled(
+        &mut self,
+        enabled: bool,
+    ) {
+        self.shared_rom_decode_page_counters.set_enabled(enabled);
+    }
+
+    pub(super) fn reset_performance_counters(&mut self) {
+        self.shared_rom_decode_page_counters.reset_counts();
+    }
+
+    pub(super) fn shared_rom_decode_page_counts(&self) -> (u64, u64) {
+        (
+            self.shared_rom_decode_page_counters.hit_count,
+            self.shared_rom_decode_page_counters.publish_count,
+        )
     }
 
     pub(super) fn invalidate_work_ram_write(
@@ -994,7 +1060,12 @@ impl GbaMachineArm7tdmiDecodeCache {
                 (None, _) => None,
             };
 
-            return decode_lane.cached_decoded_instruction(cartridge_local_address, shared_lane, |local_address| {
+            let shared_rom_page_counters = if shared_lane.is_some() {
+                Some(&mut self.shared_rom_decode_page_counters)
+            } else {
+                None
+            };
+            return decode_lane.cached_decoded_instruction(cartridge_local_address, shared_lane, shared_rom_page_counters, |local_address| {
                 memory_map.load_common_visible_rom_opcode_bits_for_local_address(local_address, access_width)
             });
         }
@@ -1005,7 +1076,7 @@ impl GbaMachineArm7tdmiDecodeCache {
                 ArmExecutionMode::Thumb => &mut self.thumb_ewram,
             };
 
-            return decode_lane.cached_decoded_instruction(ewram_local_address, None, |local_address| {
+            return decode_lane.cached_decoded_instruction(ewram_local_address, None, None, |local_address| {
                 memory_map.load_common_mapped_opcode_bits(GBA_EWRAM_START_ADDRESS + local_address, access_width)
             });
         }
@@ -1016,7 +1087,7 @@ impl GbaMachineArm7tdmiDecodeCache {
                 ArmExecutionMode::Thumb => &mut self.thumb_iwram,
             };
 
-            return decode_lane.cached_decoded_instruction(iwram_local_address, None, |local_address| {
+            return decode_lane.cached_decoded_instruction(iwram_local_address, None, None, |local_address| {
                 memory_map.load_common_mapped_opcode_bits(GBA_IWRAM_START_ADDRESS + local_address, access_width)
             });
         }
@@ -1357,6 +1428,8 @@ mod tests {
         second_machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
         first_machine.set_shared_arm7tdmi_rom_decode_cache(Arc::clone(&shared_rom_decode_cache));
         second_machine.set_shared_arm7tdmi_rom_decode_cache(Arc::clone(&shared_rom_decode_cache));
+        first_machine.set_arm7tdmi_performance_counters_enabled(true);
+        second_machine.set_arm7tdmi_performance_counters_enabled(true);
 
         let first_thumb_opcode = first_machine
             .cached_arm7tdmi_decoded_instruction_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb)
@@ -1368,6 +1441,30 @@ mod tests {
         assert_eq!(first_thumb_opcode.map(|instruction| instruction.raw_opcode_bits), Some(0x0000_1234));
         assert_eq!(second_thumb_opcode.map(|instruction| instruction.raw_opcode_bits), Some(0x0000_1234));
         assert_eq!(shared_rom_decode_cache.thumb_rom.cached_page_count(), 1);
+        assert_eq!(
+            first_machine
+                .arm7tdmi_performance_counters()
+                .shared_rom_decode_page_publish_count(),
+            1
+        );
+        assert_eq!(
+            first_machine
+                .arm7tdmi_performance_counters()
+                .shared_rom_decode_page_hit_count(),
+            0
+        );
+        assert_eq!(
+            second_machine
+                .arm7tdmi_performance_counters()
+                .shared_rom_decode_page_publish_count(),
+            0
+        );
+        assert_eq!(
+            second_machine
+                .arm7tdmi_performance_counters()
+                .shared_rom_decode_page_hit_count(),
+            1
+        );
     }
 
     #[test]

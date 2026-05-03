@@ -756,6 +756,8 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     decode_cache_hit_count: u64,
     rom_decode_cache_lookup_count: u64,
     rom_decode_cache_hit_count: u64,
+    shared_rom_decode_page_hit_count: u64,
+    shared_rom_decode_page_publish_count: u64,
     block_cache_lookup_count: u64,
     block_cache_hit_count: u64,
     rom_block_cache_lookup_count: u64,
@@ -936,6 +938,14 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn rom_decode_cache_hit_count(self) -> u64 {
         self.rom_decode_cache_hit_count
+    }
+
+    pub const fn shared_rom_decode_page_hit_count(self) -> u64 {
+        self.shared_rom_decode_page_hit_count
+    }
+
+    pub const fn shared_rom_decode_page_publish_count(self) -> u64 {
+        self.shared_rom_decode_page_publish_count
     }
 
     pub const fn block_cache_lookup_count(self) -> u64 {
@@ -1119,6 +1129,17 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     pub(crate) fn reset_counts(&mut self) {
         let enabled = self.enabled;
         *self = Self { enabled, ..Self::default() };
+    }
+
+    pub(crate) fn set_shared_rom_decode_page_counts(
+        &mut self,
+        hit_count: u64,
+        publish_count: u64,
+    ) {
+        if self.enabled {
+            self.shared_rom_decode_page_hit_count = hit_count;
+            self.shared_rom_decode_page_publish_count = publish_count;
+        }
     }
 
     #[inline]
@@ -1762,11 +1783,14 @@ mod tests {
         counters.record_block_compile_result(true, true);
         counters.record_block_compile_attempt(false);
         counters.record_block_compile_result(false, false);
+        counters.set_shared_rom_decode_page_counts(7, 3);
 
         assert_eq!(counters.decode_cache_lookup_count(), 2);
         assert_eq!(counters.decode_cache_hit_count(), 1);
         assert_eq!(counters.rom_decode_cache_lookup_count(), 1);
         assert_eq!(counters.rom_decode_cache_hit_count(), 1);
+        assert_eq!(counters.shared_rom_decode_page_hit_count(), 7);
+        assert_eq!(counters.shared_rom_decode_page_publish_count(), 3);
         assert_eq!(counters.block_cache_lookup_count(), 2);
         assert_eq!(counters.block_cache_hit_count(), 1);
         assert_eq!(counters.rom_block_cache_lookup_count(), 1);
@@ -1783,6 +1807,8 @@ mod tests {
         assert!(counters.enabled());
         assert_eq!(counters.decode_cache_lookup_count(), 0);
         assert_eq!(counters.rom_decode_cache_lookup_count(), 0);
+        assert_eq!(counters.shared_rom_decode_page_hit_count(), 0);
+        assert_eq!(counters.shared_rom_decode_page_publish_count(), 0);
         assert_eq!(counters.block_cache_lookup_count(), 0);
         assert_eq!(counters.rom_block_cache_lookup_count(), 0);
         assert_eq!(counters.block_compile_attempt_count(), 0);
