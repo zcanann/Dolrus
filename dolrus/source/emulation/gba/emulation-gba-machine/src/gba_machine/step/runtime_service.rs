@@ -547,9 +547,31 @@ fn service_generic_runtime_step_cycles(
     mut active_cycle_count: u32,
     step_collection: GbaMachineStepCollection,
 ) -> Result<(), DolrusError> {
-    let quiet_window = machine_local_runtime_quiet_window(machine, active_cycle_count)?;
-    if quiet_window.reaches_request_cap(active_cycle_count) && live_eventless_runtime_advance_is_safe(machine, active_cycle_count) {
-        return service_eventless_runtime_advance(machine, step_outcome, runtime_boundary_accumulator, active_cycle_count, step_collection);
+    if service_generic_runtime_prefix(machine, step_outcome, runtime_boundary_accumulator, &mut active_cycle_count, step_collection)? {
+        return Ok(());
+    }
+
+    drain_generic_runtime_boundaries(
+        machine,
+        step_outcome,
+        arm7tdmi_step_summary,
+        runtime_boundary_accumulator,
+        active_cycle_count,
+        step_collection,
+    )
+}
+
+fn service_generic_runtime_prefix(
+    machine: &mut GbaMachine,
+    step_outcome: &mut GbaMachineStepOutcome,
+    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
+    active_cycle_count: &mut u32,
+    step_collection: GbaMachineStepCollection,
+) -> Result<bool, DolrusError> {
+    let quiet_window = machine_local_runtime_quiet_window(machine, *active_cycle_count)?;
+    if quiet_window.reaches_request_cap(*active_cycle_count) && live_eventless_runtime_advance_is_safe(machine, *active_cycle_count) {
+        service_eventless_runtime_advance(machine, step_outcome, runtime_boundary_accumulator, *active_cycle_count, step_collection)?;
+        return Ok(true);
     }
 
     if let Some(eventless_advance_cycle_count) = quiet_window.eventless_prefix_before_eventful_boundary() {
@@ -561,7 +583,7 @@ fn service_generic_runtime_step_cycles(
                     machine,
                     step_outcome,
                     runtime_boundary_accumulator,
-                    &mut active_cycle_count,
+                    active_cycle_count,
                     eventless_advance_cycle_count,
                     step_collection,
                 )?;
@@ -569,9 +591,10 @@ fn service_generic_runtime_step_cycles(
         } else {
             record_failed_eventless_runtime_advance_if_collecting(step_outcome, step_collection);
         }
-    } else if let Some(eventless_advance_cycle_count) = resolve_eventless_runtime_advance_cycle_count(machine, active_cycle_count)? {
-        if eventless_advance_cycle_count == active_cycle_count {
-            return service_eventless_runtime_advance(machine, step_outcome, runtime_boundary_accumulator, active_cycle_count, step_collection);
+    } else if let Some(eventless_advance_cycle_count) = resolve_eventless_runtime_advance_cycle_count(machine, *active_cycle_count)? {
+        if eventless_advance_cycle_count == *active_cycle_count {
+            service_eventless_runtime_advance(machine, step_outcome, runtime_boundary_accumulator, *active_cycle_count, step_collection)?;
+            return Ok(true);
         }
 
         if eventless_advance_cycle_count != 0 {
@@ -579,7 +602,7 @@ fn service_generic_runtime_step_cycles(
                 machine,
                 step_outcome,
                 runtime_boundary_accumulator,
-                &mut active_cycle_count,
+                active_cycle_count,
                 eventless_advance_cycle_count,
                 step_collection,
             )?;
@@ -590,14 +613,7 @@ fn service_generic_runtime_step_cycles(
         record_failed_eventless_runtime_advance_if_collecting(step_outcome, step_collection);
     }
 
-    drain_generic_runtime_boundaries(
-        machine,
-        step_outcome,
-        arm7tdmi_step_summary,
-        runtime_boundary_accumulator,
-        active_cycle_count,
-        step_collection,
-    )
+    Ok(false)
 }
 
 fn drain_generic_runtime_boundaries(

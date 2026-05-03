@@ -1,0 +1,18 @@
+GBA generic runtime prefix checkpoint.
+
+Context:
+- Continued after extracting the generic runtime boundary drain loop.
+- `service_generic_runtime_step_cycles` still mixed prefix selection, full-span eventless service, failed-prefix diagnostics, and drain dispatch.
+
+Changes:
+- Added `service_generic_runtime_prefix`.
+- Moved quiet-window prefix selection and full-span eventless completion into the helper.
+- Reduced `service_generic_runtime_step_cycles` to prefix handling followed by generic boundary draining.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended task:
+- Reassess the runtime-window architecture surface and move from branch cleanup into the first effect-span enabling task once the current service decomposition is enough.
