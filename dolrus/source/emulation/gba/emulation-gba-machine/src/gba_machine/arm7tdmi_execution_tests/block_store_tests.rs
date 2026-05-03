@@ -1598,6 +1598,68 @@ fn direct_safe_thumb_immediate_load_tail_matches_generic_entry_runtime_state() {
 }
 
 #[test]
+fn contiguous_direct_safe_thumb_immediate_load_tail_records_effect_run() {
+    let mut generic_machine = build_thumb_register_then_two_immediate_ewram_load_block_test_machine(THUMB_DATA_ADDRESS - 4);
+    let mut direct_machine = build_thumb_register_then_two_immediate_ewram_load_block_test_machine(THUMB_DATA_ADDRESS - 4);
+    direct_machine.set_execution_diagnostics_enabled(false);
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    direct_machine.set_arm7tdmi_performance_counters_enabled(true);
+    direct_machine.reset_arm7tdmi_performance_counters();
+
+    let mut generic_step_outcome = GbaMachineStepOutcome::default();
+    let mut direct_step_outcome = GbaMachineStepOutcome::default();
+    generic_machine
+        .step_into(16, &mut generic_step_outcome)
+        .unwrap();
+    direct_machine.step_into(16, &mut direct_step_outcome).unwrap();
+    let performance_counters = direct_machine.arm7tdmi_performance_counters();
+
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert!(
+        direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count() >= 2,
+        "expected the direct-safe machine to execute at least two contiguous immediate-offset loads through the direct path"
+    );
+    assert!(
+        performance_counters.direct_safe_memory_plan_instruction_count() >= 2,
+        "expected performance counters to observe at least two direct-safe memory-plan instructions"
+    );
+    assert_eq!(
+        performance_counters.runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_count(),
+        1,
+        "expected the active-tail effect tape to observe one direct-safe run candidate without re-proving the second load"
+    );
+    assert_eq!(
+        performance_counters.runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_instruction_count(),
+        2,
+        "expected the observed direct-safe run candidate to cover the two contiguous loads"
+    );
+    assert_eq!(
+        performance_counters.runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_max_instruction_count(),
+        2,
+        "expected the largest observed direct-safe run candidate to cover the two contiguous loads"
+    );
+    assert_eq!(
+        direct_machine
+            .arm7tdmi_register_file()
+            .read_register(1)
+            .unwrap(),
+        0x2468_ACE0
+    );
+    assert_eq!(
+        generic_step_outcome.executed_arm7tdmi_instruction_count(),
+        direct_step_outcome.executed_arm7tdmi_instruction_count()
+    );
+    assert_runtime_visible_machine_state_matches(&generic_machine, &direct_machine);
+}
+
+#[test]
 fn direct_safe_thumb_immediate_rom_byte_load_tail_matches_generic_entry_runtime_state() {
     let mut generic_machine = build_thumb_rom_register_then_immediate_byte_load_block_test_machine();
     let mut direct_machine = build_thumb_rom_register_then_immediate_byte_load_block_test_machine();
@@ -3107,6 +3169,28 @@ fn build_thumb_register_then_store_multiple_no_program_counter_block_test_machin
 
 fn build_thumb_register_then_immediate_ewram_load_block_test_machine(base_register_value: u32) -> GbaMachine {
     build_thumb_register_then_immediate_ewram_load_block_test_machine_with_opcode(THUMB_LDR_R1_R2_IMMEDIATE_OPCODE, base_register_value, 0x2468_ACE0)
+}
+
+fn build_thumb_register_then_two_immediate_ewram_load_block_test_machine(base_register_value: u32) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, THUMB_FIRST_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    write_halfword(&mut machine, THUMB_SECOND_INSTRUCTION_ADDRESS, THUMB_LDR_R1_R2_IMMEDIATE_OPCODE);
+    write_halfword(&mut machine, THUMB_THIRD_INSTRUCTION_ADDRESS, THUMB_LDR_R1_R2_IMMEDIATE_OPCODE);
+    write_halfword(&mut machine, THUMB_BRANCH_INSTRUCTION_ADDRESS, THUMB_BRANCH_TO_BLOCK_START_OPCODE);
+    write_word(&mut machine, THUMB_DATA_ADDRESS, 0x2468_ACE0);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(1, 0)?;
+            register_file.write_register(2, base_register_value)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
 }
 
 fn build_thumb_register_then_immediate_ewram_load_block_test_machine_with_opcode(

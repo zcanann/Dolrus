@@ -28,12 +28,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             .saturating_sub(*batched_instruction_runtime_cycle_count)
             .min(*available_cycles);
         let runtime_safe_tail_run_step = if direct_safe_effect_run_is_active {
-            match active_effect_tape_candidate.execute_direct_safe_cursor_run(
-                machine,
-                active_block_tail_cursor,
-                runtime_safe_run_cycle_budget,
-                remaining_op_count,
-            )? {
+            match active_effect_tape_candidate.execute_direct_safe_cursor_run(machine, active_block_tail_cursor, runtime_safe_run_cycle_budget, u16::MAX)? {
                 Some(direct_safe_run_step) => Some(direct_safe_run_step),
                 None => {
                     flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, &mut batched_active_cycle_count)?;
@@ -51,7 +46,9 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             )?
         };
         if let Some(runtime_safe_tail_run_step) = runtime_safe_tail_run_step {
-            active_effect_tape_candidate.clear();
+            if !direct_safe_effect_run_is_active {
+                active_effect_tape_candidate.clear();
+            }
             let run_cycle_count = runtime_safe_tail_run_step.cycle_count();
             if run_cycle_count == 0 {
                 return Err(DolrusError::new("gba machine ARM7TDMI timing recorded a zero-cycle runtime-safe tail run"));

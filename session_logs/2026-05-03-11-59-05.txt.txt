@@ -1,0 +1,22 @@
+GBA direct-safe effect runs crossing legacy runtime fence segments checkpoint.
+
+Context:
+- Continued the owner-directed rewrite toward effect execution rather than instruction-boundary micro-optimizations.
+- Previous checkpoint added a bounded direct-safe run consumer, but the active-tail loop still capped that run by the old runtime-safe segment count.
+
+Changes:
+- Let an active direct-safe effect run consume its own proven contiguous run span instead of being capped by `remaining_op_count` from the legacy runtime-safe tail segment.
+- Preserved the active direct-safe effect-tape candidate after a direct-safe run step so partially consumed proven runs do not get re-proved instruction by instruction.
+- Added a regression with two contiguous Thumb immediate EWRAM loads.
+  - The direct path executes both loads.
+  - Performance counters record exactly one direct-safe run candidate covering exactly two instructions.
+  - Generic and direct runtime-visible machine state still match.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine contiguous_direct_safe_thumb_immediate_load_tail_records_effect_run`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next recommended task:
+- Continue collapsing direct-safe effect-run overhead by making the active run carry stable execution facts directly, so the run consumer can avoid per-op cursor/proof reconstruction while still falling back cleanly on stale proofs or unexpected cursor drift.
