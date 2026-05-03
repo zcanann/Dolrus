@@ -1748,29 +1748,9 @@ impl GbaMachine {
         timing_surface: GbaMachineArm7tdmiTimingSurface,
     ) -> Result<RegisterOnlyCachedArm7tdmiBlockRunOutcome, DolrusError> {
         match run.handler_kind() {
-            DecodedHandlerKind::ArmMultiply => self.execute_register_only_cached_active_block_tail_run_core(
-                run,
-                max_cycle_count,
-                fetch_kind,
-                game_pak_prefetch_state,
-                timing_surface,
-                ArmExecutionMode::Arm,
-                |machine, run_op, fetch_kind, game_pak_prefetch_state, timing_surface| {
-                    machine.execute_register_only_cached_arm_run_instruction_outcome_with_executor(
-                        run_op.raw_opcode_bits(),
-                        run_op.register_only_internal_wait_kind(),
-                        run_op.instruction_address(),
-                        run_op.instruction_fetch_timing_plan(),
-                        fetch_kind,
-                        game_pak_prefetch_state,
-                        timing_surface,
-                        |register_file, opcode_bits| {
-                            try_execute_arm_multiply_opcode(register_file, opcode_bits)
-                                .map(|execution_outcome| execution_outcome.map(Arm7tdmiArmOpcodeExecutionOutcome::Multiply))
-                        },
-                    )
-                },
-            ),
+            DecodedHandlerKind::ArmMultiply => {
+                self.execute_arm_register_only_effect_tape_active_block_tail_run(run, max_cycle_count, fetch_kind, game_pak_prefetch_state, timing_surface)
+            }
             DecodedHandlerKind::ArmProgramStatusTransfer => self.execute_register_only_cached_active_block_tail_run_core(
                 run,
                 max_cycle_count,
@@ -1916,6 +1896,10 @@ impl GbaMachine {
             }
             GbaMachineArm7tdmiArmRegisterOnlyEffect::DataProcessingRegister(effect) => {
                 matches!(effect.apply(register_file)?, ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. })
+            }
+            GbaMachineArm7tdmiArmRegisterOnlyEffect::Multiply(effect) => {
+                effect.apply(register_file)?;
+                false
             }
         };
 

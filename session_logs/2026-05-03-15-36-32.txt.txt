@@ -1,0 +1,21 @@
+Session focus:
+- Continued expanding the ARM register-only prepared effect surface.
+
+Changes:
+- Added `ArmMultiplyEffect` in `emulation-arm-interpreter`.
+- Split ARM multiply execution so decoded effects and the legacy opcode entry share the same execution body.
+- Extended the GBA ARM register-only effect enum to include multiply effects.
+- Routed GBA ARM multiply active-tail runs through the prepared ARM register-only effect tape.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-arm-interpreter arm_multiply --lib`
+- `cargo test -p emulation-gba-machine step_budget_executes_active_block_tail_as_a_burst --lib`
+- `cargo test --workspace`
+
+Result:
+- Workspace tests pass.
+- ARM multiply, ARM data-processing immediate, and ARM data-processing register now all execute from prepared effects in active-tail runs.
+
+Next:
+- Move ARM program-status transfer into the effect surface, then delete the old ARM register-only closure runner if no active-tail ARM families still need it.

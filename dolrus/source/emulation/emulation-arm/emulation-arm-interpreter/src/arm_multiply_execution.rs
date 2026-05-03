@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
-use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
+use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmCondition, ArmExecutionMode, ArmRegisterFile};
 
-use crate::arm_condition_gate::should_execute_arm_opcode;
+use crate::arm_condition_gate::decode_arm_opcode_condition;
 use crate::arm_multiply_execution_outcome::ArmMultiplyExecutionOutcome;
 use crate::arm_multiply_flag_updates::{apply_arm_long_multiply_flags, apply_arm_multiply_flags};
 use crate::arm_multiply_opcode::{ArmMultiplyOpcode, decode_arm_multiply_opcode};
@@ -14,12 +14,20 @@ pub fn try_execute_arm_multiply_opcode(
         return Ok(None);
     };
 
+    execute_decoded_arm_multiply_opcode(register_file, decode_arm_opcode_condition(opcode), multiply_opcode).map(Some)
+}
+
+pub(crate) fn execute_decoded_arm_multiply_opcode(
+    register_file: &mut ArmRegisterFile,
+    condition: ArmCondition,
+    multiply_opcode: ArmMultiplyOpcode,
+) -> Result<ArmMultiplyExecutionOutcome, DolrusError> {
     if register_file.program_status_register().execution_mode() != ArmExecutionMode::Arm {
         return Err(arm_multiply_execution_mode_error());
     }
 
-    if !should_execute_arm_opcode(opcode, register_file.program_status_register()) {
-        return Ok(Some(ArmMultiplyExecutionOutcome::ConditionFailed));
+    if !condition.is_met(register_file.program_status_register()) {
+        return Ok(ArmMultiplyExecutionOutcome::ConditionFailed);
     }
 
     let execution_outcome = match multiply_opcode {
@@ -107,7 +115,7 @@ pub fn try_execute_arm_multiply_opcode(
         )?,
     };
 
-    Ok(Some(execution_outcome))
+    Ok(execution_outcome)
 }
 
 fn execute_arm_multiply(
