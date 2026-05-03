@@ -1471,7 +1471,7 @@ impl GbaMachineArm7tdmiBlockStore {
         })
     }
 
-    fn advance_active_block_tail_cursor_after_run(
+    fn advance_active_block_tail_cursor_after_trusted_run(
         &self,
         active_block_cursor: &mut GbaMachineArm7tdmiActiveBlockCursor,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
@@ -1486,10 +1486,8 @@ impl GbaMachineArm7tdmiBlockStore {
         }
 
         let header = self.headers.get(active_block_cursor.header_handle);
-        if header.execution_mode != active_block_tail_cursor.execution_mode
-            || active_block_cursor.next_op_offset >= header.op_count
-            || !self.execution_region_proof_is_current(header.execution_region_proof)
-        {
+        debug_assert!(self.execution_region_proof_is_current(header.execution_region_proof));
+        if header.execution_mode != active_block_tail_cursor.execution_mode || active_block_cursor.next_op_offset >= header.op_count {
             *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
             return None;
         }
@@ -1685,13 +1683,13 @@ impl GbaMachine {
             .register_only_run_op(run.first_block_op_index().checked_add(run_op_offset)?)
     }
 
-    pub(super) fn advance_active_arm7tdmi_block_tail_cursor_after_run(
+    pub(super) fn advance_active_arm7tdmi_block_tail_cursor_after_trusted_run(
         &mut self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         executed_op_count: usize,
     ) -> Option<Option<GbaMachineArm7tdmiActiveBlockTailCursor>> {
         self.arm7tdmi_block_store
-            .advance_active_block_tail_cursor_after_run(&mut self.arm7tdmi_active_block_cursor, active_block_tail_cursor, executed_op_count)
+            .advance_active_block_tail_cursor_after_trusted_run(&mut self.arm7tdmi_active_block_cursor, active_block_tail_cursor, executed_op_count)
     }
 
     pub(super) fn active_arm7tdmi_block_tail_cursor_for_execution(
@@ -2506,6 +2504,71 @@ mod tests {
         assert!(
             block_store
                 .begin_block_cursor(&mut active_block_cursor, handle)
+                .is_none()
+        );
+        assert!(!active_block_cursor.is_active());
+    }
+
+    #[test]
+    fn trusted_run_advance_carries_validated_active_tail_cursor() {
+        let mut block_store = GbaMachineArm7tdmiBlockStore::new();
+        let block_op = |instruction_address, raw_opcode_bits| {
+            DecodedBlockOp::from_decoded_instruction(
+                instruction_address,
+                CachedDecodedInstruction {
+                    raw_opcode_bits,
+                    handler_kind: DecodedHandlerKind::ArmDataProcessingImmediate,
+                    flags: DecodedInstructionFlags::default(),
+                    timing_kind: DecodedTimingKind::Ordinary,
+                    memory_kind: DecodedMemoryKind::RegisterOnly,
+                    arm_block_data_transfer_opcode: DecodedArmBlockDataTransferOpcode::default(),
+                    thumb_block_data_transfer_opcode: DecodedThumbBlockDataTransferOpcode::default(),
+                },
+            )
+        };
+        block_store.push_builder_op(block_op(0x0200_0000, 0xE280_0001));
+        block_store.push_builder_op(block_op(0x0200_0004, 0xE281_1001));
+        block_store.push_builder_op(block_op(0x0200_0008, 0xE282_2001));
+
+        let handle = block_store
+            .commit_builder_block(
+                0x0200_0000,
+                ArmExecutionMode::Arm,
+                Arm7tdmiBlockLaneSelector::ArmEwram,
+                0,
+                1,
+                Arm7tdmiBlockExitKind::ConservativeBoundary,
+            )
+            .unwrap();
+
+        let mut active_block_cursor = Default::default();
+        assert!(
+            block_store
+                .begin_block_cursor(&mut active_block_cursor, handle)
+                .is_some()
+        );
+        assert_eq!(active_block_cursor.next_op_offset, 1);
+        let header = block_store.headers.get(handle);
+        let active_block_tail_cursor = block_store
+            .ops
+            .active_block_tail_cursor(active_block_cursor, 1, active_block_cursor.next_op_offset, header)
+            .unwrap();
+        let run = block_store
+            .peek_active_block_tail_run(active_block_cursor, active_block_tail_cursor, 2)
+            .unwrap();
+        assert_eq!(run.op_count(), 2);
+
+        let next_tail_cursor = block_store
+            .advance_active_block_tail_cursor_after_trusted_run(&mut active_block_cursor, active_block_tail_cursor, 1)
+            .unwrap()
+            .unwrap();
+        assert_eq!(active_block_cursor.next_op_offset, 2);
+        assert_eq!(next_tail_cursor.instruction_address(), 0x0200_0008);
+
+        assert!(
+            block_store
+                .advance_active_block_tail_cursor_after_trusted_run(&mut active_block_cursor, next_tail_cursor, 1)
+                .unwrap()
                 .is_none()
         );
         assert!(!active_block_cursor.is_active());

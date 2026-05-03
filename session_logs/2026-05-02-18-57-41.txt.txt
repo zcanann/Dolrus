@@ -1,0 +1,36 @@
+Session: 2026-05-02 18:57:41
+
+Goal
+- Continue the profile-led GBA performance wins plan from docs/architecture/gba-performance-next-architecture-wins.md.
+
+Context
+- Read README.md, docs/architecture/dependency-rules.md, and the two latest session logs.
+- The active profile still points at Priority 1: cached ARM7TDMI dispatch, active-tail cursor churn, decoded-op lookup, and block-slot lookup.
+- The previous checkpoint carried active-tail position through generic cached dispatch and left post-run active-tail validation as a small remaining hot-path cleanup.
+
+Changes
+- Added trusted register-only active-tail run advancement in emulation-gba-machine:
+  - `advance_active_block_tail_cursor_after_trusted_run` keeps the cheap structural checks for cursor equality, active/header validity, execution mode, op offset, checked arithmetic, and block-end clearing.
+  - It relies on the immediately preceding `peek_active_block_tail_run` validation for the execution-region proof instead of rechecking the same proof after a register-only run.
+  - Debug builds still assert the proof remains current.
+- Switched `execute_register_only_cached_arm7tdmi_active_block_tail_run` to use the trusted post-run advancement path.
+- Removed the now-unused checked post-run active-tail advancement helper and wrapper.
+- Added `trusted_run_advance_carries_validated_active_tail_cursor` coverage for carrying a validated active-tail cursor across a register-only run and clearing it at block end.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md to record the win and keep the remaining Priority 1 work focused on active-tail setup, block-slot/decode lookup reuse, and decode facts.
+- Captured a four-GBA Mario & Luigi idle boot-smoke report at captures/gba-boot-smoke-mario-luigi-2026-05-02-trusted-run-advance.json.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine trusted_run_advance_carries_validated_active_tail_cursor`
+- `cargo test -p emulation-gba-machine arm7tdmi_block_store`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 2 --gba-count 4 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-trusted-run-advance.json"`
+  - Result: ended on forced-blank solid white, 12 frames, `generic_runtime=4034`, `rejected_proof=0`, `direct_safe=117717`, `register_only_runs=305790/618923`.
+- `cargo test --workspace`
+- `git diff --check`
+
+Next
+- Continue Priority 1 by reducing remaining active-tail setup and lookup churn:
+  - `peek_active_arm7tdmi_block_tail_run`
+  - active-tail/block-slot state lookups
+  - cached decoded-instruction and decoded-op slab lookups inside safe ROM/WRAM runs
+- Keep DMA register and interrupt/IME MMIO proof paths conservative until a focused ordering proof lands.

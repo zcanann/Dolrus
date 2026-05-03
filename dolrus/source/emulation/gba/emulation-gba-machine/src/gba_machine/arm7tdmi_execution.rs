@@ -1654,7 +1654,7 @@ impl GbaMachine {
         }
 
         let Some(next_tail_cursor) =
-            self.advance_active_arm7tdmi_block_tail_cursor_after_run(active_block_tail_cursor, run_outcome.executed_instruction_count as usize)
+            self.advance_active_arm7tdmi_block_tail_cursor_after_trusted_run(active_block_tail_cursor, run_outcome.executed_instruction_count as usize)
         else {
             return Ok(None);
         };
