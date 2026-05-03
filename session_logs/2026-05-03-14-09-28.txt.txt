@@ -1,0 +1,21 @@
+GBA direct-safe current-span transition helper checkpoint.
+
+Context:
+- Continued direct-safe executable span cleanup after introducing prepared span ops and span-step transitions.
+- Run and single-step paths still hand-checked current-span availability and execution in slightly different shapes.
+
+Changes:
+- Added a current-span transition attempt helper with explicit unavailable, blocked, and executed outcomes.
+- Single-step execution now falls back to the normal direct-safe executor only when no current matching span transition is available.
+- Direct-safe run execution now consumes the same transition helper and stops cleanly if the span is unavailable or blocked.
+- This keeps run and step aligned around the same prepared direct-safe span transition.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine arm7tdmi_executable_span::tests
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended work:
+- Start threading runtime-window budget and stop-reason concepts around the direct-safe span transition object.
+- Keep the semantic one-op direct-safe executor underneath until the runtime-window boundary is represented cleanly.
