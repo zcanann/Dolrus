@@ -1,0 +1,17 @@
+Session focus:
+- Continued the GBA performance architecture-wins plan from the latest four-GBA profile and boot-smoke counters.
+- Checkpointed the conservative interrupt-control IO-store proof win in `37a64fbe Carry safe interrupt IO store proofs`, then audited the next remaining no-proof DMA word-store slice.
+
+What changed:
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` so the remaining DMA word-store bucket is treated as an instrumentation-first target instead of another blind proof-carry target.
+- Documented that narrow DMA source/destination word-store proof carry and immediate DMA count/control word-store proof carry were tried locally but did not collapse the remaining Mario & Luigi `immediate_store_word:dma` no-proof bucket.
+- Backed out the speculative DMA-control proof code and removed the failed probe captures, leaving the codebase at the last pushed, tested interrupt-control proof state.
+
+Verification:
+- For the landed code checkpoint, ran `cargo fmt`, targeted interrupt-control/WAITCNT tests, full `cargo test --workspace`, and a four-GBA Mario & Luigi boot-smoke probe.
+- The retained interrupt-control proof probe was `captures/gba-boot-smoke-mario-luigi-2026-05-02-safe-interrupt-io-proof.json`: `generic_runtime=1290`, `generic_runtime_no_proof=1290`, `generic_runtime_rejected_proof=0`, `generic_runtime_post_dma=904`, `quiet_queries=98301`, with no WAITCNT or interrupt-control no-proof bucket.
+- The follow-up DMA proof experiments were not retained because their boot-smoke counters did not show a real win.
+
+Next recommended step:
+- Add no-proof DMA word-store diagnostics by effective/aligned IO address, DMA register pair, stored control enable/timing bits, and pending-DMA state before writing more DMA proof logic.
+- If that split does not identify a collapsing shape, move back to larger buckets: CPU execution shape, exact-boundary service, PPU capture, or CRT/copy attribution.
