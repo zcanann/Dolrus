@@ -1,0 +1,30 @@
+Session summary:
+- Continued `docs/architecture/gba-performance-next-architecture-wins.md` from the latest runtime-safe tail stitch checkpoint, staying on Priority 1 CPU execution shape.
+- Added public ARM7TDMI performance counters for runtime-safe active-tail stitched continuations:
+  - total runtime-safe active-tail stitches,
+  - register-only-run stitches,
+  - single-instruction stitches,
+  - direct-safe memory-plan single-instruction stitches,
+  - generic single-instruction stitches.
+- Recorded stitch counters at the two hot continuation points inside `execute_runtime_safe_active_block_tail_loop`: after completed register-only runs and after completed single runtime-safe tail instructions.
+- Exposed the new counters through `app-headless gba-boot-smoke` JSON and console diagnostics.
+- Added a counter reset regression test to ensure the stitch counters reset while preserving the enabled flag.
+- Updated the active performance plan with the new diagnostics checkpoint.
+
+Release diagnostics checkpoint:
+- Command:
+  `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --gba-count 4 --scenario idle --duration-seconds 2 --poll-ms 16 --step-collection diagnostics --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-03-runtime-safe-tail-stitch-diagnostics.json"`
+- Result: `VisibleProgress`, `collection=diagnostics`, `load_ms=20`, `first_frame_ms=16`, 115 frames, 25 unique frames, final scanlines 160.
+- Stitch counters: `runtime_safe_stitches=257976`, `register_run=83700`, `instruction=174276`, `direct_safe_instruction=174274`, `generic_instruction=2`.
+- Interpretation: the prior runtime-safe tail stitch is very hot in this ROM, and almost every single-instruction stitch is a direct-safe memory-plan instruction. The next Priority 1 implementation target should be a direct-safe memory-plan span executor or equivalent block-owned compact executor path, not more generic fallback-tail work.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine runtime_safe_active_tail_stitch_counters_reset_while_preserving_enabled_flag`
+- `cargo test -p emulation-gba-machine step_budget_executes_active_block_tail_as_a_burst`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --gba-count 4 --scenario idle --duration-seconds 2 --poll-ms 16 --step-collection diagnostics --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-03-runtime-safe-tail-stitch-diagnostics.json"`
+- `cargo test --workspace`
+
+Next recommended work:
+- Build the smallest direct-safe memory-plan span executor that consumes consecutive direct-safe active-tail cursors inside the runtime-safe tail loop while preserving runtime-boundary, overrun, no-BIOS IRQ, fetch-queue, and cursor invalidation behavior.
+- Use the new stitch counters as the gate: the span executor should reduce the huge `direct_safe_instruction` stitch count by turning adjacent direct-safe instructions into a tighter span path, then validate with a paired live boot-smoke checkpoint.

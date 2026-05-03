@@ -2582,6 +2582,9 @@ fn execute_runtime_safe_active_block_tail_loop(
             if remaining_op_count == 0 {
                 let next_remaining_op_count = next_cursor.remaining_runtime_safe_op_count();
                 if next_remaining_op_count != 0 {
+                    machine
+                        .arm7tdmi_performance_counters
+                        .record_runtime_safe_active_block_tail_register_run_stitch();
                     active_block_tail_cursor = next_cursor;
                     remaining_op_count = next_remaining_op_count;
                     register_only_run_setup_is_trusted = true;
@@ -2596,7 +2599,8 @@ fn execute_runtime_safe_active_block_tail_loop(
             continue;
         }
 
-        let runtime_safe_tail_step = if active_block_tail_cursor.memory_plan_kind() != GbaMachineArm7tdmiBlockMemoryPlanKind::None {
+        let runtime_safe_tail_step_used_direct_safe_memory_plan = active_block_tail_cursor.memory_plan_kind() != GbaMachineArm7tdmiBlockMemoryPlanKind::None;
+        let runtime_safe_tail_step = if runtime_safe_tail_step_used_direct_safe_memory_plan {
             match machine.execute_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor)? {
                 Some(direct_safe_step) => Some(direct_safe_step),
                 None => {
@@ -2764,6 +2768,15 @@ fn execute_runtime_safe_active_block_tail_loop(
 
             let next_remaining_op_count = next_cursor.remaining_runtime_safe_op_count();
             if next_remaining_op_count != 0 {
+                if runtime_safe_tail_step_used_direct_safe_memory_plan {
+                    machine
+                        .arm7tdmi_performance_counters
+                        .record_runtime_safe_active_block_tail_direct_safe_instruction_stitch();
+                } else {
+                    machine
+                        .arm7tdmi_performance_counters
+                        .record_runtime_safe_active_block_tail_generic_instruction_stitch();
+                }
                 active_block_tail_cursor = next_cursor;
                 remaining_op_count = next_remaining_op_count;
                 register_only_run_setup_is_trusted = true;

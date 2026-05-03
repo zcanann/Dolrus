@@ -999,6 +999,11 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     generic_cached_dispatch_instruction_count: u64,
     active_block_tail_generic_instruction_count: u64,
     runtime_safe_active_block_tail_generic_instruction_count: u64,
+    runtime_safe_active_block_tail_stitch_count: u64,
+    runtime_safe_active_block_tail_register_run_stitch_count: u64,
+    runtime_safe_active_block_tail_instruction_stitch_count: u64,
+    runtime_safe_active_block_tail_direct_safe_instruction_stitch_count: u64,
+    runtime_safe_active_block_tail_generic_instruction_stitch_count: u64,
     register_only_cached_instruction_count: u64,
     register_only_cached_block_run_count: u64,
     register_only_cached_block_run_instruction_count: u64,
@@ -1085,6 +1090,26 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn runtime_safe_active_block_tail_generic_instruction_count(self) -> u64 {
         self.runtime_safe_active_block_tail_generic_instruction_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_stitch_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_stitch_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_register_run_stitch_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_register_run_stitch_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_instruction_stitch_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_instruction_stitch_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_direct_safe_instruction_stitch_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_direct_safe_instruction_stitch_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_generic_instruction_stitch_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_generic_instruction_stitch_count
     }
 
     pub const fn register_only_cached_instruction_count(self) -> u64 {
@@ -1505,6 +1530,48 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         if self.enabled {
             self.runtime_safe_active_block_tail_generic_instruction_count = self
                 .runtime_safe_active_block_tail_generic_instruction_count
+                .saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_runtime_safe_active_block_tail_register_run_stitch(&mut self) {
+        if self.enabled {
+            self.runtime_safe_active_block_tail_stitch_count = self
+                .runtime_safe_active_block_tail_stitch_count
+                .saturating_add(1);
+            self.runtime_safe_active_block_tail_register_run_stitch_count = self
+                .runtime_safe_active_block_tail_register_run_stitch_count
+                .saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_runtime_safe_active_block_tail_direct_safe_instruction_stitch(&mut self) {
+        if self.enabled {
+            self.runtime_safe_active_block_tail_stitch_count = self
+                .runtime_safe_active_block_tail_stitch_count
+                .saturating_add(1);
+            self.runtime_safe_active_block_tail_instruction_stitch_count = self
+                .runtime_safe_active_block_tail_instruction_stitch_count
+                .saturating_add(1);
+            self.runtime_safe_active_block_tail_direct_safe_instruction_stitch_count = self
+                .runtime_safe_active_block_tail_direct_safe_instruction_stitch_count
+                .saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_runtime_safe_active_block_tail_generic_instruction_stitch(&mut self) {
+        if self.enabled {
+            self.runtime_safe_active_block_tail_stitch_count = self
+                .runtime_safe_active_block_tail_stitch_count
+                .saturating_add(1);
+            self.runtime_safe_active_block_tail_instruction_stitch_count = self
+                .runtime_safe_active_block_tail_instruction_stitch_count
+                .saturating_add(1);
+            self.runtime_safe_active_block_tail_generic_instruction_stitch_count = self
+                .runtime_safe_active_block_tail_generic_instruction_stitch_count
                 .saturating_add(1);
         }
     }
@@ -2392,6 +2459,31 @@ mod tests {
         assert_eq!(counters.rom_block_cache_lookup_count(), 0);
         assert_eq!(counters.block_compile_attempt_count(), 0);
         assert_eq!(counters.rom_block_compile_attempt_count(), 0);
+    }
+
+    #[test]
+    fn runtime_safe_active_tail_stitch_counters_reset_while_preserving_enabled_flag() {
+        let mut counters = GbaMachineArm7tdmiPerformanceCounters::default();
+        counters.set_enabled(true);
+
+        counters.record_runtime_safe_active_block_tail_register_run_stitch();
+        counters.record_runtime_safe_active_block_tail_direct_safe_instruction_stitch();
+        counters.record_runtime_safe_active_block_tail_generic_instruction_stitch();
+
+        assert_eq!(counters.runtime_safe_active_block_tail_stitch_count(), 3);
+        assert_eq!(counters.runtime_safe_active_block_tail_register_run_stitch_count(), 1);
+        assert_eq!(counters.runtime_safe_active_block_tail_instruction_stitch_count(), 2);
+        assert_eq!(counters.runtime_safe_active_block_tail_direct_safe_instruction_stitch_count(), 1);
+        assert_eq!(counters.runtime_safe_active_block_tail_generic_instruction_stitch_count(), 1);
+
+        counters.reset_counts();
+
+        assert!(counters.enabled());
+        assert_eq!(counters.runtime_safe_active_block_tail_stitch_count(), 0);
+        assert_eq!(counters.runtime_safe_active_block_tail_register_run_stitch_count(), 0);
+        assert_eq!(counters.runtime_safe_active_block_tail_instruction_stitch_count(), 0);
+        assert_eq!(counters.runtime_safe_active_block_tail_direct_safe_instruction_stitch_count(), 0);
+        assert_eq!(counters.runtime_safe_active_block_tail_generic_instruction_stitch_count(), 0);
     }
 
     #[test]
