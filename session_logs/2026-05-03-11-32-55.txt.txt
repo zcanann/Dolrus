@@ -1,0 +1,19 @@
+GBA direct-safe effect run checkpoint.
+
+Context:
+- Continuing the owner-directed rewrite away from scattered GBA micro-optimizations and toward proof-gated effect execution.
+- Previous checkpoint isolated instruction runtime proofing from the GBA step monolith.
+
+Changes:
+- Replaced the active-tail effect-tape candidate's raw remaining-op counter with an explicit direct-safe effect run record.
+  - The active-tail loop behavior is intentionally unchanged: a contiguous direct-safe memory-plan run still suppresses redundant register-only probing until the run is consumed.
+  - The state is now shaped as a concrete direct-safe effect run, which gives the next effect-tape work a real type to carry proof/run metadata instead of another vague counter.
+- Added focused unit coverage for empty direct-safe runs, run consumption, and clearing the active-tail direct-safe candidate.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next recommended task:
+- Promote the direct-safe effect run from local probe-skip state into a reusable run/proof descriptor that can be produced from an active-tail cursor and later consumed by effect execution.
