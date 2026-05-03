@@ -462,25 +462,25 @@ impl GbaMachine {
             destination_register_index,
             access_width,
             add_offset,
-            pre_index: true,
-            writeback: false,
+            pre_index,
+            writeback,
             offset: Arm7tdmiArmSingleDataTransferOffset::Register(offset_operand_spec),
         }) = decode_arm7tdmi_arm_single_data_transfer_opcode(opcode_bits)
         else {
             return Ok(None);
         };
 
-        if destination_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX {
+        if destination_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            || base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            || (writeback && base_register_index == destination_register_index)
+        {
             return Ok(None);
         }
 
         let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
         let offset_value = evaluate_arm_shifted_register_operand(&self.arm7tdmi_register_file, offset_operand_spec)?.value;
-        let load_address = if add_offset {
-            base_address.wrapping_add(offset_value)
-        } else {
-            base_address.wrapping_sub(offset_value)
-        };
+        let indexed_address = direct_safe_arm_single_data_transfer_indexed_address(base_address, offset_value, add_offset);
+        let load_address = if pre_index { indexed_address } else { base_address };
         if load_address != access_width.aligned_address(load_address) {
             return Ok(None);
         }
@@ -488,14 +488,16 @@ impl GbaMachine {
         let Some(proof) = self.prove_direct_safe_load_region(load_address, access_width)? else {
             return Ok(None);
         };
+        let base_writeback = writeback.then(|| GbaMachineArm7tdmiDirectSafeBaseWriteback::new(base_register_index, indexed_address));
 
-        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_load(
+        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_load_with_base_writeback(
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset,
             load_address,
             access_width,
             GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::from_arm_shifted_register_offset(base_register_index, offset_operand_spec),
             destination_register_index,
             proof,
+            base_writeback,
         )))
     }
 
@@ -563,21 +565,22 @@ impl GbaMachine {
             source_register_index,
             access_width,
             add_offset,
-            pre_index: true,
-            writeback: false,
+            pre_index,
+            writeback,
             offset: Arm7tdmiArmSingleDataTransferOffset::Register(offset_operand_spec),
         }) = decode_arm7tdmi_arm_single_data_transfer_opcode(opcode_bits)
         else {
             return Ok(None);
         };
 
+        if base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX {
+            return Ok(None);
+        }
+
         let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
         let offset_value = evaluate_arm_shifted_register_operand(&self.arm7tdmi_register_file, offset_operand_spec)?.value;
-        let store_address = if add_offset {
-            base_address.wrapping_add(offset_value)
-        } else {
-            base_address.wrapping_sub(offset_value)
-        };
+        let indexed_address = direct_safe_arm_single_data_transfer_indexed_address(base_address, offset_value, add_offset);
+        let store_address = if pre_index { indexed_address } else { base_address };
         if store_address != access_width.aligned_address(store_address) {
             return Ok(None);
         }
@@ -585,14 +588,16 @@ impl GbaMachine {
         let Some(proof) = self.prove_direct_safe_store_region(store_address, access_width)? else {
             return Ok(None);
         };
+        let base_writeback = writeback.then(|| GbaMachineArm7tdmiDirectSafeBaseWriteback::new(base_register_index, indexed_address));
 
-        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_store(
+        Ok(Some(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan::new_store_with_base_writeback(
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreRegisterOffset,
             store_address,
             access_width,
             GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::from_arm_shifted_register_offset(base_register_index, offset_operand_spec),
             source_register_index,
             proof,
+            base_writeback,
         )))
     }
 

@@ -1,0 +1,19 @@
+Session log 2026-05-03 16:46:32
+
+Continued the GBA performance architecture work on the effect-over-instruction path.
+
+Completed:
+- Extended direct-safe ARM register-offset single data transfers so pre/post-index base writeback is modeled as a base-writeback memory effect instead of forcing those opcodes back through instruction-by-instruction execution.
+- Updated ARM register-offset load/store preclassification to admit direct-safe writeback candidates while preserving safety rejects for PC/base/destination hazards.
+- Added regression tests proving post-increment register-offset LDR/STR tails match generic execution and apply the expected repeated base mutation across a tail run.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine direct_safe_arm_register_offset_load_writeback_tail_matches_generic_entry_runtime_state --lib
+- cargo test -p emulation-gba-machine direct_safe_arm_register_offset_store_writeback_tail_matches_generic_entry_runtime_state --lib
+- cargo test -p emulation-gba-machine direct_safe --lib
+- cargo test -p emulation-gba-machine executable_span --lib
+- cargo test --workspace
+
+Notes:
+- This follows the same conceptual direction as the prior ARM block-transfer, immediate-offset, and halfword/signed-offset writeback slices: keep expanding the direct-safe executable surface by carrying instruction side effects as explicit span effects.
