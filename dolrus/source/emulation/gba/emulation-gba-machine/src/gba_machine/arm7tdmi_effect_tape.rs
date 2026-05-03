@@ -1,5 +1,7 @@
 use super::GbaMachine;
 use super::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiBlockMemoryPlanKind};
+use super::arm7tdmi_execution::GbaMachineArm7tdmiActiveBlockTailInstructionStep;
+use common_errors::DolrusError;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiDirectSafeEffectRun {
@@ -80,6 +82,18 @@ impl GbaMachineArm7tdmiActiveTailEffectTapeCandidate {
                 .record_runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate(candidate_run.remaining_op_count());
             self.direct_safe_run = Some(candidate_run);
         }
+    }
+
+    pub(super) fn execute_direct_safe_cursor_step(
+        &mut self,
+        machine: &mut GbaMachine,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailInstructionStep>, DolrusError> {
+        let direct_safe_step = machine.execute_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor)?;
+        if direct_safe_step.is_some() {
+            self.observe_direct_safe_cursor(machine, active_block_tail_cursor);
+        }
+        Ok(direct_safe_step)
     }
 
     pub(super) fn clear(&mut self) {

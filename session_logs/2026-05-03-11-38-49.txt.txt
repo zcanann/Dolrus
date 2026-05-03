@@ -1,0 +1,17 @@
+GBA direct-safe effect step delegation checkpoint.
+
+Context:
+- Continuing the proof-gated effect execution rewrite path after giving direct-safe effect runs an explicit descriptor.
+
+Changes:
+- Moved direct-safe cursor execution bookkeeping behind `GbaMachineArm7tdmiActiveTailEffectTapeCandidate::execute_direct_safe_cursor_step`.
+- The active-tail loop no longer directly executes a direct-safe memory plan and then separately observes the cursor. It asks the effect candidate for the direct-safe step.
+- Behavior is intentionally unchanged, but this gives the effect tape module ownership over direct-safe run observation and one-instruction direct-safe stepping as a preparation point for wider effect-run execution.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next recommended task:
+- Continue pulling direct-safe execution input construction toward the effect tape module, then introduce the first run-level consumer that can prove and execute more than one direct-safe effect without re-entering the active-tail instruction decision every time.
