@@ -1,0 +1,17 @@
+Session summary:
+- Added a live/diagnostics step-collection switch to `app-headless gba-boot-smoke`.
+- `--step-collection live` now runs boot smoke through `GbaMachineStepCollection::RuntimeEssentials`, matching the desktop live session path, while the default remains diagnostics for existing counter-heavy probes.
+- Boot-smoke console and JSON reports now include the selected step collection.
+- Live-mode quiet failure classification no longer treats intentionally disabled public diagnostics as evidence of zero CPU progress. Live runs print a short "public diagnostics disabled" line instead of a page of zero counters.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` to require live-mode wall-clock checks for desktop-comparable boot timing and diagnostics-mode captures only when counters are needed.
+- Captured a short debug four-GBA Mario & Luigi live smoke in `captures/gba-boot-smoke-mario-luigi-2026-05-02-live-step-collection.json`: `load_ms=311`, `first_frame_ms=589`, 6 frame serial updates, `quiet_bucket=quiet-no-runtime-diagnostics`.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p app-headless parse_boot_smoke_options`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --gba-count 4 --scenario idle --duration-seconds 2 --poll-ms 16 --step-collection live --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-02-live-step-collection.json"`
+- `cargo test --workspace`
+
+Next recommended work:
+- Take a release-mode live smoke/profile checkpoint before the next CPU-shape slice, then work directly on the cached-dispatch/runtime-boundary buckets rather than more cursor/diagnostic crumbs.
+- The next implementation target should be a real span executor slice: execute common cached block spans with one runtime-boundary/proof pass instead of re-entering the generic cached-dispatch loop per instruction.
