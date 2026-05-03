@@ -1,0 +1,18 @@
+GBA active-tail carried-cursor handoff checkpoint.
+
+Context:
+- Continued carving active-tail loop exits into named operations for the effect-execution path.
+- Two handoff paths still mixed active-cycle flushing with carried-cursor source selection inline.
+
+Changes:
+- Added `next_active_block_tail_execution_source_after_flushing_active_cycles`.
+- Reused it for the completed run handoff and the final single-step tail handoff.
+- Kept the runtime-window flush semantics delegated to `next_active_block_tail_execution_source_from_carried_cursor`, matching prior behavior.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended task:
+- Split runtime-safe active-tail run-result handling from single-step-result handling, or inspect `GbaMachineArm7tdmiActiveTailExecutableSpanCandidate` for the first safe effect-run state object.
