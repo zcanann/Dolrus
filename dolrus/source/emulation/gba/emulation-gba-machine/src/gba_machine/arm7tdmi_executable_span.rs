@@ -76,6 +76,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
         &mut self,
         machine: &mut GbaMachine,
         next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+        preproved_direct_safe_plan: Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>,
     ) -> Result<(), DolrusError> {
         self.remaining_op_count = self.remaining_op_count.saturating_sub(1);
         let Some(next_tail_cursor) = next_tail_cursor else {
@@ -87,6 +88,13 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
         self.memory_plan_kind = next_tail_cursor.memory_plan_kind();
         self.direct_safe_plan = if self.remaining_op_count == 0 {
             None
+        } else if let Some(preproved_direct_safe_plan) = preproved_direct_safe_plan {
+            debug_assert_eq!(preproved_direct_safe_plan.memory_plan_kind(), next_tail_cursor.memory_plan_kind());
+            if preproved_direct_safe_plan.proof_is_current(machine)? {
+                Some(preproved_direct_safe_plan)
+            } else {
+                machine.prove_current_executable_direct_safe_arm7tdmi_memory_plan_for_cursor(next_tail_cursor)?
+            }
         } else {
             machine.prove_current_executable_direct_safe_arm7tdmi_memory_plan_for_cursor(next_tail_cursor)?
         };
@@ -332,16 +340,18 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
                 self.clear();
                 break;
             };
+            let direct_safe_effect = direct_safe_plan.effect();
+            let preproved_next_direct_safe_plan =
+                preprove_next_direct_safe_plan_before_effect(machine, active_block_tail_cursor.trusted_next_tail_cursor_after_one_op(), direct_safe_effect)?;
             let Some(direct_safe_step) =
                 machine.execute_proven_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor, direct_safe_plan)?
             else {
                 self.clear();
                 break;
             };
-            let direct_safe_effect = direct_safe_plan.effect();
             let (instruction_step, next_cursor) = direct_safe_step.into_parts();
             direct_safe_run.record_step(direct_safe_effect, instruction_step, next_cursor)?;
-            self.consume_next_cursor(machine, next_cursor)?;
+            self.consume_next_cursor_with_preproved_plan(machine, next_cursor, preproved_next_direct_safe_plan)?;
             let Some(next_cursor) = next_cursor else {
                 break;
             };
@@ -360,10 +370,19 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         machine: &mut GbaMachine,
         next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
     ) -> Result<(), DolrusError> {
+        self.consume_next_cursor_with_preproved_plan(machine, next_tail_cursor, None)
+    }
+
+    fn consume_next_cursor_with_preproved_plan(
+        &mut self,
+        machine: &mut GbaMachine,
+        next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+        preproved_direct_safe_plan: Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>,
+    ) -> Result<(), DolrusError> {
         let Some(direct_safe_span) = self.direct_safe_span.as_mut() else {
             return Ok(());
         };
-        direct_safe_span.consume_next_cursor(machine, next_tail_cursor)?;
+        direct_safe_span.consume_next_cursor(machine, next_tail_cursor, preproved_direct_safe_plan)?;
         if direct_safe_span.is_empty() {
             self.clear();
         }
@@ -388,10 +407,55 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
     }
 }
 
+fn preprove_next_direct_safe_plan_before_effect(
+    machine: &mut GbaMachine,
+    next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    current_effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect,
+) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
+    let Some(next_tail_cursor) = next_tail_cursor else {
+        return Ok(None);
+    };
+    let Some(next_direct_safe_plan) = machine.prove_direct_safe_arm7tdmi_block_memory_plan_for_trusted_cursor(next_tail_cursor)? else {
+        return Ok(None);
+    };
+    if !direct_safe_plan_is_executable(next_direct_safe_plan) {
+        return Ok(None);
+    }
+    if !current_effect_can_preserve_next_plan_address(current_effect, next_direct_safe_plan.effect()) {
+        return Ok(None);
+    }
+    if !next_direct_safe_plan.proof_is_current(machine)? {
+        return Ok(None);
+    }
+
+    Ok(Some(next_direct_safe_plan))
+}
+
+const fn current_effect_can_preserve_next_plan_address(
+    current_effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect,
+    next_effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect,
+) -> bool {
+    current_effect.written_register_mask() & next_effect.address_register_mask() == 0
+}
+
+const fn direct_safe_plan_is_executable(direct_safe_plan: GbaMachineArm7tdmiDirectSafeBlockMemoryPlan) -> bool {
+    matches!(
+        direct_safe_plan.memory_plan_kind(),
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate
+            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset
+            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
+            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
+            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset
+            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset
+            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        GbaMachineArm7tdmiActiveTailExecutableSpanCandidate, GbaMachineArm7tdmiDirectSafeExecutableRunEffectSummary, GbaMachineArm7tdmiDirectSafeExecutableSpan,
+        GbaMachineArm7tdmiActiveTailExecutableSpanCandidate, GbaMachineArm7tdmiDirectSafeExecutableRunEffectSummary,
+        GbaMachineArm7tdmiDirectSafeExecutableSpan, current_effect_can_preserve_next_plan_address,
     };
     use crate::gba_machine::arm7tdmi_block_memory_plan::{
         GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies, GbaMachineArm7tdmiDirectSafeBlockMemoryEffect, GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind,
@@ -506,5 +570,39 @@ mod tests {
                 .map(GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::destination_register_index),
             Some(2)
         );
+    }
+
+    #[test]
+    fn direct_safe_effect_dependency_check_rejects_written_address_registers() {
+        let current_effect = GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
+            0x0200_2404,
+            Arm7tdmiMemoryAccessWidth::Word,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::new(1 << 2, false),
+            1,
+            1 << 1,
+        );
+        let independent_next_effect = GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
+            0x0200_2408,
+            Arm7tdmiMemoryAccessWidth::Word,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::new(1 << 2, false),
+            3,
+            1 << 3,
+        );
+        let dependent_next_effect = GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
+            0x0200_240C,
+            Arm7tdmiMemoryAccessWidth::Word,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::new(1 << 1, false),
+            3,
+            1 << 3,
+        );
+
+        assert!(current_effect_can_preserve_next_plan_address(current_effect, independent_next_effect));
+        assert!(!current_effect_can_preserve_next_plan_address(current_effect, dependent_next_effect));
     }
 }

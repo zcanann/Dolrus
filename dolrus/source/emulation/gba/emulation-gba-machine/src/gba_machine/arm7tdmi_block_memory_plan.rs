@@ -221,9 +221,13 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
         let (effect_kind, written_register_mask) = match self.surface {
             GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(_) => (
                 GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
-                direct_safe_memory_plan_register_mask(self.destination_register_index),
+                direct_safe_memory_plan_register_mask(self.destination_register_index)
+                    | direct_safe_memory_plan_register_mask(ARM_PROGRAM_COUNTER_REGISTER_INDEX),
             ),
-            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(_) => (GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store, 0),
+            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(_) => (
+                GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
+                direct_safe_memory_plan_register_mask(ARM_PROGRAM_COUNTER_REGISTER_INDEX),
+            ),
         };
         GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
             self.memory_plan_kind,

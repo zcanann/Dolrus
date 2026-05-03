@@ -789,7 +789,7 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
         self.remaining_direct_safe_memory_plan_run_op_count
     }
 
-    fn trusted_next_tail_cursor_after_one_op(self) -> Option<Self> {
+    pub(super) fn trusted_next_tail_cursor_after_one_op(self) -> Option<Self> {
         let next_op_offset = self.active_block_cursor.next_op_offset.checked_add(1)?;
         self.next_tail_cursor_after_one_op.map(|continuation| {
             continuation.into_cursor_with_next(

@@ -1,0 +1,22 @@
+GBA direct-safe next-plan preproof checkpoint.
+
+Context:
+- Continued the GBA performance architecture plan around direct-safe executable spans and the dependency metadata added in the previous checkpoints.
+- The immediate goal was to make that metadata do useful work by carrying a proven next direct-safe memory plan across one direct-safe operation when the current operation cannot disturb the next plan's address proof.
+
+Changes:
+- Opened the trusted active-tail next-cursor helper to sibling GBA machine modules.
+- Added a conservative direct-safe run preproof path that proves the next direct-safe plan before executing the current plan, then reuses it after execution only if the proof still reports current.
+- Reused the lower-level trusted-cursor proof path for the speculative plan so this path avoids the heavier current-cursor executable proof when the dependency facts allow it.
+- Included the program counter in every direct-safe effect written-register mask so PC-relative and PC-base next plans are rejected by the dependency check.
+- Added a unit test for the written-register/address-register dependency gate.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine arm7tdmi_executable_span::tests::direct_safe_effect_dependency_check_rejects_written_address_registers
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended work:
+- Extend the same conservative next-plan reuse into the single direct-safe cursor-step path where it helps steady stepping.
+- Then look at grouping explicit direct-safe effect tape/span state so runtime windows can collapse more of the repeated proof/execution bookkeeping.
