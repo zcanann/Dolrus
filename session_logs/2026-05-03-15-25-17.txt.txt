@@ -1,0 +1,20 @@
+Session focus:
+- Continued the GBA performance architecture work by collapsing the first set of duplicated effect-tape lanes.
+
+Changes:
+- Added a single `GbaMachineArm7tdmiThumbRegisterOnlyEffect` enum for prepared Thumb register-only effects.
+- Replaced three parallel block metadata vectors for Thumb address, data-processing, and register-operation effects with one prepared effect vector.
+- Replaced the separate Thumb address/data/register effect tape runners with one Thumb register-only effect-tape runner.
+- Kept program-counter write handling in the unified runner for high-register and branch-exchange effects.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine step_budget_executes_active_block_tail_as_a_burst --lib`
+- `cargo test --workspace`
+
+Result:
+- Workspace tests pass.
+- The active-tail path now has one reusable Thumb register-only effect surface instead of three duplicated per-family execution lanes.
+
+Next:
+- Extend the effect model into the remaining hot register-only families, with ARM data-processing/multiply/program-status as the likely next high-value target.
