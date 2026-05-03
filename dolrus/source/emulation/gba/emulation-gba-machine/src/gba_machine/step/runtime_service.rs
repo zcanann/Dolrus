@@ -253,6 +253,22 @@ fn service_failed_prefix_eventless_runtime_advance(
     Ok(())
 }
 
+fn finish_proven_exact_boundary_runtime_flush(
+    machine: &mut GbaMachine,
+    proven_quiet_window: &mut GbaMachineLocalQuietWindowProof,
+) {
+    proven_quiet_window.consume_runtime_advance(1);
+    #[cfg(test)]
+    {
+        machine.arm7tdmi_runtime_safe_active_block_proven_exact_boundary_flush_count = machine
+            .arm7tdmi_runtime_safe_active_block_proven_exact_boundary_flush_count
+            .saturating_add(1);
+    }
+    machine
+        .arm7tdmi_performance_counters
+        .record_proven_exact_boundary_runtime_flush();
+}
+
 fn record_runtime_boundary_reason_diagnostics(
     step_outcome: &mut GbaMachineStepOutcome,
     boundary_reasons: GbaMachineRuntimeBoundaryReasonSet,
@@ -385,16 +401,7 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
                     0,
                     step_collection,
                 )?;
-                proven_quiet_window.consume_runtime_advance(1);
-                #[cfg(test)]
-                {
-                    machine.arm7tdmi_runtime_safe_active_block_proven_exact_boundary_flush_count = machine
-                        .arm7tdmi_runtime_safe_active_block_proven_exact_boundary_flush_count
-                        .saturating_add(1);
-                }
-                machine
-                    .arm7tdmi_performance_counters
-                    .record_proven_exact_boundary_runtime_flush();
+                finish_proven_exact_boundary_runtime_flush(machine, proven_quiet_window);
                 return Ok(());
             }
         }
@@ -429,16 +436,7 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
                     remaining_cycles_after_boundary,
                     step_collection,
                 )?;
-                proven_quiet_window.consume_runtime_advance(1);
-                #[cfg(test)]
-                {
-                    machine.arm7tdmi_runtime_safe_active_block_proven_exact_boundary_flush_count = machine
-                        .arm7tdmi_runtime_safe_active_block_proven_exact_boundary_flush_count
-                        .saturating_add(1);
-                }
-                machine
-                    .arm7tdmi_performance_counters
-                    .record_proven_exact_boundary_runtime_flush();
+                finish_proven_exact_boundary_runtime_flush(machine, proven_quiet_window);
 
                 if live_eventless_runtime_advance_is_safe(machine, remaining_cycles_after_boundary) {
                     service_eventless_runtime_advance(

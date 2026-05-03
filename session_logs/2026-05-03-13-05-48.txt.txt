@@ -1,0 +1,18 @@
+GBA proven exact-boundary finish checkpoint.
+
+Context:
+- Continued after extracting failed-prefix eventless runtime service.
+- The two proven exact-boundary branches still duplicated proof-cycle consumption and proven-exact performance counter updates after servicing an exact boundary.
+
+Changes:
+- Added `finish_proven_exact_boundary_runtime_flush`.
+- Replaced duplicated proof consumption and performance counter updates in both proven exact-boundary paths.
+- Left the actual boundary-service calls explicit because their remaining-cycle values differ.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next recommended task:
+- Continue shrinking `service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler`; the proven eventless path and proven exact path can likely share a clearer finish/service vocabulary.
