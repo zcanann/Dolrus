@@ -1,0 +1,30 @@
+GBA effect graph summary attribution checkpoint
+
+Context
+- Continued the GBA performance/effect-graph plan from docs/architecture/gba-performance-next-architecture-wins.md.
+- The previous win made background refinement cheap by building bounded seed windows instead of rebuilding full startup analyses, but we could not tell whether refined generations were actually being consumed by foreground probes.
+
+Changes
+- Added RuntimeGbaEffectGraphStartupSummarySource so startup-summary lookups can report Baseline versus Refined.
+- Updated linked-session diagnostics to count baseline and refined startup-summary hits separately.
+- Surfaced baseline_hits and refined_hits in app-headless gba-boot-smoke diagnostics output.
+- Captured a Mario & Luigi diagnostics smoke at captures/gba-boot-smoke-mario-luigi-effect-graph-refined-hit-attribution-2026-05-04.json.
+- Updated the architecture checkpoint list with the refined-hit attribution result.
+
+Result
+- The three-second Mario & Luigi diagnostics smoke reached VisibleProgress.
+- Startup summary hits were 1249/11274, with baseline_hits=1244 and refined_hits=5.
+- Background refinement published one generation from seeds=8, seeded_samples=345, ignored_samples=3771, build_ns=95300.
+- This proves refined generations are visible to foreground probes, but their current hit share is far too small to move perf.
+
+Verification
+- cargo fmt
+- cargo test -p runtime-gba-session
+- cargo test -p app-headless
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-effect-graph-refined-hit-attribution-2026-05-04.json"
+- cargo test --workspace
+- git diff --check
+
+Next
+- Move from measurement to execution: route summary/refined hits toward a real executable span/IR fallback path.
+- Add source-attributed examples only if needed to choose better seeds; avoid another diagnostics-only loop unless it directly unblocks executable lowering.

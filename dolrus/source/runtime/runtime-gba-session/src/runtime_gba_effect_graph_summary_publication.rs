@@ -7,6 +7,12 @@ use std::sync::{
 
 const MAX_REFINED_STARTUP_ANALYSIS_PUBLICATION_COUNT: usize = 8;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RuntimeGbaEffectGraphStartupSummarySource {
+    Baseline,
+    Refined,
+}
+
 #[derive(Clone, Debug)]
 pub struct RuntimeGbaEffectGraphStartupSummaryPublication {
     inner: Arc<RuntimeGbaEffectGraphStartupSummaryPublicationInner>,
@@ -94,6 +100,31 @@ impl RuntimeGbaEffectGraphStartupSummaryPublication {
         instruction_set: EffectInstructionSet,
     ) -> bool {
         self.any_analysis_has_summary_containing_address(address, instruction_set)
+    }
+
+    pub fn summary_containing_address_source(
+        &self,
+        address: u64,
+        instruction_set: EffectInstructionSet,
+    ) -> Option<RuntimeGbaEffectGraphStartupSummarySource> {
+        for refined_analysis_index in (0..self.refined_analysis_count()).rev() {
+            if self.inner.refined_analyses[refined_analysis_index]
+                .get()
+                .is_some_and(|analysis| {
+                    analysis
+                        .summary_containing_address(address, instruction_set)
+                        .is_some()
+                })
+            {
+                return Some(RuntimeGbaEffectGraphStartupSummarySource::Refined);
+            }
+        }
+
+        self.inner
+            .baseline_analysis
+            .summary_containing_address(address, instruction_set)
+            .is_some()
+            .then_some(RuntimeGbaEffectGraphStartupSummarySource::Baseline)
     }
 
     fn any_analysis_has_summary_for_entry(
