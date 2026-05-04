@@ -362,6 +362,7 @@ pub struct BootSmokeRuntimeDiagnostics {
     effect_graph_refinement_publication_complete_count: u64,
     effect_graph_refinement_publication_skip_count: u64,
     effect_graph_refinement_publication_no_seed_window_count: u64,
+    effect_graph_refinement_publication_insufficient_seed_window_count: u64,
     effect_graph_refinement_publication_pending: bool,
     effect_graph_refinement_publication_published: bool,
     effect_graph_refinement_publication_generation_count: usize,
@@ -779,6 +780,7 @@ impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagno
             effect_graph_refinement_publication_complete_count: snapshot.effect_graph_refinement_publication_complete_count(),
             effect_graph_refinement_publication_skip_count: snapshot.effect_graph_refinement_publication_skip_count(),
             effect_graph_refinement_publication_no_seed_window_count: snapshot.effect_graph_refinement_publication_no_seed_window_count(),
+            effect_graph_refinement_publication_insufficient_seed_window_count: snapshot.effect_graph_refinement_publication_insufficient_seed_window_count(),
             effect_graph_refinement_publication_pending: snapshot.effect_graph_refinement_publication_pending(),
             effect_graph_refinement_publication_published: snapshot.effect_graph_refinement_publication_published(),
             effect_graph_refinement_publication_generation_count: snapshot.effect_graph_refinement_publication_generation_count(),
@@ -1610,11 +1612,12 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             );
         }
         println!(
-            "  perf: effect_graph refinement_publication spawned={} completed={} skipped={} no_seed_windows={} pending={} published={} generations={}/{} seeds={} seeded_samples={} ignored_samples={} build_ns={}",
+            "  perf: effect_graph refinement_publication spawned={} completed={} skipped={} no_seed_windows={} insufficient_seed_windows={} pending={} published={} generations={}/{} seeds={} seeded_samples={} ignored_samples={} build_ns={}",
             runtime_diagnostics.effect_graph_refinement_publication_spawn_count,
             runtime_diagnostics.effect_graph_refinement_publication_complete_count,
             runtime_diagnostics.effect_graph_refinement_publication_skip_count,
             runtime_diagnostics.effect_graph_refinement_publication_no_seed_window_count,
+            runtime_diagnostics.effect_graph_refinement_publication_insufficient_seed_window_count,
             runtime_diagnostics.effect_graph_refinement_publication_pending,
             runtime_diagnostics.effect_graph_refinement_publication_published,
             runtime_diagnostics.effect_graph_refinement_publication_generation_count,

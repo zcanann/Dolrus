@@ -7,6 +7,8 @@ use emulation_common_effect_graph::{
 pub const GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS: u64 = 0x0800_0000;
 const GBA_EFFECT_GRAPH_ROM_REGION_GENERATION: u64 = 0;
 const GBA_EFFECT_GRAPH_STARTUP_BUNDLE_GENERATION: u64 = 1;
+const GBA_EFFECT_GRAPH_REFINED_BUNDLE_GENERATION: u64 = 2;
+const GBA_EFFECT_GRAPH_REFINEMENT_MAX_INSTRUCTIONS_PER_SEED: usize = 64;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct RuntimeGbaEffectGraphBundleStats {
@@ -225,6 +227,58 @@ pub fn build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
     }
 }
 
+pub(crate) fn build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_addresses(
+    rom_bytes: &[u8],
+    max_byte_count: Option<usize>,
+    arm_seed_block_start_addresses: &[u64],
+    thumb_seed_block_start_addresses: &[u64],
+) -> RuntimeGbaEffectGraphStartupAnalysis {
+    let audited_byte_count = max_byte_count.unwrap_or(rom_bytes.len()).min(rom_bytes.len());
+    let audited_rom_bytes = &rom_bytes[..audited_byte_count];
+    let execution_snapshot = EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
+        EffectGraphNormalizedRegion::new(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, audited_byte_count as u64),
+        audited_rom_bytes,
+        EffectGraphExecutableRegionMutability::Immutable,
+        GBA_EFFECT_GRAPH_ROM_REGION_GENERATION,
+    )]);
+    let Some((_region_slot, rom_region)) = execution_snapshot.region_containing_address(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS) else {
+        return empty_runtime_gba_effect_graph_startup_analysis(audited_byte_count);
+    };
+
+    let arm_report = build_effect_graph_audit_with_seed_addresses(
+        collect_arm_seeded_instruction_facts(rom_region, arm_seed_block_start_addresses),
+        arm_seed_block_start_addresses,
+    );
+    let thumb_report = build_effect_graph_audit_with_seed_addresses(
+        collect_thumb_seeded_instruction_facts(rom_region, thumb_seed_block_start_addresses),
+        thumb_seed_block_start_addresses,
+    );
+    let arm_bundle = build_effect_graph_summary_bundle_from_blocks(
+        &execution_snapshot,
+        &arm_report,
+        EffectInstructionSet::ARM7TDMI_ARM,
+        GBA_EFFECT_GRAPH_REFINED_BUNDLE_GENERATION,
+    );
+    let thumb_bundle = build_effect_graph_summary_bundle_from_blocks(
+        &execution_snapshot,
+        &thumb_report,
+        EffectInstructionSet::ARM7TDMI_THUMB,
+        GBA_EFFECT_GRAPH_REFINED_BUNDLE_GENERATION,
+    );
+    let arm_bundle_stats = bundle_stats(&arm_bundle, &execution_snapshot);
+    let thumb_bundle_stats = bundle_stats(&thumb_bundle, &execution_snapshot);
+
+    RuntimeGbaEffectGraphStartupAnalysis {
+        audited_byte_count,
+        arm_linear_summary: arm_report.summary().clone(),
+        arm_linear_bundle: arm_bundle,
+        arm_linear_bundle_stats: arm_bundle_stats,
+        thumb_linear_summary: thumb_report.summary().clone(),
+        thumb_linear_bundle: thumb_bundle,
+        thumb_linear_bundle_stats: thumb_bundle_stats,
+    }
+}
+
 fn empty_runtime_gba_effect_graph_startup_analysis(audited_byte_count: usize) -> RuntimeGbaEffectGraphStartupAnalysis {
     let arm_linear_bundle = EffectGraphSummaryBundle::new(GBA_EFFECT_GRAPH_STARTUP_BUNDLE_GENERATION, Vec::new(), Vec::new());
     let thumb_linear_bundle = EffectGraphSummaryBundle::new(GBA_EFFECT_GRAPH_STARTUP_BUNDLE_GENERATION, Vec::new(), Vec::new());
@@ -278,6 +332,13 @@ fn collect_arm_linear_instruction_facts(rom_region: EffectGraphExecutableRegion<
     facts
 }
 
+fn collect_arm_seeded_instruction_facts(
+    rom_region: EffectGraphExecutableRegion<'_>,
+    seed_addresses: &[u64],
+) -> Vec<EffectGraphInstructionFacts> {
+    collect_seeded_instruction_facts(rom_region, seed_addresses, 4, classify_arm_instruction_from_bytes)
+}
+
 fn collect_thumb_linear_instruction_facts(rom_region: EffectGraphExecutableRegion<'_>) -> Vec<EffectGraphInstructionFacts> {
     let rom_bytes = rom_region.current_values();
     let aligned_byte_count = rom_bytes.len() & !1;
@@ -291,6 +352,77 @@ fn collect_thumb_linear_instruction_facts(rom_region: EffectGraphExecutableRegio
     }
 
     facts
+}
+
+fn collect_thumb_seeded_instruction_facts(
+    rom_region: EffectGraphExecutableRegion<'_>,
+    seed_addresses: &[u64],
+) -> Vec<EffectGraphInstructionFacts> {
+    collect_seeded_instruction_facts(rom_region, seed_addresses, 2, classify_thumb_instruction_from_bytes)
+}
+
+fn collect_seeded_instruction_facts(
+    rom_region: EffectGraphExecutableRegion<'_>,
+    seed_addresses: &[u64],
+    instruction_byte_len: usize,
+    classify_instruction: impl Fn(u64, &[u8]) -> EffectGraphInstructionFacts,
+) -> Vec<EffectGraphInstructionFacts> {
+    let rom_bytes = rom_region.current_values();
+    let aligned_byte_count = rom_bytes.len() & !(instruction_byte_len - 1);
+    let mut facts = Vec::with_capacity(
+        seed_addresses
+            .len()
+            .saturating_mul(GBA_EFFECT_GRAPH_REFINEMENT_MAX_INSTRUCTIONS_PER_SEED),
+    );
+
+    for seed_address in seed_addresses {
+        let Some(mut byte_offset) = local_offset_for_seed(rom_region, aligned_byte_count, *seed_address, instruction_byte_len) else {
+            continue;
+        };
+
+        for _ in 0..GBA_EFFECT_GRAPH_REFINEMENT_MAX_INSTRUCTIONS_PER_SEED {
+            if byte_offset.saturating_add(instruction_byte_len) > aligned_byte_count {
+                break;
+            }
+
+            let address = rom_region.base_address() + byte_offset as u64;
+            let instruction = classify_instruction(address, &rom_bytes[byte_offset..byte_offset + instruction_byte_len]);
+            let should_continue = instruction.fallthrough_address() == Some(instruction.end_address()) && !instruction.has_terminal_edge();
+            byte_offset = byte_offset.saturating_add(instruction_byte_len);
+            facts.push(instruction);
+
+            if !should_continue {
+                break;
+            }
+        }
+    }
+
+    facts
+}
+
+fn local_offset_for_seed(
+    rom_region: EffectGraphExecutableRegion<'_>,
+    aligned_byte_count: usize,
+    seed_address: u64,
+    instruction_byte_len: usize,
+) -> Option<usize> {
+    if seed_address < rom_region.base_address() {
+        return None;
+    }
+
+    let byte_offset = seed_address.saturating_sub(rom_region.base_address());
+    if byte_offset >= aligned_byte_count as u64 || byte_offset % instruction_byte_len as u64 != 0 {
+        return None;
+    }
+
+    usize::try_from(byte_offset).ok()
+}
+
+fn classify_arm_instruction_from_bytes(
+    address: u64,
+    bytes: &[u8],
+) -> EffectGraphInstructionFacts {
+    classify_arm_instruction(address, u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
 }
 
 fn classify_arm_instruction(
@@ -464,6 +596,13 @@ fn classify_thumb_instruction(
     thumb_instruction(address, EffectGraphInstructionClass::RegisterOnly, fallthrough, Vec::new())
 }
 
+fn classify_thumb_instruction_from_bytes(
+    address: u64,
+    bytes: &[u8],
+) -> EffectGraphInstructionFacts {
+    classify_thumb_instruction(address, u16::from_le_bytes([bytes[0], bytes[1]]))
+}
+
 fn arm_instruction(
     address: u64,
     class: EffectGraphInstructionClass,
@@ -528,8 +667,9 @@ fn thumb_load_store_is_load(opcode: u16) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, build_runtime_gba_effect_graph_startup_analysis,
-        build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses, classify_arm_instruction, classify_thumb_instruction,
+        GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_addresses,
+        build_runtime_gba_effect_graph_startup_analysis, build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses, classify_arm_instruction,
+        classify_thumb_instruction,
     };
     use emulation_common_effect_graph::{EffectGraphInstructionClass, EffectInstructionSet};
 
@@ -597,6 +737,26 @@ mod tests {
             seeded_analysis
                 .summary_for_entry(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 2, EffectInstructionSet::ARM7TDMI_THUMB)
                 .is_some()
+        );
+    }
+
+    #[test]
+    fn seeded_startup_analysis_scans_only_seeded_windows() {
+        let rom_bytes = vec![0u8; 512];
+
+        let analysis =
+            build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_addresses(&rom_bytes, None, &[], &[GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 128]);
+
+        assert!(analysis.thumb_linear_summary().instruction_count() <= 64);
+        assert!(
+            analysis
+                .summary_for_entry(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 128, EffectInstructionSet::ARM7TDMI_THUMB)
+                .is_some()
+        );
+        assert!(
+            analysis
+                .summary_for_entry(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, EffectInstructionSet::ARM7TDMI_THUMB)
+                .is_none()
         );
     }
 }

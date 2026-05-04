@@ -8,6 +8,7 @@ use crate::runtime_gba_rom_load_plan_cache::{load_cached_rom_load_plan_from_path
 use crate::{
     RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphSeedAddresses, RuntimeGbaEffectGraphStartupAnalysis,
     RuntimeGbaEffectGraphStartupSummaryPublication, build_runtime_gba_effect_graph_refined_startup_analysis_from_samples,
+    build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_samples,
 };
 use common_errors::DolrusError;
 use emulation_gba_audio::GbaAudioStereoSample;
@@ -38,6 +39,7 @@ const SESSION_IDLE_SLEEP: Duration = Duration::from_millis(1);
 const FRAME_BUFFER_SLOT_COUNT: usize = 3;
 const EFFECT_GRAPH_REFINEMENT_MIN_MISS_SAMPLE_COUNT: u64 = 4_096;
 const EFFECT_GRAPH_REFINEMENT_MIN_UNIQUE_MISS_SAMPLE_COUNT: usize = 8;
+const EFFECT_GRAPH_REFINEMENT_MIN_SEEDED_MISS_SAMPLE_COUNT: u64 = 64;
 
 pub type RuntimeGbaLinkedSessionAudioCallback = Arc<dyn Fn(&[GbaAudioStereoSample]) + Send + Sync>;
 
@@ -488,6 +490,8 @@ fn run_linked_session_worker(
                 );
                 if seed_addresses.unique_seed_address_count() == 0 {
                     diagnostics_accumulator.record_effect_graph_refinement_publication_no_seed_window();
+                } else if seed_addresses.seeded_sample_count() < EFFECT_GRAPH_REFINEMENT_MIN_SEEDED_MISS_SAMPLE_COUNT {
+                    diagnostics_accumulator.record_effect_graph_refinement_publication_insufficient_seed_window();
                 } else {
                     diagnostics_accumulator.record_effect_graph_refinement_publication_spawn(
                         seed_addresses.unique_seed_address_count(),
@@ -572,7 +576,8 @@ fn spawn_effect_graph_refinement_publication_worker(
         }
 
         let build_started_at = Instant::now();
-        let refined_analysis = build_runtime_gba_effect_graph_refined_startup_analysis_from_samples(rom_load_plan.visible_rom_bytes(), None, &miss_samples);
+        let refined_analysis =
+            build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_samples(rom_load_plan.visible_rom_bytes(), None, &miss_samples);
         let build_elapsed_nanoseconds = saturating_nanoseconds(build_started_at.elapsed());
         let seed_addresses = refined_analysis.seed_addresses();
         let outcome = RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {

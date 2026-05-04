@@ -1,5 +1,6 @@
 use crate::runtime_gba_effect_graph_startup_analysis::{
-    GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, RuntimeGbaEffectGraphStartupAnalysis, build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses,
+    GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, RuntimeGbaEffectGraphStartupAnalysis, build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_addresses,
+    build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses,
 };
 use crate::runtime_gba_linked_session_diagnostics::RuntimeGbaEffectGraphStartupSummarySample;
 use emulation_common_effect_graph::EffectInstructionSet;
@@ -195,6 +196,26 @@ pub fn build_runtime_gba_effect_graph_refined_startup_analysis_from_samples(
     let audited_byte_count = max_byte_count.unwrap_or(rom_bytes.len()).min(rom_bytes.len());
     let seed_addresses = RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_samples(samples, audited_byte_count);
     let startup_analysis = build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
+        rom_bytes,
+        max_byte_count,
+        seed_addresses.arm_seed_block_start_addresses(),
+        seed_addresses.thumb_seed_block_start_addresses(),
+    );
+
+    RuntimeGbaEffectGraphRefinedStartupAnalysis {
+        seed_addresses,
+        startup_analysis,
+    }
+}
+
+pub fn build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_samples(
+    rom_bytes: &[u8],
+    max_byte_count: Option<usize>,
+    samples: &[RuntimeGbaEffectGraphStartupSummarySample],
+) -> RuntimeGbaEffectGraphRefinedStartupAnalysis {
+    let audited_byte_count = max_byte_count.unwrap_or(rom_bytes.len()).min(rom_bytes.len());
+    let seed_addresses = RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_samples(samples, audited_byte_count);
+    let startup_analysis = build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_addresses(
         rom_bytes,
         max_byte_count,
         seed_addresses.arm_seed_block_start_addresses(),

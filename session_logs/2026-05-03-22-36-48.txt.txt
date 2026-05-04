@@ -1,0 +1,27 @@
+Session focus:
+- Replaced full-ROM background refinement rebuilds with bounded seed-window refinement.
+
+Changes:
+- Added a seeded startup-analysis builder that classifies only up to 64 straight-line instructions per hot ROM seed instead of scanning the entire ROM.
+- Background refinement publication now uses the seeded builder.
+- Added a unit test proving seeded analysis does not create summaries for unseeded ROM-base code.
+- Added a seeded refinement builder API and exported it beside the older full refinement builder.
+- Added an `insufficient_seed_windows` diagnostic and a minimum seeded-sample threshold so the now-cheap worker does not saturate the bounded generation array with tiny low-value publications.
+
+Mario & Luigi result:
+- Capture: `captures/gba-boot-smoke-mario-luigi-effect-graph-seed-window-refinement-2026-05-04.json`.
+- Three-second diagnostics smoke stayed `VisibleProgress`.
+- Publication diagnostics: `spawned=1`, `completed=1`, `skipped=0`, `no_seed_windows=8`, `insufficient_seed_windows=14`, `pending=false`, `published=true`, `generations=1/8`, `seeds=7`, `seeded_samples=347`, `ignored_samples=3746`, `build_ns=71700`.
+- This is the important movement: previous useful refined publication builds were multi-second full-ROM rebuilds; this one is tens of microseconds for the same class of hot-seed publication.
+- Final top misses were mostly ignored BIOS/IWRAM: refined projection `seeds=0`, `ignored_samples=112`, `projected_hits=0/112`.
+
+Verification:
+- `cargo test -p runtime-gba-session`
+- `cargo test -p app-headless`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-effect-graph-seed-window-refinement-2026-05-04.json"`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Attribute startup summary hits by source: baseline versus refined generation, so we can see whether seed-window publications are consumed.
+- Start lowering the best refined blocks into an actual executable span/IR path; diagnostics alone still will not move the profile.
