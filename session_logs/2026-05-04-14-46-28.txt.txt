@@ -1,0 +1,23 @@
+Task:
+- Continued runtime IR/direct-safe work after closing the IE/IF load miss.
+- Targeted the large `arm_single_data_transfer` direct-safe miss bucket in Mario & Luigi diagnostics.
+
+Changes:
+- Allowed ARM single-data-transfer immediate loads to use PC as the base register when the operation has no writeback and the destination is not PC.
+- Updated the static block warmup candidate predicate to match the runtime proof predicate for this PC-literal load case.
+- Added planner coverage for an ARM `LDR r1, [pc, #imm]` EWRAM literal load.
+- Added runtime parity coverage showing the PC-literal direct-safe tail matches generic execution state.
+
+Findings:
+- Mario & Luigi idle diagnostics still reaches visible progress.
+- `arm_single_data_transfer` direct-safe misses dropped from roughly `23414` to `17920`.
+- `direct_safe_memory_plan_missing` fell from roughly `69809` to `64188`.
+- Remaining `unsupported_operation` misses are still large and likely include PC-control-transfer loads and other cases that need more careful pipeline/refill handling.
+- Store-side IO fences remain dominant: IME/interrupt, DMA, display, audio, and timer writes are still intentionally outside direct-safe store surfaces.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine arm_pc_literal_load_memory_plan_proves_direct_safe_ewram_word_surface -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_arm_pc_literal_load_tail_matches_generic_entry_runtime_state -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-arm-pc-literal-direct-safe-2026-05-04.json"`
+- `cargo test --workspace`

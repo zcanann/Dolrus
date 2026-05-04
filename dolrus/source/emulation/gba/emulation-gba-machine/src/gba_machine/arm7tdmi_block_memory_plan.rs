@@ -425,8 +425,7 @@ impl GbaMachine {
         };
 
         if destination_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX
-            || base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX
-            || (writeback && base_register_index == destination_register_index)
+            || (writeback && (base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX || base_register_index == destination_register_index))
         {
             return Ok(None);
         }

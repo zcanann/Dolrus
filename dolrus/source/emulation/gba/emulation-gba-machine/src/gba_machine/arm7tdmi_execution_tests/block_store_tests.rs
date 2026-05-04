@@ -25,6 +25,8 @@ const THUMB_THIRD_INSTRUCTION_ADDRESS: u32 = THUMB_FIRST_INSTRUCTION_ADDRESS + 4
 const THUMB_BRANCH_INSTRUCTION_ADDRESS: u32 = THUMB_FIRST_INSTRUCTION_ADDRESS + 6;
 const ARM_DATA_ADDRESS: u32 = 0x0200_2000;
 const ARM_HALFWORD_DATA_ADDRESS: u32 = 0x0200_2800;
+const ARM_PC_LITERAL_DATA_ADDRESS: u32 = FIRST_INSTRUCTION_ADDRESS + 16;
+const ARM_PC_LITERAL_DATA_VALUE: u32 = 0x2468_ACE0;
 const THUMB_DATA_ADDRESS: u32 = 0x0200_2404;
 const ARM_ADD_R0_OPCODE: u32 = 0xE280_0001;
 const ARM_ADD_R1_OPCODE: u32 = 0xE281_1001;
@@ -34,6 +36,7 @@ const ARM_BRANCH_TO_BLOCK_START_OPCODE: u32 = 0xEAFF_FFFB;
 const ARM_EQ_LDR_R1_FROM_R0_OPCODE: u32 = 0x0590_1000;
 const ARM_EQ_LDR_R1_FROM_R0_R3_REGISTER_OFFSET_OPCODE: u32 = 0x0790_1003;
 const ARM_LDR_R1_FROM_R0_OPCODE: u32 = 0xE590_1000;
+const ARM_LDR_R1_FROM_PC_PLUS_4_OPCODE: u32 = 0xE59F_1004;
 const ARM_LDR_R1_FROM_R0_POST_INCREMENT_4_OPCODE: u32 = 0xE4B0_1004;
 const ARM_LDR_R1_FROM_R0_R3_REGISTER_OFFSET_OPCODE: u32 = 0xE790_1003;
 const ARM_LDR_R1_FROM_R0_R3_POST_INCREMENT_OPCODE: u32 = 0xE690_1003;
@@ -1294,6 +1297,34 @@ fn arm_immediate_byte_load_memory_plan_proves_direct_safe_ewram_byte_surface() {
 }
 
 #[test]
+fn arm_pc_literal_load_memory_plan_proves_direct_safe_ewram_word_surface() {
+    let mut machine = build_arm_register_then_pc_literal_ewram_load_block_test_machine();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    let direct_safe_plan = machine
+        .prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution()
+        .unwrap()
+        .expect("expected the ARM PC-literal load to prove a direct-safe EWRAM word surface");
+
+    assert_eq!(
+        direct_safe_plan.memory_plan_kind(),
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate
+    );
+    assert_eq!(direct_safe_plan.access_width(), Arm7tdmiMemoryAccessWidth::Word);
+    assert_eq!(direct_safe_plan.address(), ARM_PC_LITERAL_DATA_ADDRESS);
+    assert_eq!(direct_safe_plan.destination_register_index(), 1);
+    assert_eq!(
+        direct_safe_plan.load_surface(),
+        Some(GbaMemoryMapDirectSafeLoadSurface::Ewram {
+            local_address: ARM_PC_LITERAL_DATA_ADDRESS - 0x0200_0000,
+        })
+    );
+    assert!(direct_safe_plan.base_writeback().is_none());
+}
+
+#[test]
 fn arm_immediate_load_memory_plan_rejects_unaligned_word_address() {
     let mut machine = build_arm_register_then_immediate_ewram_load_block_test_machine(ARM_LDR_R1_FROM_R0_OPCODE, ARM_DATA_ADDRESS + 1);
 
@@ -2010,6 +2041,46 @@ fn direct_safe_arm_immediate_byte_load_tail_matches_generic_entry_runtime_state(
             .read_register(1)
             .unwrap(),
         0x0000_00DF
+    );
+    assert_eq!(
+        generic_step_outcome.executed_arm7tdmi_instruction_count(),
+        direct_step_outcome.executed_arm7tdmi_instruction_count()
+    );
+    assert_runtime_visible_machine_state_matches(&generic_machine, &direct_machine);
+}
+
+#[test]
+fn direct_safe_arm_pc_literal_load_tail_matches_generic_entry_runtime_state() {
+    let mut generic_machine = build_arm_register_then_pc_literal_ewram_load_block_test_machine();
+    let mut direct_machine = build_arm_register_then_pc_literal_ewram_load_block_test_machine();
+    direct_machine.set_execution_diagnostics_enabled(false);
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+
+    let mut generic_step_outcome = GbaMachineStepOutcome::default();
+    let mut direct_step_outcome = GbaMachineStepOutcome::default();
+    generic_machine
+        .step_into(64, &mut generic_step_outcome)
+        .unwrap();
+    direct_machine.step_into(64, &mut direct_step_outcome).unwrap();
+
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert!(
+        direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count() >= 1,
+        "expected the direct-safe machine to execute at least one ARM PC-literal load through the direct path"
+    );
+    assert_eq!(
+        direct_machine
+            .arm7tdmi_register_file()
+            .read_register(1)
+            .unwrap(),
+        ARM_PC_LITERAL_DATA_VALUE
     );
     assert_eq!(
         generic_step_outcome.executed_arm7tdmi_instruction_count(),
@@ -5209,6 +5280,26 @@ fn build_arm_register_then_immediate_ewram_load_block_test_machine(
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
             register_file.write_register(0, base_register_value)?;
+            register_file.write_register(1, 0)?;
+            register_file.write_register(2, 0)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, FIRST_INSTRUCTION_ADDRESS + 8)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_arm_register_then_pc_literal_ewram_load_block_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_word(&mut machine, FIRST_INSTRUCTION_ADDRESS, ARM_ADD_R2_OPCODE);
+    write_word(&mut machine, SECOND_INSTRUCTION_ADDRESS, ARM_LDR_R1_FROM_PC_PLUS_4_OPCODE);
+    write_word(&mut machine, THIRD_INSTRUCTION_ADDRESS, ARM_ADD_R2_OPCODE);
+    write_word(&mut machine, BRANCH_INSTRUCTION_ADDRESS, ARM_BRANCH_TO_BLOCK_START_OPCODE);
+    write_word(&mut machine, ARM_PC_LITERAL_DATA_ADDRESS, ARM_PC_LITERAL_DATA_VALUE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0)?;
             register_file.write_register(1, 0)?;
             register_file.write_register(2, 0)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, FIRST_INSTRUCTION_ADDRESS + 8)

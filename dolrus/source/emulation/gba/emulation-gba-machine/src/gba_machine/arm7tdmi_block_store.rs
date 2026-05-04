@@ -3444,9 +3444,8 @@ fn arm_single_immediate_load_can_attempt_direct_safe_memory_plan(raw_opcode_bits
             writeback,
             offset: Arm7tdmiArmSingleDataTransferOffset::Immediate(_),
             ..
-        }) if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
-            && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
-            && (!writeback || base_register_index != destination_register_index)
+        }) if destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            && (!writeback || (base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX && base_register_index != destination_register_index))
             && matches!(access_width, Arm7tdmiMemoryAccessWidth::Word | Arm7tdmiMemoryAccessWidth::Byte)
     )
 }
