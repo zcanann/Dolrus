@@ -10,7 +10,7 @@ pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_SPAN_RUN_STOP_REASON_COUNT: usize = 6
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ACCESS_WIDTH_COUNT: usize = 4;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT: usize = 16;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT: usize = 512;
-pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT: usize = 7;
+pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT: usize = 8;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_STORE_FENCE_CLASS_COUNT: usize = 13;
 pub const GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT: usize = 18;
 pub const GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_REASON_COUNT: usize = 6;
@@ -942,6 +942,7 @@ pub enum GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason {
     UnalignedAddress,
     UnsupportedRegion,
     SurfaceUnavailable,
+    ConditionFailed,
 }
 
 impl GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason {
@@ -953,6 +954,7 @@ impl GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason {
         Self::UnalignedAddress,
         Self::UnsupportedRegion,
         Self::SurfaceUnavailable,
+        Self::ConditionFailed,
     ];
 
     pub const fn index(self) -> usize {
@@ -964,6 +966,7 @@ impl GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason {
             Self::UnalignedAddress => 4,
             Self::UnsupportedRegion => 5,
             Self::SurfaceUnavailable => 6,
+            Self::ConditionFailed => 7,
         }
     }
 
@@ -976,6 +979,7 @@ impl GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason {
             Self::UnalignedAddress => "unaligned_address",
             Self::UnsupportedRegion => "unsupported_region",
             Self::SurfaceUnavailable => "surface_unavailable",
+            Self::ConditionFailed => "condition_failed",
         }
     }
 }

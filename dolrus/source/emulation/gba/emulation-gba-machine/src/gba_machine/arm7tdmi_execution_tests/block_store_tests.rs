@@ -1355,6 +1355,31 @@ fn arm_immediate_load_memory_plan_rejects_condition_failed_opcode() {
 }
 
 #[test]
+fn direct_safe_arm_immediate_load_records_condition_failed_memory_plan_miss() {
+    let mut machine = build_arm_register_then_immediate_ewram_load_block_test_machine(ARM_EQ_LDR_R1_FROM_R0_OPCODE, ARM_DATA_ADDRESS);
+    machine.set_execution_diagnostics_enabled(false);
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    assert_eq!(machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let mut step_outcome = GbaMachineStepOutcome::default();
+    machine.step_into(8, &mut step_outcome).unwrap();
+
+    assert_eq!(machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert!(
+        machine
+            .arm7tdmi_performance_counters()
+            .direct_safe_memory_plan_missing_reason_counts()[GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::ConditionFailed.index()]
+            >= 1,
+        "expected a direct-safe ARM immediate load miss to record a condition-failed reason"
+    );
+}
+
+#[test]
 fn arm_register_offset_load_memory_plan_proves_direct_safe_ewram_word_surface() {
     let mut machine =
         build_arm_register_then_register_offset_ewram_load_block_test_machine(ARM_LDR_R1_FROM_R0_R3_REGISTER_OFFSET_OPCODE, ARM_DATA_ADDRESS - 4, 4);

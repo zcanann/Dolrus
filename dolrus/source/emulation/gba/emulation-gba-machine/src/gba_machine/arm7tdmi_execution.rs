@@ -2016,7 +2016,7 @@ impl GbaMachine {
         let raw_opcode_bits = active_block_tail_cursor.decoded_instruction().raw_opcode_bits;
         if !should_execute_arm_opcode(raw_opcode_bits, self.arm7tdmi_register_file.program_status_register()) {
             return Ok(GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic::new(
-                GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedOperation,
+                GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::ConditionFailed,
                 None,
                 None,
             ));
@@ -2092,7 +2092,7 @@ impl GbaMachine {
         let raw_opcode_bits = active_block_tail_cursor.decoded_instruction().raw_opcode_bits;
         if !should_execute_arm_opcode(raw_opcode_bits, self.arm7tdmi_register_file.program_status_register()) {
             return Ok(GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic::new(
-                GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedOperation,
+                GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::ConditionFailed,
                 None,
                 None,
             ));

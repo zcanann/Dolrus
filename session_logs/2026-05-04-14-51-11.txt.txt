@@ -1,0 +1,20 @@
+Task:
+- Continued runtime direct-safe/IR diagnostics after the ARM PC-literal load win.
+- Investigated whether the remaining `arm_single_data_transfer` unsupported-operation bucket represented missing memory lowering or condition-failed ARM instructions.
+
+Changes:
+- Added `condition_failed` as a distinct direct-safe memory-plan miss reason without changing existing reason indexes.
+- Recorded condition-failed ARM single-data-transfer and ARM halfword/signed-transfer diagnostics as `condition_failed` instead of `unsupported_operation`.
+- Added a regression test proving a condition-failed ARM immediate load direct-safe miss records the new reason.
+- Updated the GBA performance architecture notes with the new Mario & Luigi smoke finding.
+
+Findings:
+- Mario & Luigi idle diagnostics still reaches `VisibleProgress`.
+- The former large ARM `unsupported_operation` miss bucket is now explained as condition-code failures: `direct_safe_miss_reasons=[unsupported_region=46394, condition_failed=18176]`.
+- `unsupported_operation` no longer appears in the top direct-safe miss reason list for the smoke.
+- This makes the next ARM-side runtime candidate a condition-failed/no-op fast path or block-shape filter, not a broader direct-safe memory-surface proof.
+
+Validation:
+- `cargo test -p emulation-gba-machine direct_safe_arm_immediate_load_records_condition_failed_memory_plan_miss -- --nocapture`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-condition-failed-direct-safe-miss-2026-05-04.json"`
