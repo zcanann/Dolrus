@@ -11,7 +11,8 @@ use emulation_gba_machine::{
     GbaMachineStepCollection,
 };
 use runtime_gba_session::{
-    RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphStartupSummarySample, RuntimeGbaLinkedSession, RuntimeGbaLinkedSessionDiagnosticsSnapshot,
+    RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphStartupSummarySample, RuntimeGbaEffectGraphStartupSummaryShapeSample,
+    RuntimeGbaEffectGraphStartupSummarySource, RuntimeGbaLinkedSession, RuntimeGbaLinkedSessionDiagnosticsSnapshot,
 };
 use serde::Serialize;
 use std::{
@@ -362,6 +363,7 @@ pub struct BootSmokeRuntimeDiagnostics {
     effect_graph_startup_summary_refined_executable_candidate_hit_count: u64,
     effect_graph_startup_summary_executable_candidate_instruction_count: u64,
     effect_graph_startup_summary_hit_samples: Vec<BootSmokeNamedCounter>,
+    effect_graph_startup_summary_hot_shapes: Vec<BootSmokeEffectGraphSummaryShapeCounter>,
     effect_graph_startup_summary_miss_samples: Vec<BootSmokeNamedCounter>,
     effect_graph_startup_prewarm_candidate_count: usize,
     effect_graph_startup_prewarm_candidate_instruction_count: u64,
@@ -439,6 +441,20 @@ struct BootSmokeNamedCounter {
     count: u64,
 }
 
+#[derive(Clone, Debug, Default, Serialize)]
+struct BootSmokeEffectGraphSummaryShapeCounter {
+    label: String,
+    count: u64,
+    source: String,
+    instruction_set: String,
+    entry_address: u64,
+    end_address_exclusive: u64,
+    instruction_count: u32,
+    weighted_instruction_count: u64,
+    has_memory_effect: bool,
+    straight_line_optimizable_candidate: bool,
+}
+
 const GBA_ADDRESS_REGION_LABELS: [&str; 16] = [
     "bios",
     "unused_0x1",
@@ -471,8 +487,11 @@ impl From<RuntimeGbaEffectGraphRefinementProjection> for BootSmokeEffectGraphRef
     }
 }
 
-impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagnostics {
-    fn from(snapshot: RuntimeGbaLinkedSessionDiagnosticsSnapshot) -> Self {
+impl BootSmokeRuntimeDiagnostics {
+    fn from_snapshot(
+        snapshot: RuntimeGbaLinkedSessionDiagnosticsSnapshot,
+        effect_graph_startup_summary_hot_shapes: Vec<BootSmokeEffectGraphSummaryShapeCounter>,
+    ) -> Self {
         let arm7tdmi_performance_counters = snapshot.arm7tdmi_performance_counters();
         let arm7tdmi_fallback_reason_labels = GbaMachineArm7tdmiBlockFallbackReason::ALL.map(GbaMachineArm7tdmiBlockFallbackReason::label);
         let arm7tdmi_direct_safe_miss_access_width_labels =
@@ -789,6 +808,7 @@ impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagno
             effect_graph_startup_summary_hit_samples: effect_graph_startup_summary_samples_to_named_counters(
                 snapshot.effect_graph_startup_summary_hit_samples(),
             ),
+            effect_graph_startup_summary_hot_shapes,
             effect_graph_startup_summary_miss_samples: effect_graph_startup_summary_samples_to_named_counters(
                 snapshot.effect_graph_startup_summary_miss_samples(),
             ),
@@ -878,6 +898,14 @@ impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagno
     }
 }
 
+impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagnostics {
+    fn from(snapshot: RuntimeGbaLinkedSessionDiagnosticsSnapshot) -> Self {
+        let effect_graph_startup_summary_hot_shapes =
+            effect_graph_startup_summary_shape_samples_to_hot_shape_counters(snapshot.effect_graph_startup_summary_shape_samples());
+        Self::from_snapshot(snapshot, effect_graph_startup_summary_hot_shapes)
+    }
+}
+
 fn named_counter_vec(
     labels: &[&str],
     counts: &[u64],
@@ -924,12 +952,61 @@ fn effect_graph_startup_summary_samples_to_named_counters(samples: &[RuntimeGbaE
         .collect()
 }
 
+fn effect_graph_startup_summary_shape_samples_to_hot_shape_counters(
+    samples: &[RuntimeGbaEffectGraphStartupSummaryShapeSample]
+) -> Vec<BootSmokeEffectGraphSummaryShapeCounter> {
+    let mut counters: Vec<_> = samples
+        .iter()
+        .map(|sample| {
+            let summary_record = sample.summary_record();
+            let source = effect_graph_startup_summary_source_label(sample.source());
+            let instruction_set = effect_graph_instruction_set_label(summary_record.instruction_set());
+            let label = format!(
+                "{}:{}:{:08X}-{:08X}",
+                source,
+                instruction_set,
+                summary_record.entry_address(),
+                summary_record.end_address_exclusive()
+            );
+            BootSmokeEffectGraphSummaryShapeCounter {
+                label,
+                count: sample.count(),
+                source: source.to_string(),
+                instruction_set: instruction_set.to_string(),
+                entry_address: summary_record.entry_address(),
+                end_address_exclusive: summary_record.end_address_exclusive(),
+                instruction_count: summary_record.instruction_count(),
+                weighted_instruction_count: sample
+                    .count()
+                    .saturating_mul(u64::from(summary_record.instruction_count())),
+                has_memory_effect: summary_record.has_memory_effect(),
+                straight_line_optimizable_candidate: summary_record.is_straight_line_optimizable_candidate(),
+            }
+        })
+        .collect();
+    counters.sort_by(|left, right| {
+        right
+            .weighted_instruction_count
+            .cmp(&left.weighted_instruction_count)
+            .then_with(|| right.count.cmp(&left.count))
+            .then_with(|| left.label.cmp(&right.label))
+    });
+    counters
+}
+
 fn effect_graph_instruction_set_label(instruction_set: EffectInstructionSet) -> &'static str {
     match instruction_set {
         EffectInstructionSet::ARM7TDMI_ARM => "arm",
         EffectInstructionSet::ARM7TDMI_THUMB => "thumb",
         EffectInstructionSet::POWERPC => "powerpc",
         _ => "unknown",
+    }
+}
+
+fn effect_graph_startup_summary_source_label(source: RuntimeGbaEffectGraphStartupSummarySource) -> &'static str {
+    match source {
+        RuntimeGbaEffectGraphStartupSummarySource::Baseline => "baseline",
+        RuntimeGbaEffectGraphStartupSummarySource::Refined => "refined",
     }
 }
 
@@ -1257,11 +1334,13 @@ fn run_boot_smoke_case(
     }
 
     let diagnostics_snapshot = session.diagnostics_snapshot();
+    let runtime_diagnostics = diagnostics_snapshot
+        .as_ref()
+        .map(|diagnostics_snapshot| BootSmokeRuntimeDiagnostics::from(diagnostics_snapshot.clone()));
     let effect_graph_refinement_projection = diagnostics_snapshot
         .as_ref()
         .and_then(|diagnostics_snapshot| session.publish_effect_graph_refinement_from_diagnostics_snapshot(diagnostics_snapshot))
         .map(BootSmokeEffectGraphRefinementProjection::from);
-    let runtime_diagnostics = diagnostics_snapshot.map(BootSmokeRuntimeDiagnostics::from);
     let quiet_failure_runtime_diagnostics = runtime_diagnostics
         .as_ref()
         .filter(|runtime_diagnostics| runtime_diagnostics.arm7tdmi_performance_counters_enabled);
@@ -1631,6 +1710,10 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             top_named_counter_summary(&runtime_diagnostics.effect_graph_startup_summary_hit_samples, 6),
             top_named_counter_summary(&runtime_diagnostics.effect_graph_startup_summary_miss_samples, 6),
         );
+        println!(
+            "  perf: effect_graph hot_summary_shapes=[{}]",
+            top_effect_graph_summary_shape_summary(&runtime_diagnostics.effect_graph_startup_summary_hot_shapes, 6),
+        );
         if let Some(projection) = &case_report.effect_graph_refinement_projection {
             println!(
                 "  perf: effect_graph refined_projection seeds={} seeded_samples={} ignored_samples={} projected_hits={}/{} projected_misses={}",
@@ -1914,6 +1997,33 @@ fn top_named_counter_summary(
         .into_iter()
         .take(max_counter_count)
         .map(|counter| format!("{}={}", counter.label, counter.count))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn top_effect_graph_summary_shape_summary(
+    counters: &[BootSmokeEffectGraphSummaryShapeCounter],
+    max_counter_count: usize,
+) -> String {
+    if counters.is_empty() {
+        return "none".to_string();
+    }
+
+    counters
+        .iter()
+        .filter(|counter| counter.count != 0)
+        .take(max_counter_count)
+        .map(|counter| {
+            format!(
+                "{} hits={} instr={} weight={} mem={} straight={}",
+                counter.label,
+                counter.count,
+                counter.instruction_count,
+                counter.weighted_instruction_count,
+                counter.has_memory_effect,
+                counter.straight_line_optimizable_candidate
+            )
+        })
         .collect::<Vec<_>>()
         .join(",")
 }

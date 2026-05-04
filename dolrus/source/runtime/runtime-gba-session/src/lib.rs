@@ -20,5 +20,7 @@ pub use runtime_gba_effect_graph_summary_publication::{
     RuntimeGbaEffectGraphStartupSummaryPublication, RuntimeGbaEffectGraphStartupSummaryPublicationHit, RuntimeGbaEffectGraphStartupSummarySource,
 };
 pub use runtime_gba_linked_session::{RuntimeGbaLinkedSession, RuntimeGbaLinkedSessionAudioCallback};
-pub use runtime_gba_linked_session_diagnostics::{RuntimeGbaEffectGraphStartupSummarySample, RuntimeGbaLinkedSessionDiagnosticsSnapshot};
+pub use runtime_gba_linked_session_diagnostics::{
+    RuntimeGbaEffectGraphStartupSummarySample, RuntimeGbaEffectGraphStartupSummaryShapeSample, RuntimeGbaLinkedSessionDiagnosticsSnapshot,
+};
 pub use runtime_gba_linked_session_published_frame::RuntimeGbaLinkedSessionPublishedFrame;

@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use crate::runtime_gba_linked_machine_stepper::RuntimeGbaLinkedMachineStepperDiagnostics;
 use crate::{RuntimeGbaEffectGraphStartupSummaryPublication, RuntimeGbaEffectGraphStartupSummarySource};
 use emulation_arm_core::ArmExecutionMode;
-use emulation_common_effect_graph::EffectInstructionSet;
+use emulation_common_effect_graph::{EffectGraphSummaryRecord, EffectInstructionSet};
 use emulation_gba_machine::{
     GBA_MACHINE_DMA_ADDRESS_REGION_COUNT, GBA_MACHINE_DMA_CHANNEL_COUNT, GBA_MACHINE_DMA_REMAINING_UNIT_BUCKET_COUNT, GBA_MACHINE_DMA_SERVICE_TRIGGER_COUNT,
     GBA_MACHINE_DMA_TRANSFER_TIMING_COUNT, GBA_MACHINE_DMA_TRANSFER_WIDTH_COUNT, GBA_MACHINE_RUNTIME_BOUNDARY_DIAGNOSTIC_REASON_COUNT,
@@ -14,6 +14,7 @@ use emulation_gba_machine::{
 const GBA_DISPLAY_MODE_DIAGNOSTIC_BUCKET_COUNT: usize = 8;
 const GBA_BITMAP_DIRECT_SCANLINE_MISS_REASON_DIAGNOSTIC_BUCKET_COUNT: usize = 7;
 const EFFECT_GRAPH_STARTUP_SUMMARY_TOP_SAMPLE_COUNT: usize = 16;
+const EFFECT_GRAPH_STARTUP_SUMMARY_TOP_SHAPE_SAMPLE_COUNT: usize = 64;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 struct RuntimeGbaEffectGraphStartupSummarySampleKey {
@@ -75,6 +76,55 @@ impl RuntimeGbaEffectGraphStartupSummarySample {
             instruction_set,
             count,
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+struct RuntimeGbaEffectGraphStartupSummaryShapeSampleKey {
+    source: RuntimeGbaEffectGraphStartupSummarySource,
+    entry_address: u64,
+    instruction_set: EffectInstructionSet,
+}
+
+impl RuntimeGbaEffectGraphStartupSummaryShapeSampleKey {
+    const fn new(
+        source: RuntimeGbaEffectGraphStartupSummarySource,
+        summary_record: EffectGraphSummaryRecord,
+    ) -> Self {
+        Self {
+            source,
+            entry_address: summary_record.entry_address(),
+            instruction_set: summary_record.instruction_set(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RuntimeGbaEffectGraphStartupSummaryShapeSample {
+    source: RuntimeGbaEffectGraphStartupSummarySource,
+    summary_record: EffectGraphSummaryRecord,
+    count: u64,
+}
+
+impl RuntimeGbaEffectGraphStartupSummaryShapeSample {
+    const fn new(
+        source: RuntimeGbaEffectGraphStartupSummarySource,
+        summary_record: EffectGraphSummaryRecord,
+        count: u64,
+    ) -> Self {
+        Self { source, summary_record, count }
+    }
+
+    pub const fn source(self) -> RuntimeGbaEffectGraphStartupSummarySource {
+        self.source
+    }
+
+    pub const fn summary_record(self) -> EffectGraphSummaryRecord {
+        self.summary_record
+    }
+
+    pub const fn count(self) -> u64 {
+        self.count
     }
 }
 
@@ -150,6 +200,7 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     effect_graph_startup_summary_refined_executable_candidate_hit_count: u64,
     effect_graph_startup_summary_executable_candidate_instruction_count: u64,
     effect_graph_startup_summary_hit_samples: Vec<RuntimeGbaEffectGraphStartupSummarySample>,
+    effect_graph_startup_summary_shape_samples: Vec<RuntimeGbaEffectGraphStartupSummaryShapeSample>,
     effect_graph_startup_summary_miss_samples: Vec<RuntimeGbaEffectGraphStartupSummarySample>,
     effect_graph_startup_prewarm_candidate_count: usize,
     effect_graph_startup_prewarm_candidate_instruction_count: u64,
@@ -502,6 +553,10 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
         &self.effect_graph_startup_summary_hit_samples
     }
 
+    pub fn effect_graph_startup_summary_shape_samples(&self) -> &[RuntimeGbaEffectGraphStartupSummaryShapeSample] {
+        &self.effect_graph_startup_summary_shape_samples
+    }
+
     pub fn effect_graph_startup_summary_miss_samples(&self) -> &[RuntimeGbaEffectGraphStartupSummarySample] {
         &self.effect_graph_startup_summary_miss_samples
     }
@@ -784,6 +839,7 @@ pub(crate) struct RuntimeGbaLinkedSessionDiagnosticsAccumulator {
     snapshot: RuntimeGbaLinkedSessionDiagnosticsSnapshot,
     sampled_instruction_addresses: HashSet<u32>,
     effect_graph_startup_summary_hit_samples: HashMap<RuntimeGbaEffectGraphStartupSummarySampleKey, u64>,
+    effect_graph_startup_summary_shape_samples: HashMap<RuntimeGbaEffectGraphStartupSummaryShapeSampleKey, RuntimeGbaEffectGraphStartupSummaryShapeSample>,
     effect_graph_startup_summary_miss_samples: HashMap<RuntimeGbaEffectGraphStartupSummarySampleKey, u64>,
     previous_instruction_address: Option<u32>,
 }
@@ -795,6 +851,7 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             snapshot: RuntimeGbaLinkedSessionDiagnosticsSnapshot::default(),
             sampled_instruction_addresses: HashSet::new(),
             effect_graph_startup_summary_hit_samples: HashMap::new(),
+            effect_graph_startup_summary_shape_samples: HashMap::new(),
             effect_graph_startup_summary_miss_samples: HashMap::new(),
             previous_instruction_address: None,
         }
@@ -1047,6 +1104,7 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
     pub(crate) fn snapshot(&self) -> RuntimeGbaLinkedSessionDiagnosticsSnapshot {
         let mut snapshot = self.snapshot.clone();
         snapshot.effect_graph_startup_summary_hit_samples = top_effect_graph_startup_summary_samples(&self.effect_graph_startup_summary_hit_samples);
+        snapshot.effect_graph_startup_summary_shape_samples = top_effect_graph_startup_summary_shape_samples(&self.effect_graph_startup_summary_shape_samples);
         snapshot.effect_graph_startup_summary_miss_samples = top_effect_graph_startup_summary_samples(&self.effect_graph_startup_summary_miss_samples);
         snapshot
     }
@@ -1329,6 +1387,11 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             let summary_source = publication_hit.source();
             let summary_hit = publication_hit.summary_hit();
             increment_effect_graph_startup_summary_sample_count(&mut self.effect_graph_startup_summary_hit_samples, sample_key);
+            increment_effect_graph_startup_summary_shape_sample_count(
+                &mut self.effect_graph_startup_summary_shape_samples,
+                summary_source,
+                summary_hit.summary_record(),
+            );
             self.snapshot.effect_graph_startup_summary_hit_count = self
                 .snapshot
                 .effect_graph_startup_summary_hit_count
@@ -1478,6 +1541,18 @@ fn increment_effect_graph_startup_summary_sample_count(
     *sample_count = sample_count.saturating_add(1);
 }
 
+fn increment_effect_graph_startup_summary_shape_sample_count(
+    samples: &mut HashMap<RuntimeGbaEffectGraphStartupSummaryShapeSampleKey, RuntimeGbaEffectGraphStartupSummaryShapeSample>,
+    source: RuntimeGbaEffectGraphStartupSummarySource,
+    summary_record: EffectGraphSummaryRecord,
+) {
+    let sample_key = RuntimeGbaEffectGraphStartupSummaryShapeSampleKey::new(source, summary_record);
+    let sample = samples
+        .entry(sample_key)
+        .or_insert_with(|| RuntimeGbaEffectGraphStartupSummaryShapeSample::new(source, summary_record, 0));
+    sample.count = sample.count.saturating_add(1);
+}
+
 fn top_effect_graph_startup_summary_samples(
     samples: &HashMap<RuntimeGbaEffectGraphStartupSummarySampleKey, u64>
 ) -> Vec<RuntimeGbaEffectGraphStartupSummarySample> {
@@ -1493,6 +1568,36 @@ fn top_effect_graph_startup_summary_samples(
             .then_with(|| left.instruction_set().id().cmp(&right.instruction_set().id()))
     });
     top_samples.truncate(EFFECT_GRAPH_STARTUP_SUMMARY_TOP_SAMPLE_COUNT);
+    top_samples
+}
+
+fn top_effect_graph_startup_summary_shape_samples(
+    samples: &HashMap<RuntimeGbaEffectGraphStartupSummaryShapeSampleKey, RuntimeGbaEffectGraphStartupSummaryShapeSample>
+) -> Vec<RuntimeGbaEffectGraphStartupSummaryShapeSample> {
+    let mut top_samples: Vec<_> = samples.values().copied().collect();
+    top_samples.sort_by(|left, right| {
+        let left_weighted_instruction_count = left
+            .count()
+            .saturating_mul(u64::from(left.summary_record().instruction_count()));
+        let right_weighted_instruction_count = right
+            .count()
+            .saturating_mul(u64::from(right.summary_record().instruction_count()));
+        right_weighted_instruction_count
+            .cmp(&left_weighted_instruction_count)
+            .then_with(|| right.count().cmp(&left.count()))
+            .then_with(|| {
+                left.summary_record()
+                    .entry_address()
+                    .cmp(&right.summary_record().entry_address())
+            })
+            .then_with(|| {
+                left.summary_record()
+                    .instruction_set()
+                    .id()
+                    .cmp(&right.summary_record().instruction_set().id())
+            })
+    });
+    top_samples.truncate(EFFECT_GRAPH_STARTUP_SUMMARY_TOP_SHAPE_SAMPLE_COUNT);
     top_samples
 }
 

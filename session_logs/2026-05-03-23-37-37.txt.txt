@@ -1,0 +1,33 @@
+GBA effect graph hot summary shape audit
+
+Context
+- Continued from startup/refined ROM block warmup. The owner wanted clearer Mario & Luigi stats for what can actually compress into better IR.
+- The raw hit/miss PC sample view was too noisy and only kept the top PC samples, so it could not answer which summary ranges are hot.
+
+Changes
+- Added runtime diagnostic aggregation for startup summary hits by summary shape.
+- Shape samples retain source, summary record, hit count, and are snapshotted as the top 64 by weighted instruction count.
+- Exposed RuntimeGbaEffectGraphStartupSummaryShapeSample through runtime-gba-session.
+- Added app-headless JSON/console output for effect_graph_startup_summary_hot_shapes.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md with the Mario & Luigi hot-shape checkpoint.
+
+Result
+- Mario & Luigi three-second diagnostics smoke reached VisibleProgress.
+- New capture: captures/gba-boot-smoke-mario-luigi-effect-graph-hot-summary-shapes-2026-05-04.json.
+- The run reported startup_summary=1239/11304, exec_candidates=1184, and top 64 hot summary shapes covering 1072 hits with 18761 weighted instructions.
+- Top hot shapes are Thumb, memory-effect, mostly straight-line optimizable:
+  - baseline:thumb:08017FDC-08018048, hits=103, instr=54, weight=5562.
+  - baseline:thumb:081DA828-081DA83E, hits=460, instr=11, weight=5060.
+  - baseline:thumb:081DA72A-081DA770, hits=76, instr=35, weight=2660.
+- Top 64 hot shapes include 1037 straight-line candidate hits and 1068 memory-effect hits, so the next IR slice should target hot straight-line memory-effect summaries first.
+
+Verification
+- cargo fmt
+- cargo test -p runtime-gba-session -p app-headless
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-effect-graph-hot-summary-shapes-2026-05-04.json"
+- cargo test --workspace
+- git diff --check
+
+Next
+- Use the hot summary shape table to lower the first graph-selected summaries into machine-local IR/executable spans with cheap fallback.
+- Prefer startup/off-thread preparation for immutable ROM lowering; rayon or equivalent parallel primitives are appropriate once candidate selection is shape-based rather than static length only.

@@ -7,7 +7,7 @@ use std::sync::{
 
 const MAX_REFINED_STARTUP_ANALYSIS_PUBLICATION_COUNT: usize = 8;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum RuntimeGbaEffectGraphStartupSummarySource {
     Baseline,
     Refined,
