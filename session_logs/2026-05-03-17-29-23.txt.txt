@@ -1,0 +1,28 @@
+GBA direct-safe executable span cleanup.
+
+Context
+- Continued the effect-over-instruction architecture lane after removing register-only effect staging.
+- The direct-safe span executor still built a fixed-size prepared span tape before entering the run loop, then also had an on-demand current-op fallback path.
+- That kept span execution looking like a staged list of one-instruction plans instead of a direct current-effect loop with carried proof.
+
+Changes
+- Removed `GbaMachineArm7tdmiDirectSafeExecutableSpanTape`.
+- Removed the fixed op array and up-front span-tape preparation from `execute_direct_safe_cursor_span_run`.
+- The span run now repeatedly prepares/executes the current direct-safe effect and carries the preproved next plan through `consume_next_cursor_with_preproved_plan`.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine executable_span --lib`
+- `cargo test -p emulation-gba-machine direct_safe --lib`
+- `cargo test --workspace`
+- Release boot smoke:
+  `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --gba-count 4 --step-collection diagnostics --duration-seconds 2 --poll-ms 16 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-04-direct-span-loop-diagnostics.json"`
+
+Results
+- Mario & Luigi idle: `VisibleProgress`, frames=108, direct_safe_span_runs=227758/306884/max15.
+- Mario & Luigi tap-a-start: `VisibleProgress`, frames=108, direct_safe_span_runs=225205/303032/max15.
+- Treat this as shape cleanup and removal of a span staging layer, not a claimed production perf win.
+
+Next
+- Keep driving toward fewer per-op direct-safe executions under a runtime window.
+- The next meaningful area is direct-safe memory-plan misses: unsupported IO regions and block-transfer cursor mismatches still dominate why spans cannot extend farther.
