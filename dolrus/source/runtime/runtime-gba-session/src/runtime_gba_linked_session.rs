@@ -92,6 +92,45 @@ struct RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
     skipped: bool,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct RuntimeGbaEffectGraphPrewarmCandidate {
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    instruction_count: u32,
+    has_memory_effect: bool,
+    starts_at_memory_effect: bool,
+}
+
+impl RuntimeGbaEffectGraphPrewarmCandidate {
+    const fn new(
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        instruction_count: u32,
+        has_memory_effect: bool,
+        starts_at_memory_effect: bool,
+    ) -> Self {
+        Self {
+            instruction_address,
+            execution_mode,
+            instruction_count,
+            has_memory_effect,
+            starts_at_memory_effect,
+        }
+    }
+
+    const fn dedup_key(self) -> (u32, ArmExecutionMode) {
+        (self.instruction_address, self.execution_mode)
+    }
+
+    fn into_warmup_candidate(self) -> GbaMachineArm7tdmiRomBlockWarmupCandidate {
+        GbaMachineArm7tdmiRomBlockWarmupCandidate::new(
+            self.instruction_address,
+            self.execution_mode,
+            u16::try_from(self.instruction_count).unwrap_or(u16::MAX),
+        )
+    }
+}
+
 pub struct RuntimeGbaLinkedSession {
     primary_rom_path: PathBuf,
     rom_load_plan: Arc<GbaCartridgeRomLoadPlan>,
@@ -673,31 +712,34 @@ fn effect_graph_prewarm_candidates(
     let mut candidates = Vec::new();
     collect_effect_graph_refinement_prewarm_candidates(analysis.arm_linear_bundle().executable_spans(), &mut candidates);
     collect_effect_graph_refinement_prewarm_candidates(analysis.thumb_linear_bundle().executable_spans(), &mut candidates);
-    candidates.sort_by(|left, right| {
-        right
-            .3
-            .cmp(&left.3)
-            .then_with(|| right.2.cmp(&left.2))
-            .then_with(|| left.0.cmp(&right.0))
-            .then_with(|| {
-                left.1
-                    .instruction_width_bytes()
-                    .cmp(&right.1.instruction_width_bytes())
-            })
-    });
-    candidates.dedup_by_key(|candidate| (candidate.0, candidate.1));
+    sort_effect_graph_prewarm_candidates(&mut candidates);
+    candidates.dedup_by_key(|candidate| candidate.dedup_key());
     candidates
         .into_iter()
         .take(max_candidate_count)
-        .map(|(instruction_address, execution_mode, instruction_count, _has_memory_effect)| {
-            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(instruction_address, execution_mode, u16::try_from(instruction_count).unwrap_or(u16::MAX))
-        })
+        .map(RuntimeGbaEffectGraphPrewarmCandidate::into_warmup_candidate)
         .collect()
+}
+
+fn sort_effect_graph_prewarm_candidates(candidates: &mut [RuntimeGbaEffectGraphPrewarmCandidate]) {
+    candidates.sort_by(|left, right| {
+        right
+            .has_memory_effect
+            .cmp(&left.has_memory_effect)
+            .then_with(|| right.starts_at_memory_effect.cmp(&left.starts_at_memory_effect))
+            .then_with(|| right.instruction_count.cmp(&left.instruction_count))
+            .then_with(|| left.instruction_address.cmp(&right.instruction_address))
+            .then_with(|| {
+                left.execution_mode
+                    .instruction_width_bytes()
+                    .cmp(&right.execution_mode.instruction_width_bytes())
+            })
+    });
 }
 
 fn collect_effect_graph_refinement_prewarm_candidates(
     executable_spans: &[EffectGraphExecutableSpanRecord],
-    candidates: &mut Vec<(u32, ArmExecutionMode, u32, bool)>,
+    candidates: &mut Vec<RuntimeGbaEffectGraphPrewarmCandidate>,
 ) {
     candidates.extend(executable_spans.iter().copied().filter_map(|executable_span| {
         let execution_mode = match executable_span.instruction_set() {
@@ -706,11 +748,12 @@ fn collect_effect_graph_refinement_prewarm_candidates(
             _ => return None,
         };
         let instruction_address = u32::try_from(executable_span.entry_address()).ok()?;
-        Some((
+        Some(RuntimeGbaEffectGraphPrewarmCandidate::new(
             instruction_address,
             execution_mode,
             executable_span.instruction_count(),
             executable_span.has_memory_effect(),
+            false,
         ))
     }));
     candidates.extend(executable_spans.iter().copied().filter_map(|executable_span| {
@@ -728,7 +771,13 @@ fn collect_effect_graph_refinement_prewarm_candidates(
         };
         let instruction_count = executable_span_instruction_count_from_address(executable_span, memory_effect_address, execution_mode)?;
         let instruction_address = u32::try_from(memory_effect_address).ok()?;
-        Some((instruction_address, execution_mode, instruction_count, true))
+        Some(RuntimeGbaEffectGraphPrewarmCandidate::new(
+            instruction_address,
+            execution_mode,
+            instruction_count,
+            true,
+            true,
+        ))
     }));
 }
 
@@ -905,7 +954,8 @@ fn find_writable_published_frame_slot_index<Frame>(
 
 #[cfg(test)]
 mod tests {
-    use super::find_writable_published_frame_slot_index;
+    use super::{RuntimeGbaEffectGraphPrewarmCandidate, find_writable_published_frame_slot_index, sort_effect_graph_prewarm_candidates};
+    use emulation_arm_core::ArmExecutionMode;
     use std::sync::Arc;
 
     #[test]
@@ -926,5 +976,20 @@ mod tests {
         let writable_slot_index = find_writable_published_frame_slot_index(&published_frames, 0);
 
         assert_eq!(writable_slot_index, None);
+    }
+
+    #[test]
+    fn effect_graph_prewarm_sort_prefers_memory_tail_candidates() {
+        let mut candidates = [
+            RuntimeGbaEffectGraphPrewarmCandidate::new(0x0800_0000, ArmExecutionMode::Thumb, 64, true, false),
+            RuntimeGbaEffectGraphPrewarmCandidate::new(0x0800_0040, ArmExecutionMode::Thumb, 8, true, true),
+            RuntimeGbaEffectGraphPrewarmCandidate::new(0x0800_0080, ArmExecutionMode::Thumb, 64, false, false),
+        ];
+
+        sort_effect_graph_prewarm_candidates(&mut candidates);
+
+        assert_eq!(candidates[0].instruction_address, 0x0800_0040);
+        assert_eq!(candidates[1].instruction_address, 0x0800_0000);
+        assert_eq!(candidates[2].instruction_address, 0x0800_0080);
     }
 }

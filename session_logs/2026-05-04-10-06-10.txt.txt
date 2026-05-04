@@ -1,0 +1,28 @@
+GBA effect graph memory-tail prewarm priority
+
+Context
+- Continued immediately after executable spans started carrying `first_memory_effect_address`.
+- The prior slice emitted both span-entry and memory-tail prewarm candidates, but candidate ranking still favored long span-entry candidates before shorter memory-tail candidates.
+- Since the next architecture target is direct memory-effect span/IR execution, memory-tail starts are the better bounded-prewarm target when candidate slots are scarce.
+
+Changes
+- Replaced the tuple-based runtime graph prewarm candidate with a named `RuntimeGbaEffectGraphPrewarmCandidate`.
+- Added a candidate flag for `starts_at_memory_effect`.
+- Changed ranking to prefer memory-effect candidates, then memory-tail starts, then instruction count.
+- Added a unit test proving memory-tail candidates sort ahead of longer span-entry candidates.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the checkpoint.
+
+Result
+- Mario & Luigi three-second diagnostics smoke reached VisibleProgress.
+- New capture: `captures/gba-boot-smoke-mario-luigi-effect-graph-memory-tail-priority-2026-05-04.json`.
+- The run reports `startup_summary=1327/12936`, `exec_candidates=1270`, startup `prewarm=58/64`, and refined `prewarm=14/14`.
+- This is still conservative block-cache warming, but the bounded candidate set is now intentionally aimed at addresses that can enter direct memory-effect execution.
+
+Verification
+- cargo fmt
+- cargo test -p runtime-gba-session
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-effect-graph-memory-tail-priority-2026-05-04.json"
+
+Next
+- Continue from graph-selected memory-tail candidates into a first actual machine-local memory-effect IR/span executor, likely by reusing the existing direct-safe memory-plan proof/execution surfaces behind a small span-level wrapper.
