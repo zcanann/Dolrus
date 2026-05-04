@@ -1,0 +1,34 @@
+Delayed DMA control active-tail checkpoint.
+
+Context:
+- Continued the runtime-performance loop after the PPU block-store checkpoint.
+- Fresh Mario & Luigi diagnostics still showed DMA store fences as the largest direct-safe miss bucket, with remaining `no_proof_dma_control` mostly delayed special/HBlank/VBlank control writes that had no currently pending DMA.
+
+Changes:
+- Widened the Thumb safe-IO active-tail store path so delayed DMA control writes can execute directly when the target DMA channel is currently disabled.
+- Marked delayed DMA control stores as requiring a runtime-window flush after the store. Immediate DMA control stores keep the existing post-instruction DMA behavior; DMA setup register writes remain gated on disabled channels.
+- Applied the same delayed-control flush contract to word count/control stores and Thumb store-multiple safety checks.
+- Added focused parity tests for:
+  - `STRH` to `DMA3CNT_HI` with HBlank timing.
+  - word store to `DMA3CNT_LO/HI` with HBlank timing.
+- Recorded the measurement in `docs/architecture/gba-performance-next-architecture-wins.md`.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_hblank_dma_halfword_control_store_flushes_runtime_window_and_matches_generic_entry_runtime_state -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_hblank_dma_count_control_word_store_flushes_runtime_window_and_matches_generic_entry_runtime_state -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_immediate_dma_word_store_services_post_instruction_dma -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_immediate_disabled_dma_source_word_store_matches_generic_entry_runtime_state -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_immediate_enabled_dma_source_word_store_uses_generic_tail -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-delayed-dma-control-fast-path-2026-05-04.json"`
+- `cargo test --workspace`
+
+Smoke result:
+- `VisibleProgress`, `load_ms=809`, `first_frame_ms=98`, `frames=170`, `unique_nonblank=64`.
+- `no_proof_dma_control` special/no-pending fell from `78` to `1`.
+- DMA store fences fell from `12601` to `12525`.
+- Remaining large fences are still DMA setup/immediate MMIO, interrupt IRQ delay, and display deadline.
+
+Next:
+- Continue looking for a higher-leverage IR/span bridge. The graph path is publishing executable spans and warming blocks, but foreground execution still mostly consumes local active-tail/direct-safe machinery.
+- If staying tactical, the next DMA cluster is mostly setup stores to disabled DMA source/destination/count registers and immediate DMA post-instruction fences; avoid broadening those unless the runtime/DMA ordering contract is explicit.
