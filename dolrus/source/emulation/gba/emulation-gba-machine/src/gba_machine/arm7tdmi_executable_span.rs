@@ -523,6 +523,21 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         Ok(())
     }
 
+    pub(super) fn observe_multi_op_direct_safe_cursor_before_register_only_probe(
+        &mut self,
+        machine: &mut GbaMachine,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<(), DolrusError> {
+        if self.should_skip_register_only_probe()
+            || active_block_tail_cursor.memory_plan_kind() == GbaMachineArm7tdmiBlockMemoryPlanKind::None
+            || active_block_tail_cursor.remaining_direct_safe_memory_plan_run_op_count() <= 1
+        {
+            return Ok(());
+        }
+
+        self.observe_direct_safe_cursor(machine, active_block_tail_cursor)
+    }
+
     pub(super) fn observe_next_direct_safe_cursor(
         &mut self,
         machine: &mut GbaMachine,

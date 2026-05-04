@@ -1,0 +1,27 @@
+Continued `docs/architecture/gba-performance-next-architecture-wins.md` after direct-safe memory-tail readiness attribution.
+
+Implemented an earlier direct-safe span entry in the active-tail loop:
+
+- `GbaMachineArm7tdmiActiveTailExecutableSpanCandidate` can now observe a multi-op direct-safe memory cursor before the register-only run probe.
+- `execute_runtime_safe_active_block_tail_loop` calls that observation before deciding whether to enter a direct-safe span run.
+- The proof/execution path is unchanged; this only moves the existing direct-safe span observation earlier for cursors whose cached block metadata already reports more than one contiguous direct-safe memory-plan op.
+- Added a regression assertion in the contiguous Thumb direct-safe load-tail test that the two-load direct-safe path skips the register-only unavailable fallback.
+
+Captured a new Mario & Luigi diagnostics smoke:
+
+- `captures/gba-boot-smoke-mario-luigi-direct-safe-before-register-probe-2026-05-04.json`
+- Result: `VisibleProgress`.
+- Startup graph warmup still reports `memory_tail_prewarm=58/64` and `memory_tail_direct_safe=58/58/max64`.
+- Direct-safe span runs: `330773/462907/max15`.
+- `register_only_run_unavailable` fell to `269260` from the prior ~375k range in the recent readiness smoke.
+- Tradeoff: `direct_safe_memory_plan_missing` rose to `131923`, and direct-safe missing probe details rose too. This is because unsupported memory-region cursors now try direct-safe proof before falling back.
+
+Verification so far:
+
+- `cargo fmt`.
+- `cargo test -p emulation-gba-machine`.
+- Mario & Luigi release diagnostics smoke listed above.
+
+Next useful step:
+
+- Keep the early direct-safe observation, but refine its predicate so it is biased toward graph-selected memory-tail entries or entries whose previous warmup/readiness proved useful, instead of every multi-op memory-plan cursor in unsupported regions.

@@ -16,6 +16,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
     let mut register_only_run_setup_is_trusted = false;
     let mut active_executable_span_candidate = GbaMachineArm7tdmiActiveTailExecutableSpanCandidate::default();
     loop {
+        active_executable_span_candidate.observe_multi_op_direct_safe_cursor_before_register_only_probe(machine, active_block_tail_cursor)?;
         let direct_safe_executable_span_is_active = active_executable_span_candidate.should_skip_register_only_probe();
         let current_register_only_run_setup_is_trusted = if direct_safe_executable_span_is_active {
             false

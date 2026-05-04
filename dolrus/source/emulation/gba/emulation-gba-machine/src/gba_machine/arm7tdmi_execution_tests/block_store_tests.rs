@@ -2544,6 +2544,11 @@ fn contiguous_direct_safe_thumb_immediate_load_tail_records_executable_span() {
         performance_counters.direct_safe_memory_plan_instruction_count() >= 2,
         "expected performance counters to observe at least two direct-safe memory-plan instructions"
     );
+    assert_eq!(
+        performance_counters.fallback_reason_count(GbaMachineArm7tdmiBlockFallbackReason::RegisterOnlyRunUnavailable),
+        0,
+        "expected multi-op direct-safe memory tails to skip the register-only miss probe"
+    );
     let direct_safe_span_candidate_count = performance_counters.runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_count();
     assert!(
         direct_safe_span_candidate_count <= 1,
