@@ -1,0 +1,20 @@
+Continued the GBA performance architecture lane after `30ba72d3`.
+
+Recovered the broad direct-safe-before-register-probe win without the earlier missing-plan counter spike:
+- Added a trusted quiet constructor for direct-safe executable spans from active-tail cursors.
+- The pre-register-probe multi-op direct-safe observation now uses the trusted/no-fallback proof path instead of the counter-recording current-proof path.
+- The quiet pre-probe still respects `execution_diagnostics_enabled`, so diagnostics/generic execution modes do not accidentally take direct-safe paths.
+- Re-broadened the pre-register-probe observation to all multi-op direct-safe memory-plan cursors, not only graph-marked memory tails.
+- Kept the regular direct-safe step path on the existing counter-recording proof path, so real direct-safe fallback misses still show up in diagnostics.
+- Strengthened the contiguous Thumb direct-safe load-tail test: the direct-safe machine skips the register-only unavailable fallback and does not record quiet failed eligibility probes as `DirectSafeMemoryPlanMissing`, while the diagnostics/generic machine remains generic.
+
+Captured `captures/gba-boot-smoke-mario-luigi-quiet-direct-safe-preprobe-2026-05-04.json`.
+Result: Mario & Luigi idle diagnostics reaches `VisibleProgress`; `register_only_run_unavailable=269291`, recovering the broad preprobe reduction from the prior ~374k range. `direct_safe_memory_plan_missing=102321`, back near the baseline instead of the earlier broad-probe spike to `131923`.
+
+Conclusion: this is a real executor-side win. Quiet eligibility probing lets the active-tail loop enter proven direct-safe spans before wasting a register-only run probe, without treating unsupported-region eligibility misses as executed fallback misses.
+
+Verification so far:
+- `cargo test -p emulation-gba-machine contiguous_direct_safe_thumb_immediate_load_tail_records_executable_span`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-quiet-direct-safe-preprobe-2026-05-04.json"`
+- `cargo test --workspace`
+- `git diff --check`

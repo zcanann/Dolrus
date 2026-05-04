@@ -1153,10 +1153,6 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
         self.remaining_direct_safe_memory_plan_run_op_count
     }
 
-    pub(super) const fn graph_memory_tail_direct_safe_run_op_count(self) -> u16 {
-        self.graph_memory_tail_direct_safe_run_op_count
-    }
-
     pub(super) fn trusted_next_tail_cursor_after_one_op(self) -> Option<Self> {
         let next_op_offset = self.active_block_cursor.next_op_offset.checked_add(1)?;
         self.next_tail_cursor_after_one_op.map(|continuation| {
