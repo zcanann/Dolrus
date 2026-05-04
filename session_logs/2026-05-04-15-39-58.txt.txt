@@ -1,0 +1,33 @@
+Session log: 2026-05-04 15:39:58
+
+Summary:
+- Continued runtime work after the post-instruction DMA service checkpoint.
+- Targeted the remaining DMA setup-store miss pressure with a narrower proof than the earlier broad MMIO write experiment.
+
+Changes:
+- Allowed active-tail safe-IO Thumb stores to execute DMA setup writes only when the target channel is currently disabled and no DMA transfer is pending.
+- Covered DMA source/destination word setup stores and halfword source/destination/count setup stores under that disabled-channel guard.
+- Kept enabled channel setup writes, event-timed control writes, and broad MMIO store surfaces generic.
+- Added focused runtime parity tests for disabled DMA source word setup stores and enabled-channel rejection.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the new diagnostics capture and counter movement.
+
+Results:
+- Wrote `captures/gba-boot-smoke-mario-luigi-disabled-dma-setup-store-fast-path-2026-05-04.json`.
+- The three-second Mario & Luigi diagnostics smoke reached `VisibleProgress` with `load_ms=699`, `first_frame_ms=81`, `frames=170`, and `nonblank_unique=64`.
+- Generic ARM7TDMI execution dropped to `634904`.
+- Direct-safe instructions rose to `490884`.
+- `direct_safe_memory_plan_missing` dropped to `36817`.
+- DMA store fence pressure dropped from the previous `17284` to `12613`.
+- DMA setup offsets moved materially: `0x0D8` fell from `6870` to `4467`, and `0x0D4` fell from `6732` to `4392`.
+- Remaining DMA misses are still enabled/event-sensitive setup/control traffic and should wait for a richer fence/runtime-window model.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine dma_source_word_store -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_immediate_dma_word_store_services_post_instruction_dma -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-disabled-dma-setup-store-fast-path-2026-05-04.json"`
+- `cargo test --workspace`
+
+Next:
+- Do not broaden DMA setup/control writes without explicit runtime-window/fence handling for enabled/event-timed channels.
+- Remaining store leaders are interrupt, display, and DMA event-sensitive writes. The next slice should either build the MMIO write fence executor or return to durable graph-span/IR lowering.

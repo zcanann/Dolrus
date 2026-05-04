@@ -2309,15 +2309,16 @@ impl GbaMachine {
         if self.dma_controller.pending_channel().is_some() {
             return Ok(false);
         }
-        let Some((channel_id, is_control_register)) = dma_halfword_store_target(store_address) else {
+        let Some((channel_id, target)) = dma_halfword_store_target(store_address) else {
             return Ok(false);
         };
-        if !is_control_register {
-            return Ok(false);
+        match target {
+            DmaRegisterStoreTarget::Control => {
+                let stored_control = GbaDmaControl::new(stored_value).masked_for_channel(channel_id);
+                Ok(!stored_control.enabled() || stored_control.timing() == GbaDmaTransferTiming::Immediate)
+            }
+            DmaRegisterStoreTarget::Setup => self.dma_channel_is_disabled(channel_id),
         }
-
-        let stored_control = GbaDmaControl::new(stored_value).masked_for_channel(channel_id);
-        Ok(!stored_control.enabled() || stored_control.timing() == GbaDmaTransferTiming::Immediate)
     }
 
     fn dma_word_store_can_execute_in_active_tail(
@@ -2328,12 +2329,28 @@ impl GbaMachine {
         if self.dma_controller.pending_channel().is_some() {
             return Ok(false);
         }
-        let Some(channel_id) = dma_count_control_word_store_target(store_address) else {
+        let Some((channel_id, target)) = dma_word_store_target(store_address) else {
             return Ok(false);
         };
 
-        let stored_control = GbaDmaControl::new((stored_value >> 16) as u16).masked_for_channel(channel_id);
-        Ok(!stored_control.enabled() || stored_control.timing() == GbaDmaTransferTiming::Immediate)
+        match target {
+            DmaRegisterStoreTarget::Control => {
+                let stored_control = GbaDmaControl::new((stored_value >> 16) as u16).masked_for_channel(channel_id);
+                Ok(!stored_control.enabled() || stored_control.timing() == GbaDmaTransferTiming::Immediate)
+            }
+            DmaRegisterStoreTarget::Setup => self.dma_channel_is_disabled(channel_id),
+        }
+    }
+
+    fn dma_channel_is_disabled(
+        &self,
+        channel_id: GbaDmaChannelId,
+    ) -> Result<bool, DolrusError> {
+        let register_bank = self.memory_map.io_register_bank()?;
+        let control_value = register_bank.read_halfword(u32::from(channel_id.control_register_offset()))?;
+        Ok(!GbaDmaControl::new(control_value)
+            .masked_for_channel(channel_id)
+            .enabled())
     }
 
     fn record_direct_safe_memory_plan_missing_diagnostic(
@@ -4230,13 +4247,19 @@ const fn thumb_load_store_operation_is_direct_safe_store(operation: Arm7tdmiThum
     )
 }
 
-fn dma_halfword_store_target(store_address: u32) -> Option<(GbaDmaChannelId, bool)> {
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum DmaRegisterStoreTarget {
+    Control,
+    Setup,
+}
+
+fn dma_halfword_store_target(store_address: u32) -> Option<(GbaDmaChannelId, DmaRegisterStoreTarget)> {
     let register_offset = store_address
         .checked_sub(GBA_IO_START_ADDRESS)
         .and_then(|local_address| u16::try_from(local_address).ok())?;
     for channel_id in GbaDmaChannelId::ALL {
         if register_offset == channel_id.control_register_offset() {
-            return Some((channel_id, true));
+            return Some((channel_id, DmaRegisterStoreTarget::Control));
         }
 
         let (source_low_offset, source_high_offset) = channel_id.source_register_offsets();
@@ -4247,20 +4270,34 @@ fn dma_halfword_store_target(store_address: u32) -> Option<(GbaDmaChannelId, boo
             || register_offset == destination_high_offset
             || register_offset == channel_id.transfer_unit_count_register_offset()
         {
-            return Some((channel_id, false));
+            return Some((channel_id, DmaRegisterStoreTarget::Setup));
         }
     }
 
     None
 }
 
-fn dma_count_control_word_store_target(store_address: u32) -> Option<GbaDmaChannelId> {
+fn dma_word_store_target(store_address: u32) -> Option<(GbaDmaChannelId, DmaRegisterStoreTarget)> {
     let register_offset = store_address
         .checked_sub(GBA_IO_START_ADDRESS)
         .and_then(|local_address| u16::try_from(local_address).ok())?;
-    GbaDmaChannelId::ALL
-        .into_iter()
-        .find(|channel_id| register_offset == channel_id.transfer_unit_count_register_offset())
+    for channel_id in GbaDmaChannelId::ALL {
+        let (source_low_offset, _) = channel_id.source_register_offsets();
+        if register_offset == source_low_offset {
+            return Some((channel_id, DmaRegisterStoreTarget::Setup));
+        }
+
+        let (destination_low_offset, _) = channel_id.destination_register_offsets();
+        if register_offset == destination_low_offset {
+            return Some((channel_id, DmaRegisterStoreTarget::Setup));
+        }
+
+        if register_offset == channel_id.transfer_unit_count_register_offset() {
+            return Some((channel_id, DmaRegisterStoreTarget::Control));
+        }
+    }
+
+    None
 }
 
 fn checked_thumb_block_transfer_word_address(
