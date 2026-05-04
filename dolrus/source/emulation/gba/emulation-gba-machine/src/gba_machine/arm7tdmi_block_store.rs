@@ -966,7 +966,6 @@ impl DecodedBlockOpSlab {
             .copied()
     }
 
-    #[cfg(test)]
     fn graph_memory_tail_direct_safe_run_op_count(
         &self,
         block_op_index: usize,
@@ -2006,6 +2005,35 @@ impl GbaMachineArm7tdmiBlockStore {
             .mark_graph_memory_tail_direct_safe_run_op_count(first_op_index, direct_safe_memory_plan_run_op_count)
     }
 
+    fn record_cached_block_graph_memory_tail_direct_safe_run_op_counts(
+        &mut self,
+        block_handle: ArenaHandle,
+    ) -> Option<()> {
+        if !self.headers.is_valid_handle(block_handle) {
+            return None;
+        }
+
+        let header = *self.headers.get(block_handle);
+        if header.op_count == 0 || !self.execution_region_proof_is_current(header.execution_region_proof) {
+            return None;
+        }
+
+        let first_op_index = usize::try_from(header.first_op_index).ok()?;
+        let end_op_index = first_op_index.checked_add(usize::from(header.op_count))?;
+        for block_op_index in first_op_index..end_op_index {
+            let graph_memory_tail_direct_safe_run_op_count = self
+                .ops
+                .graph_memory_tail_direct_safe_run_op_count(block_op_index)?;
+            if graph_memory_tail_direct_safe_run_op_count == 0 {
+                continue;
+            }
+            let instruction_address = self.ops.instruction_address(block_op_index)?;
+            self.record_graph_memory_tail_direct_safe_run_op_count(instruction_address, header.execution_mode, graph_memory_tail_direct_safe_run_op_count);
+        }
+
+        Some(())
+    }
+
     fn page_generation(
         &self,
         lane_selector: Arm7tdmiBlockLaneSelector,
@@ -2973,6 +3001,8 @@ impl GbaMachine {
                     candidate.execution_mode(),
                     direct_safe_memory_plan_run_op_count,
                 );
+            self.arm7tdmi_block_store
+                .record_cached_block_graph_memory_tail_direct_safe_run_op_counts(block_handle);
             direct_safe_memory_plan_run_op_count
         } else {
             self.arm7tdmi_block_store
@@ -3979,6 +4009,12 @@ mod tests {
             2
         );
         assert_eq!(
+            machine
+                .arm7tdmi_block_store
+                .graph_memory_tail_direct_safe_run_op_count(0x0800_0002, ArmExecutionMode::Thumb),
+            1
+        );
+        assert_eq!(
             cached_rom_block_graph_memory_tail_direct_safe_run_count(&machine, 0x0800_0000, ArmExecutionMode::Thumb, 1),
             1
         );
@@ -4003,6 +4039,12 @@ mod tests {
                 .arm7tdmi_block_store
                 .graph_memory_tail_direct_safe_run_op_count(0x0800_0000, ArmExecutionMode::Thumb),
             2
+        );
+        assert_eq!(
+            second_machine
+                .arm7tdmi_block_store
+                .graph_memory_tail_direct_safe_run_op_count(0x0800_0002, ArmExecutionMode::Thumb),
+            1
         );
         assert_eq!(
             cached_rom_block_graph_memory_tail_direct_safe_run_count(&second_machine, 0x0800_0000, ArmExecutionMode::Thumb, 1),

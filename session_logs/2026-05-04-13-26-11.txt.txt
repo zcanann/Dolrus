@@ -1,0 +1,23 @@
+Continued GBA graph-tail runtime-entry work after the address-keyed probe showed zero multi-op foreground hits.
+
+Changes:
+- When graph memory-tail warmup marks a cached block entry with a direct-safe run, the machine-local address-keyed graph-tail table now records every op in the marked run, not just the first memory-tail address.
+- Exposed the cached-block op graph-tail run-count reader to production code so the address table can be filled from the marked block metadata.
+- Extended the warmup regression to prove both the first and second Thumb op addresses are recorded in the machine-local table, including the second-machine shared-ROM import case.
+- Documented the new smoke result in `docs/architecture/gba-performance-next-architecture-wins.md`.
+
+Verification:
+- `cargo test -p emulation-gba-machine graph_memory_tail_warmup_reports_entry_direct_safe_memory_run_count -- --nocapture`
+- Release smoke:
+  `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-graph-tail-address-keyed-full-run-2026-05-04.json"`
+
+Result:
+- The smoke reached `VisibleProgress`.
+- Startup graph memory-tail readiness remains strong: `memory_tail_direct_safe=58/58/max64`.
+- Graph-tail metadata now reaches foreground span execution at least in single-op form: `graph_direct_safe_span_runs=208/208/max1`.
+- The multi-op graph-tail counters remain zero: `graph_direct_safe_cursors=0/0/max0`, `graph_direct_safe_candidates=0/0/max0`.
+- That means the current cursor-overlap bridge is functionally alive but not a real runtime win; hot graph spans need durable block/span entry points rather than opportunistic active-tail discovery.
+
+Next:
+- Lower hot graph executable spans into foreground-consumable block/span entries or another explicit IR/span lookup path.
+- Stop spending more time on graph-tail cursor inference unless it collapses into the durable executable-span shape.
