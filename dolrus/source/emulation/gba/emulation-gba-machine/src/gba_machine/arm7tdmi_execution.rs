@@ -46,6 +46,7 @@ use super::arm7tdmi_timing::{
     register_only_materialized_instruction_timing_outcome, thumb_instruction_multiply_wait_cycle_count, thumb_instruction_register_shift_wait_cycle_count,
 };
 use super::hle_software_interrupt::{decode_hle_arm_software_interrupt, decode_hle_thumb_software_interrupt};
+use super::mmio_ownership::{GbaMachineOwnedMmioHalfwordKind, machine_owned_mmio_halfword_kind};
 use crate::gba_machine_arm7tdmi_instruction_step::{GbaMachineArm7tdmiInstructionExecutionOutcome, GbaMachineArm7tdmiInstructionStep};
 use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason,
@@ -348,6 +349,7 @@ pub(super) fn active_tail_cursor_is_condition_failed_arm_memory_plan(
 struct GbaMachineArm7tdmiSafeIoThumbStorePlan {
     address: u32,
     access_width: Arm7tdmiMemoryAccessWidth,
+    requires_runtime_flush_after_store: bool,
     stored_value: u32,
 }
 
@@ -375,6 +377,17 @@ const fn interrupt_control_halfword_store_can_execute_in_active_tail(store_addre
         store_address,
         GBA_IO_REGISTER_IE_ADDRESS | GBA_IO_REGISTER_IF_ADDRESS | GBA_IO_REGISTER_IME_ADDRESS
     )
+}
+
+fn ppu_halfword_store_can_execute_in_active_tail(store_address: u32) -> bool {
+    matches!(machine_owned_mmio_halfword_kind(store_address), Some(GbaMachineOwnedMmioHalfwordKind::Ppu))
+}
+
+fn safe_io_thumb_store_requires_runtime_flush_after_store(
+    store_address: u32,
+    access_width: Arm7tdmiMemoryAccessWidth,
+) -> bool {
+    access_width == Arm7tdmiMemoryAccessWidth::Halfword && ppu_halfword_store_can_execute_in_active_tail(store_address)
 }
 
 const THUMB_BLOCK_DATA_TRANSFER_CLASS_MASK: u16 = 0xF000;
@@ -957,7 +970,12 @@ impl GbaMachine {
             GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb(Arm7tdmiThumbOpcodeExecutionOutcome::LoadStore(Arm7tdmiThumbLoadStoreExecutionOutcome::Store)),
             None,
         );
-        Ok(Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)))
+        let active_tail_step = if safe_io_store_plan.requires_runtime_flush_after_store {
+            GbaMachineArm7tdmiActiveBlockTailInstructionStep::new_with_runtime_flush_after_read(instruction_step, next_tail_cursor)
+        } else {
+            GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)
+        };
+        Ok(Some(active_tail_step))
     }
 
     fn execute_safe_io_thumb_block_store_from_active_block_tail_cursor(
@@ -2382,6 +2400,7 @@ impl GbaMachine {
         Ok(Some(GbaMachineArm7tdmiSafeIoThumbStorePlan {
             address: store_address,
             access_width,
+            requires_runtime_flush_after_store: safe_io_thumb_store_requires_runtime_flush_after_store(store_address, access_width),
             stored_value,
         }))
     }
@@ -2396,6 +2415,9 @@ impl GbaMachine {
             Arm7tdmiMemoryAccessWidth::Halfword => {
                 let stored_halfword = stored_value as u16;
                 if interrupt_control_halfword_store_can_execute_in_active_tail(store_address) {
+                    return Ok(true);
+                }
+                if ppu_halfword_store_can_execute_in_active_tail(store_address) {
                     return Ok(true);
                 }
 

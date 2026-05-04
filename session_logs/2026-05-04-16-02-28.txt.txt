@@ -1,0 +1,33 @@
+GBA runtime PPU safe-IO store flush path
+
+Context
+- Continued from the pending-IRQ control store fast path.
+- The latest diagnostics capture still showed store-side pressure in the direct-safe unsupported IO buckets, especially `display_deadline` and DMA post-instruction fences.
+
+Changes
+- Added PPU-owned halfword MMIO stores to the Thumb safe-IO active-tail path.
+  - The direct path still uses `memory_view.store`, so writes route through the ordinary PPU MMIO dispatcher and shared MMIO deadline invalidation.
+  - PPU writes are marked as requiring a runtime flush after the store, reusing the same active-tail flush machinery used by volatile DISPSTAT/VCOUNT reads.
+- Added a focused DISPSTAT store regression:
+  - proves the direct path is taken,
+  - confirms a runtime flush is forced after the PPU MMIO write,
+  - compares direct and generic runtime-visible state.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_immediate_dispstat_halfword_store_flushes_runtime_window_and_matches_generic_entry_runtime_state -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-ppu-store-flush-fast-path-2026-05-04.json"`
+
+Smoke result
+- `VisibleProgress`
+- `load_ms=660`
+- `first_frame_ms=81`
+- `frames=166`
+- `unique_nonblank=64`
+- `direct_safe_memory_plan_missing=36465`
+- `direct_safe_store_fences=[dma_post_instruction=12577,interrupt_irq_delay=5921,display_deadline=1254,...]`
+- `direct_safe_tls_io=[immediate_store_word:dma=11642,immediate_load_halfword:non_io=5624,immediate_store_halfword:interrupt=4713,immediate_store_halfword:display=1254]`
+
+Notes
+- The display fence bucket dropped from the prior `1872` to `1254`, but total miss movement is modest because DMA and interrupt store pressure still dominate.
+- This is a conservative MMIO write/fence contract, not the missing IR-level runtime win.
