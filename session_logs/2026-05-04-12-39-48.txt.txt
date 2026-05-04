@@ -1,0 +1,33 @@
+Session: 2026-05-04 12:39:48
+
+Focus:
+- Responded to the owner profile showing startup effect-graph construction spending visible time in `HashMap` insert/get, `BTreeSet` contains/insert, and scalar ARM/Thumb ROM fact scans.
+- Chosen capability: shared ROM facts and startup launchability, specifically reducing pre-`T=0` graph-build tax without changing foreground emulation ordering.
+
+What changed:
+- Reworked `emulation-common-effect-graph` graph building to treat sorted/deduped instruction facts as the address arena.
+- Removed the per-build `HashMap<u64, usize>` and `BTreeSet<u64>` from effect graph audit construction.
+- Replaced block/routine start storage with owned sorted `Vec<u64>` address lists and binary-search membership.
+- Replaced fallthrough continuity checks in block construction with direct next-instruction address checks, avoiding address lookup on the common straight-line path.
+- Added rayon to `runtime-gba-session` and parallelized large immutable ARM/Thumb ROM fact collection while keeping small scans serial.
+- Documented the checkpoint in `docs/architecture/gba-performance-next-architecture-wins.md`.
+
+Measurement:
+- `captures/gba-boot-smoke-mario-luigi-effect-graph-rayon-startup-2026-05-04.json`
+- `captures/gba-boot-smoke-mario-luigi-effect-graph-rayon-startup-warm-2026-05-04.json`
+- Four-GBA live Mario & Luigi smoke reached `VisibleProgress`.
+- Compile-adjacent run reported `load_ms=635`, `first_frame_ms=49`, `frames=169`, `unique=64`, `nonblank_unique=64`.
+- Warm direct-executable run reported `load_ms=628`, `first_frame_ms=49`, `frames=169`, `unique=64`, `nonblank_unique=64`.
+- Treat these as launch-path sanity checks rather than a full before/after benchmark because no paired baseline was rerun in the same binary/cache conditions.
+
+Verification:
+- `cargo test -p emulation-common-effect-graph`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis -- --nocapture`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 4 --step-collection live --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-effect-graph-rayon-startup-2026-05-04.json"`
+- `.\target\release\app-headless.exe gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 4 --step-collection live --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-effect-graph-rayon-startup-warm-2026-05-04.json"`
+- `git diff --check`
+
+Next useful target:
+- Get a clean before/after startup-only timing measurement after the release binary is already warm.
+- Continue toward explicit graph-tail span/IR entry points; the foreground CPU profile will not move enough while published summaries only warm existing block caches and execution remains mostly per-instruction.

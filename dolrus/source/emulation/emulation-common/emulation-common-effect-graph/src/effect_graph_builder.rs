@@ -1,5 +1,3 @@
-use std::collections::{BTreeSet, HashMap};
-
 use crate::{
     EffectGraphAuditSummary,
     effect_graph_instruction::{EffectGraphEdge, EffectGraphEdgeKind, EffectGraphInstructionClass, EffectGraphInstructionFacts},
@@ -104,20 +102,14 @@ pub fn build_effect_graph_audit_with_seed_addresses(
     summary.set_instruction_count(instruction_facts.len());
     count_instruction_classes(&instruction_facts, &mut summary);
 
-    let address_to_index = instruction_facts
-        .iter()
-        .enumerate()
-        .map(|(index, instruction)| (instruction.address(), index))
-        .collect::<HashMap<_, _>>();
-
-    let block_start_addresses = block_start_addresses(&instruction_facts, &address_to_index, seed_block_start_addresses);
-    let blocks = build_blocks(&instruction_facts, &address_to_index, &block_start_addresses, &mut summary);
+    let block_start_addresses = block_start_addresses(&instruction_facts, seed_block_start_addresses);
+    let blocks = build_blocks(&instruction_facts, &block_start_addresses, &mut summary);
     summary.set_block_count(blocks.len());
 
     let routine_candidate_addresses = routine_candidate_addresses(&instruction_facts);
     summary.set_routine_candidate_count(routine_candidate_addresses.len());
     summary.set_loop_candidate_count(summary.back_edge_count());
-    estimate_routine_candidates(&routine_candidate_addresses, &instruction_facts, &address_to_index, &mut summary);
+    estimate_routine_candidates(&routine_candidate_addresses, &instruction_facts, &mut summary);
 
     EffectGraphBuildReport::new(summary, blocks)
 }
@@ -141,39 +133,56 @@ fn count_instruction_classes(
 
 fn block_start_addresses(
     instruction_facts: &[EffectGraphInstructionFacts],
-    address_to_index: &HashMap<u64, usize>,
     seed_block_start_addresses: &[u64],
-) -> BTreeSet<u64> {
-    let mut block_starts = BTreeSet::new();
+) -> Vec<u64> {
+    let mut block_starts = Vec::new();
     if let Some(first_instruction) = instruction_facts.first() {
-        block_starts.insert(first_instruction.address());
+        block_starts.push(first_instruction.address());
     }
 
     for seed_address in seed_block_start_addresses {
-        if address_to_index.contains_key(seed_address) {
-            block_starts.insert(*seed_address);
+        if instruction_index_for_address(instruction_facts, *seed_address).is_some() {
+            block_starts.push(*seed_address);
         }
     }
 
     for instruction in instruction_facts {
         if starts_new_block_after_instruction(instruction) {
             if let Some(fallthrough_address) = instruction.fallthrough_address() {
-                if address_to_index.contains_key(&fallthrough_address) {
-                    block_starts.insert(fallthrough_address);
+                if instruction_index_for_address(instruction_facts, fallthrough_address).is_some() {
+                    block_starts.push(fallthrough_address);
                 }
             }
         }
 
         for edge in instruction.edges() {
             if let Some(target_address) = edge.target_address() {
-                if address_to_index.contains_key(&target_address) {
-                    block_starts.insert(target_address);
+                if instruction_index_for_address(instruction_facts, target_address).is_some() {
+                    block_starts.push(target_address);
                 }
             }
         }
     }
 
+    block_starts.sort_unstable();
+    block_starts.dedup();
     block_starts
+}
+
+fn instruction_index_for_address(
+    instruction_facts: &[EffectGraphInstructionFacts],
+    address: u64,
+) -> Option<usize> {
+    instruction_facts
+        .binary_search_by_key(&address, EffectGraphInstructionFacts::address)
+        .ok()
+}
+
+fn address_list_contains(
+    addresses: &[u64],
+    address: u64,
+) -> bool {
+    addresses.binary_search(&address).is_ok()
 }
 
 fn starts_new_block_after_instruction(instruction: &EffectGraphInstructionFacts) -> bool {
@@ -182,17 +191,16 @@ fn starts_new_block_after_instruction(instruction: &EffectGraphInstructionFacts)
 
 fn build_blocks(
     instruction_facts: &[EffectGraphInstructionFacts],
-    address_to_index: &HashMap<u64, usize>,
-    block_start_addresses: &BTreeSet<u64>,
+    block_start_addresses: &[u64],
     summary: &mut EffectGraphAuditSummary,
 ) -> Vec<EffectGraphBlock> {
     let mut blocks = Vec::new();
-    let mut index = 0usize;
+    let mut instruction_index = 0usize;
 
-    while index < instruction_facts.len() {
-        let start_instruction = &instruction_facts[index];
-        if !block_start_addresses.contains(&start_instruction.address()) {
-            index += 1;
+    while instruction_index < instruction_facts.len() {
+        let start_instruction = &instruction_facts[instruction_index];
+        if !address_list_contains(block_start_addresses, start_instruction.address()) {
+            instruction_index += 1;
             continue;
         }
 
@@ -204,9 +212,9 @@ fn build_blocks(
         let mut first_memory_effect_address = None;
         let mut is_optimizable_candidate = true;
 
-        while index < instruction_facts.len() {
-            let instruction = &instruction_facts[index];
-            if instruction_count > 0 && block_start_addresses.contains(&instruction.address()) {
+        while instruction_index < instruction_facts.len() {
+            let instruction = &instruction_facts[instruction_index];
+            if instruction_count > 0 && address_list_contains(block_start_addresses, instruction.address()) {
                 break;
             }
 
@@ -220,24 +228,25 @@ fn build_blocks(
             outgoing_edges.extend_from_slice(instruction.edges());
 
             if ends_block(instruction) {
-                index += 1;
+                instruction_index += 1;
                 break;
             }
 
             let Some(next_address) = instruction.fallthrough_address() else {
-                index += 1;
+                instruction_index += 1;
                 break;
             };
-            let Some(next_index) = address_to_index.get(&next_address).copied() else {
-                index += 1;
+            let next_instruction_index = instruction_index + 1;
+            let Some(next_instruction) = instruction_facts.get(next_instruction_index) else {
+                instruction_index += 1;
                 break;
             };
-            if next_index != index + 1 {
-                index += 1;
+            if next_instruction.address() != next_address {
+                instruction_index += 1;
                 break;
             }
 
-            index += 1;
+            instruction_index += 1;
         }
 
         for edge in &outgoing_edges {
@@ -285,38 +294,39 @@ fn ends_block(instruction: &EffectGraphInstructionFacts) -> bool {
             .any(|edge| !matches!(edge.kind(), EffectGraphEdgeKind::Fallthrough))
 }
 
-fn routine_candidate_addresses(instruction_facts: &[EffectGraphInstructionFacts]) -> BTreeSet<u64> {
-    let mut routine_candidate_addresses = BTreeSet::new();
+fn routine_candidate_addresses(instruction_facts: &[EffectGraphInstructionFacts]) -> Vec<u64> {
+    let mut routine_candidate_addresses = Vec::new();
     if let Some(first_instruction) = instruction_facts.first() {
-        routine_candidate_addresses.insert(first_instruction.address());
+        routine_candidate_addresses.push(first_instruction.address());
     }
 
     for instruction in instruction_facts {
         for edge in instruction.edges() {
             if edge.kind().is_call_like() {
                 if let Some(target_address) = edge.target_address() {
-                    routine_candidate_addresses.insert(target_address);
+                    routine_candidate_addresses.push(target_address);
                 }
             }
         }
     }
 
+    routine_candidate_addresses.sort_unstable();
+    routine_candidate_addresses.dedup();
     routine_candidate_addresses
 }
 
 fn estimate_routine_candidates(
-    routine_candidate_addresses: &BTreeSet<u64>,
+    routine_candidate_addresses: &[u64],
     instruction_facts: &[EffectGraphInstructionFacts],
-    address_to_index: &HashMap<u64, usize>,
     summary: &mut EffectGraphAuditSummary,
 ) {
     for routine_address in routine_candidate_addresses {
-        let Some(mut index) = address_to_index.get(routine_address).copied() else {
+        let Some(mut instruction_index) = instruction_index_for_address(instruction_facts, *routine_address) else {
             continue;
         };
         let mut scanned_instruction_count = 0usize;
         let mut is_optimizable_candidate = true;
-        while let Some(instruction) = instruction_facts.get(index) {
+        while let Some(instruction) = instruction_facts.get(instruction_index) {
             scanned_instruction_count = scanned_instruction_count.saturating_add(1);
             is_optimizable_candidate &= matches!(
                 instruction.class(),
@@ -331,7 +341,7 @@ fn estimate_routine_candidates(
             if instruction.has_terminal_edge() || scanned_instruction_count >= 128 {
                 break;
             }
-            index += 1;
+            instruction_index += 1;
         }
 
         if scanned_instruction_count > 1 && is_optimizable_candidate {

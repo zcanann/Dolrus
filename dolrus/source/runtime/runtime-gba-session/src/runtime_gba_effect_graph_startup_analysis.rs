@@ -4,6 +4,7 @@ use emulation_common_effect_graph::{
     EffectGraphSummaryHandle, EffectGraphSummaryRecord, EffectInstructionSet, build_effect_graph_audit_with_seed_addresses,
     build_effect_graph_summary_bundle_from_blocks,
 };
+use rayon::prelude::*;
 use std::thread;
 
 pub const GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS: u64 = 0x0800_0000;
@@ -11,6 +12,7 @@ const GBA_EFFECT_GRAPH_ROM_REGION_GENERATION: u64 = 0;
 const GBA_EFFECT_GRAPH_STARTUP_BUNDLE_GENERATION: u64 = 1;
 const GBA_EFFECT_GRAPH_REFINED_BUNDLE_GENERATION: u64 = 2;
 const GBA_EFFECT_GRAPH_REFINEMENT_MAX_INSTRUCTIONS_PER_SEED: usize = 64;
+const GBA_EFFECT_GRAPH_PARALLEL_MIN_INSTRUCTIONS: usize = 4096;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct RuntimeGbaEffectGraphBundleStats {
@@ -372,6 +374,24 @@ fn bundle_stats(
 fn collect_arm_linear_instruction_facts(rom_region: EffectGraphExecutableRegion<'_>) -> Vec<EffectGraphInstructionFacts> {
     let rom_bytes = rom_region.current_values();
     let aligned_byte_count = rom_bytes.len() & !3;
+    let instruction_count = aligned_byte_count / 4;
+    if instruction_count >= GBA_EFFECT_GRAPH_PARALLEL_MIN_INSTRUCTIONS {
+        return (0..instruction_count)
+            .into_par_iter()
+            .map(|instruction_slot| {
+                let byte_offset = instruction_slot * 4;
+                let opcode = u32::from_le_bytes([
+                    rom_bytes[byte_offset],
+                    rom_bytes[byte_offset + 1],
+                    rom_bytes[byte_offset + 2],
+                    rom_bytes[byte_offset + 3],
+                ]);
+                let address = rom_region.base_address() + byte_offset as u64;
+                classify_arm_instruction(address, opcode)
+            })
+            .collect();
+    }
+
     let mut facts = Vec::with_capacity(aligned_byte_count / 4);
     let mut byte_offset = 0usize;
     while byte_offset < aligned_byte_count {
@@ -399,6 +419,19 @@ fn collect_arm_seeded_instruction_facts(
 fn collect_thumb_linear_instruction_facts(rom_region: EffectGraphExecutableRegion<'_>) -> Vec<EffectGraphInstructionFacts> {
     let rom_bytes = rom_region.current_values();
     let aligned_byte_count = rom_bytes.len() & !1;
+    let instruction_count = aligned_byte_count / 2;
+    if instruction_count >= GBA_EFFECT_GRAPH_PARALLEL_MIN_INSTRUCTIONS {
+        return (0..instruction_count)
+            .into_par_iter()
+            .map(|instruction_slot| {
+                let byte_offset = instruction_slot * 2;
+                let opcode = u16::from_le_bytes([rom_bytes[byte_offset], rom_bytes[byte_offset + 1]]);
+                let address = rom_region.base_address() + byte_offset as u64;
+                classify_thumb_instruction(address, opcode)
+            })
+            .collect();
+    }
+
     let mut facts = Vec::with_capacity(aligned_byte_count / 2);
     let mut byte_offset = 0usize;
     while byte_offset < aligned_byte_count {

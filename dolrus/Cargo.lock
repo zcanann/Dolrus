@@ -3843,6 +3843,7 @@ dependencies = [
  "emulation-gba-machine",
  "emulation-session-orchestrator",
  "emulation-session-types",
+ "rayon",
 ]
 
 [[package]]
