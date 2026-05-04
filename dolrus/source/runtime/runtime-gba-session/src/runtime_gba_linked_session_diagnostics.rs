@@ -149,8 +149,11 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     effect_graph_refinement_publication_spawn_count: u64,
     effect_graph_refinement_publication_complete_count: u64,
     effect_graph_refinement_publication_skip_count: u64,
+    effect_graph_refinement_publication_no_seed_window_count: u64,
     effect_graph_refinement_publication_pending: bool,
     effect_graph_refinement_publication_published: bool,
+    effect_graph_refinement_publication_generation_count: usize,
+    effect_graph_refinement_publication_generation_limit: usize,
     effect_graph_refinement_publication_seed_address_count: usize,
     effect_graph_refinement_publication_seeded_sample_count: u64,
     effect_graph_refinement_publication_ignored_sample_count: u64,
@@ -483,12 +486,24 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
         self.effect_graph_refinement_publication_skip_count
     }
 
+    pub const fn effect_graph_refinement_publication_no_seed_window_count(&self) -> u64 {
+        self.effect_graph_refinement_publication_no_seed_window_count
+    }
+
     pub const fn effect_graph_refinement_publication_pending(&self) -> bool {
         self.effect_graph_refinement_publication_pending
     }
 
     pub const fn effect_graph_refinement_publication_published(&self) -> bool {
         self.effect_graph_refinement_publication_published
+    }
+
+    pub const fn effect_graph_refinement_publication_generation_count(&self) -> usize {
+        self.effect_graph_refinement_publication_generation_count
+    }
+
+    pub const fn effect_graph_refinement_publication_generation_limit(&self) -> usize {
+        self.effect_graph_refinement_publication_generation_limit
     }
 
     pub const fn effect_graph_refinement_publication_seed_address_count(&self) -> usize {
@@ -1112,6 +1127,14 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
         self.record_effect_graph_refinement_publication_seed_summary(seed_address_count, seeded_sample_count, ignored_sample_count);
     }
 
+    pub(crate) fn record_effect_graph_refinement_publication_no_seed_window(&mut self) {
+        self.snapshot
+            .effect_graph_refinement_publication_no_seed_window_count = self
+            .snapshot
+            .effect_graph_refinement_publication_no_seed_window_count
+            .saturating_add(1);
+    }
+
     pub(crate) fn refresh_effect_graph_refinement_publication_state(
         &mut self,
         pending: bool,
@@ -1120,6 +1143,14 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
         self.snapshot.effect_graph_refinement_publication_published = self
             .startup_effect_graph_publication
             .refined_analysis_is_published();
+        self.snapshot
+            .effect_graph_refinement_publication_generation_count = self.startup_effect_graph_publication.refined_analysis_count();
+        self.snapshot
+            .effect_graph_refinement_publication_generation_limit = self.startup_effect_graph_publication.refined_analysis_limit();
+    }
+
+    pub(crate) fn clear_effect_graph_startup_summary_miss_samples(&mut self) {
+        self.effect_graph_startup_summary_miss_samples.clear();
     }
 
     fn record_effect_graph_refinement_publication_seed_summary(

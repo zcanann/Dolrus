@@ -127,6 +127,18 @@ impl RuntimeGbaEffectGraphRefinementProjection {
         seed_addresses: &RuntimeGbaEffectGraphSeedAddresses,
         samples: &[RuntimeGbaEffectGraphStartupSummarySample],
     ) -> Self {
+        Self::from_summary_lookup_and_samples(seed_addresses, samples, |instruction_address, instruction_set| {
+            analysis
+                .summary_containing_address(u64::from(instruction_address), instruction_set)
+                .is_some()
+        })
+    }
+
+    pub(crate) fn from_summary_lookup_and_samples(
+        seed_addresses: &RuntimeGbaEffectGraphSeedAddresses,
+        samples: &[RuntimeGbaEffectGraphStartupSummarySample],
+        mut summary_containing_address: impl FnMut(u32, EffectInstructionSet) -> bool,
+    ) -> Self {
         let mut projection = Self {
             unique_seed_address_count: seed_addresses.unique_seed_address_count(),
             seeded_sample_count: seed_addresses.seeded_sample_count(),
@@ -136,10 +148,7 @@ impl RuntimeGbaEffectGraphRefinementProjection {
 
         for sample in samples {
             projection.projected_sample_count = projection.projected_sample_count.saturating_add(sample.count());
-            if analysis
-                .summary_containing_address(u64::from(sample.instruction_address()), sample.instruction_set())
-                .is_some()
-            {
+            if summary_containing_address(sample.instruction_address(), sample.instruction_set()) {
                 projection.projected_hit_sample_count = projection
                     .projected_hit_sample_count
                     .saturating_add(sample.count());

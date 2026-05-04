@@ -228,7 +228,10 @@ impl RuntimeGbaLinkedSession {
         miss_samples: &[RuntimeGbaEffectGraphStartupSummarySample],
     ) -> RuntimeGbaEffectGraphRefinementProjection {
         let seed_addresses = RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_samples(miss_samples, self.rom_load_plan.visible_rom_bytes().len());
-        RuntimeGbaEffectGraphRefinementProjection::from_analysis_and_samples(self.startup_effect_graph_analysis(), &seed_addresses, miss_samples)
+        RuntimeGbaEffectGraphRefinementProjection::from_summary_lookup_and_samples(&seed_addresses, miss_samples, |instruction_address, instruction_set| {
+            self.startup_effect_graph_publication
+                .summary_containing_address(u64::from(instruction_address), instruction_set)
+        })
     }
 
     pub fn console_count(&self) -> usize {
@@ -472,7 +475,7 @@ fn run_linked_session_worker(
             diagnostics_accumulator.refresh_effect_graph_refinement_publication_state(effect_graph_refinement_worker.is_some());
             let diagnostics_snapshot = diagnostics_accumulator.snapshot();
             if effect_graph_refinement_worker.is_none()
-                && !startup_effect_graph_publication.refined_analysis_is_published()
+                && startup_effect_graph_publication.can_publish_refined_analysis()
                 && diagnostics_snapshot.effect_graph_startup_summary_miss_count() >= EFFECT_GRAPH_REFINEMENT_MIN_MISS_SAMPLE_COUNT
                 && diagnostics_snapshot
                     .effect_graph_startup_summary_miss_samples()
@@ -483,18 +486,23 @@ fn run_linked_session_worker(
                     diagnostics_snapshot.effect_graph_startup_summary_miss_samples(),
                     rom_load_plan.visible_rom_bytes().len(),
                 );
-                diagnostics_accumulator.record_effect_graph_refinement_publication_spawn(
-                    seed_addresses.unique_seed_address_count(),
-                    seed_addresses.seeded_sample_count(),
-                    seed_addresses.ignored_sample_count(),
-                );
-                effect_graph_refinement_worker = Some(spawn_effect_graph_refinement_publication_worker(
-                    startup_effect_graph_publication.clone(),
-                    rom_load_plan.clone(),
-                    diagnostics_snapshot
-                        .effect_graph_startup_summary_miss_samples()
-                        .to_vec(),
-                ));
+                if seed_addresses.unique_seed_address_count() == 0 {
+                    diagnostics_accumulator.record_effect_graph_refinement_publication_no_seed_window();
+                } else {
+                    diagnostics_accumulator.record_effect_graph_refinement_publication_spawn(
+                        seed_addresses.unique_seed_address_count(),
+                        seed_addresses.seeded_sample_count(),
+                        seed_addresses.ignored_sample_count(),
+                    );
+                    effect_graph_refinement_worker = Some(spawn_effect_graph_refinement_publication_worker(
+                        startup_effect_graph_publication.clone(),
+                        rom_load_plan.clone(),
+                        diagnostics_snapshot
+                            .effect_graph_startup_summary_miss_samples()
+                            .to_vec(),
+                    ));
+                }
+                diagnostics_accumulator.clear_effect_graph_startup_summary_miss_samples();
             }
             diagnostics_accumulator.refresh_effect_graph_refinement_publication_state(effect_graph_refinement_worker.is_some());
             let diagnostics_snapshot = diagnostics_accumulator.snapshot();
@@ -555,10 +563,10 @@ fn spawn_effect_graph_refinement_publication_worker(
     miss_samples: Vec<RuntimeGbaEffectGraphStartupSummarySample>,
 ) -> JoinHandle<RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome> {
     thread::spawn(move || {
-        if startup_effect_graph_publication.refined_analysis_is_published() {
+        if !startup_effect_graph_publication.can_publish_refined_analysis() {
             return RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
                 skipped: true,
-                published: true,
+                published: startup_effect_graph_publication.refined_analysis_is_published(),
                 ..RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome::default()
             };
         }

@@ -1,0 +1,28 @@
+Session focus:
+- Converted refined GBA startup-summary publication from one-shot replacement into bounded additive generations.
+
+Changes:
+- `RuntimeGbaEffectGraphStartupSummaryPublication` now owns a fixed append-only array of refined analyses plus an atomic generation count.
+- Summary lookups search newest refined generation to oldest refined generation, then baseline. Readers stay lock-free: they load the published count and read initialized `OnceLock` slots.
+- Publication now exposes generation count/limit and whether another refined analysis can be published.
+- Runtime diagnostics now include generation count/limit and no-seed miss-window discard counts.
+- The background refinement trigger now skips and clears miss windows that contain no ROM seed addresses. This avoids expensive no-op rebuilds from BIOS/IWRAM-only miss samples.
+- Projection can now evaluate samples through a generic summary lookup closure, so final projections can use the full publication set rather than only one current analysis.
+
+Mario & Luigi result:
+- Capture: `captures/gba-boot-smoke-mario-luigi-effect-graph-generational-refinement-seeded-2026-05-04.json`.
+- Nine-second diagnostics smoke stayed `VisibleProgress`.
+- Publication diagnostics: `spawned=1`, `completed=1`, `skipped=0`, `no_seed_windows=0`, `pending=false`, `published=true`, `generations=1/8`, `seeds=9`, `seeded_samples=345`, `ignored_samples=3751`, `build_ns=11204464900`.
+- Final top miss projection was all ignored samples in this run: `seeds=0`, `seeded_samples=0`, `ignored_samples=25548`, `projected_hits=0/25548`, `projected_misses=25548`.
+- Interpretation: additive publication works and readers see the generation set. The long build time is now even louder: this cannot remain a full startup-analysis rebuild. We need a builder that turns only new seed addresses into small appendable summary bundles.
+
+Verification:
+- `cargo test -p runtime-gba-session`
+- `cargo test -p app-headless`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 9 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-effect-graph-generational-refinement-seeded-2026-05-04.json"`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Split refined startup analysis into appendable summary bundles so hot seed publication does not rescan/rebuild the whole ROM.
+- Track refined-generation hit counts separately from baseline hits so diagnostics can show whether additive generations are being consumed.

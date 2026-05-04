@@ -1,6 +1,11 @@
 use crate::RuntimeGbaEffectGraphStartupAnalysis;
 use emulation_common_effect_graph::EffectInstructionSet;
-use std::sync::{Arc, OnceLock};
+use std::sync::{
+    Arc, OnceLock,
+    atomic::{AtomicUsize, Ordering},
+};
+
+const MAX_REFINED_STARTUP_ANALYSIS_PUBLICATION_COUNT: usize = 8;
 
 #[derive(Clone, Debug)]
 pub struct RuntimeGbaEffectGraphStartupSummaryPublication {
@@ -10,7 +15,8 @@ pub struct RuntimeGbaEffectGraphStartupSummaryPublication {
 #[derive(Debug)]
 struct RuntimeGbaEffectGraphStartupSummaryPublicationInner {
     baseline_analysis: Arc<RuntimeGbaEffectGraphStartupAnalysis>,
-    refined_analysis: OnceLock<Arc<RuntimeGbaEffectGraphStartupAnalysis>>,
+    refined_analyses: [OnceLock<Arc<RuntimeGbaEffectGraphStartupAnalysis>>; MAX_REFINED_STARTUP_ANALYSIS_PUBLICATION_COUNT],
+    refined_analysis_count: AtomicUsize,
 }
 
 impl RuntimeGbaEffectGraphStartupSummaryPublication {
@@ -18,14 +24,19 @@ impl RuntimeGbaEffectGraphStartupSummaryPublication {
         Self {
             inner: Arc::new(RuntimeGbaEffectGraphStartupSummaryPublicationInner {
                 baseline_analysis,
-                refined_analysis: OnceLock::new(),
+                refined_analyses: std::array::from_fn(|_| OnceLock::new()),
+                refined_analysis_count: AtomicUsize::new(0),
             }),
         }
     }
 
     pub fn current_analysis(&self) -> &RuntimeGbaEffectGraphStartupAnalysis {
-        self.inner
-            .refined_analysis
+        let refined_analysis_count = self.refined_analysis_count();
+        if refined_analysis_count == 0 {
+            return &self.inner.baseline_analysis;
+        }
+
+        self.inner.refined_analyses[refined_analysis_count - 1]
             .get()
             .map(Arc::as_ref)
             .unwrap_or(&self.inner.baseline_analysis)
@@ -35,14 +46,38 @@ impl RuntimeGbaEffectGraphStartupSummaryPublication {
         &self,
         refined_analysis: RuntimeGbaEffectGraphStartupAnalysis,
     ) -> bool {
-        self.inner
-            .refined_analysis
+        let refined_analysis_index = self.refined_analysis_count();
+        if refined_analysis_index >= MAX_REFINED_STARTUP_ANALYSIS_PUBLICATION_COUNT {
+            return false;
+        }
+
+        if self.inner.refined_analyses[refined_analysis_index]
             .set(Arc::new(refined_analysis))
-            .is_ok()
+            .is_err()
+        {
+            return false;
+        }
+
+        self.inner
+            .refined_analysis_count
+            .store(refined_analysis_index + 1, Ordering::Release);
+        true
     }
 
     pub fn refined_analysis_is_published(&self) -> bool {
-        self.inner.refined_analysis.get().is_some()
+        self.refined_analysis_count() != 0
+    }
+
+    pub fn can_publish_refined_analysis(&self) -> bool {
+        self.refined_analysis_count() < MAX_REFINED_STARTUP_ANALYSIS_PUBLICATION_COUNT
+    }
+
+    pub fn refined_analysis_count(&self) -> usize {
+        self.inner.refined_analysis_count.load(Ordering::Acquire)
+    }
+
+    pub const fn refined_analysis_limit(&self) -> usize {
+        MAX_REFINED_STARTUP_ANALYSIS_PUBLICATION_COUNT
     }
 
     pub fn summary_for_entry(
@@ -50,9 +85,7 @@ impl RuntimeGbaEffectGraphStartupSummaryPublication {
         entry_address: u64,
         instruction_set: EffectInstructionSet,
     ) -> bool {
-        self.current_analysis()
-            .summary_for_entry(entry_address, instruction_set)
-            .is_some()
+        self.any_analysis_has_summary_for_entry(entry_address, instruction_set)
     }
 
     pub fn summary_containing_address(
@@ -60,7 +93,53 @@ impl RuntimeGbaEffectGraphStartupSummaryPublication {
         address: u64,
         instruction_set: EffectInstructionSet,
     ) -> bool {
-        self.current_analysis()
+        self.any_analysis_has_summary_containing_address(address, instruction_set)
+    }
+
+    fn any_analysis_has_summary_for_entry(
+        &self,
+        entry_address: u64,
+        instruction_set: EffectInstructionSet,
+    ) -> bool {
+        for refined_analysis_index in (0..self.refined_analysis_count()).rev() {
+            if self.inner.refined_analyses[refined_analysis_index]
+                .get()
+                .is_some_and(|analysis| {
+                    analysis
+                        .summary_for_entry(entry_address, instruction_set)
+                        .is_some()
+                })
+            {
+                return true;
+            }
+        }
+
+        self.inner
+            .baseline_analysis
+            .summary_for_entry(entry_address, instruction_set)
+            .is_some()
+    }
+
+    fn any_analysis_has_summary_containing_address(
+        &self,
+        address: u64,
+        instruction_set: EffectInstructionSet,
+    ) -> bool {
+        for refined_analysis_index in (0..self.refined_analysis_count()).rev() {
+            if self.inner.refined_analyses[refined_analysis_index]
+                .get()
+                .is_some_and(|analysis| {
+                    analysis
+                        .summary_containing_address(address, instruction_set)
+                        .is_some()
+                })
+            {
+                return true;
+            }
+        }
+
+        self.inner
+            .baseline_analysis
             .summary_containing_address(address, instruction_set)
             .is_some()
     }
@@ -92,7 +171,7 @@ mod tests {
     }
 
     #[test]
-    fn publication_keeps_the_first_refined_analysis() {
+    fn publication_appends_refined_analyses() {
         let rom_bytes = vec![0u8; 16];
         let publication = RuntimeGbaEffectGraphStartupSummaryPublication::new(Arc::new(build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, None)));
 
@@ -105,12 +184,15 @@ mod tests {
             ))
         );
         assert!(
-            !publication.publish_refined_analysis(build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
+            publication.publish_refined_analysis(build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
                 &rom_bytes,
                 None,
                 &[GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4],
                 &[],
             ))
         );
+        assert_eq!(publication.refined_analysis_count(), 2);
+        assert!(publication.summary_for_entry(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 2, EffectInstructionSet::ARM7TDMI_THUMB,));
+        assert!(publication.summary_for_entry(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4, EffectInstructionSet::ARM7TDMI_ARM,));
     }
 }
