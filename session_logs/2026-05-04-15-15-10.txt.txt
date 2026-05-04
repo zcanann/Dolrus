@@ -1,0 +1,17 @@
+Task:
+- Continued runtime architecture work after the safe IME store fast path.
+- Investigated DMA store fast-path pressure and avoided widening it because active-tail execution currently treats runtime-safe tails as DMA-quiet; a direct path that can arm immediate DMA would need a post-instruction DMA service/fence contract first.
+
+Changes:
+- Fixed effect-graph ROM block prewarm candidate deduplication.
+- The prewarm list is ranked by memory-effect usefulness before being capped, but the previous `dedup_by_key` only removed adjacent duplicates. Since duplicate `(address, mode)` entries can be separated by better/worse rank fields, duplicates could survive and consume fixed startup/refinement warmup slots.
+- Replaced adjacency-only dedup with a rank-preserving seen-key pass using a small sorted key table rather than a hash map.
+- Added regression coverage for non-adjacent duplicate candidates so the ranked memory-tail candidate is kept and a duplicate summary-entry candidate is dropped.
+
+Validation:
+- `cargo test -p runtime-gba-session effect_graph_prewarm -- --nocapture`
+- `cargo test --workspace`
+
+Next useful targets:
+- If revisiting DMA stores, first add an explicit post-instruction DMA service/fence path for active-tail direct execution instead of marking DMA stores as ordinary runtime-safe tail work.
+- The larger runtime win is still durable graph/span/IR consumption: graph prewarm is now cleaner, but active-tail cursor overlap remains too weak to harvest the architecture's promised runtime gains by itself.

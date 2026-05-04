@@ -118,8 +118,8 @@ impl RuntimeGbaEffectGraphPrewarmCandidate {
         }
     }
 
-    const fn dedup_key(self) -> (u32, ArmExecutionMode) {
-        (self.instruction_address, self.execution_mode)
+    const fn dedup_key(self) -> (u32, u8) {
+        (self.instruction_address, arm_execution_mode_dedup_key(self.execution_mode))
     }
 
     fn into_warmup_candidate(self) -> GbaMachineArm7tdmiRomBlockWarmupCandidate {
@@ -741,12 +741,19 @@ fn effect_graph_prewarm_candidates(
     collect_effect_graph_refinement_prewarm_candidates(analysis.arm_linear_bundle().executable_spans(), &mut candidates);
     collect_effect_graph_refinement_prewarm_candidates(analysis.thumb_linear_bundle().executable_spans(), &mut candidates);
     sort_effect_graph_prewarm_candidates(&mut candidates);
-    candidates.dedup_by_key(|candidate| candidate.dedup_key());
+    dedup_effect_graph_prewarm_candidates_by_key(&mut candidates);
     candidates
         .into_iter()
         .take(max_candidate_count)
         .map(RuntimeGbaEffectGraphPrewarmCandidate::into_warmup_candidate)
         .collect()
+}
+
+const fn arm_execution_mode_dedup_key(execution_mode: ArmExecutionMode) -> u8 {
+    match execution_mode {
+        ArmExecutionMode::Arm => 0,
+        ArmExecutionMode::Thumb => 1,
+    }
 }
 
 fn sort_effect_graph_prewarm_candidates(candidates: &mut [RuntimeGbaEffectGraphPrewarmCandidate]) {
@@ -762,6 +769,20 @@ fn sort_effect_graph_prewarm_candidates(candidates: &mut [RuntimeGbaEffectGraphP
                     .instruction_width_bytes()
                     .cmp(&right.execution_mode.instruction_width_bytes())
             })
+    });
+}
+
+fn dedup_effect_graph_prewarm_candidates_by_key(candidates: &mut Vec<RuntimeGbaEffectGraphPrewarmCandidate>) {
+    let mut seen_keys = Vec::new();
+    candidates.retain(|candidate| {
+        let key = candidate.dedup_key();
+        match seen_keys.binary_search(&key) {
+            Ok(_) => false,
+            Err(key_index) => {
+                seen_keys.insert(key_index, key);
+                true
+            }
+        }
     });
 }
 
@@ -940,7 +961,10 @@ fn find_writable_published_frame_slot_index<Frame>(
 
 #[cfg(test)]
 mod tests {
-    use super::{RuntimeGbaEffectGraphPrewarmCandidate, find_writable_published_frame_slot_index, sort_effect_graph_prewarm_candidates};
+    use super::{
+        RuntimeGbaEffectGraphPrewarmCandidate, dedup_effect_graph_prewarm_candidates_by_key, find_writable_published_frame_slot_index,
+        sort_effect_graph_prewarm_candidates,
+    };
     use emulation_arm_core::ArmExecutionMode;
     use std::sync::Arc;
 
@@ -985,5 +1009,23 @@ mod tests {
 
         assert!(candidate.starts_at_memory_effect());
         assert_eq!(candidate.instruction_address(), 0x0800_0040);
+    }
+
+    #[test]
+    fn effect_graph_prewarm_dedup_preserves_ranked_candidate_when_duplicates_are_not_adjacent() {
+        let mut candidates = vec![
+            RuntimeGbaEffectGraphPrewarmCandidate::new(0x0800_0000, ArmExecutionMode::Thumb, 64, true, true),
+            RuntimeGbaEffectGraphPrewarmCandidate::new(0x0800_0040, ArmExecutionMode::Thumb, 32, true, true),
+            RuntimeGbaEffectGraphPrewarmCandidate::new(0x0800_0000, ArmExecutionMode::Thumb, 128, true, false),
+            RuntimeGbaEffectGraphPrewarmCandidate::new(0x0800_0040, ArmExecutionMode::Arm, 16, true, true),
+        ];
+
+        dedup_effect_graph_prewarm_candidates_by_key(&mut candidates);
+
+        assert_eq!(candidates.len(), 3);
+        assert_eq!(candidates[0].instruction_address, 0x0800_0000);
+        assert!(candidates[0].starts_at_memory_effect);
+        assert_eq!(candidates[1].instruction_address, 0x0800_0040);
+        assert_eq!(candidates[2].execution_mode, ArmExecutionMode::Arm);
     }
 }
