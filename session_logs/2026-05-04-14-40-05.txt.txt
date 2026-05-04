@@ -1,0 +1,24 @@
+Task:
+- Continued runtime IR/direct-safe work after post-DMA diagnostics split.
+- Targeted the remaining side-effect-free MMIO load miss for Mario & Luigi, where the prior diagnostic smoke still showed `direct_safe_miss_io_offsets_load=[0x200=12,...]`.
+
+Changes:
+- Added direct-safe halfword load surfaces for GBA IE and IF registers.
+- Kept IE/IF direct-safe loads intentionally narrow: halfword only, no byte or word surfaces.
+- Classified IE/IF direct-safe load surfaces as IO region facts for block memory planning.
+- Added memory-map coverage for IE/IF direct-safe readback and word rejection.
+- Added machine-level IE tests proving the Thumb immediate halfword load plan and checking direct-safe tail execution against generic entry state.
+
+Findings:
+- Mario & Luigi idle diagnostics still reaches visible progress.
+- The previous IE load miss at IO offset `0x200` no longer appears in `direct_safe_miss_io_offsets_load`.
+- Remaining load misses are now timer/sound-oriented offsets such as `0x102`, `0x080`, `0x082`, `0x140`, `0x106`, and `0x10A`; these look timing/audio-sensitive and should not be folded into direct-safe loads without stronger event/deadline proof.
+- Store-side direct-safe misses are still dominated by interrupt, DMA, display, audio, and timer fences. The earlier broad DMA setup-store proof attempt showed this area needs proper register-event fence execution, not looser setup-store proofing.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-memory exposes_only_narrow_side_effect_free_mmio_load_surfaces -- --nocapture`
+- `cargo test -p emulation-gba-machine thumb_immediate_halfword_load_memory_plan_proves_direct_safe_ie_halfword_surface -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_immediate_ie_halfword_load_tail_matches_generic_entry_runtime_state -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-direct-safe-ie-if-loads-2026-05-04.json"`
+- `cargo test --workspace`

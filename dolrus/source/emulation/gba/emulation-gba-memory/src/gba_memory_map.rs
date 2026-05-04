@@ -11,8 +11,8 @@ use emulation_gba_cartridge::{
 use emulation_gba_firmware::{GbaFirmware, GbaFirmwareImageKind};
 use emulation_gba_io::{
     GBA_IO_ADDRESSABLE_WINDOW_BYTE_COUNT, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_DMA0SAD_LO_OFFSET, GBA_IO_REGISTER_DMA3CNT_HI_OFFSET,
-    GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET, GbaDisplayControl,
-    GbaIoRegisterBank,
+    GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET,
+    GBA_IO_REGISTER_WAITCNT_OFFSET, GbaDisplayControl, GbaIoRegisterBank,
 };
 
 use self::addressing::{
@@ -34,6 +34,8 @@ pub enum GbaMemoryMapDirectSafeLoadSurface {
     IoDispstatHalfword,
     IoDmaHalfword { local_address: u16 },
     IoDmaWord { local_address: u16 },
+    IoIeHalfword,
+    IoIfHalfword,
     IoImeHalfword,
     IoKeyinputHalfword,
     IoVcountHalfword,
@@ -469,6 +471,10 @@ impl GbaMemoryMap {
                             Some(GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword)
                         } else if aligned_address == GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET) {
                             Some(GbaMemoryMapDirectSafeLoadSurface::IoWaitcntHalfword)
+                        } else if aligned_address == GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IE_OFFSET) {
+                            Some(GbaMemoryMapDirectSafeLoadSurface::IoIeHalfword)
+                        } else if aligned_address == GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IF_OFFSET) {
+                            Some(GbaMemoryMapDirectSafeLoadSurface::IoIfHalfword)
                         } else if aligned_address == GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IME_OFFSET) {
                             Some(GbaMemoryMapDirectSafeLoadSurface::IoImeHalfword)
                         } else if aligned_address == GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_KEYINPUT_OFFSET) {
@@ -597,6 +603,24 @@ impl GbaMemoryMap {
                 }
                 Arm7tdmiMemoryAccessWidth::Byte | Arm7tdmiMemoryAccessWidth::Halfword => {
                     Err(DolrusError::new("GBA memory map direct-safe DMA word surface only supports word loads"))
+                }
+            },
+            GbaMemoryMapDirectSafeLoadSurface::IoIeHalfword => match access_width {
+                Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(
+                    self.io_register_bank()?
+                        .read_local_halfword_fast(GBA_IO_REGISTER_IE_OFFSET),
+                )),
+                Arm7tdmiMemoryAccessWidth::Byte | Arm7tdmiMemoryAccessWidth::Word => {
+                    Err(DolrusError::new("GBA memory map direct-safe IE surface only supports halfword loads"))
+                }
+            },
+            GbaMemoryMapDirectSafeLoadSurface::IoIfHalfword => match access_width {
+                Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(
+                    self.io_register_bank()?
+                        .read_local_halfword_fast(GBA_IO_REGISTER_IF_OFFSET),
+                )),
+                Arm7tdmiMemoryAccessWidth::Byte | Arm7tdmiMemoryAccessWidth::Word => {
+                    Err(DolrusError::new("GBA memory map direct-safe IF surface only supports halfword loads"))
                 }
             },
             GbaMemoryMapDirectSafeLoadSurface::IoImeHalfword => match access_width {
