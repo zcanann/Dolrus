@@ -92,6 +92,8 @@ const THUMB_ROM_BYTE_DATA_ADDRESS: u32 = THUMB_ROM_LITERAL_DATA_ADDRESS + 3;
 const THUMB_ROM_BYTE_DATA_VALUE: u8 = 0xA5;
 const VCOUNT_ADDRESS: u32 = 0x0400_0000 + GBA_IO_REGISTER_VCOUNT_OFFSET as u32;
 const VCOUNT_TEST_VALUE: u16 = 0x00A5;
+const WAITCNT_ADDRESS: u32 = 0x0400_0000 + GBA_IO_REGISTER_WAITCNT_OFFSET as u32;
+const WAITCNT_TEST_VALUE: u16 = 0x4014;
 
 #[test]
 fn arm_work_ram_conservative_block_reuses_the_same_cached_block_after_looping_back() {
@@ -470,10 +472,46 @@ fn thumb_immediate_halfword_load_memory_plan_proves_direct_safe_vcount_halfword_
     assert_eq!(direct_safe_plan.address(), VCOUNT_ADDRESS);
     assert_eq!(direct_safe_plan.destination_register_index(), 1);
     assert_eq!(direct_safe_plan.load_surface(), Some(GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword));
+    assert!(direct_safe_plan.requires_runtime_flush_after_read());
 
     let region_facts = direct_safe_plan
         .load_region_facts()
         .expect("expected VCOUNT load proof to carry region facts");
+    let region_flags = region_facts.flags();
+    assert!(region_flags.direct_read());
+    assert!(region_flags.side_effect_free_read());
+    assert!(!region_flags.direct_write());
+    assert!(!region_flags.side_effect_free_write());
+    assert!(!region_flags.invalidates_code_on_write());
+    assert!(!region_flags.timing_sensitive());
+    assert!(region_facts.code_generation_stamp().is_none());
+}
+
+#[test]
+fn thumb_immediate_halfword_load_memory_plan_proves_direct_safe_waitcnt_halfword_surface() {
+    let mut machine = build_thumb_register_then_immediate_waitcnt_load_block_test_machine();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), THUMB_FIRST_INSTRUCTION_ADDRESS);
+    let direct_safe_plan = machine
+        .prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution()
+        .unwrap()
+        .expect("expected the Thumb immediate-offset halfword load to prove a direct-safe WAITCNT halfword surface");
+
+    assert_eq!(
+        direct_safe_plan.memory_plan_kind(),
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
+    );
+    assert_eq!(direct_safe_plan.access_width(), Arm7tdmiMemoryAccessWidth::Halfword);
+    assert_eq!(direct_safe_plan.address(), WAITCNT_ADDRESS);
+    assert_eq!(direct_safe_plan.destination_register_index(), 1);
+    assert_eq!(direct_safe_plan.load_surface(), Some(GbaMemoryMapDirectSafeLoadSurface::IoWaitcntHalfword));
+    assert!(!direct_safe_plan.requires_runtime_flush_after_read());
+
+    let region_facts = direct_safe_plan
+        .load_region_facts()
+        .expect("expected WAITCNT load proof to carry region facts");
     let region_flags = region_facts.flags();
     assert!(region_flags.direct_read());
     assert!(region_flags.side_effect_free_read());
@@ -3321,6 +3359,16 @@ fn direct_safe_thumb_immediate_vcount_halfword_load_tail_matches_generic_entry_r
 }
 
 #[test]
+fn direct_safe_thumb_immediate_waitcnt_halfword_load_tail_matches_generic_entry_runtime_state() {
+    assert_direct_safe_thumb_load_tail_matches_generic_entry_runtime_state(
+        build_thumb_register_then_immediate_waitcnt_load_block_test_machine(),
+        build_thumb_register_then_immediate_waitcnt_load_block_test_machine(),
+        u32::from(WAITCNT_TEST_VALUE),
+        "expected the direct-safe machine to execute at least one WAITCNT halfword load through the direct path",
+    );
+}
+
+#[test]
 fn direct_safe_thumb_register_offset_byte_load_tail_matches_generic_entry_runtime_state() {
     assert_direct_safe_thumb_load_tail_matches_generic_entry_runtime_state(
         build_thumb_register_then_register_offset_ewram_load_block_test_machine_with_opcode(
@@ -4392,6 +4440,28 @@ fn build_thumb_register_then_immediate_vcount_load_block_test_machine() -> GbaMa
             register_file.apply_cpsr(program_status_register)?;
             register_file.write_register(1, 0)?;
             register_file.write_register(2, VCOUNT_ADDRESS - 14)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_thumb_register_then_immediate_waitcnt_load_block_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, THUMB_FIRST_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    write_halfword(&mut machine, THUMB_SECOND_INSTRUCTION_ADDRESS, THUMB_LDRH_R1_R2_IMMEDIATE_OPCODE);
+    write_halfword(&mut machine, THUMB_THIRD_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    write_halfword(&mut machine, THUMB_BRANCH_INSTRUCTION_ADDRESS, THUMB_BRANCH_TO_BLOCK_START_OPCODE);
+    write_halfword(&mut machine, WAITCNT_ADDRESS, WAITCNT_TEST_VALUE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(1, 0)?;
+            register_file.write_register(2, WAITCNT_ADDRESS - 14)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
         })
         .unwrap();

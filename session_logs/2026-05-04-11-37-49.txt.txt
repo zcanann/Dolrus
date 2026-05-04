@@ -1,0 +1,27 @@
+Session: 2026-05-04 11:37:49
+
+Continued executing `docs/architecture/gba-performance-next-architecture-wins.md` after the VCOUNT direct-safe MMIO read checkpoint.
+
+What changed:
+- Added a narrow direct-safe WAITCNT halfword read surface at `0x04000204`.
+- Kept WAITCNT writes conservative; only side-effect-free halfword reads are direct-safe.
+- Classified WAITCNT read proofs as IO region facts without timing sensitivity and without runtime flush requirements.
+- Extended MMIO direct-safe tests to cover VCOUNT and WAITCNT together.
+- Added execution proof/runtime-equivalence tests showing Thumb immediate halfword WAITCNT loads run through the direct-safe path and match generic entry runtime state.
+- Documented the checkpoint in the active GBA performance architecture plan.
+
+Measurement:
+- `captures/gba-boot-smoke-mario-luigi-direct-safe-waitcnt-load-2026-05-04.json`
+- Three-second Mario & Luigi diagnostics boot smoke reached `VisibleProgress`.
+- `0x204` disappeared from the leading `direct_safe_miss_io_offsets`.
+- The prior `immediate_load_halfword:waitcnt` TLS bucket disappeared; remaining leaders were `direct_safe_miss_io_offsets=[0x208=16671, 0x0D8=6892, 0x0D4=6753, 0x0DC=5565, 0x0DE=4111, 0x004=780]`.
+
+Verification:
+- `cargo test -p emulation-gba-memory exposes_only_vcount_and_waitcnt_halfwords_as_direct_safe_mmio_load_surfaces -- --nocapture`
+- `cargo test -p emulation-gba-machine waitcnt -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-direct-safe-waitcnt-load-2026-05-04.json"`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next useful target:
+- The leading exact MMIO read/write targets are now IME at `0x208`, DMA3 destination/source/count offsets, and interrupt halfword loads. Avoid direct-safe IME/DMA writes unless they become a runtime-window/MMIO executor with explicit stop/service semantics.
