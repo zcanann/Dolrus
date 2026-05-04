@@ -1,3 +1,4 @@
+mod runtime_gba_effect_graph_refinement;
 mod runtime_gba_effect_graph_startup_analysis;
 mod runtime_gba_linked_machine_stepper;
 mod runtime_gba_linked_session;
@@ -6,6 +7,9 @@ mod runtime_gba_linked_session_published_frame;
 mod runtime_gba_linked_session_step_window;
 mod runtime_gba_rom_load_plan_cache;
 
+pub use runtime_gba_effect_graph_refinement::{
+    RuntimeGbaEffectGraphRefinedStartupAnalysis, RuntimeGbaEffectGraphSeedAddresses, build_runtime_gba_effect_graph_refined_startup_analysis_from_samples,
+};
 pub use runtime_gba_effect_graph_startup_analysis::{
     GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, RuntimeGbaEffectGraphBundleStats, RuntimeGbaEffectGraphStartupAnalysis, RuntimeGbaEffectGraphSummaryHit,
     build_runtime_gba_effect_graph_startup_analysis, build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses,

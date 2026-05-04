@@ -1,6 +1,6 @@
 use anyhow::{Context, Result, bail};
 use emulation_common_effect_graph::EffectGraphAuditSummary;
-use runtime_gba_session::{RuntimeGbaEffectGraphBundleStats, build_runtime_gba_effect_graph_startup_analysis};
+use runtime_gba_session::{RuntimeGbaEffectGraphBundleStats, build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses};
 use serde::Serialize;
 use std::{
     fs,
@@ -10,9 +10,11 @@ use std::{
 
 #[derive(Clone, Debug)]
 struct GbaEffectGraphAuditOptions {
+    arm_seed_block_start_addresses: Vec<u64>,
     json_output_path: Option<PathBuf>,
     max_byte_count: Option<usize>,
     rom_path: PathBuf,
+    thumb_seed_block_start_addresses: Vec<u64>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -20,6 +22,8 @@ struct GbaEffectGraphAuditReport {
     rom_path: String,
     rom_byte_count: usize,
     audited_byte_count: usize,
+    arm_seed_block_start_address_count: usize,
+    thumb_seed_block_start_address_count: usize,
     note: &'static str,
     arm_linear: SerializableEffectGraphAuditSummary,
     arm_linear_bundle: SerializableEffectGraphBundleSummary,
@@ -100,11 +104,18 @@ pub fn run_gba_effect_graph_audit_command(arguments: impl IntoIterator<Item = St
         .max_byte_count
         .unwrap_or(rom_bytes.len())
         .min(rom_bytes.len());
-    let startup_analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(audited_byte_count));
+    let startup_analysis = build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
+        &rom_bytes,
+        Some(audited_byte_count),
+        &options.arm_seed_block_start_addresses,
+        &options.thumb_seed_block_start_addresses,
+    );
     let report = GbaEffectGraphAuditReport {
         rom_path: options.rom_path.display().to_string(),
         rom_byte_count: rom_bytes.len(),
         audited_byte_count,
+        arm_seed_block_start_address_count: options.arm_seed_block_start_addresses.len(),
+        thumb_seed_block_start_address_count: options.thumb_seed_block_start_addresses.len(),
         note: "Static linear ROM code-shape upper bound. Code/data separation, mode switching, and indirect targets require execution-seeded facts.",
         arm_linear: SerializableEffectGraphAuditSummary::from(startup_analysis.arm_linear_summary()),
         arm_linear_bundle: SerializableEffectGraphBundleSummary::from_stats(startup_analysis.arm_linear_bundle_stats()),
@@ -124,12 +135,28 @@ fn parse_gba_effect_graph_audit_options(arguments: impl IntoIterator<Item = Stri
     let mut json_output_path = None;
     let mut max_byte_count = None;
     let mut rom_path = None;
+    let mut arm_seed_block_start_addresses = Vec::new();
+    let mut thumb_seed_block_start_addresses = Vec::new();
 
     let mut arguments = arguments.into_iter();
     while let Some(argument) = arguments.next() {
         match argument.as_str() {
+            "--arm-seed" => {
+                arm_seed_block_start_addresses.push(parse_u64_address_argument(
+                    &arguments.next().context("Missing address after --arm-seed.")?,
+                    "--arm-seed",
+                )?);
+            }
             "--rom" => {
                 rom_path = Some(PathBuf::from(arguments.next().context("Missing ROM path after --rom.")?));
+            }
+            "--thumb-seed" => {
+                thumb_seed_block_start_addresses.push(parse_u64_address_argument(
+                    &arguments
+                        .next()
+                        .context("Missing address after --thumb-seed.")?,
+                    "--thumb-seed",
+                )?);
             }
             "--max-bytes" => {
                 max_byte_count = Some(parse_usize_argument(
@@ -155,15 +182,23 @@ fn parse_gba_effect_graph_audit_options(arguments: impl IntoIterator<Item = Stri
     }
 
     Ok(GbaEffectGraphAuditOptions {
+        arm_seed_block_start_addresses,
         json_output_path,
         max_byte_count,
         rom_path: rom_path.context("Missing required --rom <path>.")?,
+        thumb_seed_block_start_addresses,
     })
 }
 
 fn print_gba_effect_graph_audit_report(report: &GbaEffectGraphAuditReport) {
     println!("GBA effect graph audit: {}", report.rom_path);
     println!("ROM bytes: {} audited bytes: {}", report.rom_byte_count, report.audited_byte_count);
+    if report.arm_seed_block_start_address_count != 0 || report.thumb_seed_block_start_address_count != 0 {
+        println!(
+            "Seed block starts: arm={} thumb={}",
+            report.arm_seed_block_start_address_count, report.thumb_seed_block_start_address_count
+        );
+    }
     println!("Note: {}", report.note);
     print_summary("ARM linear", &report.arm_linear);
     print_bundle_summary("ARM linear bundle", &report.arm_linear_bundle);
@@ -235,6 +270,22 @@ fn parse_usize_argument(
         .with_context(|| format!("Failed to parse {argument_name} value '{raw_value}' as an unsigned integer."))
 }
 
+fn parse_u64_address_argument(
+    raw_value: &str,
+    argument_name: &str,
+) -> Result<u64> {
+    let trimmed_value = raw_value.trim();
+    let hex_value = trimmed_value
+        .strip_prefix("0x")
+        .or_else(|| trimmed_value.strip_prefix("0X"));
+    match hex_value {
+        Some(hex_value) => u64::from_str_radix(hex_value, 16).with_context(|| format!("Failed to parse {argument_name} value '{raw_value}' as a hex address.")),
+        None => trimmed_value
+            .parse::<u64>()
+            .with_context(|| format!("Failed to parse {argument_name} value '{raw_value}' as an unsigned address.")),
+    }
+}
+
 fn gba_effect_graph_audit_usage_text() -> &'static str {
-    "Usage: app-headless gba-effect-graph-audit --rom <path> [--max-bytes <count>] [--json-out <path>]"
+    "Usage: app-headless gba-effect-graph-audit --rom <path> [--max-bytes <count>] [--arm-seed <address>] [--thumb-seed <address>] [--json-out <path>]"
 }

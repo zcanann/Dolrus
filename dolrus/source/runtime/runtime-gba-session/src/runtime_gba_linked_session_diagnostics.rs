@@ -66,6 +66,19 @@ impl RuntimeGbaEffectGraphStartupSummarySample {
     pub const fn count(self) -> u64 {
         self.count
     }
+
+    #[cfg(test)]
+    pub(crate) const fn new_for_test(
+        instruction_address: u32,
+        instruction_set: EffectInstructionSet,
+        count: u64,
+    ) -> Self {
+        Self {
+            instruction_address,
+            instruction_set,
+            count,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]

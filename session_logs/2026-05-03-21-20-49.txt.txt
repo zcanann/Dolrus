@@ -1,0 +1,35 @@
+Effect graph refinement seed object and seeded audit checkpoint.
+
+Context:
+- Continued from the seeded block-builder hook.
+- The next shape needed was a runtime-side object that can consume foreground hot miss samples and turn only immutable ROM PCs into seed addresses.
+
+Changes:
+- Added `runtime_gba_effect_graph_refinement`.
+- Added `RuntimeGbaEffectGraphSeedAddresses`:
+  - Filters observed startup-summary samples to audited ROM range.
+  - Splits ARM and Thumb seed block starts.
+  - Deduplicates seed addresses.
+  - Tracks seeded and ignored sample counts.
+- Added `RuntimeGbaEffectGraphRefinedStartupAnalysis` and builder helper:
+  `build_runtime_gba_effect_graph_refined_startup_analysis_from_samples(...)`.
+- Added runtime tests showing ROM miss samples become lookupable entries after refinement, while BIOS/IWRAM samples are ignored.
+- Extended `app-headless gba-effect-graph-audit` with `--arm-seed <address>` and `--thumb-seed <address>` so observed hot PCs can be audited directly.
+
+Mario & Luigi seeded audit:
+- Command:
+  `cargo run --release -p app-headless -- gba-effect-graph-audit --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --thumb-seed 0x081DA69E --json-out "C:\Projects\Dolrus\captures\gba-effect-graph-audit-mario-luigi-seeded-hot-pc-2026-05-04.json"`
+- Result:
+  Thumb seed count 1, Thumb blocks/summaries increased from 761,587 to 761,588. That confirms the observed hot ROM miss can become a concrete graph split point.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p runtime-gba-session`
+- `cargo test -p app-headless`
+- Seeded Mario & Luigi effect graph audit command
+- `cargo test --workspace`
+- `git diff --check`
+
+Next useful work:
+- Wire a non-blocking runtime publisher: foreground records hot misses, a worker builds a refined seeded bundle, and foreground diagnostics compares baseline vs refined hit rates.
+- Keep execution fallback unchanged until the refined bundle has poison/dynamic-guard diagnostics.

@@ -26,6 +26,6 @@ fn app_headless_usage_text() -> String {
     format!(
         "Usage: app-headless <command> [arguments]\n\nCommands:\n  gba-boot-smoke\n  gba-exec-diagnostic\n  gba-effect-graph-audit\n\n{}\n{}",
         usage_text(),
-        "Usage: app-headless gba-effect-graph-audit --rom <path> [--max-bytes <count>] [--json-out <path>]"
+        "Usage: app-headless gba-effect-graph-audit --rom <path> [--max-bytes <count>] [--arm-seed <address>] [--thumb-seed <address>] [--json-out <path>]"
     )
 }
