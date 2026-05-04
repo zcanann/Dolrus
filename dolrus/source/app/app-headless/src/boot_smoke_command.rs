@@ -10,7 +10,9 @@ use emulation_gba_machine::{
     GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape,
     GbaMachineStepCollection,
 };
-use runtime_gba_session::{RuntimeGbaEffectGraphStartupSummarySample, RuntimeGbaLinkedSession, RuntimeGbaLinkedSessionDiagnosticsSnapshot};
+use runtime_gba_session::{
+    RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphStartupSummarySample, RuntimeGbaLinkedSession, RuntimeGbaLinkedSessionDiagnosticsSnapshot,
+};
 use serde::Serialize;
 use std::{
     collections::HashSet,
@@ -194,9 +196,20 @@ pub struct BootSmokeCaseReport {
     step_collection: BootSmokeStepCollection,
     unique_frame_fingerprint_count: usize,
     unique_non_blank_frame_fingerprint_count: usize,
+    effect_graph_refinement_projection: Option<BootSmokeEffectGraphRefinementProjection>,
     runtime_diagnostics: Option<BootSmokeRuntimeDiagnostics>,
     startup_error_message: Option<String>,
     worker_error_message: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
+pub struct BootSmokeEffectGraphRefinementProjection {
+    unique_seed_address_count: usize,
+    seeded_sample_count: u64,
+    ignored_sample_count: u64,
+    projected_sample_count: u64,
+    projected_hit_sample_count: u64,
+    projected_miss_sample_count: u64,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -420,6 +433,19 @@ const GBA_ADDRESS_REGION_LABELS: [&str; 16] = [
     "unused_0xe",
     "unused_0xf",
 ];
+
+impl From<RuntimeGbaEffectGraphRefinementProjection> for BootSmokeEffectGraphRefinementProjection {
+    fn from(projection: RuntimeGbaEffectGraphRefinementProjection) -> Self {
+        Self {
+            unique_seed_address_count: projection.unique_seed_address_count(),
+            seeded_sample_count: projection.seeded_sample_count(),
+            ignored_sample_count: projection.ignored_sample_count(),
+            projected_sample_count: projection.projected_sample_count(),
+            projected_hit_sample_count: projection.projected_hit_sample_count(),
+            projected_miss_sample_count: projection.projected_miss_sample_count(),
+        }
+    }
+}
 
 impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagnostics {
     fn from(snapshot: RuntimeGbaLinkedSessionDiagnosticsSnapshot) -> Self {
@@ -1181,9 +1207,12 @@ fn run_boot_smoke_case(
         let _ = session.stop_worker_and_take_error_message();
     }
 
-    let runtime_diagnostics = session
-        .diagnostics_snapshot()
-        .map(BootSmokeRuntimeDiagnostics::from);
+    let diagnostics_snapshot = session.diagnostics_snapshot();
+    let effect_graph_refinement_projection = diagnostics_snapshot
+        .as_ref()
+        .and_then(|diagnostics_snapshot| session.effect_graph_refinement_projection_from_diagnostics_snapshot(diagnostics_snapshot))
+        .map(BootSmokeEffectGraphRefinementProjection::from);
+    let runtime_diagnostics = diagnostics_snapshot.map(BootSmokeRuntimeDiagnostics::from);
     let quiet_failure_runtime_diagnostics = runtime_diagnostics
         .as_ref()
         .filter(|runtime_diagnostics| runtime_diagnostics.arm7tdmi_performance_counters_enabled);
@@ -1220,6 +1249,7 @@ fn run_boot_smoke_case(
         step_collection: options.step_collection,
         unique_frame_fingerprint_count: unique_frame_fingerprints.len(),
         unique_non_blank_frame_fingerprint_count: unique_non_blank_frame_fingerprints.len(),
+        effect_graph_refinement_projection,
         runtime_diagnostics,
         startup_error_message: None,
         worker_error_message,
@@ -1252,6 +1282,7 @@ fn startup_error_boot_smoke_case_report(
         step_collection,
         unique_frame_fingerprint_count: 0,
         unique_non_blank_frame_fingerprint_count: 0,
+        effect_graph_refinement_projection: None,
         runtime_diagnostics: None,
         startup_error_message: Some(startup_error_message),
         worker_error_message: None,
@@ -1543,6 +1574,17 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             top_named_counter_summary(&runtime_diagnostics.effect_graph_startup_summary_hit_samples, 6),
             top_named_counter_summary(&runtime_diagnostics.effect_graph_startup_summary_miss_samples, 6),
         );
+        if let Some(projection) = &case_report.effect_graph_refinement_projection {
+            println!(
+                "  perf: effect_graph refined_projection seeds={} seeded_samples={} ignored_samples={} projected_hits={}/{} projected_misses={}",
+                projection.unique_seed_address_count,
+                projection.seeded_sample_count,
+                projection.ignored_sample_count,
+                projection.projected_hit_sample_count,
+                projection.projected_sample_count,
+                projection.projected_miss_sample_count,
+            );
+        }
         println!(
             "  perf: arm7tdmi_counters={} generic={} generic_handlers=[{}] thumb_load_store_shapes=[{}] thumb_block_shapes=[{}] active_tail_generic={} runtime_safe_generic={} runtime_safe_stitches={} (register_run={}, instruction={}, direct_safe_instruction={}, generic_instruction={}) direct_safe_run_candidates={}/{}/max{} direct_safe_span_runs={}/{}/max{} stops=[{}] register_only={} register_only_runs={}/{} register_only_miss_handlers=[{}] register_only_tls_miss_shapes=[{}] register_only_tbdt_miss_shapes=[{}] direct_safe={} direct_safe_missing_handlers=[{}] direct_safe_tls_missing_shapes=[{}] direct_safe_tls_shape_reasons=[{}] direct_safe_tls_shape_regions=[{}] direct_safe_tbdt_missing_shapes=[{}] direct_safe_tbdt_shape_reasons=[{}] direct_safe_tbdt_shape_regions=[{}] direct_safe_miss_reasons=[{}] direct_safe_miss_regions=[{}] direct_safe_miss_widths=[{}] quiet_queries={} proven_flushes={}/{} generic_runtime={} generic_sources=no_proof:{},rejected_proof:{},post_dma:{},audio_unsafe:{} no_proof_handlers=[{}] no_proof_tls_shapes=[{}] no_proof_tls_shape_regions=[{}] no_proof_tls_io=[{}] no_proof_dma_effective=[{}] no_proof_dma_aligned=[{}] no_proof_dma_alignment=[{}] no_proof_dma_pending=[{}] no_proof_dma_control=[{}] rejected_proof_handlers=[{}] rejected_proof_reasons=[{}] rejected_proof_sources=[{}] exact_runtime={} scheduler_only={} live_reconcile={} live_sources=[{}] decode_cache={}/{} rom_decode_cache={}/{} shared_rom_decode_pages=hit:{},publish:{} block_cache={}/{} rom_block_cache={}/{} block_compile={}/{}/{} rom_block_compile={}/{}/{} tail_cursor={}/{} fallbacks=[{}]",
             runtime_diagnostics.arm7tdmi_performance_counters_enabled,

@@ -98,6 +98,80 @@ impl RuntimeGbaEffectGraphRefinedStartupAnalysis {
     pub const fn startup_analysis(&self) -> &RuntimeGbaEffectGraphStartupAnalysis {
         &self.startup_analysis
     }
+
+    pub fn project_startup_summary_samples(
+        &self,
+        samples: &[RuntimeGbaEffectGraphStartupSummarySample],
+    ) -> RuntimeGbaEffectGraphRefinementProjection {
+        RuntimeGbaEffectGraphRefinementProjection::from_analysis_and_samples(&self.startup_analysis, &self.seed_addresses, samples)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct RuntimeGbaEffectGraphRefinementProjection {
+    unique_seed_address_count: usize,
+    seeded_sample_count: u64,
+    ignored_sample_count: u64,
+    projected_sample_count: u64,
+    projected_hit_sample_count: u64,
+    projected_miss_sample_count: u64,
+}
+
+impl RuntimeGbaEffectGraphRefinementProjection {
+    fn from_analysis_and_samples(
+        analysis: &RuntimeGbaEffectGraphStartupAnalysis,
+        seed_addresses: &RuntimeGbaEffectGraphSeedAddresses,
+        samples: &[RuntimeGbaEffectGraphStartupSummarySample],
+    ) -> Self {
+        let mut projection = Self {
+            unique_seed_address_count: seed_addresses.unique_seed_address_count(),
+            seeded_sample_count: seed_addresses.seeded_sample_count(),
+            ignored_sample_count: seed_addresses.ignored_sample_count(),
+            ..Self::default()
+        };
+
+        for sample in samples {
+            projection.projected_sample_count = projection.projected_sample_count.saturating_add(sample.count());
+            if analysis
+                .summary_containing_address(u64::from(sample.instruction_address()), sample.instruction_set())
+                .is_some()
+            {
+                projection.projected_hit_sample_count = projection
+                    .projected_hit_sample_count
+                    .saturating_add(sample.count());
+            } else {
+                projection.projected_miss_sample_count = projection
+                    .projected_miss_sample_count
+                    .saturating_add(sample.count());
+            }
+        }
+
+        projection
+    }
+
+    pub const fn unique_seed_address_count(self) -> usize {
+        self.unique_seed_address_count
+    }
+
+    pub const fn seeded_sample_count(self) -> u64 {
+        self.seeded_sample_count
+    }
+
+    pub const fn ignored_sample_count(self) -> u64 {
+        self.ignored_sample_count
+    }
+
+    pub const fn projected_sample_count(self) -> u64 {
+        self.projected_sample_count
+    }
+
+    pub const fn projected_hit_sample_count(self) -> u64 {
+        self.projected_hit_sample_count
+    }
+
+    pub const fn projected_miss_sample_count(self) -> u64 {
+        self.projected_miss_sample_count
+    }
 }
 
 pub fn build_runtime_gba_effect_graph_refined_startup_analysis_from_samples(
@@ -167,5 +241,10 @@ mod tests {
                 .is_some()
         );
         assert_eq!(refined_analysis.seed_addresses().unique_seed_address_count(), 1);
+        let projection = refined_analysis.project_startup_summary_samples(&samples);
+
+        assert_eq!(projection.projected_sample_count(), 1);
+        assert_eq!(projection.projected_hit_sample_count(), 1);
+        assert_eq!(projection.projected_miss_sample_count(), 0);
     }
 }

@@ -1,0 +1,27 @@
+Session focus:
+- Continued the effect graph / summary publication path after seeded graph refinement.
+- Added a diagnostics-only projection layer that answers whether current startup-summary misses would become hits if a refined graph built from the observed ROM miss samples were published.
+
+Changes:
+- Exported `RuntimeGbaEffectGraphRefinementProjection` from `runtime-gba-session`.
+- Kept the cached `GbaCartridgeRomLoadPlan` on `RuntimeGbaLinkedSession` so diagnostics can rebuild refined startup graph facts from canonical visible ROM bytes without copying ROM data into summaries.
+- Added `RuntimeGbaLinkedSession::effect_graph_refinement_projection_from_diagnostics_snapshot(...)`.
+- Surfaced `effect_graph_refinement_projection` in `app-headless gba-boot-smoke` JSON and console output.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the new Mario & Luigi projection capture.
+
+Mario & Luigi result:
+- Capture: `captures/gba-boot-smoke-mario-luigi-effect-graph-refinement-projection-2026-05-04.json`.
+- One-second diagnostics smoke: `startup_summary=916/4085`, `misses=3169`.
+- Refined projection: `seeds=10`, `seeded_samples=351`, `ignored_samples=2818`, `projected_hits=351/3169`, `projected_misses=2818`.
+- Interpretation: all seedable ROM miss samples in the top miss sample set become lookupable after refinement. The dominant remaining miss mass is BIOS/IWRAM and should not be solved by shared ROM facts.
+
+Verification:
+- `cargo test -p runtime-gba-session`
+- `cargo test -p app-headless`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 1 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-effect-graph-refinement-projection-2026-05-04.json"`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Publish refined summary bundles as immutable foreground-readable session facts, still with the foreground path doing only summary-ready plus cheap guard checks.
+- Decide whether BIOS/IWRAM hot misses need a separate machine-local graph/window path rather than trying to force them into shared ROM facts.

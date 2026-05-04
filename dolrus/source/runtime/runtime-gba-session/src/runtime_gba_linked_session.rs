@@ -1,11 +1,14 @@
-use crate::RuntimeGbaEffectGraphStartupAnalysis;
 use crate::RuntimeGbaLinkedSessionPublishedFrame;
 use crate::runtime_gba_linked_machine_stepper::RuntimeGbaLinkedMachineStepper;
 use crate::runtime_gba_linked_session_diagnostics::{RuntimeGbaLinkedSessionDiagnosticsAccumulator, RuntimeGbaLinkedSessionDiagnosticsSnapshot};
 use crate::runtime_gba_linked_session_step_window::{RuntimeGbaLinkedSessionStepBoundaryState, RuntimeGbaLinkedSessionStepWindowPolicy};
 use crate::runtime_gba_rom_load_plan_cache::{load_cached_rom_load_plan_from_path, load_cached_rom_startup_effect_graph_analysis_from_path};
+use crate::{
+    RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphStartupAnalysis, build_runtime_gba_effect_graph_refined_startup_analysis_from_samples,
+};
 use common_errors::DolrusError;
 use emulation_gba_audio::GbaAudioStereoSample;
+use emulation_gba_cartridge::GbaCartridgeRomLoadPlan;
 use emulation_gba_machine::{GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache, GbaMachineStepCollection};
 use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionStepOutcome};
 use emulation_session_types::SessionId;
@@ -67,6 +70,7 @@ impl RuntimeGbaLinkedSessionFramePublicationOutcome {
 
 pub struct RuntimeGbaLinkedSession {
     primary_rom_path: PathBuf,
+    rom_load_plan: Arc<GbaCartridgeRomLoadPlan>,
     startup_effect_graph_analysis: Arc<RuntimeGbaEffectGraphStartupAnalysis>,
     raw_frame_state: Arc<RwLock<RuntimeGbaLinkedSessionRawFrameState>>,
     pressed_keys_mask: Arc<AtomicU16>,
@@ -145,6 +149,7 @@ impl RuntimeGbaLinkedSession {
 
         Ok(Self {
             primary_rom_path: rom_path.to_path_buf(),
+            rom_load_plan,
             startup_effect_graph_analysis,
             raw_frame_state,
             pressed_keys_mask,
@@ -159,6 +164,19 @@ impl RuntimeGbaLinkedSession {
 
     pub fn startup_effect_graph_analysis(&self) -> &RuntimeGbaEffectGraphStartupAnalysis {
         &self.startup_effect_graph_analysis
+    }
+
+    pub fn effect_graph_refinement_projection_from_diagnostics_snapshot(
+        &self,
+        diagnostics_snapshot: &RuntimeGbaLinkedSessionDiagnosticsSnapshot,
+    ) -> Option<RuntimeGbaEffectGraphRefinementProjection> {
+        let miss_samples = diagnostics_snapshot.effect_graph_startup_summary_miss_samples();
+        if miss_samples.is_empty() {
+            return None;
+        }
+
+        let refined_analysis = build_runtime_gba_effect_graph_refined_startup_analysis_from_samples(self.rom_load_plan.visible_rom_bytes(), None, miss_samples);
+        Some(refined_analysis.project_startup_summary_samples(miss_samples))
     }
 
     pub fn console_count(&self) -> usize {
