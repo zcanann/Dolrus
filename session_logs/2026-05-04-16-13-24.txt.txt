@@ -1,0 +1,36 @@
+Session: 2026-05-04 16:13:24
+
+Focus
+- Continued runtime direct-safe/MMIO lowering after the PPU halfword store checkpoint.
+- Targeted remaining Thumb block-transfer IO misses from the Mario & Luigi diagnostics smoke.
+
+Changes
+- Widened safe-IO Thumb `STMIA` block stores so each word transfer is checked independently.
+- Allowed word stores that touch PPU-owned MMIO halfwords, with any unknown partner halfword left to the same generic register-bank write path used by normal MMIO word stores.
+- Preserved the existing DMA safety split by reusing the per-word DMA setup/control gates.
+- Added a runtime-flush flag to safe-IO Thumb block-store steps so PPU side effects cannot be carried across a stale runtime window.
+- Added a focused PPU `STMIA` regression proving direct/generic runtime-visible state parity and verifying the forced runtime flush.
+- Re-ran adjacent DMA block-store regressions to make sure disabled setup still goes direct and enabled setup still stays generic.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_ppu_store_multiple_flushes_runtime_window_and_matches_generic_entry_runtime_state -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_dma_setup_store_multiple_services_post_instruction_dma -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_enabled_dma_setup_store_multiple_uses_generic_tail -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-ppu-block-store-fast-path-2026-05-04.json"`
+
+Smoke Result
+- Status: `VisibleProgress`
+- Load: `641ms`
+- First frame: `81ms`
+- Frames: `165`
+- Unique nonblank frames: `63`
+- `direct_safe=492638`
+- `direct_safe_memory_plan_missing=33755`
+- `direct_safe_tbdt_missing_shapes=[store_multiple_no_pc=5174]`
+- `direct_safe_tbdt_shape_regions=[store_multiple_no_pc:io=5174]`
+- `direct_safe_store_fences=[dma_post_instruction=12601,interrupt_irq_delay=5936,display_deadline=1262,audio_replay_deadline=194,timer_deadline=30,non_io=8]`
+
+Notes
+- This is a real block-store path-coverage win: the prior PPU store checkpoint had `store_multiple_no_pc:io=7937`, now `5174`.
+- It does not materially reduce display fences. The remaining runtime problem is still dominated by DMA/event-sensitive stores, interrupt stores, and the broader need to consume graph/span IR as durable execution entries instead of shaving one MMIO family at a time.

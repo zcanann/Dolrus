@@ -126,6 +126,7 @@ struct GbaMachineArm7tdmiSafeIoThumbBlockStorePlan {
     base_writeback: Arm7tdmiThumbBlockDataTransferBaseWriteback,
     register_list: u16,
     register_walk_plan: Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
+    requires_runtime_flush_after_store: bool,
     start_address: u32,
     transfer_word_count: u8,
 }
@@ -383,11 +384,30 @@ fn ppu_halfword_store_can_execute_in_active_tail(store_address: u32) -> bool {
     matches!(machine_owned_mmio_halfword_kind(store_address), Some(GbaMachineOwnedMmioHalfwordKind::Ppu))
 }
 
+fn ppu_word_store_can_execute_in_active_tail(store_address: u32) -> bool {
+    let Some(upper_halfword_address) = store_address.checked_add(Arm7tdmiMemoryAccessWidth::Halfword.byte_count()) else {
+        return false;
+    };
+
+    let lower_kind = machine_owned_mmio_halfword_kind(store_address);
+    let upper_kind = machine_owned_mmio_halfword_kind(upper_halfword_address);
+    matches!(
+        (lower_kind, upper_kind),
+        (Some(GbaMachineOwnedMmioHalfwordKind::Ppu), Some(GbaMachineOwnedMmioHalfwordKind::Ppu))
+            | (Some(GbaMachineOwnedMmioHalfwordKind::Ppu), None)
+            | (None, Some(GbaMachineOwnedMmioHalfwordKind::Ppu))
+    )
+}
+
 fn safe_io_thumb_store_requires_runtime_flush_after_store(
     store_address: u32,
     access_width: Arm7tdmiMemoryAccessWidth,
 ) -> bool {
-    access_width == Arm7tdmiMemoryAccessWidth::Halfword && ppu_halfword_store_can_execute_in_active_tail(store_address)
+    match access_width {
+        Arm7tdmiMemoryAccessWidth::Halfword => ppu_halfword_store_can_execute_in_active_tail(store_address),
+        Arm7tdmiMemoryAccessWidth::Word => ppu_word_store_can_execute_in_active_tail(store_address),
+        Arm7tdmiMemoryAccessWidth::Byte => false,
+    }
 }
 
 const THUMB_BLOCK_DATA_TRANSFER_CLASS_MASK: u16 = 0xF000;
@@ -1082,7 +1102,12 @@ impl GbaMachine {
             None,
         );
 
-        Ok(Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)))
+        let active_tail_step = if block_store_plan.requires_runtime_flush_after_store {
+            GbaMachineArm7tdmiActiveBlockTailInstructionStep::new_with_runtime_flush_after_read(instruction_step, next_tail_cursor)
+        } else {
+            GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)
+        };
+        Ok(Some(active_tail_step))
     }
 
     pub(super) fn execute_proven_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(
@@ -2423,7 +2448,13 @@ impl GbaMachine {
 
                 self.dma_halfword_store_can_execute_in_active_tail(store_address, stored_halfword)
             }
-            Arm7tdmiMemoryAccessWidth::Word => self.dma_word_store_can_execute_in_active_tail(store_address, stored_value),
+            Arm7tdmiMemoryAccessWidth::Word => {
+                if ppu_word_store_can_execute_in_active_tail(store_address) {
+                    return Ok(true);
+                }
+
+                self.dma_word_store_can_execute_in_active_tail(store_address, stored_value)
+            }
             Arm7tdmiMemoryAccessWidth::Byte => Ok(false),
         }
     }
@@ -2464,10 +2495,8 @@ impl GbaMachine {
             return Ok(None);
         }
         let register_walk_plan = decoded_block_data_transfer_opcode.register_walk_plan();
-        if !self.safe_io_thumb_block_store_dma_sequence_can_execute_in_active_tail(start_address, register_walk_plan)? {
-            return Ok(None);
-        }
 
+        let mut requires_runtime_flush_after_store = false;
         for transfer_index in 0..register_walk_plan.register_count() {
             let Some(transfer_address) = checked_thumb_block_transfer_word_address(start_address, transfer_index) else {
                 return Ok(None);
@@ -2477,6 +2506,7 @@ impl GbaMachine {
             if !self.safe_io_thumb_store_can_execute_in_active_tail(transfer_address, Arm7tdmiMemoryAccessWidth::Word, stored_value)? {
                 return Ok(None);
             }
+            requires_runtime_flush_after_store |= safe_io_thumb_store_requires_runtime_flush_after_store(transfer_address, Arm7tdmiMemoryAccessWidth::Word);
         }
 
         Ok(Some(GbaMachineArm7tdmiSafeIoThumbBlockStorePlan {
@@ -2486,30 +2516,10 @@ impl GbaMachine {
             },
             register_list,
             register_walk_plan,
+            requires_runtime_flush_after_store,
             start_address,
             transfer_word_count: register_walk_plan.register_count(),
         }))
-    }
-
-    fn safe_io_thumb_block_store_dma_sequence_can_execute_in_active_tail(
-        &self,
-        start_address: u32,
-        register_walk_plan: Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
-    ) -> Result<bool, DolrusError> {
-        if self.dma_controller.pending_channel().is_some() {
-            return Ok(false);
-        }
-        let Some((channel_id, DmaRegisterStoreTarget::Setup)) = dma_word_store_target(start_address) else {
-            return Ok(false);
-        };
-        if start_address != GBA_IO_START_ADDRESS + u32::from(channel_id.source_register_offsets().0) {
-            return Ok(false);
-        }
-        if register_walk_plan.register_count() > 3 {
-            return Ok(false);
-        }
-
-        Ok(true)
     }
 
     fn dma_halfword_store_can_execute_in_active_tail(
