@@ -1,0 +1,34 @@
+GBA effect graph refined candidate prewarm
+
+Context
+- Continued after 61423679, where graph summary hits gained execution-shape metadata and diagnostics showed most hits were straight-line executable candidates.
+- The next step was to consume refined graph facts in the machine layer without coupling GBA machine code to runtime-session publication types.
+
+Changes
+- Added GbaMachine::warm_arm7tdmi_rom_block_cache_for_execution_address for conservative ROM block-cache warming without beginning an active cursor.
+- Added GbaLinkedSession::warm_arm7tdmi_rom_block_cache_for_all_machines, passing only address + ArmExecutionMode candidates across the orchestrator boundary.
+- Runtime refinement workers now extract up to 64 straight-line executable candidate entries from the refined startup analysis before publishing it.
+- When a refinement worker completes, the live session warms those candidates into all machines' ROM block caches.
+- Added diagnostics and boot-smoke output for refined candidate prewarm counts.
+- Captured Mario & Luigi diagnostics at captures/gba-boot-smoke-mario-luigi-effect-graph-refined-candidate-prewarm-2026-05-04.json.
+
+Result
+- The three-second Mario & Luigi diagnostics smoke reached VisibleProgress.
+- Refinement publication reported seeds=9, seeded_samples=347, ignored_samples=3755, build_ns=156700.
+- Refined candidates warmed successfully: prewarm=15/15.
+- Startup summary hits were 1262/11329 with refined_hits=12, exec_candidates=1210, refined_exec_candidates=9.
+- This is the first live-machine consumption of refined graph facts. It still routes through conservative block metadata, so the next target remains direct summary/IR span execution.
+
+Verification
+- cargo fmt
+- cargo test -p emulation-gba-machine
+- cargo test -p emulation-session-orchestrator
+- cargo test -p runtime-gba-session
+- cargo test -p app-headless
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-effect-graph-refined-candidate-prewarm-2026-05-04.json"
+- cargo test --workspace
+- git diff --check
+
+Next
+- Move beyond prewarm: teach the active-tail loop to ask for a machine-local graph executable candidate and run/fallback from that candidate.
+- Keep the handoff shape low-level: common graph facts plus GBA adapter/lowering, never runtime publication types inside emulation-gba-machine.

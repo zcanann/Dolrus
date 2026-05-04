@@ -1650,6 +1650,7 @@ version = "0.1.0"
 dependencies = [
  "common-errors",
  "common-types",
+ "emulation-arm-core",
  "emulation-gba-link",
  "emulation-gba-loader",
  "emulation-gba-machine",

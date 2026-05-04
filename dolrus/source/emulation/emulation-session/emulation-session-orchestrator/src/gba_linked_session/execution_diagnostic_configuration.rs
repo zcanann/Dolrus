@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use emulation_arm_core::ArmExecutionMode;
 
 use super::GbaLinkedSession;
 use emulation_gba_machine::{GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache};
@@ -51,5 +52,22 @@ impl GbaLinkedSession {
         }
 
         Ok(())
+    }
+
+    pub fn warm_arm7tdmi_rom_block_cache_for_all_machines(
+        &mut self,
+        candidates: &[(u32, ArmExecutionMode)],
+    ) -> Result<usize, DolrusError> {
+        let mut warmed_count = 0usize;
+        for machine_index in 0..self.machines.len() {
+            let machine = self.machine_mut(machine_index)?;
+            for (instruction_address, execution_mode) in candidates.iter().copied() {
+                if machine.warm_arm7tdmi_rom_block_cache_for_execution_address(instruction_address, execution_mode)? {
+                    warmed_count = warmed_count.saturating_add(1);
+                }
+            }
+        }
+
+        Ok(warmed_count)
     }
 }

@@ -11,6 +11,8 @@ use crate::{
     build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_samples,
 };
 use common_errors::DolrusError;
+use emulation_arm_core::ArmExecutionMode;
+use emulation_common_effect_graph::{EffectGraphSummaryRecord, EffectInstructionSet};
 use emulation_gba_audio::GbaAudioStereoSample;
 use emulation_gba_cartridge::GbaCartridgeRomLoadPlan;
 use emulation_gba_machine::{GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache, GbaMachineStepCollection};
@@ -40,6 +42,7 @@ const FRAME_BUFFER_SLOT_COUNT: usize = 3;
 const EFFECT_GRAPH_REFINEMENT_MIN_MISS_SAMPLE_COUNT: u64 = 4_096;
 const EFFECT_GRAPH_REFINEMENT_MIN_UNIQUE_MISS_SAMPLE_COUNT: usize = 8;
 const EFFECT_GRAPH_REFINEMENT_MIN_SEEDED_MISS_SAMPLE_COUNT: u64 = 64;
+const EFFECT_GRAPH_REFINEMENT_MAX_PREWARM_CANDIDATE_COUNT: usize = 64;
 
 pub type RuntimeGbaLinkedSessionAudioCallback = Arc<dyn Fn(&[GbaAudioStereoSample]) + Send + Sync>;
 
@@ -75,12 +78,13 @@ impl RuntimeGbaLinkedSessionFramePublicationOutcome {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 struct RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
     seed_address_count: usize,
     seeded_sample_count: u64,
     ignored_sample_count: u64,
     build_elapsed_nanoseconds: u64,
+    prewarm_candidates: Vec<(u32, ArmExecutionMode)>,
     published: bool,
     skipped: bool,
 }
@@ -473,7 +477,11 @@ fn run_linked_session_worker(
         }
 
         if collect_public_step_diagnostics {
-            record_completed_effect_graph_refinement_publication_worker(&mut effect_graph_refinement_worker, &mut diagnostics_accumulator);
+            if let Some(outcome) =
+                record_completed_effect_graph_refinement_publication_worker(&mut effect_graph_refinement_worker, &mut diagnostics_accumulator)
+            {
+                record_effect_graph_refinement_candidate_prewarm(linked_session, outcome, &mut diagnostics_accumulator)?;
+            }
             diagnostics_accumulator.refresh_effect_graph_refinement_publication_state(effect_graph_refinement_worker.is_some());
             let diagnostics_snapshot = diagnostics_accumulator.snapshot();
             if effect_graph_refinement_worker.is_none()
@@ -519,7 +527,11 @@ fn run_linked_session_worker(
     }
 
     if let Some(effect_graph_refinement_worker) = effect_graph_refinement_worker.take() {
-        record_effect_graph_refinement_publication_worker_join_result(effect_graph_refinement_worker.join(), &mut diagnostics_accumulator);
+        if let Some(outcome) =
+            record_effect_graph_refinement_publication_worker_join_result(effect_graph_refinement_worker.join(), &mut diagnostics_accumulator)
+        {
+            record_effect_graph_refinement_candidate_prewarm(linked_session, outcome, &mut diagnostics_accumulator)?;
+        }
         diagnostics_accumulator.refresh_effect_graph_refinement_publication_state(false);
         write_diagnostics_snapshot(frame_state, diagnostics_accumulator.snapshot());
     }
@@ -530,25 +542,27 @@ fn run_linked_session_worker(
 fn record_completed_effect_graph_refinement_publication_worker(
     effect_graph_refinement_worker: &mut Option<JoinHandle<RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome>>,
     diagnostics_accumulator: &mut RuntimeGbaLinkedSessionDiagnosticsAccumulator,
-) {
+) -> Option<RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome> {
     if !effect_graph_refinement_worker
         .as_ref()
         .is_some_and(JoinHandle::is_finished)
     {
-        return;
+        return None;
     }
 
     if let Some(effect_graph_refinement_worker) = effect_graph_refinement_worker.take() {
-        record_effect_graph_refinement_publication_worker_join_result(effect_graph_refinement_worker.join(), diagnostics_accumulator);
+        return record_effect_graph_refinement_publication_worker_join_result(effect_graph_refinement_worker.join(), diagnostics_accumulator);
     }
+
+    None
 }
 
 fn record_effect_graph_refinement_publication_worker_join_result(
     join_result: std::thread::Result<RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome>,
     diagnostics_accumulator: &mut RuntimeGbaLinkedSessionDiagnosticsAccumulator,
-) {
+) -> Option<RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome> {
     let Ok(outcome) = join_result else {
-        return;
+        return None;
     };
 
     diagnostics_accumulator.record_effect_graph_refinement_publication_complete(
@@ -559,6 +573,24 @@ fn record_effect_graph_refinement_publication_worker_join_result(
         outcome.published,
         outcome.skipped,
     );
+    Some(outcome)
+}
+
+fn record_effect_graph_refinement_candidate_prewarm(
+    linked_session: &mut GbaLinkedSession,
+    outcome: RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome,
+    diagnostics_accumulator: &mut RuntimeGbaLinkedSessionDiagnosticsAccumulator,
+) -> Result<(), String> {
+    if !outcome.published || outcome.prewarm_candidates.is_empty() {
+        return Ok(());
+    }
+
+    let warmed_count = linked_session
+        .warm_arm7tdmi_rom_block_cache_for_all_machines(&outcome.prewarm_candidates)
+        .map_err(|error| format!("Live linked GBA session effect graph ROM block prewarm failed: {}", error.message()))?;
+    diagnostics_accumulator.record_effect_graph_refinement_publication_prewarm(outcome.prewarm_candidates.len(), warmed_count);
+
+    Ok(())
 }
 
 fn spawn_effect_graph_refinement_publication_worker(
@@ -580,17 +612,64 @@ fn spawn_effect_graph_refinement_publication_worker(
             build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_samples(rom_load_plan.visible_rom_bytes(), None, &miss_samples);
         let build_elapsed_nanoseconds = saturating_nanoseconds(build_started_at.elapsed());
         let seed_addresses = refined_analysis.seed_addresses();
+        let prewarm_candidates =
+            effect_graph_refinement_prewarm_candidates(refined_analysis.startup_analysis(), EFFECT_GRAPH_REFINEMENT_MAX_PREWARM_CANDIDATE_COUNT);
         let outcome = RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
             seed_address_count: seed_addresses.unique_seed_address_count(),
             seeded_sample_count: seed_addresses.seeded_sample_count(),
             ignored_sample_count: seed_addresses.ignored_sample_count(),
             build_elapsed_nanoseconds,
+            prewarm_candidates,
             published: startup_effect_graph_publication.publish_refined_analysis(refined_analysis.into_startup_analysis()),
             skipped: false,
         };
 
         outcome
     })
+}
+
+fn effect_graph_refinement_prewarm_candidates(
+    analysis: &RuntimeGbaEffectGraphStartupAnalysis,
+    max_candidate_count: usize,
+) -> Vec<(u32, ArmExecutionMode)> {
+    let mut candidates = Vec::new();
+    collect_effect_graph_refinement_prewarm_candidates(analysis.arm_linear_bundle().summaries(), &mut candidates);
+    collect_effect_graph_refinement_prewarm_candidates(analysis.thumb_linear_bundle().summaries(), &mut candidates);
+    candidates.sort_by(|left, right| {
+        right
+            .2
+            .cmp(&left.2)
+            .then_with(|| left.0.cmp(&right.0))
+            .then_with(|| {
+                left.1
+                    .instruction_width_bytes()
+                    .cmp(&right.1.instruction_width_bytes())
+            })
+    });
+    candidates.dedup_by_key(|candidate| (candidate.0, candidate.1));
+    candidates
+        .into_iter()
+        .take(max_candidate_count)
+        .map(|(instruction_address, execution_mode, _instruction_count)| (instruction_address, execution_mode))
+        .collect()
+}
+
+fn collect_effect_graph_refinement_prewarm_candidates(
+    summaries: &[EffectGraphSummaryRecord],
+    candidates: &mut Vec<(u32, ArmExecutionMode, u32)>,
+) {
+    candidates.extend(summaries.iter().copied().filter_map(|summary| {
+        if !summary.is_straight_line_optimizable_candidate() {
+            return None;
+        }
+        let instruction_address = u32::try_from(summary.entry_address()).ok()?;
+        let execution_mode = match summary.instruction_set() {
+            EffectInstructionSet::ARM7TDMI_ARM => ArmExecutionMode::Arm,
+            EffectInstructionSet::ARM7TDMI_THUMB => ArmExecutionMode::Thumb,
+            _ => return None,
+        };
+        Some((instruction_address, execution_mode, summary.instruction_count()))
+    }));
 }
 
 fn saturating_nanoseconds(duration: Duration) -> u64 {

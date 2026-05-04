@@ -2513,6 +2513,38 @@ impl GbaMachine {
         Ok(first_block_op.map(DecodedBlockOp::decoded_instruction))
     }
 
+    pub fn warm_arm7tdmi_rom_block_cache_for_execution_address(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> Result<bool, DolrusError> {
+        let Some((lane_selector, local_address)) = arm7tdmi_block_lane_selector_for_execution_address(&self.memory_map, instruction_address, execution_mode)?
+        else {
+            return Ok(false);
+        };
+        if !lane_selector.is_rom() {
+            return Ok(false);
+        }
+        if let Some(cached_block_slot_state) = self
+            .arm7tdmi_block_store
+            .cached_block_slot_state(lane_selector, local_address)?
+        {
+            return Ok(cached_block_slot_state.is_some());
+        }
+
+        let block_lookup = compile_conservative_block_for_execution_address(
+            &mut self.arm7tdmi_block_store,
+            &mut self.arm7tdmi_decode_cache,
+            &mut self.memory_map,
+            instruction_address,
+            execution_mode,
+            lane_selector,
+            local_address,
+        )?;
+
+        Ok(block_lookup.block_handle.is_some())
+    }
+
     #[cfg(test)]
     pub(crate) fn cached_arm7tdmi_block_count(&self) -> usize {
         self.arm7tdmi_block_store.cached_block_count()

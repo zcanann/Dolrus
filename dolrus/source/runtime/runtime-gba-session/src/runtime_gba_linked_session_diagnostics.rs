@@ -164,6 +164,8 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     effect_graph_refinement_publication_seeded_sample_count: u64,
     effect_graph_refinement_publication_ignored_sample_count: u64,
     effect_graph_refinement_publication_build_elapsed_nanoseconds: u64,
+    effect_graph_refinement_publication_prewarm_candidate_count: usize,
+    effect_graph_refinement_publication_prewarm_success_count: usize,
     display_state_sample_count: u64,
     display_mode_sample_counts: [u64; GBA_DISPLAY_MODE_DIAGNOSTIC_BUCKET_COUNT],
     objects_enabled_sample_count: u64,
@@ -550,6 +552,14 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub const fn effect_graph_refinement_publication_build_elapsed_nanoseconds(&self) -> u64 {
         self.effect_graph_refinement_publication_build_elapsed_nanoseconds
+    }
+
+    pub const fn effect_graph_refinement_publication_prewarm_candidate_count(&self) -> usize {
+        self.effect_graph_refinement_publication_prewarm_candidate_count
+    }
+
+    pub const fn effect_graph_refinement_publication_prewarm_success_count(&self) -> usize {
+        self.effect_graph_refinement_publication_prewarm_success_count
     }
 
     pub const fn display_state_sample_count(&self) -> u64 {
@@ -1203,6 +1213,17 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             .effect_graph_refinement_publication_seeded_sample_count = seeded_sample_count;
         self.snapshot
             .effect_graph_refinement_publication_ignored_sample_count = ignored_sample_count;
+    }
+
+    pub(crate) fn record_effect_graph_refinement_publication_prewarm(
+        &mut self,
+        candidate_count: usize,
+        success_count: usize,
+    ) {
+        self.snapshot
+            .effect_graph_refinement_publication_prewarm_candidate_count = candidate_count;
+        self.snapshot
+            .effect_graph_refinement_publication_prewarm_success_count = success_count;
     }
 
     fn record_runtime_state(
