@@ -1,5 +1,6 @@
 use crate::boot_smoke_frame_analysis::{BootSmokeFrameFingerprint, fingerprint_visible_frame};
 use anyhow::{Context, Result, bail};
+use emulation_common_effect_graph::EffectInstructionSet;
 use emulation_gba_input::GbaKey;
 use emulation_gba_machine::{
     GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason,
@@ -9,7 +10,7 @@ use emulation_gba_machine::{
     GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape,
     GbaMachineStepCollection,
 };
-use runtime_gba_session::{RuntimeGbaLinkedSession, RuntimeGbaLinkedSessionDiagnosticsSnapshot};
+use runtime_gba_session::{RuntimeGbaEffectGraphStartupSummarySample, RuntimeGbaLinkedSession, RuntimeGbaLinkedSessionDiagnosticsSnapshot};
 use serde::Serialize;
 use std::{
     collections::HashSet,
@@ -342,6 +343,8 @@ pub struct BootSmokeRuntimeDiagnostics {
     effect_graph_startup_summary_miss_count: u64,
     effect_graph_startup_summary_arm_hit_count: u64,
     effect_graph_startup_summary_thumb_hit_count: u64,
+    effect_graph_startup_summary_hit_samples: Vec<BootSmokeNamedCounter>,
+    effect_graph_startup_summary_miss_samples: Vec<BootSmokeNamedCounter>,
     display_state_sample_count: u64,
     display_mode_sample_counts: Vec<BootSmokeNamedCounter>,
     objects_enabled_sample_count: u64,
@@ -728,6 +731,12 @@ impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagno
             effect_graph_startup_summary_miss_count: snapshot.effect_graph_startup_summary_miss_count(),
             effect_graph_startup_summary_arm_hit_count: snapshot.effect_graph_startup_summary_arm_hit_count(),
             effect_graph_startup_summary_thumb_hit_count: snapshot.effect_graph_startup_summary_thumb_hit_count(),
+            effect_graph_startup_summary_hit_samples: effect_graph_startup_summary_samples_to_named_counters(
+                snapshot.effect_graph_startup_summary_hit_samples(),
+            ),
+            effect_graph_startup_summary_miss_samples: effect_graph_startup_summary_samples_to_named_counters(
+                snapshot.effect_graph_startup_summary_miss_samples(),
+            ),
             display_state_sample_count: snapshot.display_state_sample_count(),
             display_mode_sample_counts: named_counter_vec(&["0", "1", "2", "3", "4", "5", "6", "7"], snapshot.display_mode_sample_counts()),
             objects_enabled_sample_count: snapshot.objects_enabled_sample_count(),
@@ -824,6 +833,29 @@ fn combined_named_counter_vec(
         .zip(counts.iter().copied())
         .map(|(label, count)| BootSmokeNamedCounter { label, count })
         .collect()
+}
+
+fn effect_graph_startup_summary_samples_to_named_counters(samples: &[RuntimeGbaEffectGraphStartupSummarySample]) -> Vec<BootSmokeNamedCounter> {
+    samples
+        .iter()
+        .map(|sample| BootSmokeNamedCounter {
+            label: format!(
+                "{}:{:08X}",
+                effect_graph_instruction_set_label(sample.instruction_set()),
+                sample.instruction_address()
+            ),
+            count: sample.count(),
+        })
+        .collect()
+}
+
+fn effect_graph_instruction_set_label(instruction_set: EffectInstructionSet) -> &'static str {
+    match instruction_set {
+        EffectInstructionSet::ARM7TDMI_ARM => "arm",
+        EffectInstructionSet::ARM7TDMI_THUMB => "thumb",
+        EffectInstructionSet::POWERPC => "powerpc",
+        _ => "unknown",
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -1501,13 +1533,15 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.linked_stepper_parallel_worker_step_elapsed_nanoseconds,
         );
         println!(
-            "  perf: effect_graph startup_summary={}/{} misses={} arm_hits={} thumb_hits={} current_hit={}",
+            "  perf: effect_graph startup_summary={}/{} misses={} arm_hits={} thumb_hits={} current_hit={} hit_pcs=[{}] miss_pcs=[{}]",
             runtime_diagnostics.effect_graph_startup_summary_hit_count,
             runtime_diagnostics.effect_graph_startup_summary_probe_count,
             runtime_diagnostics.effect_graph_startup_summary_miss_count,
             runtime_diagnostics.effect_graph_startup_summary_arm_hit_count,
             runtime_diagnostics.effect_graph_startup_summary_thumb_hit_count,
             format_optional_bool(runtime_diagnostics.current_effect_graph_startup_summary_hit),
+            top_named_counter_summary(&runtime_diagnostics.effect_graph_startup_summary_hit_samples, 6),
+            top_named_counter_summary(&runtime_diagnostics.effect_graph_startup_summary_miss_samples, 6),
         );
         println!(
             "  perf: arm7tdmi_counters={} generic={} generic_handlers=[{}] thumb_load_store_shapes=[{}] thumb_block_shapes=[{}] active_tail_generic={} runtime_safe_generic={} runtime_safe_stitches={} (register_run={}, instruction={}, direct_safe_instruction={}, generic_instruction={}) direct_safe_run_candidates={}/{}/max{} direct_safe_span_runs={}/{}/max{} stops=[{}] register_only={} register_only_runs={}/{} register_only_miss_handlers=[{}] register_only_tls_miss_shapes=[{}] register_only_tbdt_miss_shapes=[{}] direct_safe={} direct_safe_missing_handlers=[{}] direct_safe_tls_missing_shapes=[{}] direct_safe_tls_shape_reasons=[{}] direct_safe_tls_shape_regions=[{}] direct_safe_tbdt_missing_shapes=[{}] direct_safe_tbdt_shape_reasons=[{}] direct_safe_tbdt_shape_regions=[{}] direct_safe_miss_reasons=[{}] direct_safe_miss_regions=[{}] direct_safe_miss_widths=[{}] quiet_queries={} proven_flushes={}/{} generic_runtime={} generic_sources=no_proof:{},rejected_proof:{},post_dma:{},audio_unsafe:{} no_proof_handlers=[{}] no_proof_tls_shapes=[{}] no_proof_tls_shape_regions=[{}] no_proof_tls_io=[{}] no_proof_dma_effective=[{}] no_proof_dma_aligned=[{}] no_proof_dma_alignment=[{}] no_proof_dma_pending=[{}] no_proof_dma_control=[{}] rejected_proof_handlers=[{}] rejected_proof_reasons=[{}] rejected_proof_sources=[{}] exact_runtime={} scheduler_only={} live_reconcile={} live_sources=[{}] decode_cache={}/{} rom_decode_cache={}/{} shared_rom_decode_pages=hit:{},publish:{} block_cache={}/{} rom_block_cache={}/{} block_compile={}/{}/{} rom_block_compile={}/{}/{} tail_cursor={}/{} fallbacks=[{}]",

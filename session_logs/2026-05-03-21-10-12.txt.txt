@@ -1,0 +1,40 @@
+Effect graph hot-PC diagnostics and containing-summary lookup checkpoint.
+
+Context:
+- Continued from the startup summary foreground probe checkpoint.
+- The previous probe showed only raw hit/miss totals, which was too blunt to explain whether misses were static graph noise, BIOS/RAM execution, or exact-entry lookup mismatch.
+
+Changes:
+- Added diagnostics-only hot `{pc, instruction_set}` sample maps for startup summary hits and misses.
+- Snapshots now publish capped top hit/miss samples rather than the full map.
+- `app-headless gba-boot-smoke` JSON and console output now include `hit_pcs=[...]` and `miss_pcs=[...]` for startup summary probes.
+- Extended `EffectGraphSummaryRecord`/lookup records with `end_address_exclusive`.
+- Added `EffectGraphSummaryBundle::summary_handle_containing_address(...)` and poison-aware containing-summary usability checks.
+- Added runtime startup-analysis wrappers for containing-summary lookup.
+- Switched foreground diagnostics from exact-entry lookup to containing-summary lookup.
+
+Mario & Luigi evidence:
+- Before containing lookup, a 1s diagnostics smoke produced:
+  `startup_summary=223/3317 misses=3094 ... hit_pcs=[thumb:081DA828=120,...] miss_pcs=[arm:000001A0=2047,thumb:081DA69E=319,thumb:081DA82C=63,...]`
+- After containing lookup, a 1s diagnostics smoke produced:
+  `startup_summary=889/3090 misses=2201 ... hit_pcs=[thumb:081DA828=123,thumb:081DA82C=66,thumb:081DA832=36,...] miss_pcs=[arm:000001A0=1833,thumb:081DA69E=320,arm:030011B0=18,...]`
+- The big win is conceptual: the hot miss list proved many misses were inside already-known Thumb blocks, not absent graph facts. The remaining top miss is mostly BIOS plus a smaller ROM pocket around `081DA69E`.
+
+Captures:
+- `captures/gba-boot-smoke-mario-luigi-effect-graph-hot-pcs-2026-05-04.json`
+- `captures/gba-boot-smoke-mario-luigi-effect-graph-containing-summary-2026-05-04.json`
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-common-effect-graph`
+- `cargo test -p runtime-gba-session`
+- `cargo test -p app-headless`
+- Mario & Luigi 1s diagnostics boot smoke before containing lookup
+- Mario & Luigi 1s diagnostics boot smoke after containing lookup
+- `cargo test --workspace`
+- `git diff --check`
+
+Next useful work:
+- Classify remaining hot misses by region and by nearby graph coverage.
+- Teach the startup/background graph builder to seed live ROM PCs like `081DA69E` as block/routine split points, while keeping BIOS/RAM misses conservative.
+- Once hit rate is high enough, start a non-mutating foreground summary candidate path that records dynamic guard readiness without executing summaries yet.

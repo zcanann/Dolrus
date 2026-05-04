@@ -16,6 +16,7 @@ impl EffectGraphSummaryHandle {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct EffectGraphSummaryLookupRecord {
     entry_address: u64,
+    end_address_exclusive: u64,
     instruction_set: EffectInstructionSet,
     summary_handle: EffectGraphSummaryHandle,
 }
@@ -23,11 +24,13 @@ pub struct EffectGraphSummaryLookupRecord {
 impl EffectGraphSummaryLookupRecord {
     const fn new(
         entry_address: u64,
+        end_address_exclusive: u64,
         instruction_set: EffectInstructionSet,
         summary_handle: EffectGraphSummaryHandle,
     ) -> Self {
         Self {
             entry_address,
+            end_address_exclusive,
             instruction_set,
             summary_handle,
         }
@@ -35,6 +38,10 @@ impl EffectGraphSummaryLookupRecord {
 
     pub const fn entry_address(self) -> u64 {
         self.entry_address
+    }
+
+    pub const fn end_address_exclusive(self) -> u64 {
+        self.end_address_exclusive
     }
 
     pub const fn instruction_set(self) -> EffectInstructionSet {
@@ -63,6 +70,7 @@ impl EffectGraphSummaryStatus {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct EffectGraphSummaryRecord {
     entry_address: u64,
+    end_address_exclusive: u64,
     instruction_set: EffectInstructionSet,
     generation: u64,
     status: EffectGraphSummaryStatus,
@@ -72,6 +80,7 @@ pub struct EffectGraphSummaryRecord {
 impl EffectGraphSummaryRecord {
     pub const fn new(
         entry_address: u64,
+        end_address_exclusive: u64,
         instruction_set: EffectInstructionSet,
         generation: u64,
         status: EffectGraphSummaryStatus,
@@ -79,6 +88,7 @@ impl EffectGraphSummaryRecord {
     ) -> Self {
         Self {
             entry_address,
+            end_address_exclusive,
             instruction_set,
             generation,
             status,
@@ -88,6 +98,10 @@ impl EffectGraphSummaryRecord {
 
     pub const fn entry_address(self) -> u64 {
         self.entry_address
+    }
+
+    pub const fn end_address_exclusive(self) -> u64 {
+        self.end_address_exclusive
     }
 
     pub const fn instruction_set(self) -> EffectInstructionSet {
@@ -125,10 +139,15 @@ impl EffectGraphSummaryBundle {
             .iter()
             .enumerate()
             .map(|(index, summary)| {
-                EffectGraphSummaryLookupRecord::new(summary.entry_address(), summary.instruction_set(), EffectGraphSummaryHandle::new(index as u32))
+                EffectGraphSummaryLookupRecord::new(
+                    summary.entry_address(),
+                    summary.end_address_exclusive(),
+                    summary.instruction_set(),
+                    EffectGraphSummaryHandle::new(index as u32),
+                )
             })
             .collect::<Vec<_>>();
-        lookup_records.sort_by_key(|lookup_record| (lookup_record.entry_address(), lookup_record.instruction_set()));
+        lookup_records.sort_by_key(|lookup_record| (lookup_record.instruction_set(), lookup_record.entry_address()));
 
         Self {
             generation,
@@ -168,12 +187,27 @@ impl EffectGraphSummaryBundle {
     ) -> Option<EffectGraphSummaryHandle> {
         let lookup_index = self
             .lookup_records
-            .binary_search_by_key(&(entry_address, instruction_set), |lookup_record| {
-                (lookup_record.entry_address(), lookup_record.instruction_set())
+            .binary_search_by_key(&(instruction_set, entry_address), |lookup_record| {
+                (lookup_record.instruction_set(), lookup_record.entry_address())
             })
             .ok()?;
 
         Some(self.lookup_records[lookup_index].summary_handle())
+    }
+
+    pub fn summary_handle_containing_address(
+        &self,
+        address: u64,
+        instruction_set: EffectInstructionSet,
+    ) -> Option<EffectGraphSummaryHandle> {
+        let lookup_index = self
+            .lookup_records
+            .partition_point(|lookup_record| (lookup_record.instruction_set(), lookup_record.entry_address()) <= (instruction_set, address))
+            .checked_sub(1)?;
+        let lookup_record = self.lookup_records[lookup_index];
+
+        (lookup_record.instruction_set() == instruction_set && address >= lookup_record.entry_address() && address < lookup_record.end_address_exclusive())
+            .then_some(lookup_record.summary_handle())
     }
 
     pub fn summary_is_usable_for_entry(
@@ -183,6 +217,16 @@ impl EffectGraphSummaryBundle {
         snapshot: &EffectGraphExecutionSnapshot<'_>,
     ) -> bool {
         self.summary_handle_for_entry(entry_address, instruction_set)
+            .is_some_and(|summary_handle| self.summary_is_usable(summary_handle, snapshot))
+    }
+
+    pub fn summary_is_usable_containing_address(
+        &self,
+        address: u64,
+        instruction_set: EffectInstructionSet,
+        snapshot: &EffectGraphExecutionSnapshot<'_>,
+    ) -> bool {
+        self.summary_handle_containing_address(address, instruction_set)
             .is_some_and(|summary_handle| self.summary_is_usable(summary_handle, snapshot))
     }
 
@@ -250,6 +294,7 @@ pub fn build_effect_graph_summary_bundle_from_blocks(
         ));
         summaries.push(EffectGraphSummaryRecord::new(
             block.start_address(),
+            block.end_address_exclusive(),
             instruction_set,
             generation,
             EffectGraphSummaryStatus::Valid,
@@ -288,6 +333,7 @@ mod tests {
             1,
             vec![EffectGraphSummaryRecord::new(
                 0x0800_0000,
+                0x0800_0008,
                 EffectInstructionSet::ARM7TDMI_THUMB,
                 1,
                 EffectGraphSummaryStatus::Valid,
@@ -318,6 +364,7 @@ mod tests {
             1,
             vec![EffectGraphSummaryRecord::new(
                 0x0800_0000,
+                0x0800_0008,
                 EffectInstructionSet::ARM7TDMI_THUMB,
                 1,
                 EffectGraphSummaryStatus::Poisoned,
@@ -347,6 +394,8 @@ mod tests {
         assert_eq!(bundle.summaries().len(), 1);
         assert_eq!(bundle.dependencies().len(), 1);
         assert!(bundle.summary_is_usable_for_entry(0x0800_0000, EffectInstructionSet::ARM7TDMI_THUMB, &snapshot));
+        assert!(bundle.summary_is_usable_containing_address(0x0800_0002, EffectInstructionSet::ARM7TDMI_THUMB, &snapshot));
+        assert!(!bundle.summary_is_usable_containing_address(0x0800_0004, EffectInstructionSet::ARM7TDMI_THUMB, &snapshot));
         assert!(!bundle.summary_is_usable_for_entry(0x0800_0000, EffectInstructionSet::ARM7TDMI_ARM, &snapshot));
     }
 

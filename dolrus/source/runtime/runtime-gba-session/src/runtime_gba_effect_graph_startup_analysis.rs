@@ -115,6 +115,26 @@ impl RuntimeGbaEffectGraphStartupAnalysis {
             })
     }
 
+    pub fn usable_summary_containing_address(
+        &self,
+        address: u64,
+        instruction_set: EffectInstructionSet,
+        execution_snapshot: &EffectGraphExecutionSnapshot<'_>,
+    ) -> Option<RuntimeGbaEffectGraphSummaryHit> {
+        let summary_bundle = match instruction_set {
+            EffectInstructionSet::ARM7TDMI_ARM => &self.arm_linear_bundle,
+            EffectInstructionSet::ARM7TDMI_THUMB => &self.thumb_linear_bundle,
+            _ => return None,
+        };
+        let summary_handle = summary_bundle.summary_handle_containing_address(address, instruction_set)?;
+        summary_bundle
+            .summary_is_usable(summary_handle, execution_snapshot)
+            .then_some(RuntimeGbaEffectGraphSummaryHit {
+                instruction_set,
+                summary_handle,
+            })
+    }
+
     pub fn summary_for_entry(
         &self,
         entry_address: u64,
@@ -126,6 +146,24 @@ impl RuntimeGbaEffectGraphStartupAnalysis {
             _ => return None,
         };
         let summary_handle = summary_bundle.summary_handle_for_entry(entry_address, instruction_set)?;
+
+        Some(RuntimeGbaEffectGraphSummaryHit {
+            instruction_set,
+            summary_handle,
+        })
+    }
+
+    pub fn summary_containing_address(
+        &self,
+        address: u64,
+        instruction_set: EffectInstructionSet,
+    ) -> Option<RuntimeGbaEffectGraphSummaryHit> {
+        let summary_bundle = match instruction_set {
+            EffectInstructionSet::ARM7TDMI_ARM => &self.arm_linear_bundle,
+            EffectInstructionSet::ARM7TDMI_THUMB => &self.thumb_linear_bundle,
+            _ => return None,
+        };
+        let summary_handle = summary_bundle.summary_handle_containing_address(address, instruction_set)?;
 
         Some(RuntimeGbaEffectGraphSummaryHit {
             instruction_set,
@@ -522,6 +560,11 @@ mod tests {
         assert!(
             analysis
                 .summary_for_entry(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, EffectInstructionSet::ARM7TDMI_ARM)
+                .is_some()
+        );
+        assert!(
+            analysis
+                .summary_containing_address(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 2, EffectInstructionSet::ARM7TDMI_THUMB)
                 .is_some()
         );
     }
