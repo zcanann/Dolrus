@@ -543,7 +543,7 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
     ) -> Result<(), DolrusError> {
         if self.should_skip_register_only_probe()
             || active_block_tail_cursor.memory_plan_kind() == GbaMachineArm7tdmiBlockMemoryPlanKind::None
-            || active_block_tail_cursor.remaining_direct_safe_memory_plan_run_op_count() <= 1
+            || active_block_tail_cursor.remaining_direct_safe_memory_plan_run_op_count() == 0
         {
             return Ok(());
         }

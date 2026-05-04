@@ -1,0 +1,17 @@
+Continued after `790f6e60` in the GBA performance architecture lane.
+
+Extended quiet direct-safe preprobes to single-op direct-safe cursors:
+- The active-tail pre-register-probe direct-safe observation now accepts any nonzero direct-safe memory-plan run length, not only multi-op runs.
+- Added focused test coverage to the single Thumb immediate-load tail case, asserting the direct-safe machine avoids `RegisterOnlyRunUnavailable` while the diagnostics/generic comparison machine remains generic.
+- Kept the same trusted quiet proof path and diagnostics-enabled guard from the prior checkpoint.
+
+Captured `captures/gba-boot-smoke-mario-luigi-single-op-quiet-direct-safe-preprobe-2026-05-04.json`.
+Result: Mario & Luigi idle diagnostics reaches `VisibleProgress`; `register_only_run_unavailable` drops from the prior quiet multi-op preprobe `269291` to `44417`. `direct_safe_memory_plan_missing=102318`, effectively unchanged from the quiet multi-op checkpoint and near baseline.
+
+Conclusion: this is another real direct-safe executor win. Most of the prior register-only miss mass was single memory ops that could prove direct-safe before paying for a known-failing register-only run probe.
+
+Verification so far:
+- `cargo test -p emulation-gba-machine direct_safe_thumb`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-single-op-quiet-direct-safe-preprobe-2026-05-04.json"`
+- `cargo test --workspace`
+- `git diff --check`

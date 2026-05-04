@@ -2491,11 +2491,17 @@ fn direct_safe_thumb_immediate_load_tail_matches_generic_entry_runtime_state() {
         .step_into(64, &mut generic_step_outcome)
         .unwrap();
     direct_machine.step_into(64, &mut direct_step_outcome).unwrap();
+    let performance_counters = direct_machine.arm7tdmi_performance_counters();
 
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert!(
         direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count() >= 1,
         "expected the direct-safe machine to execute at least one immediate-offset load through the direct path"
+    );
+    assert_eq!(
+        performance_counters.fallback_reason_count(GbaMachineArm7tdmiBlockFallbackReason::RegisterOnlyRunUnavailable),
+        0,
+        "expected the quiet direct-safe span probe to avoid the register-only miss fallback for the single load tail"
     );
     assert_eq!(
         direct_machine
