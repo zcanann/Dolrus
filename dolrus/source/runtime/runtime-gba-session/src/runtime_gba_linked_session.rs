@@ -1,11 +1,13 @@
 use crate::RuntimeGbaLinkedSessionPublishedFrame;
 use crate::runtime_gba_linked_machine_stepper::RuntimeGbaLinkedMachineStepper;
-use crate::runtime_gba_linked_session_diagnostics::{RuntimeGbaLinkedSessionDiagnosticsAccumulator, RuntimeGbaLinkedSessionDiagnosticsSnapshot};
+use crate::runtime_gba_linked_session_diagnostics::{
+    RuntimeGbaEffectGraphStartupSummarySample, RuntimeGbaLinkedSessionDiagnosticsAccumulator, RuntimeGbaLinkedSessionDiagnosticsSnapshot,
+};
 use crate::runtime_gba_linked_session_step_window::{RuntimeGbaLinkedSessionStepBoundaryState, RuntimeGbaLinkedSessionStepWindowPolicy};
 use crate::runtime_gba_rom_load_plan_cache::{load_cached_rom_load_plan_from_path, load_cached_rom_startup_effect_graph_analysis_from_path};
 use crate::{
-    RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphStartupAnalysis, RuntimeGbaEffectGraphStartupSummaryPublication,
-    build_runtime_gba_effect_graph_refined_startup_analysis_from_samples,
+    RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphSeedAddresses, RuntimeGbaEffectGraphStartupAnalysis,
+    RuntimeGbaEffectGraphStartupSummaryPublication, build_runtime_gba_effect_graph_refined_startup_analysis_from_samples,
 };
 use common_errors::DolrusError;
 use emulation_gba_audio::GbaAudioStereoSample;
@@ -34,6 +36,8 @@ const GBA_FRAME_CYCLE_COUNT: f64 = (GBA_PPU_SCANLINE_CYCLE_COUNT * 228) as f64;
 const MAX_SESSION_CATCH_UP: Duration = Duration::from_millis(33);
 const SESSION_IDLE_SLEEP: Duration = Duration::from_millis(1);
 const FRAME_BUFFER_SLOT_COUNT: usize = 3;
+const EFFECT_GRAPH_REFINEMENT_MIN_MISS_SAMPLE_COUNT: u64 = 4_096;
+const EFFECT_GRAPH_REFINEMENT_MIN_UNIQUE_MISS_SAMPLE_COUNT: usize = 8;
 
 pub type RuntimeGbaLinkedSessionAudioCallback = Arc<dyn Fn(&[GbaAudioStereoSample]) + Send + Sync>;
 
@@ -141,6 +145,7 @@ impl RuntimeGbaLinkedSession {
         let worker_thread = Some(spawn_linked_session_worker(
             linked_session,
             startup_effect_graph_publication.clone(),
+            rom_load_plan.clone(),
             request_repaint,
             raw_frame_state.clone(),
             pressed_keys_mask.clone(),
@@ -181,6 +186,9 @@ impl RuntimeGbaLinkedSession {
         if miss_samples.is_empty() {
             return None;
         }
+        if self.startup_effect_graph_refinement_is_published() {
+            return Some(self.effect_graph_refinement_projection_for_current_analysis(miss_samples));
+        }
 
         let refined_analysis = build_runtime_gba_effect_graph_refined_startup_analysis_from_samples(self.rom_load_plan.visible_rom_bytes(), None, miss_samples);
         Some(refined_analysis.project_startup_summary_samples(miss_samples))
@@ -194,12 +202,23 @@ impl RuntimeGbaLinkedSession {
         if miss_samples.is_empty() {
             return None;
         }
+        if self.startup_effect_graph_refinement_is_published() {
+            return Some(self.effect_graph_refinement_projection_for_current_analysis(miss_samples));
+        }
 
         let refined_analysis = build_runtime_gba_effect_graph_refined_startup_analysis_from_samples(self.rom_load_plan.visible_rom_bytes(), None, miss_samples);
         let projection = refined_analysis.project_startup_summary_samples(miss_samples);
         self.startup_effect_graph_publication
             .publish_refined_analysis(refined_analysis.into_startup_analysis());
         Some(projection)
+    }
+
+    fn effect_graph_refinement_projection_for_current_analysis(
+        &self,
+        miss_samples: &[RuntimeGbaEffectGraphStartupSummarySample],
+    ) -> RuntimeGbaEffectGraphRefinementProjection {
+        let seed_addresses = RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_samples(miss_samples, self.rom_load_plan.visible_rom_bytes().len());
+        RuntimeGbaEffectGraphRefinementProjection::from_analysis_and_samples(self.startup_effect_graph_analysis(), &seed_addresses, miss_samples)
     }
 
     pub fn console_count(&self) -> usize {
@@ -269,6 +288,7 @@ impl Drop for RuntimeGbaLinkedSession {
 fn spawn_linked_session_worker(
     mut linked_session: GbaLinkedSession,
     startup_effect_graph_publication: RuntimeGbaEffectGraphStartupSummaryPublication,
+    rom_load_plan: Arc<GbaCartridgeRomLoadPlan>,
     request_repaint: Arc<dyn Fn() + Send + Sync>,
     frame_state: Arc<RwLock<RuntimeGbaLinkedSessionRawFrameState>>,
     pressed_keys_mask: Arc<AtomicU16>,
@@ -281,6 +301,7 @@ fn spawn_linked_session_worker(
             run_linked_session_worker(
                 &mut linked_session,
                 &startup_effect_graph_publication,
+                &rom_load_plan,
                 &request_repaint,
                 &frame_state,
                 &pressed_keys_mask,
@@ -315,6 +336,7 @@ fn spawn_linked_session_worker(
 fn run_linked_session_worker(
     linked_session: &mut GbaLinkedSession,
     startup_effect_graph_publication: &RuntimeGbaEffectGraphStartupSummaryPublication,
+    rom_load_plan: &Arc<GbaCartridgeRomLoadPlan>,
     request_repaint: &Arc<dyn Fn() + Send + Sync>,
     frame_state: &Arc<RwLock<RuntimeGbaLinkedSessionRawFrameState>>,
     pressed_keys_mask: &Arc<AtomicU16>,
@@ -333,6 +355,7 @@ fn run_linked_session_worker(
     let mut last_pressed_keys_mask = GBA_KEY_MASK_NONE_PRESSED;
     let mut step_outcome = GbaLinkedSessionStepOutcome::default();
     let collect_public_step_diagnostics = step_collection.collect_public_step_diagnostics();
+    let mut effect_graph_refinement_worker = None;
 
     while !stop_requested.load(Ordering::Relaxed) {
         let next_pressed_keys_mask = pressed_keys_mask.load(Ordering::Relaxed);
@@ -435,7 +458,24 @@ fn run_linked_session_worker(
         }
 
         if collect_public_step_diagnostics {
-            write_diagnostics_snapshot(frame_state, diagnostics_accumulator.snapshot());
+            let diagnostics_snapshot = diagnostics_accumulator.snapshot();
+            if effect_graph_refinement_worker.is_none()
+                && !startup_effect_graph_publication.refined_analysis_is_published()
+                && diagnostics_snapshot.effect_graph_startup_summary_miss_count() >= EFFECT_GRAPH_REFINEMENT_MIN_MISS_SAMPLE_COUNT
+                && diagnostics_snapshot
+                    .effect_graph_startup_summary_miss_samples()
+                    .len()
+                    >= EFFECT_GRAPH_REFINEMENT_MIN_UNIQUE_MISS_SAMPLE_COUNT
+            {
+                effect_graph_refinement_worker = Some(spawn_effect_graph_refinement_publication_worker(
+                    startup_effect_graph_publication.clone(),
+                    rom_load_plan.clone(),
+                    diagnostics_snapshot
+                        .effect_graph_startup_summary_miss_samples()
+                        .to_vec(),
+                ));
+            }
+            write_diagnostics_snapshot(frame_state, diagnostics_snapshot);
         }
 
         if !published_completed_frame {
@@ -443,7 +483,26 @@ fn run_linked_session_worker(
         }
     }
 
+    if let Some(effect_graph_refinement_worker) = effect_graph_refinement_worker {
+        let _ = effect_graph_refinement_worker.join();
+    }
+
     Ok(())
+}
+
+fn spawn_effect_graph_refinement_publication_worker(
+    startup_effect_graph_publication: RuntimeGbaEffectGraphStartupSummaryPublication,
+    rom_load_plan: Arc<GbaCartridgeRomLoadPlan>,
+    miss_samples: Vec<RuntimeGbaEffectGraphStartupSummarySample>,
+) -> JoinHandle<()> {
+    thread::spawn(move || {
+        if startup_effect_graph_publication.refined_analysis_is_published() {
+            return;
+        }
+
+        let refined_analysis = build_runtime_gba_effect_graph_refined_startup_analysis_from_samples(rom_load_plan.visible_rom_bytes(), None, &miss_samples);
+        startup_effect_graph_publication.publish_refined_analysis(refined_analysis.into_startup_analysis());
+    })
 }
 
 fn publish_mixed_audio_samples(

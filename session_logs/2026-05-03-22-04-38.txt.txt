@@ -1,0 +1,27 @@
+Session focus:
+- Added the first background refinement publication loop for GBA effect graph summaries.
+
+Changes:
+- Runtime worker now receives the canonical `GbaCartridgeRomLoadPlan` and session summary publication handle.
+- When public diagnostics are enabled, the worker watches startup-summary miss samples and spawns one background thread once enough miss data exists.
+- The background thread builds an immutable refined startup analysis from observed ROM miss samples and publishes it through `RuntimeGbaEffectGraphStartupSummaryPublication`.
+- Kept foreground stepping unchanged. The background publication is diagnostics-gated and readers see either baseline or refined summaries.
+- Avoided rebuilding projection analysis after publication by projecting against the current published analysis when refined facts are already published.
+- Delayed the trigger to at least `4096` miss samples and `8` unique miss samples to avoid publishing from the first tiny/noisy slice.
+
+Mario & Luigi result:
+- Capture: `captures/gba-boot-smoke-mario-luigi-effect-graph-background-refinement-2026-05-04.json`.
+- Three-second diagnostics smoke: `startup_summary=1159/10218`, `misses=9059`.
+- Published refined projection: `seeds=4`, `seeded_samples=339`, `ignored_samples=8599`, `projected_hits=339/8938`, `projected_misses=8599`.
+- Interpretation: the one-shot publication successfully covers all seedable ROM samples in the sampled set it published from; the rest is BIOS/IWRAM. The conservative trigger avoids very early under-seeding, but this still wants multi-generation refinement so later hot ROM misses can extend the publication.
+
+Verification:
+- `cargo test -p runtime-gba-session`
+- `cargo test -p app-headless`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-effect-graph-background-refinement-2026-05-04.json"`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Replace one-shot refined publication with generational publication so later hot ROM miss samples can extend the current graph.
+- Add explicit publication diagnostics: spawned/completed/skipped, seed count, analysis build time, and whether diagnostics are reading baseline or refined summaries.

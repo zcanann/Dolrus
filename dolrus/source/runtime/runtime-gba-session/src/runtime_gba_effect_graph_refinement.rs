@@ -122,7 +122,7 @@ pub struct RuntimeGbaEffectGraphRefinementProjection {
 }
 
 impl RuntimeGbaEffectGraphRefinementProjection {
-    fn from_analysis_and_samples(
+    pub(crate) fn from_analysis_and_samples(
         analysis: &RuntimeGbaEffectGraphStartupAnalysis,
         seed_addresses: &RuntimeGbaEffectGraphSeedAddresses,
         samples: &[RuntimeGbaEffectGraphStartupSummarySample],
