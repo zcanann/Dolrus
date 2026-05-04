@@ -1,0 +1,29 @@
+Session: 2026-05-04 13:41:07
+
+Focus:
+- Continued the GBA runtime direct-safe/MMIO work after graph-tail foreground consumption proved mostly exhausted.
+- Targeted side-effect-free DMA register halfword reads because Mario & Luigi diagnostics still showed `immediate_load_halfword:dma=4128` as an unsupported direct-safe TLS bucket.
+
+Changes:
+- Added `GbaMemoryMapDirectSafeLoadSurface::IoDmaHalfword`.
+- Exposed halfword reads across the DMA register range (`DMA0SAD_LO` through `DMA3CNT_HI`) as direct-safe load surfaces.
+- Routed the new DMA halfword surface through execution-region facts as IO.
+- Added memory-map coverage proving DMA halfword reads are direct-safe while DMA word reads remain unsupported.
+- Added machine/block-store coverage proving a Thumb immediate halfword DMA load can be planned and executed through the direct-safe tail path while matching generic execution state.
+- Recorded the smoke result in `docs/architecture/gba-performance-next-architecture-wins.md`.
+
+Validation:
+- `cargo test -p emulation-gba-memory exposes_only_narrow_halfwords_as_direct_safe_mmio_load_surfaces -- --nocapture`
+- `cargo test -p emulation-gba-machine dma_halfword -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-direct-safe-dma-loads-2026-05-04.json"`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result:
+- The smoke reached `VisibleProgress`.
+- The prior `immediate_load_halfword:dma=4128` direct-safe TLS IO miss bucket disappeared.
+- Remaining direct-safe TLS IO leaders are mostly stores/fence-sensitive paths: `immediate_store_word:dma=18786`, `immediate_store_halfword:interrupt=9279`, `immediate_load_halfword:non_io=5628`, `immediate_store_halfword:display=1907`.
+
+Next:
+- The next runtime work should avoid another broad "make MMIO direct-safe" pass. DMA/IME/display stores need a runtime-window or replay/fence contract, not a read-only surface.
+- For the architecture bet, durable graph executable span lowering is still the bigger missing win; the active-tail graph bridge now only proves single-op foreground overlap.
