@@ -1,0 +1,26 @@
+Implemented a narrow runtime fast path for safe Thumb interrupt-control stores.
+
+Changes:
+- Added an active-tail Thumb halfword MMIO store fast path for IE/IF/IME writes that are proven to leave no serviceable pending IRQ.
+- The path intentionally avoids adding a general IO direct-safe store surface. It reuses the normal machine memory view/store routing so interrupt-register side effects and IRQ-delay refresh stay centralized.
+- Added parity coverage for:
+  - an IME store that is safe and executes through the direct path.
+  - an IME store that would enable a pending IRQ and therefore stays on the generic path.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the new capture and counter movement.
+
+Validation:
+- `cargo test -p emulation-gba-machine direct_safe_thumb_immediate_ime_halfword_store -- --nocapture`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-safe-ime-store-fast-path-2026-05-04.json"`
+
+Smoke result:
+- Mario & Luigi idle diagnostics reached `VisibleProgress`.
+- `direct_safe_memory_plan_missing` dropped from the previous `46361` to `41841`.
+- IME store offset `0x208` dropped from about `10480` to `5944`.
+- `interrupt_irq_delay` store-fence bucket dropped from `10509` to `5964`.
+- Generic ARM7TDMI execution dropped to `647725`, while direct-safe instructions rose to `487504`.
+
+Next useful targets:
+- DMA setup/control stores remain the largest unsupported MMIO pressure.
+- Display-fenced stores are still present and should wait for a real write/fence contract.
+- Broader runtime wins still point toward durable graph-span/IR lowering rather than more read-surface widening.
