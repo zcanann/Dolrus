@@ -1,0 +1,31 @@
+GBA performance architecture work continued on the effect-over-instruction path.
+
+Context
+- Owner profile still showed no meaningful end-to-end perf improvement from prior scaffold work.
+- The active-tail/effect machinery is now visible in profiles, but the interpreter dispatch/runtime-boundary buckets remain dominant.
+- Chose a small concrete step toward the target model: stop rebuilding temporary register-only effect tapes on every active-tail run.
+
+Changes
+- Updated GBA ARM7TDMI active-tail register-only execution to consume the already-stored active-tail run op effects directly.
+- Removed per-run `prepare_arm_register_only_effect_tape` and `prepare_thumb_register_only_effect_tape` staging arrays.
+- Kept the existing effect-op execution helpers in place so behavior stays localized and future span execution can still build on the same effect model.
+- Captured a release boot-smoke diagnostics report at:
+  `captures/gba-boot-smoke-mario-luigi-2026-05-04-direct-register-effect-run-diagnostics.json`
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine register_only --lib`
+- `cargo test -p emulation-gba-machine effect_tape --lib`
+- `cargo test -p emulation-gba-machine runtime_safe --lib`
+- `cargo test --workspace`
+- Release boot smoke:
+  `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --gba-count 4 --step-collection diagnostics --duration-seconds 2 --poll-ms 16 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-04-direct-register-effect-run-diagnostics.json"`
+
+Results
+- Mario & Luigi idle: `VisibleProgress`, frames=100, direct_safe_span_runs=185747/253390/max15, register_only_runs=476910/915061.
+- Mario & Luigi tap-a-start: `VisibleProgress`, frames=101, direct_safe_span_runs=196439/266137/max15, register_only_runs=498419/943703.
+- This is not the big profile-moving win yet; it removes a hot staging layer and keeps moving execution toward pre-modeled effects over instruction dispatch.
+
+Next
+- The remaining large win is to make the active-tail loop apply longer direct-safe/effect spans under a runtime window without re-entering generic instruction execution and boundary service for every op.
+- The strongest next target is grouped direct-safe memory-plan execution for common load/store/block-transfer shapes, especially IO-safe rejects and cursor-mismatch cases that are currently preventing longer spans.

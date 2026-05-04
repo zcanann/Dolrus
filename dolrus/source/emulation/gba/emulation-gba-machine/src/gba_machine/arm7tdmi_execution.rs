@@ -27,9 +27,9 @@ use super::arm7tdmi_block_memory_plan::{
     GbaMachineArm7tdmiDirectSafeBlockMemoryPlan,
 };
 use super::arm7tdmi_block_store::{
-    GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT, GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailRun,
-    GbaMachineArm7tdmiActiveBlockTailRunOp, GbaMachineArm7tdmiArmRegisterOnlyEffect, GbaMachineArm7tdmiBlockMemoryPlanKind,
-    GbaMachineArm7tdmiConsumedActiveBlockTailCursor, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind, GbaMachineArm7tdmiThumbRegisterOnlyEffect,
+    GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailRun, GbaMachineArm7tdmiActiveBlockTailRunOp,
+    GbaMachineArm7tdmiArmRegisterOnlyEffect, GbaMachineArm7tdmiBlockMemoryPlanKind, GbaMachineArm7tdmiConsumedActiveBlockTailCursor,
+    GbaMachineArm7tdmiRegisterOnlyInternalWaitKind, GbaMachineArm7tdmiThumbRegisterOnlyEffect,
 };
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind, DecodedMemoryKind};
 use super::arm7tdmi_execution_region_facts::GbaMachineDirectSafeLoadProof;
@@ -2393,15 +2393,24 @@ impl GbaMachine {
         mut game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
         timing_surface: GbaMachineArm7tdmiTimingSurface,
     ) -> Result<RegisterOnlyCachedArm7tdmiBlockRunOutcome, DolrusError> {
-        let effect_tape = self.prepare_arm_register_only_effect_tape(run)?;
         let mut executed_instruction_count = 0u32;
         let mut total_cycle_count = 0u32;
         let mut last_instruction_address = None;
 
         for run_op_offset in 0..run.op_count() {
-            let Some(tape_op) = effect_tape[run_op_offset] else {
-                return Err(DolrusError::new("gba machine ARM register-only effect tape ended before the active-tail run"));
+            let Some(run_op) = self.active_arm7tdmi_block_tail_run_op(run, run_op_offset) else {
+                return Err(DolrusError::new(
+                    "gba machine register-only active-tail run op disappeared before ARM register-only effect execution",
+                ));
             };
+            let Some(effect) = run_op.arm_register_only_effect() else {
+                return Err(unsupported_opcode_error(
+                    ArmExecutionMode::Arm,
+                    run_op.instruction_address(),
+                    run_op.raw_opcode_bits(),
+                ));
+            };
+            let tape_op = ArmRegisterOnlyEffectTapeOp { run_op, effect };
             #[cfg(test)]
             {
                 self.arm7tdmi_active_block_burst_execution_count = self
@@ -2449,30 +2458,6 @@ impl GbaMachine {
             last_execution_mode: ArmExecutionMode::Arm,
             total_cycle_count,
         })
-    }
-
-    fn prepare_arm_register_only_effect_tape(
-        &mut self,
-        run: GbaMachineArm7tdmiActiveBlockTailRun,
-    ) -> Result<[Option<ArmRegisterOnlyEffectTapeOp>; GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT], DolrusError> {
-        let mut effect_tape = [None; GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT];
-        for run_op_offset in 0..run.op_count() {
-            let Some(run_op) = self.active_arm7tdmi_block_tail_run_op(run, run_op_offset) else {
-                return Err(DolrusError::new(
-                    "gba machine register-only active-tail run op disappeared before ARM register-only effect-tape preparation",
-                ));
-            };
-            let Some(effect) = run_op.arm_register_only_effect() else {
-                return Err(unsupported_opcode_error(
-                    ArmExecutionMode::Arm,
-                    run_op.instruction_address(),
-                    run_op.raw_opcode_bits(),
-                ));
-            };
-            effect_tape[run_op_offset] = Some(ArmRegisterOnlyEffectTapeOp { run_op, effect });
-        }
-
-        Ok(effect_tape)
     }
 
     fn execute_arm_register_only_effect_tape_op(
@@ -2545,15 +2530,24 @@ impl GbaMachine {
         mut game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
         timing_surface: GbaMachineArm7tdmiTimingSurface,
     ) -> Result<RegisterOnlyCachedArm7tdmiBlockRunOutcome, DolrusError> {
-        let effect_tape = self.prepare_thumb_register_only_effect_tape(run)?;
         let mut executed_instruction_count = 0u32;
         let mut total_cycle_count = 0u32;
         let mut last_instruction_address = None;
 
         for run_op_offset in 0..run.op_count() {
-            let Some(tape_op) = effect_tape[run_op_offset] else {
-                return Err(DolrusError::new("gba machine Thumb register-only effect tape ended before the active-tail run"));
+            let Some(run_op) = self.active_arm7tdmi_block_tail_run_op(run, run_op_offset) else {
+                return Err(DolrusError::new(
+                    "gba machine register-only active-tail run op disappeared before Thumb register-only effect execution",
+                ));
             };
+            let Some(effect) = run_op.thumb_register_only_effect() else {
+                return Err(unsupported_opcode_error(
+                    ArmExecutionMode::Thumb,
+                    run_op.instruction_address(),
+                    run_op.raw_opcode_bits(),
+                ));
+            };
+            let tape_op = ThumbRegisterOnlyEffectTapeOp { run_op, effect };
             #[cfg(test)]
             {
                 self.arm7tdmi_active_block_burst_execution_count = self
@@ -2601,30 +2595,6 @@ impl GbaMachine {
             last_execution_mode: ArmExecutionMode::Thumb,
             total_cycle_count,
         })
-    }
-
-    fn prepare_thumb_register_only_effect_tape(
-        &mut self,
-        run: GbaMachineArm7tdmiActiveBlockTailRun,
-    ) -> Result<[Option<ThumbRegisterOnlyEffectTapeOp>; GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT], DolrusError> {
-        let mut effect_tape = [None; GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT];
-        for run_op_offset in 0..run.op_count() {
-            let Some(run_op) = self.active_arm7tdmi_block_tail_run_op(run, run_op_offset) else {
-                return Err(DolrusError::new(
-                    "gba machine register-only active-tail run op disappeared before Thumb register-only effect-tape preparation",
-                ));
-            };
-            let Some(effect) = run_op.thumb_register_only_effect() else {
-                return Err(unsupported_opcode_error(
-                    ArmExecutionMode::Thumb,
-                    run_op.instruction_address(),
-                    run_op.raw_opcode_bits(),
-                ));
-            };
-            effect_tape[run_op_offset] = Some(ThumbRegisterOnlyEffectTapeOp { run_op, effect });
-        }
-
-        Ok(effect_tape)
     }
 
     fn execute_thumb_register_only_effect_tape_op(
