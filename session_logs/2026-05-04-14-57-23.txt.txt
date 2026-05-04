@@ -1,0 +1,23 @@
+Task:
+- Continued the runtime direct-safe work after splitting condition-failed ARM memory-plan diagnostics.
+- Converted the newly identified condition-failed ARM memory-plan bucket into a fast active-tail path.
+
+Changes:
+- Added a condition-failed ARM memory-plan fast path for ARM single-data-transfer and ARM halfword/signed-transfer cursors.
+- The fast path consumes the active-tail cursor, advances PC and prefetch/timing state with materialized instruction fetch timing, and returns an ARM `ConditionFailed` outcome without touching memory surfaces.
+- Taught direct-safe span observation to skip condition-failed ARM memory-plan cursors so it no longer records false missing-plan diagnostics before the fast path runs.
+- Replaced the prior condition-failed miss regression with generic-vs-fast-path runtime parity coverage.
+- Updated the GBA performance architecture notes with the new smoke result.
+
+Findings:
+- Mario & Luigi idle diagnostics still reaches `VisibleProgress`.
+- `condition_failed` disappears from `direct_safe_miss_reasons`.
+- `direct_safe_memory_plan_missing` falls from the previous `64578` to `46361`.
+- Generic ARM7TDMI execution falls from `661476` to `650322`, and direct-safe instructions rise to `481669`.
+- Remaining direct-safe misses are now back to honest unsupported-region pressure, mostly store-side IO fences.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe_arm_condition_failed_immediate_load_tail_matches_generic_entry_runtime_state -- --nocapture`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-condition-failed-fast-path-2026-05-04.json"`

@@ -5,7 +5,7 @@ use super::arm7tdmi_block_memory_plan::{
 use super::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiBlockMemoryPlanKind};
 use super::arm7tdmi_execution::{
     GbaMachineArm7tdmiActiveBlockTailInstructionStep, GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan,
-    GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan,
+    GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan, active_tail_cursor_is_condition_failed_arm_memory_plan,
 };
 use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionStep;
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiDirectSafeSpanRunStopReason;
@@ -598,6 +598,10 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         machine: &mut GbaMachine,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<(), DolrusError> {
+        if active_tail_cursor_is_condition_failed_arm_memory_plan(active_block_tail_cursor, machine.arm7tdmi_register_file.program_status_register()) {
+            return Ok(());
+        }
+
         let Some(candidate_span) = GbaMachineArm7tdmiDirectSafeExecutableSpan::from_active_tail_cursor(machine, active_block_tail_cursor)? else {
             return Ok(());
         };

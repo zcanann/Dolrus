@@ -1355,28 +1355,39 @@ fn arm_immediate_load_memory_plan_rejects_condition_failed_opcode() {
 }
 
 #[test]
-fn direct_safe_arm_immediate_load_records_condition_failed_memory_plan_miss() {
-    let mut machine = build_arm_register_then_immediate_ewram_load_block_test_machine(ARM_EQ_LDR_R1_FROM_R0_OPCODE, ARM_DATA_ADDRESS);
-    machine.set_execution_diagnostics_enabled(false);
+fn direct_safe_arm_condition_failed_immediate_load_tail_matches_generic_entry_runtime_state() {
+    let mut generic_machine = build_arm_register_then_immediate_ewram_load_block_test_machine(ARM_EQ_LDR_R1_FROM_R0_OPCODE, ARM_DATA_ADDRESS);
+    let mut direct_machine = build_arm_register_then_immediate_ewram_load_block_test_machine(ARM_EQ_LDR_R1_FROM_R0_OPCODE, ARM_DATA_ADDRESS);
+    direct_machine.set_execution_diagnostics_enabled(false);
 
-    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
 
-    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
-    assert_eq!(machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
-    machine.set_arm7tdmi_performance_counters_enabled(true);
-    machine.reset_arm7tdmi_performance_counters();
+    assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
+    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    direct_machine.set_arm7tdmi_performance_counters_enabled(true);
+    direct_machine.reset_arm7tdmi_performance_counters();
 
-    let mut step_outcome = GbaMachineStepOutcome::default();
-    machine.step_into(8, &mut step_outcome).unwrap();
+    let mut generic_step_outcome = GbaMachineStepOutcome::default();
+    let mut direct_step_outcome = GbaMachineStepOutcome::default();
+    generic_machine.step_into(8, &mut generic_step_outcome).unwrap();
+    direct_machine.step_into(8, &mut direct_step_outcome).unwrap();
 
-    assert_eq!(machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert!(
-        machine
-            .arm7tdmi_performance_counters()
-            .direct_safe_memory_plan_missing_reason_counts()[GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::ConditionFailed.index()]
-            >= 1,
-        "expected a direct-safe ARM immediate load miss to record a condition-failed reason"
+        direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count() >= 1,
+        "expected the direct-safe machine to execute the condition-failed ARM load as a fast skipped instruction"
     );
+    assert_eq!(
+        direct_machine
+            .arm7tdmi_performance_counters()
+            .direct_safe_memory_plan_missing_reason_counts()[GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::ConditionFailed.index()],
+        0
+    );
+    assert_eq!(
+        generic_step_outcome.executed_arm7tdmi_instruction_count(),
+        direct_step_outcome.executed_arm7tdmi_instruction_count()
+    );
+    assert_runtime_visible_machine_state_matches(&generic_machine, &direct_machine);
 }
 
 #[test]
