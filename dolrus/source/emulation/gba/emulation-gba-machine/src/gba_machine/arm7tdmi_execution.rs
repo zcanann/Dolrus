@@ -1,23 +1,25 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{
     Arm7tdmiArmBlockDataTransferBaseWriteback, Arm7tdmiArmBlockDataTransferExecutionOutcome, Arm7tdmiArmBlockDataTransferOpcode,
-    Arm7tdmiArmBlockDataTransferRegisterWalkPlan, Arm7tdmiArmHalfwordSignedDataTransferOpcode, Arm7tdmiArmLoadStoreExecutionOutcome,
-    Arm7tdmiArmOpcodeExecutionOutcome, Arm7tdmiArmOpcodeFamily, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferBaseWriteback,
+    Arm7tdmiArmBlockDataTransferRegisterWalkPlan, Arm7tdmiArmHalfwordSignedDataTransferOffset, Arm7tdmiArmHalfwordSignedDataTransferOpcode,
+    Arm7tdmiArmLoadStoreExecutionOutcome, Arm7tdmiArmOpcodeExecutionOutcome, Arm7tdmiArmOpcodeFamily, Arm7tdmiArmSingleDataTransferOffset,
+    Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferBaseWriteback,
     Arm7tdmiThumbBlockDataTransferExecutionOutcome, Arm7tdmiThumbBlockDataTransferOpcode, Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
     Arm7tdmiThumbLoadStoreExecutionOutcome, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation, Arm7tdmiThumbOpcodeExecutionOutcome,
-    Arm7tdmiThumbOpcodeFamily, decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
-    execute_decoded_arm7tdmi_arm_block_data_transfer_opcode, execute_decoded_arm7tdmi_thumb_block_data_transfer_opcode, try_execute_arm7tdmi_arm_opcode,
-    try_execute_arm7tdmi_arm_opcode_in_family, try_execute_arm7tdmi_thumb_opcode, try_execute_arm7tdmi_thumb_opcode_in_family,
+    Arm7tdmiThumbOpcodeFamily, decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode,
+    decode_arm7tdmi_thumb_load_store_opcode, execute_decoded_arm7tdmi_arm_block_data_transfer_opcode,
+    execute_decoded_arm7tdmi_thumb_block_data_transfer_opcode, try_execute_arm7tdmi_arm_opcode, try_execute_arm7tdmi_arm_opcode_in_family,
+    try_execute_arm7tdmi_thumb_opcode, try_execute_arm7tdmi_thumb_opcode_in_family,
 };
 use emulation_arm_core::{
     ARM_GENERAL_REGISTER_COUNT, ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode,
     ArmPrivilegeMode, ArmProgramStatusRegister, ArmRegisterFile,
 };
 use emulation_arm_interpreter::{
-    ArmDataProcessingExecutionOutcome, ArmExceptionKind, ThumbRegisterOperationExecutionOutcome, prepare_program_counter_for_control_transfer,
-    should_execute_arm_opcode, try_execute_arm_data_processing_immediate_opcode, try_execute_arm_data_processing_register_opcode,
-    try_execute_arm_multiply_opcode, try_execute_arm_program_status_transfer_opcode, try_execute_thumb_address_operation_opcode,
-    try_execute_thumb_data_processing_opcode, try_execute_thumb_register_operation_opcode,
+    ArmDataProcessingExecutionOutcome, ArmExceptionKind, ThumbRegisterOperationExecutionOutcome, evaluate_arm_shifted_register_operand,
+    prepare_program_counter_for_control_transfer, should_execute_arm_opcode, try_execute_arm_data_processing_immediate_opcode,
+    try_execute_arm_data_processing_register_opcode, try_execute_arm_multiply_opcode, try_execute_arm_program_status_transfer_opcode,
+    try_execute_thumb_address_operation_opcode, try_execute_thumb_data_processing_opcode, try_execute_thumb_register_operation_opcode,
 };
 use emulation_gba_firmware::{GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD, GBA_FIRMWARE_HLE_IRQ_RETURN_PREFETCH_WORD};
 
@@ -726,6 +728,12 @@ impl GbaMachine {
                     .record_direct_safe_memory_plan_missing_thumb_block_data_transfer_shape(
                         active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16,
                     );
+            } else if active_block_tail_cursor.decoded_instruction().handler_kind == DecodedHandlerKind::ArmSingleDataTransfer {
+                let diagnostic = self.direct_safe_arm_single_data_transfer_memory_plan_miss_diagnostic(active_block_tail_cursor)?;
+                self.record_direct_safe_memory_plan_missing_diagnostic(diagnostic);
+            } else if active_block_tail_cursor.decoded_instruction().handler_kind == DecodedHandlerKind::ArmHalfwordSignedDataTransfer {
+                let diagnostic = self.direct_safe_arm_halfword_signed_data_transfer_memory_plan_miss_diagnostic(active_block_tail_cursor)?;
+                self.record_direct_safe_memory_plan_missing_diagnostic(diagnostic);
             }
             return Ok(None);
         };
@@ -1225,7 +1233,7 @@ impl GbaMachine {
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         require_current_execution: bool,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan>, DolrusError> {
-        if require_current_execution && !self.direct_safe_thumb_block_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
+        if require_current_execution && !self.direct_safe_active_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
             return Ok(None);
         }
 
@@ -1287,7 +1295,7 @@ impl GbaMachine {
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         require_current_execution: bool,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan>, DolrusError> {
-        if require_current_execution && !self.direct_safe_thumb_block_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
+        if require_current_execution && !self.direct_safe_active_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
             return Ok(None);
         }
 
@@ -1351,7 +1359,7 @@ impl GbaMachine {
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         require_current_execution: bool,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan>, DolrusError> {
-        if require_current_execution && !self.direct_safe_thumb_block_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
+        if require_current_execution && !self.direct_safe_active_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
             return Ok(None);
         }
 
@@ -1411,7 +1419,7 @@ impl GbaMachine {
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         require_current_execution: bool,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan>, DolrusError> {
-        if require_current_execution && !self.direct_safe_thumb_block_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
+        if require_current_execution && !self.direct_safe_active_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
             return Ok(None);
         }
 
@@ -1714,7 +1722,7 @@ impl GbaMachine {
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         require_current_execution: bool,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan>, DolrusError> {
-        if require_current_execution && !self.direct_safe_thumb_block_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
+        if require_current_execution && !self.direct_safe_active_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
             return Ok(None);
         }
         if active_block_tail_cursor.execution_mode() != ArmExecutionMode::Arm {
@@ -1804,7 +1812,7 @@ impl GbaMachine {
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         require_current_execution: bool,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan>, DolrusError> {
-        if require_current_execution && !self.direct_safe_thumb_block_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
+        if require_current_execution && !self.direct_safe_active_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
             return Ok(None);
         }
         if active_block_tail_cursor.execution_mode() != ArmExecutionMode::Arm {
@@ -1902,7 +1910,7 @@ impl GbaMachine {
         Ok(true)
     }
 
-    fn direct_safe_thumb_block_tail_cursor_matches_current_execution(
+    fn direct_safe_active_tail_cursor_matches_current_execution(
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<bool, DolrusError> {
@@ -1935,6 +1943,239 @@ impl GbaMachine {
             .record_direct_safe_memory_plan_missing_address_region(diagnostic.address);
         self.arm7tdmi_performance_counters
             .record_direct_safe_memory_plan_missing_access_width(diagnostic.access_width);
+    }
+
+    fn direct_safe_arm_single_data_transfer_memory_plan_miss_diagnostic(
+        &self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic, DolrusError> {
+        if !self.direct_safe_active_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
+            return Ok(GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic::new(
+                GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::CursorMismatch,
+                None,
+                None,
+            ));
+        }
+
+        let raw_opcode_bits = active_block_tail_cursor.decoded_instruction().raw_opcode_bits;
+        if !should_execute_arm_opcode(raw_opcode_bits, self.arm7tdmi_register_file.program_status_register()) {
+            return Ok(GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic::new(
+                GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedOperation,
+                None,
+                None,
+            ));
+        }
+
+        match decode_arm7tdmi_arm_single_data_transfer_opcode(raw_opcode_bits) {
+            Some(Arm7tdmiArmSingleDataTransferOpcode::Load {
+                base_register_index,
+                destination_register_index,
+                access_width,
+                add_offset,
+                pre_index,
+                writeback,
+                offset,
+            }) => {
+                let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
+                let transfer_address = self.direct_safe_arm_single_data_transfer_address(base_address, add_offset, pre_index, offset)?;
+                let reason = if destination_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX
+                    || base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX
+                    || (writeback && base_register_index == destination_register_index)
+                {
+                    GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedOperation
+                } else {
+                    self.direct_safe_load_store_miss_reason(false, transfer_address, access_width)?
+                };
+                Ok(GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic::new(
+                    reason,
+                    Some(transfer_address),
+                    Some(access_width),
+                ))
+            }
+            Some(Arm7tdmiArmSingleDataTransferOpcode::Store {
+                base_register_index,
+                access_width,
+                add_offset,
+                pre_index,
+                offset,
+                ..
+            }) => {
+                let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
+                let transfer_address = self.direct_safe_arm_single_data_transfer_address(base_address, add_offset, pre_index, offset)?;
+                let reason = if base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX {
+                    GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedOperation
+                } else {
+                    self.direct_safe_load_store_miss_reason(true, transfer_address, access_width)?
+                };
+                Ok(GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic::new(
+                    reason,
+                    Some(transfer_address),
+                    Some(access_width),
+                ))
+            }
+            None => Ok(GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic::new(
+                GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::DecodeMismatch,
+                None,
+                None,
+            )),
+        }
+    }
+
+    fn direct_safe_arm_halfword_signed_data_transfer_memory_plan_miss_diagnostic(
+        &self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic, DolrusError> {
+        if !self.direct_safe_active_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
+            return Ok(GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic::new(
+                GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::CursorMismatch,
+                None,
+                None,
+            ));
+        }
+
+        let raw_opcode_bits = active_block_tail_cursor.decoded_instruction().raw_opcode_bits;
+        if !should_execute_arm_opcode(raw_opcode_bits, self.arm7tdmi_register_file.program_status_register()) {
+            return Ok(GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic::new(
+                GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedOperation,
+                None,
+                None,
+            ));
+        }
+
+        match decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(raw_opcode_bits) {
+            Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadHalfword {
+                base_register_index,
+                destination_register_index,
+                add_offset,
+                pre_index,
+                writeback,
+                offset,
+            }) => {
+                let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
+                let transfer_address = self.direct_safe_arm_halfword_signed_transfer_address(base_address, add_offset, pre_index, offset)?;
+                let access_width = Arm7tdmiMemoryAccessWidth::Halfword;
+                let reason = if destination_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX
+                    || (writeback && (base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX || base_register_index == destination_register_index))
+                {
+                    GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedOperation
+                } else {
+                    self.direct_safe_load_store_miss_reason(false, transfer_address, access_width)?
+                };
+                Ok(GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic::new(
+                    reason,
+                    Some(transfer_address),
+                    Some(access_width),
+                ))
+            }
+            Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedByte {
+                base_register_index,
+                destination_register_index,
+                add_offset,
+                pre_index,
+                writeback,
+                offset,
+            }) => {
+                let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
+                let transfer_address = self.direct_safe_arm_halfword_signed_transfer_address(base_address, add_offset, pre_index, offset)?;
+                let access_width = Arm7tdmiMemoryAccessWidth::Byte;
+                let reason = if destination_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX
+                    || (writeback && (base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX || base_register_index == destination_register_index))
+                {
+                    GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedOperation
+                } else {
+                    self.direct_safe_load_store_miss_reason(false, transfer_address, access_width)?
+                };
+                Ok(GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic::new(
+                    reason,
+                    Some(transfer_address),
+                    Some(access_width),
+                ))
+            }
+            Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedHalfword {
+                base_register_index,
+                destination_register_index,
+                add_offset,
+                pre_index,
+                writeback,
+                offset,
+            }) => {
+                let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
+                let transfer_address = self.direct_safe_arm_halfword_signed_transfer_address(base_address, add_offset, pre_index, offset)?;
+                let access_width = Arm7tdmiMemoryAccessWidth::Halfword;
+                let reason = if destination_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX
+                    || (writeback && (base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX || base_register_index == destination_register_index))
+                {
+                    GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedOperation
+                } else {
+                    self.direct_safe_load_store_miss_reason(false, transfer_address, access_width)?
+                };
+                Ok(GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic::new(
+                    reason,
+                    Some(transfer_address),
+                    Some(access_width),
+                ))
+            }
+            Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::StoreHalfword {
+                base_register_index,
+                add_offset,
+                pre_index,
+                writeback,
+                offset,
+                ..
+            }) => {
+                let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
+                let transfer_address = self.direct_safe_arm_halfword_signed_transfer_address(base_address, add_offset, pre_index, offset)?;
+                let reason = if writeback && base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX {
+                    GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedOperation
+                } else {
+                    self.direct_safe_load_store_miss_reason(true, transfer_address, Arm7tdmiMemoryAccessWidth::Halfword)?
+                };
+                Ok(GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic::new(
+                    reason,
+                    Some(transfer_address),
+                    Some(Arm7tdmiMemoryAccessWidth::Halfword),
+                ))
+            }
+            None => Ok(GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic::new(
+                GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::DecodeMismatch,
+                None,
+                None,
+            )),
+        }
+    }
+
+    fn direct_safe_arm_single_data_transfer_address(
+        &self,
+        base_address: u32,
+        add_offset: bool,
+        pre_index: bool,
+        offset: Arm7tdmiArmSingleDataTransferOffset,
+    ) -> Result<u32, DolrusError> {
+        let offset_value = match offset {
+            Arm7tdmiArmSingleDataTransferOffset::Immediate(immediate_offset) => immediate_offset,
+            Arm7tdmiArmSingleDataTransferOffset::Register(offset_operand_spec) => {
+                evaluate_arm_shifted_register_operand(&self.arm7tdmi_register_file, offset_operand_spec)?.value
+            }
+        };
+        let indexed_address = direct_safe_arm_indexed_transfer_address(base_address, offset_value, add_offset);
+        Ok(if pre_index { indexed_address } else { base_address })
+    }
+
+    fn direct_safe_arm_halfword_signed_transfer_address(
+        &self,
+        base_address: u32,
+        add_offset: bool,
+        pre_index: bool,
+        offset: Arm7tdmiArmHalfwordSignedDataTransferOffset,
+    ) -> Result<u32, DolrusError> {
+        let offset_value = match offset {
+            Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(immediate_offset) => immediate_offset,
+            Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(offset_register_index) => self
+                .arm7tdmi_register_file
+                .read_register(offset_register_index)?,
+        };
+        let indexed_address = direct_safe_arm_indexed_transfer_address(base_address, offset_value, add_offset);
+        Ok(if pre_index { indexed_address } else { base_address })
     }
 
     fn direct_safe_thumb_load_store_memory_plan_miss_diagnostic(
@@ -2105,7 +2346,7 @@ impl GbaMachine {
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic, DolrusError> {
-        if !self.direct_safe_thumb_block_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
+        if !self.direct_safe_active_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
             return Ok(GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic::new(
                 GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::CursorMismatch,
                 None,
@@ -3609,6 +3850,18 @@ fn direct_safe_arm_block_transfer_writeback_value(
         base_address.wrapping_add(transferred_bytes)
     } else {
         base_address.wrapping_sub(transferred_bytes)
+    }
+}
+
+fn direct_safe_arm_indexed_transfer_address(
+    base_address: u32,
+    offset_value: u32,
+    add_offset: bool,
+) -> u32 {
+    if add_offset {
+        base_address.wrapping_add(offset_value)
+    } else {
+        base_address.wrapping_sub(offset_value)
     }
 }
 

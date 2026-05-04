@@ -1,0 +1,28 @@
+GBA performance continuation: ARM-inclusive direct-safe miss IO attribution
+
+Context
+- Continued executing docs/architecture/gba-performance-next-architecture-wins.md after the prior direct-safe miss IO bucket work.
+- Corrected the previous architecture note for aggregate IO buckets: the already-pushed aggregate field initially covered miss paths with effective-address diagnostics, not every handler family.
+
+Changes
+- Extended direct-safe memory-plan miss diagnostics for ARM single-data-transfer and ARM halfword/signed-transfer handlers so they compute effective addresses and feed the aggregate address region, access width, reason, and IO bucket counters.
+- Reused the existing ARM decode/effective-address helpers and kept unsupported PC/writeback/control-transfer shapes classified as unsupported operations rather than widening the direct-safe execution surface.
+- Renamed the active-tail current-execution helper so the shared Thumb/ARM diagnostic use is explicit.
+- Added capture captures/gba-boot-smoke-mario-luigi-arm-inclusive-direct-safe-miss-io-buckets-2026-05-04.json.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md with the corrected prior aggregate note and the new ARM-inclusive checkpoint.
+
+Results
+- Focused direct-safe tests passed: cargo test -p emulation-gba-machine direct_safe.
+- Three-second Mario & Luigi diagnostics smoke reached VisibleProgress.
+- New smoke summary:
+  - direct_safe_missing_handlers=[thumb_load_store=68863, arm_single_data_transfer=23420, thumb_block_data_transfer=8088, arm_halfword_signed_data_transfer=1538]
+  - direct_safe_miss_reasons=[unsupported_region=78489, unsupported_operation=23420]
+  - direct_safe_miss_regions=[io=72837, bios=18204, save_or_gpio=5624, game_pak_wait0=4456]
+  - direct_safe_miss_io=[display=24694, dma=24476, unknown=18176, interrupt=16694]
+  - direct_safe_miss_widths=[halfword=51092, word=32593, unknown=18176, byte=48]
+  - direct_safe_tls_io=[immediate_store_word:dma=18801, immediate_load_halfword:display=14382, immediate_store_halfword:interrupt=9292, immediate_load_halfword:interrupt=6170]
+- Full workspace verification passed from dolrus/: cargo test --workspace.
+- Whitespace verification passed: git diff --check.
+
+Next
+- The concrete MMIO leaders remain display, DMA, and interrupt traffic. The ARM-inclusive pass also exposes a large unsupported-operation/unknown class, so the next executor-oriented slice should target a narrow runtime-window/MMIO path for proven display/DMA/interrupt register traffic instead of treating every ARM miss as an executable direct-safe candidate.
