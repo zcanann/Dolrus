@@ -1,0 +1,29 @@
+GBA graph-tail shared metadata import checkpoint.
+
+Context:
+- Continued after the graph-tail runtime-entry diagnostic checkpoint showed startup memory-tail direct-safe warmup succeeded but foreground graph-backed span counters stayed at zero.
+- Investigated the ROM block warmup/import path to see whether graph-tail markers survived shared ROM block cache publication.
+
+Changes:
+- Added `graph_memory_tail_direct_safe_run_op_counts` to shared ROM block prepared metadata.
+- Preserved those counts when committing shared ROM block metadata into a machine-local block store.
+- Replaced shared ROM block cache entries with graph-marked metadata when a memory-tail warmup proves a direct-safe run length.
+- Reused one marker helper for local slabs and shared prepared metadata.
+- Extended the graph memory-tail warmup regression test so a second machine imports the graph-tail marker from the shared ROM block cache.
+- Added a new boot smoke capture and updated the performance architecture checkpoint notes.
+
+Validation:
+- `cargo test -p emulation-gba-machine graph_memory_tail_warmup_reports_entry_direct_safe_memory_run_count -- --nocapture`
+- `cargo test -p emulation-gba-machine graph_warmup_candidate_can_upgrade_existing_shared_rom_block_past_default_compile_limit -- --nocapture`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-graph-tail-shared-metadata-import-2026-05-04.json"`
+
+Result:
+- Unit/regression coverage passes, including cross-machine shared import of graph-tail markers.
+- The Mario & Luigi diagnostics smoke reaches `VisibleProgress`.
+- Startup/refinement warmup still sees memory-tail direct-safe candidates (`startup memory_tail_direct_safe=58/58/max64`, refined `1/1/max2` in this run).
+- Foreground graph-backed direct-safe counters are still zero: `graph_direct_safe_candidates=0/0/max0`, `graph_direct_safe_span_runs=0/0/max0`.
+- Likely diagnosis: graph-tail prewarm marks a block entry at the memory-effect address, but normal active execution often enters an earlier block and reaches the same address as an interior cursor, so block-entry-local marker inference remains insufficient.
+
+Next:
+- Add an address-keyed graph-tail span lookup or equivalent durable foreground entry so active-tail execution can recognize graph-published memory-tail addresses independent of the current compiled block start.
