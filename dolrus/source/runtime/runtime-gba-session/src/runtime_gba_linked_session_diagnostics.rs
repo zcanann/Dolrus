@@ -146,6 +146,9 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     effect_graph_startup_summary_thumb_hit_count: u64,
     effect_graph_startup_summary_baseline_hit_count: u64,
     effect_graph_startup_summary_refined_hit_count: u64,
+    effect_graph_startup_summary_executable_candidate_hit_count: u64,
+    effect_graph_startup_summary_refined_executable_candidate_hit_count: u64,
+    effect_graph_startup_summary_executable_candidate_instruction_count: u64,
     effect_graph_startup_summary_hit_samples: Vec<RuntimeGbaEffectGraphStartupSummarySample>,
     effect_graph_startup_summary_miss_samples: Vec<RuntimeGbaEffectGraphStartupSummarySample>,
     effect_graph_refinement_publication_spawn_count: u64,
@@ -475,6 +478,18 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub const fn effect_graph_startup_summary_refined_hit_count(&self) -> u64 {
         self.effect_graph_startup_summary_refined_hit_count
+    }
+
+    pub const fn effect_graph_startup_summary_executable_candidate_hit_count(&self) -> u64 {
+        self.effect_graph_startup_summary_executable_candidate_hit_count
+    }
+
+    pub const fn effect_graph_startup_summary_refined_executable_candidate_hit_count(&self) -> u64 {
+        self.effect_graph_startup_summary_refined_executable_candidate_hit_count
+    }
+
+    pub const fn effect_graph_startup_summary_executable_candidate_instruction_count(&self) -> u64 {
+        self.effect_graph_startup_summary_executable_candidate_instruction_count
     }
 
     pub fn effect_graph_startup_summary_hit_samples(&self) -> &[RuntimeGbaEffectGraphStartupSummarySample] {
@@ -1251,10 +1266,12 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             .snapshot
             .effect_graph_startup_summary_probe_count
             .saturating_add(1);
-        if let Some(summary_source) = self
+        if let Some(publication_hit) = self
             .startup_effect_graph_publication
-            .summary_containing_address_source(u64::from(current_instruction_address), instruction_set)
+            .summary_containing_address_publication_hit(u64::from(current_instruction_address), instruction_set)
         {
+            let summary_source = publication_hit.source();
+            let summary_hit = publication_hit.summary_hit();
             increment_effect_graph_startup_summary_sample_count(&mut self.effect_graph_startup_summary_hit_samples, sample_key);
             self.snapshot.effect_graph_startup_summary_hit_count = self
                 .snapshot
@@ -1287,6 +1304,25 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
                     self.snapshot.effect_graph_startup_summary_refined_hit_count = self
                         .snapshot
                         .effect_graph_startup_summary_refined_hit_count
+                        .saturating_add(1);
+                }
+            }
+            if summary_hit.is_straight_line_optimizable_candidate() {
+                self.snapshot
+                    .effect_graph_startup_summary_executable_candidate_hit_count = self
+                    .snapshot
+                    .effect_graph_startup_summary_executable_candidate_hit_count
+                    .saturating_add(1);
+                self.snapshot
+                    .effect_graph_startup_summary_executable_candidate_instruction_count = self
+                    .snapshot
+                    .effect_graph_startup_summary_executable_candidate_instruction_count
+                    .saturating_add(u64::from(summary_hit.instruction_count()));
+                if matches!(summary_source, RuntimeGbaEffectGraphStartupSummarySource::Refined) {
+                    self.snapshot
+                        .effect_graph_startup_summary_refined_executable_candidate_hit_count = self
+                        .snapshot
+                        .effect_graph_startup_summary_refined_executable_candidate_hit_count
                         .saturating_add(1);
                 }
             }

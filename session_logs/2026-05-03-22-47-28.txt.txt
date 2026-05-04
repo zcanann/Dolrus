@@ -1,0 +1,31 @@
+GBA effect graph executable candidate attribution
+
+Context
+- Continued after committing c691a960, which proved refined startup summaries are visible to foreground probes.
+- The next blocker was that a summary hit only told us "some graph summary exists"; it did not carry the block shape needed to decide whether the hit can be lowered to a span or IR block.
+
+Changes
+- Extended EffectGraphSummaryRecord with instruction_count, has_memory_effect, and is_straight_line_optimizable_candidate.
+- RuntimeGbaEffectGraphSummaryHit now carries the resolved EffectGraphSummaryRecord, not only the summary handle.
+- RuntimeGbaEffectGraphStartupSummaryPublication can return a publication hit containing both source and summary shape.
+- Linked-session diagnostics now count executable candidate hits, refined executable candidate hits, and candidate instruction totals.
+- app-headless boot smoke prints the executable candidate counters and serializes them in the JSON report.
+- Captured Mario & Luigi diagnostics at captures/gba-boot-smoke-mario-luigi-effect-graph-executable-candidate-attribution-2026-05-04.json.
+
+Result
+- The three-second Mario & Luigi diagnostics smoke reached VisibleProgress.
+- Startup summary hits were 1232/11085, with baseline_hits=1219 and refined_hits=13.
+- Executable candidate hits were 1183, including 9 refined executable candidates.
+- Executable candidate instruction total was 19164.
+- This says the graph summary layer is not just noise: most foreground summary hits already describe straight-line blocks worth lowering.
+
+Verification
+- cargo fmt
+- cargo test -p emulation-common-effect-graph
+- cargo test -p runtime-gba-session
+- cargo test -p app-headless
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-effect-graph-executable-candidate-attribution-2026-05-04.json"
+
+Next
+- Wire graph candidate summaries into machine-local executable span/IR selection.
+- Keep the graph infrastructure in common and pass only machine-specific adapters/lowering into GBA.

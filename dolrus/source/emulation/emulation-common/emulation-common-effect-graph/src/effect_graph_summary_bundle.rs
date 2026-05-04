@@ -72,6 +72,9 @@ pub struct EffectGraphSummaryRecord {
     entry_address: u64,
     end_address_exclusive: u64,
     instruction_set: EffectInstructionSet,
+    instruction_count: u32,
+    has_memory_effect: bool,
+    is_straight_line_optimizable_candidate: bool,
     generation: u64,
     status: EffectGraphSummaryStatus,
     dependency_range: EffectGraphDependencyRange,
@@ -82,6 +85,9 @@ impl EffectGraphSummaryRecord {
         entry_address: u64,
         end_address_exclusive: u64,
         instruction_set: EffectInstructionSet,
+        instruction_count: u32,
+        has_memory_effect: bool,
+        is_straight_line_optimizable_candidate: bool,
         generation: u64,
         status: EffectGraphSummaryStatus,
         dependency_range: EffectGraphDependencyRange,
@@ -90,6 +96,9 @@ impl EffectGraphSummaryRecord {
             entry_address,
             end_address_exclusive,
             instruction_set,
+            instruction_count,
+            has_memory_effect,
+            is_straight_line_optimizable_candidate,
             generation,
             status,
             dependency_range,
@@ -106,6 +115,18 @@ impl EffectGraphSummaryRecord {
 
     pub const fn instruction_set(self) -> EffectInstructionSet {
         self.instruction_set
+    }
+
+    pub const fn instruction_count(self) -> u32 {
+        self.instruction_count
+    }
+
+    pub const fn has_memory_effect(self) -> bool {
+        self.has_memory_effect
+    }
+
+    pub const fn is_straight_line_optimizable_candidate(self) -> bool {
+        self.is_straight_line_optimizable_candidate
     }
 
     pub const fn generation(self) -> u64 {
@@ -296,6 +317,9 @@ pub fn build_effect_graph_summary_bundle_from_blocks(
             block.start_address(),
             block.end_address_exclusive(),
             instruction_set,
+            block.instruction_count().min(u32::MAX as usize) as u32,
+            block.has_memory_effect(),
+            block.is_straight_line_optimizable_candidate(),
             generation,
             EffectGraphSummaryStatus::Valid,
             EffectGraphDependencyRange::new(dependency_start, 1),
@@ -335,6 +359,9 @@ mod tests {
                 0x0800_0000,
                 0x0800_0008,
                 EffectInstructionSet::ARM7TDMI_THUMB,
+                4,
+                false,
+                true,
                 1,
                 EffectGraphSummaryStatus::Valid,
                 EffectGraphDependencyRange::new(0, 1),
@@ -366,6 +393,9 @@ mod tests {
                 0x0800_0000,
                 0x0800_0008,
                 EffectInstructionSet::ARM7TDMI_THUMB,
+                4,
+                false,
+                true,
                 1,
                 EffectGraphSummaryStatus::Poisoned,
                 EffectGraphDependencyRange::new(0, 0),
@@ -393,6 +423,10 @@ mod tests {
 
         assert_eq!(bundle.summaries().len(), 1);
         assert_eq!(bundle.dependencies().len(), 1);
+        let summary = bundle.summaries()[0];
+        assert_eq!(summary.instruction_count(), 2);
+        assert!(!summary.has_memory_effect());
+        assert!(summary.is_straight_line_optimizable_candidate());
         assert!(bundle.summary_is_usable_for_entry(0x0800_0000, EffectInstructionSet::ARM7TDMI_THUMB, &snapshot));
         assert!(bundle.summary_is_usable_containing_address(0x0800_0002, EffectInstructionSet::ARM7TDMI_THUMB, &snapshot));
         assert!(!bundle.summary_is_usable_containing_address(0x0800_0004, EffectInstructionSet::ARM7TDMI_THUMB, &snapshot));

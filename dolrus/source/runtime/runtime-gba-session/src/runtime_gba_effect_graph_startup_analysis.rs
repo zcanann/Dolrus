@@ -1,7 +1,7 @@
 use emulation_common_effect_graph::{
     EffectGraphAuditSummary, EffectGraphEdge, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability, EffectGraphExecutionSnapshot,
     EffectGraphInstructionClass, EffectGraphInstructionFacts, EffectGraphNormalizedRegion, EffectGraphSummaryBundle, EffectGraphSummaryHandle,
-    EffectInstructionSet, build_effect_graph_audit_with_seed_addresses, build_effect_graph_summary_bundle_from_blocks,
+    EffectGraphSummaryRecord, EffectInstructionSet, build_effect_graph_audit_with_seed_addresses, build_effect_graph_summary_bundle_from_blocks,
 };
 
 pub const GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS: u64 = 0x0800_0000;
@@ -45,6 +45,7 @@ impl RuntimeGbaEffectGraphBundleStats {
 pub struct RuntimeGbaEffectGraphSummaryHit {
     instruction_set: EffectInstructionSet,
     summary_handle: EffectGraphSummaryHandle,
+    summary_record: EffectGraphSummaryRecord,
 }
 
 impl RuntimeGbaEffectGraphSummaryHit {
@@ -54,6 +55,18 @@ impl RuntimeGbaEffectGraphSummaryHit {
 
     pub const fn summary_handle(self) -> EffectGraphSummaryHandle {
         self.summary_handle
+    }
+
+    pub const fn summary_record(self) -> EffectGraphSummaryRecord {
+        self.summary_record
+    }
+
+    pub const fn instruction_count(self) -> u32 {
+        self.summary_record.instruction_count()
+    }
+
+    pub const fn is_straight_line_optimizable_candidate(self) -> bool {
+        self.summary_record.is_straight_line_optimizable_candidate()
     }
 }
 
@@ -111,10 +124,8 @@ impl RuntimeGbaEffectGraphStartupAnalysis {
         let summary_handle = summary_bundle.summary_handle_for_entry(entry_address, instruction_set)?;
         summary_bundle
             .summary_is_usable(summary_handle, execution_snapshot)
-            .then_some(RuntimeGbaEffectGraphSummaryHit {
-                instruction_set,
-                summary_handle,
-            })
+            .then(|| summary_hit_for_handle(summary_bundle, instruction_set, summary_handle))
+            .flatten()
     }
 
     pub fn usable_summary_containing_address(
@@ -131,10 +142,8 @@ impl RuntimeGbaEffectGraphStartupAnalysis {
         let summary_handle = summary_bundle.summary_handle_containing_address(address, instruction_set)?;
         summary_bundle
             .summary_is_usable(summary_handle, execution_snapshot)
-            .then_some(RuntimeGbaEffectGraphSummaryHit {
-                instruction_set,
-                summary_handle,
-            })
+            .then(|| summary_hit_for_handle(summary_bundle, instruction_set, summary_handle))
+            .flatten()
     }
 
     pub fn summary_for_entry(
@@ -149,10 +158,7 @@ impl RuntimeGbaEffectGraphStartupAnalysis {
         };
         let summary_handle = summary_bundle.summary_handle_for_entry(entry_address, instruction_set)?;
 
-        Some(RuntimeGbaEffectGraphSummaryHit {
-            instruction_set,
-            summary_handle,
-        })
+        summary_hit_for_handle(summary_bundle, instruction_set, summary_handle)
     }
 
     pub fn summary_containing_address(
@@ -167,11 +173,20 @@ impl RuntimeGbaEffectGraphStartupAnalysis {
         };
         let summary_handle = summary_bundle.summary_handle_containing_address(address, instruction_set)?;
 
-        Some(RuntimeGbaEffectGraphSummaryHit {
-            instruction_set,
-            summary_handle,
-        })
+        summary_hit_for_handle(summary_bundle, instruction_set, summary_handle)
     }
+}
+
+fn summary_hit_for_handle(
+    summary_bundle: &EffectGraphSummaryBundle,
+    instruction_set: EffectInstructionSet,
+    summary_handle: EffectGraphSummaryHandle,
+) -> Option<RuntimeGbaEffectGraphSummaryHit> {
+    Some(RuntimeGbaEffectGraphSummaryHit {
+        instruction_set,
+        summary_handle,
+        summary_record: summary_bundle.summary(summary_handle)?,
+    })
 }
 
 pub fn build_runtime_gba_effect_graph_startup_analysis(

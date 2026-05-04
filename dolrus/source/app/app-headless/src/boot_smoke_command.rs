@@ -358,6 +358,9 @@ pub struct BootSmokeRuntimeDiagnostics {
     effect_graph_startup_summary_thumb_hit_count: u64,
     effect_graph_startup_summary_baseline_hit_count: u64,
     effect_graph_startup_summary_refined_hit_count: u64,
+    effect_graph_startup_summary_executable_candidate_hit_count: u64,
+    effect_graph_startup_summary_refined_executable_candidate_hit_count: u64,
+    effect_graph_startup_summary_executable_candidate_instruction_count: u64,
     effect_graph_startup_summary_hit_samples: Vec<BootSmokeNamedCounter>,
     effect_graph_startup_summary_miss_samples: Vec<BootSmokeNamedCounter>,
     effect_graph_refinement_publication_spawn_count: u64,
@@ -774,6 +777,9 @@ impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagno
             effect_graph_startup_summary_thumb_hit_count: snapshot.effect_graph_startup_summary_thumb_hit_count(),
             effect_graph_startup_summary_baseline_hit_count: snapshot.effect_graph_startup_summary_baseline_hit_count(),
             effect_graph_startup_summary_refined_hit_count: snapshot.effect_graph_startup_summary_refined_hit_count(),
+            effect_graph_startup_summary_executable_candidate_hit_count: snapshot.effect_graph_startup_summary_executable_candidate_hit_count(),
+            effect_graph_startup_summary_refined_executable_candidate_hit_count: snapshot.effect_graph_startup_summary_refined_executable_candidate_hit_count(),
+            effect_graph_startup_summary_executable_candidate_instruction_count: snapshot.effect_graph_startup_summary_executable_candidate_instruction_count(),
             effect_graph_startup_summary_hit_samples: effect_graph_startup_summary_samples_to_named_counters(
                 snapshot.effect_graph_startup_summary_hit_samples(),
             ),
@@ -1594,7 +1600,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.linked_stepper_parallel_worker_step_elapsed_nanoseconds,
         );
         println!(
-            "  perf: effect_graph startup_summary={}/{} misses={} arm_hits={} thumb_hits={} baseline_hits={} refined_hits={} current_hit={} hit_pcs=[{}] miss_pcs=[{}]",
+            "  perf: effect_graph startup_summary={}/{} misses={} arm_hits={} thumb_hits={} baseline_hits={} refined_hits={} exec_candidates={} refined_exec_candidates={} exec_candidate_instructions={} current_hit={} hit_pcs=[{}] miss_pcs=[{}]",
             runtime_diagnostics.effect_graph_startup_summary_hit_count,
             runtime_diagnostics.effect_graph_startup_summary_probe_count,
             runtime_diagnostics.effect_graph_startup_summary_miss_count,
@@ -1602,6 +1608,9 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.effect_graph_startup_summary_thumb_hit_count,
             runtime_diagnostics.effect_graph_startup_summary_baseline_hit_count,
             runtime_diagnostics.effect_graph_startup_summary_refined_hit_count,
+            runtime_diagnostics.effect_graph_startup_summary_executable_candidate_hit_count,
+            runtime_diagnostics.effect_graph_startup_summary_refined_executable_candidate_hit_count,
+            runtime_diagnostics.effect_graph_startup_summary_executable_candidate_instruction_count,
             format_optional_bool(runtime_diagnostics.current_effect_graph_startup_summary_hit),
             top_named_counter_summary(&runtime_diagnostics.effect_graph_startup_summary_hit_samples, 6),
             top_named_counter_summary(&runtime_diagnostics.effect_graph_startup_summary_miss_samples, 6),

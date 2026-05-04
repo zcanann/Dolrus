@@ -1,4 +1,4 @@
-use crate::RuntimeGbaEffectGraphStartupAnalysis;
+use crate::{RuntimeGbaEffectGraphStartupAnalysis, RuntimeGbaEffectGraphSummaryHit};
 use emulation_common_effect_graph::EffectInstructionSet;
 use std::sync::{
     Arc, OnceLock,
@@ -11,6 +11,22 @@ const MAX_REFINED_STARTUP_ANALYSIS_PUBLICATION_COUNT: usize = 8;
 pub enum RuntimeGbaEffectGraphStartupSummarySource {
     Baseline,
     Refined,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RuntimeGbaEffectGraphStartupSummaryPublicationHit {
+    source: RuntimeGbaEffectGraphStartupSummarySource,
+    summary_hit: RuntimeGbaEffectGraphSummaryHit,
+}
+
+impl RuntimeGbaEffectGraphStartupSummaryPublicationHit {
+    pub const fn source(self) -> RuntimeGbaEffectGraphStartupSummarySource {
+        self.source
+    }
+
+    pub const fn summary_hit(self) -> RuntimeGbaEffectGraphSummaryHit {
+        self.summary_hit
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -107,24 +123,34 @@ impl RuntimeGbaEffectGraphStartupSummaryPublication {
         address: u64,
         instruction_set: EffectInstructionSet,
     ) -> Option<RuntimeGbaEffectGraphStartupSummarySource> {
+        self.summary_containing_address_publication_hit(address, instruction_set)
+            .map(RuntimeGbaEffectGraphStartupSummaryPublicationHit::source)
+    }
+
+    pub fn summary_containing_address_publication_hit(
+        &self,
+        address: u64,
+        instruction_set: EffectInstructionSet,
+    ) -> Option<RuntimeGbaEffectGraphStartupSummaryPublicationHit> {
         for refined_analysis_index in (0..self.refined_analysis_count()).rev() {
-            if self.inner.refined_analyses[refined_analysis_index]
+            if let Some(summary_hit) = self.inner.refined_analyses[refined_analysis_index]
                 .get()
-                .is_some_and(|analysis| {
-                    analysis
-                        .summary_containing_address(address, instruction_set)
-                        .is_some()
-                })
+                .and_then(|analysis| analysis.summary_containing_address(address, instruction_set))
             {
-                return Some(RuntimeGbaEffectGraphStartupSummarySource::Refined);
+                return Some(RuntimeGbaEffectGraphStartupSummaryPublicationHit {
+                    source: RuntimeGbaEffectGraphStartupSummarySource::Refined,
+                    summary_hit,
+                });
             }
         }
 
         self.inner
             .baseline_analysis
             .summary_containing_address(address, instruction_set)
-            .is_some()
-            .then_some(RuntimeGbaEffectGraphStartupSummarySource::Baseline)
+            .map(|summary_hit| RuntimeGbaEffectGraphStartupSummaryPublicationHit {
+                source: RuntimeGbaEffectGraphStartupSummarySource::Baseline,
+                summary_hit,
+            })
     }
 
     fn any_analysis_has_summary_for_entry(
