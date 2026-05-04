@@ -1,0 +1,36 @@
+Task:
+- Continued runtime performance work after direct-safe load wins, focusing on why store-side MMIO misses still dominate runtime.
+
+Changes:
+- Added `GbaMachineArm7tdmiDirectSafeMemoryPlanMissStoreFenceClass` performance counters.
+- Recorded store-only direct-safe memory plan misses by fence class:
+  - `dma_post_instruction`
+  - `interrupt_irq_delay`
+  - `display_deadline`
+  - `audio_replay_deadline`
+  - `timer_deadline`
+  - `serial_deadline`
+  - `input_register`
+  - `waitcnt_timing`
+  - `halt_low_power`
+  - `internal_memory_control`
+  - `other_io`
+  - `non_io`
+- Surfaced the new counters in `app-headless gba-boot-smoke` JSON and console output as `direct_safe_store_fences`.
+
+Findings:
+- The remaining direct-safe store miss pressure in Mario & Luigi is not an obvious broad MMIO-store fast path.
+- Release diagnostics smoke reported:
+  - `direct_safe_store_fences=[dma_post_instruction=19953,interrupt_irq_delay=10527,display_deadline=1931,audio_replay_deadline=194,timer_deadline=30,non_io=8]`
+  - The top store offsets remain DMA3 source/destination/count, IME, and DISPSTAT.
+- This reinforces that the next runtime win should be a fence-aware DMA/IRQ/display store executor or graph-span lowering that can preserve post-instruction DMA and IRQ-delay ordering. Broad direct-safe MMIO stores remain risky.
+
+Validation:
+- `cargo check -p app-headless`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-direct-safe-store-fence-classes-2026-05-04.json"`
+  - Result: VisibleProgress.
+- `cargo test --workspace`
+  - Result: passed.
+
+Notes:
+- A debug `cargo run -p app-headless -- gba-boot-smoke ...` attempt overflowed the Windows main-thread stack before producing a report. Recent performance smoke sessions use release for this path, and release validation passed.

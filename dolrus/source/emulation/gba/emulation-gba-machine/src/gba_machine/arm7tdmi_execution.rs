@@ -1992,11 +1992,11 @@ impl GbaMachine {
             .record_direct_safe_memory_plan_missing_reason(diagnostic.reason);
         self.arm7tdmi_performance_counters
             .record_direct_safe_memory_plan_missing_address_region(diagnostic.address);
+        let effect_kind = direct_safe_memory_plan_missing_effect_kind(memory_plan_kind);
         self.arm7tdmi_performance_counters
-            .record_direct_safe_memory_plan_missing_io_halfword_address_effect_kind(
-                diagnostic.address,
-                direct_safe_memory_plan_missing_effect_kind(memory_plan_kind),
-            );
+            .record_direct_safe_memory_plan_missing_io_halfword_address_effect_kind(diagnostic.address, effect_kind);
+        self.arm7tdmi_performance_counters
+            .record_direct_safe_memory_plan_missing_store_fence_class(diagnostic.address, effect_kind);
         self.arm7tdmi_performance_counters
             .record_direct_safe_memory_plan_missing_access_width(diagnostic.access_width);
     }

@@ -11,6 +11,7 @@ pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ACCESS_WIDTH_COUNT: 
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT: usize = 16;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT: usize = 512;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT: usize = 7;
+pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_STORE_FENCE_CLASS_COUNT: usize = 13;
 pub const GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT: usize = 18;
 pub const GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_REASON_COUNT: usize = 6;
 pub const GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_SOURCE_COUNT: usize = 8;
@@ -986,6 +987,99 @@ pub enum GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiDirectSafeMemoryPlanMissStoreFenceClass {
+    Unknown,
+    NonIo,
+    DisplayDeadline,
+    AudioReplayDeadline,
+    DmaPostInstruction,
+    TimerDeadline,
+    SerialDeadline,
+    InputRegister,
+    InterruptIrqDelay,
+    WaitcntTiming,
+    HaltLowPower,
+    InternalMemoryControl,
+    OtherIo,
+}
+
+impl GbaMachineArm7tdmiDirectSafeMemoryPlanMissStoreFenceClass {
+    pub const ALL: [Self; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_STORE_FENCE_CLASS_COUNT] = [
+        Self::Unknown,
+        Self::NonIo,
+        Self::DisplayDeadline,
+        Self::AudioReplayDeadline,
+        Self::DmaPostInstruction,
+        Self::TimerDeadline,
+        Self::SerialDeadline,
+        Self::InputRegister,
+        Self::InterruptIrqDelay,
+        Self::WaitcntTiming,
+        Self::HaltLowPower,
+        Self::InternalMemoryControl,
+        Self::OtherIo,
+    ];
+
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Unknown => 0,
+            Self::NonIo => 1,
+            Self::DisplayDeadline => 2,
+            Self::AudioReplayDeadline => 3,
+            Self::DmaPostInstruction => 4,
+            Self::TimerDeadline => 5,
+            Self::SerialDeadline => 6,
+            Self::InputRegister => 7,
+            Self::InterruptIrqDelay => 8,
+            Self::WaitcntTiming => 9,
+            Self::HaltLowPower => 10,
+            Self::InternalMemoryControl => 11,
+            Self::OtherIo => 12,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::NonIo => "non_io",
+            Self::DisplayDeadline => "display_deadline",
+            Self::AudioReplayDeadline => "audio_replay_deadline",
+            Self::DmaPostInstruction => "dma_post_instruction",
+            Self::TimerDeadline => "timer_deadline",
+            Self::SerialDeadline => "serial_deadline",
+            Self::InputRegister => "input_register",
+            Self::InterruptIrqDelay => "interrupt_irq_delay",
+            Self::WaitcntTiming => "waitcnt_timing",
+            Self::HaltLowPower => "halt_low_power",
+            Self::InternalMemoryControl => "internal_memory_control",
+            Self::OtherIo => "other_io",
+        }
+    }
+
+    pub const fn from_io_address_bucket(bucket: GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket) -> Self {
+        match bucket {
+            GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::Unknown => Self::Unknown,
+            GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::NonIo => Self::NonIo,
+            GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::Display => Self::DisplayDeadline,
+            GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::Sound => Self::AudioReplayDeadline,
+            GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::Dma => Self::DmaPostInstruction,
+            GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::Timer => Self::TimerDeadline,
+            GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::Serial => Self::SerialDeadline,
+            GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::Keypad => Self::InputRegister,
+            GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::Interrupt => Self::InterruptIrqDelay,
+            GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::Waitcnt => Self::WaitcntTiming,
+            GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::Halt => Self::HaltLowPower,
+            GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::InternalMemoryControl => Self::InternalMemoryControl,
+            GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::OtherIo => Self::OtherIo,
+        }
+    }
+
+    pub fn from_address(address: Option<u32>) -> Self {
+        Self::from_io_address_bucket(GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::from_address(address))
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GbaMachineArm7tdmiBlockFallbackReason {
     DiagnosticsEnabled,
     RuntimeBudgetEmpty,
@@ -1127,6 +1221,7 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     direct_safe_memory_plan_missing_io_halfword_address_counts: [[u64; 32]; 16],
     direct_safe_memory_plan_missing_load_io_halfword_address_counts: [[u64; 32]; 16],
     direct_safe_memory_plan_missing_store_io_halfword_address_counts: [[u64; 32]; 16],
+    direct_safe_memory_plan_missing_store_fence_class_counts: [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_STORE_FENCE_CLASS_COUNT],
     direct_safe_memory_plan_missing_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT],
     generic_cached_dispatch_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
     direct_safe_memory_plan_missing_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
@@ -1511,6 +1606,12 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         self
     ) -> [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT] {
         flattened_io_halfword_address_counts(self.direct_safe_memory_plan_missing_store_io_halfword_address_counts)
+    }
+
+    pub const fn direct_safe_memory_plan_missing_store_fence_class_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_STORE_FENCE_CLASS_COUNT] {
+        self.direct_safe_memory_plan_missing_store_fence_class_counts
     }
 
     pub const fn direct_safe_memory_plan_missing_reason_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT] {
@@ -2295,6 +2396,19 @@ impl GbaMachineArm7tdmiPerformanceCounters {
                 GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind::Store => &mut self.direct_safe_memory_plan_missing_store_io_halfword_address_counts,
             };
             counts[group_index][local_index] = counts[group_index][local_index].saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_direct_safe_memory_plan_missing_store_fence_class(
+        &mut self,
+        address: Option<u32>,
+        effect_kind: Option<GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind>,
+    ) {
+        if self.enabled && effect_kind == Some(GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind::Store) {
+            let class_index = GbaMachineArm7tdmiDirectSafeMemoryPlanMissStoreFenceClass::from_address(address).index();
+            self.direct_safe_memory_plan_missing_store_fence_class_counts[class_index] =
+                self.direct_safe_memory_plan_missing_store_fence_class_counts[class_index].saturating_add(1);
         }
     }
 
