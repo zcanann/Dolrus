@@ -1,0 +1,18 @@
+Continued after `5e743794` in the GBA performance architecture lane.
+
+Skipped guaranteed-failing register-only probes for direct-safe-ineligible memory cursors:
+- Added `GbaMachineArm7tdmiPreRegisterDirectSafeObservation` to distinguish no direct-safe cursor, a span observed, and an ineligible direct-safe memory-plan cursor.
+- The active-tail loop now skips the register-only run path when the quiet direct-safe eligibility probe rejects a nonzero memory-plan cursor.
+- The loop then falls through to the existing direct-safe/generic single-step path, so real unsupported-memory fallback still records through `DirectSafeMemoryPlanMissing`.
+- Diagnostics-enabled execution remains on the generic/register path.
+
+Captured `captures/gba-boot-smoke-mario-luigi-skip-ineligible-direct-safe-register-probe-2026-05-04.json`.
+Result: Mario & Luigi idle diagnostics reaches `VisibleProgress`; `register_only_run_unavailable` drops from `44417` to `2046`. `direct_safe_memory_plan_missing=102422`, so unsupported memory surfaces remain visible in the direct-safe fallback diagnostics. Remaining register-only misses are mostly non-memory-ish shapes rather than Thumb load/store tails.
+
+Conclusion: this removes the last large avoidable register-only miss probe class after quiet direct-safe preprobing. The active-tail path now treats memory-plan cursors as memory work first, falling back honestly when dynamic surfaces are unsupported.
+
+Verification so far:
+- `cargo test -p emulation-gba-machine direct_safe_thumb`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-skip-ineligible-direct-safe-register-probe-2026-05-04.json"`
+- `cargo test --workspace`
+- `git diff --check`

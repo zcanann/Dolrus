@@ -188,6 +188,19 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum GbaMachineArm7tdmiPreRegisterDirectSafeObservation {
+    DirectSafeCursorIneligible,
+    NoDirectSafeCursor,
+    SpanObserved,
+}
+
+impl GbaMachineArm7tdmiPreRegisterDirectSafeObservation {
+    pub(super) const fn should_skip_register_only_probe(self) -> bool {
+        matches!(self, Self::DirectSafeCursorIneligible | Self::SpanObserved)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiDirectSafeExecutableSpanOp {
     direct_safe_plan: GbaMachineArm7tdmiDirectSafeExecutableSpanPlan,
     effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect,
@@ -536,23 +549,26 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         Ok(())
     }
 
-    pub(super) fn observe_multi_op_direct_safe_cursor_before_register_only_probe(
+    pub(super) fn observe_direct_safe_cursor_before_register_only_probe(
         &mut self,
         machine: &mut GbaMachine,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-    ) -> Result<(), DolrusError> {
-        if self.should_skip_register_only_probe()
+    ) -> Result<GbaMachineArm7tdmiPreRegisterDirectSafeObservation, DolrusError> {
+        if self.should_skip_register_only_probe() {
+            return Ok(GbaMachineArm7tdmiPreRegisterDirectSafeObservation::SpanObserved);
+        }
+        if machine.execution_diagnostics_enabled()
             || active_block_tail_cursor.memory_plan_kind() == GbaMachineArm7tdmiBlockMemoryPlanKind::None
             || active_block_tail_cursor.remaining_direct_safe_memory_plan_run_op_count() == 0
         {
-            return Ok(());
+            return Ok(GbaMachineArm7tdmiPreRegisterDirectSafeObservation::NoDirectSafeCursor);
         }
 
         let Some(candidate_span) = GbaMachineArm7tdmiDirectSafeExecutableSpan::from_trusted_active_tail_cursor(machine, active_block_tail_cursor)? else {
-            return Ok(());
+            return Ok(GbaMachineArm7tdmiPreRegisterDirectSafeObservation::DirectSafeCursorIneligible);
         };
         self.observe_direct_safe_span_candidate(machine, active_block_tail_cursor, candidate_span);
-        Ok(())
+        Ok(GbaMachineArm7tdmiPreRegisterDirectSafeObservation::SpanObserved)
     }
 
     fn observe_direct_safe_span_candidate(
