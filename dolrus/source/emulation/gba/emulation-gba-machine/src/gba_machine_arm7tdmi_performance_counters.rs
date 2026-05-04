@@ -9,6 +9,7 @@ pub const GBA_MACHINE_ARM7TDMI_BLOCK_FALLBACK_REASON_COUNT: usize = 10;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_SPAN_RUN_STOP_REASON_COUNT: usize = 6;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ACCESS_WIDTH_COUNT: usize = 4;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT: usize = 16;
+pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT: usize = 512;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT: usize = 7;
 pub const GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT: usize = 18;
 pub const GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_REASON_COUNT: usize = 6;
@@ -1107,6 +1108,7 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     direct_safe_memory_plan_missing_access_width_counts: [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ACCESS_WIDTH_COUNT],
     direct_safe_memory_plan_missing_address_region_counts: [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT],
     direct_safe_memory_plan_missing_io_address_bucket_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT],
+    direct_safe_memory_plan_missing_io_halfword_address_counts: [[u64; 32]; 16],
     direct_safe_memory_plan_missing_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT],
     generic_cached_dispatch_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
     direct_safe_memory_plan_missing_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
@@ -1433,6 +1435,22 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn direct_safe_memory_plan_missing_io_address_bucket_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT] {
         self.direct_safe_memory_plan_missing_io_address_bucket_counts
+    }
+
+    pub fn direct_safe_memory_plan_missing_io_halfword_address_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT] {
+        let mut counts = [0; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT];
+        for (group_index, group_counts) in self
+            .direct_safe_memory_plan_missing_io_halfword_address_counts
+            .iter()
+            .enumerate()
+        {
+            for (local_index, count) in group_counts.iter().copied().enumerate() {
+                counts[group_index * 32 + local_index] = count;
+            }
+        }
+        counts
     }
 
     pub const fn direct_safe_memory_plan_missing_reason_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT] {
@@ -2126,6 +2144,12 @@ impl GbaMachineArm7tdmiPerformanceCounters {
                 self.direct_safe_memory_plan_missing_address_region_counts[region_index].saturating_add(1);
             self.direct_safe_memory_plan_missing_io_address_bucket_counts[io_address_bucket_index] =
                 self.direct_safe_memory_plan_missing_io_address_bucket_counts[io_address_bucket_index].saturating_add(1);
+            if let Some(io_halfword_address_index) = direct_safe_miss_io_halfword_address_index(address) {
+                let group_index = io_halfword_address_index / 32;
+                let local_index = io_halfword_address_index % 32;
+                self.direct_safe_memory_plan_missing_io_halfword_address_counts[group_index][local_index] =
+                    self.direct_safe_memory_plan_missing_io_halfword_address_counts[group_index][local_index].saturating_add(1);
+            }
         }
     }
 
@@ -2183,6 +2207,11 @@ const fn direct_safe_miss_address_region_index(address: Option<u32>) -> usize {
         Some(address) => ((address >> 24) & 0x0F) as usize,
         None => 0,
     }
+}
+
+fn direct_safe_miss_io_halfword_address_index(address: Option<u32>) -> Option<usize> {
+    let address = address?;
+    (address >> 24 == 0x04).then_some(usize::from(((address & 0x0000_03FE) >> 1) as u16))
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -2374,12 +2403,12 @@ fn thumb_load_store_address_is_dma_io(address: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT, GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT,
-        GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT, GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth,
-        GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiDirectSafeSpanRunStopReason, GbaMachineArm7tdmiPerformanceCounters,
-        GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket,
-        GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket, GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket,
-        GbaMachineArm7tdmiThumbLoadStoreShape,
+        GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT, GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT,
+        GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT, GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT,
+        GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiDirectSafeSpanRunStopReason,
+        GbaMachineArm7tdmiPerformanceCounters, GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket,
+        GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket, GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket, GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket,
+        GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape,
     };
     use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 
@@ -2477,6 +2506,7 @@ mod tests {
             counters.direct_safe_memory_plan_missing_io_address_bucket_counts()[GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::Display.index()],
             1
         );
+        assert_eq!(counters.direct_safe_memory_plan_missing_io_halfword_address_counts()[0], 1);
 
         counters.reset_counts();
 
@@ -2525,6 +2555,15 @@ mod tests {
         );
         assert_eq!(
             counters.direct_safe_memory_plan_missing_io_address_bucket_counts()[GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::Display.index()],
+            0
+        );
+        assert_eq!(
+            counters
+                .direct_safe_memory_plan_missing_io_halfword_address_counts()
+                .iter()
+                .take(GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT)
+                .copied()
+                .sum::<u64>(),
             0
         );
     }

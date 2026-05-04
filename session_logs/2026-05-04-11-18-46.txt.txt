@@ -1,0 +1,24 @@
+GBA performance continuation: direct-safe miss IO register offsets
+
+Context
+- Continued after ARM-inclusive direct-safe miss IO attribution.
+- The prior aggregate buckets identified display, DMA, interrupt, and WAITCNT traffic, but still did not show which registers should be targeted first.
+
+Changes
+- Added aggregate direct-safe memory-plan miss IO halfword-offset counters.
+- Exposed the new counters through app-headless boot smoke JSON as arm7tdmi_direct_safe_memory_plan_missing_io_halfword_address_counts.
+- Added the top offset summary to the boot smoke perf line as direct_safe_miss_io_offsets.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md with the new capture and exact target offsets.
+
+Results
+- Focused counter tests passed: cargo test -p emulation-gba-machine gba_machine_arm7tdmi_performance_counters.
+- Focused app-headless summary tests passed: cargo test -p app-headless top_named_counter_summary_reports.
+- Three-second Mario & Luigi diagnostics smoke reached VisibleProgress and wrote captures/gba-boot-smoke-mario-luigi-direct-safe-miss-io-offsets-2026-05-04.json.
+- New smoke summary:
+  - direct_safe_miss_io=[display=24770, dma=24510, unknown=18430, interrupt=16713]
+  - direct_safe_miss_io_offsets=[0x208=16671, 0x006=14404, 0x0D8=6890, 0x0D4=6752, 0x204=6151, 0x0DC=5573]
+  - direct_safe_tls_io=[immediate_store_word:dma=18825, immediate_load_halfword:display=14384, immediate_store_halfword:interrupt=9303, immediate_load_halfword:interrupt=6170]
+- Full workspace verification passed from dolrus/: cargo test --workspace.
+
+Next
+- The next narrow runtime-window/MMIO candidate is concrete: IME writes, VCOUNT reads, DMA3 destination/source/count-low writes, and WAITCNT writes. VCOUNT is the tempting direct-safe load target, but it needs a careful proof that the visible PPU register is current at the read point inside runtime windows.
