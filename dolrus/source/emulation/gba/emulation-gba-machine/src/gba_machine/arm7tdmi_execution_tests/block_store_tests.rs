@@ -2,9 +2,10 @@ use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::{
     ARM_GENERAL_REGISTER_COUNT, ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode,
 };
+use emulation_gba_dma::GbaDmaChannelId;
 use emulation_gba_io::{
-    GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_DMA3DAD_HI_OFFSET, GBA_IO_REGISTER_DMA3DAD_LO_OFFSET, GBA_IO_REGISTER_IE_OFFSET,
-    GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET,
+    GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_DMA3CNT_LO_OFFSET, GBA_IO_REGISTER_DMA3DAD_HI_OFFSET, GBA_IO_REGISTER_DMA3DAD_LO_OFFSET,
+    GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET,
 };
 use emulation_gba_memory::{GbaMemoryMapDirectSafeLoadSurface, GbaMemoryMapDirectSafeStoreSurface};
 
@@ -101,6 +102,11 @@ const DISPSTAT_TEST_VALUE: u16 = 0x0036;
 const DMA3DAD_LO_ADDRESS: u32 = 0x0400_0000 + GBA_IO_REGISTER_DMA3DAD_LO_OFFSET as u32;
 const DMA3DAD_LO_TEST_VALUE: u16 = 0xBEEF;
 const DMA3DAD_HI_TEST_VALUE: u16 = 0xCAFE;
+const DMA3CNT_LO_ADDRESS: u32 = 0x0400_0000 + GBA_IO_REGISTER_DMA3CNT_LO_OFFSET as u32;
+const DMA_IMMEDIATE_WORD_STORE_VALUE: u32 = 0x8400_0001;
+const DMA_SOURCE_DATA_ADDRESS: u32 = 0x0200_3400;
+const DMA_DESTINATION_DATA_ADDRESS: u32 = 0x0200_3410;
+const DMA_SOURCE_DATA_VALUE: u32 = 0xDEAD_57A7;
 const VCOUNT_ADDRESS: u32 = 0x0400_0000 + GBA_IO_REGISTER_VCOUNT_OFFSET as u32;
 const VCOUNT_TEST_VALUE: u16 = 0x00A5;
 const WAITCNT_ADDRESS: u32 = 0x0400_0000 + GBA_IO_REGISTER_WAITCNT_OFFSET as u32;
@@ -3952,6 +3958,61 @@ fn direct_safe_thumb_immediate_ime_halfword_store_that_enables_pending_irq_uses_
 }
 
 #[test]
+fn direct_safe_thumb_immediate_dma_word_store_services_post_instruction_dma() {
+    let mut generic_machine = build_thumb_register_then_immediate_dma_word_store_block_test_machine();
+    let mut direct_machine = build_thumb_register_then_immediate_dma_word_store_block_test_machine();
+    direct_machine.set_execution_diagnostics_enabled(false);
+    direct_machine.set_arm7tdmi_performance_counters_enabled(true);
+    direct_machine.reset_arm7tdmi_performance_counters();
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+
+    let mut generic_step_outcome = GbaMachineStepOutcome::default();
+    let mut direct_step_outcome = GbaMachineStepOutcome::default();
+    generic_machine
+        .step_into(64, &mut generic_step_outcome)
+        .unwrap();
+    direct_machine.step_into(64, &mut direct_step_outcome).unwrap();
+
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert!(
+        direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count() >= 1,
+        "expected the direct-safe machine to execute the DMA count/control word store through the active-tail direct path"
+    );
+    assert_eq!(generic_machine.dma_controller.pending_channel(), None);
+    assert_eq!(direct_machine.dma_controller.pending_channel(), None);
+    assert_eq!(
+        generic_machine
+            .memory_map
+            .read_word(DMA_DESTINATION_DATA_ADDRESS)
+            .unwrap(),
+        DMA_SOURCE_DATA_VALUE
+    );
+    assert_eq!(
+        direct_machine
+            .memory_map
+            .read_word(DMA_DESTINATION_DATA_ADDRESS)
+            .unwrap(),
+        DMA_SOURCE_DATA_VALUE
+    );
+    assert_eq!(
+        generic_step_outcome.serviced_dma_transfer_count(),
+        direct_step_outcome.serviced_dma_transfer_count()
+    );
+    assert_eq!(
+        generic_step_outcome.executed_arm7tdmi_instruction_count(),
+        direct_step_outcome.executed_arm7tdmi_instruction_count()
+    );
+    assert_runtime_visible_machine_state_matches(&generic_machine, &direct_machine);
+}
+
+#[test]
 fn direct_safe_thumb_register_offset_byte_store_tail_matches_generic_entry_runtime_state() {
     assert_direct_safe_thumb_store_tail_matches_generic_entry_runtime_state(
         build_thumb_register_then_register_offset_ewram_store_block_test_machine_with_opcode(
@@ -5170,6 +5231,39 @@ fn build_thumb_register_then_immediate_ime_store_block_test_machine(
             register_file.apply_cpsr(program_status_register)?;
             register_file.write_register(1, u32::from(stored_value))?;
             register_file.write_register(2, IME_ADDRESS - 14)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_thumb_register_then_immediate_dma_word_store_block_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, THUMB_FIRST_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    write_halfword(&mut machine, THUMB_SECOND_INSTRUCTION_ADDRESS, THUMB_STR_R1_R2_IMMEDIATE_OPCODE);
+    write_halfword(&mut machine, THUMB_THIRD_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    write_halfword(&mut machine, THUMB_BRANCH_INSTRUCTION_ADDRESS, THUMB_BRANCH_TO_BLOCK_START_OPCODE);
+    write_word(&mut machine, DMA_SOURCE_DATA_ADDRESS, DMA_SOURCE_DATA_VALUE);
+    {
+        let dma_controller = &mut machine.dma_controller;
+        machine
+            .memory_map
+            .with_io_register_bank_mut(|register_bank| {
+                dma_controller.write_source_address(register_bank, GbaDmaChannelId::Dma3, DMA_SOURCE_DATA_ADDRESS)?;
+                dma_controller.write_destination_address(register_bank, GbaDmaChannelId::Dma3, DMA_DESTINATION_DATA_ADDRESS)?;
+                Ok(())
+            })
+            .unwrap();
+    }
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(1, DMA_IMMEDIATE_WORD_STORE_VALUE)?;
+            register_file.write_register(2, DMA3CNT_LO_ADDRESS - 4)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
         })
         .unwrap();

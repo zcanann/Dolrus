@@ -288,7 +288,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             return Ok(None);
         };
         let instruction_requires_runtime_flush_after_read = runtime_safe_tail_step.requires_runtime_flush_after_read();
-        let (instruction_step, next_tail_cursor) = runtime_safe_tail_step.into_parts();
+        let (instruction_step, mut next_tail_cursor) = runtime_safe_tail_step.into_parts();
         #[cfg(test)]
         {
             machine.arm7tdmi_runtime_safe_active_block_loop_instruction_count = machine
@@ -305,6 +305,25 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             .executed_instruction_count
             .checked_add(1)
             .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI instruction count overflowed during runtime-safe tail looping"))?;
+        let post_instruction_dma_service_summary = if machine.dma_controller.pending_channel().is_none() {
+            None
+        } else {
+            Some(machine.service_all_pending_dma_transfers_with_audio_mmio_replay_summary_and_diagnostics(step_collection.collect_dma_service_diagnostics())?)
+        };
+        arm7tdmi_step_summary.serviced_dma_transfer_count = arm7tdmi_step_summary
+            .serviced_dma_transfer_count
+            .checked_add(post_instruction_dma_service_summary.map_or(0, GbaMachineDmaServiceSummary::serviced_transfer_count))
+            .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI step serviced DMA transfer count overflowed after runtime-safe tail instruction"))?;
+        if step_collection.collect_dma_service_diagnostics()
+            && let Some(post_instruction_dma_service_summary) = post_instruction_dma_service_summary
+        {
+            record_dma_service_summary_diagnostics(arm7tdmi_step_summary, post_instruction_dma_service_summary);
+        }
+        if post_instruction_dma_service_summary.is_some_and(|post_instruction_dma_service_summary| !post_instruction_dma_service_summary.matches_idle_summary())
+        {
+            active_executable_span_candidate.clear();
+            next_tail_cursor = None;
+        }
 
         if instruction_step.audio_mmio_replay_plan().is_some() {
             return Err(DolrusError::new(
@@ -318,7 +337,8 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             .ok_or_else(|| DolrusError::new("gba machine runtime-safe tail active cycle count overflowed"))?;
         let instruction_can_stay_batched = !instruction_requires_runtime_flush_after_read
             && instruction_runtime_window.can_batch_cycles(instruction_step.cycle_count())?
-            && instruction_step.cycle_count() <= *available_cycles;
+            && instruction_step.cycle_count() <= *available_cycles
+            && post_instruction_dma_service_summary.is_none_or(GbaMachineDmaServiceSummary::matches_idle_summary);
         if instruction_can_stay_batched {
             instruction_runtime_window.record_batched_cycles(instruction_step.cycle_count(), "gba machine batched runtime-safe tail cycle count overflowed")?;
         } else {
@@ -332,6 +352,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                 &instruction_step,
                 active_block_tail_cursor.decoded_instruction().handler_kind,
                 consumed_instruction_cycle_count,
+                post_instruction_dma_service_summary,
                 step_collection,
                 !instruction_requires_runtime_flush_after_read,
             )?;
@@ -537,6 +558,7 @@ fn service_rejected_runtime_safe_tail_instruction_boundaries(
     instruction_step: &GbaMachineArm7tdmiInstructionStep,
     handler_kind: DecodedHandlerKind,
     consumed_instruction_cycle_count: u32,
+    post_instruction_dma_service_summary: Option<GbaMachineDmaServiceSummary>,
     step_collection: GbaMachineStepCollection,
     record_runtime_boundary_deadline_fallback: bool,
 ) -> Result<(), DolrusError> {
@@ -563,7 +585,7 @@ fn service_rejected_runtime_safe_tail_instruction_boundaries(
         Some(handler_kind),
         None,
         consumed_instruction_cycle_count,
-        None,
+        post_instruction_dma_service_summary,
         step_collection,
         true,
     )

@@ -21,6 +21,7 @@ use emulation_arm_interpreter::{
     try_execute_arm_data_processing_register_opcode, try_execute_arm_multiply_opcode, try_execute_arm_program_status_transfer_opcode,
     try_execute_thumb_address_operation_opcode, try_execute_thumb_data_processing_opcode, try_execute_thumb_register_operation_opcode,
 };
+use emulation_gba_dma::{GbaDmaChannelId, GbaDmaControl, GbaDmaTransferTiming};
 use emulation_gba_firmware::{GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD, GBA_FIRMWARE_HLE_IRQ_RETURN_PREFETCH_WORD};
 use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET};
 
@@ -339,7 +340,8 @@ pub(super) fn active_tail_cursor_is_condition_failed_arm_memory_plan(
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiSafeIoThumbStorePlan {
     address: u32,
-    stored_halfword: u16,
+    access_width: Arm7tdmiMemoryAccessWidth,
+    stored_value: u32,
 }
 
 fn direct_safe_arm_store_value(
@@ -903,11 +905,9 @@ impl GbaMachine {
 
         {
             let mut execution_context = self.begin_arm7tdmi_execution_context();
-            execution_context.memory_view.store(
-                safe_io_store_plan.address,
-                Arm7tdmiMemoryAccessWidth::Halfword,
-                u32::from(safe_io_store_plan.stored_halfword),
-            )?;
+            execution_context
+                .memory_view
+                .store(safe_io_store_plan.address, safe_io_store_plan.access_width, safe_io_store_plan.stored_value)?;
         }
         advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
         let next_tail_cursor = if self.active_arm7tdmi_block_cursor_is_active() {
@@ -922,7 +922,7 @@ impl GbaMachine {
             instruction_fetch_timing_plan,
             instruction_access_width,
             safe_io_store_plan.address,
-            Arm7tdmiMemoryAccessWidth::Halfword,
+            safe_io_store_plan.access_width,
             game_pak_prefetch_state,
             timing_surface,
         )?;
@@ -2238,25 +2238,47 @@ impl GbaMachine {
             }
             _ => return Ok(None),
         };
-        if operation != Arm7tdmiThumbLoadStoreOperation::StoreHalfword {
+        if !thumb_load_store_operation_is_direct_safe_store(operation) || operation == Arm7tdmiThumbLoadStoreOperation::StoreByte {
             return Ok(None);
         }
 
         let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
         let store_address = base_address.wrapping_add(offset_value);
-        if store_address != Arm7tdmiMemoryAccessWidth::Halfword.aligned_address(store_address) {
+        let access_width = thumb_load_store_operation_access_width(operation);
+        if store_address != access_width.aligned_address(store_address) {
             return Ok(None);
         }
 
-        let stored_halfword = self.arm7tdmi_register_file.read_register(data_register_index)? as u16;
-        if !self.interrupt_control_halfword_store_leaves_no_serviceable_pending_irq(store_address, stored_halfword)? {
+        let stored_value = self.arm7tdmi_register_file.read_register(data_register_index)?;
+        if !self.safe_io_thumb_store_can_execute_in_active_tail(store_address, access_width, stored_value)? {
             return Ok(None);
         }
 
         Ok(Some(GbaMachineArm7tdmiSafeIoThumbStorePlan {
             address: store_address,
-            stored_halfword,
+            access_width,
+            stored_value,
         }))
+    }
+
+    fn safe_io_thumb_store_can_execute_in_active_tail(
+        &self,
+        store_address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        stored_value: u32,
+    ) -> Result<bool, DolrusError> {
+        match access_width {
+            Arm7tdmiMemoryAccessWidth::Halfword => {
+                let stored_halfword = stored_value as u16;
+                if self.interrupt_control_halfword_store_leaves_no_serviceable_pending_irq(store_address, stored_halfword)? {
+                    return Ok(true);
+                }
+
+                self.dma_halfword_store_can_execute_in_active_tail(store_address, stored_halfword)
+            }
+            Arm7tdmiMemoryAccessWidth::Word => self.dma_word_store_can_execute_in_active_tail(store_address, stored_value),
+            Arm7tdmiMemoryAccessWidth::Byte => Ok(false),
+        }
     }
 
     fn interrupt_control_halfword_store_leaves_no_serviceable_pending_irq(
@@ -2277,6 +2299,41 @@ impl GbaMachine {
         }
 
         Ok(master_interrupt_enable == 0 || (interrupt_enable & interrupt_request) == 0)
+    }
+
+    fn dma_halfword_store_can_execute_in_active_tail(
+        &self,
+        store_address: u32,
+        stored_value: u16,
+    ) -> Result<bool, DolrusError> {
+        if self.dma_controller.pending_channel().is_some() {
+            return Ok(false);
+        }
+        let Some((channel_id, is_control_register)) = dma_halfword_store_target(store_address) else {
+            return Ok(false);
+        };
+        if !is_control_register {
+            return Ok(false);
+        }
+
+        let stored_control = GbaDmaControl::new(stored_value).masked_for_channel(channel_id);
+        Ok(!stored_control.enabled() || stored_control.timing() == GbaDmaTransferTiming::Immediate)
+    }
+
+    fn dma_word_store_can_execute_in_active_tail(
+        &self,
+        store_address: u32,
+        stored_value: u32,
+    ) -> Result<bool, DolrusError> {
+        if self.dma_controller.pending_channel().is_some() {
+            return Ok(false);
+        }
+        let Some(channel_id) = dma_count_control_word_store_target(store_address) else {
+            return Ok(false);
+        };
+
+        let stored_control = GbaDmaControl::new((stored_value >> 16) as u16).masked_for_channel(channel_id);
+        Ok(!stored_control.enabled() || stored_control.timing() == GbaDmaTransferTiming::Immediate)
     }
 
     fn record_direct_safe_memory_plan_missing_diagnostic(
@@ -4171,6 +4228,39 @@ const fn thumb_load_store_operation_is_direct_safe_store(operation: Arm7tdmiThum
         operation,
         Arm7tdmiThumbLoadStoreOperation::StoreWord | Arm7tdmiThumbLoadStoreOperation::StoreByte | Arm7tdmiThumbLoadStoreOperation::StoreHalfword
     )
+}
+
+fn dma_halfword_store_target(store_address: u32) -> Option<(GbaDmaChannelId, bool)> {
+    let register_offset = store_address
+        .checked_sub(GBA_IO_START_ADDRESS)
+        .and_then(|local_address| u16::try_from(local_address).ok())?;
+    for channel_id in GbaDmaChannelId::ALL {
+        if register_offset == channel_id.control_register_offset() {
+            return Some((channel_id, true));
+        }
+
+        let (source_low_offset, source_high_offset) = channel_id.source_register_offsets();
+        let (destination_low_offset, destination_high_offset) = channel_id.destination_register_offsets();
+        if register_offset == source_low_offset
+            || register_offset == source_high_offset
+            || register_offset == destination_low_offset
+            || register_offset == destination_high_offset
+            || register_offset == channel_id.transfer_unit_count_register_offset()
+        {
+            return Some((channel_id, false));
+        }
+    }
+
+    None
+}
+
+fn dma_count_control_word_store_target(store_address: u32) -> Option<GbaDmaChannelId> {
+    let register_offset = store_address
+        .checked_sub(GBA_IO_START_ADDRESS)
+        .and_then(|local_address| u16::try_from(local_address).ok())?;
+    GbaDmaChannelId::ALL
+        .into_iter()
+        .find(|channel_id| register_offset == channel_id.transfer_unit_count_register_offset())
 }
 
 fn checked_thumb_block_transfer_word_address(

@@ -1,0 +1,32 @@
+Session log: 2026-05-04 15:33:16
+
+Summary:
+- Continued runtime performance work after the graph prewarm dedup checkpoint.
+- Targeted the DMA store side of the remaining direct-safe MMIO pressure, specifically the missing post-instruction DMA service contract for active-tail direct execution.
+
+Changes:
+- Added active-tail post-instruction DMA service after runtime-safe direct tail instructions that arm pending DMA.
+- Threaded the resulting DMA service summary into runtime-boundary service so immediate DMA effects are recorded at the right boundary.
+- Cleared active executable span/cursor continuation after non-idle DMA service, since DMA writes can invalidate active block/decode state.
+- Extended the narrow safe-IO Thumb store fast path from interrupt halfword stores to DMA control halfword stores and DMA count/control word stores when the write is disabled or immediate and no DMA is already pending.
+- Kept DMA source/destination/count setup stores and event-timed DMA control stores generic.
+- Added a focused regression test proving a direct active-tail DMA count/control word store services the DMA transfer and matches generic runtime-visible state.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the new capture and the counter read.
+
+Results:
+- Wrote `captures/gba-boot-smoke-mario-luigi-active-tail-dma-store-fast-path-2026-05-04.json`.
+- The smoke reached `VisibleProgress` with `load_ms=683`, `first_frame_ms=81`, `frames=169`, and `nonblank_unique=64`.
+- The useful counter movement is intentionally modest: the smoke reports `post_dma_proof=with:2419`, but only `post_dma_dma_effective=[dma1_count=1,dma2_control=1]` for the newly carried DMA store cases.
+- DMA store pressure remains large: `direct_safe_miss_io=[dma=17284,...]` and `direct_safe_miss_io_offsets_store=[0x0D8=6870,0x0D4=6732,0x0DC=2706,...]`.
+- Treat this as a correctness/fence-contract prerequisite for future MMIO write or graph-span lowering, not a foreground runtime win by itself.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_immediate_ime_halfword_store_tail_matches_generic_entry_runtime_state -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_immediate_dma_word_store_services_post_instruction_dma -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-active-tail-dma-store-fast-path-2026-05-04.json"`
+- `cargo test --workspace`
+
+Next:
+- Stop expecting opportunistic active-tail cursor work to produce the main runtime win.
+- Move hot graph executable spans into durable block/span/runtime-window entries with their own entry points, or add a real MMIO write/fence executor that can carry DMA setup/control, interrupt, display, and timing side effects without per-instruction rediscovery.
