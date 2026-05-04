@@ -61,7 +61,9 @@ use emulation_gba_serial::GbaSerialController;
 use emulation_gba_timers::GbaTimerController;
 
 use self::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockCursor, GbaMachineArm7tdmiBlockStore};
-pub use self::arm7tdmi_block_store::{GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiSharedRomBlockCache};
+pub use self::arm7tdmi_block_store::{
+    GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiRomBlockWarmupOutcome, GbaMachineArm7tdmiSharedRomBlockCache,
+};
 use self::arm7tdmi_decode_cache::GbaMachineArm7tdmiDecodeCache;
 pub use self::arm7tdmi_decode_cache::GbaMachineArm7tdmiSharedRomDecodeCache;
 use self::arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiExecutionDiagnostics;

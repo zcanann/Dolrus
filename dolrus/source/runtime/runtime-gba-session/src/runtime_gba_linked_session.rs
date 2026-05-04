@@ -615,6 +615,9 @@ fn record_effect_graph_startup_candidate_prewarm(
         memory_tail_candidate_count,
         warmup_outcome.success_count(),
         warmup_outcome.memory_tail_success_count(),
+        warmup_outcome.memory_tail_direct_safe_success_count(),
+        warmup_outcome.memory_tail_direct_safe_instruction_count(),
+        warmup_outcome.memory_tail_direct_safe_max_instruction_count(),
     );
 
     Ok(())
@@ -681,6 +684,9 @@ fn record_effect_graph_refinement_candidate_prewarm(
         memory_tail_candidate_count,
         warmup_outcome.success_count(),
         warmup_outcome.memory_tail_success_count(),
+        warmup_outcome.memory_tail_direct_safe_success_count(),
+        warmup_outcome.memory_tail_direct_safe_instruction_count(),
+        warmup_outcome.memory_tail_direct_safe_max_instruction_count(),
     );
 
     Ok(())

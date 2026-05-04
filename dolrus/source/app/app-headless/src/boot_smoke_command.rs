@@ -370,6 +370,9 @@ pub struct BootSmokeRuntimeDiagnostics {
     effect_graph_startup_prewarm_memory_tail_candidate_count: usize,
     effect_graph_startup_prewarm_success_count: usize,
     effect_graph_startup_prewarm_memory_tail_success_count: usize,
+    effect_graph_startup_prewarm_memory_tail_direct_safe_success_count: usize,
+    effect_graph_startup_prewarm_memory_tail_direct_safe_instruction_count: u64,
+    effect_graph_startup_prewarm_memory_tail_direct_safe_max_instruction_count: u16,
     effect_graph_refinement_publication_spawn_count: u64,
     effect_graph_refinement_publication_complete_count: u64,
     effect_graph_refinement_publication_skip_count: u64,
@@ -388,6 +391,9 @@ pub struct BootSmokeRuntimeDiagnostics {
     effect_graph_refinement_publication_prewarm_memory_tail_candidate_count: usize,
     effect_graph_refinement_publication_prewarm_success_count: usize,
     effect_graph_refinement_publication_prewarm_memory_tail_success_count: usize,
+    effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_success_count: usize,
+    effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_instruction_count: u64,
+    effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_max_instruction_count: u16,
     display_state_sample_count: u64,
     display_mode_sample_counts: Vec<BootSmokeNamedCounter>,
     objects_enabled_sample_count: u64,
@@ -821,6 +827,11 @@ impl BootSmokeRuntimeDiagnostics {
             effect_graph_startup_prewarm_memory_tail_candidate_count: snapshot.effect_graph_startup_prewarm_memory_tail_candidate_count(),
             effect_graph_startup_prewarm_success_count: snapshot.effect_graph_startup_prewarm_success_count(),
             effect_graph_startup_prewarm_memory_tail_success_count: snapshot.effect_graph_startup_prewarm_memory_tail_success_count(),
+            effect_graph_startup_prewarm_memory_tail_direct_safe_success_count: snapshot.effect_graph_startup_prewarm_memory_tail_direct_safe_success_count(),
+            effect_graph_startup_prewarm_memory_tail_direct_safe_instruction_count: snapshot
+                .effect_graph_startup_prewarm_memory_tail_direct_safe_instruction_count(),
+            effect_graph_startup_prewarm_memory_tail_direct_safe_max_instruction_count: snapshot
+                .effect_graph_startup_prewarm_memory_tail_direct_safe_max_instruction_count(),
             effect_graph_refinement_publication_spawn_count: snapshot.effect_graph_refinement_publication_spawn_count(),
             effect_graph_refinement_publication_complete_count: snapshot.effect_graph_refinement_publication_complete_count(),
             effect_graph_refinement_publication_skip_count: snapshot.effect_graph_refinement_publication_skip_count(),
@@ -842,6 +853,12 @@ impl BootSmokeRuntimeDiagnostics {
             effect_graph_refinement_publication_prewarm_success_count: snapshot.effect_graph_refinement_publication_prewarm_success_count(),
             effect_graph_refinement_publication_prewarm_memory_tail_success_count: snapshot
                 .effect_graph_refinement_publication_prewarm_memory_tail_success_count(),
+            effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_success_count: snapshot
+                .effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_success_count(),
+            effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_instruction_count: snapshot
+                .effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_instruction_count(),
+            effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_max_instruction_count: snapshot
+                .effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_max_instruction_count(),
             display_state_sample_count: snapshot.display_state_sample_count(),
             display_mode_sample_counts: named_counter_vec(&["0", "1", "2", "3", "4", "5", "6", "7"], snapshot.display_mode_sample_counts()),
             objects_enabled_sample_count: snapshot.objects_enabled_sample_count(),
@@ -1702,7 +1719,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.linked_stepper_parallel_worker_step_elapsed_nanoseconds,
         );
         println!(
-            "  perf: effect_graph startup_summary={}/{} misses={} arm_hits={} thumb_hits={} baseline_hits={} refined_hits={} exec_candidates={} refined_exec_candidates={} exec_candidate_instructions={} startup_prewarm={}/{} memory_tail_prewarm={}/{} startup_prewarm_instructions={} current_hit={} hit_pcs=[{}] miss_pcs=[{}]",
+            "  perf: effect_graph startup_summary={}/{} misses={} arm_hits={} thumb_hits={} baseline_hits={} refined_hits={} exec_candidates={} refined_exec_candidates={} exec_candidate_instructions={} startup_prewarm={}/{} memory_tail_prewarm={}/{} memory_tail_direct_safe={}/{}/max{} memory_tail_direct_safe_instructions={} startup_prewarm_instructions={} current_hit={} hit_pcs=[{}] miss_pcs=[{}]",
             runtime_diagnostics.effect_graph_startup_summary_hit_count,
             runtime_diagnostics.effect_graph_startup_summary_probe_count,
             runtime_diagnostics.effect_graph_startup_summary_miss_count,
@@ -1717,6 +1734,10 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.effect_graph_startup_prewarm_candidate_count,
             runtime_diagnostics.effect_graph_startup_prewarm_memory_tail_success_count,
             runtime_diagnostics.effect_graph_startup_prewarm_memory_tail_candidate_count,
+            runtime_diagnostics.effect_graph_startup_prewarm_memory_tail_direct_safe_success_count,
+            runtime_diagnostics.effect_graph_startup_prewarm_memory_tail_success_count,
+            runtime_diagnostics.effect_graph_startup_prewarm_memory_tail_direct_safe_max_instruction_count,
+            runtime_diagnostics.effect_graph_startup_prewarm_memory_tail_direct_safe_instruction_count,
             runtime_diagnostics.effect_graph_startup_prewarm_candidate_instruction_count,
             format_optional_bool(runtime_diagnostics.current_effect_graph_startup_summary_hit),
             top_named_counter_summary(&runtime_diagnostics.effect_graph_startup_summary_hit_samples, 6),
@@ -1738,7 +1759,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             );
         }
         println!(
-            "  perf: effect_graph refinement_publication spawned={} completed={} skipped={} no_seed_windows={} insufficient_seed_windows={} pending={} published={} generations={}/{} seeds={} seeded_samples={} ignored_samples={} build_ns={} prewarm={}/{} memory_tail_prewarm={}/{} prewarm_instructions={}",
+            "  perf: effect_graph refinement_publication spawned={} completed={} skipped={} no_seed_windows={} insufficient_seed_windows={} pending={} published={} generations={}/{} seeds={} seeded_samples={} ignored_samples={} build_ns={} prewarm={}/{} memory_tail_prewarm={}/{} memory_tail_direct_safe={}/{}/max{} memory_tail_direct_safe_instructions={} prewarm_instructions={}",
             runtime_diagnostics.effect_graph_refinement_publication_spawn_count,
             runtime_diagnostics.effect_graph_refinement_publication_complete_count,
             runtime_diagnostics.effect_graph_refinement_publication_skip_count,
@@ -1756,6 +1777,10 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.effect_graph_refinement_publication_prewarm_candidate_count,
             runtime_diagnostics.effect_graph_refinement_publication_prewarm_memory_tail_success_count,
             runtime_diagnostics.effect_graph_refinement_publication_prewarm_memory_tail_candidate_count,
+            runtime_diagnostics.effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_success_count,
+            runtime_diagnostics.effect_graph_refinement_publication_prewarm_memory_tail_success_count,
+            runtime_diagnostics.effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_max_instruction_count,
+            runtime_diagnostics.effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_instruction_count,
             runtime_diagnostics.effect_graph_refinement_publication_prewarm_candidate_instruction_count,
         );
         println!(

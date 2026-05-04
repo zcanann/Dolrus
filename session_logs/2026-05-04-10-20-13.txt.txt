@@ -1,0 +1,30 @@
+Continued `docs/architecture/gba-performance-next-architecture-wins.md` after memory-tail warmup attribution.
+
+Implemented direct-safe readiness attribution for graph-selected memory-tail warmups:
+
+- Added `GbaMachineArm7tdmiRomBlockWarmupOutcome`, returned by `GbaMachine::warm_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome`.
+- The machine outcome reports whether the candidate warmed and how many contiguous direct-safe memory-plan ops are available at the warmed block entry.
+- Kept the existing boolean warmup API as a compatibility wrapper.
+- Added a block-store helper to read the direct-safe run count from a cached/warmed block entry.
+- Extended `GbaLinkedSessionArm7tdmiRomBlockWarmupOutcome` to aggregate memory-tail direct-safe success count, total direct-safe entry instructions, and max direct-safe entry length.
+- Runtime diagnostics and `app-headless gba-boot-smoke` JSON/stdout now report `memory_tail_direct_safe` for startup and refined prewarm.
+- Added a machine test that warms a Thumb memory-tail block and verifies a two-op direct-safe memory run is reported at entry.
+
+Captured a new Mario & Luigi diagnostics smoke:
+
+- `captures/gba-boot-smoke-mario-luigi-effect-graph-memory-tail-direct-safe-readiness-2026-05-04.json`
+- Result: `VisibleProgress`.
+- Startup summary: `1335/12964`, executable candidates `1275`, candidate instructions `21138`.
+- Startup warmup: `prewarm=58/64`, `memory_tail_prewarm=58/64`, `memory_tail_direct_safe=58/58/max64`, `memory_tail_direct_safe_instructions=333`.
+- Refined publication: `spawned=1`, `completed=1`, `published=true`, `build_ns=173300`, `prewarm=6/6`, `memory_tail_prewarm=0/0`, `memory_tail_direct_safe=0/0/max0`.
+- Direct-safe span path remains heavily used: `direct_safe_run_candidates=106003/288893/max15`, `direct_safe_span_runs=330852/462988/max15`.
+
+Verification so far:
+
+- `cargo fmt`.
+- `cargo test -p emulation-gba-machine -p emulation-session-orchestrator -p runtime-gba-session -p app-headless`.
+- Mario & Luigi release diagnostics smoke listed above.
+
+Next useful step:
+
+- Use the proven `58/58` startup memory-tail direct-safe readiness to add an explicit graph-selected direct-safe executable span entry path, instead of relying only on generic active-tail discovery after block-cache warmup.

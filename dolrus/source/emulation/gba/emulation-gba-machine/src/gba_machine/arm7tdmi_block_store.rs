@@ -76,6 +76,29 @@ pub struct GbaMachineArm7tdmiRomBlockWarmupCandidate {
     starts_at_memory_effect: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct GbaMachineArm7tdmiRomBlockWarmupOutcome {
+    warmed: bool,
+    direct_safe_memory_plan_run_op_count: u16,
+}
+
+impl GbaMachineArm7tdmiRomBlockWarmupOutcome {
+    const fn success(direct_safe_memory_plan_run_op_count: u16) -> Self {
+        Self {
+            warmed: true,
+            direct_safe_memory_plan_run_op_count,
+        }
+    }
+
+    pub const fn warmed(self) -> bool {
+        self.warmed
+    }
+
+    pub const fn direct_safe_memory_plan_run_op_count(self) -> u16 {
+        self.direct_safe_memory_plan_run_op_count
+    }
+}
+
 impl GbaMachineArm7tdmiRomBlockWarmupCandidate {
     pub const fn new(
         instruction_address: u32,
@@ -843,6 +866,15 @@ impl DecodedBlockOpSlab {
         block_op_index: usize,
     ) -> Option<u32> {
         self.instruction_addresses.get(block_op_index).copied()
+    }
+
+    fn direct_safe_memory_plan_run_op_count(
+        &self,
+        block_op_index: usize,
+    ) -> Option<u16> {
+        self.direct_safe_memory_plan_run_op_counts
+            .get(block_op_index)
+            .copied()
     }
 
     fn register_only_run_op(
@@ -1792,6 +1824,23 @@ impl GbaMachineArm7tdmiBlockStore {
         usize::from(header.op_count) >= requested_max_op_count || header.exit_kind != Arm7tdmiBlockExitKind::MaxOpCount
     }
 
+    fn cached_block_entry_direct_safe_memory_plan_run_op_count(
+        &self,
+        block_handle: ArenaHandle,
+    ) -> Option<u16> {
+        if !self.headers.is_valid_handle(block_handle) {
+            return None;
+        }
+
+        let header = self.headers.get(block_handle);
+        if header.op_count == 0 || !self.execution_region_proof_is_current(header.execution_region_proof) {
+            return None;
+        }
+
+        let first_op_index = usize::try_from(header.first_op_index).ok()?;
+        self.ops.direct_safe_memory_plan_run_op_count(first_op_index)
+    }
+
     fn page_generation(
         &self,
         lane_selector: Arm7tdmiBlockLaneSelector,
@@ -2609,15 +2658,24 @@ impl GbaMachine {
         &mut self,
         candidate: GbaMachineArm7tdmiRomBlockWarmupCandidate,
     ) -> Result<bool, DolrusError> {
+        Ok(self
+            .warm_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(candidate)?
+            .warmed())
+    }
+
+    pub fn warm_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+        &mut self,
+        candidate: GbaMachineArm7tdmiRomBlockWarmupCandidate,
+    ) -> Result<GbaMachineArm7tdmiRomBlockWarmupOutcome, DolrusError> {
         let instruction_address = candidate.instruction_address();
         let execution_mode = candidate.execution_mode();
         let compile_op_limit = candidate.compile_op_limit();
         let Some((lane_selector, local_address)) = arm7tdmi_block_lane_selector_for_execution_address(&self.memory_map, instruction_address, execution_mode)?
         else {
-            return Ok(false);
+            return Ok(GbaMachineArm7tdmiRomBlockWarmupOutcome::default());
         };
         if !lane_selector.is_rom() {
-            return Ok(false);
+            return Ok(GbaMachineArm7tdmiRomBlockWarmupOutcome::default());
         }
         if let Some(cached_block_slot_state) = self
             .arm7tdmi_block_store
@@ -2629,9 +2687,13 @@ impl GbaMachine {
                         .arm7tdmi_block_store
                         .cached_block_satisfies_compile_request(block_handle, compile_op_limit) =>
                 {
-                    return Ok(true);
+                    let direct_safe_memory_plan_run_op_count = self
+                        .arm7tdmi_block_store
+                        .cached_block_entry_direct_safe_memory_plan_run_op_count(block_handle)
+                        .unwrap_or_default();
+                    return Ok(GbaMachineArm7tdmiRomBlockWarmupOutcome::success(direct_safe_memory_plan_run_op_count));
                 }
-                None => return Ok(false),
+                None => return Ok(GbaMachineArm7tdmiRomBlockWarmupOutcome::default()),
                 Some(_) => {}
             }
         }
@@ -2647,7 +2709,14 @@ impl GbaMachine {
             compile_op_limit,
         )?;
 
-        Ok(block_lookup.block_handle.is_some())
+        let Some(block_handle) = block_lookup.block_handle else {
+            return Ok(GbaMachineArm7tdmiRomBlockWarmupOutcome::default());
+        };
+        let direct_safe_memory_plan_run_op_count = self
+            .arm7tdmi_block_store
+            .cached_block_entry_direct_safe_memory_plan_run_op_count(block_handle)
+            .unwrap_or_default();
+        Ok(GbaMachineArm7tdmiRomBlockWarmupOutcome::success(direct_safe_memory_plan_run_op_count))
     }
 
     #[cfg(test)]
@@ -3580,6 +3649,25 @@ mod tests {
         assert!(warmed);
         assert_eq!(cached_rom_block_op_count(&machine, 0x0800_0000, ArmExecutionMode::Thumb), 32);
         assert_eq!(shared_rom_block_cache.thumb_rom.cached_entry_count(), 1);
+    }
+
+    #[test]
+    fn graph_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
+        let mut rom_bytes = build_test_cartridge_rom();
+        rom_bytes[0..2].copy_from_slice(&0x6800u16.to_le_bytes());
+        rom_bytes[2..4].copy_from_slice(&0x6001u16.to_le_bytes());
+        rom_bytes[4..6].copy_from_slice(&0x1C49u16.to_le_bytes());
+        let mut machine = GbaMachine::new().unwrap();
+        machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+        let outcome = machine
+            .warm_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+                GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0000, ArmExecutionMode::Thumb, 16).with_memory_effect_start(),
+            )
+            .unwrap();
+
+        assert!(outcome.warmed());
+        assert_eq!(outcome.direct_safe_memory_plan_run_op_count(), 2);
     }
 
     #[test]

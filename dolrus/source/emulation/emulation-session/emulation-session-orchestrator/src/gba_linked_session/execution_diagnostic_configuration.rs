@@ -8,6 +8,9 @@ use std::sync::Arc;
 pub struct GbaLinkedSessionArm7tdmiRomBlockWarmupOutcome {
     success_count: usize,
     memory_tail_success_count: usize,
+    memory_tail_direct_safe_success_count: usize,
+    memory_tail_direct_safe_instruction_count: u64,
+    memory_tail_direct_safe_max_instruction_count: u16,
 }
 
 impl GbaLinkedSessionArm7tdmiRomBlockWarmupOutcome {
@@ -19,13 +22,35 @@ impl GbaLinkedSessionArm7tdmiRomBlockWarmupOutcome {
         self.memory_tail_success_count
     }
 
+    pub const fn memory_tail_direct_safe_success_count(self) -> usize {
+        self.memory_tail_direct_safe_success_count
+    }
+
+    pub const fn memory_tail_direct_safe_instruction_count(self) -> u64 {
+        self.memory_tail_direct_safe_instruction_count
+    }
+
+    pub const fn memory_tail_direct_safe_max_instruction_count(self) -> u16 {
+        self.memory_tail_direct_safe_max_instruction_count
+    }
+
     fn record_candidate_success(
         &mut self,
         candidate: GbaMachineArm7tdmiRomBlockWarmupCandidate,
+        direct_safe_memory_plan_run_op_count: u16,
     ) {
         self.success_count = self.success_count.saturating_add(1);
         if candidate.starts_at_memory_effect() {
             self.memory_tail_success_count = self.memory_tail_success_count.saturating_add(1);
+            if direct_safe_memory_plan_run_op_count != 0 {
+                self.memory_tail_direct_safe_success_count = self.memory_tail_direct_safe_success_count.saturating_add(1);
+                self.memory_tail_direct_safe_instruction_count = self
+                    .memory_tail_direct_safe_instruction_count
+                    .saturating_add(u64::from(direct_safe_memory_plan_run_op_count));
+                self.memory_tail_direct_safe_max_instruction_count = self
+                    .memory_tail_direct_safe_max_instruction_count
+                    .max(direct_safe_memory_plan_run_op_count);
+            }
         }
     }
 }
@@ -96,8 +121,9 @@ impl GbaLinkedSession {
         for machine_index in 0..self.machines.len() {
             let machine = self.machine_mut(machine_index)?;
             for candidate in candidates.iter().copied() {
-                if machine.warm_arm7tdmi_rom_block_cache_for_execution_candidate(candidate)? {
-                    outcome.record_candidate_success(candidate);
+                let candidate_outcome = machine.warm_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(candidate)?;
+                if candidate_outcome.warmed() {
+                    outcome.record_candidate_success(candidate, candidate_outcome.direct_safe_memory_plan_run_op_count());
                 }
             }
         }
