@@ -1,0 +1,33 @@
+Session log: 2026-05-04 15:51:02
+
+Summary:
+- Continued runtime work after the disabled DMA setup-store checkpoint.
+- Targeted the remaining Thumb block-data-transfer IO miss bucket with a narrow MMIO executor slice.
+
+Changes:
+- Added a conservative active-tail safe-IO Thumb store-multiple executor for canonical DMA setup blocks.
+- The new path only accepts Thumb `STMIA` blocks that start at a DMA channel source register, write at most source/destination/count-control words, have no pre-existing pending DMA, and pass the existing per-word DMA safety gates.
+- Immediate DMA count/control writes still use the existing post-instruction DMA service path, and enabled/event-sensitive setup blocks still fall back to generic execution.
+- Added parity tests for a disabled DMA setup store-multiple that services post-instruction DMA and for an enabled-channel setup store-multiple that remains generic.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the capture and counter movement.
+
+Results:
+- Wrote `captures/gba-boot-smoke-mario-luigi-thumb-dma-block-store-fast-path-2026-05-04.json`.
+- The three-second Mario & Luigi diagnostics smoke reached `VisibleProgress` with `load_ms=684`, `first_frame_ms=81`, `frames=168`, and `nonblank_unique=63`.
+- Counter movement was small but real:
+  - `direct_safe_memory_plan_missing`: `36817` -> `36727`.
+  - `thumb_block_data_transfer` misses: `8046` -> `7984`.
+  - `dma_post_instruction` store fences: `12613` -> `12600`.
+- This is more useful as an MMIO block executor/fence-shape checkpoint than as the missing broad runtime win.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_dma_setup_store_multiple -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_enabled_dma_setup_store_multiple -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-thumb-dma-block-store-fast-path-2026-05-04.json"`
+- `cargo test --workspace`
+
+Next:
+- Stop expecting these MMIO active-tail slivers to produce the main runtime win by themselves.
+- The remaining leaders are still interrupt IRQ-delay writes, display-deadline writes, event-sensitive DMA setup/control, and generic runtime-boundary tax.
+- The next task should either build a real MMIO write fence/window executor for interrupt/display/DMA families, or return to graph/executable-span lowering so hot straight-line memory-effect summaries stop re-entering per-instruction dispatch.
