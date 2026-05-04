@@ -1,0 +1,30 @@
+Effect graph live-PC seed refinement hook checkpoint.
+
+Context:
+- Continued after hot-PC diagnostics showed remaining ROM startup-summary misses around `thumb:081DA69E`.
+- Those misses are exactly the kind of observed runtime entry points a background graph refinement worker should be able to feed back into graph construction.
+
+Changes:
+- Added `build_effect_graph_audit_with_seed_addresses(...)` to `emulation-common-effect-graph`.
+- Seed addresses are treated as extra block starts only when they map to known instruction facts, so invalid/BIOs/RAM/external addresses are naturally ignored by immutable ROM graph construction.
+- Exported the seeded builder from the common effect graph crate.
+- Added `build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(...)` in `runtime-gba-session`.
+- The normal startup-analysis builder now delegates to the seeded builder with empty seed lists.
+- Added tests proving seeded addresses split straight-line blocks and become lookupable summary entries.
+
+Why this matters:
+- This is the bridge from foreground miss telemetry to background summary publication:
+  live hot miss PC -> seed block start -> rebuild/refine graph -> publish a better summary bundle.
+- It keeps the graph infrastructure common and reusable; GBA only supplies ARM/Thumb ROM facts and seed lists.
+- It does not require runtime memory ownership or byte copies in summaries.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-common-effect-graph`
+- `cargo test -p runtime-gba-session`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next useful work:
+- Add a runtime/background refinement object that can consume the capped hot miss samples, filter to immutable ROM addresses, rebuild a seeded bundle, and publish it without blocking foreground execution.
+- Then add diagnostics comparing baseline startup bundle hit rate against refined seeded bundle hit rate.

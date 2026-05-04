@@ -82,7 +82,14 @@ impl EffectGraphBuildReport {
     }
 }
 
-pub fn build_effect_graph_audit(mut instruction_facts: Vec<EffectGraphInstructionFacts>) -> EffectGraphBuildReport {
+pub fn build_effect_graph_audit(instruction_facts: Vec<EffectGraphInstructionFacts>) -> EffectGraphBuildReport {
+    build_effect_graph_audit_with_seed_addresses(instruction_facts, &[])
+}
+
+pub fn build_effect_graph_audit_with_seed_addresses(
+    mut instruction_facts: Vec<EffectGraphInstructionFacts>,
+    seed_block_start_addresses: &[u64],
+) -> EffectGraphBuildReport {
     instruction_facts.sort_by_key(EffectGraphInstructionFacts::address);
     instruction_facts.dedup_by_key(|instruction| instruction.address());
 
@@ -96,7 +103,7 @@ pub fn build_effect_graph_audit(mut instruction_facts: Vec<EffectGraphInstructio
         .map(|(index, instruction)| (instruction.address(), index))
         .collect::<HashMap<_, _>>();
 
-    let block_start_addresses = block_start_addresses(&instruction_facts, &address_to_index);
+    let block_start_addresses = block_start_addresses(&instruction_facts, &address_to_index, seed_block_start_addresses);
     let blocks = build_blocks(&instruction_facts, &address_to_index, &block_start_addresses, &mut summary);
     summary.set_block_count(blocks.len());
 
@@ -128,10 +135,17 @@ fn count_instruction_classes(
 fn block_start_addresses(
     instruction_facts: &[EffectGraphInstructionFacts],
     address_to_index: &HashMap<u64, usize>,
+    seed_block_start_addresses: &[u64],
 ) -> BTreeSet<u64> {
     let mut block_starts = BTreeSet::new();
     if let Some(first_instruction) = instruction_facts.first() {
         block_starts.insert(first_instruction.address());
+    }
+
+    for seed_address in seed_block_start_addresses {
+        if address_to_index.contains_key(seed_address) {
+            block_starts.insert(*seed_address);
+        }
     }
 
     for instruction in instruction_facts {
@@ -318,7 +332,7 @@ fn estimate_routine_candidates(
 mod tests {
     use crate::{
         EffectGraphEdge, EffectGraphInstructionClass, EffectGraphInstructionFacts, EffectInstructionSet, build_effect_graph_audit,
-        effect_graph_instruction::EffectGraphEdgeKind,
+        build_effect_graph_audit_with_seed_addresses, effect_graph_instruction::EffectGraphEdgeKind,
     };
 
     #[test]
@@ -357,6 +371,23 @@ mod tests {
 
         assert_eq!(report.summary().routine_candidate_count(), 2);
         assert_eq!(report.summary().call_like_edge_count(), 1);
+    }
+
+    #[test]
+    fn seed_address_splits_a_static_straight_line_block() {
+        let report = build_effect_graph_audit_with_seed_addresses(
+            vec![
+                register_only(0x4000, Some(0x4002), Vec::new()),
+                register_only(0x4002, Some(0x4004), Vec::new()),
+                register_only(0x4004, None, vec![EffectGraphEdge::return_edge()]),
+            ],
+            &[0x4002],
+        );
+
+        assert_eq!(report.summary().block_count(), 2);
+        assert_eq!(report.blocks()[0].start_address(), 0x4000);
+        assert_eq!(report.blocks()[0].end_address_exclusive(), 0x4002);
+        assert_eq!(report.blocks()[1].start_address(), 0x4002);
     }
 
     fn register_only(
