@@ -12,7 +12,7 @@ use crate::{
 };
 use common_errors::DolrusError;
 use emulation_arm_core::ArmExecutionMode;
-use emulation_common_effect_graph::{EffectGraphSummaryRecord, EffectInstructionSet};
+use emulation_common_effect_graph::{EffectGraphExecutableSpanRecord, EffectInstructionSet};
 use emulation_gba_audio::GbaAudioStereoSample;
 use emulation_gba_cartridge::GbaCartridgeRomLoadPlan;
 use emulation_gba_machine::{
@@ -671,8 +671,8 @@ fn effect_graph_prewarm_candidates(
     max_candidate_count: usize,
 ) -> Vec<GbaMachineArm7tdmiRomBlockWarmupCandidate> {
     let mut candidates = Vec::new();
-    collect_effect_graph_refinement_prewarm_candidates(analysis.arm_linear_bundle().summaries(), &mut candidates);
-    collect_effect_graph_refinement_prewarm_candidates(analysis.thumb_linear_bundle().summaries(), &mut candidates);
+    collect_effect_graph_refinement_prewarm_candidates(analysis.arm_linear_bundle().executable_spans(), &mut candidates);
+    collect_effect_graph_refinement_prewarm_candidates(analysis.thumb_linear_bundle().executable_spans(), &mut candidates);
     candidates.sort_by(|left, right| {
         right
             .3
@@ -696,20 +696,22 @@ fn effect_graph_prewarm_candidates(
 }
 
 fn collect_effect_graph_refinement_prewarm_candidates(
-    summaries: &[EffectGraphSummaryRecord],
+    executable_spans: &[EffectGraphExecutableSpanRecord],
     candidates: &mut Vec<(u32, ArmExecutionMode, u32, bool)>,
 ) {
-    candidates.extend(summaries.iter().copied().filter_map(|summary| {
-        if !summary.is_straight_line_optimizable_candidate() {
-            return None;
-        }
-        let instruction_address = u32::try_from(summary.entry_address()).ok()?;
-        let execution_mode = match summary.instruction_set() {
+    candidates.extend(executable_spans.iter().copied().filter_map(|executable_span| {
+        let instruction_address = u32::try_from(executable_span.entry_address()).ok()?;
+        let execution_mode = match executable_span.instruction_set() {
             EffectInstructionSet::ARM7TDMI_ARM => ArmExecutionMode::Arm,
             EffectInstructionSet::ARM7TDMI_THUMB => ArmExecutionMode::Thumb,
             _ => return None,
         };
-        Some((instruction_address, execution_mode, summary.instruction_count(), summary.has_memory_effect()))
+        Some((
+            instruction_address,
+            execution_mode,
+            executable_span.instruction_count(),
+            executable_span.has_memory_effect(),
+        ))
     }));
 }
 

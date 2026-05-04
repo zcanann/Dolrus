@@ -1,0 +1,32 @@
+GBA effect graph executable span lowering
+
+Context
+- Continued from memory-biased graph prewarm ranking.
+- Previous handoff pointed at lowering hot straight-line memory-effect summaries into executable spans/IR.
+- Current prewarm was still deriving machine warmup candidates directly from raw summary records.
+
+Changes
+- Added `EffectGraphExecutableSpanRecord` to the shared `emulation-common-effect-graph` summary bundle.
+- Summary bundles now lower valid straight-line optimizable summaries into executable span records at publication construction time.
+- Exposed executable span counts through GBA startup bundle stats and the headless effect-graph audit output.
+- Updated GBA startup/refined ROM block prewarm to consume executable span records instead of raw summaries.
+- Updated the performance plan checkpoint with the new capture.
+
+Result
+- Mario & Luigi three-second diagnostics smoke reached VisibleProgress.
+- New capture: captures/gba-boot-smoke-mario-luigi-effect-graph-executable-span-lowering-2026-05-04.json.
+- The run reports startup_summary=1304/12920, exec_candidates=1257, startup prewarm=55/64, and refined prewarm=5/5.
+- This is still conservative execution through existing shared ROM block-cache warming, but the graph publication now has a real executable-span lowering shape that can become the first effect-IR executor input.
+
+Verification
+- cargo fmt
+- cargo test -p emulation-common-effect-graph
+- cargo test -p runtime-gba-session
+- cargo test -p app-headless
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-effect-graph-executable-span-lowering-2026-05-04.json"
+- git diff --check
+
+Next
+- Start lowering `EffectGraphExecutableSpanRecord`s into a machine-local effect/IR block that can execute mixed straight-line register and direct-safe memory ops under a runtime window.
+- Keep the first executor small: Thumb-heavy straight-line memory-effect spans, conservative dynamic guards, and fallback to the existing active-tail interpreter path on any proof miss.

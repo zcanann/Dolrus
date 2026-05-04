@@ -18,6 +18,7 @@ pub struct RuntimeGbaEffectGraphBundleStats {
     summary_count: usize,
     dependency_count: usize,
     lookup_record_count: usize,
+    executable_span_count: usize,
     first_summary_usable: bool,
 }
 
@@ -36,6 +37,10 @@ impl RuntimeGbaEffectGraphBundleStats {
 
     pub const fn lookup_record_count(self) -> usize {
         self.lookup_record_count
+    }
+
+    pub const fn executable_span_count(self) -> usize {
+        self.executable_span_count
     }
 
     pub const fn first_summary_usable(self) -> bool {
@@ -359,6 +364,7 @@ fn bundle_stats(
         summary_count: bundle.summaries().len(),
         dependency_count: bundle.dependencies().len(),
         lookup_record_count: bundle.lookup_records().len(),
+        executable_span_count: bundle.executable_spans().len(),
         first_summary_usable,
     }
 }
@@ -757,6 +763,12 @@ mod tests {
         assert_eq!(
             analysis.thumb_linear_bundle_stats().summary_count(),
             analysis.thumb_linear_summary().block_count()
+        );
+        assert_eq!(
+            analysis.thumb_linear_bundle_stats().executable_span_count(),
+            analysis
+                .thumb_linear_summary()
+                .straight_line_optimizable_block_count()
         );
         assert!(analysis.arm_linear_bundle_stats().first_summary_usable());
         assert!(analysis.thumb_linear_bundle_stats().first_summary_usable());

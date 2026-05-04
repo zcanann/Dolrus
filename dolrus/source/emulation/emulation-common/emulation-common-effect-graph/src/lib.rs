@@ -13,6 +13,6 @@ pub use effect_graph_instruction::{EffectGraphEdge, EffectGraphEdgeKind, EffectG
 pub use effect_graph_region::{EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability, EffectGraphNormalizedRegion, EffectGraphRegionIndex};
 pub use effect_graph_snapshot::EffectGraphExecutionSnapshot;
 pub use effect_graph_summary_bundle::{
-    EffectGraphSummaryBundle, EffectGraphSummaryHandle, EffectGraphSummaryLookupRecord, EffectGraphSummaryRecord, EffectGraphSummaryStatus,
-    build_effect_graph_summary_bundle_from_blocks,
+    EffectGraphExecutableSpanRecord, EffectGraphSummaryBundle, EffectGraphSummaryHandle, EffectGraphSummaryLookupRecord, EffectGraphSummaryRecord,
+    EffectGraphSummaryStatus, build_effect_graph_summary_bundle_from_blocks,
 };

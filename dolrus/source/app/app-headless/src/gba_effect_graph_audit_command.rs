@@ -58,6 +58,7 @@ struct SerializableEffectGraphBundleSummary {
     summary_count: usize,
     dependency_count: usize,
     lookup_record_count: usize,
+    executable_span_count: usize,
     first_summary_usable: bool,
 }
 
@@ -68,6 +69,7 @@ impl SerializableEffectGraphBundleSummary {
             summary_count: stats.summary_count(),
             dependency_count: stats.dependency_count(),
             lookup_record_count: stats.lookup_record_count(),
+            executable_span_count: stats.executable_span_count(),
             first_summary_usable: stats.first_summary_usable(),
         }
     }
@@ -236,8 +238,14 @@ fn print_bundle_summary(
     summary: &SerializableEffectGraphBundleSummary,
 ) {
     println!(
-        "{}: generation={} summaries={} dependencies={} lookup_records={} first_summary_usable={}",
-        label, summary.generation, summary.summary_count, summary.dependency_count, summary.lookup_record_count, summary.first_summary_usable
+        "{}: generation={} summaries={} dependencies={} lookup_records={} executable_spans={} first_summary_usable={}",
+        label,
+        summary.generation,
+        summary.summary_count,
+        summary.dependency_count,
+        summary.lookup_record_count,
+        summary.executable_span_count,
+        summary.first_summary_usable
     );
 }
 
