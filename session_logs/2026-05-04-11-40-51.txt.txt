@@ -1,0 +1,26 @@
+Session: 2026-05-04 11:40:51
+
+Continued the direct-safe MMIO read work after the WAITCNT checkpoint.
+
+What changed:
+- Added a narrow direct-safe IME halfword read surface at `0x04000208`.
+- Kept IME/interrupt writes conservative because they affect IRQ eligibility and runtime-boundary behavior.
+- Classified IME read proofs as IO region facts without timing sensitivity and without runtime flush requirements.
+- Extended MMIO direct-safe tests to cover VCOUNT, WAITCNT, and IME together.
+- Added execution proof/runtime-equivalence tests showing Thumb immediate halfword IME loads run through the direct-safe path and match generic entry runtime state.
+- Documented the checkpoint in the active GBA performance architecture plan.
+
+Measurement:
+- `captures/gba-boot-smoke-mario-luigi-direct-safe-ime-load-2026-05-04.json`
+- Three-second Mario & Luigi diagnostics boot smoke reached `VisibleProgress`.
+- The leading `0x208` direct-safe miss offset dropped from the previous `16671` to `10515`, matching the expected read/write split.
+- Remaining leaders: `direct_safe_miss_io_offsets=[0x208=10515, 0x0D8=6892, 0x0D4=6754, 0x0DC=5570, 0x0DE=4111, 0x004=784]`.
+
+Verification:
+- `cargo test -p emulation-gba-memory direct_safe_mmio_load_surfaces -- --nocapture`
+- `cargo test -p emulation-gba-machine ime_halfword -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-direct-safe-ime-load-2026-05-04.json"`
+
+Next useful target:
+- Remaining `0x208` traffic is likely write-side interrupt control and should wait for a runtime-window/MMIO executor contract.
+- DMA low/count register traffic (`0x0D8`, `0x0D4`, `0x0DC`, `0x0DE`) is the next large concrete family, but read/write semantics and DMA activation rules need a more explicit MMIO executor boundary than the direct-safe read surface used here.

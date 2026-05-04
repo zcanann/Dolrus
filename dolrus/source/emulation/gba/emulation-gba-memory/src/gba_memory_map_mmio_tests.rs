@@ -1,6 +1,7 @@
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_gba_io::{
-    GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET,
+    GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET,
+    GBA_IO_REGISTER_WAITCNT_OFFSET,
 };
 
 use crate::{GbaMemoryMap, GbaMemoryMapDirectSafeLoadSurface};
@@ -164,12 +165,13 @@ fn preserves_read_only_mmio_registers_when_accessed_through_the_memory_map() {
 }
 
 #[test]
-fn exposes_only_vcount_and_waitcnt_halfwords_as_direct_safe_mmio_load_surfaces() {
+fn exposes_only_vcount_waitcnt_and_ime_halfwords_as_direct_safe_mmio_load_surfaces() {
     let mut memory_map = GbaMemoryMap::new().unwrap();
     memory_map
         .with_io_register_bank_mut(|register_bank| {
             register_bank.write_visible_readback_halfword(GBA_IO_REGISTER_VCOUNT_OFFSET, 0x00A5);
             register_bank.write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0x4014)?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 0xFFFF)?;
             Ok(())
         })
         .unwrap();
@@ -179,6 +181,9 @@ fn exposes_only_vcount_and_waitcnt_halfwords_as_direct_safe_mmio_load_surfaces()
         .unwrap();
     let waitcnt_surface = memory_map
         .direct_safe_load_surface(0x0400_0000 + u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword)
+        .unwrap();
+    let ime_surface = memory_map
+        .direct_safe_load_surface(0x0400_0000 + u32::from(GBA_IO_REGISTER_IME_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword)
         .unwrap();
 
     assert_eq!(vcount_surface, Some(GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword));
@@ -195,6 +200,13 @@ fn exposes_only_vcount_and_waitcnt_halfwords_as_direct_safe_mmio_load_surfaces()
             .unwrap(),
         0x4014
     );
+    assert_eq!(ime_surface, Some(GbaMemoryMapDirectSafeLoadSurface::IoImeHalfword));
+    assert_eq!(
+        memory_map
+            .load_direct_safe_value(ime_surface.unwrap(), Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        0x0001
+    );
     assert!(
         memory_map
             .direct_safe_load_surface(0x0400_0000 + u32::from(GBA_IO_REGISTER_VCOUNT_OFFSET), Arm7tdmiMemoryAccessWidth::Word,)
@@ -204,6 +216,12 @@ fn exposes_only_vcount_and_waitcnt_halfwords_as_direct_safe_mmio_load_surfaces()
     assert!(
         memory_map
             .direct_safe_load_surface(0x0400_0000 + u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), Arm7tdmiMemoryAccessWidth::Word,)
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        memory_map
+            .direct_safe_load_surface(0x0400_0000 + u32::from(GBA_IO_REGISTER_IME_OFFSET), Arm7tdmiMemoryAccessWidth::Word,)
             .unwrap()
             .is_none()
     );
