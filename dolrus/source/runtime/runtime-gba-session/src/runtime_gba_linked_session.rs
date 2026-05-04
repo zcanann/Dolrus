@@ -773,17 +773,18 @@ fn sort_effect_graph_prewarm_candidates(candidates: &mut [RuntimeGbaEffectGraphP
 }
 
 fn dedup_effect_graph_prewarm_candidates_by_key(candidates: &mut Vec<RuntimeGbaEffectGraphPrewarmCandidate>) {
-    let mut seen_keys = Vec::new();
-    candidates.retain(|candidate| {
-        let key = candidate.dedup_key();
-        match seen_keys.binary_search(&key) {
-            Ok(_) => false,
-            Err(key_index) => {
-                seen_keys.insert(key_index, key);
-                true
-            }
-        }
+    let mut ranked_candidates = candidates.iter().copied().enumerate().collect::<Vec<_>>();
+    ranked_candidates.sort_by(|(left_rank, left_candidate), (right_rank, right_candidate)| {
+        left_candidate
+            .dedup_key()
+            .cmp(&right_candidate.dedup_key())
+            .then_with(|| left_rank.cmp(right_rank))
     });
+    ranked_candidates.dedup_by_key(|(_, candidate)| candidate.dedup_key());
+    ranked_candidates.sort_by_key(|(rank, _)| *rank);
+
+    candidates.clear();
+    candidates.extend(ranked_candidates.into_iter().map(|(_, candidate)| candidate));
 }
 
 fn collect_effect_graph_refinement_prewarm_candidates(

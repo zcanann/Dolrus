@@ -1,0 +1,18 @@
+Session focus:
+- Repaired the graph prewarm candidate dedup checkpoint after smoke testing exposed a bad startup scaling path.
+
+Changes:
+- Replaced the rank-preserving dedup implementation with an order/sort/dedup/restore pass so duplicate `(address, length, shape)` candidates keep the best ranked entry without `Vec::insert` in the hot loop.
+- Documented the corrected smoke capture in `docs/architecture/gba-performance-next-architecture-wins.md`.
+- Kept the earlier regression test that proves non-adjacent duplicate candidates preserve the higher-ranked memory-tail candidate.
+
+Verification:
+- `cargo test -p runtime-gba-session effect_graph_prewarm -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-effect-graph-prewarm-dedup-2026-05-04.json"`
+- `cargo test --workspace`
+
+Result:
+- Smoke reached `VisibleProgress` with `load_ms=659`, `first_frame_ms=96`, `startup_prewarm=58/64`, and `memory_tail_direct_safe=58/58/max64`.
+
+Next:
+- Continue with durable graph executable span consumption at block/span formation or runtime-window planning time. The active-tail cursor bridge is producing only tiny/null foreground wins, so the next runtime work should consume graph-published spans as first-class entries rather than searching for incidental cursor overlap.
