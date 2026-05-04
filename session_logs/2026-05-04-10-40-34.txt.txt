@@ -1,0 +1,21 @@
+Continued the GBA performance architecture lane after `b63726f8`.
+
+Promoted graph memory-tail entries into the shared effect-graph publication shape:
+- Added `EffectGraphExecutableSpanEntryKind` with `SummaryEntry` and `FirstMemoryEffect`.
+- `EffectGraphExecutableSpanRecord` now carries its entry kind.
+- `EffectGraphSummaryBundle` publishes first-memory-effect tail span records alongside summary-entry span records when a straight-line optimizable summary has its first memory effect after the summary entry.
+- GBA runtime prewarm now consumes those explicit published tail span records directly instead of synthesizing memory-tail candidates in `runtime-gba-session`.
+- Removed the now-local runtime helper that recalculated tail instruction count from a span address.
+- Added common effect-graph tests proving summary-entry spans still publish as before and delayed first-memory-effect summaries publish an additional tail span with the same summary handle and a shortened instruction count.
+
+Captured `captures/gba-boot-smoke-mario-luigi-effect-graph-explicit-memory-tail-spans-2026-05-04.json`.
+Result: Mario & Luigi idle diagnostics reaches `VisibleProgress`; startup prewarm remains `58/64`, `memory_tail_prewarm=58/64`, and `memory_tail_direct_safe=58/58/max64` with `333` direct-safe entry instructions. Refined publication reports `prewarm=15/15`, `memory_tail_prewarm=4/4`, and `memory_tail_direct_safe=4/4/max2`.
+
+Conclusion: this keeps foreground execution conservative, but the graph-tail handoff is now a durable common effect-graph executable-span record instead of runtime-side candidate synthesis. That is a better base for the next actual direct span/IR executor.
+
+Verification so far:
+- `cargo test -p emulation-common-effect-graph executable_spans`
+- `cargo test -p runtime-gba-session effect_graph_prewarm`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-effect-graph-explicit-memory-tail-spans-2026-05-04.json"`
+- `cargo test --workspace`
+- `git diff --check`

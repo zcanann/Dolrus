@@ -12,7 +12,7 @@ use crate::{
 };
 use common_errors::DolrusError;
 use emulation_arm_core::ArmExecutionMode;
-use emulation_common_effect_graph::{EffectGraphExecutableSpanRecord, EffectInstructionSet};
+use emulation_common_effect_graph::{EffectGraphExecutableSpanEntryKind, EffectGraphExecutableSpanRecord, EffectInstructionSet};
 use emulation_gba_audio::GbaAudioStereoSample;
 use emulation_gba_cartridge::GbaCartridgeRomLoadPlan;
 use emulation_gba_machine::{
@@ -781,51 +781,9 @@ fn collect_effect_graph_refinement_prewarm_candidates(
             execution_mode,
             executable_span.instruction_count(),
             executable_span.has_memory_effect(),
-            false,
+            executable_span.entry_kind() == EffectGraphExecutableSpanEntryKind::FirstMemoryEffect,
         ))
     }));
-    candidates.extend(executable_spans.iter().copied().filter_map(|executable_span| {
-        if !executable_span.has_memory_effect() {
-            return None;
-        }
-        let memory_effect_address = executable_span.first_memory_effect_address()?;
-        if memory_effect_address == executable_span.entry_address() {
-            return None;
-        }
-        let execution_mode = match executable_span.instruction_set() {
-            EffectInstructionSet::ARM7TDMI_ARM => ArmExecutionMode::Arm,
-            EffectInstructionSet::ARM7TDMI_THUMB => ArmExecutionMode::Thumb,
-            _ => return None,
-        };
-        let instruction_count = executable_span_instruction_count_from_address(executable_span, memory_effect_address, execution_mode)?;
-        let instruction_address = u32::try_from(memory_effect_address).ok()?;
-        Some(RuntimeGbaEffectGraphPrewarmCandidate::new(
-            instruction_address,
-            execution_mode,
-            instruction_count,
-            true,
-            true,
-        ))
-    }));
-}
-
-fn executable_span_instruction_count_from_address(
-    executable_span: EffectGraphExecutableSpanRecord,
-    start_address: u64,
-    execution_mode: ArmExecutionMode,
-) -> Option<u32> {
-    if start_address < executable_span.entry_address() || start_address >= executable_span.end_address_exclusive() {
-        return None;
-    }
-
-    let instruction_width_bytes = u64::from(execution_mode.instruction_width_bytes());
-    let byte_count = executable_span
-        .end_address_exclusive()
-        .saturating_sub(start_address);
-    let instruction_count = byte_count / instruction_width_bytes;
-    u32::try_from(instruction_count)
-        .ok()
-        .filter(|instruction_count| *instruction_count != 0)
 }
 
 fn saturating_nanoseconds(duration: Duration) -> u64 {
