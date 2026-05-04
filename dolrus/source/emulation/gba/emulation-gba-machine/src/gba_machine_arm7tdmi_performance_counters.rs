@@ -1106,6 +1106,7 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     fallback_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_BLOCK_FALLBACK_REASON_COUNT],
     direct_safe_memory_plan_missing_access_width_counts: [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ACCESS_WIDTH_COUNT],
     direct_safe_memory_plan_missing_address_region_counts: [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT],
+    direct_safe_memory_plan_missing_io_address_bucket_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT],
     direct_safe_memory_plan_missing_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT],
     generic_cached_dispatch_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
     direct_safe_memory_plan_missing_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
@@ -1428,6 +1429,10 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn direct_safe_memory_plan_missing_address_region_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT] {
         self.direct_safe_memory_plan_missing_address_region_counts
+    }
+
+    pub const fn direct_safe_memory_plan_missing_io_address_bucket_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT] {
+        self.direct_safe_memory_plan_missing_io_address_bucket_counts
     }
 
     pub const fn direct_safe_memory_plan_missing_reason_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT] {
@@ -2116,8 +2121,11 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     ) {
         if self.enabled {
             let region_index = direct_safe_miss_address_region_index(address);
+            let io_address_bucket_index = GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::from_address(address).index();
             self.direct_safe_memory_plan_missing_address_region_counts[region_index] =
                 self.direct_safe_memory_plan_missing_address_region_counts[region_index].saturating_add(1);
+            self.direct_safe_memory_plan_missing_io_address_bucket_counts[io_address_bucket_index] =
+                self.direct_safe_memory_plan_missing_io_address_bucket_counts[io_address_bucket_index].saturating_add(1);
         }
     }
 
@@ -2465,6 +2473,10 @@ mod tests {
             counters.direct_safe_memory_plan_missing_reason_counts()[GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedRegion.index()],
             1
         );
+        assert_eq!(
+            counters.direct_safe_memory_plan_missing_io_address_bucket_counts()[GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::Display.index()],
+            1
+        );
 
         counters.reset_counts();
 
@@ -2509,6 +2521,10 @@ mod tests {
         assert_eq!(counters.direct_safe_memory_plan_missing_address_region_counts()[4], 0);
         assert_eq!(
             counters.direct_safe_memory_plan_missing_reason_counts()[GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedRegion.index()],
+            0
+        );
+        assert_eq!(
+            counters.direct_safe_memory_plan_missing_io_address_bucket_counts()[GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::Display.index()],
             0
         );
     }

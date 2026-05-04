@@ -1,0 +1,18 @@
+Continued after `f2a82b6d` in the GBA performance architecture lane.
+
+Added aggregate direct-safe memory-plan miss IO attribution:
+- Added `direct_safe_memory_plan_missing_io_address_bucket_counts` to `GbaMachineArm7tdmiPerformanceCounters`.
+- Recorded the aggregate bucket whenever the direct-safe miss path records a dynamic miss address, so ARM, Thumb load/store, Thumb block transfer, and other handlers all feed the same IO-family view.
+- Surfaced the aggregate as `arm7tdmi_direct_safe_memory_plan_missing_io_address_bucket_counts` in boot-smoke JSON and `direct_safe_miss_io=[...]` in the perf summary.
+
+Captured `captures/gba-boot-smoke-mario-luigi-direct-safe-miss-aggregate-io-buckets-2026-05-04.json`.
+Result: Mario & Luigi idle diagnostics reaches `VisibleProgress`. The aggregate unsupported MMIO miss buckets are `dma=24478`, `display=24382`, `interrupt=15465`, and `waitcnt=6148`.
+
+Conclusion: the broad direct-safe miss stream has the same shape as the Thumb load/store slice, but the aggregate makes the next target less ambiguous. DMA and display/interrupt MMIO dominate; WAITCNT must stay visible because it can affect following fetch timing.
+
+Verification so far:
+- `cargo test -p emulation-gba-machine thumb_load_store_shape_counters_reset_while_preserving_enabled_flag`
+- `cargo test -p app-headless boot_smoke_command::tests::top_named_counter_summary_reports_largest_nonzero_counters`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-direct-safe-miss-aggregate-io-buckets-2026-05-04.json"`
+- `cargo test --workspace`
+- `git diff --check`
