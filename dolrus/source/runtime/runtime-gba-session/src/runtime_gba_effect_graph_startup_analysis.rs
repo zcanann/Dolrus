@@ -1,8 +1,10 @@
 use emulation_common_effect_graph::{
-    EffectGraphAuditSummary, EffectGraphEdge, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability, EffectGraphExecutionSnapshot,
-    EffectGraphInstructionClass, EffectGraphInstructionFacts, EffectGraphNormalizedRegion, EffectGraphSummaryBundle, EffectGraphSummaryHandle,
-    EffectGraphSummaryRecord, EffectInstructionSet, build_effect_graph_audit_with_seed_addresses, build_effect_graph_summary_bundle_from_blocks,
+    EffectGraphAuditSummary, EffectGraphBuildReport, EffectGraphEdge, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability,
+    EffectGraphExecutionSnapshot, EffectGraphInstructionClass, EffectGraphInstructionFacts, EffectGraphNormalizedRegion, EffectGraphSummaryBundle,
+    EffectGraphSummaryHandle, EffectGraphSummaryRecord, EffectInstructionSet, build_effect_graph_audit_with_seed_addresses,
+    build_effect_graph_summary_bundle_from_blocks,
 };
+use std::thread;
 
 pub const GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS: u64 = 0x0800_0000;
 const GBA_EFFECT_GRAPH_ROM_REGION_GENERATION: u64 = 0;
@@ -214,20 +216,9 @@ pub fn build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
         return empty_runtime_gba_effect_graph_startup_analysis(audited_byte_count);
     };
 
-    let arm_report = build_effect_graph_audit_with_seed_addresses(collect_arm_linear_instruction_facts(rom_region), arm_seed_block_start_addresses);
-    let thumb_report = build_effect_graph_audit_with_seed_addresses(collect_thumb_linear_instruction_facts(rom_region), thumb_seed_block_start_addresses);
-    let arm_bundle = build_effect_graph_summary_bundle_from_blocks(
-        &execution_snapshot,
-        &arm_report,
-        EffectInstructionSet::ARM7TDMI_ARM,
-        GBA_EFFECT_GRAPH_STARTUP_BUNDLE_GENERATION,
-    );
-    let thumb_bundle = build_effect_graph_summary_bundle_from_blocks(
-        &execution_snapshot,
-        &thumb_report,
-        EffectInstructionSet::ARM7TDMI_THUMB,
-        GBA_EFFECT_GRAPH_STARTUP_BUNDLE_GENERATION,
-    );
+    let (arm_report, thumb_report) = build_parallel_linear_audit_reports(rom_region, arm_seed_block_start_addresses, thumb_seed_block_start_addresses);
+    let (arm_bundle, thumb_bundle) =
+        build_parallel_summary_bundles(&execution_snapshot, &arm_report, &thumb_report, GBA_EFFECT_GRAPH_STARTUP_BUNDLE_GENERATION);
     let arm_bundle_stats = bundle_stats(&arm_bundle, &execution_snapshot);
     let thumb_bundle_stats = bundle_stats(&thumb_bundle, &execution_snapshot);
 
@@ -260,26 +251,9 @@ pub(crate) fn build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_a
         return empty_runtime_gba_effect_graph_startup_analysis(audited_byte_count);
     };
 
-    let arm_report = build_effect_graph_audit_with_seed_addresses(
-        collect_arm_seeded_instruction_facts(rom_region, arm_seed_block_start_addresses),
-        arm_seed_block_start_addresses,
-    );
-    let thumb_report = build_effect_graph_audit_with_seed_addresses(
-        collect_thumb_seeded_instruction_facts(rom_region, thumb_seed_block_start_addresses),
-        thumb_seed_block_start_addresses,
-    );
-    let arm_bundle = build_effect_graph_summary_bundle_from_blocks(
-        &execution_snapshot,
-        &arm_report,
-        EffectInstructionSet::ARM7TDMI_ARM,
-        GBA_EFFECT_GRAPH_REFINED_BUNDLE_GENERATION,
-    );
-    let thumb_bundle = build_effect_graph_summary_bundle_from_blocks(
-        &execution_snapshot,
-        &thumb_report,
-        EffectInstructionSet::ARM7TDMI_THUMB,
-        GBA_EFFECT_GRAPH_REFINED_BUNDLE_GENERATION,
-    );
+    let (arm_report, thumb_report) = build_parallel_seeded_audit_reports(rom_region, arm_seed_block_start_addresses, thumb_seed_block_start_addresses);
+    let (arm_bundle, thumb_bundle) =
+        build_parallel_summary_bundles(&execution_snapshot, &arm_report, &thumb_report, GBA_EFFECT_GRAPH_REFINED_BUNDLE_GENERATION);
     let arm_bundle_stats = bundle_stats(&arm_bundle, &execution_snapshot);
     let thumb_bundle_stats = bundle_stats(&thumb_bundle, &execution_snapshot);
 
@@ -292,6 +266,68 @@ pub(crate) fn build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_a
         thumb_linear_bundle: thumb_bundle,
         thumb_linear_bundle_stats: thumb_bundle_stats,
     }
+}
+
+fn build_parallel_linear_audit_reports(
+    rom_region: EffectGraphExecutableRegion<'_>,
+    arm_seed_block_start_addresses: &[u64],
+    thumb_seed_block_start_addresses: &[u64],
+) -> (EffectGraphBuildReport, EffectGraphBuildReport) {
+    thread::scope(|scope| {
+        let arm_report_handle =
+            scope.spawn(|| build_effect_graph_audit_with_seed_addresses(collect_arm_linear_instruction_facts(rom_region), arm_seed_block_start_addresses));
+        let thumb_report = build_effect_graph_audit_with_seed_addresses(collect_thumb_linear_instruction_facts(rom_region), thumb_seed_block_start_addresses);
+        let arm_report = match arm_report_handle.join() {
+            Ok(arm_report) => arm_report,
+            Err(_) => build_effect_graph_audit_with_seed_addresses(collect_arm_linear_instruction_facts(rom_region), arm_seed_block_start_addresses),
+        };
+        (arm_report, thumb_report)
+    })
+}
+
+fn build_parallel_seeded_audit_reports(
+    rom_region: EffectGraphExecutableRegion<'_>,
+    arm_seed_block_start_addresses: &[u64],
+    thumb_seed_block_start_addresses: &[u64],
+) -> (EffectGraphBuildReport, EffectGraphBuildReport) {
+    thread::scope(|scope| {
+        let arm_report_handle = scope.spawn(|| {
+            build_effect_graph_audit_with_seed_addresses(
+                collect_arm_seeded_instruction_facts(rom_region, arm_seed_block_start_addresses),
+                arm_seed_block_start_addresses,
+            )
+        });
+        let thumb_report = build_effect_graph_audit_with_seed_addresses(
+            collect_thumb_seeded_instruction_facts(rom_region, thumb_seed_block_start_addresses),
+            thumb_seed_block_start_addresses,
+        );
+        let arm_report = match arm_report_handle.join() {
+            Ok(arm_report) => arm_report,
+            Err(_) => build_effect_graph_audit_with_seed_addresses(
+                collect_arm_seeded_instruction_facts(rom_region, arm_seed_block_start_addresses),
+                arm_seed_block_start_addresses,
+            ),
+        };
+        (arm_report, thumb_report)
+    })
+}
+
+fn build_parallel_summary_bundles(
+    execution_snapshot: &EffectGraphExecutionSnapshot<'_>,
+    arm_report: &EffectGraphBuildReport,
+    thumb_report: &EffectGraphBuildReport,
+    generation: u64,
+) -> (EffectGraphSummaryBundle, EffectGraphSummaryBundle) {
+    thread::scope(|scope| {
+        let arm_bundle_handle =
+            scope.spawn(|| build_effect_graph_summary_bundle_from_blocks(execution_snapshot, arm_report, EffectInstructionSet::ARM7TDMI_ARM, generation));
+        let thumb_bundle = build_effect_graph_summary_bundle_from_blocks(execution_snapshot, thumb_report, EffectInstructionSet::ARM7TDMI_THUMB, generation);
+        let arm_bundle = match arm_bundle_handle.join() {
+            Ok(arm_bundle) => arm_bundle,
+            Err(_) => build_effect_graph_summary_bundle_from_blocks(execution_snapshot, arm_report, EffectInstructionSet::ARM7TDMI_ARM, generation),
+        };
+        (arm_bundle, thumb_bundle)
+    })
 }
 
 fn empty_runtime_gba_effect_graph_startup_analysis(audited_byte_count: usize) -> RuntimeGbaEffectGraphStartupAnalysis {

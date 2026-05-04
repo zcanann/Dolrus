@@ -1,0 +1,29 @@
+GBA effect graph startup analysis parallelism
+
+Context
+- Continued immediately after hot summary-shape diagnostics.
+- The owner called out using rayon or other parallel primitives for upfront warming/caching flows.
+- Startup/refined effect graph analysis already had independent ARM and Thumb work over immutable ROM bytes, so it was a low-risk place to start.
+
+Changes
+- Split full startup ARM/Thumb audit report construction with scoped threads.
+- Split seeded/refined ARM/Thumb audit report construction with scoped threads.
+- Split ARM/Thumb summary bundle construction with scoped threads.
+- Kept the foreground execution path untouched and avoided global thread-pool machinery for this two-lane case.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md with the checkpoint.
+
+Result
+- Mario & Luigi three-second diagnostics smoke reached VisibleProgress.
+- New capture: captures/gba-boot-smoke-mario-luigi-effect-graph-parallel-startup-analysis-2026-05-04.json.
+- The capture reports startup_summary=1225/11251, exec_candidates=1160, startup_prewarm=55/64, and the same hot straight-line memory-effect summary profile as the previous audit.
+- This is not expected to move foreground CPU yet; it makes ROM-select/startup graph preparation more parallel and creates the right shape for broader candidate warming once lowering has more work items.
+
+Verification
+- cargo fmt
+- cargo test -p runtime-gba-session
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-effect-graph-parallel-startup-analysis-2026-05-04.json"
+- cargo test --workspace
+- git diff --check
+
+Next
+- Continue toward lowering hot straight-line memory-effect summaries into executable spans/IR.
