@@ -99,6 +99,10 @@ impl RuntimeGbaEffectGraphRefinedStartupAnalysis {
         &self.startup_analysis
     }
 
+    pub fn into_startup_analysis(self) -> RuntimeGbaEffectGraphStartupAnalysis {
+        self.startup_analysis
+    }
+
     pub fn project_startup_summary_samples(
         &self,
         samples: &[RuntimeGbaEffectGraphStartupSummarySample],

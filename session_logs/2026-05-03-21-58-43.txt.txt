@@ -1,0 +1,28 @@
+Session focus:
+- Continued moving effect graph refinement from an audit-only concept toward a foreground-readable publication shape.
+
+Changes:
+- Added `RuntimeGbaEffectGraphStartupSummaryPublication`, a simple session-level publication wrapper over an immutable baseline startup analysis plus a one-shot refined analysis slot.
+- Added entry and containing-address summary probes to the publication wrapper.
+- Routed linked-session diagnostics through the publication wrapper instead of a direct startup-analysis `Arc`.
+- Added `RuntimeGbaLinkedSession::publish_effect_graph_refinement_from_diagnostics_snapshot(...)`.
+- Updated `app-headless gba-boot-smoke` to publish the refined analysis while computing the refinement projection.
+- Exported the publication wrapper from `runtime-gba-session`.
+- Updated the architecture checkpoint list with the publication smoke capture.
+
+Mario & Luigi result:
+- Capture: `captures/gba-boot-smoke-mario-luigi-effect-graph-refinement-publication-2026-05-04.json`.
+- One-second diagnostics smoke through the publication path: `startup_summary=896/3031`, `misses=2135`.
+- Refined publication projection: `seeds=7`, `seeded_samples=339`, `ignored_samples=1796`, `projected_hits=339/2135`, `projected_misses=1796`.
+- Interpretation remained the same: seedable ROM hot misses become lookupable after refinement; BIOS/IWRAM misses need a separate local/runtime plan.
+
+Verification:
+- `cargo test -p runtime-gba-session`
+- `cargo test -p app-headless`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 1 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-effect-graph-refinement-publication-2026-05-04.json"`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Add a foreground-adjacent summary probe at the active-tail/span boundary that records whether the published graph has an entry summary for the next PC.
+- Keep it as a cheap probe first, then use the result to choose the first real lowering target.

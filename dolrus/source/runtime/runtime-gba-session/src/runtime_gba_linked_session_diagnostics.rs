@@ -1,9 +1,6 @@
-use std::{
-    collections::{HashMap, HashSet},
-    sync::Arc,
-};
+use std::collections::{HashMap, HashSet};
 
-use crate::RuntimeGbaEffectGraphStartupAnalysis;
+use crate::RuntimeGbaEffectGraphStartupSummaryPublication;
 use crate::runtime_gba_linked_machine_stepper::RuntimeGbaLinkedMachineStepperDiagnostics;
 use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph::EffectInstructionSet;
@@ -663,7 +660,7 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 }
 
 pub(crate) struct RuntimeGbaLinkedSessionDiagnosticsAccumulator {
-    startup_effect_graph_analysis: Arc<RuntimeGbaEffectGraphStartupAnalysis>,
+    startup_effect_graph_publication: RuntimeGbaEffectGraphStartupSummaryPublication,
     snapshot: RuntimeGbaLinkedSessionDiagnosticsSnapshot,
     sampled_instruction_addresses: HashSet<u32>,
     effect_graph_startup_summary_hit_samples: HashMap<RuntimeGbaEffectGraphStartupSummarySampleKey, u64>,
@@ -672,9 +669,9 @@ pub(crate) struct RuntimeGbaLinkedSessionDiagnosticsAccumulator {
 }
 
 impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
-    pub(crate) fn new(startup_effect_graph_analysis: Arc<RuntimeGbaEffectGraphStartupAnalysis>) -> Self {
+    pub(crate) fn new(startup_effect_graph_publication: RuntimeGbaEffectGraphStartupSummaryPublication) -> Self {
         Self {
-            startup_effect_graph_analysis,
+            startup_effect_graph_publication,
             snapshot: RuntimeGbaLinkedSessionDiagnosticsSnapshot::default(),
             sampled_instruction_addresses: HashSet::new(),
             effect_graph_startup_summary_hit_samples: HashMap::new(),
@@ -1089,9 +1086,8 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             .effect_graph_startup_summary_probe_count
             .saturating_add(1);
         if self
-            .startup_effect_graph_analysis
+            .startup_effect_graph_publication
             .summary_containing_address(u64::from(current_instruction_address), instruction_set)
-            .is_some()
         {
             increment_effect_graph_startup_summary_sample_count(&mut self.effect_graph_startup_summary_hit_samples, sample_key);
             self.snapshot.effect_graph_startup_summary_hit_count = self

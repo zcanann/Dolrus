@@ -1210,7 +1210,7 @@ fn run_boot_smoke_case(
     let diagnostics_snapshot = session.diagnostics_snapshot();
     let effect_graph_refinement_projection = diagnostics_snapshot
         .as_ref()
-        .and_then(|diagnostics_snapshot| session.effect_graph_refinement_projection_from_diagnostics_snapshot(diagnostics_snapshot))
+        .and_then(|diagnostics_snapshot| session.publish_effect_graph_refinement_from_diagnostics_snapshot(diagnostics_snapshot))
         .map(BootSmokeEffectGraphRefinementProjection::from);
     let runtime_diagnostics = diagnostics_snapshot.map(BootSmokeRuntimeDiagnostics::from);
     let quiet_failure_runtime_diagnostics = runtime_diagnostics

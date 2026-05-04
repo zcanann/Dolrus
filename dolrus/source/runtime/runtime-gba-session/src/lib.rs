@@ -1,5 +1,6 @@
 mod runtime_gba_effect_graph_refinement;
 mod runtime_gba_effect_graph_startup_analysis;
+mod runtime_gba_effect_graph_summary_publication;
 mod runtime_gba_linked_machine_stepper;
 mod runtime_gba_linked_session;
 mod runtime_gba_linked_session_diagnostics;
@@ -15,6 +16,7 @@ pub use runtime_gba_effect_graph_startup_analysis::{
     GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, RuntimeGbaEffectGraphBundleStats, RuntimeGbaEffectGraphStartupAnalysis, RuntimeGbaEffectGraphSummaryHit,
     build_runtime_gba_effect_graph_startup_analysis, build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses,
 };
+pub use runtime_gba_effect_graph_summary_publication::RuntimeGbaEffectGraphStartupSummaryPublication;
 pub use runtime_gba_linked_session::{RuntimeGbaLinkedSession, RuntimeGbaLinkedSessionAudioCallback};
 pub use runtime_gba_linked_session_diagnostics::{RuntimeGbaEffectGraphStartupSummarySample, RuntimeGbaLinkedSessionDiagnosticsSnapshot};
 pub use runtime_gba_linked_session_published_frame::RuntimeGbaLinkedSessionPublishedFrame;

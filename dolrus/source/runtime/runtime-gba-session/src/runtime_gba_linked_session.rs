@@ -4,7 +4,8 @@ use crate::runtime_gba_linked_session_diagnostics::{RuntimeGbaLinkedSessionDiagn
 use crate::runtime_gba_linked_session_step_window::{RuntimeGbaLinkedSessionStepBoundaryState, RuntimeGbaLinkedSessionStepWindowPolicy};
 use crate::runtime_gba_rom_load_plan_cache::{load_cached_rom_load_plan_from_path, load_cached_rom_startup_effect_graph_analysis_from_path};
 use crate::{
-    RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphStartupAnalysis, build_runtime_gba_effect_graph_refined_startup_analysis_from_samples,
+    RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphStartupAnalysis, RuntimeGbaEffectGraphStartupSummaryPublication,
+    build_runtime_gba_effect_graph_refined_startup_analysis_from_samples,
 };
 use common_errors::DolrusError;
 use emulation_gba_audio::GbaAudioStereoSample;
@@ -71,7 +72,7 @@ impl RuntimeGbaLinkedSessionFramePublicationOutcome {
 pub struct RuntimeGbaLinkedSession {
     primary_rom_path: PathBuf,
     rom_load_plan: Arc<GbaCartridgeRomLoadPlan>,
-    startup_effect_graph_analysis: Arc<RuntimeGbaEffectGraphStartupAnalysis>,
+    startup_effect_graph_publication: RuntimeGbaEffectGraphStartupSummaryPublication,
     raw_frame_state: Arc<RwLock<RuntimeGbaLinkedSessionRawFrameState>>,
     pressed_keys_mask: Arc<AtomicU16>,
     stop_requested: Arc<AtomicBool>,
@@ -105,6 +106,7 @@ impl RuntimeGbaLinkedSession {
     ) -> Result<Self, DolrusError> {
         let rom_load_plan = load_cached_rom_load_plan_from_path(rom_path)?;
         let startup_effect_graph_analysis = load_cached_rom_startup_effect_graph_analysis_from_path(rom_path)?;
+        let startup_effect_graph_publication = RuntimeGbaEffectGraphStartupSummaryPublication::new(startup_effect_graph_analysis);
         let session_id = SessionId(NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed));
         let machine_load_requests = (0..machine_count)
             .map(|_| Some(emulation_gba_loader::GbaProgramLoadRequest::new().with_cartridge_rom_load_plan(rom_load_plan.as_ref())))
@@ -138,7 +140,7 @@ impl RuntimeGbaLinkedSession {
         let stop_requested = Arc::new(AtomicBool::new(false));
         let worker_thread = Some(spawn_linked_session_worker(
             linked_session,
-            startup_effect_graph_analysis.clone(),
+            startup_effect_graph_publication.clone(),
             request_repaint,
             raw_frame_state.clone(),
             pressed_keys_mask.clone(),
@@ -150,7 +152,7 @@ impl RuntimeGbaLinkedSession {
         Ok(Self {
             primary_rom_path: rom_path.to_path_buf(),
             rom_load_plan,
-            startup_effect_graph_analysis,
+            startup_effect_graph_publication,
             raw_frame_state,
             pressed_keys_mask,
             stop_requested,
@@ -163,7 +165,12 @@ impl RuntimeGbaLinkedSession {
     }
 
     pub fn startup_effect_graph_analysis(&self) -> &RuntimeGbaEffectGraphStartupAnalysis {
-        &self.startup_effect_graph_analysis
+        self.startup_effect_graph_publication.current_analysis()
+    }
+
+    pub fn startup_effect_graph_refinement_is_published(&self) -> bool {
+        self.startup_effect_graph_publication
+            .refined_analysis_is_published()
     }
 
     pub fn effect_graph_refinement_projection_from_diagnostics_snapshot(
@@ -177,6 +184,22 @@ impl RuntimeGbaLinkedSession {
 
         let refined_analysis = build_runtime_gba_effect_graph_refined_startup_analysis_from_samples(self.rom_load_plan.visible_rom_bytes(), None, miss_samples);
         Some(refined_analysis.project_startup_summary_samples(miss_samples))
+    }
+
+    pub fn publish_effect_graph_refinement_from_diagnostics_snapshot(
+        &self,
+        diagnostics_snapshot: &RuntimeGbaLinkedSessionDiagnosticsSnapshot,
+    ) -> Option<RuntimeGbaEffectGraphRefinementProjection> {
+        let miss_samples = diagnostics_snapshot.effect_graph_startup_summary_miss_samples();
+        if miss_samples.is_empty() {
+            return None;
+        }
+
+        let refined_analysis = build_runtime_gba_effect_graph_refined_startup_analysis_from_samples(self.rom_load_plan.visible_rom_bytes(), None, miss_samples);
+        let projection = refined_analysis.project_startup_summary_samples(miss_samples);
+        self.startup_effect_graph_publication
+            .publish_refined_analysis(refined_analysis.into_startup_analysis());
+        Some(projection)
     }
 
     pub fn console_count(&self) -> usize {
@@ -245,7 +268,7 @@ impl Drop for RuntimeGbaLinkedSession {
 
 fn spawn_linked_session_worker(
     mut linked_session: GbaLinkedSession,
-    startup_effect_graph_analysis: Arc<RuntimeGbaEffectGraphStartupAnalysis>,
+    startup_effect_graph_publication: RuntimeGbaEffectGraphStartupSummaryPublication,
     request_repaint: Arc<dyn Fn() + Send + Sync>,
     frame_state: Arc<RwLock<RuntimeGbaLinkedSessionRawFrameState>>,
     pressed_keys_mask: Arc<AtomicU16>,
@@ -257,7 +280,7 @@ fn spawn_linked_session_worker(
         let worker_result = panic::catch_unwind(AssertUnwindSafe(|| {
             run_linked_session_worker(
                 &mut linked_session,
-                &startup_effect_graph_analysis,
+                &startup_effect_graph_publication,
                 &request_repaint,
                 &frame_state,
                 &pressed_keys_mask,
@@ -291,7 +314,7 @@ fn spawn_linked_session_worker(
 
 fn run_linked_session_worker(
     linked_session: &mut GbaLinkedSession,
-    startup_effect_graph_analysis: &Arc<RuntimeGbaEffectGraphStartupAnalysis>,
+    startup_effect_graph_publication: &RuntimeGbaEffectGraphStartupSummaryPublication,
     request_repaint: &Arc<dyn Fn() + Send + Sync>,
     frame_state: &Arc<RwLock<RuntimeGbaLinkedSessionRawFrameState>>,
     pressed_keys_mask: &Arc<AtomicU16>,
@@ -304,7 +327,7 @@ fn run_linked_session_worker(
         RuntimeGbaLinkedMachineStepper::new(console_count).map_err(|error| format!("Failed to create live linked GBA machine stepper: {}", error.message()))?;
     let step_window_policy = RuntimeGbaLinkedSessionStepWindowPolicy::live_desktop(console_count);
     let mut accumulated_cycles = f64::from(GBA_VISIBLE_FRAME_CYCLE_COUNT);
-    let mut diagnostics_accumulator = RuntimeGbaLinkedSessionDiagnosticsAccumulator::new(startup_effect_graph_analysis.clone());
+    let mut diagnostics_accumulator = RuntimeGbaLinkedSessionDiagnosticsAccumulator::new(startup_effect_graph_publication.clone());
     let mut mixed_audio_samples = Vec::new();
     let mut last_step_instant = Instant::now();
     let mut last_pressed_keys_mask = GBA_KEY_MASK_NONE_PRESSED;
