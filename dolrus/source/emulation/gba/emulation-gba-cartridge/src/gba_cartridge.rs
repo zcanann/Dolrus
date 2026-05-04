@@ -92,6 +92,10 @@ impl GbaCartridgeRomLoadPlan {
     pub fn visible_rom_byte_count(&self) -> usize {
         self.visible_rom_byte_count
     }
+
+    pub fn visible_rom_bytes(&self) -> &[u8] {
+        &self.normalized_rom_bytes[..self.visible_rom_byte_count]
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

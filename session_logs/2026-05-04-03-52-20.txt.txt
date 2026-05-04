@@ -1,0 +1,38 @@
+Session: 2026-05-04 03:52:20 UTC
+
+Goal:
+- Move the GBA effect graph scanner out of the CLI and into runtime startup infrastructure.
+- Make same-ROM startup summaries a real session-owned artifact, not just an audit-command output.
+
+Changes:
+- Added `runtime_gba_effect_graph_startup_analysis` in `runtime-gba-session`.
+- Moved ARM/Thumb linear ROM instruction-fact collection and conservative instruction classification from `app-headless` into runtime.
+- Added `RuntimeGbaEffectGraphStartupAnalysis`:
+  - Owns ARM and Thumb audit summaries.
+  - Owns ARM and Thumb summary bundles.
+  - Exposes bundle stats and a cheap usable-summary lookup helper.
+- Added a startup effect graph analysis cache next to the existing ROM load-plan cache, keyed by canonical path, byte count, and modified time.
+- Wired `RuntimeGbaLinkedSession` to load and retain the cached startup analysis before the session worker starts.
+- Added `GbaCartridgeRomLoadPlan::visible_rom_bytes()` so startup analysis reads the canonical visible ROM surface without copying bytes.
+- Reworked `app-headless gba-effect-graph-audit` into a thin report wrapper over the runtime startup analysis.
+- Added a Mario & Luigi runtime-startup-analysis smoke capture:
+  `captures/gba-effect-graph-audit-mario-luigi-runtime-startup-analysis-smoke-2026-05-04.json`
+
+Mario & Luigi 1 MiB smoke:
+- Counts match the previous command-local scanner path.
+- ARM bundle: 24,067 summaries, 24,067 dependencies, 24,067 lookup records, first summary usable.
+- Thumb bundle: 90,506 summaries, 90,506 dependencies, 90,506 lookup records, first summary usable.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p runtime-gba-session -p app-headless gba_effect_graph --lib`
+- `cargo test -p runtime-gba-session`
+- `cargo test -p app-headless`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-effect-graph-audit --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --max-bytes 1048576 --json-out "C:\Projects\Dolrus\captures\gba-effect-graph-audit-mario-luigi-runtime-startup-analysis-smoke-2026-05-04.json"`
+- `git diff --check`
+
+Notes / next:
+- This gives runtime a cached same-ROM `SummaryBundle` artifact before `T=0`.
+- The next useful slice is a foreground-facing query/probe point in the machine or stepper: `{pc, mode}` -> startup summary hit/miss/poison fallback counters.
+- After query telemetry exists, use hot PCs to stop caring about static ROM noise and start selecting actual span/IR lowering targets.

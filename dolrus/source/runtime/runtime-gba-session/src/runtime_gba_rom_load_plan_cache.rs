@@ -1,3 +1,4 @@
+use crate::{RuntimeGbaEffectGraphStartupAnalysis, build_runtime_gba_effect_graph_startup_analysis};
 use common_errors::DolrusError;
 use emulation_gba_cartridge::GbaCartridgeRomLoadPlan;
 use std::{
@@ -15,6 +16,8 @@ struct RuntimeGbaRomLoadPlanCacheKey {
 }
 
 static ROM_LOAD_PLAN_CACHE: OnceLock<RwLock<HashMap<RuntimeGbaRomLoadPlanCacheKey, Arc<GbaCartridgeRomLoadPlan>>>> = OnceLock::new();
+static ROM_STARTUP_EFFECT_GRAPH_ANALYSIS_CACHE: OnceLock<RwLock<HashMap<RuntimeGbaRomLoadPlanCacheKey, Arc<RuntimeGbaEffectGraphStartupAnalysis>>>> =
+    OnceLock::new();
 
 pub(crate) fn load_cached_rom_load_plan_from_path(rom_path: &Path) -> Result<Arc<GbaCartridgeRomLoadPlan>, DolrusError> {
     let cache_key = RuntimeGbaRomLoadPlanCacheKey::from_path(rom_path)?;
@@ -40,6 +43,30 @@ pub(crate) fn load_cached_rom_load_plan_from_path(rom_path: &Path) -> Result<Arc
     ))
 }
 
+pub(crate) fn load_cached_rom_startup_effect_graph_analysis_from_path(rom_path: &Path) -> Result<Arc<RuntimeGbaEffectGraphStartupAnalysis>, DolrusError> {
+    let cache_key = RuntimeGbaRomLoadPlanCacheKey::from_path(rom_path)?;
+    let cache = ROM_STARTUP_EFFECT_GRAPH_ANALYSIS_CACHE.get_or_init(|| RwLock::new(HashMap::new()));
+
+    if let Some(cached_startup_analysis) = cache
+        .read()
+        .map_err(|_| DolrusError::new("runtime GBA ROM startup effect-graph analysis cache read lock was poisoned"))?
+        .get(&cache_key)
+    {
+        return Ok(Arc::clone(cached_startup_analysis));
+    }
+
+    let rom_load_plan = load_cached_rom_load_plan_from_path(rom_path)?;
+    let built_startup_analysis = Arc::new(build_runtime_gba_effect_graph_startup_analysis(rom_load_plan.visible_rom_bytes(), None));
+    let mut cache_guard = cache
+        .write()
+        .map_err(|_| DolrusError::new("runtime GBA ROM startup effect-graph analysis cache write lock was poisoned"))?;
+    Ok(Arc::clone(
+        cache_guard
+            .entry(cache_key)
+            .or_insert_with(|| Arc::clone(&built_startup_analysis)),
+    ))
+}
+
 impl RuntimeGbaRomLoadPlanCacheKey {
     fn from_path(rom_path: &Path) -> Result<Self, DolrusError> {
         let metadata =
@@ -58,7 +85,7 @@ impl RuntimeGbaRomLoadPlanCacheKey {
 
 #[cfg(test)]
 mod tests {
-    use super::load_cached_rom_load_plan_from_path;
+    use super::{load_cached_rom_load_plan_from_path, load_cached_rom_startup_effect_graph_analysis_from_path};
     use std::{
         fs,
         path::PathBuf,
@@ -90,6 +117,19 @@ mod tests {
 
         assert!(!Arc::ptr_eq(&first_load_plan, &second_load_plan));
         assert_eq!(second_load_plan.pristine_rom_byte_count(), 0x0000_0300);
+
+        fs::remove_file(rom_path).expect("remove test ROM");
+    }
+
+    #[test]
+    fn returns_the_same_cached_startup_analysis_for_an_unchanged_rom_path() {
+        let rom_path = temporary_rom_path("same-cached-startup-analysis");
+        fs::write(&rom_path, test_rom_bytes(0x0000_0200)).expect("write test ROM");
+
+        let first_startup_analysis = load_cached_rom_startup_effect_graph_analysis_from_path(&rom_path).expect("first startup analysis");
+        let second_startup_analysis = load_cached_rom_startup_effect_graph_analysis_from_path(&rom_path).expect("second startup analysis");
+
+        assert!(Arc::ptr_eq(&first_startup_analysis, &second_startup_analysis));
 
         fs::remove_file(rom_path).expect("remove test ROM");
     }

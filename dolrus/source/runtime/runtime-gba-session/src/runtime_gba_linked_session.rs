@@ -1,8 +1,9 @@
+use crate::RuntimeGbaEffectGraphStartupAnalysis;
 use crate::RuntimeGbaLinkedSessionPublishedFrame;
 use crate::runtime_gba_linked_machine_stepper::RuntimeGbaLinkedMachineStepper;
 use crate::runtime_gba_linked_session_diagnostics::{RuntimeGbaLinkedSessionDiagnosticsAccumulator, RuntimeGbaLinkedSessionDiagnosticsSnapshot};
 use crate::runtime_gba_linked_session_step_window::{RuntimeGbaLinkedSessionStepBoundaryState, RuntimeGbaLinkedSessionStepWindowPolicy};
-use crate::runtime_gba_rom_load_plan_cache::load_cached_rom_load_plan_from_path;
+use crate::runtime_gba_rom_load_plan_cache::{load_cached_rom_load_plan_from_path, load_cached_rom_startup_effect_graph_analysis_from_path};
 use common_errors::DolrusError;
 use emulation_gba_audio::GbaAudioStereoSample;
 use emulation_gba_machine::{GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache, GbaMachineStepCollection};
@@ -66,6 +67,7 @@ impl RuntimeGbaLinkedSessionFramePublicationOutcome {
 
 pub struct RuntimeGbaLinkedSession {
     primary_rom_path: PathBuf,
+    startup_effect_graph_analysis: Arc<RuntimeGbaEffectGraphStartupAnalysis>,
     raw_frame_state: Arc<RwLock<RuntimeGbaLinkedSessionRawFrameState>>,
     pressed_keys_mask: Arc<AtomicU16>,
     stop_requested: Arc<AtomicBool>,
@@ -98,6 +100,7 @@ impl RuntimeGbaLinkedSession {
         audio_callback: Option<RuntimeGbaLinkedSessionAudioCallback>,
     ) -> Result<Self, DolrusError> {
         let rom_load_plan = load_cached_rom_load_plan_from_path(rom_path)?;
+        let startup_effect_graph_analysis = load_cached_rom_startup_effect_graph_analysis_from_path(rom_path)?;
         let session_id = SessionId(NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed));
         let machine_load_requests = (0..machine_count)
             .map(|_| Some(emulation_gba_loader::GbaProgramLoadRequest::new().with_cartridge_rom_load_plan(rom_load_plan.as_ref())))
@@ -141,6 +144,7 @@ impl RuntimeGbaLinkedSession {
 
         Ok(Self {
             primary_rom_path: rom_path.to_path_buf(),
+            startup_effect_graph_analysis,
             raw_frame_state,
             pressed_keys_mask,
             stop_requested,
@@ -150,6 +154,10 @@ impl RuntimeGbaLinkedSession {
 
     pub fn primary_rom_path(&self) -> &Path {
         &self.primary_rom_path
+    }
+
+    pub fn startup_effect_graph_analysis(&self) -> &RuntimeGbaEffectGraphStartupAnalysis {
+        &self.startup_effect_graph_analysis
     }
 
     pub fn console_count(&self) -> usize {
