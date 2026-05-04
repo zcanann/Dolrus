@@ -123,11 +123,16 @@ impl RuntimeGbaEffectGraphPrewarmCandidate {
     }
 
     fn into_warmup_candidate(self) -> GbaMachineArm7tdmiRomBlockWarmupCandidate {
-        GbaMachineArm7tdmiRomBlockWarmupCandidate::new(
+        let candidate = GbaMachineArm7tdmiRomBlockWarmupCandidate::new(
             self.instruction_address,
             self.execution_mode,
             u16::try_from(self.instruction_count).unwrap_or(u16::MAX),
-        )
+        );
+        if self.starts_at_memory_effect {
+            candidate.with_memory_effect_start()
+        } else {
+            candidate
+        }
     }
 }
 
@@ -596,14 +601,21 @@ fn record_effect_graph_startup_candidate_prewarm(
         return Ok(());
     }
 
-    let warmed_count = linked_session
-        .warm_arm7tdmi_rom_block_cache_for_all_machines(&prewarm_candidates)
+    let warmup_outcome = linked_session
+        .warm_arm7tdmi_rom_block_cache_for_all_machines_with_outcome(&prewarm_candidates)
         .map_err(|error| format!("Live linked GBA session startup effect graph ROM block prewarm failed: {}", error.message()))?;
     let prewarm_candidate_instruction_count = prewarm_candidates
         .iter()
         .map(|candidate| u64::from(candidate.max_instruction_count()))
         .sum();
-    diagnostics_accumulator.record_effect_graph_startup_prewarm(prewarm_candidates.len(), prewarm_candidate_instruction_count, warmed_count);
+    let memory_tail_candidate_count = memory_tail_prewarm_candidate_count(&prewarm_candidates);
+    diagnostics_accumulator.record_effect_graph_startup_prewarm(
+        prewarm_candidates.len(),
+        prewarm_candidate_instruction_count,
+        memory_tail_candidate_count,
+        warmup_outcome.success_count(),
+        warmup_outcome.memory_tail_success_count(),
+    );
 
     Ok(())
 }
@@ -654,21 +666,31 @@ fn record_effect_graph_refinement_candidate_prewarm(
         return Ok(());
     }
 
-    let warmed_count = linked_session
-        .warm_arm7tdmi_rom_block_cache_for_all_machines(&outcome.prewarm_candidates)
+    let warmup_outcome = linked_session
+        .warm_arm7tdmi_rom_block_cache_for_all_machines_with_outcome(&outcome.prewarm_candidates)
         .map_err(|error| format!("Live linked GBA session effect graph ROM block prewarm failed: {}", error.message()))?;
     let prewarm_candidate_instruction_count = outcome
         .prewarm_candidates
         .iter()
         .map(|candidate| u64::from(candidate.max_instruction_count()))
         .sum();
+    let memory_tail_candidate_count = memory_tail_prewarm_candidate_count(&outcome.prewarm_candidates);
     diagnostics_accumulator.record_effect_graph_refinement_publication_prewarm(
         outcome.prewarm_candidates.len(),
         prewarm_candidate_instruction_count,
-        warmed_count,
+        memory_tail_candidate_count,
+        warmup_outcome.success_count(),
+        warmup_outcome.memory_tail_success_count(),
     );
 
     Ok(())
+}
+
+fn memory_tail_prewarm_candidate_count(candidates: &[GbaMachineArm7tdmiRomBlockWarmupCandidate]) -> usize {
+    candidates
+        .iter()
+        .filter(|candidate| candidate.starts_at_memory_effect())
+        .count()
 }
 
 fn spawn_effect_graph_refinement_publication_worker(
@@ -991,5 +1013,13 @@ mod tests {
         assert_eq!(candidates[0].instruction_address, 0x0800_0040);
         assert_eq!(candidates[1].instruction_address, 0x0800_0000);
         assert_eq!(candidates[2].instruction_address, 0x0800_0080);
+    }
+
+    #[test]
+    fn effect_graph_prewarm_candidate_marks_memory_tail_warmup() {
+        let candidate = RuntimeGbaEffectGraphPrewarmCandidate::new(0x0800_0040, ArmExecutionMode::Thumb, 8, true, true).into_warmup_candidate();
+
+        assert!(candidate.starts_at_memory_effect());
+        assert_eq!(candidate.instruction_address(), 0x0800_0040);
     }
 }

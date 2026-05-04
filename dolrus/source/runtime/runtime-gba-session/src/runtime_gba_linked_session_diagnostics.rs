@@ -204,7 +204,9 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     effect_graph_startup_summary_miss_samples: Vec<RuntimeGbaEffectGraphStartupSummarySample>,
     effect_graph_startup_prewarm_candidate_count: usize,
     effect_graph_startup_prewarm_candidate_instruction_count: u64,
+    effect_graph_startup_prewarm_memory_tail_candidate_count: usize,
     effect_graph_startup_prewarm_success_count: usize,
+    effect_graph_startup_prewarm_memory_tail_success_count: usize,
     effect_graph_refinement_publication_spawn_count: u64,
     effect_graph_refinement_publication_complete_count: u64,
     effect_graph_refinement_publication_skip_count: u64,
@@ -220,7 +222,9 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     effect_graph_refinement_publication_build_elapsed_nanoseconds: u64,
     effect_graph_refinement_publication_prewarm_candidate_count: usize,
     effect_graph_refinement_publication_prewarm_candidate_instruction_count: u64,
+    effect_graph_refinement_publication_prewarm_memory_tail_candidate_count: usize,
     effect_graph_refinement_publication_prewarm_success_count: usize,
+    effect_graph_refinement_publication_prewarm_memory_tail_success_count: usize,
     display_state_sample_count: u64,
     display_mode_sample_counts: [u64; GBA_DISPLAY_MODE_DIAGNOSTIC_BUCKET_COUNT],
     objects_enabled_sample_count: u64,
@@ -569,8 +573,16 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
         self.effect_graph_startup_prewarm_candidate_instruction_count
     }
 
+    pub const fn effect_graph_startup_prewarm_memory_tail_candidate_count(&self) -> usize {
+        self.effect_graph_startup_prewarm_memory_tail_candidate_count
+    }
+
     pub const fn effect_graph_startup_prewarm_success_count(&self) -> usize {
         self.effect_graph_startup_prewarm_success_count
+    }
+
+    pub const fn effect_graph_startup_prewarm_memory_tail_success_count(&self) -> usize {
+        self.effect_graph_startup_prewarm_memory_tail_success_count
     }
 
     pub const fn effect_graph_refinement_publication_spawn_count(&self) -> u64 {
@@ -633,8 +645,16 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
         self.effect_graph_refinement_publication_prewarm_candidate_instruction_count
     }
 
+    pub const fn effect_graph_refinement_publication_prewarm_memory_tail_candidate_count(&self) -> usize {
+        self.effect_graph_refinement_publication_prewarm_memory_tail_candidate_count
+    }
+
     pub const fn effect_graph_refinement_publication_prewarm_success_count(&self) -> usize {
         self.effect_graph_refinement_publication_prewarm_success_count
+    }
+
+    pub const fn effect_graph_refinement_publication_prewarm_memory_tail_success_count(&self) -> usize {
+        self.effect_graph_refinement_publication_prewarm_memory_tail_success_count
     }
 
     pub const fn display_state_sample_count(&self) -> u64 {
@@ -1265,12 +1285,18 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
         &mut self,
         candidate_count: usize,
         candidate_instruction_count: u64,
+        memory_tail_candidate_count: usize,
         success_count: usize,
+        memory_tail_success_count: usize,
     ) {
         self.snapshot.effect_graph_startup_prewarm_candidate_count = candidate_count;
         self.snapshot
             .effect_graph_startup_prewarm_candidate_instruction_count = candidate_instruction_count;
+        self.snapshot
+            .effect_graph_startup_prewarm_memory_tail_candidate_count = memory_tail_candidate_count;
         self.snapshot.effect_graph_startup_prewarm_success_count = success_count;
+        self.snapshot
+            .effect_graph_startup_prewarm_memory_tail_success_count = memory_tail_success_count;
     }
 
     pub(crate) fn refresh_effect_graph_refinement_publication_state(
@@ -1309,14 +1335,20 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
         &mut self,
         candidate_count: usize,
         candidate_instruction_count: u64,
+        memory_tail_candidate_count: usize,
         success_count: usize,
+        memory_tail_success_count: usize,
     ) {
         self.snapshot
             .effect_graph_refinement_publication_prewarm_candidate_count = candidate_count;
         self.snapshot
             .effect_graph_refinement_publication_prewarm_candidate_instruction_count = candidate_instruction_count;
         self.snapshot
+            .effect_graph_refinement_publication_prewarm_memory_tail_candidate_count = memory_tail_candidate_count;
+        self.snapshot
             .effect_graph_refinement_publication_prewarm_success_count = success_count;
+        self.snapshot
+            .effect_graph_refinement_publication_prewarm_memory_tail_success_count = memory_tail_success_count;
     }
 
     fn record_runtime_state(

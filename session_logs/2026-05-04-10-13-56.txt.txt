@@ -1,0 +1,28 @@
+Continued `docs/architecture/gba-performance-next-architecture-wins.md` from the memory-tail prewarm priority checkpoint.
+
+Implemented memory-tail warmup attribution across the conservative graph-to-machine bridge:
+
+- `GbaMachineArm7tdmiRomBlockWarmupCandidate` now preserves whether a graph candidate starts at the first memory effect in an executable span.
+- `RuntimeGbaEffectGraphPrewarmCandidate::into_warmup_candidate` carries that provenance into the machine warmup request.
+- `GbaLinkedSession::warm_arm7tdmi_rom_block_cache_for_all_machines_with_outcome` now returns a small warmup outcome with total successes and memory-tail successes while preserving the existing `usize` convenience method.
+- Runtime diagnostics and `app-headless gba-boot-smoke` JSON/stdout now report `memory_tail_prewarm` for startup and refined publication warmups.
+- Added a unit test proving memory-tail prewarm candidates keep the provenance bit when converted to machine warmup candidates.
+
+Captured a new Mario & Luigi diagnostics smoke:
+
+- `captures/gba-boot-smoke-mario-luigi-effect-graph-memory-tail-warmup-attribution-2026-05-04.json`
+- Result: `VisibleProgress`.
+- Startup summary: `1326/12964`, executable candidates `1272`, candidate instructions `21123`.
+- Startup warmup: `prewarm=58/64`, `memory_tail_prewarm=58/64`, `startup_prewarm_instructions=4096`.
+- Refined publication: `spawned=1`, `completed=1`, `published=true`, `build_ns=177000`, `prewarm=5/5`, `memory_tail_prewarm=0/0`.
+- Direct-safe span path remains active: `direct_safe_run_candidates=106047/289027/max15`, `direct_safe_span_runs=331758/463981/max15`.
+
+Verification:
+
+- `cargo fmt`.
+- `cargo test -p emulation-session-orchestrator -p runtime-gba-session -p app-headless -p emulation-gba-machine`.
+- Mario & Luigi release diagnostics smoke listed above.
+
+Next useful step:
+
+- Use the new memory-tail warmup success signal to inspect whether graph-selected memory-tail blocks enter the existing direct-safe span executor with enough contiguous direct-safe memory ops to justify an explicit graph-selected direct-safe span/effect-IR lowering path.

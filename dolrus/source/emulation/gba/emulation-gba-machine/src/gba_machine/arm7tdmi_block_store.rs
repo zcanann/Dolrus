@@ -73,6 +73,7 @@ pub struct GbaMachineArm7tdmiRomBlockWarmupCandidate {
     instruction_address: u32,
     execution_mode: ArmExecutionMode,
     max_instruction_count: u16,
+    starts_at_memory_effect: bool,
 }
 
 impl GbaMachineArm7tdmiRomBlockWarmupCandidate {
@@ -92,7 +93,13 @@ impl GbaMachineArm7tdmiRomBlockWarmupCandidate {
             instruction_address,
             execution_mode,
             max_instruction_count,
+            starts_at_memory_effect: false,
         }
+    }
+
+    pub const fn with_memory_effect_start(mut self) -> Self {
+        self.starts_at_memory_effect = true;
+        self
     }
 
     pub const fn instruction_address(self) -> u32 {
@@ -105,6 +112,10 @@ impl GbaMachineArm7tdmiRomBlockWarmupCandidate {
 
     pub const fn max_instruction_count(self) -> u16 {
         self.max_instruction_count
+    }
+
+    pub const fn starts_at_memory_effect(self) -> bool {
+        self.starts_at_memory_effect
     }
 
     fn compile_op_limit(self) -> usize {
