@@ -1,0 +1,24 @@
+Task:
+- Continued runtime direct-safe cleanup after the store fence diagnostic checkpoint.
+
+Changes:
+- Added `GbaMemoryMapDirectSafeLoadSurface::IoDmaWord`.
+- DMA word direct-safe loads are allowed only when both halfwords of the aligned word are inside the DMA register window.
+- Kept byte and halfword access rejected through the word surface.
+- Updated machine region facts to classify DMA word surfaces as IO.
+- Added memory-map and machine direct-tail parity tests for DMA word loads.
+
+Findings:
+- The prior load-side direct-safe miss leader at `0x0DC` was a DMA word load over DMA3 count/control.
+- After the change, Mario & Luigi diagnostics smoke no longer reports `0x0DC` under `direct_safe_miss_io_offsets_load`.
+- Remaining load-side IO offsets are small stragglers:
+  - `0x200=12`, `0x102=7`, `0x080=6`, `0x082=6`, `0x140=5`, `0x106=4`
+- Store-side pressure remains dominated by DMA/IRQ/display fences, not easy side-effect-free reads.
+
+Validation:
+- `cargo test -p emulation-gba-memory exposes_only_narrow_side_effect_free_mmio_load_surfaces`
+- `cargo test -p emulation-gba-machine dma_word_load`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-direct-safe-dma-word-loads-2026-05-04.json"`
+  - Result: VisibleProgress.
+- `cargo test --workspace`
+  - Result: passed.
