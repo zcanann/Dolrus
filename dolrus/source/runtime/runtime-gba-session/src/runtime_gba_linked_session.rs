@@ -1,7 +1,8 @@
 use crate::RuntimeGbaLinkedSessionPublishedFrame;
 use crate::runtime_gba_linked_machine_stepper::RuntimeGbaLinkedMachineStepper;
 use crate::runtime_gba_linked_session_diagnostics::{
-    RuntimeGbaEffectGraphStartupSummarySample, RuntimeGbaLinkedSessionDiagnosticsAccumulator, RuntimeGbaLinkedSessionDiagnosticsSnapshot,
+    RuntimeGbaEffectGraphStartupSummarySample, RuntimeGbaEffectGraphStartupSummaryShapeSample, RuntimeGbaLinkedSessionDiagnosticsAccumulator,
+    RuntimeGbaLinkedSessionDiagnosticsSnapshot,
 };
 use crate::runtime_gba_linked_session_step_window::{RuntimeGbaLinkedSessionStepBoundaryState, RuntimeGbaLinkedSessionStepWindowPolicy};
 use crate::runtime_gba_rom_load_plan_cache::{load_cached_rom_load_plan_from_path, load_cached_rom_startup_effect_graph_analysis_from_path};
@@ -12,7 +13,7 @@ use crate::{
 };
 use common_errors::DolrusError;
 use emulation_arm_core::ArmExecutionMode;
-use emulation_common_effect_graph::{EffectGraphExecutableSpanEntryKind, EffectGraphExecutableSpanRecord, EffectInstructionSet};
+use emulation_common_effect_graph::{EffectGraphExecutableSpanEntryKind, EffectGraphExecutableSpanRecord, EffectGraphSummaryRecord, EffectInstructionSet};
 use emulation_gba_audio::GbaAudioStereoSample;
 use emulation_gba_cartridge::GbaCartridgeRomLoadPlan;
 use emulation_gba_machine::{
@@ -564,6 +565,9 @@ fn run_linked_session_worker(
                         diagnostics_snapshot
                             .effect_graph_startup_summary_miss_samples()
                             .to_vec(),
+                        diagnostics_snapshot
+                            .effect_graph_startup_summary_shape_samples()
+                            .to_vec(),
                     ));
                 }
                 diagnostics_accumulator.clear_effect_graph_startup_summary_miss_samples();
@@ -703,6 +707,7 @@ fn spawn_effect_graph_refinement_publication_worker(
     startup_effect_graph_publication: RuntimeGbaEffectGraphStartupSummaryPublication,
     rom_load_plan: Arc<GbaCartridgeRomLoadPlan>,
     miss_samples: Vec<RuntimeGbaEffectGraphStartupSummarySample>,
+    hot_summary_shape_samples: Vec<RuntimeGbaEffectGraphStartupSummaryShapeSample>,
 ) -> JoinHandle<RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome> {
     thread::spawn(move || {
         if !startup_effect_graph_publication.can_publish_refined_analysis() {
@@ -718,7 +723,11 @@ fn spawn_effect_graph_refinement_publication_worker(
             build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_samples(rom_load_plan.visible_rom_bytes(), None, &miss_samples);
         let build_elapsed_nanoseconds = saturating_nanoseconds(build_started_at.elapsed());
         let seed_addresses = refined_analysis.seed_addresses();
-        let prewarm_candidates = effect_graph_prewarm_candidates(refined_analysis.startup_analysis(), EFFECT_GRAPH_REFINEMENT_MAX_PREWARM_CANDIDATE_COUNT);
+        let prewarm_candidates = effect_graph_prewarm_candidates_for_analysis_and_hot_summary_shapes(
+            refined_analysis.startup_analysis(),
+            &hot_summary_shape_samples,
+            EFFECT_GRAPH_REFINEMENT_MAX_PREWARM_CANDIDATE_COUNT,
+        );
         let outcome = RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
             seed_address_count: seed_addresses.unique_seed_address_count(),
             seeded_sample_count: seed_addresses.seeded_sample_count(),
@@ -740,6 +749,27 @@ fn effect_graph_prewarm_candidates(
     let mut candidates = Vec::new();
     collect_effect_graph_refinement_prewarm_candidates(analysis.arm_linear_bundle().executable_spans(), &mut candidates);
     collect_effect_graph_refinement_prewarm_candidates(analysis.thumb_linear_bundle().executable_spans(), &mut candidates);
+    finalize_effect_graph_prewarm_candidates(candidates, max_candidate_count)
+}
+
+fn effect_graph_prewarm_candidates_for_analysis_and_hot_summary_shapes(
+    analysis: &RuntimeGbaEffectGraphStartupAnalysis,
+    hot_summary_shape_samples: &[RuntimeGbaEffectGraphStartupSummaryShapeSample],
+    max_candidate_count: usize,
+) -> Vec<GbaMachineArm7tdmiRomBlockWarmupCandidate> {
+    let mut candidates = Vec::new();
+    for hot_summary_shape_sample in hot_summary_shape_samples {
+        collect_effect_graph_summary_record_prewarm_candidates(hot_summary_shape_sample.summary_record(), &mut candidates);
+    }
+    collect_effect_graph_refinement_prewarm_candidates(analysis.arm_linear_bundle().executable_spans(), &mut candidates);
+    collect_effect_graph_refinement_prewarm_candidates(analysis.thumb_linear_bundle().executable_spans(), &mut candidates);
+    finalize_effect_graph_prewarm_candidates(candidates, max_candidate_count)
+}
+
+fn finalize_effect_graph_prewarm_candidates(
+    mut candidates: Vec<RuntimeGbaEffectGraphPrewarmCandidate>,
+    max_candidate_count: usize,
+) -> Vec<GbaMachineArm7tdmiRomBlockWarmupCandidate> {
     sort_effect_graph_prewarm_candidates(&mut candidates);
     dedup_effect_graph_prewarm_candidates_by_key(&mut candidates);
     candidates
@@ -806,6 +836,58 @@ fn collect_effect_graph_refinement_prewarm_candidates(
             executable_span.entry_kind() == EffectGraphExecutableSpanEntryKind::FirstMemoryEffect,
         ))
     }));
+}
+
+fn collect_effect_graph_summary_record_prewarm_candidates(
+    summary_record: EffectGraphSummaryRecord,
+    candidates: &mut Vec<RuntimeGbaEffectGraphPrewarmCandidate>,
+) {
+    if !summary_record.is_straight_line_optimizable_candidate() {
+        return;
+    }
+    let execution_mode = match summary_record.instruction_set() {
+        EffectInstructionSet::ARM7TDMI_ARM => ArmExecutionMode::Arm,
+        EffectInstructionSet::ARM7TDMI_THUMB => ArmExecutionMode::Thumb,
+        _ => return,
+    };
+    let Some(entry_address) = u32::try_from(summary_record.entry_address()).ok() else {
+        return;
+    };
+    candidates.push(RuntimeGbaEffectGraphPrewarmCandidate::new(
+        entry_address,
+        execution_mode,
+        summary_record.instruction_count(),
+        summary_record.has_memory_effect(),
+        false,
+    ));
+
+    let Some(first_memory_effect_address) = summary_record.first_memory_effect_address() else {
+        return;
+    };
+    if first_memory_effect_address == summary_record.entry_address() {
+        return;
+    }
+    let Some(first_memory_effect_address_u32) = u32::try_from(first_memory_effect_address).ok() else {
+        return;
+    };
+    let Some(byte_count) = summary_record
+        .end_address_exclusive()
+        .checked_sub(first_memory_effect_address)
+    else {
+        return;
+    };
+    let instruction_width_bytes = execution_mode.instruction_width_bytes() as u64;
+    let instruction_count = u32::try_from(byte_count / instruction_width_bytes)
+        .ok()
+        .filter(|instruction_count| *instruction_count != 0)
+        .unwrap_or(summary_record.instruction_count());
+    candidates.push(RuntimeGbaEffectGraphPrewarmCandidate::new(
+        first_memory_effect_address_u32,
+        execution_mode,
+        instruction_count,
+        summary_record.has_memory_effect(),
+        true,
+    ));
 }
 
 fn saturating_nanoseconds(duration: Duration) -> u64 {
@@ -963,10 +1045,11 @@ fn find_writable_published_frame_slot_index<Frame>(
 #[cfg(test)]
 mod tests {
     use super::{
-        RuntimeGbaEffectGraphPrewarmCandidate, dedup_effect_graph_prewarm_candidates_by_key, find_writable_published_frame_slot_index,
-        sort_effect_graph_prewarm_candidates,
+        RuntimeGbaEffectGraphPrewarmCandidate, collect_effect_graph_summary_record_prewarm_candidates, dedup_effect_graph_prewarm_candidates_by_key,
+        find_writable_published_frame_slot_index, sort_effect_graph_prewarm_candidates,
     };
     use emulation_arm_core::ArmExecutionMode;
+    use emulation_common_effect_graph::{EffectGraphDependencyRange, EffectGraphSummaryRecord, EffectGraphSummaryStatus, EffectInstructionSet};
     use std::sync::Arc;
 
     #[test]
@@ -1028,5 +1111,52 @@ mod tests {
         assert!(candidates[0].starts_at_memory_effect);
         assert_eq!(candidates[1].instruction_address, 0x0800_0040);
         assert_eq!(candidates[2].execution_mode, ArmExecutionMode::Arm);
+    }
+
+    #[test]
+    fn hot_summary_prewarm_candidates_include_entry_and_memory_tail() {
+        let summary_record = EffectGraphSummaryRecord::new(
+            0x0800_0000,
+            0x0800_0008,
+            EffectInstructionSet::ARM7TDMI_THUMB,
+            4,
+            true,
+            Some(0x0800_0004),
+            true,
+            1,
+            EffectGraphSummaryStatus::Valid,
+            EffectGraphDependencyRange::default(),
+        );
+        let mut candidates = Vec::new();
+
+        collect_effect_graph_summary_record_prewarm_candidates(summary_record, &mut candidates);
+
+        assert_eq!(candidates.len(), 2);
+        assert_eq!(candidates[0].instruction_address, 0x0800_0000);
+        assert!(!candidates[0].starts_at_memory_effect);
+        assert_eq!(candidates[1].instruction_address, 0x0800_0004);
+        assert_eq!(candidates[1].instruction_count, 2);
+        assert!(candidates[1].starts_at_memory_effect);
+    }
+
+    #[test]
+    fn hot_summary_prewarm_candidates_skip_non_optimizable_summaries() {
+        let summary_record = EffectGraphSummaryRecord::new(
+            0x0800_0000,
+            0x0800_0008,
+            EffectInstructionSet::ARM7TDMI_THUMB,
+            4,
+            true,
+            Some(0x0800_0004),
+            false,
+            1,
+            EffectGraphSummaryStatus::Valid,
+            EffectGraphDependencyRange::default(),
+        );
+        let mut candidates = Vec::new();
+
+        collect_effect_graph_summary_record_prewarm_candidates(summary_record, &mut candidates);
+
+        assert!(candidates.is_empty());
     }
 }

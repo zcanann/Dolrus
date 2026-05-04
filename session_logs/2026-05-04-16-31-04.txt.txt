@@ -1,0 +1,35 @@
+Session: hot summary shape prewarm bridge
+
+Context:
+- Continued runtime performance work after the DMA/PPU safe-IO active-tail fast paths.
+- The latest graph-tail probes showed startup/refined memory-tail warmup existed, but foreground graph direct-safe cursor/candidate counters were mostly null or single-op only.
+
+Changes:
+- Fed hot runtime-observed effect-graph summary shape samples into the background refinement publication worker.
+- Added prewarm candidate collection from each hot straight-line summary record:
+  - summary entry address
+  - first-memory-effect tail address when present and distinct
+- Kept seeded refined-analysis span prewarm as the fallback/secondary candidate source.
+- Added focused runtime-gba-session unit coverage for entry/tail candidate collection and non-optimizable summary filtering.
+- Recorded the new capture in `docs/architecture/gba-performance-next-architecture-wins.md`.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session hot_summary_prewarm_candidates_include_entry_and_memory_tail -- --nocapture`
+- `cargo test -p runtime-gba-session hot_summary_prewarm_candidates_skip_non_optimizable_summaries -- --nocapture`
+- `cargo test -p runtime-gba-session effect_graph_prewarm_dedup_preserves_ranked_candidate_when_duplicates_are_not_adjacent -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-hot-summary-shape-prewarm-2026-05-04.json"`
+- `cargo test --workspace`
+
+Results:
+- Smoke reached `VisibleProgress`.
+- Runtime hot summary shapes were dominated by memory-effect Thumb summaries.
+- Foreground graph contact moved from the prior null result to:
+  - `graph_direct_safe_cursors=1527/4450/max3`
+  - `graph_direct_safe_candidates=1527/4450/max3`
+  - `graph_direct_safe_span_runs=2693/5510/max3`
+- Refined prewarm filled the cap: `prewarm=64/64`, `memory_tail_prewarm=13/13`, `memory_tail_direct_safe=13/13/max3`.
+
+Next:
+- This is the first meaningful bridge from graph summaries into active-tail runtime execution, but max graph-backed run length is still tiny.
+- Next runtime work should lower longer hot summary regions, or mixed direct-safe/generic graph spans, instead of relying on tail-overlap direct-safe spans only.
