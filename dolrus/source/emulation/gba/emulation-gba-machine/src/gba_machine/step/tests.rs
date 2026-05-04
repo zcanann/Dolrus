@@ -901,9 +901,12 @@ fn instruction_runtime_boundary_requeries_after_post_instruction_dma() {
     assert_eq!(performance_counters.proven_exact_boundary_runtime_flush_count(), 0);
     assert_eq!(performance_counters.generic_runtime_flush_count(), 1);
     assert_eq!(performance_counters.generic_runtime_flush_without_proof_count(), 1);
+    assert_eq!(performance_counters.generic_runtime_flush_after_post_instruction_dma_count(), 1);
+    assert_eq!(performance_counters.generic_runtime_flush_after_post_instruction_dma_with_proof_count(), 1);
+    assert_eq!(performance_counters.generic_runtime_flush_after_post_instruction_dma_without_proof_count(), 0);
     assert_eq!(
         performance_counters.generic_runtime_flush_without_proof_handler_counts()[GbaMachineArm7tdmiPerformanceHandlerKind::ThumbBranch.index()],
-        1
+        0
     );
     assert_eq!(performance_counters.runtime_quiet_window_query_count(), 1);
     assert_eq!(performance_counters.exact_runtime_boundary_cycle_count(), 1);

@@ -822,9 +822,9 @@ fn execute_arm7tdmi_instruction_budget(
                 GbaMachineInstructionRuntimeWindow::new(&mut batched_instruction_runtime_cycle_count, 0, &mut batched_instruction_runtime_quiet_window);
             let current_runtime_quiet_window = instruction_runtime_window.open_quiet_window(machine, available_cycles, runtime_quiet_window_candidate)?;
             let dma_quiet_instruction_source = instruction_source_is_dma_quiet(current_instruction_source, cached_decoded_instruction);
-            let no_proof_thumb_load_store_diagnostic =
+            let thumb_load_store_runtime_flush_diagnostic =
                 if collect_public_step_diagnostics && (current_runtime_quiet_window.is_none() || !dma_quiet_instruction_source) {
-                    no_proof_thumb_load_store_runtime_flush_diagnostic(machine, cached_decoded_instruction)?
+                    thumb_load_store_runtime_flush_diagnostic(machine, cached_decoded_instruction)?
                 } else {
                     None
                 };
@@ -981,7 +981,7 @@ fn execute_arm7tdmi_instruction_budget(
                     &mut runtime_boundary_accumulator,
                     &instruction_step,
                     cached_decoded_instruction.map(|decoded_instruction| decoded_instruction.handler_kind),
-                    no_proof_thumb_load_store_diagnostic,
+                    thumb_load_store_runtime_flush_diagnostic,
                     consumed_instruction_cycle_count,
                     post_instruction_dma_service_summary,
                     step_collection,

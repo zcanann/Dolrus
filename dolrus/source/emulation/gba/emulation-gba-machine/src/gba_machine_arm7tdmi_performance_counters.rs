@@ -1177,6 +1177,8 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     generic_runtime_flush_without_proof_count: u64,
     generic_runtime_flush_after_rejected_proof_count: u64,
     generic_runtime_flush_after_post_instruction_dma_count: u64,
+    generic_runtime_flush_after_post_instruction_dma_with_proof_count: u64,
+    generic_runtime_flush_after_post_instruction_dma_without_proof_count: u64,
     generic_runtime_flush_after_audio_replay_unsafe_count: u64,
     generic_runtime_flush_without_proof_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
     generic_runtime_flush_after_rejected_proof_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
@@ -1192,6 +1194,14 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     generic_runtime_flush_without_proof_thumb_load_store_dma_alignment_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_ALIGNMENT_BUCKET_COUNT],
     generic_runtime_flush_without_proof_thumb_load_store_dma_pending_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_PENDING_BUCKET_COUNT],
     generic_runtime_flush_without_proof_thumb_load_store_dma_control_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_CONTROL_BUCKET_COUNT],
+    generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_effective_register_counts:
+        [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_REGISTER_BUCKET_COUNT],
+    generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_aligned_register_counts:
+        [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_REGISTER_BUCKET_COUNT],
+    generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_alignment_counts:
+        [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_ALIGNMENT_BUCKET_COUNT],
+    generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_pending_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_PENDING_BUCKET_COUNT],
+    generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_control_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_CONTROL_BUCKET_COUNT],
     exact_runtime_boundary_cycle_count: u64,
     scheduler_only_runtime_boundary_count: u64,
     runtime_boundary_live_reconcile_count: u64,
@@ -1395,6 +1405,14 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         self.generic_runtime_flush_after_post_instruction_dma_count
     }
 
+    pub const fn generic_runtime_flush_after_post_instruction_dma_with_proof_count(self) -> u64 {
+        self.generic_runtime_flush_after_post_instruction_dma_with_proof_count
+    }
+
+    pub const fn generic_runtime_flush_after_post_instruction_dma_without_proof_count(self) -> u64 {
+        self.generic_runtime_flush_after_post_instruction_dma_without_proof_count
+    }
+
     pub const fn generic_runtime_flush_after_audio_replay_unsafe_count(self) -> u64 {
         self.generic_runtime_flush_after_audio_replay_unsafe_count
     }
@@ -1477,6 +1495,36 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         self
     ) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_CONTROL_BUCKET_COUNT] {
         self.generic_runtime_flush_without_proof_thumb_load_store_dma_control_counts
+    }
+
+    pub const fn generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_effective_register_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_REGISTER_BUCKET_COUNT] {
+        self.generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_effective_register_counts
+    }
+
+    pub const fn generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_aligned_register_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_REGISTER_BUCKET_COUNT] {
+        self.generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_aligned_register_counts
+    }
+
+    pub const fn generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_alignment_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_ALIGNMENT_BUCKET_COUNT] {
+        self.generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_alignment_counts
+    }
+
+    pub const fn generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_pending_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_PENDING_BUCKET_COUNT] {
+        self.generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_pending_counts
+    }
+
+    pub const fn generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_control_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_CONTROL_BUCKET_COUNT] {
+        self.generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_control_counts
     }
 
     pub const fn exact_runtime_boundary_cycle_count(self) -> u64 {
@@ -2126,11 +2174,57 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     }
 
     #[inline]
-    pub(crate) fn record_generic_runtime_flush_after_post_instruction_dma(&mut self) {
+    pub(crate) fn record_generic_runtime_flush_after_post_instruction_dma(
+        &mut self,
+        had_proven_quiet_window: bool,
+    ) {
         if self.enabled {
             self.generic_runtime_flush_after_post_instruction_dma_count = self
                 .generic_runtime_flush_after_post_instruction_dma_count
                 .saturating_add(1);
+            if had_proven_quiet_window {
+                self.generic_runtime_flush_after_post_instruction_dma_with_proof_count = self
+                    .generic_runtime_flush_after_post_instruction_dma_with_proof_count
+                    .saturating_add(1);
+            } else {
+                self.generic_runtime_flush_after_post_instruction_dma_without_proof_count = self
+                    .generic_runtime_flush_after_post_instruction_dma_without_proof_count
+                    .saturating_add(1);
+            }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_generic_runtime_flush_after_post_instruction_dma_thumb_load_store_diagnostic(
+        &mut self,
+        address: Option<u32>,
+        access_width: Option<Arm7tdmiMemoryAccessWidth>,
+        stored_value: Option<u32>,
+        dma_pending: bool,
+    ) {
+        if self.enabled {
+            let aligned_address = match (address, access_width) {
+                (Some(address), Some(access_width)) => Some(access_width.aligned_address(address)),
+                _ => address,
+            };
+            let effective_dma_register_index = thumb_load_store_dma_register_bucket(address).index();
+            let aligned_dma_register_index = thumb_load_store_dma_register_bucket(aligned_address).index();
+            let dma_alignment_index = thumb_load_store_dma_alignment_bucket(address, access_width).index();
+            let dma_pending_index = thumb_load_store_dma_pending_bucket(address, dma_pending).index();
+            let dma_control_index = thumb_load_store_dma_control_bucket(address, aligned_address, access_width, stored_value, dma_pending).index();
+
+            self.generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_effective_register_counts[effective_dma_register_index] = self
+                .generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_effective_register_counts[effective_dma_register_index]
+                .saturating_add(1);
+            self.generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_aligned_register_counts[aligned_dma_register_index] = self
+                .generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_aligned_register_counts[aligned_dma_register_index]
+                .saturating_add(1);
+            self.generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_alignment_counts[dma_alignment_index] =
+                self.generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_alignment_counts[dma_alignment_index].saturating_add(1);
+            self.generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_pending_counts[dma_pending_index] =
+                self.generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_pending_counts[dma_pending_index].saturating_add(1);
+            self.generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_control_counts[dma_control_index] =
+                self.generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_control_counts[dma_control_index].saturating_add(1);
         }
     }
 
@@ -2915,6 +3009,34 @@ mod tests {
         assert_eq!(
             counters.generic_runtime_flush_without_proof_thumb_load_store_dma_control_counts()
                 [GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket::VBlankPending.index()],
+            1
+        );
+
+        counters.record_generic_runtime_flush_after_post_instruction_dma(true);
+        counters.record_generic_runtime_flush_after_post_instruction_dma(false);
+        counters.record_generic_runtime_flush_after_post_instruction_dma_thumb_load_store_diagnostic(
+            Some(0x0400_00BA),
+            Some(Arm7tdmiMemoryAccessWidth::Word),
+            Some(0x8000_0001),
+            false,
+        );
+
+        assert_eq!(counters.generic_runtime_flush_after_post_instruction_dma_count(), 2);
+        assert_eq!(counters.generic_runtime_flush_after_post_instruction_dma_with_proof_count(), 1);
+        assert_eq!(counters.generic_runtime_flush_after_post_instruction_dma_without_proof_count(), 1);
+        assert_eq!(
+            counters.generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_effective_register_counts()
+                [GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma0Control.index()],
+            1
+        );
+        assert_eq!(
+            counters.generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_aligned_register_counts()
+                [GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket::Dma0Count.index()],
+            1
+        );
+        assert_eq!(
+            counters.generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_control_counts()
+                [GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket::ImmediateNoPending.index()],
             1
         );
     }

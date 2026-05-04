@@ -705,7 +705,7 @@ pub(super) fn service_instruction_runtime_boundaries(
     runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
     instruction_step: &GbaMachineArm7tdmiInstructionStep,
     decoded_handler_kind: Option<DecodedHandlerKind>,
-    no_proof_thumb_load_store_diagnostic: Option<GbaMachineArm7tdmiNoProofThumbLoadStoreDiagnostic>,
+    thumb_load_store_runtime_flush_diagnostic: Option<GbaMachineArm7tdmiThumbLoadStoreRuntimeFlushDiagnostic>,
     active_cycle_count: u32,
     post_instruction_dma_service_summary: Option<GbaMachineDmaServiceSummary>,
     step_collection: GbaMachineStepCollection,
@@ -717,13 +717,18 @@ pub(super) fn service_instruction_runtime_boundaries(
     let Some(audio_mmio_replay_plan) = instruction_step.audio_mmio_replay_plan() else {
         if post_instruction_dma_service_summary.is_some_and(|post_instruction_dma_service_summary| !post_instruction_dma_service_summary.matches_idle_summary())
         {
+            let had_proven_quiet_window = proven_quiet_window.is_some();
             if let Some(proven_quiet_window) = proven_quiet_window {
                 *proven_quiet_window = GbaMachineLocalQuietWindowProof::default();
             }
             machine
                 .arm7tdmi_performance_counters
-                .record_generic_runtime_flush_after_post_instruction_dma();
-            record_generic_runtime_flush_without_proof_diagnostics(machine, decoded_handler_kind, no_proof_thumb_load_store_diagnostic);
+                .record_generic_runtime_flush_after_post_instruction_dma(had_proven_quiet_window);
+            if had_proven_quiet_window {
+                record_generic_runtime_flush_after_post_instruction_dma_diagnostics(machine, thumb_load_store_runtime_flush_diagnostic);
+            } else {
+                record_generic_runtime_flush_without_proof_diagnostics(machine, decoded_handler_kind, thumb_load_store_runtime_flush_diagnostic);
+            }
             return service_runtime_step_cycles(
                 machine,
                 step_outcome,
@@ -734,7 +739,7 @@ pub(super) fn service_instruction_runtime_boundaries(
             );
         }
         if proven_quiet_window.is_none() {
-            record_generic_runtime_flush_without_proof_diagnostics(machine, decoded_handler_kind, no_proof_thumb_load_store_diagnostic);
+            record_generic_runtime_flush_without_proof_diagnostics(machine, decoded_handler_kind, thumb_load_store_runtime_flush_diagnostic);
         }
         return service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler(
             machine,
@@ -758,7 +763,7 @@ pub(super) fn service_instruction_runtime_boundaries(
         machine
             .arm7tdmi_performance_counters
             .record_generic_runtime_flush_after_audio_replay_unsafe();
-        record_generic_runtime_flush_without_proof_diagnostics(machine, decoded_handler_kind, no_proof_thumb_load_store_diagnostic);
+        record_generic_runtime_flush_without_proof_diagnostics(machine, decoded_handler_kind, thumb_load_store_runtime_flush_diagnostic);
         return service_runtime_step_cycles(
             machine,
             step_outcome,
@@ -813,18 +818,34 @@ fn record_generic_runtime_flush_without_proof_handler(
 fn record_generic_runtime_flush_without_proof_diagnostics(
     machine: &mut GbaMachine,
     decoded_handler_kind: Option<DecodedHandlerKind>,
-    no_proof_thumb_load_store_diagnostic: Option<GbaMachineArm7tdmiNoProofThumbLoadStoreDiagnostic>,
+    thumb_load_store_runtime_flush_diagnostic: Option<GbaMachineArm7tdmiThumbLoadStoreRuntimeFlushDiagnostic>,
 ) {
     record_generic_runtime_flush_without_proof_handler(machine, decoded_handler_kind);
-    if let Some(no_proof_thumb_load_store_diagnostic) = no_proof_thumb_load_store_diagnostic {
+    if let Some(thumb_load_store_runtime_flush_diagnostic) = thumb_load_store_runtime_flush_diagnostic {
         machine
             .arm7tdmi_performance_counters
             .record_generic_runtime_flush_without_proof_thumb_load_store_shape_diagnostic(
-                no_proof_thumb_load_store_diagnostic.raw_opcode_bits,
-                no_proof_thumb_load_store_diagnostic.address,
-                no_proof_thumb_load_store_diagnostic.access_width,
-                no_proof_thumb_load_store_diagnostic.stored_value,
-                no_proof_thumb_load_store_diagnostic.dma_pending,
+                thumb_load_store_runtime_flush_diagnostic.raw_opcode_bits,
+                thumb_load_store_runtime_flush_diagnostic.address,
+                thumb_load_store_runtime_flush_diagnostic.access_width,
+                thumb_load_store_runtime_flush_diagnostic.stored_value,
+                thumb_load_store_runtime_flush_diagnostic.dma_pending,
+            );
+    }
+}
+
+fn record_generic_runtime_flush_after_post_instruction_dma_diagnostics(
+    machine: &mut GbaMachine,
+    thumb_load_store_runtime_flush_diagnostic: Option<GbaMachineArm7tdmiThumbLoadStoreRuntimeFlushDiagnostic>,
+) {
+    if let Some(thumb_load_store_runtime_flush_diagnostic) = thumb_load_store_runtime_flush_diagnostic {
+        machine
+            .arm7tdmi_performance_counters
+            .record_generic_runtime_flush_after_post_instruction_dma_thumb_load_store_diagnostic(
+                thumb_load_store_runtime_flush_diagnostic.address,
+                thumb_load_store_runtime_flush_diagnostic.access_width,
+                thumb_load_store_runtime_flush_diagnostic.stored_value,
+                thumb_load_store_runtime_flush_diagnostic.dma_pending,
             );
     }
 }

@@ -1,0 +1,27 @@
+Task:
+- Split runtime diagnostics so post-instruction DMA fallback is no longer attributed as an instruction no-proof miss.
+
+Changes:
+- Renamed the Thumb load/store runtime flush diagnostic helper to reflect that it can feed either no-proof or post-DMA attribution.
+- Added post-instruction DMA runtime counters split by whether the instruction had a proven quiet window.
+- Added post-DMA Thumb load/store DMA buckets for effective register, aligned register, alignment, pending state, and control timing state.
+- Updated app-headless boot-smoke JSON and perf-line output to include the post-DMA proof split and DMA buckets.
+- Kept no-proof handler and Thumb load/store DMA diagnostics reserved for actual no-proof attribution.
+- Updated runtime boundary and performance counter tests for the new attribution contract.
+
+Findings:
+- Mario & Luigi still reaches visible progress with the diagnostics split.
+- The prior DMA-control proof hits now show up under `post_dma_proof=with:2425,without:0` instead of looking like no-proof DMA control misses.
+- Remaining no-proof DMA pressure in the smoke is now mostly DMA3 source/destination setup stores and event-timed DMA2 control writes, which matches the current conservative fence model.
+
+Validation:
+- `cargo test -p emulation-gba-machine thumb_load_store_no_proof_dma_diagnostics_split_effective_aligned_pending_and_control_state -- --nocapture`
+  - Result: passed.
+- `cargo check -p app-headless`
+  - Result: passed.
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-post-dma-proof-diagnostics-2026-05-04.json"`
+  - Result: VisibleProgress, `post_dma_proof=with:2425,without:0`.
+- `cargo test -p emulation-gba-machine instruction_runtime_boundary_requeries_after_post_instruction_dma -- --nocapture`
+  - Result: passed after updating the attribution expectation.
+- `cargo test --workspace`
+  - Result: passed.

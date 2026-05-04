@@ -324,7 +324,7 @@ pub(super) const fn thumb_store_access_width(operation: Arm7tdmiThumbLoadStoreOp
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct GbaMachineArm7tdmiNoProofThumbLoadStoreDiagnostic {
+pub(super) struct GbaMachineArm7tdmiThumbLoadStoreRuntimeFlushDiagnostic {
     pub(super) raw_opcode_bits: u16,
     pub(super) address: Option<u32>,
     pub(super) access_width: Option<Arm7tdmiMemoryAccessWidth>,
@@ -332,10 +332,10 @@ pub(super) struct GbaMachineArm7tdmiNoProofThumbLoadStoreDiagnostic {
     pub(super) dma_pending: bool,
 }
 
-pub(super) fn no_proof_thumb_load_store_runtime_flush_diagnostic(
+pub(super) fn thumb_load_store_runtime_flush_diagnostic(
     machine: &GbaMachine,
     cached_decoded_instruction: Option<CachedDecodedInstruction>,
-) -> Result<Option<GbaMachineArm7tdmiNoProofThumbLoadStoreDiagnostic>, DolrusError> {
+) -> Result<Option<GbaMachineArm7tdmiThumbLoadStoreRuntimeFlushDiagnostic>, DolrusError> {
     let Some(decoded_instruction) = cached_decoded_instruction else {
         return Ok(None);
     };
@@ -344,7 +344,7 @@ pub(super) fn no_proof_thumb_load_store_runtime_flush_diagnostic(
     }
 
     let raw_opcode_bits = decoded_instruction.raw_opcode_bits as u16;
-    Ok(Some(GbaMachineArm7tdmiNoProofThumbLoadStoreDiagnostic {
+    Ok(Some(GbaMachineArm7tdmiThumbLoadStoreRuntimeFlushDiagnostic {
         raw_opcode_bits,
         address: thumb_load_store_runtime_access_address(machine, raw_opcode_bits)?,
         access_width: thumb_load_store_runtime_access_width(raw_opcode_bits),
