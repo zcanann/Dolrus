@@ -362,7 +362,8 @@ impl GbaMachine {
 const fn direct_safe_load_surface_region_kind(surface: GbaMemoryMapDirectSafeLoadSurface) -> GbaMachineExecutionRegionKind {
     match surface {
         GbaMemoryMapDirectSafeLoadSurface::Ewram { .. } => GbaMachineExecutionRegionKind::Ewram,
-        GbaMemoryMapDirectSafeLoadSurface::IoDmaHalfword { .. }
+        GbaMemoryMapDirectSafeLoadSurface::IoDispstatHalfword
+        | GbaMemoryMapDirectSafeLoadSurface::IoDmaHalfword { .. }
         | GbaMemoryMapDirectSafeLoadSurface::IoImeHalfword
         | GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword
         | GbaMemoryMapDirectSafeLoadSurface::IoWaitcntHalfword => GbaMachineExecutionRegionKind::Io,

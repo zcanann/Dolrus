@@ -2,7 +2,10 @@ use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::{
     ARM_GENERAL_REGISTER_COUNT, ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode,
 };
-use emulation_gba_io::{GBA_IO_REGISTER_DMA3DAD_LO_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET};
+use emulation_gba_io::{
+    GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_DMA3DAD_LO_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET,
+    GBA_IO_REGISTER_WAITCNT_OFFSET,
+};
 use emulation_gba_memory::{GbaMemoryMapDirectSafeLoadSurface, GbaMemoryMapDirectSafeStoreSurface};
 
 use super::super::{
@@ -90,6 +93,8 @@ const THUMB_ROM_FIRST_INSTRUCTION_ADDRESS: u32 = 0x0800_0000;
 const THUMB_ROM_LITERAL_DATA_ADDRESS: u32 = 0x0800_0400;
 const THUMB_ROM_BYTE_DATA_ADDRESS: u32 = THUMB_ROM_LITERAL_DATA_ADDRESS + 3;
 const THUMB_ROM_BYTE_DATA_VALUE: u8 = 0xA5;
+const DISPSTAT_ADDRESS: u32 = 0x0400_0000 + GBA_IO_REGISTER_DISPSTAT_OFFSET as u32;
+const DISPSTAT_TEST_VALUE: u16 = 0x0036;
 const DMA3DAD_LO_ADDRESS: u32 = 0x0400_0000 + GBA_IO_REGISTER_DMA3DAD_LO_OFFSET as u32;
 const DMA3DAD_LO_TEST_VALUE: u16 = 0xBEEF;
 const VCOUNT_ADDRESS: u32 = 0x0400_0000 + GBA_IO_REGISTER_VCOUNT_OFFSET as u32;
@@ -454,6 +459,41 @@ fn thumb_immediate_halfword_load_memory_plan_proves_direct_safe_ewram_halfword_s
             local_address: THUMB_DATA_ADDRESS - 0x0200_0000,
         })
     );
+}
+
+#[test]
+fn thumb_immediate_halfword_load_memory_plan_proves_direct_safe_dispstat_halfword_surface() {
+    let mut machine = build_thumb_register_then_immediate_dispstat_load_block_test_machine();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), THUMB_FIRST_INSTRUCTION_ADDRESS);
+    let direct_safe_plan = machine
+        .prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution()
+        .unwrap()
+        .expect("expected the Thumb immediate-offset halfword load to prove a direct-safe DISPSTAT halfword surface");
+
+    assert_eq!(
+        direct_safe_plan.memory_plan_kind(),
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
+    );
+    assert_eq!(direct_safe_plan.access_width(), Arm7tdmiMemoryAccessWidth::Halfword);
+    assert_eq!(direct_safe_plan.address(), DISPSTAT_ADDRESS);
+    assert_eq!(direct_safe_plan.destination_register_index(), 1);
+    assert_eq!(direct_safe_plan.load_surface(), Some(GbaMemoryMapDirectSafeLoadSurface::IoDispstatHalfword));
+    assert!(direct_safe_plan.requires_runtime_flush_after_read());
+
+    let region_facts = direct_safe_plan
+        .load_region_facts()
+        .expect("expected DISPSTAT load proof to carry region facts");
+    let region_flags = region_facts.flags();
+    assert!(region_flags.direct_read());
+    assert!(region_flags.side_effect_free_read());
+    assert!(!region_flags.direct_write());
+    assert!(!region_flags.side_effect_free_write());
+    assert!(!region_flags.invalidates_code_on_write());
+    assert!(!region_flags.timing_sensitive());
+    assert!(region_facts.code_generation_stamp().is_none());
 }
 
 #[test]
@@ -3416,6 +3456,16 @@ fn direct_safe_thumb_immediate_halfword_load_tail_matches_generic_entry_runtime_
 }
 
 #[test]
+fn direct_safe_thumb_immediate_dispstat_halfword_load_tail_matches_generic_entry_runtime_state() {
+    assert_direct_safe_thumb_load_tail_matches_generic_entry_runtime_state(
+        build_thumb_register_then_immediate_dispstat_load_block_test_machine(),
+        build_thumb_register_then_immediate_dispstat_load_block_test_machine(),
+        u32::from(DISPSTAT_TEST_VALUE),
+        "expected the direct-safe machine to execute at least one DISPSTAT halfword load through the direct path",
+    );
+}
+
+#[test]
 fn direct_safe_thumb_immediate_vcount_halfword_load_tail_matches_generic_entry_runtime_state() {
     assert_direct_safe_thumb_load_tail_matches_generic_entry_runtime_state(
         build_thumb_register_then_immediate_vcount_load_block_test_machine(),
@@ -4499,6 +4549,34 @@ fn build_thumb_register_then_immediate_ewram_load_block_test_machine_with_opcode
             register_file.apply_cpsr(program_status_register)?;
             register_file.write_register(1, 0)?;
             register_file.write_register(2, base_register_value)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_thumb_register_then_immediate_dispstat_load_block_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, THUMB_FIRST_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    write_halfword(&mut machine, THUMB_SECOND_INSTRUCTION_ADDRESS, THUMB_LDRH_R1_R2_IMMEDIATE_OPCODE);
+    write_halfword(&mut machine, THUMB_THIRD_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    write_halfword(&mut machine, THUMB_BRANCH_INSTRUCTION_ADDRESS, THUMB_BRANCH_TO_BLOCK_START_OPCODE);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_visible_readback_halfword(GBA_IO_REGISTER_DISPSTAT_OFFSET, DISPSTAT_TEST_VALUE);
+            Ok(())
+        })
+        .unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(1, 0)?;
+            register_file.write_register(2, DISPSTAT_ADDRESS - 14)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
         })
         .unwrap();

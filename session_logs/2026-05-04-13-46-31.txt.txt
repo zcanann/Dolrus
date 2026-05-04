@@ -1,0 +1,28 @@
+Session: 2026-05-04 13:46:31
+
+Focus:
+- Continued the read-side MMIO direct-safe cleanup after DMA halfword reads.
+- Targeted DISPSTAT reads at `0x04000004`, which remained as a small direct-safe miss offset after VCOUNT/DMA/WAITCNT/IME read handling.
+
+Changes:
+- Added `GbaMemoryMapDirectSafeLoadSurface::IoDispstatHalfword`.
+- Exposed DISPSTAT halfword reads as direct-safe MMIO loads.
+- Treated DISPSTAT like VCOUNT in `requires_runtime_flush_after_read()` so volatile PPU status polling cannot stay batched past the read.
+- Added memory-map and active-tail execution coverage for DISPSTAT direct-safe planning/execution.
+- Recorded the smoke result in `docs/architecture/gba-performance-next-architecture-wins.md`.
+
+Validation:
+- `cargo test -p emulation-gba-memory exposes_only_narrow_halfwords_as_direct_safe_mmio_load_surfaces -- --nocapture`
+- `cargo test -p emulation-gba-machine dispstat -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-direct-safe-dispstat-load-flush-2026-05-04.json"`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result:
+- The smoke reached `VisibleProgress`.
+- `0x004` dropped out of the leading direct-safe miss offsets.
+- Remaining leaders are `0x208`, DMA3 register offsets, and smaller timer/key/input-ish offsets. The easy volatile read side is now nearly exhausted.
+
+Next:
+- Do not blindly add MMIO stores to the direct-safe memory-map surface. The existing direct-safe executor does not service post-instruction DMA per batched instruction, and generic MMIO writes route through controller-owned side effects.
+- Next useful runtime slices are either a real MMIO write/fence contract or operation-split diagnostics to identify which remaining offsets are stores vs unsupported ARM operations before changing semantics.

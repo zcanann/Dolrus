@@ -308,7 +308,10 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
     }
 
     pub(super) const fn requires_runtime_flush_after_read(self) -> bool {
-        matches!(self.load_surface(), Some(GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword))
+        matches!(
+            self.load_surface(),
+            Some(GbaMemoryMapDirectSafeLoadSurface::IoDispstatHalfword | GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword)
+        )
     }
 
     #[cfg(test)]
