@@ -1,0 +1,15 @@
+Continued immediately after `ad8a4f0d` in the GBA performance architecture lane.
+
+Tried the next smallest graph-tail metadata refinement:
+- Graph memory-tail direct-safe provenance is now marked across the full contiguous direct-safe run in the cached block op slab, with a decreasing remaining-op count per op.
+- Active-tail cursors that resume inside the same graph-selected direct-safe run can therefore retain graph-tail provenance instead of only the first op knowing it was graph selected.
+- Extended the machine/block-store test to assert the tiny Thumb fixture records graph-tail counts as `2, 1, 0` across two direct-safe ops followed by a non-direct-safe op.
+
+Captured `captures/gba-boot-smoke-mario-luigi-graph-tail-run-marking-2026-05-04.json`.
+Result: Mario & Luigi idle diagnostics still reaches `VisibleProgress`; startup memory-tail direct-safe readiness remains `58/58/max64` with `333` entry instructions. The missing-plan profile remains bounded (`direct_safe_memory_plan_missing=102034`), but there is no useful register-probe reduction (`register_only_run_unavailable=374390`).
+
+Conclusion: range-marking is a reasonable metadata correction, but cursor-side graph-tail inference is not enough. The next meaningful architecture win should add an explicit graph-tail span/IR entry point or another durable execution record consumed by the machine layer.
+
+Verification:
+- `cargo test -p emulation-gba-machine graph_memory_tail_warmup_reports_entry_direct_safe_memory_run_count`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-graph-tail-run-marking-2026-05-04.json"`

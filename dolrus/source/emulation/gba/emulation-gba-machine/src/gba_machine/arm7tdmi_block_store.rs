@@ -895,10 +895,21 @@ impl DecodedBlockOpSlab {
         block_op_index: usize,
         direct_safe_memory_plan_run_op_count: u16,
     ) -> Option<u16> {
-        let graph_memory_tail_direct_safe_run_op_count = self
-            .graph_memory_tail_direct_safe_run_op_counts
-            .get_mut(block_op_index)?;
-        *graph_memory_tail_direct_safe_run_op_count = direct_safe_memory_plan_run_op_count;
+        self.graph_memory_tail_direct_safe_run_op_counts
+            .get(block_op_index)?;
+        let run_op_count = usize::from(direct_safe_memory_plan_run_op_count);
+        let run_end_index = block_op_index.checked_add(run_op_count)?;
+        if run_end_index > self.graph_memory_tail_direct_safe_run_op_counts.len() {
+            return None;
+        }
+
+        for (op_offset, graph_memory_tail_direct_safe_run_op_count) in self.graph_memory_tail_direct_safe_run_op_counts[block_op_index..run_end_index]
+            .iter_mut()
+            .enumerate()
+        {
+            *graph_memory_tail_direct_safe_run_op_count = direct_safe_memory_plan_run_op_count.saturating_sub(u16::try_from(op_offset).ok()?);
+        }
+
         Some(direct_safe_memory_plan_run_op_count)
     }
 
@@ -3592,6 +3603,7 @@ mod tests {
         machine: &GbaMachine,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
+        block_op_offset: usize,
     ) -> u16 {
         let (lane_selector, local_address) = arm7tdmi_block_lane_selector_for_execution_address(&machine.memory_map, instruction_address, execution_mode)
             .unwrap()
@@ -3603,7 +3615,10 @@ mod tests {
             .flatten()
             .unwrap();
         let header = machine.arm7tdmi_block_store.headers.get(block_handle);
-        let first_op_index = usize::try_from(header.first_op_index).unwrap();
+        let first_op_index = usize::try_from(header.first_op_index)
+            .unwrap()
+            .checked_add(block_op_offset)
+            .unwrap();
         machine
             .arm7tdmi_block_store
             .ops
@@ -3757,8 +3772,16 @@ mod tests {
         assert!(outcome.warmed());
         assert_eq!(outcome.direct_safe_memory_plan_run_op_count(), 2);
         assert_eq!(
-            cached_rom_block_graph_memory_tail_direct_safe_run_count(&machine, 0x0800_0000, ArmExecutionMode::Thumb),
+            cached_rom_block_graph_memory_tail_direct_safe_run_count(&machine, 0x0800_0000, ArmExecutionMode::Thumb, 0),
             2
+        );
+        assert_eq!(
+            cached_rom_block_graph_memory_tail_direct_safe_run_count(&machine, 0x0800_0000, ArmExecutionMode::Thumb, 1),
+            1
+        );
+        assert_eq!(
+            cached_rom_block_graph_memory_tail_direct_safe_run_count(&machine, 0x0800_0000, ArmExecutionMode::Thumb, 2),
+            0
         );
     }
 
