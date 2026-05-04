@@ -147,6 +147,42 @@ impl GbaMachineArm7tdmiRomBlockWarmupCandidate {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Arm7tdmiGraphMemoryTailDirectSafeRun {
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    direct_safe_memory_plan_run_op_count: u16,
+}
+
+impl Arm7tdmiGraphMemoryTailDirectSafeRun {
+    const fn new(
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        direct_safe_memory_plan_run_op_count: u16,
+    ) -> Self {
+        Self {
+            instruction_address,
+            execution_mode,
+            direct_safe_memory_plan_run_op_count,
+        }
+    }
+
+    const fn key(self) -> (u8, u32) {
+        graph_memory_tail_direct_safe_run_key(self.execution_mode, self.instruction_address)
+    }
+}
+
+const fn graph_memory_tail_direct_safe_run_key(
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+) -> (u8, u32) {
+    let execution_mode_key = match execution_mode {
+        ArmExecutionMode::Arm => 0,
+        ArmExecutionMode::Thumb => 1,
+    };
+    (execution_mode_key, instruction_address)
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct DecodedBlockHeader {
     pub(super) start_address: u32,
     pub(super) execution_mode: ArmExecutionMode,
@@ -1838,6 +1874,7 @@ pub(super) struct GbaMachineArm7tdmiBlockStore {
     ops: DecodedBlockOpSlab,
     builder_ops: ScratchVec<DecodedBlockOp>,
     shared_rom: Option<Arc<GbaMachineArm7tdmiSharedRomBlockCache>>,
+    graph_memory_tail_direct_safe_runs: Vec<Arm7tdmiGraphMemoryTailDirectSafeRun>,
     thumb_rom: Arm7tdmiBlockLookupLane,
     thumb_iwram: Arm7tdmiBlockLookupLane,
     thumb_ewram: Arm7tdmiBlockLookupLane,
@@ -1854,6 +1891,7 @@ impl GbaMachineArm7tdmiBlockStore {
             ops: DecodedBlockOpSlab::default(),
             builder_ops: ScratchVec::new(),
             shared_rom: None,
+            graph_memory_tail_direct_safe_runs: Vec::new(),
             thumb_rom: Arm7tdmiBlockLookupLane::new(
                 GBA_ROM_LOCAL_BASE_ADDRESS,
                 GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32,
@@ -2008,6 +2046,7 @@ impl GbaMachineArm7tdmiBlockStore {
     fn reset_rom_lanes(&mut self) {
         self.thumb_rom.reset();
         self.arm_rom.reset();
+        self.graph_memory_tail_direct_safe_runs.clear();
         self.shared_rom = None;
     }
 
@@ -2017,6 +2056,7 @@ impl GbaMachineArm7tdmiBlockStore {
     ) {
         self.thumb_rom.reset();
         self.arm_rom.reset();
+        self.graph_memory_tail_direct_safe_runs.clear();
         self.shared_rom = Some(shared_rom);
     }
 
@@ -2121,6 +2161,18 @@ impl GbaMachineArm7tdmiBlockStore {
         );
         self.ops
             .extend_from_prepared_slice(&metadata.ops, &metadata.prepared_metadata);
+        for (block_op, &graph_memory_tail_direct_safe_run_op_count) in metadata.ops.iter().zip(
+            metadata
+                .prepared_metadata
+                .graph_memory_tail_direct_safe_run_op_counts
+                .iter(),
+        ) {
+            self.record_graph_memory_tail_direct_safe_run_op_count(
+                block_op.instruction_address,
+                metadata.execution_mode,
+                graph_memory_tail_direct_safe_run_op_count,
+            );
+        }
         self.cached_block_count = self.cached_block_count.saturating_add(1);
 
         Ok(self.headers.insert(DecodedBlockHeader {
@@ -2151,6 +2203,45 @@ impl GbaMachineArm7tdmiBlockStore {
             _ => return None,
         };
         shared_rom_block_lane.mark_graph_memory_tail_direct_safe_run_op_count(start_address, direct_safe_memory_plan_run_op_count)
+    }
+
+    fn record_graph_memory_tail_direct_safe_run_op_count(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        direct_safe_memory_plan_run_op_count: u16,
+    ) {
+        if direct_safe_memory_plan_run_op_count == 0 {
+            return;
+        }
+        let key = graph_memory_tail_direct_safe_run_key(execution_mode, instruction_address);
+        match self
+            .graph_memory_tail_direct_safe_runs
+            .binary_search_by(|run| run.key().cmp(&key))
+        {
+            Ok(index) => {
+                self.graph_memory_tail_direct_safe_runs[index].direct_safe_memory_plan_run_op_count = self.graph_memory_tail_direct_safe_runs[index]
+                    .direct_safe_memory_plan_run_op_count
+                    .max(direct_safe_memory_plan_run_op_count);
+            }
+            Err(index) => self.graph_memory_tail_direct_safe_runs.insert(
+                index,
+                Arm7tdmiGraphMemoryTailDirectSafeRun::new(instruction_address, execution_mode, direct_safe_memory_plan_run_op_count),
+            ),
+        }
+    }
+
+    fn graph_memory_tail_direct_safe_run_op_count(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> u16 {
+        let key = graph_memory_tail_direct_safe_run_key(execution_mode, instruction_address);
+        self.graph_memory_tail_direct_safe_runs
+            .binary_search_by(|run| run.key().cmp(&key))
+            .ok()
+            .map(|index| self.graph_memory_tail_direct_safe_runs[index].direct_safe_memory_plan_run_op_count)
+            .unwrap_or_default()
     }
 
     fn execution_region_proof_is_current(
@@ -2876,12 +2967,27 @@ impl GbaMachine {
                     candidate.instruction_address(),
                     direct_safe_memory_plan_run_op_count,
                 );
+            self.arm7tdmi_block_store
+                .record_graph_memory_tail_direct_safe_run_op_count(
+                    candidate.instruction_address(),
+                    candidate.execution_mode(),
+                    direct_safe_memory_plan_run_op_count,
+                );
             direct_safe_memory_plan_run_op_count
         } else {
             self.arm7tdmi_block_store
                 .cached_block_entry_direct_safe_memory_plan_run_op_count(block_handle)
                 .unwrap_or_default()
         }
+    }
+
+    pub(super) fn graph_memory_tail_direct_safe_run_op_count_for_active_tail_cursor(
+        &self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> u16 {
+        self.arm7tdmi_block_store
+            .graph_memory_tail_direct_safe_run_op_count(active_block_tail_cursor.instruction_address(), active_block_tail_cursor.execution_mode())
+            .max(active_block_tail_cursor.graph_memory_tail_direct_safe_run_op_count())
     }
 
     #[cfg(test)]
@@ -3867,6 +3973,12 @@ mod tests {
             2
         );
         assert_eq!(
+            machine
+                .arm7tdmi_block_store
+                .graph_memory_tail_direct_safe_run_op_count(0x0800_0000, ArmExecutionMode::Thumb),
+            2
+        );
+        assert_eq!(
             cached_rom_block_graph_memory_tail_direct_safe_run_count(&machine, 0x0800_0000, ArmExecutionMode::Thumb, 1),
             1
         );
@@ -3884,6 +3996,12 @@ mod tests {
 
         assert_eq!(
             cached_rom_block_graph_memory_tail_direct_safe_run_count(&second_machine, 0x0800_0000, ArmExecutionMode::Thumb, 0),
+            2
+        );
+        assert_eq!(
+            second_machine
+                .arm7tdmi_block_store
+                .graph_memory_tail_direct_safe_run_op_count(0x0800_0000, ArmExecutionMode::Thumb),
             2
         );
         assert_eq!(

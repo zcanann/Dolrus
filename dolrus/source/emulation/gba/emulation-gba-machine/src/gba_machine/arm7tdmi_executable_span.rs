@@ -141,7 +141,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
         if machine.execution_diagnostics_enabled() {
             return Ok(None);
         }
-        let graph_memory_tail_run_op_count = active_block_tail_cursor.graph_memory_tail_direct_safe_run_op_count();
+        let graph_memory_tail_run_op_count = machine.graph_memory_tail_direct_safe_run_op_count_for_active_tail_cursor(active_block_tail_cursor);
         if graph_memory_tail_run_op_count == 0 {
             return Ok(None);
         }
@@ -152,7 +152,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
         Ok(Self::new(
             direct_safe_plan.memory_plan_kind(),
             active_block_tail_cursor.instruction_address(),
-            graph_memory_tail_run_op_count.min(active_block_tail_cursor.remaining_direct_safe_memory_plan_run_op_count()),
+            graph_memory_tail_run_op_count,
             Some(direct_safe_plan),
             GbaMachineArm7tdmiDirectSafeExecutableSpanSource::GraphMemoryTail,
         ))
@@ -635,12 +635,19 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         if self.should_skip_register_only_probe() {
             return Ok(GbaMachineArm7tdmiPreRegisterDirectSafeObservation::SpanObserved);
         }
-        if active_block_tail_cursor.graph_memory_tail_direct_safe_run_op_count() == 0 {
+        let graph_memory_tail_run_op_count = machine.graph_memory_tail_direct_safe_run_op_count_for_active_tail_cursor(active_block_tail_cursor);
+        if graph_memory_tail_run_op_count == 0 {
             return Ok(GbaMachineArm7tdmiPreRegisterDirectSafeObservation::NoDirectSafeCursor);
         }
+        machine
+            .arm7tdmi_performance_counters
+            .record_runtime_safe_active_block_tail_graph_direct_safe_cursor_hit(graph_memory_tail_run_op_count);
 
         let Some(candidate_span) = GbaMachineArm7tdmiDirectSafeExecutableSpan::from_graph_memory_tail_active_tail_cursor(machine, active_block_tail_cursor)?
         else {
+            machine
+                .arm7tdmi_performance_counters
+                .record_runtime_safe_active_block_tail_graph_direct_safe_cursor_proof_miss();
             return Ok(GbaMachineArm7tdmiPreRegisterDirectSafeObservation::NoDirectSafeCursor);
         };
         self.observe_direct_safe_span_candidate(machine, active_block_tail_cursor, candidate_span);

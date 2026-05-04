@@ -1,0 +1,28 @@
+Continued GBA runtime IR/span consumption work from the graph-tail direct-safe null result.
+
+Changes:
+- Added a machine-local address-keyed graph memory-tail direct-safe run table in `GbaMachineArm7tdmiBlockStore`.
+- Populated that table from graph memory-tail warmup and from shared ROM block metadata imports.
+- Changed the graph-tail direct-safe span probe to consult the address-keyed table, so it is not limited to block-entry-local metadata.
+- Removed the cursor-local direct-safe run clamp for graph-tail spans; the graph-published run count now drives the graph span length while normal proof/currentness checks still gate execution.
+- Added public runtime diagnostics for graph-tail cursor hits and graph-tail proof misses before candidate/run attribution.
+- Documented the new result in `docs/architecture/gba-performance-next-architecture-wins.md`.
+
+Verification:
+- `cargo test -p emulation-gba-machine graph_memory_tail_warmup_reports_entry_direct_safe_memory_run_count -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_executable_span -- --nocapture`
+- `cargo test -p emulation-gba-machine runtime_safe_active_tail_stitch_counters_reset_while_preserving_enabled_flag -- --nocapture`
+- `cargo test -p app-headless parse_boot_smoke_options_accepts_live_step_collection -- --nocapture`
+- `cargo test --workspace`
+- Release smoke:
+  `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-graph-tail-address-keyed-probe-diagnostics-2026-05-04.json"`
+
+Result:
+- The smoke reached `VisibleProgress`.
+- Startup graph memory-tail readiness remains strong: `memory_tail_direct_safe=58/58/max64`.
+- Foreground graph-tail runtime entry still has no hits: `graph_direct_safe_cursors=0/0/max0`, `proof_miss=0`, `graph_direct_safe_candidates=0/0/max0`, `graph_direct_safe_span_runs=0/0/max0`.
+- This rules out direct-safe proof rejection for this path and shows the active-tail cursor loop never lands on the graph-published tail addresses in this workload.
+
+Next:
+- Stop trying to infer graph consumption only from active-tail cursor probes.
+- Consume graph executable spans at block/span formation or runtime-window planning time, where hot straight-line memory-effect summaries can become durable foreground execution entries.
