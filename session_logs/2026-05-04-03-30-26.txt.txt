@@ -1,0 +1,30 @@
+Session: 2026-05-04 03:30:26 UTC
+
+Goal:
+- Align the effect-graph architecture docs with the simpler runtime model discussed with the owner.
+- Make startup/background analysis explicit, keep foreground execution simple, and avoid clever per-node storage or owned byte copies.
+
+Changes:
+- Updated `docs/architecture/gba-effect-execution-architecture.md`.
+  - Foreground rule is now: ready summary + valid generation + cheap dynamic guards -> fast path; anything else -> interpreter.
+  - Expensive graph/proof/lowering work belongs at ROM select time before `T=0` or on background workers.
+  - Added Squalr-style region vocabulary: `NormalizedRegion`, `ExecutableRegion`, `ExecutionSnapshot`, `BlockSummary`, `FunctionSummary`, `SummaryBundle`.
+  - Clarified that execution snapshots are views over canonical memory, not owned ROM/RAM byte copies.
+  - Added `SummaryBundle` publication model for same-ROM shared immutable analysis.
+  - Reframed invalidation as poisoning plus guards: static generation/epoch checks for staleness, tiny dynamic guards for register-dependent legality/profitability.
+  - Replaced chunk-centric wording with executable-region/shard wording where shards are internal implementation details.
+  - Documented partial IR blocks that can mix basic instruction IR with fat memcpy/fill/poll IR ops.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md`.
+  - Added foreground/startup/background lanes.
+  - Added region-first graph model and no-runtime-byte-copy guardrail.
+  - Added startup analysis, background publishing, summary bundle metrics, poisoned fallback metrics, and dynamic guard metrics to near-term work and measurement rules.
+  - Clarified shared background work is immutable ROM-only; machine-local RAM summaries must remain local behind local epochs.
+
+Verification:
+- `git diff --check`
+- No Rust code changed; workspace tests were not rerun for this docs-only checkpoint.
+
+Next:
+- Implement the region-view execution snapshot surface over canonical ROM/RAM memory.
+- Add startup same-ROM summary bundle publication before `T=0`.
+- Add hot PC/mode sampling into background summary refinement without blocking foreground execution.
