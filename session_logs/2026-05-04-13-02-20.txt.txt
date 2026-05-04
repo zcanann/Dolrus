@@ -1,0 +1,27 @@
+GBA runtime graph-tail direct-safe entry checkpoint.
+
+Context:
+- Continued from the runtime IR/span question after the startup parallelization checkpoint.
+- Goal was the smallest foreground foothold for graph-selected memory-tail spans: make graph-marked direct-safe tails explicit at active-tail execution time, and make diagnostics show whether those spans are actually consumed.
+
+Changes:
+- Exposed the cached active-tail cursor's `graph_memory_tail_direct_safe_run_op_count`.
+- Added a `GraphMemoryTail` source tag to direct-safe executable spans.
+- Added graph-backed direct-safe span candidate/run counters alongside the existing generic direct-safe span counters.
+- Biased the active-tail pre-register path to try a graph-memory-tail direct-safe span first, then fall back to the existing quiet direct-safe cursor probe and register-only path.
+- Added the graph-backed counters to app-headless boot smoke JSON and console diagnostics.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the measurement result.
+
+Validation:
+- `cargo test -p emulation-gba-machine runtime_safe_active_tail_stitch_counters_reset_while_preserving_enabled_flag -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_executable_span -- --nocapture`
+- `cargo test -p app-headless`
+- `cargo test -p emulation-gba-machine graph_memory_tail -- --nocapture`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-graph-tail-direct-safe-runtime-entry-2026-05-04.json"`
+
+Result:
+- The smoke reached `VisibleProgress`.
+- Startup still reports graph-selected direct-safe memory-tail warmup: `memory_tail_direct_safe=58/58/max64`.
+- Foreground graph-backed span counters are zero: `graph_direct_safe_candidates=0/0/max0`, `graph_direct_safe_span_runs=0/0/max0`.
+- This confirms the next runtime task: trace why graph/prewarmed memory-tail direct-safe metadata is not surfacing as active-tail cursor consumption, then make graph-tail span records durable foreground entries instead of relying on opportunistic cursor inference.
