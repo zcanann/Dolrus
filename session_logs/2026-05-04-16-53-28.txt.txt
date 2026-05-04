@@ -1,0 +1,27 @@
+Session: hot-ranked graph prewarm
+
+Context:
+- Continued from the delayed DMA setup checkpoint and the runtime discussion about why the graph/IR architecture is not yielding large foreground wins yet.
+- Tried a larger startup prewarm budget and then a paired summary-entry/tail budget; both were rejected after measurement because they increased load cost too much and did not solve the short graph-span problem.
+
+Changes:
+- Added a runtime hit-count rank to `RuntimeGbaEffectGraphPrewarmCandidate`.
+- Hot summary shape samples now stamp their observed hit count onto both the summary-entry candidate and first-memory-effect tail candidate.
+- Prewarm sorting now prefers runtime-hot candidates ahead of static cold tails while keeping the existing memory-effect/tail bias for candidates with equal heat.
+- Added focused sort coverage proving hot candidates outrank static memory-tail candidates.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session effect_graph_prewarm -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-hot-ranked-graph-prewarm-2026-05-04.json"`
+
+Results:
+- Smoke reached `VisibleProgress`.
+- Startup budget stayed bounded: `startup_prewarm=58/64`, `memory_tail_prewarm=58/64`.
+- Refinement prewarm now keeps runtime-hot entries in the set: `prewarm=62/64` with `memory_tail_prewarm=16/16`.
+- Foreground graph direct-safe contact remains short: `graph_direct_safe_span_runs=1944/4949/max3`.
+- Conclusion: ranking is now less silly for hot graph summaries, but the runtime architecture still needs an actual mixed graph-span/IR executor rather than more block-cache prewarm tuning.
+
+Next:
+- Lower hot straight-line memory-effect summaries into a mixed executable span that can consume register-only prefix/suffix plus direct-safe memory ops under one runtime-window contract.
+- Avoid increasing startup prewarm budgets until the executor has a larger foreground payoff.

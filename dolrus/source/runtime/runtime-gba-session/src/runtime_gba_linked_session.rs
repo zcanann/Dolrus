@@ -100,6 +100,7 @@ struct RuntimeGbaEffectGraphPrewarmCandidate {
     instruction_count: u32,
     has_memory_effect: bool,
     starts_at_memory_effect: bool,
+    runtime_hit_count: u64,
 }
 
 impl RuntimeGbaEffectGraphPrewarmCandidate {
@@ -116,7 +117,16 @@ impl RuntimeGbaEffectGraphPrewarmCandidate {
             instruction_count,
             has_memory_effect,
             starts_at_memory_effect,
+            runtime_hit_count: 0,
         }
+    }
+
+    const fn with_runtime_hit_count(
+        mut self,
+        runtime_hit_count: u64,
+    ) -> Self {
+        self.runtime_hit_count = runtime_hit_count;
+        self
     }
 
     const fn dedup_key(self) -> (u32, u8) {
@@ -759,7 +769,11 @@ fn effect_graph_prewarm_candidates_for_analysis_and_hot_summary_shapes(
 ) -> Vec<GbaMachineArm7tdmiRomBlockWarmupCandidate> {
     let mut candidates = Vec::new();
     for hot_summary_shape_sample in hot_summary_shape_samples {
-        collect_effect_graph_summary_record_prewarm_candidates(hot_summary_shape_sample.summary_record(), &mut candidates);
+        collect_effect_graph_summary_record_prewarm_candidates_with_runtime_hit_count(
+            hot_summary_shape_sample.summary_record(),
+            hot_summary_shape_sample.count(),
+            &mut candidates,
+        );
     }
     collect_effect_graph_refinement_prewarm_candidates(analysis.arm_linear_bundle().executable_spans(), &mut candidates);
     collect_effect_graph_refinement_prewarm_candidates(analysis.thumb_linear_bundle().executable_spans(), &mut candidates);
@@ -791,6 +805,7 @@ fn sort_effect_graph_prewarm_candidates(candidates: &mut [RuntimeGbaEffectGraphP
         right
             .has_memory_effect
             .cmp(&left.has_memory_effect)
+            .then_with(|| right.runtime_hit_count.cmp(&left.runtime_hit_count))
             .then_with(|| right.starts_at_memory_effect.cmp(&left.starts_at_memory_effect))
             .then_with(|| right.instruction_count.cmp(&left.instruction_count))
             .then_with(|| left.instruction_address.cmp(&right.instruction_address))
@@ -838,8 +853,17 @@ fn collect_effect_graph_refinement_prewarm_candidates(
     }));
 }
 
+#[cfg(test)]
 fn collect_effect_graph_summary_record_prewarm_candidates(
     summary_record: EffectGraphSummaryRecord,
+    candidates: &mut Vec<RuntimeGbaEffectGraphPrewarmCandidate>,
+) {
+    collect_effect_graph_summary_record_prewarm_candidates_with_runtime_hit_count(summary_record, 0, candidates);
+}
+
+fn collect_effect_graph_summary_record_prewarm_candidates_with_runtime_hit_count(
+    summary_record: EffectGraphSummaryRecord,
+    runtime_hit_count: u64,
     candidates: &mut Vec<RuntimeGbaEffectGraphPrewarmCandidate>,
 ) {
     if !summary_record.is_straight_line_optimizable_candidate() {
@@ -853,13 +877,16 @@ fn collect_effect_graph_summary_record_prewarm_candidates(
     let Some(entry_address) = u32::try_from(summary_record.entry_address()).ok() else {
         return;
     };
-    candidates.push(RuntimeGbaEffectGraphPrewarmCandidate::new(
-        entry_address,
-        execution_mode,
-        summary_record.instruction_count(),
-        summary_record.has_memory_effect(),
-        false,
-    ));
+    candidates.push(
+        RuntimeGbaEffectGraphPrewarmCandidate::new(
+            entry_address,
+            execution_mode,
+            summary_record.instruction_count(),
+            summary_record.has_memory_effect(),
+            false,
+        )
+        .with_runtime_hit_count(runtime_hit_count),
+    );
 
     let Some(first_memory_effect_address) = summary_record.first_memory_effect_address() else {
         return;
@@ -881,13 +908,16 @@ fn collect_effect_graph_summary_record_prewarm_candidates(
         .ok()
         .filter(|instruction_count| *instruction_count != 0)
         .unwrap_or(summary_record.instruction_count());
-    candidates.push(RuntimeGbaEffectGraphPrewarmCandidate::new(
-        first_memory_effect_address_u32,
-        execution_mode,
-        instruction_count,
-        summary_record.has_memory_effect(),
-        true,
-    ));
+    candidates.push(
+        RuntimeGbaEffectGraphPrewarmCandidate::new(
+            first_memory_effect_address_u32,
+            execution_mode,
+            instruction_count,
+            summary_record.has_memory_effect(),
+            true,
+        )
+        .with_runtime_hit_count(runtime_hit_count),
+    );
 }
 
 fn saturating_nanoseconds(duration: Duration) -> u64 {
@@ -1085,6 +1115,21 @@ mod tests {
         assert_eq!(candidates[0].instruction_address, 0x0800_0040);
         assert_eq!(candidates[1].instruction_address, 0x0800_0000);
         assert_eq!(candidates[2].instruction_address, 0x0800_0080);
+    }
+
+    #[test]
+    fn effect_graph_prewarm_sort_prefers_runtime_hot_candidates_before_static_tails() {
+        let mut candidates = [
+            RuntimeGbaEffectGraphPrewarmCandidate::new(0x0800_0000, ArmExecutionMode::Thumb, 64, true, true),
+            RuntimeGbaEffectGraphPrewarmCandidate::new(0x0800_0040, ArmExecutionMode::Thumb, 16, true, false).with_runtime_hit_count(10),
+            RuntimeGbaEffectGraphPrewarmCandidate::new(0x0800_0080, ArmExecutionMode::Thumb, 8, true, true).with_runtime_hit_count(5),
+        ];
+
+        sort_effect_graph_prewarm_candidates(&mut candidates);
+
+        assert_eq!(candidates[0].instruction_address, 0x0800_0040);
+        assert_eq!(candidates[1].instruction_address, 0x0800_0080);
+        assert_eq!(candidates[2].instruction_address, 0x0800_0000);
     }
 
     #[test]
