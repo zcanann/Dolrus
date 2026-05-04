@@ -1,0 +1,33 @@
+Session: 2026-05-04 03:36:35 UTC
+
+Goal:
+- Start building the simple region/view-based effect graph runtime foundation described in the architecture docs.
+- Avoid runtime byte copies and avoid per-summary owned dependency vectors.
+
+Changes:
+- Added common effect graph region/view primitives:
+  - `EffectGraphNormalizedRegion`: half-open address range.
+  - `EffectGraphExecutableRegion`: borrowed byte surface plus mutability and generation.
+  - `EffectGraphExecutionSnapshot`: sorted executable-region view over canonical memory.
+- Added arena-friendly dependency primitives:
+  - `EffectGraphDependencyRecord`: region index + offset/length + observed generation.
+  - `EffectGraphDependencyRange`: compact range into a dependency arena.
+- Added `EffectGraphSummaryBundle`:
+  - Stores summary records and dependency records in flat vectors.
+  - Provides `summary_is_usable(handle, snapshot)` as the foreground cheap gate skeleton.
+  - Returns false for missing, poisoned, unknown, or generation-stale summaries.
+- Rewired `app-headless gba-effect-graph-audit` to build a borrowed GBA ROM `ExecutionSnapshot` and scan through its `ExecutableRegion`, instead of passing raw ROM slices directly.
+- Added a Mario & Luigi region-view smoke audit capture:
+  `captures/gba-effect-graph-audit-mario-luigi-region-view-smoke-2026-05-04.json`
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-common-effect-graph`
+- `cargo test -p app-headless gba_effect_graph --lib`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-effect-graph-audit --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --max-bytes 1048576 --json-out "C:\Projects\Dolrus\captures\gba-effect-graph-audit-mario-luigi-region-view-smoke-2026-05-04.json"`
+
+Notes / next:
+- The common graph now has the boring foreground predicate shape we want: look up summary, check status and generations, otherwise fallback.
+- Next useful step is to create a GBA startup summary bundle from the static ROM audit path, then expose a no-blocking lookup/import point for runtime code.
+- After that, feed observed hot `{pc, mode}` samples into the bundle builder so we stop optimizing static noise.

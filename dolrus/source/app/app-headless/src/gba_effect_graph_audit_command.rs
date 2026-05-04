@@ -1,6 +1,7 @@
 use anyhow::{Context, Result, bail};
 use emulation_common_effect_graph::{
-    EffectGraphAuditSummary, EffectGraphEdge, EffectGraphInstructionClass, EffectGraphInstructionFacts, EffectInstructionSet, build_effect_graph_audit,
+    EffectGraphAuditSummary, EffectGraphEdge, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability, EffectGraphExecutionSnapshot,
+    EffectGraphInstructionClass, EffectGraphInstructionFacts, EffectGraphNormalizedRegion, EffectInstructionSet, build_effect_graph_audit,
 };
 use serde::Serialize;
 use std::{
@@ -81,9 +82,18 @@ pub fn run_gba_effect_graph_audit_command(arguments: impl IntoIterator<Item = St
         .unwrap_or(rom_bytes.len())
         .min(rom_bytes.len());
     let audited_bytes = &rom_bytes[..audited_byte_count];
+    let execution_snapshot = EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
+        EffectGraphNormalizedRegion::new(GBA_ROM_BASE_ADDRESS, audited_byte_count as u64),
+        audited_bytes,
+        EffectGraphExecutableRegionMutability::Immutable,
+        0,
+    )]);
+    let (_region_index, rom_region) = execution_snapshot
+        .region_containing_address(GBA_ROM_BASE_ADDRESS)
+        .context("GBA ROM audit snapshot did not contain the ROM base address.")?;
 
-    let arm_report = build_effect_graph_audit(collect_arm_linear_instruction_facts(audited_bytes));
-    let thumb_report = build_effect_graph_audit(collect_thumb_linear_instruction_facts(audited_bytes));
+    let arm_report = build_effect_graph_audit(collect_arm_linear_instruction_facts(rom_region));
+    let thumb_report = build_effect_graph_audit(collect_thumb_linear_instruction_facts(rom_region));
     let report = GbaEffectGraphAuditReport {
         rom_path: options.rom_path.display().to_string(),
         rom_byte_count: rom_bytes.len(),
@@ -142,7 +152,8 @@ fn parse_gba_effect_graph_audit_options(arguments: impl IntoIterator<Item = Stri
     })
 }
 
-fn collect_arm_linear_instruction_facts(rom_bytes: &[u8]) -> Vec<EffectGraphInstructionFacts> {
+fn collect_arm_linear_instruction_facts(rom_region: EffectGraphExecutableRegion<'_>) -> Vec<EffectGraphInstructionFacts> {
+    let rom_bytes = rom_region.current_values();
     let aligned_byte_count = rom_bytes.len() & !3;
     let mut facts = Vec::with_capacity(aligned_byte_count / 4);
     let mut offset = 0usize;
@@ -153,7 +164,7 @@ fn collect_arm_linear_instruction_facts(rom_bytes: &[u8]) -> Vec<EffectGraphInst
             rom_bytes[offset + 2],
             rom_bytes[offset + 3],
         ]);
-        let address = GBA_ROM_BASE_ADDRESS + offset as u64;
+        let address = rom_region.base_address() + offset as u64;
         facts.push(classify_arm_instruction(address, opcode));
         offset += 4;
     }
@@ -161,13 +172,14 @@ fn collect_arm_linear_instruction_facts(rom_bytes: &[u8]) -> Vec<EffectGraphInst
     facts
 }
 
-fn collect_thumb_linear_instruction_facts(rom_bytes: &[u8]) -> Vec<EffectGraphInstructionFacts> {
+fn collect_thumb_linear_instruction_facts(rom_region: EffectGraphExecutableRegion<'_>) -> Vec<EffectGraphInstructionFacts> {
+    let rom_bytes = rom_region.current_values();
     let aligned_byte_count = rom_bytes.len() & !1;
     let mut facts = Vec::with_capacity(aligned_byte_count / 2);
     let mut offset = 0usize;
     while offset < aligned_byte_count {
         let opcode = u16::from_le_bytes([rom_bytes[offset], rom_bytes[offset + 1]]);
-        let address = GBA_ROM_BASE_ADDRESS + offset as u64;
+        let address = rom_region.base_address() + offset as u64;
         facts.push(classify_thumb_instruction(address, opcode));
         offset += 2;
     }

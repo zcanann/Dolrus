@@ -1,7 +1,15 @@
 mod effect_graph_audit;
 mod effect_graph_builder;
+mod effect_graph_dependency;
 mod effect_graph_instruction;
+mod effect_graph_region;
+mod effect_graph_snapshot;
+mod effect_graph_summary_bundle;
 
 pub use effect_graph_audit::EffectGraphAuditSummary;
 pub use effect_graph_builder::{EffectGraphBlock, EffectGraphBuildReport, build_effect_graph_audit};
+pub use effect_graph_dependency::{EffectGraphDependencyRange, EffectGraphDependencyRecord};
 pub use effect_graph_instruction::{EffectGraphEdge, EffectGraphEdgeKind, EffectGraphInstructionClass, EffectGraphInstructionFacts, EffectInstructionSet};
+pub use effect_graph_region::{EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability, EffectGraphNormalizedRegion, EffectGraphRegionIndex};
+pub use effect_graph_snapshot::EffectGraphExecutionSnapshot;
+pub use effect_graph_summary_bundle::{EffectGraphSummaryBundle, EffectGraphSummaryHandle, EffectGraphSummaryRecord, EffectGraphSummaryStatus};
