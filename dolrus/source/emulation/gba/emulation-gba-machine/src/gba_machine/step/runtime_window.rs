@@ -76,6 +76,10 @@ impl GbaMachineRuntimeBoundaryReasonSet {
         self.bitmask & (Self::IRQ_ENTRY_DEADLINE_BIT | Self::AUDIO_MMIO_REPLAY_WRITE_BIT) != 0
             && self.bitmask & !(Self::IRQ_ENTRY_DEADLINE_BIT | Self::AUDIO_MMIO_REPLAY_WRITE_BIT) == 0
     }
+
+    pub(super) const fn contains_only_irq_entry_deadline(self) -> bool {
+        self.bitmask == Self::IRQ_ENTRY_DEADLINE_BIT
+    }
 }
 
 impl GbaMachineRuntimeBoundaryReason {
@@ -289,6 +293,14 @@ impl<'window> GbaMachineInstructionRuntimeWindow<'window> {
 
     pub(super) fn is_exactly_full(&self) -> bool {
         *self.batched_cycle_count != 0 && *self.batched_cycle_count == self.deadline_cycle_count
+    }
+
+    pub(super) fn exactly_full_boundary_allows_active_tail_continuation(&self) -> bool {
+        self.is_exactly_full()
+            && self
+                .quiet_window
+                .stopping_reasons
+                .is_some_and(GbaMachineRuntimeBoundaryReasonSet::contains_only_irq_entry_deadline)
     }
 
     pub(super) fn quiet_window_mut_if(

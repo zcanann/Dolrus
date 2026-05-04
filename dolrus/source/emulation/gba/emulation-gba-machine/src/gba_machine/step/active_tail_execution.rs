@@ -128,6 +128,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                 );
             }
             if instruction_runtime_window.is_exactly_full() {
+                let can_reopen_runtime_window_after_boundary = instruction_runtime_window.exactly_full_boundary_allows_active_tail_continuation();
                 flush_active_tail_cycles_and_runtime_window(
                     machine,
                     machine_step_outcome,
@@ -139,6 +140,33 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                 )?;
                 if *available_cycles == 0 {
                     return Ok(None);
+                }
+                if let Some(next_cursor) = runtime_safe_tail_run_step.next_tail_cursor() {
+                    let next_remaining_op_count = if remaining_op_count == 0 {
+                        next_cursor.remaining_runtime_safe_op_count()
+                    } else {
+                        remaining_op_count
+                    };
+                    if next_remaining_op_count != 0
+                        && can_reopen_runtime_window_after_boundary
+                        && try_reopen_runtime_safe_tail_window_after_boundary(machine, &mut instruction_runtime_window, *available_cycles)?
+                    {
+                        if remaining_op_count == 0 {
+                            if direct_safe_executable_span_is_active {
+                                machine
+                                    .arm7tdmi_performance_counters
+                                    .record_runtime_safe_active_block_tail_direct_safe_instruction_stitch();
+                            } else {
+                                machine
+                                    .arm7tdmi_performance_counters
+                                    .record_runtime_safe_active_block_tail_register_run_stitch();
+                            }
+                        }
+                        active_block_tail_cursor = next_cursor;
+                        remaining_op_count = next_remaining_op_count;
+                        register_only_run_setup_is_trusted = !direct_safe_executable_span_is_active;
+                        continue;
+                    }
                 }
                 return next_active_block_tail_execution_source_from_carried_cursor(
                     machine,
@@ -401,6 +429,25 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             step_collection,
         );
     }
+}
+
+fn try_reopen_runtime_safe_tail_window_after_boundary(
+    machine: &mut GbaMachine,
+    instruction_runtime_window: &mut GbaMachineInstructionRuntimeWindow<'_>,
+    available_cycles: u32,
+) -> Result<bool, DolrusError> {
+    if available_cycles == 0 || machine.arm7tdmi_low_power_state.is_some() {
+        return Ok(false);
+    }
+
+    synchronize_arm7tdmi_irq_entry_delay(machine)?;
+    if service_pending_arm7tdmi_interrupt_request_if_delay_elapsed(machine)? {
+        return Ok(false);
+    }
+
+    Ok(instruction_runtime_window
+        .open_quiet_window(machine, available_cycles, true)?
+        .is_some_and(instruction_runtime_quiet_window_allows_prebatching))
 }
 
 fn trusted_active_block_tail_source_after_flushing_active_cycles(

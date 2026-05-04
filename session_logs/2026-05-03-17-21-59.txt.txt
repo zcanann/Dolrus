@@ -1,0 +1,21 @@
+Session log 2026-05-03 17:21:59
+
+Continued the GBA performance architecture work after the owner profile showed desktop CPU was still effectively unchanged.
+
+Completed:
+- Let the runtime-safe active-tail runner keep ownership across an exact IRQ-entry scheduler boundary when it can safely reopen a proven quiet window and continue from the carried runtime-safe cursor.
+- Added the runtime-window query needed to distinguish a carriable IRQ-only scheduler boundary from eventful PPU/audio/timer boundaries before flushing the window.
+- Kept eventful exact boundaries on the old outer-loop path after an initial broader attempt changed the Mario & Luigi idle smoke result to EndedOnSolidWhiteFrame. That unsafe diagnostics capture was discarded.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine runtime_safe --lib
+- cargo test -p emulation-gba-machine direct_safe --lib
+- cargo test -p emulation-gba-machine executable_span --lib
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --gba-count 4 --step-collection diagnostics --duration-seconds 2 --poll-ms 16 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-04-tail-window-irq-continuation-diagnostics.json"
+
+Result:
+- Corrected diagnostics stayed VisibleProgress for both idle and tap-a-start.
+- Idle direct-safe span counters were effectively unchanged at 172633/233933/max15, confirming this is a safe stepping/tail ownership cleanup rather than the main performance win.
+- The next high-leverage work remains unified EffectTape execution and ROM/span facts that reduce active-tail orchestration, not more narrow direct-safe opcode expansion.
