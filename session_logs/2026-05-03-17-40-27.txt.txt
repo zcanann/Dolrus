@@ -1,0 +1,20 @@
+GBA performance architecture work continued against docs/architecture/gba-performance-next-architecture-wins.md, staying on the effect/span path rather than further small runtime service trims.
+
+Implemented trusted carried-cursor direct-safe block-transfer proof for active-tail executable spans:
+- Added trusted Thumb and ARM block-transfer proof entry points that can prove a carried next cursor without requiring that the cursor match the current PC.
+- Kept the current-cursor direct-safe block-transfer paths on the existing current-execution proof guard.
+- Wired the span preproof path to the trusted block-transfer proovers so direct-safe spans can carry block-transfer effects across a preceding direct-safe memory op.
+- Conservatively rejected ARM block transfers with PC as base in these direct-safe block-transfer proovers.
+- Added a regression test that executes a Thumb direct-safe store followed by a carried Thumb store-multiple block transfer in one executable span.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine contiguous_direct_safe_thumb_store_tail_carries_block_transfer_plan --lib
+- cargo test -p emulation-gba-machine direct_safe --lib
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --gba-count 4 --step-collection diagnostics --duration-seconds 2 --poll-ms 16 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-04-trusted-block-transfer-span-preproof-diagnostics.json"
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario tap-a-start --gba-count 4 --step-collection diagnostics --duration-seconds 2 --poll-ms 16 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-2026-05-04-trusted-block-transfer-span-preproof-tap-rerun-diagnostics.json"
+
+Observed result:
+- The first full smoke produced VisibleProgress for idle and one transient EndedOnSolidWhiteFrame for tap-a-start; rerunning tap-a-start produced VisibleProgress.
+- The meaningful counter movement is real: direct_safe_miss_reasons no longer reports cursor_mismatch in the final rerun, while the previous baseline was roughly cursor_mismatch=3601. The remaining block-transfer misses are unsupported_region/store_multiple_no_pc IO cases, so the next span work should target safe IO/runtime-window modeling rather than more current-cursor fixes.

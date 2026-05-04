@@ -1004,15 +1004,17 @@ impl GbaMachine {
         }
 
         let block_transfer_plan =
-            if let Some(block_transfer_plan) = self.prove_direct_safe_thumb_pop_no_program_counter_block_transfer(active_block_tail_cursor)? {
+            if let Some(block_transfer_plan) = self.prove_direct_safe_thumb_pop_no_program_counter_block_transfer(active_block_tail_cursor, true)? {
                 block_transfer_plan
             } else if let Some(block_transfer_plan) =
-                self.prove_direct_safe_thumb_load_multiple_writeback_no_program_counter_block_transfer(active_block_tail_cursor)?
+                self.prove_direct_safe_thumb_load_multiple_writeback_no_program_counter_block_transfer(active_block_tail_cursor, true)?
             {
                 block_transfer_plan
-            } else if let Some(block_transfer_plan) = self.prove_direct_safe_thumb_push_block_transfer(active_block_tail_cursor)? {
+            } else if let Some(block_transfer_plan) = self.prove_direct_safe_thumb_push_block_transfer(active_block_tail_cursor, true)? {
                 block_transfer_plan
-            } else if let Some(block_transfer_plan) = self.prove_direct_safe_thumb_store_multiple_no_program_counter_block_transfer(active_block_tail_cursor)? {
+            } else if let Some(block_transfer_plan) =
+                self.prove_direct_safe_thumb_store_multiple_no_program_counter_block_transfer(active_block_tail_cursor, true)?
+            {
                 block_transfer_plan
             } else {
                 self.arm7tdmi_performance_counters
@@ -1031,6 +1033,37 @@ impl GbaMachine {
         if !self.direct_safe_thumb_block_transfer_plan_is_current(&block_transfer_plan)? {
             self.arm7tdmi_performance_counters
                 .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::DirectSafeMemoryPlanStale);
+            return Ok(None);
+        }
+
+        Ok(Some(block_transfer_plan))
+    }
+
+    pub(super) fn prove_trusted_executable_direct_safe_thumb_block_transfer_plan_for_cursor(
+        &self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan>, DolrusError> {
+        if self.execution_diagnostics_enabled() {
+            return Ok(None);
+        }
+
+        let block_transfer_plan =
+            if let Some(block_transfer_plan) = self.prove_direct_safe_thumb_pop_no_program_counter_block_transfer(active_block_tail_cursor, false)? {
+                block_transfer_plan
+            } else if let Some(block_transfer_plan) =
+                self.prove_direct_safe_thumb_load_multiple_writeback_no_program_counter_block_transfer(active_block_tail_cursor, false)?
+            {
+                block_transfer_plan
+            } else if let Some(block_transfer_plan) = self.prove_direct_safe_thumb_push_block_transfer(active_block_tail_cursor, false)? {
+                block_transfer_plan
+            } else if let Some(block_transfer_plan) =
+                self.prove_direct_safe_thumb_store_multiple_no_program_counter_block_transfer(active_block_tail_cursor, false)?
+            {
+                block_transfer_plan
+            } else {
+                return Ok(None);
+            };
+        if !self.direct_safe_thumb_block_transfer_plan_is_current(&block_transfer_plan)? {
             return Ok(None);
         }
 
@@ -1190,8 +1223,9 @@ impl GbaMachine {
     fn prove_direct_safe_thumb_pop_no_program_counter_block_transfer(
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        require_current_execution: bool,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan>, DolrusError> {
-        if !self.direct_safe_thumb_block_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
+        if require_current_execution && !self.direct_safe_thumb_block_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
             return Ok(None);
         }
 
@@ -1251,8 +1285,9 @@ impl GbaMachine {
     fn prove_direct_safe_thumb_push_block_transfer(
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        require_current_execution: bool,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan>, DolrusError> {
-        if !self.direct_safe_thumb_block_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
+        if require_current_execution && !self.direct_safe_thumb_block_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
             return Ok(None);
         }
 
@@ -1314,8 +1349,9 @@ impl GbaMachine {
     fn prove_direct_safe_thumb_load_multiple_writeback_no_program_counter_block_transfer(
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        require_current_execution: bool,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan>, DolrusError> {
-        if !self.direct_safe_thumb_block_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
+        if require_current_execution && !self.direct_safe_thumb_block_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
             return Ok(None);
         }
 
@@ -1373,8 +1409,9 @@ impl GbaMachine {
     fn prove_direct_safe_thumb_store_multiple_no_program_counter_block_transfer(
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        require_current_execution: bool,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan>, DolrusError> {
-        if !self.direct_safe_thumb_block_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
+        if require_current_execution && !self.direct_safe_thumb_block_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
             return Ok(None);
         }
 
@@ -1468,21 +1505,47 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let block_transfer_plan =
-            if let Some(block_transfer_plan) = self.prove_direct_safe_arm_load_multiple_no_program_counter_block_transfer(active_block_tail_cursor)? {
-                block_transfer_plan
-            } else if let Some(block_transfer_plan) = self.prove_direct_safe_arm_store_multiple_no_program_counter_block_transfer(active_block_tail_cursor)? {
-                block_transfer_plan
-            } else {
-                self.arm7tdmi_performance_counters
-                    .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::DirectSafeMemoryPlanMissing);
-                self.arm7tdmi_performance_counters
-                    .record_direct_safe_memory_plan_missing_handler(performance_handler_kind(active_block_tail_cursor.decoded_instruction().handler_kind));
-                return Ok(None);
-            };
+        let block_transfer_plan = if let Some(block_transfer_plan) =
+            self.prove_direct_safe_arm_load_multiple_no_program_counter_block_transfer(active_block_tail_cursor, true)?
+        {
+            block_transfer_plan
+        } else if let Some(block_transfer_plan) = self.prove_direct_safe_arm_store_multiple_no_program_counter_block_transfer(active_block_tail_cursor, true)? {
+            block_transfer_plan
+        } else {
+            self.arm7tdmi_performance_counters
+                .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::DirectSafeMemoryPlanMissing);
+            self.arm7tdmi_performance_counters
+                .record_direct_safe_memory_plan_missing_handler(performance_handler_kind(active_block_tail_cursor.decoded_instruction().handler_kind));
+            return Ok(None);
+        };
         if !self.direct_safe_arm_block_transfer_plan_is_current(&block_transfer_plan)? {
             self.arm7tdmi_performance_counters
                 .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::DirectSafeMemoryPlanStale);
+            return Ok(None);
+        }
+
+        Ok(Some(block_transfer_plan))
+    }
+
+    pub(super) fn prove_trusted_executable_direct_safe_arm_block_transfer_plan_for_cursor(
+        &self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan>, DolrusError> {
+        if self.execution_diagnostics_enabled() {
+            return Ok(None);
+        }
+
+        let block_transfer_plan =
+            if let Some(block_transfer_plan) = self.prove_direct_safe_arm_load_multiple_no_program_counter_block_transfer(active_block_tail_cursor, false)? {
+                block_transfer_plan
+            } else if let Some(block_transfer_plan) =
+                self.prove_direct_safe_arm_store_multiple_no_program_counter_block_transfer(active_block_tail_cursor, false)?
+            {
+                block_transfer_plan
+            } else {
+                return Ok(None);
+            };
+        if !self.direct_safe_arm_block_transfer_plan_is_current(&block_transfer_plan)? {
             return Ok(None);
         }
 
@@ -1649,8 +1712,9 @@ impl GbaMachine {
     fn prove_direct_safe_arm_load_multiple_no_program_counter_block_transfer(
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        require_current_execution: bool,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan>, DolrusError> {
-        if !self.direct_safe_thumb_block_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
+        if require_current_execution && !self.direct_safe_thumb_block_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
             return Ok(None);
         }
         if active_block_tail_cursor.execution_mode() != ArmExecutionMode::Arm {
@@ -1681,7 +1745,11 @@ impl GbaMachine {
         else {
             return Ok(None);
         };
-        if register_list == 0 || decoded_block_data_transfer_opcode.loads_program_counter() || decoded_block_data_transfer_opcode.load_skips_base_writeback() {
+        if register_list == 0
+            || base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            || decoded_block_data_transfer_opcode.loads_program_counter()
+            || decoded_block_data_transfer_opcode.load_skips_base_writeback()
+        {
             return Ok(None);
         }
 
@@ -1734,8 +1802,9 @@ impl GbaMachine {
     fn prove_direct_safe_arm_store_multiple_no_program_counter_block_transfer(
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        require_current_execution: bool,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan>, DolrusError> {
-        if !self.direct_safe_thumb_block_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
+        if require_current_execution && !self.direct_safe_thumb_block_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
             return Ok(None);
         }
         if active_block_tail_cursor.execution_mode() != ArmExecutionMode::Arm {
@@ -1766,7 +1835,7 @@ impl GbaMachine {
         else {
             return Ok(None);
         };
-        if register_list == 0 || register_list & (1 << ARM_PROGRAM_COUNTER_REGISTER_INDEX) != 0 {
+        if register_list == 0 || base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX || register_list & (1 << ARM_PROGRAM_COUNTER_REGISTER_INDEX) != 0 {
             return Ok(None);
         }
 

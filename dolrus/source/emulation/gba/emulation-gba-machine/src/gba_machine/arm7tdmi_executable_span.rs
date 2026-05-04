@@ -738,12 +738,12 @@ fn prove_direct_safe_executable_span_plan_for_trusted_cursor(
 ) -> Result<Option<GbaMachineArm7tdmiDirectSafeExecutableSpanPlan>, DolrusError> {
     if active_block_tail_cursor.memory_plan_kind() == GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbBlockDataTransfer {
         return machine
-            .prove_current_executable_direct_safe_thumb_block_transfer_plan_for_cursor(active_block_tail_cursor)
+            .prove_trusted_executable_direct_safe_thumb_block_transfer_plan_for_cursor(active_block_tail_cursor)
             .map(|plan| plan.map(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::ThumbBlockTransfer));
     }
     if active_block_tail_cursor.memory_plan_kind() == GbaMachineArm7tdmiBlockMemoryPlanKind::ArmBlockDataTransfer {
         return machine
-            .prove_current_executable_direct_safe_arm_block_transfer_plan_for_cursor(active_block_tail_cursor)
+            .prove_trusted_executable_direct_safe_arm_block_transfer_plan_for_cursor(active_block_tail_cursor)
             .map(|plan| plan.map(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::ArmBlockTransfer));
     }
 
