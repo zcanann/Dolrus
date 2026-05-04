@@ -363,6 +363,9 @@ pub struct BootSmokeRuntimeDiagnostics {
     effect_graph_startup_summary_executable_candidate_instruction_count: u64,
     effect_graph_startup_summary_hit_samples: Vec<BootSmokeNamedCounter>,
     effect_graph_startup_summary_miss_samples: Vec<BootSmokeNamedCounter>,
+    effect_graph_startup_prewarm_candidate_count: usize,
+    effect_graph_startup_prewarm_candidate_instruction_count: u64,
+    effect_graph_startup_prewarm_success_count: usize,
     effect_graph_refinement_publication_spawn_count: u64,
     effect_graph_refinement_publication_complete_count: u64,
     effect_graph_refinement_publication_skip_count: u64,
@@ -377,6 +380,7 @@ pub struct BootSmokeRuntimeDiagnostics {
     effect_graph_refinement_publication_ignored_sample_count: u64,
     effect_graph_refinement_publication_build_elapsed_nanoseconds: u64,
     effect_graph_refinement_publication_prewarm_candidate_count: usize,
+    effect_graph_refinement_publication_prewarm_candidate_instruction_count: u64,
     effect_graph_refinement_publication_prewarm_success_count: usize,
     display_state_sample_count: u64,
     display_mode_sample_counts: Vec<BootSmokeNamedCounter>,
@@ -788,6 +792,9 @@ impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagno
             effect_graph_startup_summary_miss_samples: effect_graph_startup_summary_samples_to_named_counters(
                 snapshot.effect_graph_startup_summary_miss_samples(),
             ),
+            effect_graph_startup_prewarm_candidate_count: snapshot.effect_graph_startup_prewarm_candidate_count(),
+            effect_graph_startup_prewarm_candidate_instruction_count: snapshot.effect_graph_startup_prewarm_candidate_instruction_count(),
+            effect_graph_startup_prewarm_success_count: snapshot.effect_graph_startup_prewarm_success_count(),
             effect_graph_refinement_publication_spawn_count: snapshot.effect_graph_refinement_publication_spawn_count(),
             effect_graph_refinement_publication_complete_count: snapshot.effect_graph_refinement_publication_complete_count(),
             effect_graph_refinement_publication_skip_count: snapshot.effect_graph_refinement_publication_skip_count(),
@@ -802,6 +809,8 @@ impl From<RuntimeGbaLinkedSessionDiagnosticsSnapshot> for BootSmokeRuntimeDiagno
             effect_graph_refinement_publication_ignored_sample_count: snapshot.effect_graph_refinement_publication_ignored_sample_count(),
             effect_graph_refinement_publication_build_elapsed_nanoseconds: snapshot.effect_graph_refinement_publication_build_elapsed_nanoseconds(),
             effect_graph_refinement_publication_prewarm_candidate_count: snapshot.effect_graph_refinement_publication_prewarm_candidate_count(),
+            effect_graph_refinement_publication_prewarm_candidate_instruction_count: snapshot
+                .effect_graph_refinement_publication_prewarm_candidate_instruction_count(),
             effect_graph_refinement_publication_prewarm_success_count: snapshot.effect_graph_refinement_publication_prewarm_success_count(),
             display_state_sample_count: snapshot.display_state_sample_count(),
             display_mode_sample_counts: named_counter_vec(&["0", "1", "2", "3", "4", "5", "6", "7"], snapshot.display_mode_sample_counts()),
@@ -1604,7 +1613,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.linked_stepper_parallel_worker_step_elapsed_nanoseconds,
         );
         println!(
-            "  perf: effect_graph startup_summary={}/{} misses={} arm_hits={} thumb_hits={} baseline_hits={} refined_hits={} exec_candidates={} refined_exec_candidates={} exec_candidate_instructions={} current_hit={} hit_pcs=[{}] miss_pcs=[{}]",
+            "  perf: effect_graph startup_summary={}/{} misses={} arm_hits={} thumb_hits={} baseline_hits={} refined_hits={} exec_candidates={} refined_exec_candidates={} exec_candidate_instructions={} startup_prewarm={}/{} startup_prewarm_instructions={} current_hit={} hit_pcs=[{}] miss_pcs=[{}]",
             runtime_diagnostics.effect_graph_startup_summary_hit_count,
             runtime_diagnostics.effect_graph_startup_summary_probe_count,
             runtime_diagnostics.effect_graph_startup_summary_miss_count,
@@ -1615,6 +1624,9 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.effect_graph_startup_summary_executable_candidate_hit_count,
             runtime_diagnostics.effect_graph_startup_summary_refined_executable_candidate_hit_count,
             runtime_diagnostics.effect_graph_startup_summary_executable_candidate_instruction_count,
+            runtime_diagnostics.effect_graph_startup_prewarm_success_count,
+            runtime_diagnostics.effect_graph_startup_prewarm_candidate_count,
+            runtime_diagnostics.effect_graph_startup_prewarm_candidate_instruction_count,
             format_optional_bool(runtime_diagnostics.current_effect_graph_startup_summary_hit),
             top_named_counter_summary(&runtime_diagnostics.effect_graph_startup_summary_hit_samples, 6),
             top_named_counter_summary(&runtime_diagnostics.effect_graph_startup_summary_miss_samples, 6),
@@ -1631,7 +1643,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             );
         }
         println!(
-            "  perf: effect_graph refinement_publication spawned={} completed={} skipped={} no_seed_windows={} insufficient_seed_windows={} pending={} published={} generations={}/{} seeds={} seeded_samples={} ignored_samples={} build_ns={} prewarm={}/{}",
+            "  perf: effect_graph refinement_publication spawned={} completed={} skipped={} no_seed_windows={} insufficient_seed_windows={} pending={} published={} generations={}/{} seeds={} seeded_samples={} ignored_samples={} build_ns={} prewarm={}/{} prewarm_instructions={}",
             runtime_diagnostics.effect_graph_refinement_publication_spawn_count,
             runtime_diagnostics.effect_graph_refinement_publication_complete_count,
             runtime_diagnostics.effect_graph_refinement_publication_skip_count,
@@ -1647,6 +1659,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.effect_graph_refinement_publication_build_elapsed_nanoseconds,
             runtime_diagnostics.effect_graph_refinement_publication_prewarm_success_count,
             runtime_diagnostics.effect_graph_refinement_publication_prewarm_candidate_count,
+            runtime_diagnostics.effect_graph_refinement_publication_prewarm_candidate_instruction_count,
         );
         println!(
             "  perf: arm7tdmi_counters={} generic={} generic_handlers=[{}] thumb_load_store_shapes=[{}] thumb_block_shapes=[{}] active_tail_generic={} runtime_safe_generic={} runtime_safe_stitches={} (register_run={}, instruction={}, direct_safe_instruction={}, generic_instruction={}) direct_safe_run_candidates={}/{}/max{} direct_safe_span_runs={}/{}/max{} stops=[{}] register_only={} register_only_runs={}/{} register_only_miss_handlers=[{}] register_only_tls_miss_shapes=[{}] register_only_tbdt_miss_shapes=[{}] direct_safe={} direct_safe_missing_handlers=[{}] direct_safe_tls_missing_shapes=[{}] direct_safe_tls_shape_reasons=[{}] direct_safe_tls_shape_regions=[{}] direct_safe_tbdt_missing_shapes=[{}] direct_safe_tbdt_shape_reasons=[{}] direct_safe_tbdt_shape_regions=[{}] direct_safe_miss_reasons=[{}] direct_safe_miss_regions=[{}] direct_safe_miss_widths=[{}] quiet_queries={} proven_flushes={}/{} generic_runtime={} generic_sources=no_proof:{},rejected_proof:{},post_dma:{},audio_unsafe:{} no_proof_handlers=[{}] no_proof_tls_shapes=[{}] no_proof_tls_shape_regions=[{}] no_proof_tls_io=[{}] no_proof_dma_effective=[{}] no_proof_dma_aligned=[{}] no_proof_dma_alignment=[{}] no_proof_dma_pending=[{}] no_proof_dma_control=[{}] rejected_proof_handlers=[{}] rejected_proof_reasons=[{}] rejected_proof_sources=[{}] exact_runtime={} scheduler_only={} live_reconcile={} live_sources=[{}] decode_cache={}/{} rom_decode_cache={}/{} shared_rom_decode_pages=hit:{},publish:{} block_cache={}/{} rom_block_cache={}/{} block_compile={}/{}/{} rom_block_compile={}/{}/{} tail_cursor={}/{} fallbacks=[{}]",

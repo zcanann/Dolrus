@@ -1,0 +1,40 @@
+GBA effect graph startup long ROM block warmup
+
+Context
+- Continued after refined graph candidate prewarm proved the machine layer could consume graph facts, but only as address/mode cache fill.
+- The next goal was to let graph candidate length affect actual executable block shape and to move some graph work before T=0 instead of waiting for sparse refinement misses.
+
+Changes
+- Added GbaMachineArm7tdmiRomBlockWarmupCandidate with bounded instruction budgets.
+- Changed ROM block warmup to accept graph candidates and compile up to the requested bounded budget, capped at 64 ops.
+- Taught shared ROM block cache entries to upgrade when a graph warmup asks for a longer block than an existing 16-op MaxOpCount entry.
+- Replaced fixed 16-entry block preparation scratch arrays with block-length vectors so longer warmed blocks can carry active-tail/run metadata.
+- Added startup graph prewarm in the runtime worker before the first emulated cycle, using baseline startup summaries.
+- Kept refined publication prewarm, now also carrying bounded candidate length.
+- Added diagnostics and boot-smoke JSON fields for startup/refined prewarm candidate counts, success counts, and requested instruction budgets.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md with the new checkpoint.
+
+Result
+- Added a regression test proving a shared ROM block already cached at the default 16-op limit can be replaced by a 32-op graph warmup candidate.
+- Mario & Luigi three-second diagnostics smoke reached VisibleProgress.
+- Startup graph prewarm reported 55/64 successful candidates with 4096 bounded requested instructions.
+- Refined publication prewarm reported 14/16 successful candidates with 267 bounded requested instructions.
+- This still routes through conservative block-cache lowering rather than final effect IR, but graph facts can now affect prepared span length and are consumed before foreground execution begins.
+
+Artifacts
+- captures/gba-boot-smoke-mario-luigi-effect-graph-startup-long-rom-block-warmup-2026-05-04.json
+
+Verification
+- cargo fmt
+- cargo test -p emulation-gba-machine graph_warmup_candidate_can_upgrade_existing_shared_rom_block_past_default_compile_limit
+- cargo test -p emulation-gba-machine
+- cargo test -p emulation-session-orchestrator
+- cargo test -p runtime-gba-session
+- cargo test -p app-headless
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-effect-graph-startup-long-rom-block-warmup-2026-05-04.json"
+- cargo test --workspace
+- git diff --check
+
+Next
+- Stop selecting startup prewarm candidates purely by static length. Feed hot summary hit/miss samples back into candidate ranking so startup/imported shared facts prepare blocks the foreground actually enters.
+- Move from longer conservative blocks to direct graph-summary/effect IR execution for register-only and direct-safe memory spans.

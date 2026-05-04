@@ -29,6 +29,7 @@ use super::arm7tdmi_timing::{GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiI
 const GBA_ARM7TDMI_BLOCK_CACHE_PAGE_SIZE_BYTES: u32 = 1024;
 const GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT: u32 = 0x0001_0000;
 pub(super) const GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT: usize = 16;
+const GBA_ARM7TDMI_MAX_GRAPH_WARMUP_BLOCK_OP_COUNT: usize = 64;
 const GBA_ARM7TDMI_NO_BLOCK_OP_OFFSET: u16 = u16::MAX;
 const GBA_EWRAM_BYTE_COUNT: u32 = 0x0004_0000;
 const GBA_EWRAM_START_ADDRESS: u32 = 0x0200_0000;
@@ -65,6 +66,50 @@ pub(super) enum Arm7tdmiBlockExitKind {
     DecodeCacheMiss,
     MaxOpCount,
     PageBoundary,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct GbaMachineArm7tdmiRomBlockWarmupCandidate {
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    max_instruction_count: u16,
+}
+
+impl GbaMachineArm7tdmiRomBlockWarmupCandidate {
+    pub const fn new(
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        max_instruction_count: u16,
+    ) -> Self {
+        let max_instruction_count = if max_instruction_count < GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT as u16 {
+            GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT as u16
+        } else if max_instruction_count > GBA_ARM7TDMI_MAX_GRAPH_WARMUP_BLOCK_OP_COUNT as u16 {
+            GBA_ARM7TDMI_MAX_GRAPH_WARMUP_BLOCK_OP_COUNT as u16
+        } else {
+            max_instruction_count
+        };
+        Self {
+            instruction_address,
+            execution_mode,
+            max_instruction_count,
+        }
+    }
+
+    pub const fn instruction_address(self) -> u32 {
+        self.instruction_address
+    }
+
+    pub const fn execution_mode(self) -> ArmExecutionMode {
+        self.execution_mode
+    }
+
+    pub const fn max_instruction_count(self) -> u16 {
+        self.max_instruction_count
+    }
+
+    fn compile_op_limit(self) -> usize {
+        usize::from(self.max_instruction_count)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -323,7 +368,7 @@ impl Arm7tdmiSharedRomBlockPreparedMetadata {
                 .copied()
                 .map(GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op)
                 .collect(),
-            runtime_safe_active_tail_op_counts: runtime_safe_active_tail_op_counts[..block_ops.len()].into(),
+            runtime_safe_active_tail_op_counts: runtime_safe_active_tail_op_counts.into_boxed_slice(),
             register_only_run_op_counts: register_only_run_op_counts.into_boxed_slice(),
             direct_safe_memory_plan_run_op_counts: direct_safe_memory_plan_run_op_counts.into_boxed_slice(),
         }
@@ -375,6 +420,7 @@ enum Arm7tdmiSharedRomBlockAccess {
     Hit(Arc<Arm7tdmiSharedRomBlockMetadata>),
     NegativeHit,
     Published(Option<Arc<Arm7tdmiSharedRomBlockMetadata>>),
+    Replaced(Arc<Arm7tdmiSharedRomBlockMetadata>),
 }
 
 impl Arm7tdmiSharedRomBlockLane {
@@ -387,6 +433,7 @@ impl Arm7tdmiSharedRomBlockLane {
     fn get_or_build_block(
         &self,
         start_address: u32,
+        requested_max_op_count: usize,
         build_block: impl FnOnce() -> Result<Option<Arm7tdmiSharedRomBlockMetadata>, DolrusError>,
     ) -> Result<Arm7tdmiSharedRomBlockAccess, DolrusError> {
         let entries_by_start_address = match self.entries_by_start_address.read() {
@@ -394,10 +441,16 @@ impl Arm7tdmiSharedRomBlockLane {
             Err(poisoned_guard) => poisoned_guard.into_inner(),
         };
         if let Some(entry) = entries_by_start_address.get(&start_address).cloned() {
-            return Ok(match entry {
-                Arm7tdmiSharedRomBlockEntry::Positive(metadata) => Arm7tdmiSharedRomBlockAccess::Hit(metadata),
-                Arm7tdmiSharedRomBlockEntry::Negative => Arm7tdmiSharedRomBlockAccess::NegativeHit,
-            });
+            let existing_access = match entry {
+                Arm7tdmiSharedRomBlockEntry::Positive(metadata) if shared_rom_block_metadata_satisfies_compile_request(&metadata, requested_max_op_count) => {
+                    Some(Arm7tdmiSharedRomBlockAccess::Hit(metadata))
+                }
+                Arm7tdmiSharedRomBlockEntry::Positive(_) => None,
+                Arm7tdmiSharedRomBlockEntry::Negative => Some(Arm7tdmiSharedRomBlockAccess::NegativeHit),
+            };
+            if let Some(existing_access) = existing_access {
+                return Ok(existing_access);
+            }
         }
         drop(entries_by_start_address);
 
@@ -406,21 +459,28 @@ impl Arm7tdmiSharedRomBlockLane {
             Err(poisoned_guard) => poisoned_guard.into_inner(),
         };
         if let Some(entry) = entries_by_start_address.get(&start_address).cloned() {
-            return Ok(match entry {
-                Arm7tdmiSharedRomBlockEntry::Positive(metadata) => Arm7tdmiSharedRomBlockAccess::Hit(metadata),
-                Arm7tdmiSharedRomBlockEntry::Negative => Arm7tdmiSharedRomBlockAccess::NegativeHit,
-            });
+            match entry {
+                Arm7tdmiSharedRomBlockEntry::Positive(metadata) if shared_rom_block_metadata_satisfies_compile_request(&metadata, requested_max_op_count) => {
+                    return Ok(Arm7tdmiSharedRomBlockAccess::Hit(metadata));
+                }
+                Arm7tdmiSharedRomBlockEntry::Negative => return Ok(Arm7tdmiSharedRomBlockAccess::NegativeHit),
+                Arm7tdmiSharedRomBlockEntry::Positive(_) => {}
+            }
         }
 
         let metadata = build_block()?.map(Arc::new);
-        entries_by_start_address.insert(
-            start_address,
-            match metadata.as_ref() {
-                Some(metadata) => Arm7tdmiSharedRomBlockEntry::Positive(Arc::clone(metadata)),
-                None => Arm7tdmiSharedRomBlockEntry::Negative,
-            },
-        );
-        Ok(Arm7tdmiSharedRomBlockAccess::Published(metadata))
+        let Some(metadata) = metadata else {
+            entries_by_start_address.insert(start_address, Arm7tdmiSharedRomBlockEntry::Negative);
+            return Ok(Arm7tdmiSharedRomBlockAccess::Published(None));
+        };
+        let replaced_existing = entries_by_start_address
+            .insert(start_address, Arm7tdmiSharedRomBlockEntry::Positive(Arc::clone(&metadata)))
+            .is_some();
+        if replaced_existing {
+            Ok(Arm7tdmiSharedRomBlockAccess::Replaced(metadata))
+        } else {
+            Ok(Arm7tdmiSharedRomBlockAccess::Published(Some(metadata)))
+        }
     }
 
     #[cfg(test)]
@@ -430,6 +490,13 @@ impl Arm7tdmiSharedRomBlockLane {
             Err(poisoned_guard) => poisoned_guard.into_inner().len(),
         }
     }
+}
+
+fn shared_rom_block_metadata_satisfies_compile_request(
+    metadata: &Arm7tdmiSharedRomBlockMetadata,
+    requested_max_op_count: usize,
+) -> bool {
+    metadata.ops.len() >= requested_max_op_count || metadata.exit_kind != Arm7tdmiBlockExitKind::MaxOpCount
 }
 
 #[derive(Debug)]
@@ -656,8 +723,8 @@ impl DecodedBlockOpSlab {
         let next_len = self.len().saturating_add(block_ops.len());
         self.reserve_min_capacity(next_len);
         let runtime_safe_active_tail_op_counts = runtime_safe_active_tail_op_counts(block_ops, prefix_metadata);
-        let mut register_only_run_op_counts = [0u16; GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT];
-        let mut direct_safe_memory_plan_run_op_counts = [0u16; GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT];
+        let mut register_only_run_op_counts = vec![0u16; block_ops.len()];
+        let mut direct_safe_memory_plan_run_op_counts = vec![0u16; block_ops.len()];
         let mut next_register_only_break_op_offset = block_ops.len();
         let mut next_register_only_handler_kind = None;
         let mut next_direct_safe_memory_plan_break_op_offset = block_ops.len();
@@ -840,8 +907,8 @@ impl DecodedBlockOpSlab {
 fn runtime_safe_active_tail_op_counts(
     block_ops: &[DecodedBlockOp],
     prefix_metadata: DecodedBlockPrefixMetadata,
-) -> [u16; GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT] {
-    let mut runtime_safe_active_tail_op_counts = [0u16; GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT];
+) -> Vec<u16> {
+    let mut runtime_safe_active_tail_op_counts = vec![0u16; block_ops.len()];
     let first_runtime_fence_op_offset = usize::from(prefix_metadata.first_runtime_fence_op_offset).min(block_ops.len());
     for block_op_offset in 0..block_ops.len() {
         runtime_safe_active_tail_op_counts[block_op_offset] = runtime_safe_active_tail_op_count(block_ops, first_runtime_fence_op_offset, block_op_offset);
@@ -1701,6 +1768,19 @@ impl GbaMachineArm7tdmiBlockStore {
             .store_cached_block_handle(local_address, cached_handle)
     }
 
+    fn cached_block_satisfies_compile_request(
+        &self,
+        block_handle: ArenaHandle,
+        requested_max_op_count: usize,
+    ) -> bool {
+        if !self.headers.is_valid_handle(block_handle) {
+            return false;
+        }
+
+        let header = self.headers.get(block_handle);
+        usize::from(header.op_count) >= requested_max_op_count || header.exit_kind != Arm7tdmiBlockExitKind::MaxOpCount
+    }
+
     fn page_generation(
         &self,
         lane_selector: Arm7tdmiBlockLaneSelector,
@@ -2496,6 +2576,7 @@ impl GbaMachine {
             execution_mode,
             lane_selector,
             local_address,
+            GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT,
         )?;
         if block_lookup.attempted_compile {
             self.arm7tdmi_performance_counters
@@ -2513,11 +2594,13 @@ impl GbaMachine {
         Ok(first_block_op.map(DecodedBlockOp::decoded_instruction))
     }
 
-    pub fn warm_arm7tdmi_rom_block_cache_for_execution_address(
+    pub fn warm_arm7tdmi_rom_block_cache_for_execution_candidate(
         &mut self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
+        candidate: GbaMachineArm7tdmiRomBlockWarmupCandidate,
     ) -> Result<bool, DolrusError> {
+        let instruction_address = candidate.instruction_address();
+        let execution_mode = candidate.execution_mode();
+        let compile_op_limit = candidate.compile_op_limit();
         let Some((lane_selector, local_address)) = arm7tdmi_block_lane_selector_for_execution_address(&self.memory_map, instruction_address, execution_mode)?
         else {
             return Ok(false);
@@ -2529,7 +2612,17 @@ impl GbaMachine {
             .arm7tdmi_block_store
             .cached_block_slot_state(lane_selector, local_address)?
         {
-            return Ok(cached_block_slot_state.is_some());
+            match cached_block_slot_state {
+                Some(block_handle)
+                    if self
+                        .arm7tdmi_block_store
+                        .cached_block_satisfies_compile_request(block_handle, compile_op_limit) =>
+                {
+                    return Ok(true);
+                }
+                None => return Ok(false),
+                Some(_) => {}
+            }
         }
 
         let block_lookup = compile_conservative_block_for_execution_address(
@@ -2540,6 +2633,7 @@ impl GbaMachine {
             execution_mode,
             lane_selector,
             local_address,
+            compile_op_limit,
         )?;
 
         Ok(block_lookup.block_handle.is_some())
@@ -2605,7 +2699,9 @@ fn compile_conservative_block_for_execution_address(
     execution_mode: ArmExecutionMode,
     lane_selector: Arm7tdmiBlockLaneSelector,
     start_local_address: u32,
+    max_op_count: usize,
 ) -> Result<Arm7tdmiBlockCompileLookup, DolrusError> {
+    let max_op_count = max_op_count.clamp(2, usize::from(u16::MAX));
     let page_generation = block_store
         .page_generation(lane_selector, start_local_address)
         .ok_or_else(|| DolrusError::new("ARM7TDMI block cache page generation lookup failed"))?;
@@ -2619,7 +2715,7 @@ fn compile_conservative_block_for_execution_address(
         _ => None,
     };
     if let Some(shared_rom_block_lane) = shared_rom_block_lane {
-        let shared_access = shared_rom_block_lane.get_or_build_block(start_address, || {
+        let shared_access = shared_rom_block_lane.get_or_build_block(start_address, max_op_count, || {
             compile_conservative_rom_block_metadata_for_execution_address(
                 decode_cache,
                 memory_map,
@@ -2627,11 +2723,17 @@ fn compile_conservative_block_for_execution_address(
                 execution_mode,
                 start_local_address,
                 page_end_local_address,
+                max_op_count,
             )
         })?;
-        let attempted_compile = matches!(shared_access, Arm7tdmiSharedRomBlockAccess::Published(_));
+        let attempted_compile = matches!(
+            shared_access,
+            Arm7tdmiSharedRomBlockAccess::Published(_) | Arm7tdmiSharedRomBlockAccess::Replaced(_)
+        );
         return match shared_access {
-            Arm7tdmiSharedRomBlockAccess::Hit(metadata) | Arm7tdmiSharedRomBlockAccess::Published(Some(metadata)) => {
+            Arm7tdmiSharedRomBlockAccess::Hit(metadata)
+            | Arm7tdmiSharedRomBlockAccess::Published(Some(metadata))
+            | Arm7tdmiSharedRomBlockAccess::Replaced(metadata) => {
                 let block_handle = block_store.commit_shared_rom_block_metadata(&metadata, lane_selector, start_local_address, page_generation)?;
                 block_store.cache_block_handle(lane_selector, start_local_address, Some(block_handle))?;
                 Ok(Arm7tdmiBlockCompileLookup {
@@ -2667,7 +2769,7 @@ fn compile_conservative_block_for_execution_address(
         }
 
         block_store.push_builder_op(DecodedBlockOp::from_decoded_instruction(current_instruction_address, decoded_instruction));
-        if block_store.builder_len() >= GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT {
+        if block_store.builder_len() >= max_op_count {
             block_exit_kind = Arm7tdmiBlockExitKind::MaxOpCount;
             break;
         }
@@ -2715,12 +2817,13 @@ fn compile_conservative_rom_block_metadata_for_execution_address(
     execution_mode: ArmExecutionMode,
     start_local_address: u32,
     page_end_local_address: u32,
+    max_op_count: usize,
 ) -> Result<Option<Arm7tdmiSharedRomBlockMetadata>, DolrusError> {
     let instruction_width_bytes = execution_mode.instruction_width_bytes();
     let mut current_instruction_address = start_address;
     let mut current_local_address = start_local_address;
     let mut block_exit_kind = Arm7tdmiBlockExitKind::ConservativeBoundary;
-    let mut block_ops = Vec::with_capacity(GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT);
+    let mut block_ops = Vec::with_capacity(max_op_count);
 
     loop {
         let Some(decoded_instruction) =
@@ -2734,7 +2837,7 @@ fn compile_conservative_rom_block_metadata_for_execution_address(
         }
 
         block_ops.push(DecodedBlockOp::from_decoded_instruction(current_instruction_address, decoded_instruction));
-        if block_ops.len() >= GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT {
+        if block_ops.len() >= max_op_count {
             block_exit_kind = Arm7tdmiBlockExitKind::MaxOpCount;
             break;
         }
@@ -3299,7 +3402,7 @@ mod tests {
         DecodedInstructionFlags, DecodedMemoryKind, DecodedThumbBlockDataTransferOpcode, DecodedTimingKind, GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT,
         GBA_EWRAM_BYTE_COUNT, GBA_IWRAM_BYTE_COUNT, GbaMachine, GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiBlockMemoryPlanKind,
         GbaMachineArm7tdmiBlockStore, GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
-        GbaMachineArm7tdmiSharedRomBlockCache,
+        GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiSharedRomBlockCache, arm7tdmi_block_lane_selector_for_execution_address,
     };
 
     fn build_test_cartridge_rom() -> Vec<u8> {
@@ -3321,6 +3424,23 @@ mod tests {
         let mut rom_bytes = build_test_cartridge_rom();
         rom_bytes[0x0000..0x0004].copy_from_slice(&entry_word.to_le_bytes());
         rom_bytes
+    }
+
+    fn cached_rom_block_op_count(
+        machine: &GbaMachine,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> u16 {
+        let (lane_selector, local_address) = arm7tdmi_block_lane_selector_for_execution_address(&machine.memory_map, instruction_address, execution_mode)
+            .unwrap()
+            .unwrap();
+        let block_handle = machine
+            .arm7tdmi_block_store
+            .cached_block_slot_state(lane_selector, local_address)
+            .unwrap()
+            .flatten()
+            .unwrap();
+        machine.arm7tdmi_block_store.headers.get(block_handle).op_count
     }
 
     #[test]
@@ -3421,6 +3541,34 @@ mod tests {
                 .rom_block_compile_attempt_count(),
             0
         );
+    }
+
+    #[test]
+    fn graph_warmup_candidate_can_upgrade_existing_shared_rom_block_past_default_compile_limit() {
+        let shared_rom_block_cache = Arc::new(GbaMachineArm7tdmiSharedRomBlockCache::new());
+        let mut rom_bytes = build_test_cartridge_rom();
+        for instruction_offset in (0..96).step_by(2) {
+            rom_bytes[instruction_offset..instruction_offset + 2].copy_from_slice(&0x1C00u16.to_le_bytes());
+        }
+        let mut machine = GbaMachine::new().unwrap();
+        machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+        machine.set_shared_arm7tdmi_rom_block_cache(Arc::clone(&shared_rom_block_cache));
+
+        machine
+            .cached_arm7tdmi_block_decoded_instruction_for_execution(None, ArmExecutionMode::Thumb, 0x0800_0000)
+            .unwrap();
+        assert_eq!(
+            cached_rom_block_op_count(&machine, 0x0800_0000, ArmExecutionMode::Thumb),
+            super::GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT as u16
+        );
+
+        let warmed = machine
+            .warm_arm7tdmi_rom_block_cache_for_execution_candidate(GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0000, ArmExecutionMode::Thumb, 32))
+            .unwrap();
+
+        assert!(warmed);
+        assert_eq!(cached_rom_block_op_count(&machine, 0x0800_0000, ArmExecutionMode::Thumb), 32);
+        assert_eq!(shared_rom_block_cache.thumb_rom.cached_entry_count(), 1);
     }
 
     #[test]

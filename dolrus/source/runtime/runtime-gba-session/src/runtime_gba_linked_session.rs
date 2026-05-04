@@ -15,7 +15,9 @@ use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph::{EffectGraphSummaryRecord, EffectInstructionSet};
 use emulation_gba_audio::GbaAudioStereoSample;
 use emulation_gba_cartridge::GbaCartridgeRomLoadPlan;
-use emulation_gba_machine::{GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache, GbaMachineStepCollection};
+use emulation_gba_machine::{
+    GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache, GbaMachineStepCollection,
+};
 use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionStepOutcome};
 use emulation_session_types::SessionId;
 use std::{
@@ -43,6 +45,7 @@ const EFFECT_GRAPH_REFINEMENT_MIN_MISS_SAMPLE_COUNT: u64 = 4_096;
 const EFFECT_GRAPH_REFINEMENT_MIN_UNIQUE_MISS_SAMPLE_COUNT: usize = 8;
 const EFFECT_GRAPH_REFINEMENT_MIN_SEEDED_MISS_SAMPLE_COUNT: u64 = 64;
 const EFFECT_GRAPH_REFINEMENT_MAX_PREWARM_CANDIDATE_COUNT: usize = 64;
+const EFFECT_GRAPH_STARTUP_MAX_PREWARM_CANDIDATE_COUNT: usize = 64;
 
 pub type RuntimeGbaLinkedSessionAudioCallback = Arc<dyn Fn(&[GbaAudioStereoSample]) + Send + Sync>;
 
@@ -84,7 +87,7 @@ struct RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
     seeded_sample_count: u64,
     ignored_sample_count: u64,
     build_elapsed_nanoseconds: u64,
-    prewarm_candidates: Vec<(u32, ArmExecutionMode)>,
+    prewarm_candidates: Vec<GbaMachineArm7tdmiRomBlockWarmupCandidate>,
     published: bool,
     skipped: bool,
 }
@@ -375,6 +378,11 @@ fn run_linked_session_worker(
     let mut step_outcome = GbaLinkedSessionStepOutcome::default();
     let collect_public_step_diagnostics = step_collection.collect_public_step_diagnostics();
     let mut effect_graph_refinement_worker = None;
+    record_effect_graph_startup_candidate_prewarm(
+        linked_session,
+        startup_effect_graph_publication.current_analysis(),
+        &mut diagnostics_accumulator,
+    )?;
 
     while !stop_requested.load(Ordering::Relaxed) {
         let next_pressed_keys_mask = pressed_keys_mask.load(Ordering::Relaxed);
@@ -539,6 +547,28 @@ fn run_linked_session_worker(
     Ok(())
 }
 
+fn record_effect_graph_startup_candidate_prewarm(
+    linked_session: &mut GbaLinkedSession,
+    analysis: &RuntimeGbaEffectGraphStartupAnalysis,
+    diagnostics_accumulator: &mut RuntimeGbaLinkedSessionDiagnosticsAccumulator,
+) -> Result<(), String> {
+    let prewarm_candidates = effect_graph_prewarm_candidates(analysis, EFFECT_GRAPH_STARTUP_MAX_PREWARM_CANDIDATE_COUNT);
+    if prewarm_candidates.is_empty() {
+        return Ok(());
+    }
+
+    let warmed_count = linked_session
+        .warm_arm7tdmi_rom_block_cache_for_all_machines(&prewarm_candidates)
+        .map_err(|error| format!("Live linked GBA session startup effect graph ROM block prewarm failed: {}", error.message()))?;
+    let prewarm_candidate_instruction_count = prewarm_candidates
+        .iter()
+        .map(|candidate| u64::from(candidate.max_instruction_count()))
+        .sum();
+    diagnostics_accumulator.record_effect_graph_startup_prewarm(prewarm_candidates.len(), prewarm_candidate_instruction_count, warmed_count);
+
+    Ok(())
+}
+
 fn record_completed_effect_graph_refinement_publication_worker(
     effect_graph_refinement_worker: &mut Option<JoinHandle<RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome>>,
     diagnostics_accumulator: &mut RuntimeGbaLinkedSessionDiagnosticsAccumulator,
@@ -588,7 +618,16 @@ fn record_effect_graph_refinement_candidate_prewarm(
     let warmed_count = linked_session
         .warm_arm7tdmi_rom_block_cache_for_all_machines(&outcome.prewarm_candidates)
         .map_err(|error| format!("Live linked GBA session effect graph ROM block prewarm failed: {}", error.message()))?;
-    diagnostics_accumulator.record_effect_graph_refinement_publication_prewarm(outcome.prewarm_candidates.len(), warmed_count);
+    let prewarm_candidate_instruction_count = outcome
+        .prewarm_candidates
+        .iter()
+        .map(|candidate| u64::from(candidate.max_instruction_count()))
+        .sum();
+    diagnostics_accumulator.record_effect_graph_refinement_publication_prewarm(
+        outcome.prewarm_candidates.len(),
+        prewarm_candidate_instruction_count,
+        warmed_count,
+    );
 
     Ok(())
 }
@@ -612,8 +651,7 @@ fn spawn_effect_graph_refinement_publication_worker(
             build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_samples(rom_load_plan.visible_rom_bytes(), None, &miss_samples);
         let build_elapsed_nanoseconds = saturating_nanoseconds(build_started_at.elapsed());
         let seed_addresses = refined_analysis.seed_addresses();
-        let prewarm_candidates =
-            effect_graph_refinement_prewarm_candidates(refined_analysis.startup_analysis(), EFFECT_GRAPH_REFINEMENT_MAX_PREWARM_CANDIDATE_COUNT);
+        let prewarm_candidates = effect_graph_prewarm_candidates(refined_analysis.startup_analysis(), EFFECT_GRAPH_REFINEMENT_MAX_PREWARM_CANDIDATE_COUNT);
         let outcome = RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
             seed_address_count: seed_addresses.unique_seed_address_count(),
             seeded_sample_count: seed_addresses.seeded_sample_count(),
@@ -628,10 +666,10 @@ fn spawn_effect_graph_refinement_publication_worker(
     })
 }
 
-fn effect_graph_refinement_prewarm_candidates(
+fn effect_graph_prewarm_candidates(
     analysis: &RuntimeGbaEffectGraphStartupAnalysis,
     max_candidate_count: usize,
-) -> Vec<(u32, ArmExecutionMode)> {
+) -> Vec<GbaMachineArm7tdmiRomBlockWarmupCandidate> {
     let mut candidates = Vec::new();
     collect_effect_graph_refinement_prewarm_candidates(analysis.arm_linear_bundle().summaries(), &mut candidates);
     collect_effect_graph_refinement_prewarm_candidates(analysis.thumb_linear_bundle().summaries(), &mut candidates);
@@ -650,7 +688,9 @@ fn effect_graph_refinement_prewarm_candidates(
     candidates
         .into_iter()
         .take(max_candidate_count)
-        .map(|(instruction_address, execution_mode, _instruction_count)| (instruction_address, execution_mode))
+        .map(|(instruction_address, execution_mode, instruction_count)| {
+            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(instruction_address, execution_mode, u16::try_from(instruction_count).unwrap_or(u16::MAX))
+        })
         .collect()
 }
 
