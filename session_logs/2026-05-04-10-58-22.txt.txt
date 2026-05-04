@@ -1,0 +1,18 @@
+Continued after `ff1eaf67` in the GBA performance architecture lane.
+
+Added direct-safe memory-plan miss IO-bucket attribution:
+- Extended `GbaMachineArm7tdmiPerformanceCounters` so Thumb load/store direct-safe memory-plan miss diagnostics now record IO-address buckets in addition to shape, miss reason, and region.
+- Surfaced the new counter in `app-headless` boot-smoke JSON and the perf summary as `direct_safe_tls_io`.
+- Kept direct-safe memory surfaces conservative; this is attribution for choosing the next runtime-window/MMIO lowering target, not a broadening of direct-safe IO execution.
+
+Captured `captures/gba-boot-smoke-mario-luigi-direct-safe-miss-io-buckets-2026-05-04.json`.
+Result: Mario & Luigi idle diagnostics reaches `VisibleProgress`. The new direct-safe Thumb load/store IO buckets show the unsupported MMIO tail is led by `immediate_store_word:dma=18801`, `immediate_load_halfword:display=14384`, `immediate_store_halfword:interrupt=9290`, and `immediate_load_halfword:interrupt=6170`.
+
+Conclusion: the next meaningful lowering should not treat unsupported IO as a monolith. DMA register writes, display/status reads, and interrupt register traffic are now visible as separate targets for a conservative runtime-window/MMIO path.
+
+Verification so far:
+- `cargo test -p emulation-gba-machine thumb_load_store_shape_counters_reset_while_preserving_enabled_flag`
+- `cargo test -p app-headless boot_smoke_command::tests::top_named_counter_summary_reports_largest_nonzero_counters`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-direct-safe-miss-io-buckets-2026-05-04.json"`
+- `cargo test --workspace`
+- `git diff --check`

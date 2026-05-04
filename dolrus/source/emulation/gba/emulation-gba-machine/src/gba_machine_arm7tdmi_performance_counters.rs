@@ -1123,6 +1123,8 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
         [[u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT]; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT],
     direct_safe_memory_plan_missing_thumb_load_store_shape_region_counts:
         [[u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT]; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT],
+    direct_safe_memory_plan_missing_thumb_load_store_shape_io_address_bucket_counts:
+        [[u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT]; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT],
     register_only_run_unavailable_thumb_load_store_shape_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_COUNT],
 }
 
@@ -1523,6 +1525,22 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         {
             for (region_index, count) in shape_counts.iter().copied().enumerate() {
                 counts[shape_index * GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT + region_index] = count;
+            }
+        }
+        counts
+    }
+
+    pub fn direct_safe_memory_plan_missing_thumb_load_store_shape_io_address_bucket_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_IO_ADDRESS_BUCKET_COUNT] {
+        let mut counts = [0; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_SHAPE_IO_ADDRESS_BUCKET_COUNT];
+        for (shape_index, shape_counts) in self
+            .direct_safe_memory_plan_missing_thumb_load_store_shape_io_address_bucket_counts
+            .iter()
+            .enumerate()
+        {
+            for (bucket_index, count) in shape_counts.iter().copied().enumerate() {
+                counts[shape_index * GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT + bucket_index] = count;
             }
         }
         counts
@@ -2036,10 +2054,13 @@ impl GbaMachineArm7tdmiPerformanceCounters {
             let shape_index = GbaMachineArm7tdmiThumbLoadStoreShape::from_opcode_bits(raw_opcode_bits).index();
             let reason_index = reason.index();
             let region_index = direct_safe_miss_address_region_index(address);
+            let io_address_bucket_index = GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket::from_address(address).index();
             self.direct_safe_memory_plan_missing_thumb_load_store_shape_reason_counts[shape_index][reason_index] =
                 self.direct_safe_memory_plan_missing_thumb_load_store_shape_reason_counts[shape_index][reason_index].saturating_add(1);
             self.direct_safe_memory_plan_missing_thumb_load_store_shape_region_counts[shape_index][region_index] =
                 self.direct_safe_memory_plan_missing_thumb_load_store_shape_region_counts[shape_index][region_index].saturating_add(1);
+            self.direct_safe_memory_plan_missing_thumb_load_store_shape_io_address_bucket_counts[shape_index][io_address_bucket_index] =
+                self.direct_safe_memory_plan_missing_thumb_load_store_shape_io_address_bucket_counts[shape_index][io_address_bucket_index].saturating_add(1);
         }
     }
 
@@ -2431,6 +2452,11 @@ mod tests {
             1
         );
         assert_eq!(
+            counters.direct_safe_memory_plan_missing_thumb_load_store_shape_io_address_bucket_counts()
+                [shape_index * GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT + io_bucket_index],
+            1
+        );
+        assert_eq!(
             counters.direct_safe_memory_plan_missing_access_width_counts()[GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth::Halfword.index()],
             1
         );
@@ -2469,6 +2495,11 @@ mod tests {
         assert_eq!(
             counters.direct_safe_memory_plan_missing_thumb_load_store_shape_region_counts()
                 [shape_index * GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT + 4],
+            0
+        );
+        assert_eq!(
+            counters.direct_safe_memory_plan_missing_thumb_load_store_shape_io_address_bucket_counts()
+                [shape_index * GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT + io_bucket_index],
             0
         );
         assert_eq!(
