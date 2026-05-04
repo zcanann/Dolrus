@@ -1,0 +1,19 @@
+Continued the GBA performance architecture wins lane from `docs/architecture/gba-performance-next-architecture-wins.md`.
+
+Implemented a corrective graph-tail gate for the direct-safe-before-register-probe experiment:
+- Graph memory-tail warmup candidates now mark cached block entries with the entry direct-safe memory-plan run length.
+- Active-tail cursors carry that graph-tail direct-safe mark through continuation cursors.
+- The early direct-safe span observation before the register-only probe now only fires for graph-marked memory-tail entries instead of every multi-op direct-safe memory-plan cursor.
+- Removed the generic contiguous Thumb direct-safe load-tail test assertion that expected all direct-safe tails to skip the register-only miss probe; the new behavior is intentionally graph-tail gated.
+- Added a machine/block-store test assertion that memory-tail warmup stores the graph-tail direct-safe run count on the cached ROM block entry.
+
+Captured `captures/gba-boot-smoke-mario-luigi-graph-tail-gated-direct-safe-entry-2026-05-04.json`.
+Result: Mario & Luigi idle diagnostics still reaches `VisibleProgress`; startup memory-tail direct-safe readiness remains `58/58/max64` with `333` entry instructions. The broad early-entry regression is corrected: `direct_safe_memory_plan_missing=102018`, back near the pre-broad-probe baseline instead of `131923`. The lost tradeoff is explicit too: `register_only_run_unavailable=374056`, so the broad register-probe reduction did not survive the narrow gate.
+
+Updated the architecture wins document with the checkpoint and the next architectural conclusion: graph-selected tails need durable span/IR entry consumption rather than opportunistic active-cursor inference.
+
+Verification:
+- `cargo test -p emulation-gba-machine`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-graph-tail-gated-direct-safe-entry-2026-05-04.json"`
+- `cargo test --workspace`
+- `git diff --check`
