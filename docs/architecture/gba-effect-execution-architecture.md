@@ -11,10 +11,12 @@ The classic interpreter loop pays for fetch, decode/cache lookup, handler select
 Effect execution changes the primitive:
 
 ```text
-PC -> proven effect tape -> apply effects until proof/window breaks -> fallback when uncertain
+PC -> graph facts/routine summary -> lowered effect tape/span -> apply effects until proof/window breaks -> fallback when uncertain
 ```
 
-An effect tape is a compact executable representation of what a short instruction range does under specific proofs:
+The graph is the reasoning representation. The tape/span is the executable representation. An effect graph records what code appears to do; routine/loop summaries propagate those effects across control flow; a tape/span is only emitted after the summary can be proven safe for the current machine state.
+
+An effect summary may include:
 
 - register reads/writes and simple register transforms.
 - memory reads/writes with planned access width and region requirements.
@@ -39,7 +41,24 @@ Effect execution is allowed only when all of these are true:
 
 If a glitch sends PC outside a prepared/provable region, effect lookup must fail cheaply and the interpreter must fetch through the real bus. The effect layer must never answer "this cannot happen."
 
-## The Three Runtime Shapes
+## The Four Runtime Shapes
+
+### EffectGraph
+
+`EffectGraph` is shared analysis infrastructure.
+
+It should live below console-specific machines, in reusable `emulation-common` style crates. GBA feeds ARM7TDMI facts into it. GameCube/Wii should later feed PowerPC facts into the same model. The graph should not know about GBA MMIO or GC hardware directly; those belong in adapter-provided effect tags and proof requirements.
+
+The graph exists to be fast before it is smart:
+
+- instruction facts keyed by address and instruction-set id.
+- basic blocks split by known targets, fallthroughs, terminals, indirects, and unknowns.
+- routine candidates from entries and call-like targets.
+- loop candidates from backedges/SCCs.
+- conservative effect classes: register-only, memory read/write, block memory, branch/call/return, system, unknown.
+- audit counters for "how much of this game could benefit" before we implement another lowering.
+
+The right first graph is a routine-candidate graph, not a perfect decompiler. Unknown exits are allowed. Bad code/data guesses are allowed in static scans as long as they are labeled as upper bounds and can later be filtered by execution-seeded hot PCs.
 
 ### EffectTape
 
@@ -55,7 +74,7 @@ It should initially be small and boring:
 - dependency chunks and observed epochs.
 - stop/fallback reason metadata.
 
-Do not make v1 a general optimizer. The first useful tape can cover direct-safe memory-plan spans that already have known conservative behavior.
+Do not make v1 a general optimizer. The first useful tape can cover direct-safe memory-plan spans that already have known conservative behavior. Longer term, tapes should be emitted from graph-selected blocks, loops, or routine summaries.
 
 ### RuntimeWindow
 
@@ -85,7 +104,19 @@ It answers questions like:
 - span-terminal.
 - unsupported/unknown.
 
-The lattice feeds effect tape construction. Keep it separate so shared immutable ROM facts do not absorb machine-local mutable state.
+The lattice feeds effect graph construction, and the graph feeds effect tape construction. Keep it separate so shared immutable ROM facts do not absorb machine-local mutable state.
+
+## Fast Function Graph Strategy
+
+Build the function graph as cheaply as possible, then refine only where runtime tells us it is hot.
+
+1. Console adapters decode just enough to emit generic instruction facts: address, width, instruction-set id, fallthrough, direct targets, terminal/unknown edges, and coarse effect class.
+2. A common builder sorts facts by address, splits basic blocks, records edges, and identifies routine candidates from entry points and call-like targets.
+3. Indirect branches, returns, dynamic calls, invalid code/data guesses, and unknown opcodes become conservative exits rather than blockers.
+4. Loop detection starts with backedges and graduates to SCCs only after the cheap counters prove it is worth it.
+5. Storage should use compact indices/arenas/sorted vectors. Avoid per-node heap churn in the hot scanner. The graph can be rebuilt or memoized from immutable ROM facts; it should not pull mutable machine state into common infrastructure.
+
+This is intentionally similar to pointer-graph scanning: gather cheap facts, form a graph, choose a plan/kernel from the graph, then execute the selected plan. Do not expand every possible path or every loop iteration unless the graph proves that expansion is the right lowering.
 
 ## Invalidation
 
@@ -182,14 +213,16 @@ PPU can still improve, but it is not the missing representation insight right no
 
 ## Implementation Path
 
-1. Keep refactoring `gba_machine/step.rs` until runtime windows and span/effect entry points are visibly separate.
-2. Add a tiny `EffectTape` type for direct-safe memory-plan spans.
-3. Add executable chunk epochs for mutable executable regions.
-4. Route active-tail execution through "try effect tape, otherwise one instruction fallback."
-5. Teach effect execution to consume a `RuntimeWindow`.
-6. Add ROM fact lattice construction for immutable ROM spans.
-7. Add RAM effect tapes only after epoch invalidation is proven cheap and correct.
-8. Explore loop effects for hot copy/fill/poll shapes.
+1. Add the reusable `emulation-common` effect graph/audit layer.
+2. Add a GBA adapter that can statically scan ROM bytes and emit ARM/Thumb instruction facts.
+3. Run the audit on Mario & Luigi and other ROMs to estimate blocks, routines, loops, memory-effect density, unknown exits, and likely lowering targets.
+4. Add execution-seeded graph facts so hot real PCs filter the static upper bound.
+5. Lower the first selected graph shape into an `EffectTape`/`ExecutableSpan`.
+6. Add executable chunk epochs for mutable executable regions.
+7. Route active-tail execution through "try graph-lowered effect span, otherwise one instruction fallback."
+8. Teach effect execution to consume a `RuntimeWindow`.
+9. Add RAM effect tapes only after epoch invalidation is proven cheap and correct.
+10. Explore loop effects for hot copy/fill/poll shapes.
 
 ## Measurement
 
@@ -204,6 +237,10 @@ Track:
 - runtime-window cycles consumed per tape.
 - boundary-service count reduction.
 - straight tape vs loop effect counts.
+- graph instruction/block/routine/loop counts.
+- indirect/unknown/system exits.
+- memory-effect and block-memory density.
+- static upper-bound counts vs execution-seeded hot graph counts.
 - desktop profile movement in cached dispatch and runtime-boundary buckets.
 
 Success means `execute_next_arm7tdmi_instruction_with_*`, cached-dispatch closure, and runtime-boundary service buckets fall in the real desktop profile.

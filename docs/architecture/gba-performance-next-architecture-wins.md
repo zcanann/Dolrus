@@ -19,24 +19,45 @@ The profile is still dominated by live GBA CPU execution:
 
 Do not celebrate counters that do not remove these buckets or improve four-GBA wall-clock behavior.
 
-## The Three Things That Matter
+## The Four Things That Matter
 
-### 1. Effect Tapes / Executable Spans
+### 1. Shared Effect Graphs / Routine Summaries
+
+The north-star representation is not a tape. A tape is linear and executable; it is a lowering target. The reasoning layer should be an effect graph:
+
+```text
+instruction facts -> block graph -> routine candidates -> loop/effect summaries -> executable lowering
+```
+
+This graph must be reusable infrastructure, not a GBA-only subsystem. GBA supplies ARM7TDMI facts. GameCube/Wii should later supply PowerPC facts. The shared layer belongs under `emulation/emulation-common`, with console-specific adapters at the edges.
+
+The first useful graph does not need a heroic decompiler. It needs to be stupidly fast:
+
+- linearly scan immutable code-like regions and record cheap instruction facts.
+- seed targets from branches/calls as routine candidates.
+- split basic blocks on known targets, fallthroughs, terminals, indirects, and unknowns.
+- count loops with backedges/SCCs before trying to solve them.
+- classify effects into register-only, memory read/write, block memory, branch/call/return, system, and unknown.
+- treat indirects and code/data confusion as conservative exits.
+
+Done when we can audit Mario & Luigi and other ROMs for a credible upper-bound estimate: how many blocks, loops, routine candidates, block-memory spans, copy/fill/poll shapes, and unknown exits are even worth optimizing.
+
+### 2. Effect Tapes / Executable Spans
 
 Hot execution must become "enter prepared effect tape, run until proof breaks" instead of "decode/dispatch/service one instruction at a time."
 
-An effect tape is the GBA equivalent of Squalr's compact scan filter: one representation that covers a range by describing state effects under proof. It should contain:
+An effect tape is the GBA equivalent of Squalr's compact scan filter: one executable representation that covers a range by describing state effects under proof. It is not where we should do most global reasoning. It should be emitted from graph summaries and contain:
 
 - compact effect ops.
 - fetch/timing facts.
 - memory-region proof requirements.
 - stop reasons: event boundary, cycle budget, DMA, IRQ, low-power, PC load, stale proof, self-modifying write, unsupported side effect.
 
-The first useful version should be direct-safe memory-plan spans/effect tapes. A 2026-05-03 Mario & Luigi diagnostics probe saw `direct_safe_run_candidates=67713/186370/max15`, so there is real runway.
+The first useful lowering can still be direct-safe memory-plan spans/effect tapes. A 2026-05-03 Mario & Luigi diagnostics probe saw `direct_safe_run_candidates=67713/186370/max15`, so there is real runway. The missing conceptual win is pushing those local facts up into graph/routine/loop summaries instead of repeatedly discovering one instruction at a time.
 
 Done when `execute_next_arm7tdmi_instruction_with_*` and the cached-dispatch closure shrink materially.
 
-### 2. Runtime Windows
+### 3. Runtime Windows
 
 Runtime-boundary work must become a span/window cost, not an instruction tax.
 
@@ -49,7 +70,7 @@ A runtime window is the GBA equivalent of Squalr's merged snapshot region: one r
 
 Done when proven runtime service, instruction-boundary service, exact-boundary service, quiet-window lookup, and scheduler-boundary lookup fall together.
 
-### 3. Shared ROM Facts
+### 4. Shared ROM Facts
 
 Four same-ROM machines must not discover the same immutable execution shape four times.
 
@@ -57,6 +78,7 @@ Shared ROM facts are the only multithreaded/off-CPU cache work that currently ma
 
 - hot ROM PCs and span boundaries.
 - decoded immutable ROM ops.
+- graph nodes, block edges, routine candidates, and loop summaries.
 - span classifications.
 - direct-safe plan requirements.
 - immutable fetch/timing facts.
@@ -67,10 +89,11 @@ Done when repeated-ROM four-GBA sessions show real wall-clock/profile movement f
 
 ## Simplicity Plan
 
-Refactor around the three shapes above. Delete or isolate machinery that only exists because execution is still per-instruction.
+Refactor around the four shapes above. Delete or isolate machinery that only exists because execution is still per-instruction.
 
 ### Keep
 
+- `EffectGraph`: the shared fact/block/routine/loop reasoning layer.
 - `ExecutableSpan`: the prepared range of decoded CPU work.
 - `RuntimeWindow`: the proven range of safe runtime cycles.
 - `SharedRomFacts`: immutable same-ROM metadata reused across machines.
@@ -78,6 +101,7 @@ Refactor around the three shapes above. Delete or isolate machinery that only ex
 ### Collapse
 
 - Active-tail, register-only tail, direct-safe instruction, cached decoded instruction, and runtime-safe stitch paths should become entry/fallback details for spans, not separate architectural layers.
+- Effect tapes should be lowerings from graph/routine summaries, not the place where routine-level optimization is invented.
 - Runtime-boundary service helpers should converge on "open window, consume window, close/service boundary" instead of being called from every local fast path.
 - Diagnostics should measure span/window/shared-fact wins, not spawn another permanent counter family for every failed idea.
 
@@ -86,7 +110,7 @@ Refactor around the three shapes above. Delete or isolate machinery that only ex
 - Micro-fast-paths that only shave one predicate or one failed probe.
 - Duplicate cursor/proof carry paths that do not feed span execution.
 - Long-lived diagnostics for experiments that already answered their question.
-- Any new branch/control-flow batching attempt that cannot be expressed as an executable span with conservative stop reasons.
+- Any new branch/control-flow batching attempt that cannot be expressed as a graph summary lowered to an executable span with conservative stop reasons.
 
 ### Refactor Order
 
@@ -97,20 +121,23 @@ Refactor around the three shapes above. Delete or isolate machinery that only ex
    - runtime-boundary service.
    - diagnostics/counters.
 2. Preserve behavior while carving. The first refactor win is readability and removing duplicate decision paths, not speed.
-3. Introduce `ExecutableSpan` as a small type over existing direct-safe memory-plan continuation metadata.
-4. Move the active-tail loop toward "try span, otherwise one instruction fallback."
-5. Only then add shared ROM fact publication/import.
+3. Introduce the shared effect graph audit layer in `emulation-common` and feed it from a GBA ROM scanner.
+4. Use graph counts to choose the next lowering target: straight block spans, direct-safe block-memory spans, or loop/routine summaries.
+5. Move the active-tail loop toward "try graph-lowered span, otherwise one instruction fallback."
+6. Only then add shared ROM fact publication/import.
 
-If a refactor does not make one of the three shapes easier to express, do not do it.
+If a refactor does not make one of the four shapes easier to express, do not do it.
 
 ## Near-Term Execution Order
 
-1. Refactor `emulation-gba-machine` stepping so span/window responsibilities are visible and separable.
-2. Implement the smallest grouped direct-safe memory-plan span executor using the existing one-instruction direct-safe executor as the semantic core.
-3. Collapse runtime-boundary service around spans.
-4. Add shared ROM fact publish/import synchronously first, then move preparation off-CPU.
-5. Attribute CRT/copy buckets after the execution shape is no longer dominated by per-instruction dispatch.
-6. Optimize PPU only after CPU-shape work lands or stalls.
+1. Build the reusable effect graph/audit crate under `emulation-common`.
+2. Add a GBA static ROM adapter and audit command for Mario & Luigi style estimates.
+3. Add execution-seeded graph facts so static code/data noise can be filtered by real hot PCs.
+4. Lower the first graph-selected target into executable spans: likely counted loops, direct-safe block memory, or straight register/memory blocks.
+5. Collapse runtime-boundary service around spans.
+6. Add shared ROM fact publish/import synchronously first, then move preparation off-CPU.
+7. Attribute CRT/copy buckets after the execution shape is no longer dominated by per-instruction dispatch.
+8. Optimize PPU only after CPU-shape work lands or stalls.
 
 ## Measurement Rules
 
@@ -118,7 +145,7 @@ If a refactor does not make one of the three shapes easier to express, do not do
 - Use `app-headless gba-boot-smoke --gba-count 4 --step-collection live` for desktop-like wall-clock probes.
 - Use diagnostics collection only when counters are needed.
 - Compare wall-clock first: load time, first-frame time, visible progress/frame count, and desktop CPU profile movement.
-- For span/window/shared-fact work, track span hit/miss, span length, fallback reasons, runtime-window cycles consumed, boundary service count, shared fact publish/import, and foreground wait.
+- For graph/span/window/shared-fact work, track instruction facts, basic blocks, routine candidates, loops/backedges/SCCs, indirect exits, unknown/system exits, memory-effect blocks, optimizable block/routine estimates, span hit/miss, span length, fallback reasons, runtime-window cycles consumed, boundary service count, shared fact publish/import, and foreground wait.
 - Do not reprofile after every cleanup. Reprofile after a complete refactor/shape slice.
 
 ## Guardrails
@@ -127,7 +154,8 @@ If a refactor does not make one of the three shapes easier to express, do not do
 - Background/off-CPU work may prepare immutable ROM metadata only.
 - Keep BIOS, MMIO, save/GPIO/RTC/EEPROM, palette, VRAM, OAM, PC loads, DMA, IRQ, serial/link, audio, low-power wake, and uncertain cartridge behavior conservative.
 - Do not add more narrow direct-safe opcode variants unless they directly feed span execution.
-- Do not spend another session on active-tail/cursor/decode micro-trims unless the change collapses into `ExecutableSpan`, `RuntimeWindow`, or `SharedRomFacts`.
+- Do not spend another session on active-tail/cursor/decode micro-trims unless the change collapses into `EffectGraph`, `ExecutableSpan`, `RuntimeWindow`, or `SharedRomFacts`.
+- Do not put shared graph infrastructure in GBA. GBA and GC/Wii should provide adapters into the same common graph/audit model.
 - If interpreter spans cannot move the profile, revisit dynarec/JIT explicitly instead of spending another hundred commits on interpreter trivia.
 
 ## Recent Checkpoints

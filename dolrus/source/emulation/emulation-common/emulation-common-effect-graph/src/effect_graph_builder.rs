@@ -1,0 +1,377 @@
+use std::collections::{BTreeSet, HashMap};
+
+use crate::{
+    EffectGraphAuditSummary,
+    effect_graph_instruction::{EffectGraphEdge, EffectGraphEdgeKind, EffectGraphInstructionClass, EffectGraphInstructionFacts},
+};
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EffectGraphBlock {
+    start_address: u64,
+    end_address_exclusive: u64,
+    instruction_count: usize,
+    outgoing_edges: Vec<EffectGraphEdge>,
+    has_memory_effect: bool,
+    is_straight_line_optimizable_candidate: bool,
+}
+
+impl EffectGraphBlock {
+    const fn new(
+        start_address: u64,
+        end_address_exclusive: u64,
+        instruction_count: usize,
+        outgoing_edges: Vec<EffectGraphEdge>,
+        has_memory_effect: bool,
+        is_straight_line_optimizable_candidate: bool,
+    ) -> Self {
+        Self {
+            start_address,
+            end_address_exclusive,
+            instruction_count,
+            outgoing_edges,
+            has_memory_effect,
+            is_straight_line_optimizable_candidate,
+        }
+    }
+
+    pub const fn start_address(&self) -> u64 {
+        self.start_address
+    }
+
+    pub const fn end_address_exclusive(&self) -> u64 {
+        self.end_address_exclusive
+    }
+
+    pub const fn instruction_count(&self) -> usize {
+        self.instruction_count
+    }
+
+    pub fn outgoing_edges(&self) -> &[EffectGraphEdge] {
+        &self.outgoing_edges
+    }
+
+    pub const fn has_memory_effect(&self) -> bool {
+        self.has_memory_effect
+    }
+
+    pub const fn is_straight_line_optimizable_candidate(&self) -> bool {
+        self.is_straight_line_optimizable_candidate
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EffectGraphBuildReport {
+    summary: EffectGraphAuditSummary,
+    blocks: Vec<EffectGraphBlock>,
+}
+
+impl EffectGraphBuildReport {
+    const fn new(
+        summary: EffectGraphAuditSummary,
+        blocks: Vec<EffectGraphBlock>,
+    ) -> Self {
+        Self { summary, blocks }
+    }
+
+    pub const fn summary(&self) -> &EffectGraphAuditSummary {
+        &self.summary
+    }
+
+    pub fn blocks(&self) -> &[EffectGraphBlock] {
+        &self.blocks
+    }
+}
+
+pub fn build_effect_graph_audit(mut instruction_facts: Vec<EffectGraphInstructionFacts>) -> EffectGraphBuildReport {
+    instruction_facts.sort_by_key(EffectGraphInstructionFacts::address);
+    instruction_facts.dedup_by_key(|instruction| instruction.address());
+
+    let mut summary = EffectGraphAuditSummary::default();
+    summary.set_instruction_count(instruction_facts.len());
+    count_instruction_classes(&instruction_facts, &mut summary);
+
+    let address_to_index = instruction_facts
+        .iter()
+        .enumerate()
+        .map(|(index, instruction)| (instruction.address(), index))
+        .collect::<HashMap<_, _>>();
+
+    let block_start_addresses = block_start_addresses(&instruction_facts, &address_to_index);
+    let blocks = build_blocks(&instruction_facts, &address_to_index, &block_start_addresses, &mut summary);
+    summary.set_block_count(blocks.len());
+
+    let routine_candidate_addresses = routine_candidate_addresses(&instruction_facts);
+    summary.set_routine_candidate_count(routine_candidate_addresses.len());
+    summary.set_loop_candidate_count(summary.back_edge_count());
+    estimate_routine_candidates(&routine_candidate_addresses, &instruction_facts, &address_to_index, &mut summary);
+
+    EffectGraphBuildReport::new(summary, blocks)
+}
+
+fn count_instruction_classes(
+    instruction_facts: &[EffectGraphInstructionFacts],
+    summary: &mut EffectGraphAuditSummary,
+) {
+    for instruction in instruction_facts {
+        match instruction.class() {
+            EffectGraphInstructionClass::RegisterOnly => summary.increment_register_only_instruction_count(),
+            EffectGraphInstructionClass::MemoryRead => summary.increment_memory_read_instruction_count(),
+            EffectGraphInstructionClass::MemoryWrite => summary.increment_memory_write_instruction_count(),
+            EffectGraphInstructionClass::BlockMemory => summary.increment_block_memory_instruction_count(),
+            EffectGraphInstructionClass::System => summary.increment_system_instruction_count(),
+            EffectGraphInstructionClass::Unknown => summary.increment_unknown_instruction_count(),
+            EffectGraphInstructionClass::Branch | EffectGraphInstructionClass::Call | EffectGraphInstructionClass::Return => {}
+        }
+    }
+}
+
+fn block_start_addresses(
+    instruction_facts: &[EffectGraphInstructionFacts],
+    address_to_index: &HashMap<u64, usize>,
+) -> BTreeSet<u64> {
+    let mut block_starts = BTreeSet::new();
+    if let Some(first_instruction) = instruction_facts.first() {
+        block_starts.insert(first_instruction.address());
+    }
+
+    for instruction in instruction_facts {
+        if starts_new_block_after_instruction(instruction) {
+            if let Some(fallthrough_address) = instruction.fallthrough_address() {
+                if address_to_index.contains_key(&fallthrough_address) {
+                    block_starts.insert(fallthrough_address);
+                }
+            }
+        }
+
+        for edge in instruction.edges() {
+            if let Some(target_address) = edge.target_address() {
+                if address_to_index.contains_key(&target_address) {
+                    block_starts.insert(target_address);
+                }
+            }
+        }
+    }
+
+    block_starts
+}
+
+fn starts_new_block_after_instruction(instruction: &EffectGraphInstructionFacts) -> bool {
+    !instruction.edges().is_empty() || instruction.has_terminal_edge()
+}
+
+fn build_blocks(
+    instruction_facts: &[EffectGraphInstructionFacts],
+    address_to_index: &HashMap<u64, usize>,
+    block_start_addresses: &BTreeSet<u64>,
+    summary: &mut EffectGraphAuditSummary,
+) -> Vec<EffectGraphBlock> {
+    let mut blocks = Vec::new();
+    let mut index = 0usize;
+
+    while index < instruction_facts.len() {
+        let start_instruction = &instruction_facts[index];
+        if !block_start_addresses.contains(&start_instruction.address()) {
+            index += 1;
+            continue;
+        }
+
+        let block_start = start_instruction.address();
+        let mut block_end = start_instruction.end_address();
+        let mut instruction_count = 0usize;
+        let mut outgoing_edges = Vec::new();
+        let mut has_memory_effect = false;
+        let mut is_optimizable_candidate = true;
+
+        while index < instruction_facts.len() {
+            let instruction = &instruction_facts[index];
+            if instruction_count > 0 && block_start_addresses.contains(&instruction.address()) {
+                break;
+            }
+
+            instruction_count = instruction_count.saturating_add(1);
+            block_end = instruction.end_address();
+            has_memory_effect |= instruction.class().is_memory_effect();
+            is_optimizable_candidate &= instruction.class().is_optimizable_candidate();
+            outgoing_edges.extend_from_slice(instruction.edges());
+
+            if ends_block(instruction) {
+                index += 1;
+                break;
+            }
+
+            let Some(next_address) = instruction.fallthrough_address() else {
+                index += 1;
+                break;
+            };
+            let Some(next_index) = address_to_index.get(&next_address).copied() else {
+                index += 1;
+                break;
+            };
+            if next_index != index + 1 {
+                index += 1;
+                break;
+            }
+
+            index += 1;
+        }
+
+        for edge in &outgoing_edges {
+            match edge.kind() {
+                EffectGraphEdgeKind::Call => summary.increment_call_like_edge_count(),
+                EffectGraphEdgeKind::Return => summary.increment_return_like_terminal_count(),
+                kind if kind.is_indirect_or_unknown() => summary.increment_indirect_or_unknown_exit_count(),
+                _ => {}
+            }
+
+            if edge
+                .target_address()
+                .is_some_and(|target_address| target_address <= block_start)
+            {
+                summary.increment_back_edge_count();
+            }
+        }
+
+        if has_memory_effect {
+            summary.increment_memory_effect_block_count();
+        }
+        if instruction_count > 1 && is_optimizable_candidate {
+            summary.increment_straight_line_optimizable_block_count();
+        }
+
+        blocks.push(EffectGraphBlock::new(
+            block_start,
+            block_end,
+            instruction_count,
+            outgoing_edges,
+            has_memory_effect,
+            instruction_count > 1 && is_optimizable_candidate,
+        ));
+    }
+
+    blocks
+}
+
+fn ends_block(instruction: &EffectGraphInstructionFacts) -> bool {
+    instruction.has_terminal_edge()
+        || instruction
+            .edges()
+            .iter()
+            .any(|edge| !matches!(edge.kind(), EffectGraphEdgeKind::Fallthrough))
+}
+
+fn routine_candidate_addresses(instruction_facts: &[EffectGraphInstructionFacts]) -> BTreeSet<u64> {
+    let mut routine_candidate_addresses = BTreeSet::new();
+    if let Some(first_instruction) = instruction_facts.first() {
+        routine_candidate_addresses.insert(first_instruction.address());
+    }
+
+    for instruction in instruction_facts {
+        for edge in instruction.edges() {
+            if edge.kind().is_call_like() {
+                if let Some(target_address) = edge.target_address() {
+                    routine_candidate_addresses.insert(target_address);
+                }
+            }
+        }
+    }
+
+    routine_candidate_addresses
+}
+
+fn estimate_routine_candidates(
+    routine_candidate_addresses: &BTreeSet<u64>,
+    instruction_facts: &[EffectGraphInstructionFacts],
+    address_to_index: &HashMap<u64, usize>,
+    summary: &mut EffectGraphAuditSummary,
+) {
+    for routine_address in routine_candidate_addresses {
+        let Some(mut index) = address_to_index.get(routine_address).copied() else {
+            continue;
+        };
+        let mut scanned_instruction_count = 0usize;
+        let mut is_optimizable_candidate = true;
+        while let Some(instruction) = instruction_facts.get(index) {
+            scanned_instruction_count = scanned_instruction_count.saturating_add(1);
+            is_optimizable_candidate &= matches!(
+                instruction.class(),
+                EffectGraphInstructionClass::RegisterOnly
+                    | EffectGraphInstructionClass::MemoryRead
+                    | EffectGraphInstructionClass::MemoryWrite
+                    | EffectGraphInstructionClass::BlockMemory
+                    | EffectGraphInstructionClass::Branch
+                    | EffectGraphInstructionClass::Return
+            );
+
+            if instruction.has_terminal_edge() || scanned_instruction_count >= 128 {
+                break;
+            }
+            index += 1;
+        }
+
+        if scanned_instruction_count > 1 && is_optimizable_candidate {
+            summary.increment_routine_optimizable_candidate_count();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        EffectGraphEdge, EffectGraphInstructionClass, EffectGraphInstructionFacts, EffectInstructionSet, build_effect_graph_audit,
+        effect_graph_instruction::EffectGraphEdgeKind,
+    };
+
+    #[test]
+    fn straight_line_register_block_is_optimizable_candidate() {
+        let report = build_effect_graph_audit(vec![
+            register_only(0x1000, Some(0x1002), Vec::new()),
+            register_only(0x1002, Some(0x1004), Vec::new()),
+            register_only(0x1004, None, vec![EffectGraphEdge::return_edge()]),
+        ]);
+
+        assert_eq!(report.summary().instruction_count(), 3);
+        assert_eq!(report.summary().block_count(), 1);
+        assert_eq!(report.summary().straight_line_optimizable_block_count(), 1);
+        assert_eq!(report.summary().return_like_terminal_count(), 1);
+    }
+
+    #[test]
+    fn backwards_edge_is_loop_candidate() {
+        let report = build_effect_graph_audit(vec![
+            register_only(0x2000, Some(0x2002), Vec::new()),
+            register_only(0x2002, Some(0x2004), vec![EffectGraphEdge::conditional_branch(0x2000)]),
+            register_only(0x2004, None, vec![EffectGraphEdge::return_edge()]),
+        ]);
+
+        assert_eq!(report.summary().back_edge_count(), 1);
+        assert_eq!(report.summary().loop_candidate_count(), 1);
+    }
+
+    #[test]
+    fn call_target_becomes_routine_candidate() {
+        let report = build_effect_graph_audit(vec![
+            register_only(0x3000, Some(0x3002), vec![EffectGraphEdge::call(Some(0x3010))]),
+            register_only(0x3002, None, vec![EffectGraphEdge::return_edge()]),
+            register_only(0x3010, None, vec![EffectGraphEdge::return_edge()]),
+        ]);
+
+        assert_eq!(report.summary().routine_candidate_count(), 2);
+        assert_eq!(report.summary().call_like_edge_count(), 1);
+    }
+
+    fn register_only(
+        address: u64,
+        fallthrough_address: Option<u64>,
+        edges: Vec<EffectGraphEdge>,
+    ) -> EffectGraphInstructionFacts {
+        let class = if edges
+            .iter()
+            .any(|edge| matches!(edge.kind(), EffectGraphEdgeKind::Return))
+        {
+            EffectGraphInstructionClass::Return
+        } else {
+            EffectGraphInstructionClass::RegisterOnly
+        };
+        EffectGraphInstructionFacts::new(address, 2, EffectInstructionSet::ARM7TDMI_THUMB, class, fallthrough_address, edges)
+    }
+}

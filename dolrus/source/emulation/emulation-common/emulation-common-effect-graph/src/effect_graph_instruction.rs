@@ -1,0 +1,185 @@
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+pub struct EffectInstructionSet(u16);
+
+impl EffectInstructionSet {
+    pub const ARM7TDMI_ARM: Self = Self(1);
+    pub const ARM7TDMI_THUMB: Self = Self(2);
+    pub const POWERPC: Self = Self(3);
+
+    pub const fn new(id: u16) -> Self {
+        Self(id)
+    }
+
+    pub const fn id(self) -> u16 {
+        self.0
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EffectGraphInstructionClass {
+    RegisterOnly,
+    MemoryRead,
+    MemoryWrite,
+    BlockMemory,
+    Branch,
+    Call,
+    Return,
+    System,
+    Unknown,
+}
+
+impl EffectGraphInstructionClass {
+    pub const fn is_memory_effect(self) -> bool {
+        matches!(self, Self::MemoryRead | Self::MemoryWrite | Self::BlockMemory)
+    }
+
+    pub const fn is_optimizable_candidate(self) -> bool {
+        matches!(
+            self,
+            Self::RegisterOnly | Self::MemoryRead | Self::MemoryWrite | Self::BlockMemory | Self::Branch | Self::Return
+        )
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EffectGraphEdgeKind {
+    Fallthrough,
+    Branch,
+    ConditionalBranch,
+    Call,
+    Return,
+    IndirectBranch,
+    Trap,
+    Unknown,
+}
+
+impl EffectGraphEdgeKind {
+    pub const fn is_terminal(self) -> bool {
+        matches!(self, Self::Branch | Self::Return | Self::IndirectBranch | Self::Trap | Self::Unknown)
+    }
+
+    pub const fn is_call_like(self) -> bool {
+        matches!(self, Self::Call)
+    }
+
+    pub const fn is_indirect_or_unknown(self) -> bool {
+        matches!(self, Self::IndirectBranch | Self::Unknown)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct EffectGraphEdge {
+    kind: EffectGraphEdgeKind,
+    target_address: Option<u64>,
+}
+
+impl EffectGraphEdge {
+    pub const fn new(
+        kind: EffectGraphEdgeKind,
+        target_address: Option<u64>,
+    ) -> Self {
+        Self { kind, target_address }
+    }
+
+    pub const fn fallthrough(target_address: u64) -> Self {
+        Self::new(EffectGraphEdgeKind::Fallthrough, Some(target_address))
+    }
+
+    pub const fn branch(target_address: u64) -> Self {
+        Self::new(EffectGraphEdgeKind::Branch, Some(target_address))
+    }
+
+    pub const fn conditional_branch(target_address: u64) -> Self {
+        Self::new(EffectGraphEdgeKind::ConditionalBranch, Some(target_address))
+    }
+
+    pub const fn call(target_address: Option<u64>) -> Self {
+        Self::new(EffectGraphEdgeKind::Call, target_address)
+    }
+
+    pub const fn indirect_branch() -> Self {
+        Self::new(EffectGraphEdgeKind::IndirectBranch, None)
+    }
+
+    pub const fn return_edge() -> Self {
+        Self::new(EffectGraphEdgeKind::Return, None)
+    }
+
+    pub const fn trap() -> Self {
+        Self::new(EffectGraphEdgeKind::Trap, None)
+    }
+
+    pub const fn unknown() -> Self {
+        Self::new(EffectGraphEdgeKind::Unknown, None)
+    }
+
+    pub const fn kind(self) -> EffectGraphEdgeKind {
+        self.kind
+    }
+
+    pub const fn target_address(self) -> Option<u64> {
+        self.target_address
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EffectGraphInstructionFacts {
+    address: u64,
+    byte_len: u8,
+    instruction_set: EffectInstructionSet,
+    class: EffectGraphInstructionClass,
+    fallthrough_address: Option<u64>,
+    edges: Vec<EffectGraphEdge>,
+}
+
+impl EffectGraphInstructionFacts {
+    pub fn new(
+        address: u64,
+        byte_len: u8,
+        instruction_set: EffectInstructionSet,
+        class: EffectGraphInstructionClass,
+        fallthrough_address: Option<u64>,
+        edges: Vec<EffectGraphEdge>,
+    ) -> Self {
+        Self {
+            address,
+            byte_len,
+            instruction_set,
+            class,
+            fallthrough_address,
+            edges,
+        }
+    }
+
+    pub const fn address(&self) -> u64 {
+        self.address
+    }
+
+    pub const fn byte_len(&self) -> u8 {
+        self.byte_len
+    }
+
+    pub const fn end_address(&self) -> u64 {
+        self.address.saturating_add(self.byte_len as u64)
+    }
+
+    pub const fn instruction_set(&self) -> EffectInstructionSet {
+        self.instruction_set
+    }
+
+    pub const fn class(&self) -> EffectGraphInstructionClass {
+        self.class
+    }
+
+    pub const fn fallthrough_address(&self) -> Option<u64> {
+        self.fallthrough_address
+    }
+
+    pub fn edges(&self) -> &[EffectGraphEdge] {
+        &self.edges
+    }
+
+    pub fn has_terminal_edge(&self) -> bool {
+        self.edges.iter().any(|edge| edge.kind().is_terminal())
+    }
+}

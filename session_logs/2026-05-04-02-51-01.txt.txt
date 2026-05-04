@@ -1,0 +1,48 @@
+Session: 2026-05-04 02:51:01 UTC
+
+Goal:
+- Realign the GBA performance plan around shared effect graphs/routine summaries instead of treating effect tapes as the conceptual center.
+- Start the audit layer so we can estimate how much of Mario & Luigi could benefit before building another lowering.
+- Keep the graph infrastructure reusable for future GC/Wii PowerPC work.
+
+Changes:
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` so the first-class shapes are now `EffectGraph`, `ExecutableSpan`, `RuntimeWindow`, and `SharedRomFacts`.
+- Updated `docs/architecture/gba-effect-execution-architecture.md` with the graph-first pipeline, fast function-graph strategy, and the implementation order: common graph/audit crate, GBA adapter, execution-seeded hot facts, then lowering.
+- Added `emulation-common-effect-graph` under `dolrus/source/emulation/emulation-common/`.
+  - Generic instruction facts, edge kinds, instruction classes, instruction-set ids.
+  - Generic block/routine/loop audit builder.
+  - Counters for blocks, routine candidates, call/return/indirect exits, backedges/loops, memory-effect density, and rough optimizable block/routine estimates.
+- Added `app-headless gba-effect-graph-audit`.
+  - Static GBA ROM sweep emits separate ARM-linear and Thumb-linear upper-bound reports.
+  - The command is intentionally labeled as static/code-shape upper bound because code/data separation, mode switching, and indirect targets need execution-seeded facts next.
+
+Mario & Luigi audit:
+- Command:
+  `cargo run --release -p app-headless -- gba-effect-graph-audit --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --json-out "C:\Projects\Dolrus\captures\gba-effect-graph-audit-mario-luigi-2026-05-04.json"`
+- Full ROM bytes audited: 16,777,216.
+- ARM-linear upper bound:
+  - instructions 4,194,304
+  - blocks 330,485
+  - routine candidates 124,611
+  - loops/backedges 68,584
+  - straight optimizable blocks 127,625
+  - routine optimizable candidates 18,990
+  - memory-effect blocks 158,770
+- Thumb-linear upper bound:
+  - instructions 8,388,608
+  - blocks 761,587
+  - loops/backedges 58,575
+  - straight optimizable blocks 238,827
+  - memory-effect blocks 322,771
+  - calls are currently mostly unknown-target BL halves, so Thumb routine candidate count is not meaningful yet.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-common-effect-graph`
+- `cargo test -p app-headless gba_effect_graph --lib`
+- `cargo test --workspace`
+
+Notes / next:
+- The static audit already shows a large enough block/loop/memory-effect surface to justify the graph path, but the counts are noisy by design.
+- Next high-value step is execution-seeded graph facts: record hot real PCs/modes from boot smoke/diagnostic runs, then re-run graph construction on only observed code and known direct targets.
+- After hot filtering, choose the first lowering target from measured shapes instead of guessing: likely direct-safe block-memory loops, copy/fill/poll loops, or straight register/memory blocks.
