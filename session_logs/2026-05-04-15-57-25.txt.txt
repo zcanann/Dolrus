@@ -1,0 +1,35 @@
+GBA runtime direct-safe IRQ store widening
+
+Context
+- Continued the runtime/MMIO fast-path pass after the DMA setup store-multiple checkpoint.
+- The current diagnostics capture still showed store-side direct-safe miss pressure, with `0x208` IME/interrupt-control writes leading the remaining interrupt bucket.
+
+Changes
+- Relaxed the safe-IO Thumb halfword store gate for IE/IF/IME writes.
+  - Previously the active-tail path only accepted interrupt-control writes that were proven not to leave a serviceable pending IRQ.
+  - The direct path already executes through `memory_view.store`, which routes to the generic MMIO store machinery and refreshes IRQ entry delay from the register bank.
+  - The active-tail path can therefore match generic behavior even when the store arms an IRQ delay.
+- Removed the old local pending-IRQ precompute helper from `arm7tdmi_execution.rs`; the execution path now relies on the shared MMIO side-effect implementation instead of duplicating interrupt-state prediction.
+- Updated the pending-IRQ IME store regression so it now expects direct-safe execution while still comparing generic/direct runtime-visible state.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_immediate_ime_halfword_store -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_immediate_dma_word_store_services_post_instruction_dma -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_dma_setup_store_multiple_services_post_instruction_dma -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-thumb-irq-store-fast-path-2026-05-04.json"`
+
+Smoke result
+- `VisibleProgress`
+- `load_ms=901`
+- `first_frame_ms=97`
+- `frames=168`
+- `unique_nonblank=63`
+- `direct_safe_memory_plan_missing=36510`
+- `direct_safe_store_fences=[dma_post_instruction=12566,interrupt_irq_delay=5894,display_deadline=1872,...]`
+- `direct_safe_miss_io_offsets_store=[0x208=5874,0x0D8=4458,0x0D4=4384,0x0DC=2763,...]`
+
+Notes
+- This is mostly removing an over-conservative IRQ gate, not a big runtime win.
+- The remaining store-side pressure is still mostly DMA post-instruction fences and display-deadline stores.
+- A larger runtime step probably needs either durable graph/span entry consumption or a more explicit MMIO write/fence runtime-window contract.

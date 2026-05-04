@@ -73,8 +73,6 @@ const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_RETURN_OPCODE: u32 = 0xE12F_FF1E;
 const GBA_SYNTHETIC_NO_BIOS_NOP_CALL_OPCODE: u32 = 0xE12F_FF1E;
 const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_CALLBACK_LITERAL_OFFSET: u32 = 24;
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
-const GBA_IO_INTERRUPT_MASK: u16 = 0x3FFF;
-const GBA_IO_IME_MASK: u16 = 0x0001;
 const GBA_IO_REGISTER_IE_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_IE_OFFSET as u32;
 const GBA_IO_REGISTER_IF_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_IF_OFFSET as u32;
 const GBA_IO_REGISTER_IME_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_IME_OFFSET as u32;
@@ -371,6 +369,14 @@ fn sign_extend_direct_safe_byte(value: u8) -> u32 {
 fn sign_extend_direct_safe_halfword(value: u16) -> u32 {
     i32::from(value as i16) as u32
 }
+
+const fn interrupt_control_halfword_store_can_execute_in_active_tail(store_address: u32) -> bool {
+    matches!(
+        store_address,
+        GBA_IO_REGISTER_IE_ADDRESS | GBA_IO_REGISTER_IF_ADDRESS | GBA_IO_REGISTER_IME_ADDRESS
+    )
+}
+
 const THUMB_BLOCK_DATA_TRANSFER_CLASS_MASK: u16 = 0xF000;
 const THUMB_BLOCK_DATA_TRANSFER_CLASS_BITS: u16 = 0xC000;
 const THUMB_PUSH_POP_CLASS_MASK: u16 = 0xF600;
@@ -2389,7 +2395,7 @@ impl GbaMachine {
         match access_width {
             Arm7tdmiMemoryAccessWidth::Halfword => {
                 let stored_halfword = stored_value as u16;
-                if self.interrupt_control_halfword_store_leaves_no_serviceable_pending_irq(store_address, stored_halfword)? {
+                if interrupt_control_halfword_store_can_execute_in_active_tail(store_address) {
                     return Ok(true);
                 }
 
@@ -2482,26 +2488,6 @@ impl GbaMachine {
         }
 
         Ok(true)
-    }
-
-    fn interrupt_control_halfword_store_leaves_no_serviceable_pending_irq(
-        &self,
-        store_address: u32,
-        stored_value: u16,
-    ) -> Result<bool, DolrusError> {
-        let register_bank = self.memory_map.io_register_bank()?;
-        let mut interrupt_enable = register_bank.interrupt_enable();
-        let mut interrupt_request = register_bank.interrupt_request();
-        let mut master_interrupt_enable = register_bank.master_interrupt_enable();
-
-        match store_address {
-            GBA_IO_REGISTER_IE_ADDRESS => interrupt_enable = stored_value & GBA_IO_INTERRUPT_MASK,
-            GBA_IO_REGISTER_IF_ADDRESS => interrupt_request &= !(stored_value & GBA_IO_INTERRUPT_MASK),
-            GBA_IO_REGISTER_IME_ADDRESS => master_interrupt_enable = stored_value & GBA_IO_IME_MASK,
-            _ => return Ok(false),
-        }
-
-        Ok(master_interrupt_enable == 0 || (interrupt_enable & interrupt_request) == 0)
     }
 
     fn dma_halfword_store_can_execute_in_active_tail(

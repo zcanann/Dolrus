@@ -4049,11 +4049,11 @@ fn direct_safe_thumb_immediate_ime_halfword_store_tail_matches_generic_entry_run
 }
 
 #[test]
-fn direct_safe_thumb_immediate_ime_halfword_store_that_enables_pending_irq_uses_generic_tail() {
+fn direct_safe_thumb_immediate_ime_halfword_store_that_enables_pending_irq_matches_generic_entry_runtime_state() {
     assert_direct_safe_thumb_interrupt_control_store_tail_matches_generic_entry_runtime_state(
         build_thumb_register_then_immediate_ime_store_block_test_machine(0x0001, 0x0001, 0x0001),
         build_thumb_register_then_immediate_ime_store_block_test_machine(0x0001, 0x0001, 0x0001),
-        false,
+        true,
     );
 }
 
