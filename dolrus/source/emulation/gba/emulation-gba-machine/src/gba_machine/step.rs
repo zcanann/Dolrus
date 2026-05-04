@@ -6,7 +6,7 @@ use emulation_arm_arm7tdmi::{
 };
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmPrivilegeMode};
 use emulation_gba_audio::GbaAudioTimerStepChunk;
-use emulation_gba_dma::GbaDmaTransferTiming;
+use emulation_gba_dma::{GbaDmaChannelId, GbaDmaControl, GbaDmaTransferTiming};
 use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET};
 use emulation_gba_ppu::GbaPpuStepOutcome;

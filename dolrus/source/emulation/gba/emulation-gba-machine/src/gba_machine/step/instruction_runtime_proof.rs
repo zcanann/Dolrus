@@ -118,10 +118,16 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window_with_safe_io_sto
     let Some((store_address, access_width)) = direct_safe_thumb_load_store_runtime_store_access(machine, decoded_instruction.raw_opcode_bits as u16)? else {
         return Ok(false);
     };
-    if access_width != Arm7tdmiMemoryAccessWidth::Halfword {
+    if store_address != access_width.aligned_address(store_address) {
         return Ok(false);
     }
-    if store_address != access_width.aligned_address(store_address) {
+    if access_width == Arm7tdmiMemoryAccessWidth::Word {
+        let Some(stored_value) = thumb_load_store_runtime_stored_value(machine, decoded_instruction.raw_opcode_bits as u16)? else {
+            return Ok(false);
+        };
+        return dma_word_count_control_store_can_carry_runtime_quiet_window(machine, store_address, stored_value);
+    }
+    if access_width != Arm7tdmiMemoryAccessWidth::Halfword {
         return Ok(false);
     }
     if store_address == GBA_IO_REGISTER_WAITCNT_ADDRESS {
@@ -131,7 +137,12 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window_with_safe_io_sto
     let Some(stored_value) = thumb_load_store_runtime_stored_value(machine, decoded_instruction.raw_opcode_bits as u16)? else {
         return Ok(false);
     };
-    interrupt_control_halfword_store_leaves_no_serviceable_pending_irq(machine, store_address, stored_value as u16)
+    let stored_halfword = stored_value as u16;
+    if interrupt_control_halfword_store_leaves_no_serviceable_pending_irq(machine, store_address, stored_halfword)? {
+        return Ok(true);
+    }
+
+    dma_halfword_store_can_carry_runtime_quiet_window(machine, store_address, stored_halfword)
 }
 
 pub(super) fn interrupt_control_halfword_store_leaves_no_serviceable_pending_irq(
@@ -152,6 +163,91 @@ pub(super) fn interrupt_control_halfword_store_leaves_no_serviceable_pending_irq
     }
 
     Ok(master_interrupt_enable == 0 || (interrupt_enable & interrupt_request) == 0)
+}
+
+pub(super) fn dma_halfword_store_can_carry_runtime_quiet_window(
+    machine: &GbaMachine,
+    store_address: u32,
+    stored_value: u16,
+) -> Result<bool, DolrusError> {
+    if machine.dma_controller.pending_channel().is_some() {
+        return Ok(false);
+    }
+
+    let Some(register_offset) = store_address
+        .checked_sub(GBA_IO_START_ADDRESS)
+        .and_then(|local_address| u16::try_from(local_address).ok())
+    else {
+        return Ok(false);
+    };
+    let Some((channel_id, register_kind)) = dma_halfword_register_kind(register_offset) else {
+        return Ok(false);
+    };
+
+    if register_kind != DmaHalfwordRegisterKind::Control {
+        return Ok(false);
+    }
+
+    let stored_control = GbaDmaControl::new(stored_value).masked_for_channel(channel_id);
+    Ok(!stored_control.enabled() || stored_control.timing() == GbaDmaTransferTiming::Immediate)
+}
+
+pub(super) fn dma_word_count_control_store_can_carry_runtime_quiet_window(
+    machine: &GbaMachine,
+    store_address: u32,
+    stored_value: u32,
+) -> Result<bool, DolrusError> {
+    if machine.dma_controller.pending_channel().is_some() {
+        return Ok(false);
+    }
+
+    let Some(register_offset) = store_address
+        .checked_sub(GBA_IO_START_ADDRESS)
+        .and_then(|local_address| u16::try_from(local_address).ok())
+    else {
+        return Ok(false);
+    };
+    let Some(channel_id) = GbaDmaChannelId::ALL
+        .iter()
+        .copied()
+        .find(|channel_id| register_offset == channel_id.transfer_unit_count_register_offset())
+    else {
+        return Ok(false);
+    };
+
+    let stored_control = GbaDmaControl::new((stored_value >> 16) as u16).masked_for_channel(channel_id);
+    Ok(!stored_control.enabled() || stored_control.timing() == GbaDmaTransferTiming::Immediate)
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum DmaHalfwordRegisterKind {
+    Source,
+    Destination,
+    Count,
+    Control,
+}
+
+pub(super) fn dma_halfword_register_kind(register_offset: u16) -> Option<(GbaDmaChannelId, DmaHalfwordRegisterKind)> {
+    for channel_id in GbaDmaChannelId::ALL {
+        let (source_lower_register_offset, source_upper_register_offset) = channel_id.source_register_offsets();
+        if register_offset == source_lower_register_offset || register_offset == source_upper_register_offset {
+            return Some((channel_id, DmaHalfwordRegisterKind::Source));
+        }
+
+        let (destination_lower_register_offset, destination_upper_register_offset) = channel_id.destination_register_offsets();
+        if register_offset == destination_lower_register_offset || register_offset == destination_upper_register_offset {
+            return Some((channel_id, DmaHalfwordRegisterKind::Destination));
+        }
+
+        if register_offset == channel_id.transfer_unit_count_register_offset() {
+            return Some((channel_id, DmaHalfwordRegisterKind::Count));
+        }
+        if register_offset == channel_id.control_register_offset() {
+            return Some((channel_id, DmaHalfwordRegisterKind::Control));
+        }
+    }
+
+    None
 }
 
 pub(super) fn direct_safe_thumb_load_store_runtime_store_access(

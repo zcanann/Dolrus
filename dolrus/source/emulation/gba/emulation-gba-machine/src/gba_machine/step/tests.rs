@@ -5,9 +5,10 @@ use emulation_gba_cartridge::GbaCartridgeHeader;
 use emulation_gba_dma::GbaDmaChannelId;
 use emulation_gba_interrupts::{GbaInterruptKind, request_interrupt};
 use emulation_gba_io::{
-    GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET,
-    GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET,
-    GBA_IO_REGISTER_WAITCNT_OFFSET,
+    GBA_IO_REGISTER_DMA1CNT_HI_OFFSET, GBA_IO_REGISTER_DMA3CNT_HI_OFFSET, GBA_IO_REGISTER_DMA3CNT_LO_OFFSET, GBA_IO_REGISTER_DMA3DAD_LO_OFFSET,
+    GBA_IO_REGISTER_DMA3SAD_LO_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET,
+    GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET,
+    GBA_IO_REGISTER_TM0CNT_LO_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET,
 };
 use emulation_gba_serial::{GbaSerialStepOutcome, GbaSerialTransferRequest};
 use emulation_gba_timers::GbaTimerId;
@@ -286,6 +287,159 @@ fn thumb_interrupt_store_sources_stay_generic_when_they_enable_a_pending_irq() {
         .with_arm7tdmi_register_file_mut(|register_file| {
             register_file.write_register(0, interrupt_enable_address)?;
             register_file.write_register(1, GbaInterruptKind::VBlank.bit_mask().into())
+        })
+        .unwrap();
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(!instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+}
+
+#[test]
+fn thumb_dma_setup_store_sources_stay_generic_until_register_event_fences_are_proven() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let dma3_source_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_DMA3SAD_LO_OFFSET);
+    let thumb_halfword_store = 0x8001;
+    write_halfword(&mut machine, instruction_address, thumb_halfword_store);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, dma3_source_address)?;
+            register_file.write_register(1, 0x1234)
+        })
+        .unwrap();
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(!instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+}
+
+#[test]
+fn thumb_dma_immediate_control_store_sources_can_carry_runtime_proofs_without_skipping_dma() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let dma3_control_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_DMA3CNT_HI_OFFSET);
+    let thumb_halfword_store = 0x8001;
+    write_halfword(&mut machine, instruction_address, thumb_halfword_store);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, dma3_control_address)?;
+            register_file.write_register(1, 0x8000)
+        })
+        .unwrap();
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+}
+
+#[test]
+fn thumb_event_dma_control_store_sources_stay_generic_until_the_runtime_fence_can_service_them() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let dma1_control_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_DMA1CNT_HI_OFFSET);
+    let thumb_halfword_store = 0x8001;
+    write_halfword(&mut machine, instruction_address, thumb_halfword_store);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, dma1_control_address)?;
+            register_file.write_register(1, 0xA260)
+        })
+        .unwrap();
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(!instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+}
+
+#[test]
+fn thumb_dma_store_sources_stay_generic_when_dma_is_already_pending() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let dma3_count_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_DMA3CNT_LO_OFFSET);
+    let thumb_halfword_store = 0x8001;
+    write_halfword(&mut machine, instruction_address, thumb_halfword_store);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            machine
+                .dma_controller
+                .write_transfer_unit_count(register_bank, GbaDmaChannelId::Dma3, 1)?;
+            machine
+                .dma_controller
+                .write_control(register_bank, GbaDmaChannelId::Dma3, 0x8000)
+        })
+        .unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, dma3_count_address)?;
+            register_file.write_register(1, 4)
+        })
+        .unwrap();
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(!instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+}
+
+#[test]
+fn thumb_dma_count_control_word_store_sources_can_carry_runtime_proofs_without_skipping_dma() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let dma3_count_control_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_DMA3CNT_LO_OFFSET);
+    let thumb_word_store = 0x6001;
+    write_halfword(&mut machine, instruction_address, thumb_word_store);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, dma3_count_control_address)?;
+            register_file.write_register(1, 0x8000_0044)
+        })
+        .unwrap();
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+}
+
+#[test]
+fn thumb_dma_address_word_store_sources_stay_generic_until_register_event_fences_are_proven() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let dma3_destination_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_DMA3DAD_LO_OFFSET);
+    let thumb_word_store = 0x6001;
+    write_halfword(&mut machine, instruction_address, thumb_word_store);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, dma3_destination_address)?;
+            register_file.write_register(1, 0x0600_0000)
         })
         .unwrap();
 

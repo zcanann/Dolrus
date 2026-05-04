@@ -1,0 +1,23 @@
+Task:
+- Continued runtime IR/direct-safe proof harvesting after the DMA word-load checkpoint.
+
+Changes:
+- Added conservative safe-IO quiet-window proof handling for DMA control halfword stores.
+- Added proof handling for aligned DMA count/control word stores where the stored control halfword disables DMA or starts immediate DMA.
+- Kept DMA source, destination, and count setup stores generic until a real register-event fence model can safely carry them.
+- Kept event-timed DMA control stores generic.
+- Left proof-carrying DMA stores non-prebatchable and non-DMA-quiet so the normal post-instruction DMA service still runs.
+- Added focused Thumb safe-store tests around DMA setup, immediate control, event control, pending DMA, and count/control word stores.
+
+Findings:
+- A broader no-pending DMA setup-store proof regressed Mario & Luigi to a forced-blank end state, so it was backed out in favor of the control-only proof.
+- The tightened control-only proof preserves visible progress in the Mario & Luigi smoke.
+- Current diagnostics still record `no_proof_dma_*` buckets for instructions that are not DMA-quiet, even when they can carry a quiet-window proof. Treat those counters as DMA-fence attribution, not pure proof misses.
+
+Validation:
+- `cargo test -p emulation-gba-machine step::tests::thumb_dma -- --nocapture`
+  - Result: passed.
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-dma-word-control-store-proofs-2026-05-04.json"`
+  - Result: VisibleProgress, final scanlines 160, final nonblack pixels 38400.
+- `cargo test --workspace`
+  - Result: passed.
