@@ -46,7 +46,8 @@ use super::arm7tdmi_timing::{
 use super::hle_software_interrupt::{decode_hle_arm_software_interrupt, decode_hle_thumb_software_interrupt};
 use crate::gba_machine_arm7tdmi_instruction_step::{GbaMachineArm7tdmiInstructionExecutionOutcome, GbaMachineArm7tdmiInstructionStep};
 use crate::gba_machine_arm7tdmi_performance_counters::{
-    GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiPerformanceHandlerKind,
+    GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason,
+    GbaMachineArm7tdmiPerformanceHandlerKind,
 };
 
 const ARM_BLOCK_DATA_TRANSFER_CLASS_MASK: u32 = 0x0E00_0000;
@@ -279,6 +280,29 @@ fn direct_safe_arm_halfword_signed_load_value(
             ));
         }
     })
+}
+
+const fn direct_safe_memory_plan_missing_effect_kind(
+    memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind
+) -> Option<GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind> {
+    match memory_plan_kind {
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => Some(GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind::Load),
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreImmediate
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreRegisterOffset
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset => Some(GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind::Store),
+        GbaMachineArm7tdmiBlockMemoryPlanKind::None
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmBlockDataTransfer
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbBlockDataTransfer => None,
+    }
 }
 
 fn direct_safe_arm_store_value(
@@ -741,7 +765,7 @@ impl GbaMachine {
                         diagnostic.reason,
                         diagnostic.address,
                     );
-                self.record_direct_safe_memory_plan_missing_diagnostic(diagnostic);
+                self.record_direct_safe_memory_plan_missing_diagnostic(active_block_tail_cursor.memory_plan_kind(), diagnostic);
             } else if active_block_tail_cursor.decoded_instruction().handler_kind == DecodedHandlerKind::ThumbBlockDataTransfer {
                 self.arm7tdmi_performance_counters
                     .record_direct_safe_memory_plan_missing_thumb_block_data_transfer_shape(
@@ -749,10 +773,10 @@ impl GbaMachine {
                     );
             } else if active_block_tail_cursor.decoded_instruction().handler_kind == DecodedHandlerKind::ArmSingleDataTransfer {
                 let diagnostic = self.direct_safe_arm_single_data_transfer_memory_plan_miss_diagnostic(active_block_tail_cursor)?;
-                self.record_direct_safe_memory_plan_missing_diagnostic(diagnostic);
+                self.record_direct_safe_memory_plan_missing_diagnostic(active_block_tail_cursor.memory_plan_kind(), diagnostic);
             } else if active_block_tail_cursor.decoded_instruction().handler_kind == DecodedHandlerKind::ArmHalfwordSignedDataTransfer {
                 let diagnostic = self.direct_safe_arm_halfword_signed_data_transfer_memory_plan_miss_diagnostic(active_block_tail_cursor)?;
-                self.record_direct_safe_memory_plan_missing_diagnostic(diagnostic);
+                self.record_direct_safe_memory_plan_missing_diagnostic(active_block_tail_cursor.memory_plan_kind(), diagnostic);
             }
             return Ok(None);
         };
@@ -1061,7 +1085,7 @@ impl GbaMachine {
                 let diagnostic = self.direct_safe_thumb_block_data_transfer_memory_plan_miss_diagnostic(active_block_tail_cursor)?;
                 self.arm7tdmi_performance_counters
                     .record_direct_safe_memory_plan_missing_thumb_block_data_transfer_shape_diagnostic(raw_opcode_bits, diagnostic.reason, diagnostic.address);
-                self.record_direct_safe_memory_plan_missing_diagnostic(diagnostic);
+                self.record_direct_safe_memory_plan_missing_diagnostic(active_block_tail_cursor.memory_plan_kind(), diagnostic);
                 return Ok(None);
             };
         if !self.direct_safe_thumb_block_transfer_plan_is_current(&block_transfer_plan)? {
@@ -1961,12 +1985,18 @@ impl GbaMachine {
 
     fn record_direct_safe_memory_plan_missing_diagnostic(
         &mut self,
+        memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
         diagnostic: GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic,
     ) {
         self.arm7tdmi_performance_counters
             .record_direct_safe_memory_plan_missing_reason(diagnostic.reason);
         self.arm7tdmi_performance_counters
             .record_direct_safe_memory_plan_missing_address_region(diagnostic.address);
+        self.arm7tdmi_performance_counters
+            .record_direct_safe_memory_plan_missing_io_halfword_address_effect_kind(
+                diagnostic.address,
+                direct_safe_memory_plan_missing_effect_kind(memory_plan_kind),
+            );
         self.arm7tdmi_performance_counters
             .record_direct_safe_memory_plan_missing_access_width(diagnostic.access_width);
     }

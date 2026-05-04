@@ -980,6 +980,12 @@ impl GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind {
+    Load,
+    Store,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GbaMachineArm7tdmiBlockFallbackReason {
     DiagnosticsEnabled,
     RuntimeBudgetEmpty,
@@ -1119,6 +1125,8 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     direct_safe_memory_plan_missing_address_region_counts: [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT],
     direct_safe_memory_plan_missing_io_address_bucket_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT],
     direct_safe_memory_plan_missing_io_halfword_address_counts: [[u64; 32]; 16],
+    direct_safe_memory_plan_missing_load_io_halfword_address_counts: [[u64; 32]; 16],
+    direct_safe_memory_plan_missing_store_io_halfword_address_counts: [[u64; 32]; 16],
     direct_safe_memory_plan_missing_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT],
     generic_cached_dispatch_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
     direct_safe_memory_plan_missing_handler_counts: [u64; GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT],
@@ -1490,17 +1498,19 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     pub fn direct_safe_memory_plan_missing_io_halfword_address_counts(
         self
     ) -> [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT] {
-        let mut counts = [0; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT];
-        for (group_index, group_counts) in self
-            .direct_safe_memory_plan_missing_io_halfword_address_counts
-            .iter()
-            .enumerate()
-        {
-            for (local_index, count) in group_counts.iter().copied().enumerate() {
-                counts[group_index * 32 + local_index] = count;
-            }
-        }
-        counts
+        flattened_io_halfword_address_counts(self.direct_safe_memory_plan_missing_io_halfword_address_counts)
+    }
+
+    pub fn direct_safe_memory_plan_missing_load_io_halfword_address_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT] {
+        flattened_io_halfword_address_counts(self.direct_safe_memory_plan_missing_load_io_halfword_address_counts)
+    }
+
+    pub fn direct_safe_memory_plan_missing_store_io_halfword_address_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT] {
+        flattened_io_halfword_address_counts(self.direct_safe_memory_plan_missing_store_io_halfword_address_counts)
     }
 
     pub const fn direct_safe_memory_plan_missing_reason_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT] {
@@ -2269,6 +2279,26 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     }
 
     #[inline]
+    pub(crate) fn record_direct_safe_memory_plan_missing_io_halfword_address_effect_kind(
+        &mut self,
+        address: Option<u32>,
+        effect_kind: Option<GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind>,
+    ) {
+        if self.enabled
+            && let Some(effect_kind) = effect_kind
+            && let Some(io_halfword_address_index) = direct_safe_miss_io_halfword_address_index(address)
+        {
+            let group_index = io_halfword_address_index / 32;
+            let local_index = io_halfword_address_index % 32;
+            let counts = match effect_kind {
+                GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind::Load => &mut self.direct_safe_memory_plan_missing_load_io_halfword_address_counts,
+                GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind::Store => &mut self.direct_safe_memory_plan_missing_store_io_halfword_address_counts,
+            };
+            counts[group_index][local_index] = counts[group_index][local_index].saturating_add(1);
+        }
+    }
+
+    #[inline]
     pub(crate) fn record_direct_safe_memory_plan_missing_reason(
         &mut self,
         reason: GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason,
@@ -2315,6 +2345,16 @@ impl GbaMachineArm7tdmiPerformanceCounters {
                 self.register_only_run_unavailable_thumb_block_data_transfer_shape_counts[shape_index].saturating_add(1);
         }
     }
+}
+
+fn flattened_io_halfword_address_counts(grouped_counts: [[u64; 32]; 16]) -> [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT] {
+    let mut counts = [0; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT];
+    for (group_index, group_counts) in grouped_counts.iter().enumerate() {
+        for (local_index, count) in group_counts.iter().copied().enumerate() {
+            counts[group_index * 32 + local_index] = count;
+        }
+    }
+    counts
 }
 
 const fn direct_safe_miss_address_region_index(address: Option<u32>) -> usize {
@@ -2520,10 +2560,11 @@ mod tests {
     use super::{
         GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT, GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT,
         GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT, GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT,
-        GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiDirectSafeSpanRunStopReason,
-        GbaMachineArm7tdmiPerformanceCounters, GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket,
-        GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket, GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket, GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket,
-        GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape,
+        GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth, GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind,
+        GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiDirectSafeSpanRunStopReason, GbaMachineArm7tdmiPerformanceCounters,
+        GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket,
+        GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket, GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket,
+        GbaMachineArm7tdmiThumbLoadStoreShape,
     };
     use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 
@@ -2570,6 +2611,10 @@ mod tests {
         );
         counters.record_direct_safe_memory_plan_missing_access_width(Some(Arm7tdmiMemoryAccessWidth::Halfword));
         counters.record_direct_safe_memory_plan_missing_address_region(Some(0x0400_0000));
+        counters.record_direct_safe_memory_plan_missing_io_halfword_address_effect_kind(
+            Some(0x0400_0000),
+            Some(GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind::Load),
+        );
         counters.record_direct_safe_memory_plan_missing_reason(GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedRegion);
         let shape_index = GbaMachineArm7tdmiThumbLoadStoreShape::ImmediateLoadWord.index();
         let reason_index = GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedRegion.index();
@@ -2622,6 +2667,8 @@ mod tests {
             1
         );
         assert_eq!(counters.direct_safe_memory_plan_missing_io_halfword_address_counts()[0], 1);
+        assert_eq!(counters.direct_safe_memory_plan_missing_load_io_halfword_address_counts()[0], 1);
+        assert_eq!(counters.direct_safe_memory_plan_missing_store_io_halfword_address_counts()[0], 0);
 
         counters.reset_counts();
 
@@ -2675,6 +2722,24 @@ mod tests {
         assert_eq!(
             counters
                 .direct_safe_memory_plan_missing_io_halfword_address_counts()
+                .iter()
+                .take(GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT)
+                .copied()
+                .sum::<u64>(),
+            0
+        );
+        assert_eq!(
+            counters
+                .direct_safe_memory_plan_missing_load_io_halfword_address_counts()
+                .iter()
+                .take(GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT)
+                .copied()
+                .sum::<u64>(),
+            0
+        );
+        assert_eq!(
+            counters
+                .direct_safe_memory_plan_missing_store_io_halfword_address_counts()
                 .iter()
                 .take(GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT)
                 .copied()

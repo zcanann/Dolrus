@@ -1,0 +1,36 @@
+Session log: 2026-05-04 13:55:50
+
+Focus:
+- Continued the GBA runtime/effect-IR performance track after the DISPSTAT direct-safe load checkpoint.
+- Targeted the remaining direct-safe MMIO miss offsets with a load/store split before attempting any MMIO write fast path.
+
+Changes:
+- Added load-side and store-side IO halfword offset counters for direct-safe memory-plan misses.
+- Classified direct-safe miss diagnostics by memory-plan effect kind for Thumb load/store, ARM single data transfer, and ARM halfword/signed transfer paths.
+- Surfaced the new split in `app-headless gba-boot-smoke` JSON and console output as:
+  - `arm7tdmi_direct_safe_memory_plan_missing_load_io_halfword_address_counts`
+  - `arm7tdmi_direct_safe_memory_plan_missing_store_io_halfword_address_counts`
+  - `direct_safe_miss_io_offsets_load=[...]`
+  - `direct_safe_miss_io_offsets_store=[...]`
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the new capture and the direction it implies.
+
+Measurement:
+- Wrote `captures/gba-boot-smoke-mario-luigi-direct-safe-miss-offset-load-store-split-2026-05-04.json`.
+- The three-second Mario & Luigi diagnostics smoke reached `VisibleProgress`.
+- The split shows the top remaining direct-safe MMIO misses are overwhelmingly store-side:
+  - store: `0x208=10480`, `0x0D8=6885`, `0x0D4=6743`, `0x0DC=5141`, `0x0C6=640`, `0x004=487`
+  - load: `0x130=549`, `0x0DC=418`, then only small stragglers
+- This confirms the easy read-side direct-safe MMIO wins are mostly exhausted. The remaining runtime problem is IME/DMA/display write semantics, post-instruction DMA service, and runtime-window fences, or else durable graph-span/IR lowering that avoids leaning on opportunistic active-tail cursor overlap.
+
+Validation:
+- `cargo test -p emulation-gba-machine direct_safe -- --nocapture`
+- `cargo check -p app-headless`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-direct-safe-miss-offset-load-store-split-2026-05-04.json"`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Do not add broad MMIO direct-safe stores without a real write/fence contract; an earlier IME store experiment reached a blank terminal frame.
+- The next runtime slice should either:
+  - design a conservative MMIO write surface/fence model that services IME/DMA/display writes and post-instruction DMA at the right boundary, or
+  - move graph executable spans into durable machine-local block/span entries with their own entry points so hot graph spans are consumed directly instead of through active-tail cursor inference.
