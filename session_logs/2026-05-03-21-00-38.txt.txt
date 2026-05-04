@@ -1,0 +1,33 @@
+Effect graph startup summary foreground probe checkpoint.
+
+Context:
+- Continued the GBA performance-next/effect-graph work after adding runtime startup analysis and summary bundles.
+- The goal for this checkpoint was intentionally narrow: prove foreground runtime diagnostics can cheaply ask whether the startup effect graph contains a summary for the live PC/mode.
+
+Changes:
+- Added `RuntimeGbaEffectGraphStartupAnalysis::summary_for_entry(...)` for raw startup bundle lookup beside the poison-aware `usable_summary_for_entry(...)`.
+- Passed the cached startup effect graph analysis into the linked-session diagnostics accumulator.
+- Added diagnostics counters for startup summary probes, hits, misses, ARM hits, Thumb hits, and current-PC hit state.
+- Surfaced those counters through app-headless boot smoke JSON and console output.
+- Added the `runtime-gba-session` dependency on `emulation-arm-core` so diagnostics can map live ARM execution mode to effect instruction sets.
+
+Mario & Luigi smoke signal:
+- Command:
+  `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 1 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-effect-graph-summary-probe-2026-05-04.json"`
+- Result:
+  `startup_summary=198/3977 misses=3779 arm_hits=0 thumb_hits=198 current_hit=false`
+- Interpretation:
+  The foreground PC stream does intersect the startup graph, but only lightly in this one-second boot sample. That is useful pressure: before any IR substitution work, we need better entry discovery/normalization or call/branch graph construction so the summaries line up with actually hot live entry points.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p runtime-gba-session`
+- `cargo test -p app-headless`
+- Mario & Luigi 1s boot smoke with diagnostics and JSON output
+- `cargo test --workspace`
+- `git diff --check`
+
+Next useful work:
+- Build a runtime sampled-entry audit keyed by `{pc, mode}` with hit/miss frequency so misses become concrete addresses, not just counts.
+- Compare missed hot PCs against startup summary entries to determine whether misses are due to alignment/mode normalization, branch target discovery, BIOS/IWRAM/EWRAM execution, or graph coverage.
+- Feed that back into the function/effect graph builder before attempting any foreground IR execution.

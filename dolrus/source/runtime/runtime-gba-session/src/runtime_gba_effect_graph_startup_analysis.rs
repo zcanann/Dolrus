@@ -114,6 +114,24 @@ impl RuntimeGbaEffectGraphStartupAnalysis {
                 summary_handle,
             })
     }
+
+    pub fn summary_for_entry(
+        &self,
+        entry_address: u64,
+        instruction_set: EffectInstructionSet,
+    ) -> Option<RuntimeGbaEffectGraphSummaryHit> {
+        let summary_bundle = match instruction_set {
+            EffectInstructionSet::ARM7TDMI_ARM => &self.arm_linear_bundle,
+            EffectInstructionSet::ARM7TDMI_THUMB => &self.thumb_linear_bundle,
+            _ => return None,
+        };
+        let summary_handle = summary_bundle.summary_handle_for_entry(entry_address, instruction_set)?;
+
+        Some(RuntimeGbaEffectGraphSummaryHit {
+            instruction_set,
+            summary_handle,
+        })
+    }
 }
 
 pub fn build_runtime_gba_effect_graph_startup_analysis(
@@ -463,7 +481,7 @@ fn thumb_load_store_is_load(opcode: u16) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, build_runtime_gba_effect_graph_startup_analysis, classify_arm_instruction, classify_thumb_instruction};
-    use emulation_common_effect_graph::EffectGraphInstructionClass;
+    use emulation_common_effect_graph::{EffectGraphInstructionClass, EffectInstructionSet};
 
     #[test]
     fn arm_branch_opcode_emits_branch_edge() {
@@ -501,5 +519,10 @@ mod tests {
         );
         assert!(analysis.arm_linear_bundle_stats().first_summary_usable());
         assert!(analysis.thumb_linear_bundle_stats().first_summary_usable());
+        assert!(
+            analysis
+                .summary_for_entry(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, EffectInstructionSet::ARM7TDMI_ARM)
+                .is_some()
+        );
     }
 }

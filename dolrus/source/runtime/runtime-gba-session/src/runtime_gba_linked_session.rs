@@ -134,6 +134,7 @@ impl RuntimeGbaLinkedSession {
         let stop_requested = Arc::new(AtomicBool::new(false));
         let worker_thread = Some(spawn_linked_session_worker(
             linked_session,
+            startup_effect_graph_analysis.clone(),
             request_repaint,
             raw_frame_state.clone(),
             pressed_keys_mask.clone(),
@@ -226,6 +227,7 @@ impl Drop for RuntimeGbaLinkedSession {
 
 fn spawn_linked_session_worker(
     mut linked_session: GbaLinkedSession,
+    startup_effect_graph_analysis: Arc<RuntimeGbaEffectGraphStartupAnalysis>,
     request_repaint: Arc<dyn Fn() + Send + Sync>,
     frame_state: Arc<RwLock<RuntimeGbaLinkedSessionRawFrameState>>,
     pressed_keys_mask: Arc<AtomicU16>,
@@ -237,6 +239,7 @@ fn spawn_linked_session_worker(
         let worker_result = panic::catch_unwind(AssertUnwindSafe(|| {
             run_linked_session_worker(
                 &mut linked_session,
+                &startup_effect_graph_analysis,
                 &request_repaint,
                 &frame_state,
                 &pressed_keys_mask,
@@ -270,6 +273,7 @@ fn spawn_linked_session_worker(
 
 fn run_linked_session_worker(
     linked_session: &mut GbaLinkedSession,
+    startup_effect_graph_analysis: &Arc<RuntimeGbaEffectGraphStartupAnalysis>,
     request_repaint: &Arc<dyn Fn() + Send + Sync>,
     frame_state: &Arc<RwLock<RuntimeGbaLinkedSessionRawFrameState>>,
     pressed_keys_mask: &Arc<AtomicU16>,
@@ -282,7 +286,7 @@ fn run_linked_session_worker(
         RuntimeGbaLinkedMachineStepper::new(console_count).map_err(|error| format!("Failed to create live linked GBA machine stepper: {}", error.message()))?;
     let step_window_policy = RuntimeGbaLinkedSessionStepWindowPolicy::live_desktop(console_count);
     let mut accumulated_cycles = f64::from(GBA_VISIBLE_FRAME_CYCLE_COUNT);
-    let mut diagnostics_accumulator = RuntimeGbaLinkedSessionDiagnosticsAccumulator::new();
+    let mut diagnostics_accumulator = RuntimeGbaLinkedSessionDiagnosticsAccumulator::new(startup_effect_graph_analysis.clone());
     let mut mixed_audio_samples = Vec::new();
     let mut last_step_instant = Instant::now();
     let mut last_pressed_keys_mask = GBA_KEY_MASK_NONE_PRESSED;

@@ -1,6 +1,9 @@
-use std::collections::HashSet;
+use std::{collections::HashSet, sync::Arc};
 
+use crate::RuntimeGbaEffectGraphStartupAnalysis;
 use crate::runtime_gba_linked_machine_stepper::RuntimeGbaLinkedMachineStepperDiagnostics;
+use emulation_arm_core::ArmExecutionMode;
+use emulation_common_effect_graph::EffectInstructionSet;
 use emulation_gba_machine::{
     GBA_MACHINE_DMA_ADDRESS_REGION_COUNT, GBA_MACHINE_DMA_CHANNEL_COUNT, GBA_MACHINE_DMA_REMAINING_UNIT_BUCKET_COUNT, GBA_MACHINE_DMA_SERVICE_TRIGGER_COUNT,
     GBA_MACHINE_DMA_TRANSFER_TIMING_COUNT, GBA_MACHINE_DMA_TRANSFER_WIDTH_COUNT, GBA_MACHINE_RUNTIME_BOUNDARY_DIAGNOSTIC_REASON_COUNT,
@@ -72,6 +75,11 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     unique_sampled_instruction_address_count: usize,
     repeated_instruction_address_streak: u64,
     max_repeated_instruction_address_streak: u64,
+    effect_graph_startup_summary_probe_count: u64,
+    effect_graph_startup_summary_hit_count: u64,
+    effect_graph_startup_summary_miss_count: u64,
+    effect_graph_startup_summary_arm_hit_count: u64,
+    effect_graph_startup_summary_thumb_hit_count: u64,
     display_state_sample_count: u64,
     display_mode_sample_counts: [u64; GBA_DISPLAY_MODE_DIAGNOSTIC_BUCKET_COUNT],
     objects_enabled_sample_count: u64,
@@ -90,6 +98,7 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     frame_publication_borrowed_frame_slot_count: u64,
     execution_enabled: Option<bool>,
     current_instruction_address: Option<u32>,
+    current_effect_graph_startup_summary_hit: Option<bool>,
     execution_mode_label: Option<String>,
     privilege_mode_label: Option<String>,
     irq_disabled: Option<bool>,
@@ -359,6 +368,26 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
         self.max_repeated_instruction_address_streak
     }
 
+    pub const fn effect_graph_startup_summary_probe_count(&self) -> u64 {
+        self.effect_graph_startup_summary_probe_count
+    }
+
+    pub const fn effect_graph_startup_summary_hit_count(&self) -> u64 {
+        self.effect_graph_startup_summary_hit_count
+    }
+
+    pub const fn effect_graph_startup_summary_miss_count(&self) -> u64 {
+        self.effect_graph_startup_summary_miss_count
+    }
+
+    pub const fn effect_graph_startup_summary_arm_hit_count(&self) -> u64 {
+        self.effect_graph_startup_summary_arm_hit_count
+    }
+
+    pub const fn effect_graph_startup_summary_thumb_hit_count(&self) -> u64 {
+        self.effect_graph_startup_summary_thumb_hit_count
+    }
+
     pub const fn display_state_sample_count(&self) -> u64 {
         self.display_state_sample_count
     }
@@ -429,6 +458,10 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub const fn current_instruction_address(&self) -> Option<u32> {
         self.current_instruction_address
+    }
+
+    pub const fn current_effect_graph_startup_summary_hit(&self) -> Option<bool> {
+        self.current_effect_graph_startup_summary_hit
     }
 
     pub fn execution_mode_label(&self) -> Option<&str> {
@@ -553,14 +586,16 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 }
 
 pub(crate) struct RuntimeGbaLinkedSessionDiagnosticsAccumulator {
+    startup_effect_graph_analysis: Arc<RuntimeGbaEffectGraphStartupAnalysis>,
     snapshot: RuntimeGbaLinkedSessionDiagnosticsSnapshot,
     sampled_instruction_addresses: HashSet<u32>,
     previous_instruction_address: Option<u32>,
 }
 
 impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(startup_effect_graph_analysis: Arc<RuntimeGbaEffectGraphStartupAnalysis>) -> Self {
         Self {
+            startup_effect_graph_analysis,
             snapshot: RuntimeGbaLinkedSessionDiagnosticsSnapshot::default(),
             sampled_instruction_addresses: HashSet::new(),
             previous_instruction_address: None,
@@ -914,6 +949,7 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
     ) {
         self.snapshot.execution_enabled = Some(runtime_state.execution_enabled());
         self.snapshot.current_instruction_address = runtime_state.current_instruction_address();
+        self.snapshot.current_effect_graph_startup_summary_hit = None;
         self.snapshot.execution_mode_label = Some(format!("{:?}", runtime_state.execution_mode()));
         self.snapshot.privilege_mode_label = Some(format!("{:?}", runtime_state.privilege_mode()));
         self.snapshot.irq_disabled = Some(runtime_state.irq_disabled());
@@ -929,6 +965,7 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
         self.snapshot.post_boot_flag = Some(runtime_state.post_boot_flag());
 
         if let Some(current_instruction_address) = runtime_state.current_instruction_address() {
+            self.record_effect_graph_startup_summary_probe(current_instruction_address, runtime_state.execution_mode());
             self.sampled_instruction_addresses
                 .insert(current_instruction_address);
             self.snapshot.sampled_instruction_address_count = self
@@ -949,6 +986,54 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
                 .snapshot
                 .max_repeated_instruction_address_streak
                 .max(self.snapshot.repeated_instruction_address_streak);
+        }
+    }
+
+    fn record_effect_graph_startup_summary_probe(
+        &mut self,
+        current_instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) {
+        let instruction_set = match execution_mode {
+            ArmExecutionMode::Arm => EffectInstructionSet::ARM7TDMI_ARM,
+            ArmExecutionMode::Thumb => EffectInstructionSet::ARM7TDMI_THUMB,
+        };
+
+        self.snapshot.effect_graph_startup_summary_probe_count = self
+            .snapshot
+            .effect_graph_startup_summary_probe_count
+            .saturating_add(1);
+        if self
+            .startup_effect_graph_analysis
+            .summary_for_entry(u64::from(current_instruction_address), instruction_set)
+            .is_some()
+        {
+            self.snapshot.effect_graph_startup_summary_hit_count = self
+                .snapshot
+                .effect_graph_startup_summary_hit_count
+                .saturating_add(1);
+            self.snapshot.current_effect_graph_startup_summary_hit = Some(true);
+            match instruction_set {
+                EffectInstructionSet::ARM7TDMI_ARM => {
+                    self.snapshot.effect_graph_startup_summary_arm_hit_count = self
+                        .snapshot
+                        .effect_graph_startup_summary_arm_hit_count
+                        .saturating_add(1);
+                }
+                EffectInstructionSet::ARM7TDMI_THUMB => {
+                    self.snapshot.effect_graph_startup_summary_thumb_hit_count = self
+                        .snapshot
+                        .effect_graph_startup_summary_thumb_hit_count
+                        .saturating_add(1);
+                }
+                _ => {}
+            }
+        } else {
+            self.snapshot.effect_graph_startup_summary_miss_count = self
+                .snapshot
+                .effect_graph_startup_summary_miss_count
+                .saturating_add(1);
+            self.snapshot.current_effect_graph_startup_summary_hit = Some(false);
         }
     }
 
