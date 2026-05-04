@@ -1,0 +1,26 @@
+GBA effect graph memory-biased prewarm ranking
+
+Context
+- Continued after hot summary-shape diagnostics and startup analysis parallelism.
+- Mario & Luigi hot summaries are overwhelmingly straight-line Thumb blocks with memory effects, so static length-only prewarm ranking was not aligned with the observed opportunity.
+
+Changes
+- Changed effect graph prewarm candidate ranking to prefer straight-line summaries with memory effects before instruction count.
+- Kept candidate payload and machine/orchestrator boundaries unchanged: still address, mode, bounded instruction count.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md with the checkpoint.
+
+Result
+- Mario & Luigi three-second diagnostics smoke reached VisibleProgress.
+- New capture: captures/gba-boot-smoke-mario-luigi-effect-graph-memory-biased-prewarm-2026-05-04.json.
+- The run reports startup_summary=1212/11017, exec_candidates=1163, startup prewarm=55/64, refined prewarm=17/17, and the same hot summary leaders.
+- This does not claim a foreground perf win yet; it moves prewarm selection toward the summary class that should feed the first memory-effect IR/span lowering.
+
+Verification
+- cargo fmt
+- cargo test -p runtime-gba-session
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-effect-graph-memory-biased-prewarm-2026-05-04.json"
+- cargo test --workspace
+- git diff --check
+
+Next
+- Continue into actual executable-span/IR lowering for hot straight-line memory-effect summaries.

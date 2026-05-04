@@ -675,8 +675,9 @@ fn effect_graph_prewarm_candidates(
     collect_effect_graph_refinement_prewarm_candidates(analysis.thumb_linear_bundle().summaries(), &mut candidates);
     candidates.sort_by(|left, right| {
         right
-            .2
-            .cmp(&left.2)
+            .3
+            .cmp(&left.3)
+            .then_with(|| right.2.cmp(&left.2))
             .then_with(|| left.0.cmp(&right.0))
             .then_with(|| {
                 left.1
@@ -688,7 +689,7 @@ fn effect_graph_prewarm_candidates(
     candidates
         .into_iter()
         .take(max_candidate_count)
-        .map(|(instruction_address, execution_mode, instruction_count)| {
+        .map(|(instruction_address, execution_mode, instruction_count, _has_memory_effect)| {
             GbaMachineArm7tdmiRomBlockWarmupCandidate::new(instruction_address, execution_mode, u16::try_from(instruction_count).unwrap_or(u16::MAX))
         })
         .collect()
@@ -696,7 +697,7 @@ fn effect_graph_prewarm_candidates(
 
 fn collect_effect_graph_refinement_prewarm_candidates(
     summaries: &[EffectGraphSummaryRecord],
-    candidates: &mut Vec<(u32, ArmExecutionMode, u32)>,
+    candidates: &mut Vec<(u32, ArmExecutionMode, u32, bool)>,
 ) {
     candidates.extend(summaries.iter().copied().filter_map(|summary| {
         if !summary.is_straight_line_optimizable_candidate() {
@@ -708,7 +709,7 @@ fn collect_effect_graph_refinement_prewarm_candidates(
             EffectInstructionSet::ARM7TDMI_THUMB => ArmExecutionMode::Thumb,
             _ => return None,
         };
-        Some((instruction_address, execution_mode, summary.instruction_count()))
+        Some((instruction_address, execution_mode, summary.instruction_count(), summary.has_memory_effect()))
     }));
 }
 
