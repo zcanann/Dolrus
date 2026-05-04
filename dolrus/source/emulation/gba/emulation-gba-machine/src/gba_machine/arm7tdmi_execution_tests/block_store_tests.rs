@@ -3680,7 +3680,7 @@ fn direct_safe_thumb_dma_setup_store_multiple_services_post_instruction_dma() {
 }
 
 #[test]
-fn direct_safe_thumb_enabled_dma_setup_store_multiple_uses_generic_tail() {
+fn direct_safe_thumb_hblank_enabled_dma_setup_store_multiple_flushes_runtime_window_and_matches_generic_entry_runtime_state() {
     let mut generic_machine = build_thumb_register_then_dma_setup_store_multiple_block_test_machine(true, false);
     let mut direct_machine = build_thumb_register_then_dma_setup_store_multiple_block_test_machine(true, false);
     direct_machine.set_execution_diagnostics_enabled(false);
@@ -3702,7 +3702,14 @@ fn direct_safe_thumb_enabled_dma_setup_store_multiple_uses_generic_tail() {
         .unwrap();
     direct_machine.step_into(64, &mut direct_step_outcome).unwrap();
 
-    assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert!(
+        direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count() >= 1,
+        "expected the direct-safe machine to execute the delayed enabled DMA setup store-multiple through the direct path"
+    );
+    assert!(
+        direct_machine.arm7tdmi_runtime_safe_active_block_proven_runtime_flush_count() >= 1,
+        "expected delayed enabled DMA setup stores to force a runtime flush after changing future DMA setup state"
+    );
     assert_eq!(
         read_io_word_for_test(&generic_machine, GBA_IO_REGISTER_DMA3SAD_LO_OFFSET),
         DMA_SOURCE_DATA_ADDRESS
@@ -4306,8 +4313,8 @@ fn direct_safe_thumb_immediate_disabled_dma_source_word_store_matches_generic_en
 }
 
 #[test]
-fn direct_safe_thumb_immediate_enabled_dma_source_word_store_uses_generic_tail() {
-    assert_direct_safe_thumb_dma_setup_word_store_tail_matches_generic_entry_runtime_state(true, false);
+fn direct_safe_thumb_hblank_enabled_dma_source_word_store_flushes_runtime_window_and_matches_generic_entry_runtime_state() {
+    assert_direct_safe_thumb_dma_setup_word_store_tail_matches_generic_entry_runtime_state(true, true);
 }
 
 #[test]
@@ -4918,8 +4925,14 @@ fn assert_direct_safe_thumb_dma_setup_word_store_tail_matches_generic_entry_runt
     if expected_direct_safe_execution {
         assert!(
             direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count() >= 1,
-            "expected the direct-safe machine to execute the disabled DMA source setup word store through the direct path"
+            "expected the direct-safe machine to execute the DMA source setup word store through the direct path"
         );
+        if channel_enabled {
+            assert!(
+                direct_machine.arm7tdmi_runtime_safe_active_block_proven_runtime_flush_count() >= 1,
+                "expected delayed enabled DMA setup stores to force a runtime flush after changing future DMA setup state"
+            );
+        }
     } else {
         assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     }

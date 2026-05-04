@@ -420,9 +420,12 @@ fn dma_halfword_store_requires_runtime_flush_after_store(
     store_address: u32,
     stored_value: u16,
 ) -> bool {
-    let Some((channel_id, DmaRegisterStoreTarget::Control)) = dma_halfword_store_target(store_address) else {
+    let Some((channel_id, target)) = dma_halfword_store_target(store_address) else {
         return false;
     };
+    if target == DmaRegisterStoreTarget::Setup {
+        return true;
+    }
     let stored_control = GbaDmaControl::new(stored_value).masked_for_channel(channel_id);
     stored_control.enabled() && stored_control.timing() != GbaDmaTransferTiming::Immediate
 }
@@ -431,9 +434,12 @@ fn dma_word_store_requires_runtime_flush_after_store(
     store_address: u32,
     stored_value: u32,
 ) -> bool {
-    let Some((channel_id, DmaRegisterStoreTarget::Control)) = dma_word_store_target(store_address) else {
+    let Some((channel_id, target)) = dma_word_store_target(store_address) else {
         return false;
     };
+    if target == DmaRegisterStoreTarget::Setup {
+        return true;
+    }
     let stored_control = GbaDmaControl::new((stored_value >> 16) as u16).masked_for_channel(channel_id);
     stored_control.enabled() && stored_control.timing() != GbaDmaTransferTiming::Immediate
 }
@@ -2569,7 +2575,7 @@ impl GbaMachine {
                     || stored_control.timing() == GbaDmaTransferTiming::Immediate
                     || self.dma_delayed_control_store_can_execute_in_active_tail(channel_id)?)
             }
-            DmaRegisterStoreTarget::Setup => self.dma_channel_is_disabled(channel_id),
+            DmaRegisterStoreTarget::Setup => self.dma_setup_store_can_execute_in_active_tail(channel_id),
         }
     }
 
@@ -2592,8 +2598,16 @@ impl GbaMachine {
                     || stored_control.timing() == GbaDmaTransferTiming::Immediate
                     || self.dma_delayed_control_store_can_execute_in_active_tail(channel_id)?)
             }
-            DmaRegisterStoreTarget::Setup => self.dma_channel_is_disabled(channel_id),
+            DmaRegisterStoreTarget::Setup => self.dma_setup_store_can_execute_in_active_tail(channel_id),
         }
+    }
+
+    fn dma_setup_store_can_execute_in_active_tail(
+        &self,
+        channel_id: GbaDmaChannelId,
+    ) -> Result<bool, DolrusError> {
+        let control = self.dma_channel_control(channel_id)?;
+        Ok(!control.enabled() || control.timing() != GbaDmaTransferTiming::Immediate)
     }
 
     fn dma_delayed_control_store_can_execute_in_active_tail(
@@ -2607,11 +2621,16 @@ impl GbaMachine {
         &self,
         channel_id: GbaDmaChannelId,
     ) -> Result<bool, DolrusError> {
+        Ok(!self.dma_channel_control(channel_id)?.enabled())
+    }
+
+    fn dma_channel_control(
+        &self,
+        channel_id: GbaDmaChannelId,
+    ) -> Result<GbaDmaControl, DolrusError> {
         let register_bank = self.memory_map.io_register_bank()?;
         let control_value = register_bank.read_halfword(u32::from(channel_id.control_register_offset()))?;
-        Ok(!GbaDmaControl::new(control_value)
-            .masked_for_channel(channel_id)
-            .enabled())
+        Ok(GbaDmaControl::new(control_value).masked_for_channel(channel_id))
     }
 
     fn record_direct_safe_memory_plan_missing_diagnostic(

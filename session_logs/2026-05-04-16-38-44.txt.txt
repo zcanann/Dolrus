@@ -1,0 +1,35 @@
+Session: delayed DMA setup active-tail fast path
+
+Context:
+- Continued runtime work after the hot-summary shape prewarm bridge.
+- The diagnostics smoke still showed store-side DMA pressure as one of the leading direct-safe miss/fence buckets.
+
+Changes:
+- Allowed Thumb safe-IO active-tail DMA setup stores when the target channel is either disabled or already armed for delayed timing.
+- Kept immediate enabled timing and pending DMA conservative.
+- Forced a runtime-window flush after DMA setup stores so future HBlank/VBlank/special DMA scheduling cannot reuse stale runtime proofs.
+- Refactored DMA control reads through a small helper.
+- Updated focused tests:
+  - delayed enabled DMA setup `STMIA` now direct-executes and flushes
+  - delayed enabled DMA source word store now direct-executes and flushes
+  - disabled setup plus immediate control store-multiple still services post-instruction DMA
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_hblank_enabled_dma_setup_store_multiple_flushes_runtime_window_and_matches_generic_entry_runtime_state -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_hblank_enabled_dma_source_word_store_flushes_runtime_window_and_matches_generic_entry_runtime_state -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_dma_setup_store_multiple_services_post_instruction_dma -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-delayed-dma-setup-fast-path-2026-05-04.json"`
+- `cargo test --workspace`
+
+Results:
+- Smoke reached `VisibleProgress`.
+- Compared with the preceding hot-summary diagnostics smoke, the run executed more frames/steps, so raw counters are noisy.
+- Normalized by startup summary probes:
+  - DMA store fences moved from about `1.028` per probe to `0.975` per probe.
+  - `direct_safe_memory_plan_missing` moved from about `2.759` per probe to `2.625` per probe.
+- This is a bounded MMIO contract win rather than the bigger IR/span unlock.
+
+Next:
+- Remaining store-side pressure is still DMA/interrupt/display heavy.
+- For the IR architecture, the next larger step remains mixed graph span lowering; graph-backed direct-safe spans are now real but still short.
