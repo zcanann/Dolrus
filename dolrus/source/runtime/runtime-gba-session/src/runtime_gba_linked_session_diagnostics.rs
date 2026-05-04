@@ -146,6 +146,15 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     effect_graph_startup_summary_thumb_hit_count: u64,
     effect_graph_startup_summary_hit_samples: Vec<RuntimeGbaEffectGraphStartupSummarySample>,
     effect_graph_startup_summary_miss_samples: Vec<RuntimeGbaEffectGraphStartupSummarySample>,
+    effect_graph_refinement_publication_spawn_count: u64,
+    effect_graph_refinement_publication_complete_count: u64,
+    effect_graph_refinement_publication_skip_count: u64,
+    effect_graph_refinement_publication_pending: bool,
+    effect_graph_refinement_publication_published: bool,
+    effect_graph_refinement_publication_seed_address_count: usize,
+    effect_graph_refinement_publication_seeded_sample_count: u64,
+    effect_graph_refinement_publication_ignored_sample_count: u64,
+    effect_graph_refinement_publication_build_elapsed_nanoseconds: u64,
     display_state_sample_count: u64,
     display_mode_sample_counts: [u64; GBA_DISPLAY_MODE_DIAGNOSTIC_BUCKET_COUNT],
     objects_enabled_sample_count: u64,
@@ -460,6 +469,42 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub fn effect_graph_startup_summary_miss_samples(&self) -> &[RuntimeGbaEffectGraphStartupSummarySample] {
         &self.effect_graph_startup_summary_miss_samples
+    }
+
+    pub const fn effect_graph_refinement_publication_spawn_count(&self) -> u64 {
+        self.effect_graph_refinement_publication_spawn_count
+    }
+
+    pub const fn effect_graph_refinement_publication_complete_count(&self) -> u64 {
+        self.effect_graph_refinement_publication_complete_count
+    }
+
+    pub const fn effect_graph_refinement_publication_skip_count(&self) -> u64 {
+        self.effect_graph_refinement_publication_skip_count
+    }
+
+    pub const fn effect_graph_refinement_publication_pending(&self) -> bool {
+        self.effect_graph_refinement_publication_pending
+    }
+
+    pub const fn effect_graph_refinement_publication_published(&self) -> bool {
+        self.effect_graph_refinement_publication_published
+    }
+
+    pub const fn effect_graph_refinement_publication_seed_address_count(&self) -> usize {
+        self.effect_graph_refinement_publication_seed_address_count
+    }
+
+    pub const fn effect_graph_refinement_publication_seeded_sample_count(&self) -> u64 {
+        self.effect_graph_refinement_publication_seeded_sample_count
+    }
+
+    pub const fn effect_graph_refinement_publication_ignored_sample_count(&self) -> u64 {
+        self.effect_graph_refinement_publication_ignored_sample_count
+    }
+
+    pub const fn effect_graph_refinement_publication_build_elapsed_nanoseconds(&self) -> u64 {
+        self.effect_graph_refinement_publication_build_elapsed_nanoseconds
     }
 
     pub const fn display_state_sample_count(&self) -> u64 {
@@ -1022,6 +1067,73 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             .snapshot
             .frame_publication_borrowed_frame_slot_count
             .saturating_add(borrowed_frame_slot_count);
+    }
+
+    pub(crate) fn record_effect_graph_refinement_publication_spawn(
+        &mut self,
+        seed_address_count: usize,
+        seeded_sample_count: u64,
+        ignored_sample_count: u64,
+    ) {
+        self.snapshot.effect_graph_refinement_publication_spawn_count = self
+            .snapshot
+            .effect_graph_refinement_publication_spawn_count
+            .saturating_add(1);
+        self.snapshot.effect_graph_refinement_publication_pending = true;
+        self.record_effect_graph_refinement_publication_seed_summary(seed_address_count, seeded_sample_count, ignored_sample_count);
+    }
+
+    pub(crate) fn record_effect_graph_refinement_publication_complete(
+        &mut self,
+        seed_address_count: usize,
+        seeded_sample_count: u64,
+        ignored_sample_count: u64,
+        build_elapsed_nanoseconds: u64,
+        published: bool,
+        skipped: bool,
+    ) {
+        self.snapshot.effect_graph_refinement_publication_complete_count = self
+            .snapshot
+            .effect_graph_refinement_publication_complete_count
+            .saturating_add(1);
+        if skipped {
+            self.snapshot.effect_graph_refinement_publication_skip_count = self
+                .snapshot
+                .effect_graph_refinement_publication_skip_count
+                .saturating_add(1);
+        }
+        self.snapshot.effect_graph_refinement_publication_pending = false;
+        self.snapshot.effect_graph_refinement_publication_published = published
+            || self
+                .startup_effect_graph_publication
+                .refined_analysis_is_published();
+        self.snapshot
+            .effect_graph_refinement_publication_build_elapsed_nanoseconds = build_elapsed_nanoseconds;
+        self.record_effect_graph_refinement_publication_seed_summary(seed_address_count, seeded_sample_count, ignored_sample_count);
+    }
+
+    pub(crate) fn refresh_effect_graph_refinement_publication_state(
+        &mut self,
+        pending: bool,
+    ) {
+        self.snapshot.effect_graph_refinement_publication_pending = pending;
+        self.snapshot.effect_graph_refinement_publication_published = self
+            .startup_effect_graph_publication
+            .refined_analysis_is_published();
+    }
+
+    fn record_effect_graph_refinement_publication_seed_summary(
+        &mut self,
+        seed_address_count: usize,
+        seeded_sample_count: u64,
+        ignored_sample_count: u64,
+    ) {
+        self.snapshot
+            .effect_graph_refinement_publication_seed_address_count = seed_address_count;
+        self.snapshot
+            .effect_graph_refinement_publication_seeded_sample_count = seeded_sample_count;
+        self.snapshot
+            .effect_graph_refinement_publication_ignored_sample_count = ignored_sample_count;
     }
 
     fn record_runtime_state(

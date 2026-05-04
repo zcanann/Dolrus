@@ -73,6 +73,16 @@ impl RuntimeGbaLinkedSessionFramePublicationOutcome {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
+    seed_address_count: usize,
+    seeded_sample_count: u64,
+    ignored_sample_count: u64,
+    build_elapsed_nanoseconds: u64,
+    published: bool,
+    skipped: bool,
+}
+
 pub struct RuntimeGbaLinkedSession {
     primary_rom_path: PathBuf,
     rom_load_plan: Arc<GbaCartridgeRomLoadPlan>,
@@ -458,6 +468,8 @@ fn run_linked_session_worker(
         }
 
         if collect_public_step_diagnostics {
+            record_completed_effect_graph_refinement_publication_worker(&mut effect_graph_refinement_worker, &mut diagnostics_accumulator);
+            diagnostics_accumulator.refresh_effect_graph_refinement_publication_state(effect_graph_refinement_worker.is_some());
             let diagnostics_snapshot = diagnostics_accumulator.snapshot();
             if effect_graph_refinement_worker.is_none()
                 && !startup_effect_graph_publication.refined_analysis_is_published()
@@ -467,6 +479,15 @@ fn run_linked_session_worker(
                     .len()
                     >= EFFECT_GRAPH_REFINEMENT_MIN_UNIQUE_MISS_SAMPLE_COUNT
             {
+                let seed_addresses = RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_samples(
+                    diagnostics_snapshot.effect_graph_startup_summary_miss_samples(),
+                    rom_load_plan.visible_rom_bytes().len(),
+                );
+                diagnostics_accumulator.record_effect_graph_refinement_publication_spawn(
+                    seed_addresses.unique_seed_address_count(),
+                    seed_addresses.seeded_sample_count(),
+                    seed_addresses.ignored_sample_count(),
+                );
                 effect_graph_refinement_worker = Some(spawn_effect_graph_refinement_publication_worker(
                     startup_effect_graph_publication.clone(),
                     rom_load_plan.clone(),
@@ -475,6 +496,8 @@ fn run_linked_session_worker(
                         .to_vec(),
                 ));
             }
+            diagnostics_accumulator.refresh_effect_graph_refinement_publication_state(effect_graph_refinement_worker.is_some());
+            let diagnostics_snapshot = diagnostics_accumulator.snapshot();
             write_diagnostics_snapshot(frame_state, diagnostics_snapshot);
         }
 
@@ -483,26 +506,82 @@ fn run_linked_session_worker(
         }
     }
 
-    if let Some(effect_graph_refinement_worker) = effect_graph_refinement_worker {
-        let _ = effect_graph_refinement_worker.join();
+    if let Some(effect_graph_refinement_worker) = effect_graph_refinement_worker.take() {
+        record_effect_graph_refinement_publication_worker_join_result(effect_graph_refinement_worker.join(), &mut diagnostics_accumulator);
+        diagnostics_accumulator.refresh_effect_graph_refinement_publication_state(false);
+        write_diagnostics_snapshot(frame_state, diagnostics_accumulator.snapshot());
     }
 
     Ok(())
+}
+
+fn record_completed_effect_graph_refinement_publication_worker(
+    effect_graph_refinement_worker: &mut Option<JoinHandle<RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome>>,
+    diagnostics_accumulator: &mut RuntimeGbaLinkedSessionDiagnosticsAccumulator,
+) {
+    if !effect_graph_refinement_worker
+        .as_ref()
+        .is_some_and(JoinHandle::is_finished)
+    {
+        return;
+    }
+
+    if let Some(effect_graph_refinement_worker) = effect_graph_refinement_worker.take() {
+        record_effect_graph_refinement_publication_worker_join_result(effect_graph_refinement_worker.join(), diagnostics_accumulator);
+    }
+}
+
+fn record_effect_graph_refinement_publication_worker_join_result(
+    join_result: std::thread::Result<RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome>,
+    diagnostics_accumulator: &mut RuntimeGbaLinkedSessionDiagnosticsAccumulator,
+) {
+    let Ok(outcome) = join_result else {
+        return;
+    };
+
+    diagnostics_accumulator.record_effect_graph_refinement_publication_complete(
+        outcome.seed_address_count,
+        outcome.seeded_sample_count,
+        outcome.ignored_sample_count,
+        outcome.build_elapsed_nanoseconds,
+        outcome.published,
+        outcome.skipped,
+    );
 }
 
 fn spawn_effect_graph_refinement_publication_worker(
     startup_effect_graph_publication: RuntimeGbaEffectGraphStartupSummaryPublication,
     rom_load_plan: Arc<GbaCartridgeRomLoadPlan>,
     miss_samples: Vec<RuntimeGbaEffectGraphStartupSummarySample>,
-) -> JoinHandle<()> {
+) -> JoinHandle<RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome> {
     thread::spawn(move || {
         if startup_effect_graph_publication.refined_analysis_is_published() {
-            return;
+            return RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
+                skipped: true,
+                published: true,
+                ..RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome::default()
+            };
         }
 
+        let build_started_at = Instant::now();
         let refined_analysis = build_runtime_gba_effect_graph_refined_startup_analysis_from_samples(rom_load_plan.visible_rom_bytes(), None, &miss_samples);
-        startup_effect_graph_publication.publish_refined_analysis(refined_analysis.into_startup_analysis());
+        let build_elapsed_nanoseconds = saturating_nanoseconds(build_started_at.elapsed());
+        let seed_addresses = refined_analysis.seed_addresses();
+        let outcome = RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
+            seed_address_count: seed_addresses.unique_seed_address_count(),
+            seeded_sample_count: seed_addresses.seeded_sample_count(),
+            ignored_sample_count: seed_addresses.ignored_sample_count(),
+            build_elapsed_nanoseconds,
+            published: startup_effect_graph_publication.publish_refined_analysis(refined_analysis.into_startup_analysis()),
+            skipped: false,
+        };
+
+        outcome
     })
+}
+
+fn saturating_nanoseconds(duration: Duration) -> u64 {
+    duration.as_nanos().min(u128::from(u64::MAX)) as u64
 }
 
 fn publish_mixed_audio_samples(

@@ -1,0 +1,27 @@
+Session focus:
+- Added explicit diagnostics for GBA effect graph background refinement publication.
+
+Changes:
+- Runtime refinement workers now return a small publication outcome instead of silently exiting.
+- The runtime diagnostics accumulator records refinement publication spawn/complete/skip counts, pending/published state, seed address count, seeded/ignored sample counts, and build elapsed nanoseconds.
+- The linked-session worker now polls completed refinement workers without blocking foreground stepping, records completion, and writes a final diagnostics snapshot after shutdown joins a pending worker.
+- `app-headless gba-boot-smoke` now serializes and prints the refinement publication lifecycle next to the existing effect graph startup-summary and projection lines.
+
+Mario & Luigi result:
+- Capture: `captures/gba-boot-smoke-mario-luigi-effect-graph-background-refinement-diagnostics-2026-05-04.json`.
+- Three-second diagnostics smoke stayed `VisibleProgress`.
+- Startup summary: `1274/12366`, `misses=11092`.
+- Refined projection against final miss samples: `seeds=2`, `seeded_samples=332`, `ignored_samples=10561`, `projected_hits=332/10893`, `projected_misses=10561`.
+- Publication diagnostics: `spawned=1`, `completed=1`, `skipped=0`, `pending=false`, `published=true`, `seeds=5`, `seeded_samples=342`, `ignored_samples=3750`, `build_ns=5672485200`.
+- Interpretation: background publication is actually firing and being observed. The uncomfortable part is the build time: rebuilding a whole startup analysis for a small hot miss seed set took about 5.7s in release, so the next useful work is generational/incremental refinement instead of one-shot whole-analysis replacement.
+
+Verification:
+- `cargo test -p runtime-gba-session`
+- `cargo test -p app-headless`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-effect-graph-background-refinement-diagnostics-2026-05-04.json"`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Replace whole-analysis refined publication with additive/generational publication so a background worker can publish only newly learned seed summaries.
+- Expose enough generation/summary-bundle metadata to distinguish baseline hits, refined hits, and still-missing hot PCs.
