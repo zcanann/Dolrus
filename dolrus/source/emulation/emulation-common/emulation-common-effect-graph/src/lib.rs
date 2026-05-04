@@ -12,4 +12,7 @@ pub use effect_graph_dependency::{EffectGraphDependencyRange, EffectGraphDepende
 pub use effect_graph_instruction::{EffectGraphEdge, EffectGraphEdgeKind, EffectGraphInstructionClass, EffectGraphInstructionFacts, EffectInstructionSet};
 pub use effect_graph_region::{EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability, EffectGraphNormalizedRegion, EffectGraphRegionIndex};
 pub use effect_graph_snapshot::EffectGraphExecutionSnapshot;
-pub use effect_graph_summary_bundle::{EffectGraphSummaryBundle, EffectGraphSummaryHandle, EffectGraphSummaryRecord, EffectGraphSummaryStatus};
+pub use effect_graph_summary_bundle::{
+    EffectGraphSummaryBundle, EffectGraphSummaryHandle, EffectGraphSummaryLookupRecord, EffectGraphSummaryRecord, EffectGraphSummaryStatus,
+    build_effect_graph_summary_bundle_from_blocks,
+};

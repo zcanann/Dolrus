@@ -1,7 +1,8 @@
 use anyhow::{Context, Result, bail};
 use emulation_common_effect_graph::{
     EffectGraphAuditSummary, EffectGraphEdge, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability, EffectGraphExecutionSnapshot,
-    EffectGraphInstructionClass, EffectGraphInstructionFacts, EffectGraphNormalizedRegion, EffectInstructionSet, build_effect_graph_audit,
+    EffectGraphInstructionClass, EffectGraphInstructionFacts, EffectGraphNormalizedRegion, EffectGraphSummaryBundle, EffectInstructionSet,
+    build_effect_graph_audit, build_effect_graph_summary_bundle_from_blocks,
 };
 use serde::Serialize;
 use std::{
@@ -26,7 +27,9 @@ struct GbaEffectGraphAuditReport {
     audited_byte_count: usize,
     note: &'static str,
     arm_linear: SerializableEffectGraphAuditSummary,
+    arm_linear_bundle: SerializableEffectGraphBundleSummary,
     thumb_linear: SerializableEffectGraphAuditSummary,
+    thumb_linear_bundle: SerializableEffectGraphBundleSummary,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -48,6 +51,34 @@ struct SerializableEffectGraphAuditSummary {
     memory_effect_block_count: usize,
     straight_line_optimizable_block_count: usize,
     routine_optimizable_candidate_count: usize,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct SerializableEffectGraphBundleSummary {
+    generation: u64,
+    summary_count: usize,
+    dependency_count: usize,
+    lookup_record_count: usize,
+    first_summary_usable: bool,
+}
+
+impl SerializableEffectGraphBundleSummary {
+    fn from_bundle(
+        bundle: &EffectGraphSummaryBundle,
+        execution_snapshot: &EffectGraphExecutionSnapshot<'_>,
+    ) -> Self {
+        let first_summary_usable = bundle
+            .summaries()
+            .first()
+            .is_some_and(|summary| bundle.summary_is_usable_for_entry(summary.entry_address(), summary.instruction_set(), execution_snapshot));
+        Self {
+            generation: bundle.generation(),
+            summary_count: bundle.summaries().len(),
+            dependency_count: bundle.dependencies().len(),
+            lookup_record_count: bundle.lookup_records().len(),
+            first_summary_usable,
+        }
+    }
 }
 
 impl From<&EffectGraphAuditSummary> for SerializableEffectGraphAuditSummary {
@@ -94,13 +125,17 @@ pub fn run_gba_effect_graph_audit_command(arguments: impl IntoIterator<Item = St
 
     let arm_report = build_effect_graph_audit(collect_arm_linear_instruction_facts(rom_region));
     let thumb_report = build_effect_graph_audit(collect_thumb_linear_instruction_facts(rom_region));
+    let arm_bundle = build_effect_graph_summary_bundle_from_blocks(&execution_snapshot, &arm_report, EffectInstructionSet::ARM7TDMI_ARM, 1);
+    let thumb_bundle = build_effect_graph_summary_bundle_from_blocks(&execution_snapshot, &thumb_report, EffectInstructionSet::ARM7TDMI_THUMB, 1);
     let report = GbaEffectGraphAuditReport {
         rom_path: options.rom_path.display().to_string(),
         rom_byte_count: rom_bytes.len(),
         audited_byte_count,
         note: "Static linear ROM code-shape upper bound. Code/data separation, mode switching, and indirect targets require execution-seeded facts.",
         arm_linear: SerializableEffectGraphAuditSummary::from(arm_report.summary()),
+        arm_linear_bundle: SerializableEffectGraphBundleSummary::from_bundle(&arm_bundle, &execution_snapshot),
         thumb_linear: SerializableEffectGraphAuditSummary::from(thumb_report.summary()),
+        thumb_linear_bundle: SerializableEffectGraphBundleSummary::from_bundle(&thumb_bundle, &execution_snapshot),
     };
 
     print_gba_effect_graph_audit_report(&report);
@@ -424,7 +459,9 @@ fn print_gba_effect_graph_audit_report(report: &GbaEffectGraphAuditReport) {
     println!("ROM bytes: {} audited bytes: {}", report.rom_byte_count, report.audited_byte_count);
     println!("Note: {}", report.note);
     print_summary("ARM linear", &report.arm_linear);
+    print_bundle_summary("ARM linear bundle", &report.arm_linear_bundle);
     print_summary("Thumb linear", &report.thumb_linear);
+    print_bundle_summary("Thumb linear bundle", &report.thumb_linear_bundle);
 }
 
 fn print_summary(
@@ -449,6 +486,16 @@ fn print_summary(
         summary.block_memory_instruction_count,
         summary.unknown_instruction_count,
         summary.system_instruction_count,
+    );
+}
+
+fn print_bundle_summary(
+    label: &str,
+    summary: &SerializableEffectGraphBundleSummary,
+) {
+    println!(
+        "{}: generation={} summaries={} dependencies={} lookup_records={} first_summary_usable={}",
+        label, summary.generation, summary.summary_count, summary.dependency_count, summary.lookup_record_count, summary.first_summary_usable
     );
 }
 

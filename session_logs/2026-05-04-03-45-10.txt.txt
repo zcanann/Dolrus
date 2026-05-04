@@ -1,0 +1,40 @@
+Session: 2026-05-04 03:45:10 UTC
+
+Goal:
+- Continue the common effect graph runtime foundation.
+- Turn the static audit blocks into a foreground-queryable summary bundle instead of leaving them as report-only facts.
+
+Changes:
+- Added `EffectGraphSummaryLookupRecord` and a sorted lookup table inside `EffectGraphSummaryBundle`.
+- Added cheap summary lookup by `{entry_address, instruction_set}`.
+- Added `summary_is_usable_for_entry(...)` so foreground code can query a candidate and fall back if missing, poisoned, or generation-stale.
+- Added `build_effect_graph_summary_bundle_from_blocks(...)`:
+  - Converts audited blocks into flat summary records.
+  - Stores dependencies in one shared dependency arena.
+  - Uses borrowed executable regions and region generations instead of owning code bytes.
+- Updated `gba-effect-graph-audit` to build ARM and Thumb summary bundles from the audit reports.
+- Added bundle summary fields to the JSON/console audit output:
+  - generation
+  - summary count
+  - dependency count
+  - lookup record count
+  - first-summary usability
+- Added a Mario & Luigi summary-bundle smoke capture:
+  `captures/gba-effect-graph-audit-mario-luigi-summary-bundle-smoke-2026-05-04.json`
+
+Mario & Luigi 1 MiB smoke:
+- ARM bundle: 24,067 summaries, 24,067 dependencies, 24,067 lookup records, first summary usable.
+- Thumb bundle: 90,506 summaries, 90,506 dependencies, 90,506 lookup records, first summary usable.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-common-effect-graph`
+- `cargo test -p app-headless gba_effect_graph --lib`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-effect-graph-audit --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --max-bytes 1048576 --json-out "C:\Projects\Dolrus\captures\gba-effect-graph-audit-mario-luigi-summary-bundle-smoke-2026-05-04.json"`
+- `git diff --check`
+
+Notes / next:
+- This is still a trivial one-block summary builder, but it establishes the lookup/generation/fallback shape we need.
+- Next useful work is to move from static report-only bundles to a startup-owned bundle artifact that runtime code can query by `{pc, mode}` without blocking.
+- After that, add hot execution sampling so the builder can focus on blocks/functions the game actually reaches, instead of ROM-shaped noise.

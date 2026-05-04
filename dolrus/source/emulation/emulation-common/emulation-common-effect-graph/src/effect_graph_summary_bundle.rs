@@ -1,4 +1,4 @@
-use crate::{EffectGraphDependencyRange, EffectGraphDependencyRecord, EffectGraphExecutionSnapshot, EffectInstructionSet};
+use crate::{EffectGraphBuildReport, EffectGraphDependencyRange, EffectGraphDependencyRecord, EffectGraphExecutionSnapshot, EffectInstructionSet};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub struct EffectGraphSummaryHandle(u32);
@@ -10,6 +10,39 @@ impl EffectGraphSummaryHandle {
 
     pub const fn as_usize(self) -> usize {
         self.0 as usize
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct EffectGraphSummaryLookupRecord {
+    entry_address: u64,
+    instruction_set: EffectInstructionSet,
+    summary_handle: EffectGraphSummaryHandle,
+}
+
+impl EffectGraphSummaryLookupRecord {
+    const fn new(
+        entry_address: u64,
+        instruction_set: EffectInstructionSet,
+        summary_handle: EffectGraphSummaryHandle,
+    ) -> Self {
+        Self {
+            entry_address,
+            instruction_set,
+            summary_handle,
+        }
+    }
+
+    pub const fn entry_address(self) -> u64 {
+        self.entry_address
+    }
+
+    pub const fn instruction_set(self) -> EffectInstructionSet {
+        self.instruction_set
+    }
+
+    pub const fn summary_handle(self) -> EffectGraphSummaryHandle {
+        self.summary_handle
     }
 }
 
@@ -79,6 +112,7 @@ pub struct EffectGraphSummaryBundle {
     generation: u64,
     summaries: Vec<EffectGraphSummaryRecord>,
     dependencies: Vec<EffectGraphDependencyRecord>,
+    lookup_records: Vec<EffectGraphSummaryLookupRecord>,
 }
 
 impl EffectGraphSummaryBundle {
@@ -87,10 +121,20 @@ impl EffectGraphSummaryBundle {
         summaries: Vec<EffectGraphSummaryRecord>,
         dependencies: Vec<EffectGraphDependencyRecord>,
     ) -> Self {
+        let mut lookup_records = summaries
+            .iter()
+            .enumerate()
+            .map(|(index, summary)| {
+                EffectGraphSummaryLookupRecord::new(summary.entry_address(), summary.instruction_set(), EffectGraphSummaryHandle::new(index as u32))
+            })
+            .collect::<Vec<_>>();
+        lookup_records.sort_by_key(|lookup_record| (lookup_record.entry_address(), lookup_record.instruction_set()));
+
         Self {
             generation,
             summaries,
             dependencies,
+            lookup_records,
         }
     }
 
@@ -106,11 +150,40 @@ impl EffectGraphSummaryBundle {
         &self.dependencies
     }
 
+    pub fn lookup_records(&self) -> &[EffectGraphSummaryLookupRecord] {
+        &self.lookup_records
+    }
+
     pub fn summary(
         &self,
         handle: EffectGraphSummaryHandle,
     ) -> Option<EffectGraphSummaryRecord> {
         self.summaries.get(handle.as_usize()).copied()
+    }
+
+    pub fn summary_handle_for_entry(
+        &self,
+        entry_address: u64,
+        instruction_set: EffectInstructionSet,
+    ) -> Option<EffectGraphSummaryHandle> {
+        let lookup_index = self
+            .lookup_records
+            .binary_search_by_key(&(entry_address, instruction_set), |lookup_record| {
+                (lookup_record.entry_address(), lookup_record.instruction_set())
+            })
+            .ok()?;
+
+        Some(self.lookup_records[lookup_index].summary_handle())
+    }
+
+    pub fn summary_is_usable_for_entry(
+        &self,
+        entry_address: u64,
+        instruction_set: EffectInstructionSet,
+        snapshot: &EffectGraphExecutionSnapshot<'_>,
+    ) -> bool {
+        self.summary_handle_for_entry(entry_address, instruction_set)
+            .is_some_and(|summary_handle| self.summary_is_usable(summary_handle, snapshot))
     }
 
     pub fn summary_is_usable(
@@ -143,12 +216,57 @@ impl EffectGraphSummaryBundle {
     }
 }
 
+pub fn build_effect_graph_summary_bundle_from_blocks(
+    snapshot: &EffectGraphExecutionSnapshot<'_>,
+    build_report: &EffectGraphBuildReport,
+    instruction_set: EffectInstructionSet,
+    generation: u64,
+) -> EffectGraphSummaryBundle {
+    let mut summaries = Vec::with_capacity(build_report.blocks().len());
+    let mut dependencies = Vec::with_capacity(build_report.blocks().len());
+
+    for block in build_report.blocks() {
+        let Some((region_index, region)) = snapshot.region_containing_address(block.start_address()) else {
+            continue;
+        };
+        if block.end_address_exclusive() > region.end_address_exclusive() {
+            continue;
+        }
+
+        let start_offset = block.start_address().saturating_sub(region.base_address());
+        let byte_count = block
+            .end_address_exclusive()
+            .saturating_sub(block.start_address());
+        if start_offset > u64::from(u32::MAX) || byte_count > u64::from(u32::MAX) {
+            continue;
+        }
+
+        let dependency_start = dependencies.len() as u32;
+        dependencies.push(EffectGraphDependencyRecord::new(
+            region_index,
+            start_offset as u32,
+            byte_count as u32,
+            region.generation(),
+        ));
+        summaries.push(EffectGraphSummaryRecord::new(
+            block.start_address(),
+            instruction_set,
+            generation,
+            EffectGraphSummaryStatus::Valid,
+            EffectGraphDependencyRange::new(dependency_start, 1),
+        ));
+    }
+
+    EffectGraphSummaryBundle::new(generation, summaries, dependencies)
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{
-        EffectGraphDependencyRange, EffectGraphDependencyRecord, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability,
-        EffectGraphExecutionSnapshot, EffectGraphNormalizedRegion, EffectGraphRegionIndex, EffectGraphSummaryBundle, EffectGraphSummaryHandle,
-        EffectGraphSummaryRecord, EffectGraphSummaryStatus, EffectInstructionSet,
+        EffectGraphDependencyRange, EffectGraphDependencyRecord, EffectGraphEdge, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability,
+        EffectGraphExecutionSnapshot, EffectGraphInstructionClass, EffectGraphInstructionFacts, EffectGraphNormalizedRegion, EffectGraphRegionIndex,
+        EffectGraphSummaryBundle, EffectGraphSummaryHandle, EffectGraphSummaryRecord, EffectGraphSummaryStatus, EffectInstructionSet, build_effect_graph_audit,
+        build_effect_graph_summary_bundle_from_blocks,
     };
 
     #[test]
@@ -209,5 +327,39 @@ mod tests {
         );
 
         assert!(!bundle.summary_is_usable(EffectGraphSummaryHandle::new(0), &snapshot));
+    }
+
+    #[test]
+    fn summary_bundle_lookup_resolves_entry_and_instruction_set() {
+        let bytes = [0; 16];
+        let snapshot = EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
+            EffectGraphNormalizedRegion::new(0x0800_0000, bytes.len() as u64),
+            &bytes,
+            EffectGraphExecutableRegionMutability::Immutable,
+            0,
+        )]);
+        let build_report = build_effect_graph_audit(vec![
+            instruction(0x0800_0000, Some(0x0800_0002), Vec::new()),
+            instruction(0x0800_0002, None, vec![EffectGraphEdge::return_edge()]),
+        ]);
+        let bundle = build_effect_graph_summary_bundle_from_blocks(&snapshot, &build_report, EffectInstructionSet::ARM7TDMI_THUMB, 1);
+
+        assert_eq!(bundle.summaries().len(), 1);
+        assert_eq!(bundle.dependencies().len(), 1);
+        assert!(bundle.summary_is_usable_for_entry(0x0800_0000, EffectInstructionSet::ARM7TDMI_THUMB, &snapshot));
+        assert!(!bundle.summary_is_usable_for_entry(0x0800_0000, EffectInstructionSet::ARM7TDMI_ARM, &snapshot));
+    }
+
+    fn instruction(
+        address: u64,
+        fallthrough_address: Option<u64>,
+        edges: Vec<EffectGraphEdge>,
+    ) -> EffectGraphInstructionFacts {
+        let class = if edges.iter().any(|edge| edge.kind().is_terminal()) {
+            EffectGraphInstructionClass::Return
+        } else {
+            EffectGraphInstructionClass::RegisterOnly
+        };
+        EffectGraphInstructionFacts::new(address, 2, EffectInstructionSet::ARM7TDMI_THUMB, class, fallthrough_address, edges)
     }
 }
