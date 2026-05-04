@@ -1,7 +1,7 @@
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
-use emulation_gba_io::{GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET};
+use emulation_gba_io::{GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET};
 
-use crate::GbaMemoryMap;
+use crate::{GbaMemoryMap, GbaMemoryMapDirectSafeLoadSurface};
 
 #[test]
 fn routes_the_mmio_window_through_the_gba_io_register_bank() {
@@ -158,5 +158,40 @@ fn preserves_read_only_mmio_registers_when_accessed_through_the_memory_map() {
             .load(0x0400_0000 + u32::from(GBA_IO_REGISTER_KEYINPUT_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword)
             .unwrap(),
         0x03FF
+    );
+}
+
+#[test]
+fn exposes_only_vcount_halfword_as_a_direct_safe_mmio_load_surface() {
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+    memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_visible_readback_halfword(GBA_IO_REGISTER_VCOUNT_OFFSET, 0x00A5);
+            Ok(())
+        })
+        .unwrap();
+
+    let surface = memory_map
+        .direct_safe_load_surface(0x0400_0000 + u32::from(GBA_IO_REGISTER_VCOUNT_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword)
+        .unwrap();
+
+    assert_eq!(surface, Some(GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword));
+    assert_eq!(
+        memory_map
+            .load_direct_safe_value(surface.unwrap(), Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        0x00A5
+    );
+    assert!(
+        memory_map
+            .direct_safe_load_surface(0x0400_0000 + u32::from(GBA_IO_REGISTER_VCOUNT_OFFSET), Arm7tdmiMemoryAccessWidth::Word,)
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        memory_map
+            .direct_safe_load_surface(0x0400_0000 + u32::from(GBA_IO_REGISTER_DISPCNT_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap()
+            .is_none()
     );
 }

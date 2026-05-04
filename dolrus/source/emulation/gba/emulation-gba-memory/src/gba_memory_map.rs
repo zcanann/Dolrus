@@ -9,7 +9,7 @@ use emulation_gba_cartridge::{
     GbaCartridgeGamePakInterruptRequest, GbaCartridgeHeader, GbaCartridgeRomLoadPlan, GbaCartridgeSaveType,
 };
 use emulation_gba_firmware::{GbaFirmware, GbaFirmwareImageKind};
-use emulation_gba_io::{GBA_IO_ADDRESSABLE_WINDOW_BYTE_COUNT, GbaDisplayControl, GbaIoRegisterBank};
+use emulation_gba_io::{GBA_IO_ADDRESSABLE_WINDOW_BYTE_COUNT, GBA_IO_REGISTER_VCOUNT_OFFSET, GbaDisplayControl, GbaIoRegisterBank};
 
 use self::addressing::{
     io_local_address, is_bios_address, is_game_pak_rom2_ex_address, is_game_pak_save_address, is_io_address, is_oam_address, is_palette_ram_address,
@@ -27,6 +27,7 @@ use crate::gba_vram_access_policy;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GbaMemoryMapDirectSafeLoadSurface {
     Ewram { local_address: u32 },
+    IoVcountHalfword,
     Iwram { local_address: u32 },
     Rom { cartridge_local_address: u32 },
 }
@@ -448,6 +449,11 @@ impl GbaMemoryMap {
             0x03 => Ok(Some(GbaMemoryMapDirectSafeLoadSurface::Iwram {
                 local_address: mirrored_local_address_with_mask(aligned_address, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_LOCAL_MASK),
             })),
+            0x04 if access_width == Arm7tdmiMemoryAccessWidth::Halfword
+                && aligned_address == GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_VCOUNT_OFFSET) =>
+            {
+                Ok(Some(GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword))
+            }
             0x08..=0x0C => {
                 let Some(cartridge_local_address) = self.common_visible_rom_local_address(aligned_address) else {
                     return Ok(None);
@@ -534,6 +540,15 @@ impl GbaMemoryMap {
                 Arm7tdmiMemoryAccessWidth::Word => self.iwram()?.read_local_word_aligned(local_address),
                 Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(self.iwram()?.read_local_halfword_aligned(local_address)?)),
                 Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(self.iwram()?.read_u8(local_address)?)),
+            },
+            GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword => match access_width {
+                Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(
+                    self.io_register_bank()?
+                        .read_local_halfword_fast(GBA_IO_REGISTER_VCOUNT_OFFSET),
+                )),
+                Arm7tdmiMemoryAccessWidth::Byte | Arm7tdmiMemoryAccessWidth::Word => {
+                    Err(DolrusError::new("GBA memory map direct-safe VCOUNT surface only supports halfword loads"))
+                }
             },
             GbaMemoryMapDirectSafeLoadSurface::Rom { cartridge_local_address } => match access_width {
                 Arm7tdmiMemoryAccessWidth::Byte => self

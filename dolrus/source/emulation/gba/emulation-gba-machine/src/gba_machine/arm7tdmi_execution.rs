@@ -424,6 +424,7 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailRunStep {
     cycle_count: u32,
     executed_instruction_count: u32,
     next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    requires_runtime_flush_after_read: bool,
 }
 
 impl GbaMachineArm7tdmiActiveBlockTailRunStep {
@@ -436,6 +437,20 @@ impl GbaMachineArm7tdmiActiveBlockTailRunStep {
             cycle_count,
             executed_instruction_count,
             next_tail_cursor,
+            requires_runtime_flush_after_read: false,
+        }
+    }
+
+    pub(super) const fn new_with_runtime_flush_after_read(
+        cycle_count: u32,
+        executed_instruction_count: u32,
+        next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    ) -> Self {
+        Self {
+            cycle_count,
+            executed_instruction_count,
+            next_tail_cursor,
+            requires_runtime_flush_after_read: true,
         }
     }
 
@@ -449,6 +464,10 @@ impl GbaMachineArm7tdmiActiveBlockTailRunStep {
 
     pub(super) const fn next_tail_cursor(&self) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
         self.next_tail_cursor
+    }
+
+    pub(super) const fn requires_runtime_flush_after_read(&self) -> bool {
+        self.requires_runtime_flush_after_read
     }
 }
 
@@ -987,7 +1006,14 @@ impl GbaMachine {
             execution_outcome,
             None,
         );
-        Ok(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor))
+        if direct_safe_plan.requires_runtime_flush_after_read() {
+            Ok(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new_with_runtime_flush_after_read(
+                instruction_step,
+                next_tail_cursor,
+            ))
+        } else {
+            Ok(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor))
+        }
     }
 
     fn execute_direct_safe_thumb_block_data_transfer_from_active_block_tail_cursor(
@@ -3741,6 +3767,7 @@ fn finish_register_only_cached_arm7tdmi_run_instruction_outcome(
 pub(super) struct GbaMachineArm7tdmiActiveBlockTailInstructionStep {
     instruction_step: GbaMachineArm7tdmiInstructionStep,
     next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    requires_runtime_flush_after_read: bool,
 }
 
 impl GbaMachineArm7tdmiActiveBlockTailInstructionStep {
@@ -3751,6 +3778,18 @@ impl GbaMachineArm7tdmiActiveBlockTailInstructionStep {
         Self {
             instruction_step,
             next_tail_cursor,
+            requires_runtime_flush_after_read: false,
+        }
+    }
+
+    const fn new_with_runtime_flush_after_read(
+        instruction_step: GbaMachineArm7tdmiInstructionStep,
+        next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    ) -> Self {
+        Self {
+            instruction_step,
+            next_tail_cursor,
+            requires_runtime_flush_after_read: true,
         }
     }
 
@@ -3760,6 +3799,10 @@ impl GbaMachineArm7tdmiActiveBlockTailInstructionStep {
 
     pub(super) const fn next_tail_cursor(&self) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
         self.next_tail_cursor
+    }
+
+    pub(super) const fn requires_runtime_flush_after_read(&self) -> bool {
+        self.requires_runtime_flush_after_read
     }
 }
 

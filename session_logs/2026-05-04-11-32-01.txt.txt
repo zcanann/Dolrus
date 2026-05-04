@@ -1,0 +1,30 @@
+Continued the GBA performance architecture run from commit eae7f703, using the direct-safe miss IO offset diagnostics to pick the next narrow MMIO behavior slice.
+
+Implemented a direct-safe VCOUNT halfword load surface:
+- Added `GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword`, produced only for halfword loads at normalized `0x04000006`.
+- Wired machine region facts with an `Io` execution-region kind that is non-work-RAM and non-waitstate-sensitive.
+- Kept byte/word IO and all other IO registers outside the direct-safe load surface.
+
+Important safety correction:
+- The first smoke attempt with a simple side-effect-free VCOUNT load proof ended on a solid white frame. That showed volatile MMIO reads cannot merely be "direct-readable"; they also need a runtime-window contract.
+- Added `requires_runtime_flush_after_read` plumbing through direct-safe memory plans, active-tail instruction steps, and direct-safe span run steps.
+- Direct-safe VCOUNT reads now force a one-op direct-safe run boundary and flush runtime cycles before the carried cursor can execute the next instruction, so scanline polling loops cannot observe stale VCOUNT inside a batched span/window.
+
+Verification:
+- `cargo test -p emulation-gba-memory exposes_only_vcount_halfword_as_a_direct_safe_mmio_load_surface -- --nocapture` passed.
+- `cargo test -p emulation-gba-machine direct_safe_thumb_immediate_vcount_halfword_load_tail_matches_generic_entry_runtime_state -- --nocapture` passed.
+- Release diagnostics smoke passed:
+  `captures/gba-boot-smoke-mario-luigi-direct-safe-vcount-load-flush-2026-05-04.json`
+  Result: `VisibleProgress`, `frames=168`, `unique=64`, final frame non-solid.
+- The smoke removed `0x006` from the leading direct-safe miss IO offsets. New leading offsets were `0x208`, `0x0D8`, `0x0D4`, `0x204`, `0x0DC`, and `0x0DE`.
+- `cargo test --workspace` passed from `dolrus/`.
+- `git diff --check` passed, with only normal CRLF warnings.
+
+Architecture notes:
+- VCOUNT is now a concrete example of a narrow volatile MMIO direct-safe read that feeds the existing executable-span machinery while respecting runtime windows.
+- The failed first attempt is useful evidence: future IME/DMA/WAITCNT targets should not be added by broadening direct-safe surfaces alone. Each needs an explicit runtime-boundary and hardware-service contract.
+
+Suggested next work:
+- IME writes (`0x208`) remain the top miss offset, but they are side-effectful and IRQ-service-sensitive. Treat them as a runtime-window/MMIO executor slice, not a direct-safe store.
+- WAITCNT (`0x204`) changes timing generation and should stay explicit until a timing-refresh boundary is part of the span contract.
+- DMA3 source/destination/count writes (`0x0D4`, `0x0D8`, `0x0DC`, `0x0DE`) are attractive only after the pending-DMA/service interaction is modeled as a conservative span stop or flush.

@@ -270,8 +270,11 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanStep {
         self,
         direct_safe_run: &mut GbaMachineArm7tdmiDirectSafeExecutableRun,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailCursor>, DolrusError> {
+        let requires_runtime_flush_after_read = self
+            .active_tail_instruction_step
+            .requires_runtime_flush_after_read();
         let (instruction_step, next_tail_cursor) = self.active_tail_instruction_step.into_parts();
-        direct_safe_run.record_step(self.effect, instruction_step, next_tail_cursor)?;
+        direct_safe_run.record_step(self.effect, instruction_step, next_tail_cursor, requires_runtime_flush_after_read)?;
         Ok(next_tail_cursor)
     }
 }
@@ -360,6 +363,7 @@ struct GbaMachineArm7tdmiDirectSafeExecutableRun {
     total_cycle_count: u32,
     executed_op_count: u16,
     next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    requires_runtime_flush_after_read: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -451,6 +455,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableRun {
             total_cycle_count: 0,
             executed_op_count: 0,
             next_tail_cursor: Some(active_block_tail_cursor),
+            requires_runtime_flush_after_read: false,
         }
     }
 
@@ -463,17 +468,22 @@ impl GbaMachineArm7tdmiDirectSafeExecutableRun {
         effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect,
         instruction_step: GbaMachineArm7tdmiInstructionStep,
         next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+        requires_runtime_flush_after_read: bool,
     ) -> Result<(), DolrusError> {
         self.effect_summary.record_effect(effect);
+        self.requires_runtime_flush_after_read |= requires_runtime_flush_after_read;
         self.total_cycle_count = self
             .total_cycle_count
             .checked_add(instruction_step.cycle_count())
             .ok_or_else(|| DolrusError::new("gba machine direct-safe executable span cycle count overflowed"))?;
         self.executed_op_count = self.executed_op_count.saturating_add(1);
         self.next_tail_cursor = next_tail_cursor;
-        self.stop_reason = self
-            .budget
-            .stop_reason_after(self.total_cycle_count, self.executed_op_count);
+        self.stop_reason = if requires_runtime_flush_after_read {
+            GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::OpBudget
+        } else {
+            self.budget
+                .stop_reason_after(self.total_cycle_count, self.executed_op_count)
+        };
         Ok(())
     }
 
@@ -490,6 +500,12 @@ impl GbaMachineArm7tdmiDirectSafeExecutableRun {
         GbaMachineArm7tdmiDirectSafeExecutableSpanRunResult {
             active_tail_run_step: if self.executed_op_count == 0 {
                 None
+            } else if self.requires_runtime_flush_after_read {
+                Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_flush_after_read(
+                    self.total_cycle_count,
+                    u32::from(self.executed_op_count),
+                    self.next_tail_cursor,
+                ))
             } else {
                 Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
                     self.total_cycle_count,

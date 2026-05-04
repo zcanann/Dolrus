@@ -76,6 +76,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                     .arm7tdmi_runtime_safe_active_block_loop_instruction_count
                     .saturating_add(runtime_safe_tail_run_step.executed_instruction_count());
             }
+            let run_requires_runtime_flush_after_read = runtime_safe_tail_run_step.requires_runtime_flush_after_read();
             arm7tdmi_step_summary.executed_instruction_count = arm7tdmi_step_summary
                 .executed_instruction_count
                 .checked_add(runtime_safe_tail_run_step.executed_instruction_count())
@@ -86,7 +87,8 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                 .checked_add(consumed_run_cycle_count)
                 .ok_or_else(|| DolrusError::new("gba machine runtime-safe tail active cycle count overflowed"))?;
             let run_fits_batch = run_cycle_count <= *available_cycles && instruction_runtime_window.can_batch_cycles(run_cycle_count)?;
-            if run_fits_batch {
+            let run_can_stay_batched = run_fits_batch && !run_requires_runtime_flush_after_read;
+            if run_can_stay_batched {
                 instruction_runtime_window.record_batched_cycles(run_cycle_count, "gba machine batched runtime-safe tail run cycle count overflowed")?;
             } else {
                 service_rejected_runtime_safe_tail_run_cycles(
@@ -98,6 +100,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                     &mut instruction_runtime_window,
                     consumed_run_cycle_count,
                     step_collection,
+                    !run_requires_runtime_flush_after_read,
                 )?;
             }
 
@@ -120,7 +123,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             let executed_run_op_count = u16::try_from(runtime_safe_tail_run_step.executed_instruction_count())
                 .map_err(|_| DolrusError::new("gba machine runtime-safe tail run instruction count exceeded tail op range"))?;
             remaining_op_count = remaining_op_count.saturating_sub(executed_run_op_count);
-            if !run_fits_batch {
+            if !run_can_stay_batched {
                 return next_active_block_tail_execution_source_from_carried_cursor(
                     machine,
                     runtime_safe_tail_run_step.next_tail_cursor(),
@@ -279,6 +282,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             )?;
             return Ok(None);
         };
+        let instruction_requires_runtime_flush_after_read = runtime_safe_tail_step.requires_runtime_flush_after_read();
         let (instruction_step, next_tail_cursor) = runtime_safe_tail_step.into_parts();
         #[cfg(test)]
         {
@@ -307,7 +311,10 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         batched_active_cycle_count = batched_active_cycle_count
             .checked_add(consumed_instruction_cycle_count)
             .ok_or_else(|| DolrusError::new("gba machine runtime-safe tail active cycle count overflowed"))?;
-        if instruction_runtime_window.can_batch_cycles(instruction_step.cycle_count())? && instruction_step.cycle_count() <= *available_cycles {
+        let instruction_can_stay_batched = !instruction_requires_runtime_flush_after_read
+            && instruction_runtime_window.can_batch_cycles(instruction_step.cycle_count())?
+            && instruction_step.cycle_count() <= *available_cycles;
+        if instruction_can_stay_batched {
             instruction_runtime_window.record_batched_cycles(instruction_step.cycle_count(), "gba machine batched runtime-safe tail cycle count overflowed")?;
         } else {
             service_rejected_runtime_safe_tail_instruction_boundaries(
@@ -321,6 +328,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                 active_block_tail_cursor.decoded_instruction().handler_kind,
                 consumed_instruction_cycle_count,
                 step_collection,
+                !instruction_requires_runtime_flush_after_read,
             )?;
         }
 
@@ -367,6 +375,18 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                 step_collection,
             )?;
             return Ok(None);
+        }
+
+        if instruction_requires_runtime_flush_after_read {
+            return next_active_block_tail_execution_source_from_carried_cursor(
+                machine,
+                next_tail_cursor,
+                machine_step_outcome,
+                arm7tdmi_step_summary,
+                runtime_boundary_accumulator,
+                &mut instruction_runtime_window,
+                step_collection,
+            );
         }
 
         if *available_cycles == 0 {
@@ -475,10 +495,13 @@ fn service_rejected_runtime_safe_tail_run_cycles(
     instruction_runtime_window: &mut GbaMachineInstructionRuntimeWindow<'_>,
     consumed_run_cycle_count: u32,
     step_collection: GbaMachineStepCollection,
+    record_runtime_boundary_deadline_fallback: bool,
 ) -> Result<(), DolrusError> {
-    machine
-        .arm7tdmi_performance_counters
-        .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::RuntimeBoundaryDeadline);
+    if record_runtime_boundary_deadline_fallback {
+        machine
+            .arm7tdmi_performance_counters
+            .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::RuntimeBoundaryDeadline);
+    }
     flush_active_tail_cycles_and_runtime_window(
         machine,
         machine_step_outcome,
@@ -510,10 +533,13 @@ fn service_rejected_runtime_safe_tail_instruction_boundaries(
     handler_kind: DecodedHandlerKind,
     consumed_instruction_cycle_count: u32,
     step_collection: GbaMachineStepCollection,
+    record_runtime_boundary_deadline_fallback: bool,
 ) -> Result<(), DolrusError> {
-    machine
-        .arm7tdmi_performance_counters
-        .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::RuntimeBoundaryDeadline);
+    if record_runtime_boundary_deadline_fallback {
+        machine
+            .arm7tdmi_performance_counters
+            .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::RuntimeBoundaryDeadline);
+    }
     flush_active_tail_cycles_and_runtime_window(
         machine,
         machine_step_outcome,
