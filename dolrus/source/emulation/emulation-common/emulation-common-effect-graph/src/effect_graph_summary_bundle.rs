@@ -74,6 +74,7 @@ pub struct EffectGraphSummaryRecord {
     instruction_set: EffectInstructionSet,
     instruction_count: u32,
     has_memory_effect: bool,
+    first_memory_effect_address: Option<u64>,
     is_straight_line_optimizable_candidate: bool,
     generation: u64,
     status: EffectGraphSummaryStatus,
@@ -87,6 +88,7 @@ impl EffectGraphSummaryRecord {
         instruction_set: EffectInstructionSet,
         instruction_count: u32,
         has_memory_effect: bool,
+        first_memory_effect_address: Option<u64>,
         is_straight_line_optimizable_candidate: bool,
         generation: u64,
         status: EffectGraphSummaryStatus,
@@ -98,6 +100,7 @@ impl EffectGraphSummaryRecord {
             instruction_set,
             instruction_count,
             has_memory_effect,
+            first_memory_effect_address,
             is_straight_line_optimizable_candidate,
             generation,
             status,
@@ -125,6 +128,10 @@ impl EffectGraphSummaryRecord {
         self.has_memory_effect
     }
 
+    pub const fn first_memory_effect_address(self) -> Option<u64> {
+        self.first_memory_effect_address
+    }
+
     pub const fn is_straight_line_optimizable_candidate(self) -> bool {
         self.is_straight_line_optimizable_candidate
     }
@@ -150,6 +157,7 @@ pub struct EffectGraphExecutableSpanRecord {
     instruction_set: EffectInstructionSet,
     instruction_count: u32,
     has_memory_effect: bool,
+    first_memory_effect_address: Option<u64>,
 }
 
 impl EffectGraphExecutableSpanRecord {
@@ -164,6 +172,7 @@ impl EffectGraphExecutableSpanRecord {
             instruction_set: summary.instruction_set(),
             instruction_count: summary.instruction_count(),
             has_memory_effect: summary.has_memory_effect(),
+            first_memory_effect_address: summary.first_memory_effect_address(),
         }
     }
 
@@ -189,6 +198,10 @@ impl EffectGraphExecutableSpanRecord {
 
     pub const fn has_memory_effect(self) -> bool {
         self.has_memory_effect
+    }
+
+    pub const fn first_memory_effect_address(self) -> Option<u64> {
+        self.first_memory_effect_address
     }
 }
 
@@ -385,6 +398,7 @@ pub fn build_effect_graph_summary_bundle_from_blocks(
             instruction_set,
             block.instruction_count().min(u32::MAX as usize) as u32,
             block.has_memory_effect(),
+            block.first_memory_effect_address(),
             block.is_straight_line_optimizable_candidate(),
             generation,
             EffectGraphSummaryStatus::Valid,
@@ -427,6 +441,7 @@ mod tests {
                 EffectInstructionSet::ARM7TDMI_THUMB,
                 4,
                 false,
+                None,
                 true,
                 1,
                 EffectGraphSummaryStatus::Valid,
@@ -461,6 +476,7 @@ mod tests {
                 EffectInstructionSet::ARM7TDMI_THUMB,
                 4,
                 false,
+                None,
                 true,
                 1,
                 EffectGraphSummaryStatus::Poisoned,
@@ -530,6 +546,7 @@ mod tests {
         assert_eq!(executable_span.instruction_set(), EffectInstructionSet::ARM7TDMI_THUMB);
         assert_eq!(executable_span.instruction_count(), 3);
         assert!(executable_span.has_memory_effect());
+        assert_eq!(executable_span.first_memory_effect_address(), Some(0x0800_0000));
         assert_eq!(executable_span.summary_handle(), EffectGraphSummaryHandle::new(0));
     }
 

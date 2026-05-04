@@ -1,0 +1,29 @@
+GBA effect graph memory-tail prewarm
+
+Context
+- Continued the active GBA performance architecture plan after executable span publication and memory-biased graph prewarm.
+- The previous checkpoint made prewarm consume `EffectGraphExecutableSpanRecord`s, but the span only exposed that memory effects existed somewhere in the span. Hot Mario & Luigi summaries are straight-line Thumb spans with memory effects, so preserving the first memory-effect address is useful for the next direct memory-effect span/IR lowering step.
+
+Changes
+- Added `first_memory_effect_address` to common effect graph blocks, summary records, and executable span records.
+- Added a common graph test proving a straight-line memory block records the first memory-effect instruction address.
+- Updated GBA runtime graph prewarm candidate collection to emit a second candidate at the first memory-effect address when that differs from the span entry.
+- Kept machine execution conservative: candidates still warm the existing ROM block cache and do not bypass interpreter correctness paths.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the checkpoint.
+
+Result
+- Mario & Luigi three-second diagnostics smoke reached VisibleProgress.
+- New capture: `captures/gba-boot-smoke-mario-luigi-effect-graph-memory-tail-prewarm-2026-05-04.json`.
+- The run reports `startup_summary=1320/12885`, `exec_candidates=1264`, startup `prewarm=56/64`, and refined `prewarm=21/21`.
+- The important win is architectural rather than wall-clock: graph executable spans now preserve where memory-effect execution begins, so later lowering can enter direct-safe memory-effect spans without rediscovering that address only from local decode.
+
+Verification
+- cargo fmt
+- cargo test -p emulation-common-effect-graph
+- cargo test -p runtime-gba-session
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-effect-graph-memory-tail-prewarm-2026-05-04.json"
+- git diff --check
+
+Next
+- Continue lowering hot straight-line memory-effect spans into a machine-local executable memory-effect IR/span path, using the span entry plus first-memory-effect address now carried by shared graph facts.

@@ -12,6 +12,7 @@ pub struct EffectGraphBlock {
     instruction_count: usize,
     outgoing_edges: Vec<EffectGraphEdge>,
     has_memory_effect: bool,
+    first_memory_effect_address: Option<u64>,
     is_straight_line_optimizable_candidate: bool,
 }
 
@@ -22,6 +23,7 @@ impl EffectGraphBlock {
         instruction_count: usize,
         outgoing_edges: Vec<EffectGraphEdge>,
         has_memory_effect: bool,
+        first_memory_effect_address: Option<u64>,
         is_straight_line_optimizable_candidate: bool,
     ) -> Self {
         Self {
@@ -30,6 +32,7 @@ impl EffectGraphBlock {
             instruction_count,
             outgoing_edges,
             has_memory_effect,
+            first_memory_effect_address,
             is_straight_line_optimizable_candidate,
         }
     }
@@ -52,6 +55,10 @@ impl EffectGraphBlock {
 
     pub const fn has_memory_effect(&self) -> bool {
         self.has_memory_effect
+    }
+
+    pub const fn first_memory_effect_address(&self) -> Option<u64> {
+        self.first_memory_effect_address
     }
 
     pub const fn is_straight_line_optimizable_candidate(&self) -> bool {
@@ -194,6 +201,7 @@ fn build_blocks(
         let mut instruction_count = 0usize;
         let mut outgoing_edges = Vec::new();
         let mut has_memory_effect = false;
+        let mut first_memory_effect_address = None;
         let mut is_optimizable_candidate = true;
 
         while index < instruction_facts.len() {
@@ -204,7 +212,10 @@ fn build_blocks(
 
             instruction_count = instruction_count.saturating_add(1);
             block_end = instruction.end_address();
-            has_memory_effect |= instruction.class().is_memory_effect();
+            if instruction.class().is_memory_effect() {
+                has_memory_effect = true;
+                first_memory_effect_address.get_or_insert(instruction.address());
+            }
             is_optimizable_candidate &= instruction.class().is_optimizable_candidate();
             outgoing_edges.extend_from_slice(instruction.edges());
 
@@ -258,6 +269,7 @@ fn build_blocks(
             instruction_count,
             outgoing_edges,
             has_memory_effect,
+            first_memory_effect_address,
             instruction_count > 1 && is_optimizable_candidate,
         ));
     }
@@ -362,6 +374,19 @@ mod tests {
     }
 
     #[test]
+    fn straight_line_memory_block_records_first_memory_effect_address() {
+        let report = build_effect_graph_audit(vec![
+            register_only(0x2400, Some(0x2402), Vec::new()),
+            instruction(0x2402, Some(0x2404), EffectGraphInstructionClass::MemoryRead, Vec::new()),
+            register_only(0x2404, None, vec![EffectGraphEdge::return_edge()]),
+        ]);
+
+        assert_eq!(report.summary().memory_effect_block_count(), 1);
+        assert!(report.blocks()[0].has_memory_effect());
+        assert_eq!(report.blocks()[0].first_memory_effect_address(), Some(0x2402));
+    }
+
+    #[test]
     fn call_target_becomes_routine_candidate() {
         let report = build_effect_graph_audit(vec![
             register_only(0x3000, Some(0x3002), vec![EffectGraphEdge::call(Some(0x3010))]),
@@ -403,6 +428,15 @@ mod tests {
         } else {
             EffectGraphInstructionClass::RegisterOnly
         };
+        instruction(address, fallthrough_address, class, edges)
+    }
+
+    fn instruction(
+        address: u64,
+        fallthrough_address: Option<u64>,
+        class: EffectGraphInstructionClass,
+        edges: Vec<EffectGraphEdge>,
+    ) -> EffectGraphInstructionFacts {
         EffectGraphInstructionFacts::new(address, 2, EffectInstructionSet::ARM7TDMI_THUMB, class, fallthrough_address, edges)
     }
 }
