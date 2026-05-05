@@ -1,0 +1,31 @@
+Graph Runtime-Safe Attribution
+
+Context:
+- Continued runtime work after live-shaped effect-graph refinement sampling.
+- The prior captures showed graph direct-safe foreground contact, but the direct-safe graph counters were too small to explain whether graph-published blocks were already helping the broader mixed runtime-safe active-tail path.
+
+Changes:
+- Added machine-local address-keyed graph runtime-safe run markers when graph prewarm warms ROM blocks.
+- Kept emulation behavior unchanged: the markers only attribute existing runtime-safe active-tail cursor/run consumption.
+- Added ARM7TDMI performance counters for graph runtime-safe cursor hits and graph runtime-safe runs.
+- Exposed the new counters through app-headless boot smoke JSON and the console perf line.
+- Extended the graph memory-tail warmup regression to prove graph warmup records runtime-safe markers for the warmed block range.
+- Recorded the result in `docs/architecture/gba-performance-next-architecture-wins.md`.
+
+Validation:
+- `cargo test -p emulation-gba-machine graph_memory_tail_warmup_reports_entry_direct_safe_memory_run_count -- --nocapture`
+- `cargo check -p app-headless`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection performance-counters --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-graph-runtime-safe-attribution-counters-2026-05-04.json"`
+
+Result:
+- Mario & Luigi reached `VisibleProgress` in the live-shaped performance-counter smoke.
+- New attribution shows graph publication does overlap the mixed runtime-safe path:
+  - `graph_runtime_safe_cursors=12669/80714/max15`
+  - `graph_runtime_safe_runs=3888/10509/max6`
+- Graph direct-safe remains much smaller:
+  - `graph_direct_safe_cursors=81/196/max3`
+  - `graph_direct_safe_span_runs=1410/1523/max3`
+- This answers the immediate architecture question: graph facts are shaping warmed blocks that the runtime-safe loop consumes, but the larger runtime win is still not realized because execution is still local active-tail discovery rather than a true graph-selected executable span/IR entry path.
+
+Next:
+- Move from graph-backed attribution to graph-backed execution selection: let published executable span records become durable machine-local entry records with conservative dynamic guards, so the active-tail loop can try a graph-selected span before falling back to local register/direct-safe probing.

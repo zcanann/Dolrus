@@ -16,6 +16,10 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
     let mut register_only_run_setup_is_trusted = false;
     let mut active_executable_span_candidate = GbaMachineArm7tdmiActiveTailExecutableSpanCandidate::default();
     loop {
+        let graph_runtime_safe_run_op_count = machine.graph_runtime_safe_run_op_count_for_active_tail_cursor(active_block_tail_cursor);
+        machine
+            .arm7tdmi_performance_counters
+            .record_runtime_safe_active_block_tail_graph_runtime_safe_cursor_hit(graph_runtime_safe_run_op_count);
         let graph_direct_safe_observation =
             active_executable_span_candidate.observe_graph_memory_tail_direct_safe_cursor_before_register_only_probe(machine, active_block_tail_cursor)?;
         let pre_register_direct_safe_observation = if graph_direct_safe_observation.should_skip_register_only_probe() {
@@ -68,6 +72,13 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             )?
         };
         if let Some(runtime_safe_tail_run_step) = runtime_safe_tail_run_step {
+            machine
+                .arm7tdmi_performance_counters
+                .record_runtime_safe_active_block_tail_graph_runtime_safe_run(
+                    runtime_safe_tail_run_step
+                        .executed_instruction_count()
+                        .min(u32::from(graph_runtime_safe_run_op_count)),
+                );
             if !direct_safe_executable_span_is_active {
                 active_executable_span_candidate.clear();
             }
@@ -314,6 +325,9 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             )?;
             return Ok(None);
         };
+        machine
+            .arm7tdmi_performance_counters
+            .record_runtime_safe_active_block_tail_graph_runtime_safe_run(u32::from(graph_runtime_safe_run_op_count.min(1)));
         let instruction_requires_runtime_flush_after_read = runtime_safe_tail_step.requires_runtime_flush_after_read();
         let (instruction_step, mut next_tail_cursor) = runtime_safe_tail_step.into_parts();
         #[cfg(test)]
