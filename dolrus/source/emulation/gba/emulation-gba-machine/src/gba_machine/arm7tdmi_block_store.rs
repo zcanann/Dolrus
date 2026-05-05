@@ -178,31 +178,6 @@ const fn graph_memory_tail_direct_safe_run_key(
     graph_runtime_run_key(execution_mode, instruction_address)
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Arm7tdmiGraphRuntimeSafeRun {
-    instruction_address: u32,
-    execution_mode: ArmExecutionMode,
-    runtime_safe_op_count: u16,
-}
-
-impl Arm7tdmiGraphRuntimeSafeRun {
-    const fn new(
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-        runtime_safe_op_count: u16,
-    ) -> Self {
-        Self {
-            instruction_address,
-            execution_mode,
-            runtime_safe_op_count,
-        }
-    }
-
-    const fn key(self) -> (u8, u32) {
-        graph_runtime_run_key(self.execution_mode, self.instruction_address)
-    }
-}
-
 const fn graph_runtime_run_key(
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
@@ -806,6 +781,7 @@ struct DecodedBlockOpSlab {
     runtime_safe_active_tail_op_counts: Vec<u16>,
     register_only_run_op_counts: Vec<u16>,
     direct_safe_memory_plan_run_op_counts: Vec<u16>,
+    graph_runtime_safe_run_op_counts: Vec<u16>,
     graph_memory_tail_direct_safe_run_op_counts: Vec<u16>,
 }
 
@@ -834,6 +810,7 @@ impl DecodedBlockOpSlab {
         reserve_vec_min_capacity(&mut self.runtime_safe_active_tail_op_counts, min_capacity);
         reserve_vec_min_capacity(&mut self.register_only_run_op_counts, min_capacity);
         reserve_vec_min_capacity(&mut self.direct_safe_memory_plan_run_op_counts, min_capacity);
+        reserve_vec_min_capacity(&mut self.graph_runtime_safe_run_op_counts, min_capacity);
         reserve_vec_min_capacity(&mut self.graph_memory_tail_direct_safe_run_op_counts, min_capacity);
     }
 
@@ -848,6 +825,7 @@ impl DecodedBlockOpSlab {
         runtime_safe_active_tail_op_count: u16,
         register_only_run_op_count: u16,
         direct_safe_memory_plan_run_op_count: u16,
+        graph_runtime_safe_run_op_count: u16,
         graph_memory_tail_direct_safe_run_op_count: u16,
     ) {
         self.instruction_addresses.push(block_op.instruction_address);
@@ -874,6 +852,8 @@ impl DecodedBlockOpSlab {
             .push(register_only_run_op_count);
         self.direct_safe_memory_plan_run_op_counts
             .push(direct_safe_memory_plan_run_op_count);
+        self.graph_runtime_safe_run_op_counts
+            .push(graph_runtime_safe_run_op_count);
         self.graph_memory_tail_direct_safe_run_op_counts
             .push(graph_memory_tail_direct_safe_run_op_count);
     }
@@ -935,6 +915,7 @@ impl DecodedBlockOpSlab {
                 register_only_run_op_counts[block_op_offset],
                 direct_safe_memory_plan_run_op_counts[block_op_offset],
                 0,
+                0,
             );
         }
     }
@@ -957,6 +938,7 @@ impl DecodedBlockOpSlab {
                 prepared_metadata.runtime_safe_active_tail_op_counts[block_op_offset],
                 prepared_metadata.register_only_run_op_counts[block_op_offset],
                 prepared_metadata.direct_safe_memory_plan_run_op_counts[block_op_offset],
+                0,
                 prepared_metadata.graph_memory_tail_direct_safe_run_op_counts[block_op_offset],
             );
         }
@@ -1025,6 +1007,16 @@ impl DecodedBlockOpSlab {
         self.graph_memory_tail_direct_safe_run_op_counts
             .get(block_op_index)
             .copied()
+    }
+
+    fn mark_graph_runtime_safe_run_op_count(
+        &mut self,
+        block_op_index: usize,
+        runtime_safe_op_count: u16,
+    ) -> Option<u16> {
+        let graph_runtime_safe_run_op_count = self.graph_runtime_safe_run_op_counts.get_mut(block_op_index)?;
+        *graph_runtime_safe_run_op_count = (*graph_runtime_safe_run_op_count).max(runtime_safe_op_count);
+        Some(*graph_runtime_safe_run_op_count)
     }
 
     fn mark_graph_memory_tail_direct_safe_run_op_count(
@@ -1100,6 +1092,7 @@ impl DecodedBlockOpSlab {
             remaining_runtime_safe_op_count: *self.runtime_safe_active_tail_op_counts.get(block_op_index)?,
             remaining_register_only_run_op_count,
             remaining_direct_safe_memory_plan_run_op_count: *self.direct_safe_memory_plan_run_op_counts.get(block_op_index)?,
+            graph_runtime_safe_run_op_count: *self.graph_runtime_safe_run_op_counts.get(block_op_index)?,
             graph_memory_tail_direct_safe_run_op_count: *self
                 .graph_memory_tail_direct_safe_run_op_counts
                 .get(block_op_index)?,
@@ -1188,6 +1181,7 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailCursor {
     remaining_runtime_safe_op_count: u16,
     remaining_register_only_run_op_count: u16,
     remaining_direct_safe_memory_plan_run_op_count: u16,
+    graph_runtime_safe_run_op_count: u16,
     graph_memory_tail_direct_safe_run_op_count: u16,
     next_tail_cursor_after_one_op: Option<GbaMachineArm7tdmiActiveBlockTailCursorContinuation>,
 }
@@ -1207,6 +1201,7 @@ struct GbaMachineArm7tdmiActiveBlockTailCursorContinuation {
     remaining_runtime_safe_op_count: u16,
     remaining_register_only_run_op_count: u16,
     remaining_direct_safe_memory_plan_run_op_count: u16,
+    graph_runtime_safe_run_op_count: u16,
     graph_memory_tail_direct_safe_run_op_count: u16,
 }
 
@@ -1231,6 +1226,7 @@ impl GbaMachineArm7tdmiActiveBlockTailCursorContinuation {
             remaining_runtime_safe_op_count: self.remaining_runtime_safe_op_count,
             remaining_register_only_run_op_count: self.remaining_register_only_run_op_count,
             remaining_direct_safe_memory_plan_run_op_count: self.remaining_direct_safe_memory_plan_run_op_count,
+            graph_runtime_safe_run_op_count: self.graph_runtime_safe_run_op_count,
             graph_memory_tail_direct_safe_run_op_count: self.graph_memory_tail_direct_safe_run_op_count,
             next_tail_cursor_after_one_op,
         }
@@ -1287,6 +1283,10 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
         self.remaining_direct_safe_memory_plan_run_op_count
     }
 
+    pub(super) const fn graph_runtime_safe_run_op_count(self) -> u16 {
+        self.graph_runtime_safe_run_op_count
+    }
+
     pub(super) const fn graph_memory_tail_direct_safe_run_op_count(self) -> u16 {
         self.graph_memory_tail_direct_safe_run_op_count
     }
@@ -1321,6 +1321,7 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
             && self.remaining_runtime_safe_op_count == other.remaining_runtime_safe_op_count
             && self.remaining_register_only_run_op_count == other.remaining_register_only_run_op_count
             && self.remaining_direct_safe_memory_plan_run_op_count == other.remaining_direct_safe_memory_plan_run_op_count
+            && self.graph_runtime_safe_run_op_count == other.graph_runtime_safe_run_op_count
             && self.graph_memory_tail_direct_safe_run_op_count == other.graph_memory_tail_direct_safe_run_op_count
     }
 
@@ -1912,7 +1913,6 @@ pub(super) struct GbaMachineArm7tdmiBlockStore {
     builder_ops: ScratchVec<DecodedBlockOp>,
     shared_rom: Option<Arc<GbaMachineArm7tdmiSharedRomBlockCache>>,
     graph_memory_tail_direct_safe_runs: Vec<Arm7tdmiGraphMemoryTailDirectSafeRun>,
-    graph_runtime_safe_runs: Vec<Arm7tdmiGraphRuntimeSafeRun>,
     thumb_rom: Arm7tdmiBlockLookupLane,
     thumb_iwram: Arm7tdmiBlockLookupLane,
     thumb_ewram: Arm7tdmiBlockLookupLane,
@@ -1930,7 +1930,6 @@ impl GbaMachineArm7tdmiBlockStore {
             builder_ops: ScratchVec::new(),
             shared_rom: None,
             graph_memory_tail_direct_safe_runs: Vec::new(),
-            graph_runtime_safe_runs: Vec::new(),
             thumb_rom: Arm7tdmiBlockLookupLane::new(
                 GBA_ROM_LOCAL_BASE_ADDRESS,
                 GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32,
@@ -2074,7 +2073,7 @@ impl GbaMachineArm7tdmiBlockStore {
         Some(())
     }
 
-    fn record_cached_block_graph_runtime_safe_run_op_counts(
+    fn mark_cached_block_graph_runtime_safe_run_op_counts(
         &mut self,
         block_handle: ArenaHandle,
     ) -> Option<()> {
@@ -2094,8 +2093,8 @@ impl GbaMachineArm7tdmiBlockStore {
             if runtime_safe_op_count == 0 {
                 continue;
             }
-            let instruction_address = self.ops.instruction_address(block_op_index)?;
-            self.record_graph_runtime_safe_run_op_count(instruction_address, header.execution_mode, runtime_safe_op_count);
+            self.ops
+                .mark_graph_runtime_safe_run_op_count(block_op_index, runtime_safe_op_count)?;
         }
 
         Some(())
@@ -2142,7 +2141,6 @@ impl GbaMachineArm7tdmiBlockStore {
         self.thumb_rom.reset();
         self.arm_rom.reset();
         self.graph_memory_tail_direct_safe_runs.clear();
-        self.graph_runtime_safe_runs.clear();
         self.shared_rom = None;
     }
 
@@ -2153,7 +2151,6 @@ impl GbaMachineArm7tdmiBlockStore {
         self.thumb_rom.reset();
         self.arm_rom.reset();
         self.graph_memory_tail_direct_safe_runs.clear();
-        self.graph_runtime_safe_runs.clear();
         self.shared_rom = Some(shared_rom);
     }
 
@@ -2338,45 +2335,6 @@ impl GbaMachineArm7tdmiBlockStore {
             .binary_search_by(|run| run.key().cmp(&key))
             .ok()
             .map(|index| self.graph_memory_tail_direct_safe_runs[index].direct_safe_memory_plan_run_op_count)
-            .unwrap_or_default()
-    }
-
-    fn record_graph_runtime_safe_run_op_count(
-        &mut self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-        runtime_safe_op_count: u16,
-    ) {
-        if runtime_safe_op_count == 0 {
-            return;
-        }
-        let key = graph_runtime_run_key(execution_mode, instruction_address);
-        match self
-            .graph_runtime_safe_runs
-            .binary_search_by(|run| run.key().cmp(&key))
-        {
-            Ok(index) => {
-                self.graph_runtime_safe_runs[index].runtime_safe_op_count = self.graph_runtime_safe_runs[index]
-                    .runtime_safe_op_count
-                    .max(runtime_safe_op_count);
-            }
-            Err(index) => self.graph_runtime_safe_runs.insert(
-                index,
-                Arm7tdmiGraphRuntimeSafeRun::new(instruction_address, execution_mode, runtime_safe_op_count),
-            ),
-        }
-    }
-
-    fn graph_runtime_safe_run_op_count(
-        &self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-    ) -> u16 {
-        let key = graph_runtime_run_key(execution_mode, instruction_address);
-        self.graph_runtime_safe_runs
-            .binary_search_by(|run| run.key().cmp(&key))
-            .ok()
-            .map(|index| self.graph_runtime_safe_runs[index].runtime_safe_op_count)
             .unwrap_or_default()
     }
 
@@ -3093,7 +3051,7 @@ impl GbaMachine {
         block_handle: ArenaHandle,
     ) -> u16 {
         self.arm7tdmi_block_store
-            .record_cached_block_graph_runtime_safe_run_op_counts(block_handle);
+            .mark_cached_block_graph_runtime_safe_run_op_counts(block_handle);
         if candidate.starts_at_memory_effect() {
             let direct_safe_memory_plan_run_op_count = self
                 .arm7tdmi_block_store
@@ -3134,8 +3092,8 @@ impl GbaMachine {
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> u16 {
-        self.arm7tdmi_block_store
-            .graph_runtime_safe_run_op_count(active_block_tail_cursor.instruction_address(), active_block_tail_cursor.execution_mode())
+        active_block_tail_cursor
+            .graph_runtime_safe_run_op_count()
             .min(active_block_tail_cursor.remaining_runtime_safe_op_count())
     }
 
@@ -4139,20 +4097,9 @@ mod tests {
         assert_eq!(
             machine
                 .arm7tdmi_block_store
-                .graph_runtime_safe_run_op_count(0x0800_0000, ArmExecutionMode::Thumb),
-            3
-        );
-        assert_eq!(
-            machine
-                .arm7tdmi_block_store
-                .graph_runtime_safe_run_op_count(0x0800_0002, ArmExecutionMode::Thumb),
-            2
-        );
-        assert_eq!(
-            machine
-                .arm7tdmi_block_store
-                .graph_runtime_safe_run_op_count(0x0800_0004, ArmExecutionMode::Thumb),
-            1
+                .ops
+                .graph_runtime_safe_run_op_counts[0..3],
+            [3, 2, 1]
         );
         assert_eq!(
             cached_rom_block_graph_memory_tail_direct_safe_run_count(&machine, 0x0800_0000, ArmExecutionMode::Thumb, 1),
@@ -4248,6 +4195,7 @@ mod tests {
         assert_eq!(block_store.ops.runtime_safe_active_tail_op_counts.len(), 2);
         assert_eq!(block_store.ops.register_only_run_op_counts.len(), 2);
         assert_eq!(block_store.ops.direct_safe_memory_plan_run_op_counts.len(), 2);
+        assert_eq!(block_store.ops.graph_runtime_safe_run_op_counts.len(), 2);
         assert_eq!(block_store.ops.instruction_addresses[0], 0x0200_0000);
         assert_eq!(block_store.ops.instruction_addresses[1], 0x0200_0004);
         assert_eq!(block_store.ops.raw_opcode_bits[0], 0xE280_0001);

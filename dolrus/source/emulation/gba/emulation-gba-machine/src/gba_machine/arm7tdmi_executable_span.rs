@@ -167,11 +167,11 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
     fn from_graph_memory_tail_active_tail_cursor(
         machine: &mut GbaMachine,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        graph_memory_tail_run_op_count: u16,
     ) -> Result<Option<Self>, DolrusError> {
         if machine.execution_diagnostics_enabled() {
             return Ok(None);
         }
-        let graph_memory_tail_run_op_count = machine.graph_memory_tail_direct_safe_run_op_count_for_active_tail_cursor(active_block_tail_cursor);
         if graph_memory_tail_run_op_count == 0 {
             return Ok(None);
         }
@@ -695,7 +695,11 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
             .arm7tdmi_performance_counters
             .record_runtime_safe_active_block_tail_graph_direct_safe_cursor_hit(graph_memory_tail_run_op_count);
 
-        let Some(candidate_span) = GbaMachineArm7tdmiDirectSafeExecutableSpan::from_graph_memory_tail_active_tail_cursor(machine, active_block_tail_cursor)?
+        let Some(candidate_span) = GbaMachineArm7tdmiDirectSafeExecutableSpan::from_graph_memory_tail_active_tail_cursor(
+            machine,
+            active_block_tail_cursor,
+            graph_memory_tail_run_op_count,
+        )?
         else {
             machine
                 .arm7tdmi_performance_counters

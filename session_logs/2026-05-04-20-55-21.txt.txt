@@ -1,0 +1,29 @@
+Session focus:
+- Removed a small but unnecessary active-tail runtime metadata lookup from the foreground GBA path.
+
+Changes:
+- Replaced the machine-local sorted `graph_runtime_safe_runs` address table with inline per-op graph runtime-safe run metadata carried by decoded block slabs and active-tail cursors.
+- Warmed ROM blocks now mark graph-runtime run counts directly on their decoded block-op slab entries.
+- The active-tail loop now reads graph-runtime attribution from the cursor instead of doing a binary search by `(execution_mode, instruction_address)` every iteration.
+- Avoided a duplicate graph-memory-tail lookup when observing graph-backed direct-safe cursor spans by passing the already-read run count into span construction.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the new checkpoint and its limits.
+
+Measurement:
+- New four-GBA live capture: `captures/gba-boot-smoke-mario-luigi-four-gba-live-inline-graph-run-metadata-2026-05-05.json`.
+- The run reached `VisibleProgress` with `load_ms=550`, `first_frame_ms=113`, and `frames=165`.
+- Previous comparable four-GBA live checkpoint after effect-graph block cursor cleanup was `load_ms=567`, `first_frame_ms=96`, and `frames=162`.
+- New one-GBA performance-counter capture: `captures/gba-boot-smoke-mario-luigi-one-gba-counters-inline-graph-run-metadata-2026-05-05.json`.
+- The counter run reached `VisibleProgress` and kept the main runtime shape intact: `generic=7197`, `direct_safe=649337`, `exact_runtime=295565`, `quiet_queries=667215`.
+
+Interpretation:
+- This removes a profile-visible but secondary piece of runtime lookup overhead. It is a worthwhile cleanup and a small owner-shaped nudge, not the architecture win we ultimately need.
+- The runtime profile is still telling the same story: foreground execution remains dominated by per-step runtime-window service, exact-boundary work, and the lack of durable graph-selected mixed executable spans.
+- Next work should not chase another small attribution lookup. Prefer graph-selected mixed span/IR entry points, runtime-window collapse, or a broad MMIO/save-safe span contract if the counters justify it.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine`
+- `cargo build --release -p app-headless`
+- `target/release/app-headless.exe gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 4 --step-collection live --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-four-gba-live-inline-graph-run-metadata-2026-05-05.json"`
+- `target/release/app-headless.exe gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection performance-counters --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-one-gba-counters-inline-graph-run-metadata-2026-05-05.json"`
+- `cargo test --workspace`
