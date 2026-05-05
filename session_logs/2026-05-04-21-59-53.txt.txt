@@ -1,0 +1,35 @@
+Session focus:
+- Continued runtime performance work in the direct-safe executable span path.
+- Chose a simple avoided-work change rather than adding another narrow hardware leaf fast path.
+
+Changes made:
+- Direct-safe executable span ops no longer preprove the next direct-safe plan when that preproof will be discarded:
+  - current span has only one remaining op,
+  - current op requires a runtime flush after a DISPSTAT/VCOUNT-style read,
+  - current op requires post-instruction DMA service.
+- Added a small span-plan helper so the preproof gate can detect runtime-flush loads before doing next-op proof work.
+
+Why:
+- Runtime profiles show direct-safe proof/execution glue and runtime-window service remain hot.
+- The previous stop-reason split showed that many span exits are real span exhaustion, runtime flushes, or DMA boundaries.
+- Preproving a next direct-safe plan in those cases does not help the current run continue; the local active span candidate is cleared or dropped before the carried proof can pay off.
+
+Validation:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine direct_safe -- --nocapture
+- cargo build --release -p app-headless
+- app-headless gba-boot-smoke Mario & Luigi one-GBA performance-counters, writing captures/gba-boot-smoke-mario-luigi-one-gba-counters-skip-dead-preproof-2026-05-05.json
+- app-headless gba-boot-smoke Mario & Luigi four-GBA live, writing captures/gba-boot-smoke-mario-luigi-four-gba-live-skip-dead-preproof-2026-05-05.json
+- cargo test --workspace
+
+Measurement notes:
+- Compared with the previous retained span-proof-trim captures:
+  - Four-GBA live idle: 156 -> 166 frames, load 699 -> 530 ms.
+  - Four-GBA live tap-a-start: 144 -> 152 frames, load 5 -> 3 ms.
+  - One-GBA performance-counter idle: 153 -> 159 frames, load 585 -> 554 ms.
+  - One-GBA performance-counter tap-a-start: 153 -> 154 frames.
+- This is still a short smoke comparison, but it moved in the right direction on both the isolated counter path and the owner-facing four-GBA live path.
+
+Next suggested work:
+- Continue reducing wasted direct-safe/runtime-window work.
+- The remaining broad shape still points at short graph/direct-safe spans and frequent runtime boundary handling, not a lack of tiny MMIO leaf optimizations.
