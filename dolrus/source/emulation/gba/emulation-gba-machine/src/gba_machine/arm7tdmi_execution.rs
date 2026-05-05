@@ -12,14 +12,15 @@ use emulation_arm_arm7tdmi::{
     try_execute_arm7tdmi_thumb_opcode, try_execute_arm7tdmi_thumb_opcode_in_family,
 };
 use emulation_arm_core::{
-    ARM_GENERAL_REGISTER_COUNT, ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode,
+    ARM_GENERAL_REGISTER_COUNT, ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmCondition, ArmExecutionMode,
     ArmPrivilegeMode, ArmProgramStatusRegister, ArmRegisterFile,
 };
 use emulation_arm_interpreter::{
-    ArmDataProcessingExecutionOutcome, ArmExceptionKind, ThumbRegisterOperationExecutionOutcome, evaluate_arm_shifted_register_operand,
-    prepare_program_counter_for_control_transfer, should_execute_arm_opcode, try_execute_arm_data_processing_immediate_opcode,
-    try_execute_arm_data_processing_register_opcode, try_execute_arm_multiply_opcode, try_execute_arm_program_status_transfer_opcode,
-    try_execute_thumb_address_operation_opcode, try_execute_thumb_data_processing_opcode, try_execute_thumb_register_operation_opcode,
+    ArmBranchExecutionOutcome, ArmDataProcessingExecutionOutcome, ArmExceptionKind, ThumbBranchExecutionOutcome, ThumbRegisterOperationExecutionOutcome,
+    evaluate_arm_shifted_register_operand, prepare_program_counter_for_control_transfer, should_execute_arm_opcode,
+    try_execute_arm_data_processing_immediate_opcode, try_execute_arm_data_processing_register_opcode, try_execute_arm_multiply_opcode,
+    try_execute_arm_program_status_transfer_opcode, try_execute_thumb_address_operation_opcode, try_execute_thumb_data_processing_opcode,
+    try_execute_thumb_register_operation_opcode,
 };
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaControl, GbaDmaTransferTiming};
 use emulation_gba_firmware::{GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD, GBA_FIRMWARE_HLE_IRQ_RETURN_PREFETCH_WORD};
@@ -89,6 +90,9 @@ const ARM_PROGRAM_STATUS_TRANSFER_WRITE_IMMEDIATE_CLASS_MASK: u32 = 0x0FB0_0000;
 const ARM_PROGRAM_STATUS_TRANSFER_WRITE_IMMEDIATE_CLASS_BITS: u32 = 0x0320_0000;
 const ARM_PROGRAM_STATUS_TRANSFER_WRITE_REGISTER_CLASS_MASK: u32 = 0x0FB0_FFF0;
 const ARM_PROGRAM_STATUS_TRANSFER_WRITE_REGISTER_CLASS_BITS: u32 = 0x0120_F000;
+const THUMB_CONDITIONAL_BRANCH_CLASS_MASK: u32 = 0x0000_F000;
+const THUMB_CONDITIONAL_BRANCH_CLASS_BITS: u32 = 0x0000_D000;
+const THUMB_CONDITIONAL_BRANCH_CONDITION_MASK: u32 = 0x0000_0F00;
 const ARM_PROGRAM_STATUS_TRANSFER_SAVED_STATUS_REGISTER_BIT: u32 = 1 << 22;
 const ARM_PROGRAM_STATUS_TRANSFER_CONTROL_FIELD_BIT: u32 = 1 << 16;
 const ARM_PROGRAM_STATUS_TRANSFER_FLAGS_FIELD_BIT: u32 = 1 << 19;
@@ -372,6 +376,46 @@ pub(super) fn active_tail_cursor_is_condition_failed_arm_memory_plan(
     }
 
     !should_execute_arm_opcode(active_block_tail_cursor.decoded_instruction().raw_opcode_bits, program_status_register)
+}
+
+fn condition_failed_branch_execution_outcome(
+    cached_decoded_instruction: CachedDecodedInstruction,
+    execution_mode: ArmExecutionMode,
+    program_status_register: ArmProgramStatusRegister,
+) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionOutcome>, DolrusError> {
+    match (execution_mode, cached_decoded_instruction.handler_kind) {
+        (ArmExecutionMode::Arm, DecodedHandlerKind::ArmBranch)
+            if !should_execute_arm_opcode(cached_decoded_instruction.raw_opcode_bits, program_status_register) =>
+        {
+            Ok(Some(GbaMachineArm7tdmiInstructionExecutionOutcome::Arm(
+                Arm7tdmiArmOpcodeExecutionOutcome::Branch(ArmBranchExecutionOutcome::ConditionFailed),
+            )))
+        }
+        (ArmExecutionMode::Thumb, DecodedHandlerKind::ThumbBranch)
+            if thumb_branch_condition_failed(cached_decoded_instruction.raw_opcode_bits, program_status_register)? =>
+        {
+            Ok(Some(GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb(
+                Arm7tdmiThumbOpcodeExecutionOutcome::Branch(ThumbBranchExecutionOutcome::ConditionFailed),
+            )))
+        }
+        _ => Ok(None),
+    }
+}
+
+fn thumb_branch_condition_failed(
+    raw_opcode_bits: u32,
+    program_status_register: ArmProgramStatusRegister,
+) -> Result<bool, DolrusError> {
+    if raw_opcode_bits & THUMB_CONDITIONAL_BRANCH_CLASS_MASK != THUMB_CONDITIONAL_BRANCH_CLASS_BITS {
+        return Ok(false);
+    }
+
+    let raw_condition_bits = ((raw_opcode_bits & THUMB_CONDITIONAL_BRANCH_CONDITION_MASK) >> 8) as u8;
+    if raw_condition_bits >= ArmCondition::Always.bits() {
+        return Ok(false);
+    }
+
+    Ok(!ArmCondition::from_bits(raw_condition_bits)?.is_met(program_status_register))
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -963,6 +1007,12 @@ impl GbaMachine {
                 .saturating_add(1);
         }
 
+        if !self.execution_diagnostics_enabled() {
+            if let Some(condition_failed_branch_step) = self.execute_condition_failed_branch_from_consumed_tail_cursor(consumed_tail_cursor)? {
+                return Ok(Some(condition_failed_branch_step));
+            }
+        }
+
         if register_only_cached_entry_is_allowed(cached_decoded_instruction) && !self.execution_diagnostics_enabled() {
             #[cfg(test)]
             {
@@ -993,6 +1043,68 @@ impl GbaMachine {
         self.arm7tdmi_performance_counters
             .record_runtime_safe_active_block_tail_generic_instruction();
         Ok(Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)))
+    }
+
+    fn execute_condition_failed_branch_from_consumed_tail_cursor(
+        &mut self,
+        consumed_tail_cursor: GbaMachineArm7tdmiConsumedActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailInstructionStep>, DolrusError> {
+        let cached_decoded_instruction = consumed_tail_cursor.decoded_instruction();
+        let Some(execution_outcome) = condition_failed_branch_execution_outcome(
+            cached_decoded_instruction,
+            consumed_tail_cursor.execution_mode(),
+            self.arm7tdmi_register_file.program_status_register(),
+        )?
+        else {
+            return Ok(None);
+        };
+
+        let instruction_address = consumed_tail_cursor.instruction_address();
+        let instruction_fetch_timing_plan = consumed_tail_cursor.instruction_fetch_timing_plan();
+        let execution_mode = consumed_tail_cursor.execution_mode();
+
+        if !self.arm7tdmi_instruction_runtime_state.is_idle() {
+            self.arm7tdmi_instruction_runtime_state.reset();
+        }
+        let fetch_kind = if self.arm7tdmi_next_instruction_fetch_is_sequential {
+            GbaMachineArm7tdmiFetchKind::Sequential
+        } else {
+            GbaMachineArm7tdmiFetchKind::NonSequential
+        };
+        let game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
+        if fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential || self.arm7tdmi_sequential_fetch_queue.is_empty() {
+            self.arm7tdmi_sequential_fetch_queue
+                .prime_prefetched_future_window(&mut self.memory_map, execution_mode, instruction_address);
+        }
+        self.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
+        let timing_surface = self.arm7tdmi_timing_surface;
+
+        advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
+        let timing_outcome = register_only_materialized_instruction_timing_outcome(
+            fetch_kind,
+            instruction_address,
+            instruction_fetch_timing_plan,
+            game_pak_prefetch_state,
+            timing_surface,
+            0,
+        )?;
+        self.arm7tdmi_game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
+        self.arm7tdmi_next_instruction_fetch_is_sequential = true;
+        self.arm7tdmi_sequential_fetch_queue
+            .advance_after_sequential_execution(&mut self.memory_map, execution_mode, instruction_address);
+
+        let instruction_step = GbaMachineArm7tdmiInstructionStep::new(
+            timing_outcome.total_cycle_count(),
+            execution_mode,
+            instruction_address,
+            cached_decoded_instruction.raw_opcode_bits,
+            execution_outcome,
+            None,
+        );
+        Ok(Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(
+            instruction_step,
+            consumed_tail_cursor.next_tail_cursor(),
+        )))
     }
 
     pub(super) fn execute_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(
