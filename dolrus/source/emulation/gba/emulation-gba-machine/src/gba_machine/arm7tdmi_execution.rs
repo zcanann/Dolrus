@@ -388,7 +388,11 @@ pub(super) struct GbaMachineArm7tdmiSafeIoThumbStorePlan {
 
 impl GbaMachineArm7tdmiSafeIoThumbBlockStorePlan {
     pub(super) const fn can_execute_in_span(self) -> bool {
-        !self.requires_post_instruction_dma_service
+        true
+    }
+
+    pub(super) const fn requires_post_instruction_dma_service(self) -> bool {
+        self.requires_post_instruction_dma_service
     }
 
     pub(super) const fn effect(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
@@ -406,7 +410,11 @@ impl GbaMachineArm7tdmiSafeIoThumbBlockStorePlan {
 
 impl GbaMachineArm7tdmiSafeIoThumbStorePlan {
     pub(super) const fn can_execute_in_span(self) -> bool {
-        !self.requires_post_instruction_dma_service
+        true
+    }
+
+    pub(super) const fn requires_post_instruction_dma_service(self) -> bool {
+        self.requires_post_instruction_dma_service
     }
 
     pub(super) const fn memory_plan_kind(self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
@@ -707,6 +715,7 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailRunStep {
     cycle_count: u32,
     executed_instruction_count: u32,
     next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    requires_post_instruction_dma_service: bool,
     requires_runtime_flush_after_read: bool,
 }
 
@@ -720,6 +729,21 @@ impl GbaMachineArm7tdmiActiveBlockTailRunStep {
             cycle_count,
             executed_instruction_count,
             next_tail_cursor,
+            requires_post_instruction_dma_service: false,
+            requires_runtime_flush_after_read: false,
+        }
+    }
+
+    pub(super) const fn new_with_post_instruction_dma_service(
+        cycle_count: u32,
+        executed_instruction_count: u32,
+        next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    ) -> Self {
+        Self {
+            cycle_count,
+            executed_instruction_count,
+            next_tail_cursor,
+            requires_post_instruction_dma_service: true,
             requires_runtime_flush_after_read: false,
         }
     }
@@ -733,6 +757,7 @@ impl GbaMachineArm7tdmiActiveBlockTailRunStep {
             cycle_count,
             executed_instruction_count,
             next_tail_cursor,
+            requires_post_instruction_dma_service: false,
             requires_runtime_flush_after_read: true,
         }
     }
@@ -751,6 +776,10 @@ impl GbaMachineArm7tdmiActiveBlockTailRunStep {
 
     pub(super) const fn requires_runtime_flush_after_read(&self) -> bool {
         self.requires_runtime_flush_after_read
+    }
+
+    pub(super) const fn requires_post_instruction_dma_service(&self) -> bool {
+        self.requires_post_instruction_dma_service
     }
 }
 

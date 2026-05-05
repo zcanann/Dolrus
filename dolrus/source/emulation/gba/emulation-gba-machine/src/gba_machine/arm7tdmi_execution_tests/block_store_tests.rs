@@ -15,7 +15,10 @@ use super::super::{
     arm7tdmi_timing::GbaMachineArm7tdmiAccessRegion,
 };
 use super::execution_test_support::{build_test_cartridge_rom, write_halfword, write_word};
-use crate::{GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineStepOutcome};
+use crate::{
+    GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiDirectSafeSpanRunStopReason,
+    GbaMachineStepOutcome,
+};
 
 const FIRST_INSTRUCTION_ADDRESS: u32 = 0x0200_0000;
 const SECOND_INSTRUCTION_ADDRESS: u32 = FIRST_INSTRUCTION_ADDRESS + 4;
@@ -4267,11 +4270,22 @@ fn direct_safe_thumb_immediate_dma_word_store_services_post_instruction_dma() {
         .step_into(64, &mut generic_step_outcome)
         .unwrap();
     direct_machine.step_into(64, &mut direct_step_outcome).unwrap();
+    let performance_counters = direct_machine.arm7tdmi_performance_counters();
 
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert!(
         direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count() >= 1,
         "expected the direct-safe machine to execute the DMA count/control word store through the active-tail direct path"
+    );
+    assert!(
+        performance_counters.runtime_safe_active_block_tail_direct_safe_span_run_max_instruction_count() >= 1,
+        "expected the DMA count/control word store to enter the executable span path before stopping for post-instruction DMA service"
+    );
+    assert!(
+        performance_counters.runtime_safe_active_block_tail_direct_safe_span_run_stop_reason_counts()
+            [GbaMachineArm7tdmiDirectSafeSpanRunStopReason::OpBudget.index()]
+            >= 1,
+        "expected the executable span run to stop immediately after the DMA-arming store"
     );
     assert_eq!(generic_machine.dma_controller.pending_channel(), None);
     assert_eq!(direct_machine.dma_controller.pending_channel(), None);

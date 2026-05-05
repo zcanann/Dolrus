@@ -82,17 +82,44 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                     .saturating_add(runtime_safe_tail_run_step.executed_instruction_count());
             }
             let run_requires_runtime_flush_after_read = runtime_safe_tail_run_step.requires_runtime_flush_after_read();
+            let run_requires_post_instruction_dma_service = runtime_safe_tail_run_step.requires_post_instruction_dma_service();
+            let mut run_next_tail_cursor = runtime_safe_tail_run_step.next_tail_cursor();
             arm7tdmi_step_summary.executed_instruction_count = arm7tdmi_step_summary
                 .executed_instruction_count
                 .checked_add(runtime_safe_tail_run_step.executed_instruction_count())
                 .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI instruction count overflowed during runtime-safe tail run"))?;
+            let post_instruction_dma_service_summary = if !run_requires_post_instruction_dma_service || machine.dma_controller.pending_channel().is_none() {
+                None
+            } else {
+                Some(
+                    machine
+                        .service_all_pending_dma_transfers_with_audio_mmio_replay_summary_and_diagnostics(step_collection.collect_dma_service_diagnostics())?,
+                )
+            };
+            arm7tdmi_step_summary.serviced_dma_transfer_count = arm7tdmi_step_summary
+                .serviced_dma_transfer_count
+                .checked_add(post_instruction_dma_service_summary.map_or(0, GbaMachineDmaServiceSummary::serviced_transfer_count))
+                .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI step serviced DMA transfer count overflowed after runtime-safe tail run"))?;
+            if step_collection.collect_dma_service_diagnostics()
+                && let Some(post_instruction_dma_service_summary) = post_instruction_dma_service_summary
+            {
+                record_dma_service_summary_diagnostics(arm7tdmi_step_summary, post_instruction_dma_service_summary);
+            }
+            if post_instruction_dma_service_summary
+                .is_some_and(|post_instruction_dma_service_summary| !post_instruction_dma_service_summary.matches_idle_summary())
+            {
+                active_executable_span_candidate.clear();
+                run_next_tail_cursor = None;
+            }
 
             let consumed_run_cycle_count = run_cycle_count.min(*available_cycles);
             batched_active_cycle_count = batched_active_cycle_count
                 .checked_add(consumed_run_cycle_count)
                 .ok_or_else(|| DolrusError::new("gba machine runtime-safe tail active cycle count overflowed"))?;
             let run_fits_batch = run_cycle_count <= *available_cycles && instruction_runtime_window.can_batch_cycles(run_cycle_count)?;
-            let run_can_stay_batched = run_fits_batch && !run_requires_runtime_flush_after_read;
+            let run_can_stay_batched = run_fits_batch
+                && !run_requires_runtime_flush_after_read
+                && post_instruction_dma_service_summary.is_none_or(GbaMachineDmaServiceSummary::matches_idle_summary);
             if run_can_stay_batched {
                 instruction_runtime_window.record_batched_cycles(run_cycle_count, "gba machine batched runtime-safe tail run cycle count overflowed")?;
             } else {
@@ -131,7 +158,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             if !run_can_stay_batched {
                 return next_active_block_tail_execution_source_from_carried_cursor(
                     machine,
-                    runtime_safe_tail_run_step.next_tail_cursor(),
+                    run_next_tail_cursor,
                     machine_step_outcome,
                     arm7tdmi_step_summary,
                     runtime_boundary_accumulator,
@@ -153,7 +180,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                 if *available_cycles == 0 {
                     return Ok(None);
                 }
-                if let Some(next_cursor) = runtime_safe_tail_run_step.next_tail_cursor() {
+                if let Some(next_cursor) = run_next_tail_cursor {
                     let next_remaining_op_count = if remaining_op_count == 0 {
                         next_cursor.remaining_runtime_safe_op_count()
                     } else {
@@ -182,7 +209,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                 }
                 return next_active_block_tail_execution_source_from_carried_cursor(
                     machine,
-                    runtime_safe_tail_run_step.next_tail_cursor(),
+                    run_next_tail_cursor,
                     machine_step_outcome,
                     arm7tdmi_step_summary,
                     runtime_boundary_accumulator,
@@ -204,7 +231,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                 return Ok(None);
             }
 
-            let Some(next_cursor) = runtime_safe_tail_run_step.next_tail_cursor() else {
+            let Some(next_cursor) = run_next_tail_cursor else {
                 flush_active_tail_cycles_and_runtime_window(
                     machine,
                     machine_step_outcome,

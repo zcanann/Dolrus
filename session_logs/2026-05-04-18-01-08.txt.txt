@@ -1,0 +1,33 @@
+Session log: post-DMA safe-IO span boundary
+
+Context
+- Continued the runtime performance loop after the ARM quiet IRQ-store span checkpoint.
+- The leading remaining store fence was DMA post-instruction service. The prior span executor excluded DMA-arming safe-IO Thumb stores because a span run could otherwise batch following instructions before DMA service.
+
+Changes
+- Allowed `GbaMachineArm7tdmiSafeIoThumbStorePlan` and `GbaMachineArm7tdmiSafeIoThumbBlockStorePlan` to enter executable spans even when they require post-instruction DMA service.
+- Added a post-instruction-DMA-service flag to direct-safe executable span steps and active-tail run steps.
+- The direct-safe span runner now stops immediately after a DMA-arming safe-IO step and returns a run step marked for post-DMA service.
+- The runtime-safe active-tail loop now services pending DMA after such a run step, records DMA diagnostics, and clears the carried tail cursor when the DMA service is non-idle, so no following op is batched across the DMA boundary.
+- Added a focused regression assertion proving the immediate DMA count/control Thumb store enters a span and stops at the expected boundary while still matching generic runtime-visible state.
+- Documented the checkpoint in `docs/architecture/gba-performance-next-architecture-wins.md`.
+
+Validation
+- `cargo test -p emulation-gba-machine direct_safe_thumb_immediate_dma_word_store_services_post_instruction_dma -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_dma_setup_store_multiple_services_post_instruction_dma -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_hblank_dma_count_control_word_store_flushes_runtime_window_and_matches_generic_entry_runtime_state -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection performance-counters --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-post-dma-safe-io-span-counters-2026-05-04.json"`
+- `cargo test --workspace`
+
+Smoke result
+- `VisibleProgress`, `load_ms=639`, `first_frame_ms=97`, `frames=169`, `unique=63`, `nonblank_unique=63`.
+- Direct-safe execution rose to `496385`.
+- Direct-safe span runs rose to `331865/487427/max15`.
+- Store fences now: `audio_replay_deadline=192`, `timer_deadline=30`, `non_io=8`, `dma_post_instruction=5`, `input_register=4`, `other_io=2`.
+- `dma_post_instruction` dropped from the previous dominant `3067` fence bucket to `5`.
+- Remaining direct-safe misses are now mostly save/GPIO halfword loads and small sound/timer IO tails, not immediate DMA setup stores.
+
+Notes / next likely work
+- This slice converted the DMA post-instruction fence into an executable-span boundary rather than a span blocker.
+- Remaining store fences are now small and mostly audio/timer/runtime-window related.
+- The next meaningful runtime slice is probably mixed graph-span/IR lowering or a runtime-window contract for audio/timer MMIO, not more broad safe-IO store widening.
