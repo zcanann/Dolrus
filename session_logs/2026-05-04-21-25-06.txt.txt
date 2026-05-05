@@ -1,0 +1,37 @@
+Session focus:
+- Continued the GBA runtime performance investigation after the owner called out that boot is tolerable but steady emulation is still roughly old-speed.
+- Prioritized simple architecture connectivity over tiny leaf micro-optimization.
+
+Changes made:
+- Added adaptive hot-summary ROM block prewarm in `runtime-gba-session`.
+- The new path is limited to step collections that already collect effect graph refinement samples, so normal live playback is not burdened by extra foreground sampling.
+- The prewarm reuses existing effect graph summary hit/shape diagnostics and warms candidate ROM blocks once enough new hot summary evidence has accumulated.
+- Added a focused unit test for the hot-summary prewarm gate.
+
+Measurement notes:
+- Before this session, startup prewarm could report direct-safe successes while runtime graph counters stayed at zero, which suggested the IR analysis was not feeding the actual hot foreground paths.
+- With hot summaries fed back in the performance-counter path, graph-backed runtime execution became observable:
+  - `arm7tdmi_runtime_safe_active_block_tail_graph_runtime_safe_cursor_hit_count=136296`
+  - `arm7tdmi_runtime_safe_active_block_tail_graph_runtime_safe_cursor_instruction_count=1058392`
+  - `arm7tdmi_runtime_safe_active_block_tail_graph_runtime_safe_run_count=41560`
+  - `arm7tdmi_runtime_safe_active_block_tail_graph_direct_safe_cursor_hit_count=577`
+  - `arm7tdmi_runtime_safe_active_block_tail_graph_direct_safe_span_run_count=23081`
+- Capture retained: `captures/gba-boot-smoke-mario-luigi-one-gba-counters-hot-summary-prewarm-final-2026-05-05.json`.
+- A four-GBA live sanity rerun remained visible-progress but is not a proven speed win: `session_load_milliseconds=956`, `first_frame_milliseconds=146`, `frame_serial_updates_observed=152`.
+- Capture retained: `captures/gba-boot-smoke-mario-luigi-four-gba-live-hot-summary-prewarm-final-rerun-2026-05-05.json`.
+
+Interpretation:
+- The IR/runtime architecture can produce graph-backed foreground spans when it is fed actual hot summaries.
+- The missing win is still that normal playback does not cheaply discover or consume enough of those hot summaries before the main runtime loop matters.
+- I backed out an attempted live-sampling path after it hurt the four-GBA smoke run; the committed version leaves live playback behavior scoped away from that extra sampling.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine gba_machine_step_collection`
+- `cargo test -p runtime-gba-session hot_summary_prewarm`
+- `cargo build --release -p app-headless`
+- `cargo test --workspace`
+
+Next:
+- Move hot candidate selection earlier or make it effectively free for live playback.
+- Keep reducing per-instruction runtime-window and exact-boundary work, because the profile is still dominated by broad runtime orchestration rather than isolated leaf costs.

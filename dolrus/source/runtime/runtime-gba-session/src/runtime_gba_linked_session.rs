@@ -47,6 +47,8 @@ const EFFECT_GRAPH_REFINEMENT_MIN_UNIQUE_MISS_SAMPLE_COUNT: usize = 8;
 const EFFECT_GRAPH_REFINEMENT_MIN_SEEDED_MISS_SAMPLE_COUNT: u64 = 64;
 const EFFECT_GRAPH_REFINEMENT_MAX_PREWARM_CANDIDATE_COUNT: usize = 64;
 const EFFECT_GRAPH_STARTUP_MAX_PREWARM_CANDIDATE_COUNT: usize = 64;
+const EFFECT_GRAPH_HOT_SUMMARY_PREWARM_MIN_HIT_DELTA: u64 = 64;
+const EFFECT_GRAPH_HOT_SUMMARY_PREWARM_MIN_UNIQUE_SAMPLE_COUNT: usize = 4;
 
 pub type RuntimeGbaLinkedSessionAudioCallback = Arc<dyn Fn(&[GbaAudioStereoSample]) + Send + Sync>;
 
@@ -435,6 +437,7 @@ fn run_linked_session_worker(
     let collect_effect_graph_refinement_samples = step_collection.collect_effect_graph_refinement_samples();
     let collect_arm7tdmi_performance_counters = step_collection.collect_arm7tdmi_performance_counters();
     let mut effect_graph_refinement_worker = None;
+    let mut last_hot_summary_prewarm_hit_count = 0u64;
     record_effect_graph_startup_candidate_prewarm(
         linked_session,
         startup_effect_graph_publication.current_analysis(),
@@ -560,7 +563,14 @@ fn run_linked_session_worker(
             }
             diagnostics_accumulator.refresh_effect_graph_refinement_publication_state(effect_graph_refinement_worker.is_some());
             let diagnostics_snapshot = diagnostics_accumulator.snapshot();
-            if effect_graph_refinement_worker.is_none()
+            record_effect_graph_hot_summary_candidate_prewarm(
+                linked_session,
+                startup_effect_graph_publication.current_analysis(),
+                &diagnostics_snapshot,
+                &mut last_hot_summary_prewarm_hit_count,
+            )?;
+            if collect_effect_graph_refinement_samples
+                && effect_graph_refinement_worker.is_none()
                 && startup_effect_graph_publication.can_publish_refined_analysis()
                 && diagnostics_snapshot.effect_graph_startup_summary_miss_count() >= EFFECT_GRAPH_REFINEMENT_MIN_MISS_SAMPLE_COUNT
                 && diagnostics_snapshot
@@ -722,6 +732,57 @@ fn record_effect_graph_refinement_candidate_prewarm(
     );
 
     Ok(())
+}
+
+fn record_effect_graph_hot_summary_candidate_prewarm(
+    linked_session: &mut GbaLinkedSession,
+    analysis: &RuntimeGbaEffectGraphStartupAnalysis,
+    diagnostics_snapshot: &RuntimeGbaLinkedSessionDiagnosticsSnapshot,
+    last_prewarm_hit_count: &mut u64,
+) -> Result<bool, String> {
+    let summary_hit_count = diagnostics_snapshot.effect_graph_startup_summary_hit_count();
+    if !hot_summary_prewarm_should_run(
+        summary_hit_count,
+        diagnostics_snapshot
+            .effect_graph_startup_summary_hit_samples()
+            .len(),
+        diagnostics_snapshot
+            .effect_graph_startup_summary_shape_samples()
+            .len(),
+        *last_prewarm_hit_count,
+    ) {
+        return Ok(false);
+    }
+
+    let prewarm_candidates = effect_graph_prewarm_candidates_for_analysis_and_hot_summary_shapes(
+        analysis,
+        diagnostics_snapshot.effect_graph_startup_summary_hit_samples(),
+        diagnostics_snapshot.effect_graph_startup_summary_shape_samples(),
+        EFFECT_GRAPH_REFINEMENT_MAX_PREWARM_CANDIDATE_COUNT,
+    );
+    if prewarm_candidates.is_empty() {
+        *last_prewarm_hit_count = summary_hit_count;
+        return Ok(false);
+    }
+
+    linked_session
+        .warm_arm7tdmi_rom_block_cache_for_all_machines(&prewarm_candidates)
+        .map_err(|error| format!("Live linked GBA session hot effect graph ROM block prewarm failed: {}", error.message()))?;
+    *last_prewarm_hit_count = summary_hit_count;
+    Ok(true)
+}
+
+fn hot_summary_prewarm_should_run(
+    summary_hit_count: u64,
+    hit_sample_count: usize,
+    shape_sample_count: usize,
+    last_prewarm_hit_count: u64,
+) -> bool {
+    if hit_sample_count.saturating_add(shape_sample_count) < EFFECT_GRAPH_HOT_SUMMARY_PREWARM_MIN_UNIQUE_SAMPLE_COUNT {
+        return false;
+    }
+
+    summary_hit_count.saturating_sub(last_prewarm_hit_count) >= EFFECT_GRAPH_HOT_SUMMARY_PREWARM_MIN_HIT_DELTA
 }
 
 fn memory_tail_prewarm_candidate_count(candidates: &[GbaMachineArm7tdmiRomBlockWarmupCandidate]) -> usize {
@@ -1144,7 +1205,7 @@ mod tests {
     use super::{
         RuntimeGbaEffectGraphPrewarmCandidate, collect_effect_graph_summary_hit_sample_prewarm_candidates,
         collect_effect_graph_summary_record_prewarm_candidates, dedup_effect_graph_prewarm_candidates_by_key, find_writable_published_frame_slot_index,
-        sort_effect_graph_prewarm_candidates,
+        hot_summary_prewarm_should_run, sort_effect_graph_prewarm_candidates,
     };
     use crate::{
         RuntimeGbaEffectGraphStartupSummarySample,
@@ -1294,5 +1355,13 @@ mod tests {
         collect_effect_graph_summary_record_prewarm_candidates(summary_record, &mut candidates);
 
         assert!(candidates.is_empty());
+    }
+
+    #[test]
+    fn hot_summary_prewarm_waits_for_enough_new_samples() {
+        assert!(!hot_summary_prewarm_should_run(63, 4, 0, 0));
+        assert!(!hot_summary_prewarm_should_run(64, 3, 0, 0));
+        assert!(!hot_summary_prewarm_should_run(95, 4, 0, 64));
+        assert!(hot_summary_prewarm_should_run(128, 3, 1, 64));
     }
 }
