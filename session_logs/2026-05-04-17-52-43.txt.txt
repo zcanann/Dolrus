@@ -1,0 +1,29 @@
+ARM Quiet IRQ Store Spans
+
+Context:
+- Continued the live-shaped runtime-counter work after safe-IO Thumb stores were admitted into direct-safe spans.
+- The remaining store pressure included ARM halfword/signed-transfer stores to interrupt-control MMIO, especially IME, plus DMA post-instruction service.
+
+Changes:
+- Added a narrow safe-IO ARM halfword store plan for IE/IF/IME stores.
+- Routed the plan through the existing direct-safe executable span path while keeping the write on the generic `memory_view.store` MMIO side-effect path.
+- Kept ARM interrupt-control stores generic when the write would leave a serviceable pending IRQ. A first broader attempt exposed an ARM-specific IRQ-entry timing mismatch, so pending-IRQ widening needs a separate timing-contract pass.
+- Added a focused regression proving a quiet ARM IME halfword store enters the direct-safe span path and matches generic runtime-visible state.
+- Recorded the new performance-counter capture in the performance architecture notes.
+
+Validation:
+- `cargo test -p emulation-gba-machine direct_safe_arm_immediate_ime_halfword_store_enters_span_and_matches_generic_entry_runtime_state -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_arm_halfword -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection performance-counters --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-arm-quiet-irq-store-span-counters-2026-05-04.json"`
+- `cargo test --workspace`
+
+Result:
+- Mario & Luigi still reaches `VisibleProgress`.
+- `span_blocked` stays low at `368`.
+- Direct-safe instructions are `484715`.
+- Interrupt stores disappear from the leading direct-safe miss/fence lists.
+- Remaining store pressure is now dominated by DMA post-instruction service (`3067`) with smaller audio/timer/non-IO tails.
+
+Next:
+- Do not broaden pending-IRQ ARM stores until the exact ARM IRQ-entry timing mismatch is understood.
+- The next runtime win is likely DMA post-instruction service batching/contract work or a step back toward durable mixed graph-span/IR lowering, since the easy read-only and interrupt/display store buckets are mostly gone.

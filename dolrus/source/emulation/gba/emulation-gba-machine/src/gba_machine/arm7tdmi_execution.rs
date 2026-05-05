@@ -77,6 +77,8 @@ const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 const GBA_IO_REGISTER_IE_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_IE_OFFSET as u32;
 const GBA_IO_REGISTER_IF_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_IF_OFFSET as u32;
 const GBA_IO_REGISTER_IME_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_IME_OFFSET as u32;
+const GBA_IO_INTERRUPT_MASK: u16 = 0x3FFF;
+const GBA_IO_IME_MASK: u16 = 0x0001;
 const ARM_NO_OPERATION_OPCODE: u32 = 0xE1A0_0000;
 const ARM_BRANCH_EXCHANGE_LINK_REGISTER_OPCODE: u32 = 0xE12F_FF1E;
 const ARM_PROGRAM_STATUS_TRANSFER_READ_CLASS_MASK: u32 = 0x0FBF_0FFF;
@@ -148,6 +150,23 @@ pub(super) struct GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan {
 pub(super) enum GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation {
     Load,
     Store,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan {
+    address: u32,
+    base_writeback: Option<GbaMachineArm7tdmiSafeIoArmBaseWriteback>,
+    dependencies: GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies,
+    memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
+    requires_runtime_flush_after_store: bool,
+    source_register_index: usize,
+    stored_value: u32,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiSafeIoArmBaseWriteback {
+    register_index: usize,
+    value: u32,
 }
 
 impl GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic {
@@ -256,6 +275,10 @@ const fn direct_safe_block_transfer_register_mask(register_index: usize) -> u16 
 }
 
 const fn safe_io_thumb_register_mask(register_index: usize) -> u16 {
+    if register_index < u16::BITS as usize { 1u16 << register_index } else { 0 }
+}
+
+const fn safe_io_arm_register_mask(register_index: usize) -> u16 {
     if register_index < u16::BITS as usize { 1u16 << register_index } else { 0 }
 }
 
@@ -399,6 +422,32 @@ impl GbaMachineArm7tdmiSafeIoThumbStorePlan {
             self.dependencies,
             self.data_register_index,
             safe_io_thumb_register_mask(ARM_PROGRAM_COUNTER_REGISTER_INDEX),
+        )
+    }
+}
+
+impl GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan {
+    pub(super) const fn can_execute_in_span(self) -> bool {
+        true
+    }
+
+    pub(super) const fn memory_plan_kind(self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
+        self.memory_plan_kind
+    }
+
+    pub(super) const fn effect(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
+        let base_writeback_mask = match self.base_writeback {
+            Some(base_writeback) => safe_io_arm_register_mask(base_writeback.register_index),
+            None => 0,
+        };
+        GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
+            self.memory_plan_kind(),
+            GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
+            self.address,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            self.dependencies,
+            self.source_register_index,
+            safe_io_arm_register_mask(ARM_PROGRAM_COUNTER_REGISTER_INDEX) | base_writeback_mask,
         )
     }
 }
@@ -933,6 +982,9 @@ impl GbaMachine {
         if let Some(condition_failed_step) = self.execute_condition_failed_arm_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor)? {
             return Ok(Some(condition_failed_step));
         }
+        if let Some(safe_io_store_step) = self.execute_safe_io_arm_halfword_store_from_active_block_tail_cursor(active_block_tail_cursor)? {
+            return Ok(Some(safe_io_store_step));
+        }
         if let Some(safe_io_store_step) = self.execute_safe_io_thumb_store_from_active_block_tail_cursor(active_block_tail_cursor)? {
             return Ok(Some(safe_io_store_step));
         }
@@ -1022,6 +1074,114 @@ impl GbaMachine {
             instruction_step,
             consumed_tail_cursor.next_tail_cursor(),
         )))
+    }
+
+    pub(super) fn execute_safe_io_arm_halfword_store_from_active_block_tail_cursor(
+        &mut self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailInstructionStep>, DolrusError> {
+        let Some(safe_io_store_plan) = self.safe_io_arm_halfword_store_plan_for_active_tail_cursor(active_block_tail_cursor)? else {
+            return Ok(None);
+        };
+
+        let Some(consumed_tail_cursor) = self.consume_trusted_active_arm7tdmi_block_tail_cursor_with_next(active_block_tail_cursor)? else {
+            self.arm7tdmi_performance_counters
+                .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::ActiveCursorMissing);
+            return Ok(None);
+        };
+
+        let instruction_address = consumed_tail_cursor.instruction_address();
+        let instruction_fetch_timing_plan = consumed_tail_cursor.instruction_fetch_timing_plan();
+        let instruction_access_width = instruction_fetch_timing_plan.access_width();
+        let execution_mode = consumed_tail_cursor.execution_mode();
+        if execution_mode != ArmExecutionMode::Arm {
+            return Err(DolrusError::new("gba machine safe IO ARM halfword store execution mode mismatch"));
+        }
+
+        #[cfg(test)]
+        {
+            self.arm7tdmi_active_block_burst_execution_count = self
+                .arm7tdmi_active_block_burst_execution_count
+                .saturating_add(1);
+            self.arm7tdmi_runtime_safe_active_block_fast_execution_count = self
+                .arm7tdmi_runtime_safe_active_block_fast_execution_count
+                .saturating_add(1);
+            self.arm7tdmi_direct_safe_memory_plan_execution_count = self
+                .arm7tdmi_direct_safe_memory_plan_execution_count
+                .saturating_add(1);
+        }
+        self.arm7tdmi_performance_counters
+            .record_direct_safe_memory_plan_instruction();
+
+        if !self.arm7tdmi_instruction_runtime_state.is_idle() {
+            self.arm7tdmi_instruction_runtime_state.reset();
+        }
+        let fetch_kind = if self.arm7tdmi_next_instruction_fetch_is_sequential {
+            GbaMachineArm7tdmiFetchKind::Sequential
+        } else {
+            GbaMachineArm7tdmiFetchKind::NonSequential
+        };
+        let game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
+        if fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential || self.arm7tdmi_sequential_fetch_queue.is_empty() {
+            self.arm7tdmi_sequential_fetch_queue
+                .prime_prefetched_future_window(&mut self.memory_map, execution_mode, instruction_address);
+        }
+        self.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
+        let timing_surface = self.arm7tdmi_timing_surface;
+
+        {
+            let mut execution_context = self.begin_arm7tdmi_execution_context();
+            execution_context
+                .memory_view
+                .store(safe_io_store_plan.address, Arm7tdmiMemoryAccessWidth::Halfword, safe_io_store_plan.stored_value)?;
+        }
+        if let Some(base_writeback) = safe_io_store_plan.base_writeback {
+            self.arm7tdmi_register_file
+                .write_register(base_writeback.register_index, base_writeback.value)?;
+        }
+        advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
+        let next_tail_cursor = if self.active_arm7tdmi_block_cursor_is_active() {
+            consumed_tail_cursor.next_tail_cursor()
+        } else {
+            None
+        };
+
+        let timing_outcome = direct_safe_store_materialized_instruction_timing_outcome(
+            fetch_kind,
+            instruction_address,
+            instruction_fetch_timing_plan,
+            instruction_access_width,
+            safe_io_store_plan.address,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            game_pak_prefetch_state,
+            timing_surface,
+        )?;
+        self.arm7tdmi_game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
+        self.arm7tdmi_next_instruction_fetch_is_sequential = true;
+        self.arm7tdmi_sequential_fetch_queue
+            .advance_after_sequential_execution(&mut self.memory_map, execution_mode, instruction_address);
+
+        let load_store_outcome = match safe_io_store_plan.base_writeback {
+            Some(base_writeback) => Arm7tdmiArmLoadStoreExecutionOutcome::StoreWithWriteback {
+                base_register_index: base_writeback.register_index,
+                value: base_writeback.value,
+            },
+            None => Arm7tdmiArmLoadStoreExecutionOutcome::Store,
+        };
+        let instruction_step = GbaMachineArm7tdmiInstructionStep::new(
+            timing_outcome.total_cycle_count(),
+            execution_mode,
+            instruction_address,
+            consumed_tail_cursor.decoded_instruction().raw_opcode_bits,
+            GbaMachineArm7tdmiInstructionExecutionOutcome::Arm(Arm7tdmiArmOpcodeExecutionOutcome::HalfwordSignedDataTransfer(load_store_outcome)),
+            None,
+        );
+        let active_tail_step = if safe_io_store_plan.requires_runtime_flush_after_store {
+            GbaMachineArm7tdmiActiveBlockTailInstructionStep::new_with_runtime_flush_after_read(instruction_step, next_tail_cursor)
+        } else {
+            GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)
+        };
+        Ok(Some(active_tail_step))
     }
 
     pub(super) fn execute_safe_io_thumb_store_from_active_block_tail_cursor(
@@ -2573,6 +2733,116 @@ impl GbaMachine {
             requires_runtime_flush_after_store: safe_io_thumb_store_requires_runtime_flush_after_store(store_address, access_width, stored_value),
             stored_value,
         }))
+    }
+
+    pub(super) fn safe_io_arm_halfword_store_plan_for_active_tail_cursor(
+        &self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan>, DolrusError> {
+        if self.execution_diagnostics_enabled() || !self.direct_safe_active_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
+            return Ok(None);
+        }
+        if active_block_tail_cursor.execution_mode() != ArmExecutionMode::Arm {
+            return Ok(None);
+        }
+        if !matches!(
+            active_block_tail_cursor.memory_plan_kind(),
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset
+        ) {
+            return Ok(None);
+        }
+        if !should_execute_arm_opcode(
+            active_block_tail_cursor.decoded_instruction().raw_opcode_bits,
+            self.arm7tdmi_register_file.program_status_register(),
+        ) {
+            return Ok(None);
+        }
+
+        let Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::StoreHalfword {
+            base_register_index,
+            source_register_index,
+            add_offset,
+            pre_index,
+            writeback,
+            offset,
+        }) = decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(active_block_tail_cursor.decoded_instruction().raw_opcode_bits)
+        else {
+            return Ok(None);
+        };
+        if writeback && base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX {
+            return Ok(None);
+        }
+
+        let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
+        let (offset_value, dependencies, memory_plan_kind) = match offset {
+            Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(immediate_offset) => (
+                immediate_offset,
+                GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::new(safe_io_arm_register_mask(base_register_index), false),
+                GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate,
+            ),
+            Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(offset_register_index) => (
+                self.arm7tdmi_register_file
+                    .read_register(offset_register_index)?,
+                GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::new(
+                    safe_io_arm_register_mask(base_register_index) | safe_io_arm_register_mask(offset_register_index),
+                    false,
+                ),
+                GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset,
+            ),
+        };
+        let indexed_address = if add_offset {
+            base_address.wrapping_add(offset_value)
+        } else {
+            base_address.wrapping_sub(offset_value)
+        };
+        let store_address = if pre_index { indexed_address } else { base_address };
+        if store_address != Arm7tdmiMemoryAccessWidth::Halfword.aligned_address(store_address) {
+            return Ok(None);
+        }
+        if !interrupt_control_halfword_store_can_execute_in_active_tail(store_address) {
+            return Ok(None);
+        }
+
+        let stored_value = direct_safe_arm_store_value(
+            source_register_index,
+            self.arm7tdmi_register_file
+                .read_register(source_register_index)?,
+        );
+        if !self.interrupt_control_halfword_store_leaves_no_serviceable_pending_irq(store_address, stored_value as u16)? {
+            return Ok(None);
+        }
+        Ok(Some(GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan {
+            address: store_address,
+            base_writeback: writeback.then_some(GbaMachineArm7tdmiSafeIoArmBaseWriteback {
+                register_index: base_register_index,
+                value: indexed_address,
+            }),
+            dependencies,
+            memory_plan_kind,
+            requires_runtime_flush_after_store: false,
+            source_register_index,
+            stored_value,
+        }))
+    }
+
+    fn interrupt_control_halfword_store_leaves_no_serviceable_pending_irq(
+        &self,
+        store_address: u32,
+        stored_value: u16,
+    ) -> Result<bool, DolrusError> {
+        let register_bank = self.memory_map.io_register_bank()?;
+        let mut interrupt_enable = register_bank.interrupt_enable();
+        let mut interrupt_request = register_bank.interrupt_request();
+        let mut master_interrupt_enable = register_bank.master_interrupt_enable();
+
+        match store_address {
+            GBA_IO_REGISTER_IE_ADDRESS => interrupt_enable = stored_value & GBA_IO_INTERRUPT_MASK,
+            GBA_IO_REGISTER_IF_ADDRESS => interrupt_request &= !(stored_value & GBA_IO_INTERRUPT_MASK),
+            GBA_IO_REGISTER_IME_ADDRESS => master_interrupt_enable = stored_value & GBA_IO_IME_MASK,
+            _ => return Ok(false),
+        }
+
+        Ok(master_interrupt_enable == 0 || (interrupt_enable & interrupt_request) == 0)
     }
 
     fn safe_io_thumb_store_can_execute_in_active_tail(

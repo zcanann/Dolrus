@@ -5,8 +5,8 @@ use super::arm7tdmi_block_memory_plan::{
 use super::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiBlockMemoryPlanKind};
 use super::arm7tdmi_execution::{
     GbaMachineArm7tdmiActiveBlockTailInstructionStep, GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan,
-    GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan, GbaMachineArm7tdmiSafeIoThumbBlockStorePlan, GbaMachineArm7tdmiSafeIoThumbStorePlan,
-    active_tail_cursor_is_condition_failed_arm_memory_plan,
+    GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan, GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan, GbaMachineArm7tdmiSafeIoThumbBlockStorePlan,
+    GbaMachineArm7tdmiSafeIoThumbStorePlan, active_tail_cursor_is_condition_failed_arm_memory_plan,
 };
 use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionStep;
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiDirectSafeSpanRunStopReason;
@@ -32,6 +32,7 @@ enum GbaMachineArm7tdmiDirectSafeExecutableSpanSource {
 enum GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
     ArmBlockTransfer(GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan),
     BlockMemory(GbaMachineArm7tdmiDirectSafeBlockMemoryPlan),
+    SafeIoArmHalfwordStore(GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan),
     SafeIoThumbBlockStore(GbaMachineArm7tdmiSafeIoThumbBlockStorePlan),
     SafeIoThumbStore(GbaMachineArm7tdmiSafeIoThumbStorePlan),
     ThumbBlockTransfer(GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan),
@@ -42,6 +43,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
         match self {
             Self::ArmBlockTransfer(_) => GbaMachineArm7tdmiBlockMemoryPlanKind::ArmBlockDataTransfer,
             Self::BlockMemory(plan) => plan.memory_plan_kind(),
+            Self::SafeIoArmHalfwordStore(plan) => plan.memory_plan_kind(),
             Self::SafeIoThumbBlockStore(_) => GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbBlockDataTransfer,
             Self::SafeIoThumbStore(plan) => plan.memory_plan_kind(),
             Self::ThumbBlockTransfer(_) => GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbBlockDataTransfer,
@@ -52,6 +54,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
         match self {
             Self::ArmBlockTransfer(plan) => plan.effect(),
             Self::BlockMemory(plan) => plan.effect(),
+            Self::SafeIoArmHalfwordStore(plan) => plan.effect(),
             Self::SafeIoThumbBlockStore(plan) => plan.effect(),
             Self::SafeIoThumbStore(plan) => plan.effect(),
             Self::ThumbBlockTransfer(plan) => plan.effect(),
@@ -65,6 +68,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
         match self {
             Self::ArmBlockTransfer(plan) => machine.direct_safe_arm_block_transfer_plan_is_current(&plan),
             Self::BlockMemory(plan) => plan.proof_is_current(machine),
+            Self::SafeIoArmHalfwordStore(_) => Ok(true),
             Self::SafeIoThumbBlockStore(_) | Self::SafeIoThumbStore(_) => Ok(true),
             Self::ThumbBlockTransfer(plan) => machine.direct_safe_thumb_block_transfer_plan_is_current(&plan),
         }
@@ -78,6 +82,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
         match self {
             Self::ArmBlockTransfer(plan) => machine.execute_proven_direct_safe_arm_block_transfer_from_active_block_tail_cursor(active_block_tail_cursor, plan),
             Self::BlockMemory(plan) => machine.execute_proven_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor, plan),
+            Self::SafeIoArmHalfwordStore(_) => machine.execute_safe_io_arm_halfword_store_from_active_block_tail_cursor(active_block_tail_cursor),
             Self::SafeIoThumbBlockStore(_) => machine.execute_safe_io_thumb_block_store_from_active_block_tail_cursor(active_block_tail_cursor),
             Self::SafeIoThumbStore(_) => machine.execute_safe_io_thumb_store_from_active_block_tail_cursor(active_block_tail_cursor),
             Self::ThumbBlockTransfer(plan) => {
@@ -87,7 +92,10 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
     }
 
     const fn is_dynamic_safe_io_plan(self) -> bool {
-        matches!(self, Self::SafeIoThumbBlockStore(_) | Self::SafeIoThumbStore(_))
+        matches!(
+            self,
+            Self::SafeIoArmHalfwordStore(_) | Self::SafeIoThumbBlockStore(_) | Self::SafeIoThumbStore(_)
+        )
     }
 }
 
@@ -908,6 +916,11 @@ fn prove_direct_safe_executable_span_plan_for_cursor(
             .prove_current_executable_direct_safe_arm_block_transfer_plan_for_cursor(active_block_tail_cursor)
             .map(|plan| plan.map(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::ArmBlockTransfer));
     }
+    if let Some(plan) = machine.safe_io_arm_halfword_store_plan_for_active_tail_cursor(active_block_tail_cursor)?
+        && plan.can_execute_in_span()
+    {
+        return Ok(Some(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::SafeIoArmHalfwordStore(plan)));
+    }
     if let Some(plan) = machine.safe_io_thumb_store_plan_for_active_tail_cursor(active_block_tail_cursor)?
         && plan.can_execute_in_span()
     {
@@ -937,6 +950,11 @@ fn prove_direct_safe_executable_span_plan_for_trusted_cursor(
         return machine
             .prove_trusted_executable_direct_safe_arm_block_transfer_plan_for_cursor(active_block_tail_cursor)
             .map(|plan| plan.map(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::ArmBlockTransfer));
+    }
+    if let Some(plan) = machine.safe_io_arm_halfword_store_plan_for_active_tail_cursor(active_block_tail_cursor)?
+        && plan.can_execute_in_span()
+    {
+        return Ok(Some(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::SafeIoArmHalfwordStore(plan)));
     }
     if let Some(plan) = machine.safe_io_thumb_store_plan_for_active_tail_cursor(active_block_tail_cursor)?
         && plan.can_execute_in_span()
