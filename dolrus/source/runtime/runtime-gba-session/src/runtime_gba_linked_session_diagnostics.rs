@@ -1158,6 +1158,18 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
         self.snapshot.arm7tdmi_performance_counters = counters;
     }
 
+    pub(crate) fn record_effect_graph_runtime_sample(
+        &mut self,
+        machine: &GbaMachine,
+    ) {
+        match machine.runtime_state() {
+            Ok(runtime_state) => self.record_runtime_state(runtime_state),
+            Err(error) => {
+                self.snapshot.snapshot_error_message = Some(format!("Failed to capture GBA runtime state: {}", error.message()));
+            }
+        }
+    }
+
     pub(crate) fn snapshot(&self) -> RuntimeGbaLinkedSessionDiagnosticsSnapshot {
         let mut snapshot = self.snapshot.clone();
         snapshot.effect_graph_startup_summary_hit_samples = top_effect_graph_startup_summary_samples(&self.effect_graph_startup_summary_hit_samples);

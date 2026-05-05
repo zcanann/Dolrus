@@ -1,0 +1,31 @@
+Session log: 2026-05-04 18:24:46
+
+Focus:
+- Continued runtime effect-graph work after the hot-PC prewarm checkpoint.
+- Removed a blind spot where graph refinement/prewarm only ran with full public diagnostics enabled.
+
+Changes:
+- Added `GbaMachineStepCollection::collect_effect_graph_refinement_samples`.
+- `PerformanceCounters` now keeps the live-shaped step collection while sampling only the primary machine runtime PC for effect-graph refinement.
+- Full diagnostics still records the rich public step snapshot; performance-counter mode avoids public PPU/timer/runtime-boundary diagnostics.
+- Lowered the refinement miss-sample trigger from `4096` to `1024` so live-shaped chunk counts can publish a useful seed window in short counter smokes.
+- Kept the seeded-ROM minimum at `64` samples so BIOS/IWRAM-heavy windows remain filtered.
+- Updated the architecture checkpoint log.
+
+Validation:
+- `cargo test -p emulation-gba-machine gba_machine_step_collection -- --nocapture`
+- `cargo test -p runtime-gba-session`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection performance-counters --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-effect-graph-sampled-counters-2026-05-04.json"`
+- `cargo test --workspace`
+
+Results:
+- The three-second Mario & Luigi performance-counter smoke reached `VisibleProgress`.
+- Live-shaped counter mode now reports effect-graph probes: `startup_summary=238/1989`.
+- It published one refined generation with `seeds=8`, `seeded_samples=69`, `ignored_samples=933`, and `build_ns=265900`.
+- Refinement prewarm reports `53/55` successes, `16/16` memory-tail candidates, and `1139` requested instructions.
+- Foreground graph contact now appears in the live-shaped counter mode: `graph_direct_safe_cursors=1429/4532/max5`, `graph_direct_safe_span_runs=2693/5597/max5`.
+- This is not a clean speed win; it is a necessary measurement/consumption bridge so the next mixed-span work is visible outside full diagnostics.
+
+Next:
+- Graph contact still lands as short direct-safe tails.
+- Next target remains mixed hot-summary span execution or runtime-window planning that can consume the full graph-selected straight-line shape.

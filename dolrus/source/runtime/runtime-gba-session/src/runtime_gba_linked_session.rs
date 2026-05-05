@@ -42,7 +42,7 @@ const GBA_FRAME_CYCLE_COUNT: f64 = (GBA_PPU_SCANLINE_CYCLE_COUNT * 228) as f64;
 const MAX_SESSION_CATCH_UP: Duration = Duration::from_millis(33);
 const SESSION_IDLE_SLEEP: Duration = Duration::from_millis(1);
 const FRAME_BUFFER_SLOT_COUNT: usize = 3;
-const EFFECT_GRAPH_REFINEMENT_MIN_MISS_SAMPLE_COUNT: u64 = 4_096;
+const EFFECT_GRAPH_REFINEMENT_MIN_MISS_SAMPLE_COUNT: u64 = 1_024;
 const EFFECT_GRAPH_REFINEMENT_MIN_UNIQUE_MISS_SAMPLE_COUNT: usize = 8;
 const EFFECT_GRAPH_REFINEMENT_MIN_SEEDED_MISS_SAMPLE_COUNT: u64 = 64;
 const EFFECT_GRAPH_REFINEMENT_MAX_PREWARM_CANDIDATE_COUNT: usize = 64;
@@ -432,6 +432,7 @@ fn run_linked_session_worker(
     let mut last_pressed_keys_mask = GBA_KEY_MASK_NONE_PRESSED;
     let mut step_outcome = GbaLinkedSessionStepOutcome::default();
     let collect_public_step_diagnostics = step_collection.collect_public_step_diagnostics();
+    let collect_effect_graph_refinement_samples = step_collection.collect_effect_graph_refinement_samples();
     let collect_arm7tdmi_performance_counters = step_collection.collect_arm7tdmi_performance_counters();
     let mut effect_graph_refinement_worker = None;
     record_effect_graph_startup_candidate_prewarm(
@@ -500,6 +501,11 @@ fn run_linked_session_worker(
                         .map_err(|error| format!("Live linked GBA session diagnostic machine lookup failed: {}", error.message()))?;
                     diagnostics_accumulator.record_step(machine, machine_step_outcome);
                 }
+            } else if collect_effect_graph_refinement_samples {
+                let machine = linked_session
+                    .machine(0)
+                    .map_err(|error| format!("Live linked GBA session effect graph sampler machine lookup failed: {}", error.message()))?;
+                diagnostics_accumulator.record_effect_graph_runtime_sample(machine);
             }
             if collect_arm7tdmi_performance_counters {
                 let mut all_machine_arm7tdmi_performance_counters = Vec::with_capacity(console_count);
@@ -546,7 +552,7 @@ fn run_linked_session_worker(
             }
         }
 
-        if collect_public_step_diagnostics {
+        if collect_effect_graph_refinement_samples {
             if let Some(outcome) =
                 record_completed_effect_graph_refinement_publication_worker(&mut effect_graph_refinement_worker, &mut diagnostics_accumulator)
             {
