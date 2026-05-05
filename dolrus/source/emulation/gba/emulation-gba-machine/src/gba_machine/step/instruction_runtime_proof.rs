@@ -78,14 +78,17 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window_with_direct_safe
         return Ok(false);
     }
 
-    if decoded_instruction.handler_kind == DecodedHandlerKind::ThumbBlockDataTransfer {
-        return instruction_source_can_carry_runtime_quiet_window_with_direct_safe_thumb_block_store(machine, decoded_instruction);
-    }
-    if decoded_instruction.handler_kind != DecodedHandlerKind::ThumbLoadStore {
-        return Ok(false);
-    }
+    let direct_safe_store_access = match decoded_instruction.handler_kind {
+        DecodedHandlerKind::ArmHalfwordSignedDataTransfer => direct_safe_arm_halfword_runtime_store_access(machine, decoded_instruction.raw_opcode_bits)?,
+        DecodedHandlerKind::ArmSingleDataTransfer => direct_safe_arm_single_runtime_store_access(machine, decoded_instruction.raw_opcode_bits)?,
+        DecodedHandlerKind::ThumbBlockDataTransfer => {
+            return instruction_source_can_carry_runtime_quiet_window_with_direct_safe_thumb_block_store(machine, decoded_instruction);
+        }
+        DecodedHandlerKind::ThumbLoadStore => direct_safe_thumb_load_store_runtime_store_access(machine, decoded_instruction.raw_opcode_bits as u16)?,
+        _ => None,
+    };
 
-    let Some((store_address, access_width)) = direct_safe_thumb_load_store_runtime_store_access(machine, decoded_instruction.raw_opcode_bits as u16)? else {
+    let Some((store_address, access_width)) = direct_safe_store_access else {
         return Ok(false);
     };
     if store_address != access_width.aligned_address(store_address) {
@@ -95,6 +98,92 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window_with_direct_safe
     Ok(machine
         .prove_direct_safe_store_region(store_address, access_width)?
         .is_some())
+}
+
+pub(super) fn direct_safe_arm_single_runtime_store_access(
+    machine: &GbaMachine,
+    raw_opcode_bits: u32,
+) -> Result<Option<(u32, Arm7tdmiMemoryAccessWidth)>, DolrusError> {
+    if !should_execute_arm_opcode(raw_opcode_bits, machine.arm7tdmi_register_file.program_status_register()) {
+        return Ok(None);
+    }
+
+    let Some(Arm7tdmiArmSingleDataTransferOpcode::Store {
+        base_register_index,
+        access_width,
+        add_offset,
+        pre_index,
+        writeback: _,
+        offset,
+        ..
+    }) = decode_arm7tdmi_arm_single_data_transfer_opcode(raw_opcode_bits)
+    else {
+        return Ok(None);
+    };
+    if base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX {
+        return Ok(None);
+    }
+
+    let base_address = machine
+        .arm7tdmi_register_file
+        .read_register(base_register_index)?;
+    let offset_value = match offset {
+        Arm7tdmiArmSingleDataTransferOffset::Immediate(immediate_offset) => immediate_offset,
+        Arm7tdmiArmSingleDataTransferOffset::Register(offset_operand_spec) => {
+            evaluate_arm_shifted_register_operand(&machine.arm7tdmi_register_file, offset_operand_spec)?.value
+        }
+    };
+    let indexed_address = if add_offset {
+        base_address.wrapping_add(offset_value)
+    } else {
+        base_address.wrapping_sub(offset_value)
+    };
+
+    Ok(Some((if pre_index { indexed_address } else { base_address }, access_width)))
+}
+
+pub(super) fn direct_safe_arm_halfword_runtime_store_access(
+    machine: &GbaMachine,
+    raw_opcode_bits: u32,
+) -> Result<Option<(u32, Arm7tdmiMemoryAccessWidth)>, DolrusError> {
+    if !should_execute_arm_opcode(raw_opcode_bits, machine.arm7tdmi_register_file.program_status_register()) {
+        return Ok(None);
+    }
+
+    let Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::StoreHalfword {
+        base_register_index,
+        add_offset,
+        pre_index,
+        writeback: _,
+        offset,
+        ..
+    }) = decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(raw_opcode_bits)
+    else {
+        return Ok(None);
+    };
+    if base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX {
+        return Ok(None);
+    }
+
+    let base_address = machine
+        .arm7tdmi_register_file
+        .read_register(base_register_index)?;
+    let offset_value = match offset {
+        Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(immediate_offset) => immediate_offset,
+        Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(offset_register_index) => machine
+            .arm7tdmi_register_file
+            .read_register(offset_register_index)?,
+    };
+    let indexed_address = if add_offset {
+        base_address.wrapping_add(offset_value)
+    } else {
+        base_address.wrapping_sub(offset_value)
+    };
+
+    Ok(Some((
+        if pre_index { indexed_address } else { base_address },
+        Arm7tdmiMemoryAccessWidth::Halfword,
+    )))
 }
 
 pub(super) fn instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(

@@ -1,0 +1,38 @@
+Session: ARM store runtime proof checkpoint
+
+Context:
+- Continued runtime work after the EEPROM status direct-safe-load checkpoint.
+- Owner guidance was to prioritize simple broad wins over tiny leaf tuning.
+- Remaining direct-safe misses were mostly sound/timer/keypad MMIO and small enough to avoid chasing first.
+
+Change:
+- Extended direct-safe-store runtime quiet-window proof support from Thumb stores to ARM single-data stores and ARM halfword stores when the current effective store address is already proven direct-safe.
+- Mirrored the important direct-safe ARM safety gates:
+  - ARM condition must currently pass.
+  - PC cannot be the base register for this runtime proof path.
+  - Store address must be aligned for the access width.
+  - Existing direct-safe store-region proof must succeed.
+- Added tests for ARM word store proof, ARM halfword store proof, condition-failed rejection, and PC-base rejection.
+
+Measurement:
+- Mario & Luigi one-GBA performance-counter smoke:
+  - load_ms=595, frames=158, unique=64, first_frame_ms=98.
+  - generic_runtime dropped to 6486 from the prior post-EEPROM baseline of about 16781.
+  - arm_single_data_transfer disappeared from no_proof handlers; remaining no_proof handlers were mostly arm_block_data_transfer=497, thumb_block_data_transfer=290, thumb_exception=175, arm_halfword_signed_data_transfer=146.
+  - direct_safe_missing remained small at 303 and still mostly sound/timer/keypad-like MMIO.
+- Four-GBA live smoke:
+  - idle: load_ms=584, frames=163, unique=64, first_frame_ms=98.
+  - tap-a-start: load_ms=4, frames=152, unique=62, first_frame_ms=113.
+
+Validation:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine runtime_proofs -- --nocapture
+- cargo test -p emulation-gba-machine direct_safe_arm -- --nocapture
+- cargo build --release -p app-headless
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "../game_library/gba/1 USA - I-O/Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 1 --step-collection performance-counters --scenario idle --json-out ../captures/gba-boot-smoke-mario-luigi-one-gba-counters-arm-store-runtime-proof-2026-05-05.json
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "../game_library/gba/1 USA - I-O/Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 4 --step-collection live --json-out ../captures/gba-boot-smoke-mario-luigi-four-gba-live-arm-store-runtime-proof-2026-05-05.json
+- cargo test --workspace
+
+Notes:
+- First attempt was too broad and allowed a BIOS out-of-range failure during the smoke. Tightening ARM condition and PC-base gates fixed the regression before checkpointing.
+- Next likely simple runtime surface is ARM block-data-transfer runtime proof or a higher-level way to reduce scheduler-boundary rejected proofs, not the remaining tiny direct-safe MMIO misses.
