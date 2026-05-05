@@ -1,0 +1,32 @@
+Session log: 2026-05-04 18:19:39
+
+Focus:
+- Continued the GBA runtime performance loop after the condition-failed branch checkpoint.
+- Stopped chasing narrow branch/MMIO crumbs and returned to the effect-graph-to-runtime handoff.
+
+Changes:
+- Refinement prewarm now includes hot startup-summary hit PCs, not only hot summary entries and first-memory-effect tails.
+- Each hot in-summary PC becomes a bounded ROM block warmup candidate with the suffix length from the sampled PC to the summary end.
+- Existing candidate ranking/dedup still caps the prewarm set, so this remains a conservative cache-shaping bridge rather than a new executor.
+- Added a unit test proving a hot Thumb PC inside a summary warms the sampled PC suffix.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the new checkpoint and the remaining mixed-span gap.
+
+Validation:
+- `cargo test -p runtime-gba-session hot_summary_hit_prewarm_candidates_include_sampled_pc_suffix -- --nocapture`
+- `cargo test -p runtime-gba-session`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection performance-counters --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-hot-pc-prewarm-counters-2026-05-04.json"`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-hot-pc-prewarm-diagnostics-2026-05-04.json"`
+- `cargo test --workspace`
+
+Results:
+- The performance-counter smoke stays live-shaped and reaches `VisibleProgress`, but does not collect public effect-graph probes, so it does not exercise refinement publication.
+- The diagnostics smoke reaches `VisibleProgress` and shows the new path is active:
+  - refinement prewarm: `63/64` candidates, `1415` requested instructions
+  - memory-tail refinement prewarm: `15/15`, `55` direct-safe tail instructions
+  - graph direct-safe cursors: `1691/4897/max3`
+  - graph direct-safe span runs: `1720/4835/max3`
+- Compared with the prior post-DMA diagnostics capture, refinement prewarm grew from `6/6` candidates and `107` requested instructions, and foreground graph direct-safe contact returned from zero.
+
+Next:
+- This is useful durable block-cache shaping for actual sampled PCs, but the max graph span remains `3`.
+- The next real architecture win should carry a mixed hot-summary span budget into runtime execution or runtime-window planning, rather than only warming short direct-safe tails.
