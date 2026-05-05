@@ -1,0 +1,43 @@
+Focus:
+- Removed a repeated runtime direct-safe miss for WAITCNT Thumb halfword stores.
+
+Context:
+- The latest runtime profile still showed old-speed behavior despite the IR direction.
+- The useful signal was not a tiny leaf function; it was a broad missed execution shape:
+  repeated immediate_store_halfword safe-IO misses to WAITCNT.
+- Existing active-tail safe-IO machinery already handles side-effecting stores by forcing a
+  runtime-window flush after the store, so this was a good simple architecture-aligned win.
+
+Changes:
+- Allowed aligned Thumb halfword stores to WAITCNT to execute through the direct-safe active-tail
+  safe-IO path.
+- Marked WAITCNT halfword stores as requiring a runtime flush after the store, preserving the
+  pre-store timing surface for the store itself while forcing following work to refresh runtime
+  boundaries.
+- Added a regression test comparing direct-safe and generic entry runtime state after a WAITCNT
+  immediate halfword store.
+
+Validation:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine direct_safe_thumb_immediate_waitcnt_halfword_store_flushes_runtime_window_and_matches_generic_entry_runtime_state -- --nocapture
+- cargo test -p emulation-gba-machine direct_safe -- --nocapture
+- cargo build --release -p app-headless
+- cargo run --release -p app-headless -- run-gba-smoke --rom fixtures/roms/mario_luigi.gba --bios fixtures/bios/gba_bios.bin --seconds 3 --instances 4 --timeout-seconds 30 --boot-delay-ms 300 --frame-sample-interval 15 --min-frames 30 --min-unique-frame-hashes 2 --require-nonblank-frame --output captures/gba-boot-smoke-mario-luigi-four-gba-live-waitcnt-safe-store-2026-05-05.json
+- cargo run --release -p app-headless -- run-gba-smoke --rom fixtures/roms/mario_luigi.gba --bios fixtures/bios/gba_bios.bin --seconds 3 --instances 4 --timeout-seconds 30 --boot-delay-ms 300 --frame-sample-interval 15 --min-frames 30 --min-unique-frame-hashes 2 --require-nonblank-frame --tap-a-at-frame 20 --output captures/gba-boot-smoke-mario-luigi-four-gba-live-waitcnt-safe-store-tap-2026-05-05.json
+- cargo run --release -p app-headless -- run-gba-smoke --rom fixtures/roms/mario_luigi.gba --bios fixtures/bios/gba_bios.bin --seconds 3 --instances 1 --timeout-seconds 30 --boot-delay-ms 300 --frame-sample-interval 15 --min-frames 30 --min-unique-frame-hashes 2 --require-nonblank-frame --enable-performance-counters --output captures/gba-boot-smoke-mario-luigi-one-gba-counters-waitcnt-safe-store-2026-05-05.json
+- cargo test --workspace
+
+Measurement notes:
+- Four-GBA live idle: load_ms=554, frames=162, unique=63, first_frame_ms=97.
+- Four-GBA live tap: load_ms=543, frames=164, unique=64, first_frame_ms=98.
+- One-GBA counters idle: load_ms=554, frames=157, unique=64, first_frame_ms=97.
+- direct_safe_missing dropped from roughly 7357 to 5933 in the one-GBA counter smoke.
+- immediate_store_halfword misses dropped to 173 and WAITCNT disappeared from the direct-safe IO
+  miss/fence buckets.
+
+Next:
+- Continue with broad simple runtime wins.
+- The next direct-safe miss bucket is immediate_load_halfword save_or_gpio, plus sound/timer/keypad
+  IO. Only route those if the semantics are broad and obvious.
+- If the next IO case is not simple, shift attention back to runtime-window/proof frequency, which
+  still dominates wall-clock runtime more than individual leaf costs.

@@ -4405,6 +4405,54 @@ fn direct_safe_thumb_immediate_dispstat_halfword_store_flushes_runtime_window_an
 }
 
 #[test]
+fn direct_safe_thumb_immediate_waitcnt_halfword_store_flushes_runtime_window_and_matches_generic_entry_runtime_state() {
+    let mut generic_machine = build_thumb_register_then_immediate_waitcnt_store_block_test_machine(0x0414);
+    let mut direct_machine = build_thumb_register_then_immediate_waitcnt_store_block_test_machine(0x0414);
+    direct_machine.set_execution_diagnostics_enabled(false);
+    direct_machine.set_arm7tdmi_performance_counters_enabled(true);
+    direct_machine.reset_arm7tdmi_performance_counters();
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
+
+    let mut generic_step_outcome = GbaMachineStepOutcome::default();
+    let mut direct_step_outcome = GbaMachineStepOutcome::default();
+    generic_machine
+        .step_into(64, &mut generic_step_outcome)
+        .unwrap();
+    direct_machine.step_into(64, &mut direct_step_outcome).unwrap();
+    let performance_counters = direct_machine.arm7tdmi_performance_counters();
+
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert!(
+        direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count() >= 1,
+        "expected the direct-safe machine to execute the WAITCNT store through the safe IO active-tail path"
+    );
+    assert!(
+        direct_machine.arm7tdmi_runtime_safe_active_block_proven_runtime_flush_count() >= 1,
+        "expected the WAITCNT store path to force a runtime flush after the timing side effect"
+    );
+    assert!(
+        performance_counters.runtime_safe_active_block_tail_direct_safe_span_run_max_instruction_count() >= 1,
+        "expected the runtime-flushing WAITCNT store to enter the direct-safe span path before stopping for the flush"
+    );
+    assert_eq!(
+        read_io_halfword_for_test(&generic_machine, GBA_IO_REGISTER_WAITCNT_OFFSET),
+        read_io_halfword_for_test(&direct_machine, GBA_IO_REGISTER_WAITCNT_OFFSET)
+    );
+    assert_eq!(
+        generic_step_outcome.executed_arm7tdmi_instruction_count(),
+        direct_step_outcome.executed_arm7tdmi_instruction_count()
+    );
+    assert_runtime_visible_machine_state_matches(&generic_machine, &direct_machine);
+}
+
+#[test]
 fn direct_safe_thumb_ppu_store_multiple_flushes_runtime_window_and_matches_generic_entry_runtime_state() {
     let mut generic_machine = build_thumb_register_then_ppu_store_multiple_block_test_machine();
     let mut direct_machine = build_thumb_register_then_ppu_store_multiple_block_test_machine();
@@ -6141,6 +6189,27 @@ fn build_thumb_register_then_immediate_dispstat_store_block_test_machine(stored_
             register_file.apply_cpsr(program_status_register)?;
             register_file.write_register(1, u32::from(stored_value))?;
             register_file.write_register(2, DISPSTAT_ADDRESS - 14)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_thumb_register_then_immediate_waitcnt_store_block_test_machine(stored_value: u16) -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, THUMB_FIRST_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    write_halfword(&mut machine, THUMB_SECOND_INSTRUCTION_ADDRESS, THUMB_STRH_R1_R2_IMMEDIATE_OPCODE);
+    write_halfword(&mut machine, THUMB_THIRD_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    write_halfword(&mut machine, THUMB_BRANCH_INSTRUCTION_ADDRESS, THUMB_BRANCH_TO_BLOCK_START_OPCODE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(1, u32::from(stored_value))?;
+            register_file.write_register(2, WAITCNT_ADDRESS - 14)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
         })
         .unwrap();
