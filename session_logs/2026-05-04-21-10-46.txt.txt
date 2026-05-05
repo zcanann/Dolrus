@@ -1,0 +1,31 @@
+Session focus:
+- Removed a repeated direct-safe block-transfer store proof rebuild from the runtime execution path.
+
+Changes:
+- Direct-safe Thumb and ARM block-transfer store execution now uses the already-validated direct store surface lookup instead of rebuilding a full `prove_direct_safe_store_region` proof for every transfer word.
+- Work RAM decode-cache invalidation remains explicit for each transferred word.
+- Removed the now-unused store-proof invalidation helper; region flag tests still cover the underlying invalidation fact.
+
+Measurement:
+- New one-GBA performance-counter capture: `captures/gba-boot-smoke-mario-luigi-one-gba-counters-block-transfer-store-surface-2026-05-05.json`.
+- The counter run reached `VisibleProgress` with `load_ms=823`, `first_frame_ms=131`, and `frames=160`.
+- Compared with the prior inline graph metadata counter checkpoint, the broad runtime counters moved down: `direct_safe=625373` from `649337`, `exact_runtime=284870` from `295565`, and `quiet_queries=646641` from `667215`.
+- New four-GBA live capture: `captures/gba-boot-smoke-mario-luigi-four-gba-live-block-transfer-store-surface-2026-05-05.json`.
+- The four-GBA live wall-clock result was noisy and worse in this environment (`load_ms=1506`, `first_frame_ms=246`, `frames=127`), so it should not be treated as proof of an owner-visible win without a calmer rerun.
+
+Interpretation:
+- This is a simple repeated-work cleanup in a profile-visible path, not the large IR architecture payoff.
+- A heavier intermediate attempt that cached full store proofs inside block-transfer plans reduced one-GBA counters further but made the hot plan payload larger and looked bad in four-GBA live smoke, so it was discarded.
+- The main runtime problem remains the same: too much foreground time is still spent in per-instruction runtime-window service, exact-boundary work, and dynamic proof/guard machinery instead of durable graph-selected mixed spans.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine block_transfer`
+- `cargo test -p emulation-gba-machine`
+- `cargo build --release -p app-headless`
+- `target/release/app-headless.exe gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection performance-counters --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-one-gba-counters-block-transfer-store-surface-2026-05-05.json"`
+- `target/release/app-headless.exe gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 4 --step-collection live --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-four-gba-live-block-transfer-store-surface-2026-05-05.json"`
+- `cargo test --workspace`
+
+Next:
+- Continue looking for simple architecture-level runtime wins. Best candidates are still durable graph-selected mixed executable spans and reducing runtime-window/exact-boundary service frequency, not leaf-level helper tuning.

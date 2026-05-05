@@ -2309,18 +2309,17 @@ impl GbaMachine {
                 for transfer_index in 0..block_transfer_plan.register_walk_plan.register_count() {
                     let transfer_address = checked_thumb_block_transfer_word_address(block_transfer_plan.start_address, transfer_index)
                         .ok_or_else(|| DolrusError::new("gba machine direct-safe Thumb block-transfer address overflowed after proof"))?;
-                    let store_proof = self
-                        .prove_direct_safe_store_region(transfer_address, Arm7tdmiMemoryAccessWidth::Word)?
+                    let store_surface = self
+                        .memory_map
+                        .direct_safe_store_surface(transfer_address, Arm7tdmiMemoryAccessWidth::Word)
                         .ok_or_else(|| DolrusError::new("gba machine direct-safe Thumb block-transfer store surface was no longer available"))?;
                     let register_index = block_transfer_plan
                         .register_walk_plan
                         .register_index_at(transfer_index);
                     let stored_value = self.arm7tdmi_register_file.read_register(register_index)?;
-                    if store_proof.invalidates_code_on_write() {
-                        self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(store_proof.address(), store_proof.access_width());
-                    }
+                    self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(transfer_address, Arm7tdmiMemoryAccessWidth::Word);
                     self.memory_map
-                        .store_direct_safe_word(store_proof.store_surface(), stored_value)?;
+                        .store_direct_safe_word(store_surface, stored_value)?;
                 }
                 self.arm7tdmi_register_file
                     .write_register(block_transfer_plan.base_writeback.register_index, block_transfer_plan.base_writeback.value)?;
@@ -2898,18 +2897,17 @@ impl GbaMachine {
                 for transfer_index in 0..block_transfer_plan.register_walk_plan.register_count() {
                     let transfer_address = checked_block_transfer_word_address(block_transfer_plan.start_address, transfer_index)
                         .ok_or_else(|| DolrusError::new("gba machine direct-safe ARM block-transfer address overflowed after proof"))?;
-                    let store_proof = self
-                        .prove_direct_safe_store_region(transfer_address, Arm7tdmiMemoryAccessWidth::Word)?
+                    let store_surface = self
+                        .memory_map
+                        .direct_safe_store_surface(transfer_address, Arm7tdmiMemoryAccessWidth::Word)
                         .ok_or_else(|| DolrusError::new("gba machine direct-safe ARM block-transfer store surface was no longer available"))?;
                     let register_index = block_transfer_plan
                         .register_walk_plan
                         .register_index_at(transfer_index);
                     let stored_value = direct_safe_arm_store_value(register_index, self.arm7tdmi_register_file.read_register(register_index)?);
-                    if store_proof.invalidates_code_on_write() {
-                        self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(store_proof.address(), store_proof.access_width());
-                    }
+                    self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(transfer_address, Arm7tdmiMemoryAccessWidth::Word);
                     self.memory_map
-                        .store_direct_safe_word(store_proof.store_surface(), stored_value)?;
+                        .store_direct_safe_word(store_surface, stored_value)?;
                 }
                 if let Some(base_writeback) = block_transfer_plan.base_writeback {
                     self.arm7tdmi_register_file

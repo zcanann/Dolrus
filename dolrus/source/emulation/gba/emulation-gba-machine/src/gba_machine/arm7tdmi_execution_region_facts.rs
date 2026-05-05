@@ -128,10 +128,6 @@ impl GbaMachineDirectSafeStoreProof {
     pub(super) const fn store_surface(self) -> GbaMemoryMapDirectSafeStoreSurface {
         self.surface
     }
-
-    pub(super) const fn invalidates_code_on_write(self) -> bool {
-        self.facts.flags.invalidates_code_on_write()
-    }
 }
 
 impl GbaMachineDirectSafeRegionFacts {
@@ -226,7 +222,8 @@ impl GbaMachineDirectSafeRegionFlags {
         self.side_effect_free_write
     }
 
-    pub(super) const fn invalidates_code_on_write(self) -> bool {
+    #[cfg(test)]
+    pub(crate) const fn invalidates_code_on_write(self) -> bool {
         self.invalidates_code_on_write
     }
 
