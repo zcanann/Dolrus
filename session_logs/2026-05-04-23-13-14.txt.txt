@@ -1,0 +1,39 @@
+Session: 2026-05-04 23:13:14
+
+Focus:
+- Continue simple runtime performance work after ARM block-store runtime proofs.
+- Avoid tiny leaf tuning unless the counters point at an obviously wrong broad assumption.
+
+Changes:
+- Removed over-strict direct-safe runtime proof alignment rejection for ARM/Thumb stores.
+- Aligned Thumb safe-IO store proof addresses before classifying WAITCNT, interrupt, and DMA stores.
+- Stored aligned addresses in active-tail safe-IO Thumb store plans, matching the existing memory store behavior.
+- Added runtime proof tests for unaligned ARM word stores, ARM halfword stores, Thumb WAITCNT stores, and Thumb interrupt stores.
+
+Measurement:
+- Previous checkpoint one-GBA counter smoke:
+  - generic_runtime=6087.
+  - graph_direct_safe_cursors=37/74/max2.
+- New one-GBA counter smoke:
+  - load_ms=556, frames=154, unique=62, first_frame_ms=114, first_nonblank_ms=114.
+  - generic_runtime=5866.
+  - generic_sources=no_proof:3429,rejected_proof:2437,post_dma:3,audio_unsafe:0.
+  - graph_direct_safe_cursors=1666/4862/max3.
+  - graph_direct_safe_span_runs=28770/31865/max3.
+  - direct_safe_missing remained 311, still mostly sound/timer/keypad IO and non-IO unsupported regions.
+- Four-GBA live smoke:
+  - idle load_ms=574, frames=161, unique=64, first_frame_ms=114.
+  - tap-a-start load_ms=5, frames=139, unique=49, first_frame_ms=147.
+  - Both scenarios remained visible-progress.
+
+Validation:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine runtime_proofs -- --nocapture
+- cargo build --release -p app-headless
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "../game_library/gba/1 USA - I-O/Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 1 --step-collection performance-counters --scenario idle --json-out ../captures/gba-boot-smoke-mario-luigi-one-gba-counters-aligned-store-proof-2026-05-05.json
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "../game_library/gba/1 USA - I-O/Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 4 --step-collection live --json-out ../captures/gba-boot-smoke-mario-luigi-four-gba-live-aligned-store-proof-2026-05-05.json
+- cargo test --workspace
+
+Notes:
+- An intermediate unaligned-store-only capture was generated and then removed before commit because the safe-IO alignment half of the change superseded it.
+- Remaining runtime losses still look dominated by scheduler-boundary rejected proofs plus unavoidable control-transfer no-proof handlers such as Thumb pop-pc and Thumb exceptions.

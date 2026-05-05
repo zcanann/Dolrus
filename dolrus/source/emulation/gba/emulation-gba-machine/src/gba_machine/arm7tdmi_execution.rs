@@ -3231,23 +3231,21 @@ impl GbaMachine {
         let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
         let store_address = base_address.wrapping_add(offset_value);
         let access_width = thumb_load_store_operation_access_width(operation);
-        if store_address != access_width.aligned_address(store_address) {
-            return Ok(None);
-        }
+        let aligned_store_address = access_width.aligned_address(store_address);
 
         let stored_value = self.arm7tdmi_register_file.read_register(data_register_index)?;
-        if !self.safe_io_thumb_store_can_execute_in_active_tail(store_address, access_width, stored_value)? {
+        if !self.safe_io_thumb_store_can_execute_in_active_tail(aligned_store_address, access_width, stored_value)? {
             return Ok(None);
         }
 
         Ok(Some(GbaMachineArm7tdmiSafeIoThumbStorePlan {
-            address: store_address,
+            address: aligned_store_address,
             access_width,
             data_register_index,
             dependencies,
             memory_plan_kind,
-            requires_post_instruction_dma_service: safe_io_thumb_store_requires_post_instruction_dma_service(store_address, access_width, stored_value),
-            requires_runtime_flush_after_store: safe_io_thumb_store_requires_runtime_flush_after_store(store_address, access_width, stored_value),
+            requires_post_instruction_dma_service: safe_io_thumb_store_requires_post_instruction_dma_service(aligned_store_address, access_width, stored_value),
+            requires_runtime_flush_after_store: safe_io_thumb_store_requires_runtime_flush_after_store(aligned_store_address, access_width, stored_value),
             stored_value,
         }))
     }

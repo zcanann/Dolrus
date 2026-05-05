@@ -94,9 +94,6 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window_with_direct_safe
     let Some((store_address, access_width)) = direct_safe_store_access else {
         return Ok(false);
     };
-    if store_address != access_width.aligned_address(store_address) {
-        return Ok(false);
-    }
 
     Ok(machine
         .prove_direct_safe_store_region(store_address, access_width)?
@@ -229,19 +226,17 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window_with_safe_io_sto
     let Some((store_address, access_width)) = direct_safe_thumb_load_store_runtime_store_access(machine, decoded_instruction.raw_opcode_bits as u16)? else {
         return Ok(false);
     };
-    if store_address != access_width.aligned_address(store_address) {
-        return Ok(false);
-    }
+    let aligned_store_address = access_width.aligned_address(store_address);
     if access_width == Arm7tdmiMemoryAccessWidth::Word {
         let Some(stored_value) = thumb_load_store_runtime_stored_value(machine, decoded_instruction.raw_opcode_bits as u16)? else {
             return Ok(false);
         };
-        return dma_word_count_control_store_can_carry_runtime_quiet_window(machine, store_address, stored_value);
+        return dma_word_count_control_store_can_carry_runtime_quiet_window(machine, aligned_store_address, stored_value);
     }
     if access_width != Arm7tdmiMemoryAccessWidth::Halfword {
         return Ok(false);
     }
-    if store_address == GBA_IO_REGISTER_WAITCNT_ADDRESS {
+    if aligned_store_address == GBA_IO_REGISTER_WAITCNT_ADDRESS {
         return Ok(true);
     }
 
@@ -249,11 +244,11 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window_with_safe_io_sto
         return Ok(false);
     };
     let stored_halfword = stored_value as u16;
-    if interrupt_control_halfword_store_leaves_no_serviceable_pending_irq(machine, store_address, stored_halfword)? {
+    if interrupt_control_halfword_store_leaves_no_serviceable_pending_irq(machine, aligned_store_address, stored_halfword)? {
         return Ok(true);
     }
 
-    dma_halfword_store_can_carry_runtime_quiet_window(machine, store_address, stored_halfword)
+    dma_halfword_store_can_carry_runtime_quiet_window(machine, aligned_store_address, stored_halfword)
 }
 
 pub(super) fn interrupt_control_halfword_store_leaves_no_serviceable_pending_irq(
