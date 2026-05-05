@@ -201,6 +201,13 @@ impl GbaMachineLocalQuietWindowProof {
         None
     }
 
+    pub(super) const fn stops_at_only_irq_entry_deadline(self) -> bool {
+        match self.stopping_reasons {
+            Some(stopping_reasons) => stopping_reasons.contains_only_irq_entry_deadline(),
+            None => false,
+        }
+    }
+
     pub(super) const fn consume_runtime_advance(
         &mut self,
         active_cycle_count: u32,

@@ -1,0 +1,55 @@
+Runtime proof carry for instruction-local IRQ deadlines.
+
+Context:
+- Continued the runtime performance pass after the prior graph-tail lookup cleanup.
+- The owner profile still showed runtime dominated by instruction stepping and runtime boundary service rather than upfront graph building.
+- Focus stayed on simple broad wins, not tiny leaf tuning.
+
+Change:
+- Added `GbaMachineLocalQuietWindowProof::stops_at_only_irq_entry_deadline`.
+- Allowed rejected `InstructionRuntime` quiet-window proofs to carry through an inner IRQ-entry deadline when the live runtime advance is still eventless-safe.
+- Added an explicit IRQ-entry delay synchronization and pending IRQ service check immediately after servicing that instruction runtime boundary, so the carry does not let the active instruction path skip the between-instruction IRQ point.
+
+Why:
+- The profile and counters showed a large rejected-proof bucket around scheduler-only IRQ deadlines.
+- A broader attempt to carry scheduler-only boundaries through active tail execution broke correctness and ended in solid-white smoke output, because it skipped the normal post-instruction IRQ check.
+- This narrower version only applies to the current instruction runtime path and immediately rechecks IRQ delivery before continuing.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine proven_quiet_window -- --nocapture`
+- `cargo test -p emulation-gba-machine runtime_proofs -- --nocapture`
+- `cargo test -p emulation-gba-machine active_tail -- --nocapture`
+- `cargo test -p emulation-gba-machine irq_entry -- --nocapture`
+- `cargo build --release -p app-headless`
+- `cargo test --workspace`
+
+Smoke:
+- One GBA, performance counters, Mario & Luigi idle:
+  - `load_ms=540`
+  - `frames=160`
+  - `unique=64`
+  - `first_frame_ms=98`
+  - `generic_runtime=3626`
+  - `rejected_proof=22`
+- Previous checkpoint for the same shape was roughly:
+  - `load_ms=575`
+  - `frames=159`
+  - `first_frame_ms=98`
+  - `generic_runtime=6077`
+  - rejected proof bucket around 2.5k
+- Four GBA, live, idle:
+  - `load_ms=535`
+  - `frames=167`
+  - `unique=64`
+  - `first_frame_ms=97`
+- Four GBA, live, tap-a-start:
+  - `load_ms=536`
+  - `frames=166`
+  - `unique=64`
+  - `first_frame_ms=96`
+
+Notes:
+- This looks like a real architectural runtime win: the broad rejected instruction-runtime proof bucket is mostly gone.
+- Remaining broad buckets after this are no-proof instruction families and direct-safe misses around IO/audio/timer/keypad regions.
+- The failed broad scheduler-only experiment should not be revived without modeling the exact post-instruction IRQ handoff for runtime-safe tail batches.

@@ -960,6 +960,8 @@ fn execute_arm7tdmi_instruction_budget(
                 record_dma_service_summary_diagnostics(&mut arm7tdmi_step_summary, post_instruction_dma_service_summary);
             }
             let consumed_instruction_cycle_count = instruction_step.cycle_count().min(available_cycles);
+            let should_recheck_irq_after_instruction_runtime = current_runtime_quiet_window
+                .is_some_and(|quiet_window| quiet_window.stops_at_only_irq_entry_deadline() && quiet_window.cycle_count() <= consumed_instruction_cycle_count);
             consume_machine_active_cycles(machine, &mut arm7tdmi_step_summary, consumed_instruction_cycle_count)?;
             if prebatchable_instruction
                 && instruction_step.cycle_count() <= available_cycles
@@ -990,6 +992,12 @@ fn execute_arm7tdmi_instruction_budget(
                     step_collection,
                     current_runtime_quiet_window.is_some(),
                 )?;
+                if should_recheck_irq_after_instruction_runtime {
+                    synchronize_arm7tdmi_irq_entry_delay(machine)?;
+                    if service_pending_arm7tdmi_interrupt_request_if_delay_elapsed(machine)? {
+                        break;
+                    }
+                }
             }
 
             if instruction_completes_no_bios_irq_handler_return(&instruction_step) {

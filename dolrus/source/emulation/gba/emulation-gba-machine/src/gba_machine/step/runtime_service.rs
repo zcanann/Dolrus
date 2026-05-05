@@ -491,6 +491,25 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
             }
         }
 
+        if rejected_proof_source == Some(GbaMachineArm7tdmiRejectedProofRuntimeFlushSource::InstructionRuntime)
+            && proven_quiet_window.stops_at_only_irq_entry_deadline()
+            && proven_quiet_window.cycle_count() < active_cycle_count
+        {
+            if live_eventless_runtime_advance_is_safe(machine, active_cycle_count) {
+                service_proven_eventless_runtime_advance(
+                    machine,
+                    step_outcome,
+                    runtime_boundary_accumulator,
+                    proven_quiet_window,
+                    active_cycle_count,
+                    step_collection,
+                )?;
+                finish_proven_eventless_runtime_flush(machine);
+                return Ok(());
+            }
+            rejected_proof_reason = GbaMachineArm7tdmiRejectedProofRuntimeFlushReason::EventlessLiveMismatch;
+        }
+
         if proven_quiet_window.stopping_reasons.is_none() && proven_quiet_window.cycle_count != 0 && proven_quiet_window.cycle_count < active_cycle_count {
             if let Some(proven_prefix_cycle_count) = live_eventless_runtime_advance_cycle_count(machine, proven_quiet_window.cycle_count)
                 && proven_prefix_cycle_count != 0
