@@ -1099,13 +1099,31 @@ fn runtime_safe_active_tail_op_count(
     first_runtime_fence_op_offset: usize,
     block_op_offset: usize,
 ) -> u16 {
-    if block_op_offset < first_runtime_fence_op_offset {
-        return u16::try_from(first_runtime_fence_op_offset.saturating_sub(block_op_offset)).unwrap_or(u16::MAX);
-    }
-    if block_op_offset == first_runtime_fence_op_offset {
-        return block_ops
-            .get(block_op_offset)
-            .is_some_and(|block_op| block_op_can_attempt_direct_safe_runtime_memory_plan(*block_op)) as u16;
+    if block_op_offset <= first_runtime_fence_op_offset {
+        let prefix_op_count = first_runtime_fence_op_offset.saturating_sub(block_op_offset);
+        let Some(first_runtime_fence_op) = block_ops.get(first_runtime_fence_op_offset).copied() else {
+            return u16::try_from(prefix_op_count).unwrap_or(u16::MAX);
+        };
+        if !block_op_can_attempt_direct_safe_runtime_memory_plan(first_runtime_fence_op) {
+            return if block_op_offset == first_runtime_fence_op_offset {
+                0
+            } else {
+                u16::try_from(prefix_op_count).unwrap_or(u16::MAX)
+            };
+        }
+
+        let mut safe_op_count = u16::try_from(prefix_op_count.saturating_add(1)).unwrap_or(u16::MAX);
+        let mut candidate_op_offset = first_runtime_fence_op_offset.saturating_add(1);
+        while let Some(candidate_block_op) = block_ops.get(candidate_op_offset).copied() {
+            if block_op_requires_runtime_fence(candidate_block_op) {
+                break;
+            }
+
+            safe_op_count = safe_op_count.saturating_add(1);
+            candidate_op_offset = candidate_op_offset.saturating_add(1);
+        }
+
+        return safe_op_count;
     }
 
     let mut safe_op_count = 1u16;
@@ -4447,8 +4465,8 @@ mod tests {
             )
             .unwrap();
 
-        assert_eq!(block_store.ops.runtime_safe_active_tail_op_counts[0], 1);
-        assert_eq!(block_store.ops.runtime_safe_active_tail_op_counts[1], 1);
+        assert_eq!(block_store.ops.runtime_safe_active_tail_op_counts[0], 3);
+        assert_eq!(block_store.ops.runtime_safe_active_tail_op_counts[1], 2);
         assert_eq!(block_store.ops.runtime_safe_active_tail_op_counts[2], 1);
     }
 

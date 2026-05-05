@@ -1,0 +1,31 @@
+Session: mixed runtime-safe tail counts
+
+Context:
+- Continued after hot-ranked graph prewarm.
+- The remaining runtime architecture gap is that foreground execution still stitches around memory operations instead of consuming hot straight-line summaries as mixed spans.
+
+Changes:
+- Changed `runtime_safe_active_tail_op_count` so the first runtime fence is not always a hard one-op boundary.
+- If the first fence op can attempt a direct-safe runtime memory plan, the preclassified runtime-safe tail count now includes:
+  - the register-only prefix before that memory op,
+  - the direct-safe memory op itself,
+  - the following register-only suffix until the next runtime fence.
+- Updated the block-store regression for a register-only, direct-safe memory, register-only block from isolated `1/1/1` counts to mixed `3/2/1` counts.
+- Relaxed direct-safe runtime-state tests that were overfitted to a single-op tail count; they now assert the active tail contains a direct-safe candidate, while the explicit metadata test owns the new exact `2` count at the memory op.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine runtime_safe_active_tail_counts_are_preclassified_per_block_op -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-mixed-runtime-tail-counts-2026-05-04.json"`
+- `cargo test -p emulation-gba-machine --lib`
+- `cargo test --workspace`
+
+Results:
+- Smoke reached `VisibleProgress`.
+- Runtime-safe stitch pressure moved in the intended direction:
+  - Previous hot-ranked run: `runtime_safe_stitches=350839`, `direct_safe_instruction=189315`.
+  - This run: `runtime_safe_stitches=225650`, `direct_safe_instruction=93910`.
+- The direct-safe executor still runs per memory op, but active-tail/window metadata now spans a mixed register/memory/register range instead of forcing an artificial boundary at the first memory op.
+
+Next:
+- Continue widening mixed tail metadata across later direct-safe memory fences, or lower this into an explicit graph-selected mixed executable span so foreground graph runs stop topping out at tiny spans.

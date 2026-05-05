@@ -1378,7 +1378,7 @@ fn direct_safe_arm_condition_failed_immediate_load_tail_matches_generic_entry_ru
     let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
 
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
     direct_machine.set_arm7tdmi_performance_counters_enabled(true);
     direct_machine.reset_arm7tdmi_performance_counters();
 
@@ -1626,7 +1626,7 @@ fn runtime_safe_tail_count_exposes_direct_safe_memory_plan_ops() {
     let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 
     assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
-    assert_eq!(machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_eq!(machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 2);
 
     let second_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
 
@@ -2031,7 +2031,7 @@ fn direct_safe_arm_immediate_load_tail_matches_generic_entry_runtime_state() {
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -2071,7 +2071,7 @@ fn direct_safe_arm_immediate_byte_load_tail_matches_generic_entry_runtime_state(
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -2111,7 +2111,7 @@ fn direct_safe_arm_pc_literal_load_tail_matches_generic_entry_runtime_state() {
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -2153,7 +2153,7 @@ fn direct_safe_arm_immediate_load_writeback_tail_matches_generic_entry_runtime_s
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -2202,7 +2202,7 @@ fn direct_safe_arm_register_offset_load_tail_matches_generic_entry_runtime_state
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -2246,7 +2246,7 @@ fn direct_safe_arm_register_offset_load_writeback_tail_matches_generic_entry_run
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -2295,7 +2295,7 @@ fn direct_safe_arm_register_offset_byte_load_tail_matches_generic_entry_runtime_
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -2335,7 +2335,7 @@ fn direct_safe_arm_immediate_store_tail_matches_generic_entry_runtime_state() {
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -2371,7 +2371,7 @@ fn contiguous_direct_safe_arm_immediate_store_tail_executes_past_store_effects()
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -2419,7 +2419,7 @@ fn direct_safe_arm_register_offset_store_tail_matches_generic_entry_runtime_stat
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -2455,7 +2455,7 @@ fn direct_safe_arm_register_offset_store_writeback_tail_matches_generic_entry_ru
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -2503,7 +2503,7 @@ fn direct_safe_arm_immediate_store_writeback_tail_matches_generic_entry_runtime_
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -2555,7 +2555,7 @@ fn direct_safe_arm_immediate_halfword_load_writeback_tail_matches_generic_entry_
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -2602,7 +2602,7 @@ fn direct_safe_arm_halfword_immediate_store_tail_matches_generic_entry_runtime_s
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -2644,7 +2644,7 @@ fn direct_safe_arm_immediate_halfword_store_writeback_tail_matches_generic_entry
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -2706,7 +2706,7 @@ fn direct_safe_arm_halfword_register_offset_store_tail_matches_generic_entry_run
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -2746,7 +2746,7 @@ fn direct_safe_arm_load_multiple_writeback_no_program_counter_tail_matches_gener
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -2800,7 +2800,7 @@ fn direct_safe_arm_store_multiple_writeback_no_program_counter_tail_matches_gene
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -2848,7 +2848,7 @@ fn direct_safe_thumb_literal_load_tail_matches_generic_entry_runtime_state() {
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -2888,7 +2888,7 @@ fn direct_safe_thumb_immediate_load_tail_matches_generic_entry_runtime_state() {
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -2936,7 +2936,7 @@ fn contiguous_direct_safe_thumb_immediate_load_tail_records_executable_span() {
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -3010,7 +3010,7 @@ fn contiguous_direct_safe_thumb_immediate_store_tail_reproves_after_same_page_st
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -3058,7 +3058,7 @@ fn contiguous_direct_safe_thumb_store_tail_carries_block_transfer_plan() {
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -3117,7 +3117,7 @@ fn direct_safe_thumb_immediate_rom_byte_load_tail_matches_generic_entry_runtime_
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -3157,7 +3157,7 @@ fn direct_safe_thumb_register_offset_load_tail_matches_generic_entry_runtime_sta
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -3197,7 +3197,7 @@ fn direct_safe_thumb_pop_no_program_counter_tail_matches_generic_entry_runtime_s
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -3248,7 +3248,7 @@ fn direct_safe_thumb_pop_no_program_counter_rejects_unaligned_stack_base() {
     let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
 
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
     direct_machine.set_arm7tdmi_performance_counters_enabled(true);
     direct_machine.reset_arm7tdmi_performance_counters();
 
@@ -3278,7 +3278,7 @@ fn direct_safe_thumb_load_multiple_writeback_no_program_counter_tail_matches_gen
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -3342,7 +3342,7 @@ fn direct_safe_thumb_load_multiple_writeback_no_program_counter_accepts_rom_word
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -3393,7 +3393,7 @@ fn direct_safe_thumb_load_multiple_writeback_no_program_counter_rejects_unaligne
     let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
 
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
     direct_machine.set_arm7tdmi_performance_counters_enabled(true);
     direct_machine.reset_arm7tdmi_performance_counters();
 
@@ -3450,7 +3450,7 @@ fn direct_safe_thumb_push_no_link_register_tail_matches_generic_entry_runtime_st
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -3503,7 +3503,7 @@ fn direct_safe_thumb_push_link_register_tail_matches_generic_entry_runtime_state
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -3564,7 +3564,7 @@ fn direct_safe_thumb_push_link_register_rejects_unaligned_stack_base() {
     let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
 
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
     direct_machine.set_arm7tdmi_performance_counters_enabled(true);
     direct_machine.reset_arm7tdmi_performance_counters();
 
@@ -3596,7 +3596,7 @@ fn direct_safe_thumb_store_multiple_no_program_counter_tail_matches_generic_entr
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -3644,7 +3644,7 @@ fn direct_safe_thumb_dma_setup_store_multiple_services_post_instruction_dma() {
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -3693,7 +3693,7 @@ fn direct_safe_thumb_hblank_enabled_dma_setup_store_multiple_flushes_runtime_win
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -3744,7 +3744,7 @@ fn direct_safe_thumb_store_multiple_no_program_counter_rejects_unaligned_base() 
     let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
 
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
     direct_machine.set_arm7tdmi_performance_counters_enabled(true);
     direct_machine.reset_arm7tdmi_performance_counters();
 
@@ -3954,7 +3954,7 @@ fn direct_safe_thumb_immediate_store_tail_matches_generic_entry_runtime_state() 
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -3988,7 +3988,7 @@ fn direct_safe_thumb_register_offset_store_tail_matches_generic_entry_runtime_st
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -4080,7 +4080,7 @@ fn direct_safe_thumb_immediate_dispstat_halfword_store_flushes_runtime_window_an
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -4121,7 +4121,7 @@ fn direct_safe_thumb_ppu_store_multiple_flushes_runtime_window_and_matches_gener
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -4168,7 +4168,7 @@ fn direct_safe_thumb_immediate_dma_word_store_services_post_instruction_dma() {
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -4223,7 +4223,7 @@ fn direct_safe_thumb_hblank_dma_halfword_control_store_flushes_runtime_window_an
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -4272,7 +4272,7 @@ fn direct_safe_thumb_hblank_dma_count_control_word_store_flushes_runtime_window_
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -4744,6 +4744,13 @@ fn assert_runtime_visible_machine_state_matches(
     assert_eq!(actual_machine.no_bios_irq_handler_active, expected_machine.no_bios_irq_handler_active);
 }
 
+fn assert_runtime_safe_tail_contains_direct_safe_candidate(machine: &GbaMachine) {
+    assert!(
+        machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test() >= 1,
+        "expected the active runtime-safe tail to contain a direct-safe memory-plan candidate"
+    );
+}
+
 fn assert_direct_safe_thumb_block_transfer_unaligned_ewram_miss_recorded(machine: &GbaMachine) {
     let performance_counters = machine.arm7tdmi_performance_counters();
     assert!(
@@ -4770,7 +4777,7 @@ fn assert_direct_safe_thumb_load_tail_matches_generic_entry_runtime_state(
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -4809,7 +4816,7 @@ fn assert_direct_safe_thumb_store_tail_matches_generic_entry_runtime_state(
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -4848,7 +4855,7 @@ fn assert_direct_safe_thumb_interrupt_control_store_tail_matches_generic_entry_r
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
@@ -4912,7 +4919,7 @@ fn assert_direct_safe_thumb_dma_setup_word_store_tail_matches_generic_entry_runt
     assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
-    assert_eq!(direct_machine.runtime_safe_active_arm7tdmi_block_tail_op_count_for_test(), 1);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
 
     let mut generic_step_outcome = GbaMachineStepOutcome::default();
     let mut direct_step_outcome = GbaMachineStepOutcome::default();
