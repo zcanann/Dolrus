@@ -376,9 +376,9 @@ impl Arm7tdmiSharedRomBlockPreparedMetadata {
     fn from_ops(
         block_ops: &[DecodedBlockOp],
         execution_mode: ArmExecutionMode,
-        prefix_metadata: DecodedBlockPrefixMetadata,
+        _prefix_metadata: DecodedBlockPrefixMetadata,
     ) -> Self {
-        let runtime_safe_active_tail_op_counts = runtime_safe_active_tail_op_counts(block_ops, prefix_metadata);
+        let runtime_safe_active_tail_op_counts = runtime_safe_active_tail_op_counts(block_ops);
         let mut register_only_run_op_counts = vec![0u16; block_ops.len()];
         let mut direct_safe_memory_plan_run_op_counts = vec![0u16; block_ops.len()];
         let mut next_register_only_break_op_offset = block_ops.len();
@@ -839,11 +839,11 @@ impl DecodedBlockOpSlab {
         &mut self,
         block_ops: &[DecodedBlockOp],
         execution_mode: ArmExecutionMode,
-        prefix_metadata: DecodedBlockPrefixMetadata,
+        _prefix_metadata: DecodedBlockPrefixMetadata,
     ) {
         let next_len = self.len().saturating_add(block_ops.len());
         self.reserve_min_capacity(next_len);
-        let runtime_safe_active_tail_op_counts = runtime_safe_active_tail_op_counts(block_ops, prefix_metadata);
+        let runtime_safe_active_tail_op_counts = runtime_safe_active_tail_op_counts(block_ops);
         let mut register_only_run_op_counts = vec![0u16; block_ops.len()];
         let mut direct_safe_memory_plan_run_op_counts = vec![0u16; block_ops.len()];
         let mut next_register_only_break_op_offset = block_ops.len();
@@ -1082,54 +1082,22 @@ fn mark_graph_memory_tail_direct_safe_run_op_counts(
     Some(direct_safe_memory_plan_run_op_count)
 }
 
-fn runtime_safe_active_tail_op_counts(
-    block_ops: &[DecodedBlockOp],
-    prefix_metadata: DecodedBlockPrefixMetadata,
-) -> Vec<u16> {
+fn runtime_safe_active_tail_op_counts(block_ops: &[DecodedBlockOp]) -> Vec<u16> {
     let mut runtime_safe_active_tail_op_counts = vec![0u16; block_ops.len()];
-    let first_runtime_fence_op_offset = usize::from(prefix_metadata.first_runtime_fence_op_offset).min(block_ops.len());
     for block_op_offset in 0..block_ops.len() {
-        runtime_safe_active_tail_op_counts[block_op_offset] = runtime_safe_active_tail_op_count(block_ops, first_runtime_fence_op_offset, block_op_offset);
+        runtime_safe_active_tail_op_counts[block_op_offset] = runtime_safe_active_tail_op_count(block_ops, block_op_offset);
     }
     runtime_safe_active_tail_op_counts
 }
 
 fn runtime_safe_active_tail_op_count(
     block_ops: &[DecodedBlockOp],
-    first_runtime_fence_op_offset: usize,
     block_op_offset: usize,
 ) -> u16 {
-    if block_op_offset <= first_runtime_fence_op_offset {
-        let prefix_op_count = first_runtime_fence_op_offset.saturating_sub(block_op_offset);
-        let Some(first_runtime_fence_op) = block_ops.get(first_runtime_fence_op_offset).copied() else {
-            return u16::try_from(prefix_op_count).unwrap_or(u16::MAX);
-        };
-        if !block_op_can_attempt_direct_safe_runtime_memory_plan(first_runtime_fence_op) {
-            return if block_op_offset == first_runtime_fence_op_offset {
-                0
-            } else {
-                u16::try_from(prefix_op_count).unwrap_or(u16::MAX)
-            };
-        }
-
-        let mut safe_op_count = u16::try_from(prefix_op_count.saturating_add(1)).unwrap_or(u16::MAX);
-        let mut candidate_op_offset = first_runtime_fence_op_offset.saturating_add(1);
-        while let Some(candidate_block_op) = block_ops.get(candidate_op_offset).copied() {
-            if block_op_requires_runtime_fence(candidate_block_op) {
-                break;
-            }
-
-            safe_op_count = safe_op_count.saturating_add(1);
-            candidate_op_offset = candidate_op_offset.saturating_add(1);
-        }
-
-        return safe_op_count;
-    }
-
-    let mut safe_op_count = 1u16;
-    let mut candidate_op_offset = block_op_offset.saturating_add(1);
+    let mut safe_op_count = 0u16;
+    let mut candidate_op_offset = block_op_offset;
     while let Some(candidate_block_op) = block_ops.get(candidate_op_offset).copied() {
-        if block_op_requires_runtime_fence(candidate_block_op) {
+        if !block_op_can_continue_runtime_safe_active_tail(candidate_block_op) {
             break;
         }
 
@@ -3452,6 +3420,10 @@ fn block_op_can_attempt_direct_safe_runtime_memory_plan(block_op: DecodedBlockOp
     }
 }
 
+fn block_op_can_continue_runtime_safe_active_tail(block_op: DecodedBlockOp) -> bool {
+    !block_op_requires_runtime_fence(block_op) || block_op_can_attempt_direct_safe_runtime_memory_plan(block_op)
+}
+
 fn arm_single_immediate_load_can_attempt_direct_safe_memory_plan(raw_opcode_bits: u32) -> bool {
     matches!(
         decode_arm7tdmi_arm_single_data_transfer_opcode(raw_opcode_bits),
@@ -4453,6 +4425,18 @@ mod tests {
             DecodedHandlerKind::ThumbDataProcessing,
             DecodedMemoryKind::RegisterOnly,
         ));
+        block_store.push_builder_op(block_op(
+            0x0800_0006,
+            0x6001,
+            DecodedHandlerKind::ThumbLoadStore,
+            DecodedMemoryKind::SingleMemoryAccess,
+        ));
+        block_store.push_builder_op(block_op(
+            0x0800_0008,
+            0x1C92,
+            DecodedHandlerKind::ThumbDataProcessing,
+            DecodedMemoryKind::RegisterOnly,
+        ));
 
         block_store
             .commit_builder_block(
@@ -4465,9 +4449,11 @@ mod tests {
             )
             .unwrap();
 
-        assert_eq!(block_store.ops.runtime_safe_active_tail_op_counts[0], 3);
-        assert_eq!(block_store.ops.runtime_safe_active_tail_op_counts[1], 2);
-        assert_eq!(block_store.ops.runtime_safe_active_tail_op_counts[2], 1);
+        assert_eq!(block_store.ops.runtime_safe_active_tail_op_counts[0], 5);
+        assert_eq!(block_store.ops.runtime_safe_active_tail_op_counts[1], 4);
+        assert_eq!(block_store.ops.runtime_safe_active_tail_op_counts[2], 3);
+        assert_eq!(block_store.ops.runtime_safe_active_tail_op_counts[3], 2);
+        assert_eq!(block_store.ops.runtime_safe_active_tail_op_counts[4], 1);
     }
 
     #[test]

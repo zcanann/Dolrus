@@ -1,0 +1,27 @@
+Session: chained runtime-safe tail counts
+
+Context:
+- Continued after `e4e009d6` preclassified mixed runtime-safe tails across the first direct-safe memory op.
+- The next runtime gap was that later direct-safe memory ops still acted as runtime-safe count boundaries, causing stitch churn inside otherwise straight-line mixed regions.
+
+Changes:
+- Replaced the first-fence special case in `runtime_safe_active_tail_op_count` with a direct continuation predicate.
+- Runtime-safe active-tail counts now continue through register-only ops and every memory op that can attempt a direct-safe runtime memory plan.
+- Counts stop only at a real runtime fence: PC/control/HLE/slow-path ops or memory ops that cannot use the direct-safe plan path.
+- Extended the block-store metadata regression to a register, memory, register, memory, register chain and now expect `5/4/3/2/1` counts.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine runtime_safe_active_tail_counts_are_preclassified_per_block_op -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection diagnostics --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-chained-runtime-tail-counts-2026-05-04.json"`
+- `cargo test -p emulation-gba-machine --lib`
+- `cargo test --workspace`
+
+Results:
+- Smoke reached `VisibleProgress`.
+- Runtime-safe stitch pressure dropped from the prior mixed-tail run's `225650` total to `0`.
+- Direct-safe memory-plan instruction count rose from `488626` to `497273`.
+- Graph direct-safe spans are still short (`max3`), so the next IR-facing win should still target graph-selected mixed spans or better direct-safe plan coverage; but the foreground active-tail loop now consumes mixed register/direct-safe memory ranges without artificial stitch boundaries.
+
+Next:
+- Inspect remaining direct-safe misses in IO and save/GPIO regions, especially DMA/display/interrupt store fences and halfword loads, to decide whether another bounded safe-IO contract can move runtime further.
