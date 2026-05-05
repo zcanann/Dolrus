@@ -1699,6 +1699,22 @@ fn standard_cached_condition_failed_branch_entry_skips_generic_dispatch() {
 }
 
 #[test]
+fn standard_cached_condition_failed_arm_memory_entry_skips_generic_dispatch() {
+    let mut machine = build_arm_condition_failed_memory_entry_block_test_machine();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let performance_counters = machine.arm7tdmi_performance_counters();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    assert_eq!(first_instruction_step.opcode_bits(), ARM_EQ_LDR_R1_FROM_R0_OPCODE);
+    assert_eq!(performance_counters.generic_cached_dispatch_instruction_count(), 0);
+    assert_eq!(performance_counters.direct_safe_memory_plan_instruction_count(), 1);
+}
+
+#[test]
 fn arm_work_ram_machine_write_invalidates_the_active_block_cursor_before_the_next_instruction() {
     let mut machine = build_arm_work_ram_block_test_machine();
 
@@ -5120,6 +5136,23 @@ fn build_arm_condition_failed_branch_entry_block_test_machine() -> GbaMachine {
     write_word(&mut machine, SECOND_INSTRUCTION_ADDRESS, ARM_ADD_R1_OPCODE);
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(1, 0)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, FIRST_INSTRUCTION_ADDRESS + 8)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_arm_condition_failed_memory_entry_block_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_word(&mut machine, FIRST_INSTRUCTION_ADDRESS, ARM_EQ_LDR_R1_FROM_R0_OPCODE);
+    write_word(&mut machine, SECOND_INSTRUCTION_ADDRESS, ARM_ADD_R1_OPCODE);
+    write_word(&mut machine, ARM_DATA_ADDRESS, 0x1357_9BDF);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, ARM_DATA_ADDRESS)?;
             register_file.write_register(1, 0)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, FIRST_INSTRUCTION_ADDRESS + 8)
         })

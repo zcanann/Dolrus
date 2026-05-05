@@ -1,0 +1,32 @@
+Session: standard condition-failed ARM memory entry fast path
+
+Context
+- Continued after `b3c1db31`, which moved condition-failed standard cached branch entries out of generic cached dispatch.
+- Remaining generic dispatch was still branch/control-flow and memory-effect heavy.
+
+Changes
+- Factored the active-tail condition-failed ARM memory-plan skip body so a cached instruction can use it without an active-tail cursor.
+- Routed diagnostics-off standard cached ARM single-data-transfer and halfword/signed-transfer entries through that helper only when the ARM condition is false.
+- Left executed memory instructions on the existing direct-safe/generic paths.
+- Added `standard_cached_condition_failed_arm_memory_entry_skips_generic_dispatch`.
+- Recorded a new counter smoke capture:
+  - `captures/gba-boot-smoke-mario-luigi-standard-condition-failed-memory-fastpath-counters-2026-05-04.json`
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md`.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine standard_cached_condition_failed_arm_memory_entry_skips_generic_dispatch -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_arm_condition_failed_immediate_load_tail_matches_generic_entry_runtime_state -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection performance-counters --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-standard-condition-failed-memory-fastpath-counters-2026-05-04.json"`
+
+Results
+- Smoke reached `VisibleProgress`.
+- This was small/noisy rather than a major absolute counter win because the new smoke observed more frames than the previous checkpoint:
+  - previous checkpoint: `414002` generic dispatch over `167` observed frames (`2479` per frame)
+  - this checkpoint: `419077` generic dispatch over `170` observed frames (`2465` per frame)
+- ARM single-data-transfer generic dispatch also moved only slightly per frame:
+  - previous: `56501` over `167` frames (`338` per frame)
+  - this: `57204` over `170` frames (`336` per frame)
+
+Next
+- Do not keep sanding skipped first-op cases for large wins. The next meaningful runtime task should target executed memory traffic or taken control flow through a first-class graph/span/IR entry contract.
