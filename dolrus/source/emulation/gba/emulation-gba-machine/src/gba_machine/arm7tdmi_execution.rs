@@ -2485,7 +2485,8 @@ impl GbaMachine {
                 return Ok(None);
             };
             if self
-                .prove_direct_safe_store_region(transfer_address, Arm7tdmiMemoryAccessWidth::Word)?
+                .memory_map
+                .direct_safe_word_store_surface(transfer_address)
                 .is_none()
             {
                 return Ok(None);
@@ -2620,7 +2621,8 @@ impl GbaMachine {
                 return Ok(None);
             };
             if self
-                .prove_direct_safe_store_region(transfer_address, Arm7tdmiMemoryAccessWidth::Word)?
+                .memory_map
+                .direct_safe_word_store_surface(transfer_address)
                 .is_none()
             {
                 return Ok(None);
@@ -3120,7 +3122,8 @@ impl GbaMachine {
                 return Ok(None);
             };
             if self
-                .prove_direct_safe_store_region(transfer_address, Arm7tdmiMemoryAccessWidth::Word)?
+                .memory_map
+                .direct_safe_word_store_surface(transfer_address)
                 .is_none()
             {
                 return Ok(None);

@@ -1,0 +1,29 @@
+Session focus:
+- Continued runtime performance work after confirming the IR path still was not paying off enough in live emulation.
+- Looked for simple repeated work in profile-visible runtime paths rather than leaf tuning.
+
+Changes made:
+- Simplified direct-safe Thumb/ARM block-transfer store plan construction.
+- Store block-transfer plans were calling `prove_direct_safe_store_region` for every transferred word, but those proofs are not retained by the block-transfer store plan.
+- Replaced that repeated proof construction with the direct word-store surface availability check that execution actually needs.
+
+Measurement:
+- One-GBA performance-counter smoke retained at `captures/gba-boot-smoke-mario-luigi-one-gba-counters-block-store-surface-check-2026-05-05.json`.
+- It reached visible progress with `load_ms=766`, `first_frame_ms=114`, and `frames=156`.
+- Broad counters from that run: `direct_safe=602626`, `exact_runtime=274050`, `quiet_queries=623277`.
+- Four-GBA live smoke retained at `captures/gba-boot-smoke-mario-luigi-four-gba-live-block-store-surface-check-2026-05-05.json`.
+- It reached visible progress with `load_ms=866`, `first_frame_ms=130`, and `frames=158`.
+
+Interpretation:
+- This is the kind of simple win we want: avoid rebuilding proof state in a hot block-transfer store path when a cheap surface check is sufficient.
+- The broader runtime still spends too much time in runtime-window servicing, exact-boundary work, and one-op direct-safe spans. This checkpoint helps, but it does not solve the bigger IR payoff gap.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine block_transfer`
+- `cargo build --release -p app-headless`
+- `cargo test --workspace`
+
+Next:
+- Keep chasing broad repeated foreground work.
+- The next likely targets are the op-budget fragmentation in direct-safe spans and the generic runtime flushes without proof around ARM halfword/single data transfers.
