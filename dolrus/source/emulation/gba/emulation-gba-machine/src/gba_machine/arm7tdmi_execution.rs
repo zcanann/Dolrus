@@ -1146,6 +1146,21 @@ impl GbaMachine {
                 };
                 GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb(Arm7tdmiThumbOpcodeExecutionOutcome::Branch(branch_outcome))
             }
+            (ArmExecutionMode::Thumb, DecodedHandlerKind::ThumbRegisterOperation) if cached_decoded_instruction.flags.control_transfer_candidate() => {
+                let Some(register_operation_outcome) =
+                    try_execute_thumb_register_operation_opcode(&mut self.arm7tdmi_register_file, cached_decoded_instruction.raw_opcode_bits as u16)?
+                else {
+                    return Ok(None);
+                };
+                let execution_outcome =
+                    GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb(Arm7tdmiThumbOpcodeExecutionOutcome::RegisterOperation(register_operation_outcome));
+                if !execution_outcome.writes_program_counter() {
+                    return Err(DolrusError::new(
+                        "gba machine cached Thumb register-operation control transfer did not write the program counter",
+                    ));
+                }
+                execution_outcome
+            }
             _ => return Ok(None),
         };
 

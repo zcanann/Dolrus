@@ -65,6 +65,7 @@ const ARM_MUL_R1_R2_R3_OPCODE: u32 = 0xE001_0392;
 const ARM_MRS_R1_CPSR_OPCODE: u32 = 0xE10F_1000;
 const ARM_MSR_CPSR_FLAGS_IMMEDIATE_OPCODE: u32 = 0xE328_F480;
 const THUMB_HIGH_REGISTER_NOP_OPCODE: u16 = 0x46C0;
+const THUMB_MOV_PC_R8_OPCODE: u16 = 0x46C7;
 const THUMB_MOV_R0_ONE_OPCODE: u16 = 0x2001;
 const THUMB_MOV_R2_TWO_OPCODE: u16 = 0x2202;
 const THUMB_ADD_R0_TWO_OPCODE: u16 = 0x3002;
@@ -1841,6 +1842,26 @@ fn standard_cached_taken_thumb_branch_entry_skips_generic_dispatch() {
     assert_eq!(generic_first_instruction_step, fast_first_instruction_step);
     assert_eq!(fast_first_instruction_step.instruction_address(), THUMB_FIRST_INSTRUCTION_ADDRESS);
     assert_eq!(fast_first_instruction_step.opcode_bits(), u32::from(THUMB_BRANCH_TO_THIRD_INSTRUCTION_OPCODE));
+    assert_eq!(performance_counters.generic_cached_dispatch_instruction_count(), 0);
+    assert_runtime_visible_machine_state_matches(&generic_machine, &fast_machine);
+}
+
+#[test]
+fn standard_cached_thumb_register_control_transfer_entry_skips_generic_dispatch() {
+    let mut generic_machine = build_thumb_register_control_transfer_entry_block_test_machine();
+    let mut fast_machine = build_thumb_register_control_transfer_entry_block_test_machine();
+    generic_machine.set_execution_diagnostics_enabled(true);
+    fast_machine.set_execution_diagnostics_enabled(false);
+    fast_machine.set_arm7tdmi_performance_counters_enabled(true);
+    fast_machine.reset_arm7tdmi_performance_counters();
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let fast_first_instruction_step = fast_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let performance_counters = fast_machine.arm7tdmi_performance_counters();
+
+    assert_eq!(generic_first_instruction_step, fast_first_instruction_step);
+    assert_eq!(fast_first_instruction_step.instruction_address(), THUMB_FIRST_INSTRUCTION_ADDRESS);
+    assert_eq!(fast_first_instruction_step.opcode_bits(), u32::from(THUMB_MOV_PC_R8_OPCODE));
     assert_eq!(performance_counters.generic_cached_dispatch_instruction_count(), 0);
     assert_runtime_visible_machine_state_matches(&generic_machine, &fast_machine);
 }
@@ -5320,6 +5341,27 @@ fn build_thumb_taken_branch_entry_block_test_machine() -> GbaMachine {
             register_file.apply_cpsr(program_status_register)?;
             register_file.write_register(0, 0)?;
             register_file.write_register(2, 0)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_thumb_register_control_transfer_entry_block_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, THUMB_FIRST_INSTRUCTION_ADDRESS, THUMB_MOV_PC_R8_OPCODE);
+    write_halfword(&mut machine, THUMB_SECOND_INSTRUCTION_ADDRESS, THUMB_MOV_R0_ONE_OPCODE);
+    write_halfword(&mut machine, THUMB_THIRD_INSTRUCTION_ADDRESS, THUMB_MOV_R2_TWO_OPCODE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(0, 0)?;
+            register_file.write_register(2, 0)?;
+            register_file.write_register(8, THUMB_THIRD_INSTRUCTION_ADDRESS)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
         })
         .unwrap();

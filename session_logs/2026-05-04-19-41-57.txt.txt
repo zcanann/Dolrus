@@ -1,0 +1,26 @@
+Session focus:
+- Took one more standard cached first-op cleanup after the ARM block-transfer checkpoint, targeting the remaining `thumb_register_operation` generic dispatch bucket.
+
+Changes:
+- Extended the cached branch executor to accept Thumb register-operation control transfers when the decoded flags mark them as control-transfer candidates.
+- Reused the existing materialized fetch and control-transfer pipeline-refill timing path for `BX`/high-register PC writes, instead of adding a new one-off executor.
+- Added a regression test for a standard cached Thumb high-register `MOV pc, r8` first instruction that skips generic dispatch and matches the diagnostic generic path.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the new counter checkpoint.
+
+Measurement:
+- New capture: `captures/gba-boot-smoke-mario-luigi-standard-thumb-register-control-fastpath-counters-2026-05-04.json`.
+- The three-second Mario & Luigi counter smoke reached `VisibleProgress`.
+- Generic cached dispatch moved from `18172` to `7191`.
+- `thumb_register_operation` left the top generic handler list.
+- Remaining generic leaders are now `thumb_load_store=5261`, `thumb_block_data_transfer=331`, `thumb_exception=185`, and `arm_halfword_signed_data_transfer=156`.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine standard_cached_thumb_register_control_transfer -- --nocapture`
+- `cargo test -p emulation-gba-machine standard_cached -- --nocapture`
+- `cargo check -p emulation-gba-machine`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection performance-counters --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-standard-thumb-register-control-fastpath-counters-2026-05-04.json"`
+- `cargo test --workspace`
+
+Next:
+- The obvious standard cached first-op dispatch tax is mostly exhausted. The remaining dynamic front is unsupported/special Thumb load/store traffic, small PC-loading block transfers, exceptions/system paths, and runtime-boundary service. Prefer MMIO/save-safe memory lowering, graph-selected mixed memory-effect spans, or runtime-window consolidation over more first-op polishing unless a counter points to a clear, broad bucket.
