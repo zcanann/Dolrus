@@ -1,0 +1,31 @@
+Session focus:
+- Continued runtime performance work after the owner profile showed runtime, not boot, was still the problem.
+- Prioritized simple hot-path reductions over new narrow MMIO fast paths.
+
+Changes:
+- Trimmed duplicate direct-safe executable-span proof checks in `arm7tdmi_executable_span.rs`.
+- Direct-safe span runs now validate the cached plan once at run entry, then use the trusted in-run execution path until the next instruction effect is recorded.
+- Kept the post-effect next-plan validation in place, so stores/loads that can stale a proof still force a current proof before the following op is reused.
+- Removed an extra preproof current check in `preprove_next_direct_safe_plan_before_effect`; the trusted plan builders already validate currentness and the post-effect consume path revalidates before reuse.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine block_store_tests -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe -- --nocapture`
+- `cargo build --release -p app-headless`
+- `cargo test --workspace`
+- Boot smoke captures:
+  - `captures/gba-boot-smoke-mario-luigi-one-gba-counters-span-proof-trim-2026-05-05.json`
+  - `captures/gba-boot-smoke-mario-luigi-four-gba-live-span-proof-trim-2026-05-05.json`
+
+Measurement notes:
+- One-GBA performance-counter smoke remained visible-progress and showed similar frame count to the previous retained block-store-surface capture, with load time improving from 766 ms to 699 ms in this run.
+- Four-GBA live smoke remained visible-progress with faster load in this run, but frame counts were noisy and not a clear runtime breakthrough.
+- This is a modest hot-path cleanup, not the larger IR/span win the architecture still needs.
+
+Discarded path:
+- Earlier WAITCNT direct-safe store experiments were backed out before this checkpoint. They made local counters look better but did not improve live four-GBA behavior; the likely issue is that direct-safe but flush-heavy stores can shift work into expensive runtime-boundary servicing.
+
+Next suggested work:
+- Continue attacking the broad runtime shape: graph/direct-safe spans are still tiny and the profile is dominated by runtime-window servicing, direct-safe proof/execution glue, PPU scanline work, and exact boundary handling.
+- Prefer changes that turn graph summaries into durable longer executable spans or reduce runtime-window churn, rather than adding more isolated IO leaf cases.

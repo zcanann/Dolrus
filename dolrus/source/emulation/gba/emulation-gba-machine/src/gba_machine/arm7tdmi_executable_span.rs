@@ -301,6 +301,14 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanOp {
         if !self.direct_safe_plan.proof_is_current(machine)? {
             return Ok(None);
         }
+        self.execute_from_trusted_active_block_tail_cursor(machine, active_block_tail_cursor)
+    }
+
+    fn execute_from_trusted_active_block_tail_cursor(
+        self,
+        machine: &mut GbaMachine,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeExecutableSpanStep>, DolrusError> {
         let Some(active_tail_instruction_step) = self
             .direct_safe_plan
             .execute_from_active_block_tail_cursor(machine, active_block_tail_cursor)?
@@ -791,9 +799,15 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
 
         let run_budget = GbaMachineArm7tdmiDirectSafeExecutableRunBudget::new(max_cycle_count, max_direct_safe_op_count);
         let mut direct_safe_run = GbaMachineArm7tdmiDirectSafeExecutableRun::new(active_block_tail_cursor, run_budget);
+        if let Some(direct_safe_plan) = direct_safe_span.direct_safe_plan()
+            && !direct_safe_plan.proof_is_current(machine)?
+        {
+            direct_safe_run.record_stop_reason(GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::SpanBlocked);
+            self.clear();
+        }
         while direct_safe_run.can_accept_next_step() {
             let span_step = self
-                .execute_current_direct_safe_span_step(machine, active_block_tail_cursor)?
+                .execute_current_trusted_direct_safe_span_step(machine, active_block_tail_cursor)?
                 .into_executed_step();
             let Some(span_step) = span_step else {
                 direct_safe_run.record_stop_reason(GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::SpanBlocked);
@@ -861,6 +875,28 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Executed(span_step))
     }
 
+    fn execute_current_trusted_direct_safe_span_step(
+        &self,
+        machine: &mut GbaMachine,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt, DolrusError> {
+        let Some(direct_safe_span) = self.direct_safe_span else {
+            return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Unavailable);
+        };
+        if !direct_safe_span.can_continue_from(active_block_tail_cursor) {
+            return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Unavailable);
+        }
+        let Some(direct_safe_plan) = direct_safe_span.direct_safe_plan() else {
+            return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Unavailable);
+        };
+        let span_op = GbaMachineArm7tdmiDirectSafeExecutableSpanOp::prepare(machine, active_block_tail_cursor, direct_safe_plan)?;
+        let Some(span_step) = span_op.execute_from_trusted_active_block_tail_cursor(machine, active_block_tail_cursor)? else {
+            return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Blocked);
+        };
+
+        Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Executed(span_step))
+    }
+
     pub(super) fn consume_next_cursor(
         &mut self,
         machine: &mut GbaMachine,
@@ -918,9 +954,6 @@ fn preprove_next_direct_safe_plan_before_effect(
         return Ok(None);
     }
     if !current_effect_can_preserve_next_plan_address(current_effect, next_direct_safe_plan.effect()) {
-        return Ok(None);
-    }
-    if !next_direct_safe_plan.proof_is_current(machine)? {
         return Ok(None);
     }
 
