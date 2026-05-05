@@ -2689,7 +2689,7 @@ impl GbaMachine {
         Ok(Some(block_transfer_plan))
     }
 
-    fn prove_direct_safe_arm_block_transfer_plan_for_cached_instruction(
+    pub(super) fn prove_direct_safe_arm_block_transfer_plan_for_cached_instruction(
         &self,
         cached_decoded_instruction: CachedDecodedInstruction,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan>, DolrusError> {

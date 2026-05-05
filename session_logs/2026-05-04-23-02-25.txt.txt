@@ -1,0 +1,37 @@
+Session: 2026-05-04 23:02:25
+
+Focus:
+- Continue simple runtime wins after ARM single-store direct-safe runtime proof.
+- Prioritize broad generic-runtime buckets over tiny leaf tuning.
+
+Changes:
+- Reused the existing direct-safe ARM block transfer planner as the runtime quiet-window proof for ARM store-multiple instructions.
+- Kept ARM block loads on the normal path; only store block transfers can carry this proof.
+- Added a direct-safe EWRAM proof test and an MMIO rejection test for ARM block stores.
+- Widened the planner method visibility to the machine step layer rather than duplicating transfer address validation.
+
+Measurement:
+- Previous checkpoint one-GBA counter smoke had generic_runtime=6486 and no_proof arm_block_data_transfer=497.
+- New one-GBA counter smoke:
+  - load_ms=542, frames=159, unique=64, first_frame_ms=97, first_nonblank_ms=97.
+  - generic_runtime=6087.
+  - no_proof_handlers=[thumb_block_data_transfer=297,thumb_exception=176,arm_halfword_signed_data_transfer=148,thumb_load_store=73].
+  - arm_block_data_transfer disappeared from the no-proof runtime flush bucket.
+  - remaining direct_safe_missing_handlers include arm_block_data_transfer=8, mostly rejected by IO/non-direct-safe facts.
+- Four-GBA live smoke:
+  - idle load_ms=567, frames=162, unique=61, first_frame_ms=97.
+  - tap-a-start load_ms=3, frames=152, unique=62, first_frame_ms=114.
+
+Validation:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine runtime_proofs -- --nocapture
+- cargo test -p emulation-gba-machine direct_safe_arm -- --nocapture
+- cargo test -p emulation-gba-machine arm_block_store_sources_keep_mmio_stores_on_generic_runtime_path -- --nocapture
+- cargo build --release -p app-headless
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "../game_library/gba/1 USA - I-O/Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 1 --step-collection performance-counters --scenario idle --json-out ../captures/gba-boot-smoke-mario-luigi-one-gba-counters-arm-block-store-runtime-proof-2026-05-05.json
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "../game_library/gba/1 USA - I-O/Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 4 --step-collection live --json-out ../captures/gba-boot-smoke-mario-luigi-four-gba-live-arm-block-store-runtime-proof-2026-05-05.json
+- cargo test --workspace
+
+Next:
+- Remaining large simple runtime buckets are Thumb block transfer and ARM halfword/signed transfer no-proof cases, plus rejected proof from scheduler-boundary mismatches.
+- Avoid chasing tiny direct_safe_missing IO leaf cases unless they reveal an obviously wrong broad classification.

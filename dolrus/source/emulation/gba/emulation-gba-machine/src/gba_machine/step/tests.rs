@@ -639,12 +639,16 @@ fn arm_block_load_sources_can_carry_runtime_proofs_without_batching_or_skipping_
 }
 
 #[test]
-fn arm_block_store_sources_do_not_carry_runtime_proofs() {
+fn arm_block_store_sources_can_carry_runtime_proofs_with_direct_safe_region_facts() {
     let mut machine = GbaMachine::new().unwrap();
     let instruction_address = 0x0200_1000;
+    let store_address = 0x0200_2000;
     let arm_store_multiple = 0xE880_0006;
     write_word(&mut machine, instruction_address, arm_store_multiple);
     initialize_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(0, store_address))
+        .unwrap();
 
     let cached_decoded_instruction = machine
         .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
@@ -655,6 +659,29 @@ fn arm_block_store_sources_do_not_carry_runtime_proofs() {
         instruction_source,
         cached_decoded_instruction
     ));
+    assert!(instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+}
+
+#[test]
+fn arm_block_store_sources_keep_mmio_stores_on_generic_runtime_path() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let store_address = 0x0400_0000;
+    let arm_store_multiple = 0xE880_0006;
+    write_word(&mut machine, instruction_address, arm_store_multiple);
+    initialize_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(0, store_address))
+        .unwrap();
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(!instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
     assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
     assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
 }

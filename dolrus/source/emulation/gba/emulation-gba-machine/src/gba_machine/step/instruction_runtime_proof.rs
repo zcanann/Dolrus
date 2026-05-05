@@ -79,6 +79,9 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window_with_direct_safe
     }
 
     let direct_safe_store_access = match decoded_instruction.handler_kind {
+        DecodedHandlerKind::ArmBlockDataTransfer => {
+            return instruction_source_can_carry_runtime_quiet_window_with_direct_safe_arm_block_store(machine, decoded_instruction);
+        }
         DecodedHandlerKind::ArmHalfwordSignedDataTransfer => direct_safe_arm_halfword_runtime_store_access(machine, decoded_instruction.raw_opcode_bits)?,
         DecodedHandlerKind::ArmSingleDataTransfer => direct_safe_arm_single_runtime_store_access(machine, decoded_instruction.raw_opcode_bits)?,
         DecodedHandlerKind::ThumbBlockDataTransfer => {
@@ -97,6 +100,25 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window_with_direct_safe
 
     Ok(machine
         .prove_direct_safe_store_region(store_address, access_width)?
+        .is_some())
+}
+
+pub(super) fn instruction_source_can_carry_runtime_quiet_window_with_direct_safe_arm_block_store(
+    machine: &GbaMachine,
+    decoded_instruction: CachedDecodedInstruction,
+) -> Result<bool, DolrusError> {
+    let Some(decoded_block_transfer) = decoded_instruction
+        .arm_block_data_transfer_opcode
+        .decoded_opcode()
+    else {
+        return Ok(false);
+    };
+    if !matches!(decoded_block_transfer.opcode(), Arm7tdmiArmBlockDataTransferOpcode::Store { .. }) {
+        return Ok(false);
+    }
+
+    Ok(machine
+        .prove_direct_safe_arm_block_transfer_plan_for_cached_instruction(decoded_instruction)?
         .is_some())
 }
 
