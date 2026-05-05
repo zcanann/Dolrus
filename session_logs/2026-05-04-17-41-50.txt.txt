@@ -1,0 +1,28 @@
+Runtime-Flushing Safe IO Stores In Spans
+
+Context:
+- Continued from the safe-IO span checkpoint.
+- The new live-shaped counter capture showed safe-IO stores were admitted only when they did not require runtime-window flushes, leaving display/IRQ stores as span blockers even though the span runner already knows how to stop after a flush-requesting step.
+
+Changes:
+- Relaxed safe-IO Thumb store span eligibility to exclude only post-instruction DMA service.
+- Runtime-flushing safe-IO stores can now enter direct-safe span execution; the span run stops immediately after the flush-requesting instruction.
+- Tightened the DISPSTAT store regression to assert it enters the direct-safe span path while still forcing a runtime flush.
+- Recorded the live performance-counter capture in the performance architecture notes.
+
+Validation:
+- `cargo test -p emulation-gba-machine direct_safe_thumb_immediate_dispstat_halfword_store_flushes_runtime_window_and_matches_generic_entry_runtime_state -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection performance-counters --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-flushing-safe-io-span-counters-2026-05-04.json"`
+- `cargo test --workspace`
+
+Result:
+- Mario & Luigi still reaches `VisibleProgress`.
+- `span_blocked` dropped from `7082` to `382`.
+- Direct-safe span instructions rose from `459297` to `484300`.
+- Direct-safe missing dropped from `25432` to `10244`.
+- Display fences disappeared from the top store-fence list; remaining pressure is mostly DMA post-instruction service (`3100`) and IRQ-delay stores (`1224`).
+
+Next:
+- Investigate whether the remaining IRQ-delay stores are real serviceability fences or another span/runtime-window contract gap.
+- DMA post-instruction service is still intentionally excluded from span batching and needs a richer service boundary before widening.

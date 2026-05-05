@@ -4115,6 +4115,8 @@ fn direct_safe_thumb_immediate_dispstat_halfword_store_flushes_runtime_window_an
     let mut generic_machine = build_thumb_register_then_immediate_dispstat_store_block_test_machine(0x0038);
     let mut direct_machine = build_thumb_register_then_immediate_dispstat_store_block_test_machine(0x0038);
     direct_machine.set_execution_diagnostics_enabled(false);
+    direct_machine.set_arm7tdmi_performance_counters_enabled(true);
+    direct_machine.reset_arm7tdmi_performance_counters();
 
     let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
     let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
@@ -4130,6 +4132,7 @@ fn direct_safe_thumb_immediate_dispstat_halfword_store_flushes_runtime_window_an
         .step_into(64, &mut generic_step_outcome)
         .unwrap();
     direct_machine.step_into(64, &mut direct_step_outcome).unwrap();
+    let performance_counters = direct_machine.arm7tdmi_performance_counters();
 
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert!(
@@ -4139,6 +4142,10 @@ fn direct_safe_thumb_immediate_dispstat_halfword_store_flushes_runtime_window_an
     assert!(
         direct_machine.arm7tdmi_runtime_safe_active_block_proven_runtime_flush_count() >= 1,
         "expected the DISPSTAT store path to force a runtime flush after the PPU MMIO side effect"
+    );
+    assert!(
+        performance_counters.runtime_safe_active_block_tail_direct_safe_span_run_max_instruction_count() >= 1,
+        "expected the runtime-flushing DISPSTAT store to enter the direct-safe span path before stopping for the flush"
     );
     assert_eq!(
         read_io_halfword_for_test(&generic_machine, GBA_IO_REGISTER_DISPSTAT_OFFSET),

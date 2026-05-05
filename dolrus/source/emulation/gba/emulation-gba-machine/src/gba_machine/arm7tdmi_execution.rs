@@ -365,7 +365,7 @@ pub(super) struct GbaMachineArm7tdmiSafeIoThumbStorePlan {
 
 impl GbaMachineArm7tdmiSafeIoThumbBlockStorePlan {
     pub(super) const fn can_execute_in_span(self) -> bool {
-        !self.requires_runtime_flush_after_store && !self.requires_post_instruction_dma_service
+        !self.requires_post_instruction_dma_service
     }
 
     pub(super) const fn effect(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
@@ -383,7 +383,7 @@ impl GbaMachineArm7tdmiSafeIoThumbBlockStorePlan {
 
 impl GbaMachineArm7tdmiSafeIoThumbStorePlan {
     pub(super) const fn can_execute_in_span(self) -> bool {
-        !self.requires_runtime_flush_after_store && !self.requires_post_instruction_dma_service
+        !self.requires_post_instruction_dma_service
     }
 
     pub(super) const fn memory_plan_kind(self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
