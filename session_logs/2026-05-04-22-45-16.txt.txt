@@ -1,0 +1,38 @@
+Focus:
+- Removed the dominant remaining Mario & Luigi direct-safe runtime miss by routing side-effect-free EEPROM busy/status halfword polls through the direct-safe load path.
+
+Context:
+- After the WAITCNT checkpoint, the counter smoke still showed `direct_safe_missing=5933`.
+- The biggest bucket looked like `immediate_load_halfword:save_or_gpio=5622`.
+- That label maps to address region index 13 (`0x0D`), so the miss was EEPROM/ROM2_EX status polling, not the `0x0E` SRAM/Flash save window.
+- A first pass added `0x0E` save-window direct-safe loads. This is correct and covered now, but it did not move the Mario counter bucket.
+
+Changes:
+- Added a cartridge-side side-effect-free EEPROM halfword read surface that only returns a value when the EEPROM device is not in the mutating `Read` bitstream command.
+- Added `GamePakEepromStatusHalfword` as a direct-safe load surface for `0x0D` halfword EEPROM status polls.
+- Added `GamePakSave` as a direct-safe load surface for `0x0E` save-window loads, preserving byte-wide SRAM/Flash bus duplication rules.
+- Marked EEPROM and save direct-safe surfaces as waitstate-sensitive for proof freshness.
+- Added memory-map and machine direct-safe regression tests for EEPROM status polls and save-window halfword loads.
+
+Measurement:
+- One-GBA Mario & Luigi counter smoke after the previous checkpoint: `direct_safe_missing=5933`, `immediate_load_halfword:save_or_gpio=5622`.
+- One-GBA counter smoke after this change: `direct_safe_missing=303`; `immediate_load_halfword:save_or_gpio=0`.
+- Remaining direct-safe misses are now mostly IO-shaped: sound, timer, and keypad.
+- Four-GBA live idle smoke: load_ms=634, frames=158, unique=64, first_frame_ms=98.
+- Four-GBA live tap-a-start smoke: load_ms=3, frames=150, unique=61, first_frame_ms=113.
+
+Validation:
+- cargo fmt --all
+- cargo test -p emulation-gba-memory direct_safe_eeprom_status_loads_cover_side_effect_free_busy_polls -- --nocapture
+- cargo test -p emulation-gba-machine direct_safe_thumb_immediate_eeprom_status_halfword_load_tail_matches_generic_entry_runtime_state -- --nocapture
+- cargo test -p emulation-gba-machine direct_safe -- --nocapture
+- cargo test -p emulation-gba-memory direct_safe -- --nocapture
+- cargo build --release -p app-headless
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "../game_library/gba/1 USA - I-O/Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 1 --step-collection performance-counters --scenario idle --json-out ../captures/gba-boot-smoke-mario-luigi-one-gba-counters-eeprom-status-direct-load-2026-05-05.json
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "../game_library/gba/1 USA - I-O/Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 4 --step-collection live --json-out ../captures/gba-boot-smoke-mario-luigi-four-gba-live-eeprom-status-direct-load-2026-05-05.json
+- cargo test --workspace
+
+Next:
+- Continue pursuing broad simple runtime wins.
+- The current direct-safe miss surface is no longer save/GPIO; it is mostly IO stores/loads around sound, timer, and keypad.
+- Prefer a shared safe-MMIO store/load contract if possible instead of one-off leaf tuning.

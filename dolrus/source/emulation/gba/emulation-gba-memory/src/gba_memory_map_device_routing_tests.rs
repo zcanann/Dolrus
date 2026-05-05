@@ -6,11 +6,11 @@ use emulation_gba_io::{
     GBA_IO_REGISTER_JOY_TRANS_HI_OFFSET, GBA_IO_REGISTER_JOYSTAT_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET,
 };
 
-use crate::GbaMemoryMap;
 use crate::gba_memory_map_test_support::{
     begin_dma_eeprom_read, build_test_cartridge_rom, build_test_cartridge_rom_with_rtc_signature, build_test_cartridge_rom_with_save_signature,
     expected_open_bus_byte, read_dma_eeprom_block, write_dma_eeprom_block,
 };
+use crate::{GbaMemoryMap, GbaMemoryMapDirectSafeLoadSurface};
 
 const GBA_OAM_BYTE_COUNT: u32 = 0x0000_0400;
 
@@ -528,6 +528,32 @@ fn game_pak_save_accesses_follow_byte_wide_load_and_store_rules() {
 }
 
 #[test]
+fn direct_safe_save_window_loads_preserve_byte_wide_bus_rules() {
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+    let rom_bytes = build_test_cartridge_rom_with_save_signature(0x0002_0000, b"SRAM_V");
+
+    memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    memory_map.write_u8(0x0E00_1234, 0x5A).unwrap();
+
+    let direct_safe_surface = memory_map
+        .direct_safe_load_surface(0x0E00_1234, Arm7tdmiMemoryAccessWidth::Halfword)
+        .unwrap();
+
+    assert_eq!(
+        direct_safe_surface,
+        Some(GbaMemoryMapDirectSafeLoadSurface::GamePakSave {
+            cartridge_local_address: 0x0200_1234,
+        })
+    );
+    assert_eq!(
+        memory_map
+            .load_direct_safe_value(direct_safe_surface.unwrap(), Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        0x5A5A
+    );
+}
+
+#[test]
 fn routes_rom2_ex_halfword_accesses_through_the_eeprom_protocol_instead_of_rom_write_protection() {
     let mut memory_map = GbaMemoryMap::new().unwrap();
     let rom_bytes = build_test_cartridge_rom_with_save_signature(0x0002_0000, b"EEPROM_V");
@@ -542,6 +568,29 @@ fn routes_rom2_ex_halfword_accesses_through_the_eeprom_protocol_instead_of_rom_w
             .load(0x0D00_0000, Arm7tdmiMemoryAccessWidth::Halfword)
             .unwrap(),
         0x0001
+    );
+}
+
+#[test]
+fn direct_safe_eeprom_status_loads_cover_side_effect_free_busy_polls() {
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+    let rom_bytes = build_test_cartridge_rom_with_save_signature(0x0002_0000, b"EEPROM_V");
+
+    memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    memory_map
+        .force_cartridge_eeprom_settle_remaining_cycles_for_testing(100)
+        .unwrap();
+
+    let busy_surface = memory_map
+        .direct_safe_load_surface(0x0D00_0000, Arm7tdmiMemoryAccessWidth::Halfword)
+        .unwrap();
+
+    assert_eq!(busy_surface, Some(GbaMemoryMapDirectSafeLoadSurface::GamePakEepromStatusHalfword));
+    assert_eq!(
+        memory_map
+            .load_direct_safe_value(busy_surface.unwrap(), Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        0
     );
 }
 

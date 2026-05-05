@@ -798,6 +798,10 @@ impl GbaCartridge {
         self.save_device.read_eeprom_halfword()
     }
 
+    pub fn read_eeprom_side_effect_free_halfword(&self) -> Option<u16> {
+        self.save_device.read_eeprom_side_effect_free_halfword()
+    }
+
     pub fn write_eeprom_halfword(
         &mut self,
         value: u16,

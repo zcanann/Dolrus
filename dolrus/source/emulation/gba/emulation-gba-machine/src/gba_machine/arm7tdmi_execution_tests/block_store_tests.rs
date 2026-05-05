@@ -1,7 +1,8 @@
-use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
+use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_arm_core::{
     ARM_GENERAL_REGISTER_COUNT, ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode,
 };
+use emulation_gba_cartridge::GbaCartridgeSaveType;
 use emulation_gba_dma::GbaDmaChannelId;
 use emulation_gba_io::{
     GBA_IO_REGISTER_BG0CNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_DMA3CNT_HI_OFFSET, GBA_IO_REGISTER_DMA3CNT_LO_OFFSET,
@@ -107,6 +108,9 @@ const THUMB_ROM_FIRST_INSTRUCTION_ADDRESS: u32 = 0x0800_0000;
 const THUMB_ROM_LITERAL_DATA_ADDRESS: u32 = 0x0800_0400;
 const THUMB_ROM_BYTE_DATA_ADDRESS: u32 = THUMB_ROM_LITERAL_DATA_ADDRESS + 3;
 const THUMB_ROM_BYTE_DATA_VALUE: u8 = 0xA5;
+const THUMB_EEPROM_STATUS_ADDRESS: u32 = 0x0D00_0000;
+const THUMB_SAVE_DATA_ADDRESS: u32 = 0x0E00_1234;
+const THUMB_SAVE_DATA_VALUE: u8 = 0x5A;
 const DISPSTAT_ADDRESS: u32 = 0x0400_0000 + GBA_IO_REGISTER_DISPSTAT_OFFSET as u32;
 const DISPSTAT_TEST_VALUE: u16 = 0x0036;
 const PPU_BLOCK_FIRST_WORD_VALUE: u32 = 0x0010_0038;
@@ -4071,6 +4075,26 @@ fn direct_safe_thumb_immediate_halfword_load_tail_matches_generic_entry_runtime_
 }
 
 #[test]
+fn direct_safe_thumb_immediate_save_halfword_load_tail_matches_generic_entry_runtime_state() {
+    assert_direct_safe_thumb_load_tail_matches_generic_entry_runtime_state(
+        build_thumb_register_then_immediate_save_load_block_test_machine(),
+        build_thumb_register_then_immediate_save_load_block_test_machine(),
+        0x5A5A,
+        "expected the direct-safe machine to execute at least one save-window halfword load through the direct path",
+    );
+}
+
+#[test]
+fn direct_safe_thumb_immediate_eeprom_status_halfword_load_tail_matches_generic_entry_runtime_state() {
+    assert_direct_safe_thumb_load_tail_matches_generic_entry_runtime_state(
+        build_thumb_register_then_immediate_eeprom_status_load_block_test_machine(),
+        build_thumb_register_then_immediate_eeprom_status_load_block_test_machine(),
+        0,
+        "expected the direct-safe machine to execute at least one EEPROM status halfword load through the direct path",
+    );
+}
+
+#[test]
 fn direct_safe_thumb_immediate_dispstat_halfword_load_tail_matches_generic_entry_runtime_state() {
     assert_direct_safe_thumb_load_tail_matches_generic_entry_runtime_state(
         build_thumb_register_then_immediate_dispstat_load_block_test_machine(),
@@ -5832,6 +5856,72 @@ fn build_thumb_register_then_immediate_ewram_load_block_test_machine_with_opcode
             register_file.apply_cpsr(program_status_register)?;
             register_file.write_register(1, 0)?;
             register_file.write_register(2, base_register_value)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_thumb_register_then_immediate_save_load_block_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, THUMB_FIRST_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    write_halfword(&mut machine, THUMB_SECOND_INSTRUCTION_ADDRESS, THUMB_LDRH_R1_R2_IMMEDIATE_OPCODE);
+    write_halfword(&mut machine, THUMB_THIRD_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    write_halfword(&mut machine, THUMB_BRANCH_INSTRUCTION_ADDRESS, THUMB_BRANCH_TO_BLOCK_START_OPCODE);
+    machine
+        .memory_map
+        .load_cartridge_rom_bytes(&build_test_cartridge_rom(0x0002_0000))
+        .unwrap();
+    machine
+        .memory_map
+        .provision_cartridge_save_type(Some(GbaCartridgeSaveType::Sram))
+        .unwrap();
+    machine
+        .memory_map
+        .store(THUMB_SAVE_DATA_ADDRESS, Arm7tdmiMemoryAccessWidth::Byte, u32::from(THUMB_SAVE_DATA_VALUE))
+        .unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(1, 0)?;
+            register_file.write_register(2, THUMB_SAVE_DATA_ADDRESS - 14)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_thumb_register_then_immediate_eeprom_status_load_block_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, THUMB_FIRST_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    write_halfword(&mut machine, THUMB_SECOND_INSTRUCTION_ADDRESS, THUMB_LDRH_R1_R2_IMMEDIATE_OPCODE);
+    write_halfword(&mut machine, THUMB_THIRD_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    write_halfword(&mut machine, THUMB_BRANCH_INSTRUCTION_ADDRESS, THUMB_BRANCH_TO_BLOCK_START_OPCODE);
+    machine
+        .memory_map
+        .load_cartridge_rom_bytes(&build_test_cartridge_rom(0x0002_0000))
+        .unwrap();
+    machine
+        .memory_map
+        .provision_cartridge_save_type(Some(GbaCartridgeSaveType::Eeprom))
+        .unwrap();
+    machine
+        .memory_map
+        .force_cartridge_eeprom_settle_remaining_cycles_for_testing(100_000)
+        .unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(1, 0)?;
+            register_file.write_register(2, THUMB_EEPROM_STATUS_ADDRESS - 14)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
         })
         .unwrap();

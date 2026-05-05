@@ -8,6 +8,8 @@ use super::arm7tdmi_block_store::Arm7tdmiWorkRamCodeGenerationStamp;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum GbaMachineExecutionRegionKind {
     Ewram,
+    GamePakEeprom,
+    GamePakSave,
     Io,
     Iwram,
     Rom,
@@ -54,7 +56,7 @@ impl GbaMachineExecutionRegionKind {
     }
 
     const fn is_waitstate_sensitive(self) -> bool {
-        matches!(self, Self::Ewram | Self::Rom)
+        matches!(self, Self::Ewram | Self::GamePakEeprom | Self::GamePakSave | Self::Rom)
     }
 }
 
@@ -359,6 +361,8 @@ impl GbaMachine {
 const fn direct_safe_load_surface_region_kind(surface: GbaMemoryMapDirectSafeLoadSurface) -> GbaMachineExecutionRegionKind {
     match surface {
         GbaMemoryMapDirectSafeLoadSurface::Ewram { .. } => GbaMachineExecutionRegionKind::Ewram,
+        GbaMemoryMapDirectSafeLoadSurface::GamePakEepromStatusHalfword => GbaMachineExecutionRegionKind::GamePakEeprom,
+        GbaMemoryMapDirectSafeLoadSurface::GamePakSave { .. } => GbaMachineExecutionRegionKind::GamePakSave,
         GbaMemoryMapDirectSafeLoadSurface::IoDispstatHalfword
         | GbaMemoryMapDirectSafeLoadSurface::IoDmaHalfword { .. }
         | GbaMemoryMapDirectSafeLoadSurface::IoDmaWord { .. }

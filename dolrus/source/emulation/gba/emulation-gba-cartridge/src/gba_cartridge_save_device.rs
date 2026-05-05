@@ -37,6 +37,13 @@ impl GbaCartridgeSaveDevice {
         }
     }
 
+    pub(crate) fn read_eeprom_side_effect_free_halfword(&self) -> Option<u16> {
+        match self {
+            Self::Eeprom(eeprom_device) => eeprom_device.read_side_effect_free_halfword(),
+            Self::None | Self::Flash(_) | Self::Sram { .. } => None,
+        }
+    }
+
     pub(crate) fn advance_cycles(
         &mut self,
         elapsed_cycles: u32,

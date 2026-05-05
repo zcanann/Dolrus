@@ -31,6 +31,8 @@ use crate::gba_vram_access_policy;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GbaMemoryMapDirectSafeLoadSurface {
     Ewram { local_address: u32 },
+    GamePakEepromStatusHalfword,
+    GamePakSave { cartridge_local_address: u32 },
     IoDispstatHalfword,
     IoDmaHalfword { local_address: u16 },
     IoDmaWord { local_address: u16 },
@@ -523,6 +525,20 @@ impl GbaMemoryMap {
 
                 Ok(Some(GbaMemoryMapDirectSafeLoadSurface::Rom { cartridge_local_address }))
             }
+            0x0D => match access_width {
+                Arm7tdmiMemoryAccessWidth::Halfword => Ok(self
+                    .cartridge()?
+                    .read_eeprom_side_effect_free_halfword()
+                    .map(|_| GbaMemoryMapDirectSafeLoadSurface::GamePakEepromStatusHalfword)),
+                Arm7tdmiMemoryAccessWidth::Byte | Arm7tdmiMemoryAccessWidth::Word => Ok(None),
+            },
+            0x0E => {
+                let Some(cartridge_local_address) = translate_game_pak_cartridge_local_address(aligned_address) else {
+                    return Ok(None);
+                };
+
+                Ok(Some(GbaMemoryMapDirectSafeLoadSurface::GamePakSave { cartridge_local_address }))
+            }
             _ => Ok(None),
         }
     }
@@ -569,6 +585,25 @@ impl GbaMemoryMap {
                 Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(self.ewram()?.read_local_halfword_aligned(local_address)?)),
                 Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(self.ewram()?.read_u8(local_address)?)),
             },
+            GbaMemoryMapDirectSafeLoadSurface::GamePakEepromStatusHalfword => match access_width {
+                Arm7tdmiMemoryAccessWidth::Halfword => self
+                    .cartridge()?
+                    .read_eeprom_side_effect_free_halfword()
+                    .map(u32::from)
+                    .ok_or_else(|| DolrusError::new("GBA memory map direct-safe EEPROM status surface was no longer side-effect-free")),
+                Arm7tdmiMemoryAccessWidth::Byte | Arm7tdmiMemoryAccessWidth::Word => Err(DolrusError::new(
+                    "GBA memory map direct-safe EEPROM status surface only supports halfword loads",
+                )),
+            },
+            GbaMemoryMapDirectSafeLoadSurface::GamePakSave { cartridge_local_address } => {
+                let loaded_byte = u32::from(self.cartridge()?.read_u8(cartridge_local_address)?);
+                let duplicated_value = match access_width {
+                    Arm7tdmiMemoryAccessWidth::Byte => loaded_byte,
+                    Arm7tdmiMemoryAccessWidth::Halfword => loaded_byte | (loaded_byte << 8),
+                    Arm7tdmiMemoryAccessWidth::Word => loaded_byte | (loaded_byte << 8) | (loaded_byte << 16) | (loaded_byte << 24),
+                };
+                Ok(access_width.apply_load_rotation(cartridge_local_address, duplicated_value))
+            }
             GbaMemoryMapDirectSafeLoadSurface::Iwram { local_address } => match access_width {
                 Arm7tdmiMemoryAccessWidth::Word => self.iwram()?.read_local_word_aligned(local_address),
                 Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(self.iwram()?.read_local_halfword_aligned(local_address)?)),

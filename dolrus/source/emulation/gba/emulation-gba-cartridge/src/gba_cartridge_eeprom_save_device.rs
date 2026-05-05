@@ -66,6 +66,10 @@ impl GbaCartridgeEepromSaveDevice {
         0
     }
 
+    pub(crate) fn read_side_effect_free_halfword(&self) -> Option<u16> {
+        (self.command != GbaCartridgeEepromCommand::Read).then_some(u16::from(self.settle_remaining_cycles == 0))
+    }
+
     pub(crate) fn write_halfword(
         &mut self,
         value: u16,
