@@ -6,7 +6,7 @@ use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_I
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaControl, GbaDmaTransferTiming};
 
 pub const GBA_MACHINE_ARM7TDMI_BLOCK_FALLBACK_REASON_COUNT: usize = 10;
-pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_SPAN_RUN_STOP_REASON_COUNT: usize = 6;
+pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_SPAN_RUN_STOP_REASON_COUNT: usize = 8;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ACCESS_WIDTH_COUNT: usize = 4;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT: usize = 16;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT: usize = 512;
@@ -91,6 +91,8 @@ pub enum GbaMachineArm7tdmiDirectSafeSpanRunStopReason {
     NotStopped,
     CycleBudget,
     OpBudget,
+    RuntimeFlushAfterRead,
+    PostInstructionDma,
     TailEnded,
     SpanUnavailable,
     SpanBlocked,
@@ -494,6 +496,8 @@ impl GbaMachineArm7tdmiDirectSafeSpanRunStopReason {
         Self::NotStopped,
         Self::CycleBudget,
         Self::OpBudget,
+        Self::RuntimeFlushAfterRead,
+        Self::PostInstructionDma,
         Self::TailEnded,
         Self::SpanUnavailable,
         Self::SpanBlocked,
@@ -504,9 +508,11 @@ impl GbaMachineArm7tdmiDirectSafeSpanRunStopReason {
             Self::NotStopped => 0,
             Self::CycleBudget => 1,
             Self::OpBudget => 2,
-            Self::TailEnded => 3,
-            Self::SpanUnavailable => 4,
-            Self::SpanBlocked => 5,
+            Self::RuntimeFlushAfterRead => 3,
+            Self::PostInstructionDma => 4,
+            Self::TailEnded => 5,
+            Self::SpanUnavailable => 6,
+            Self::SpanBlocked => 7,
         }
     }
 
@@ -515,6 +521,8 @@ impl GbaMachineArm7tdmiDirectSafeSpanRunStopReason {
             Self::NotStopped => "not_stopped",
             Self::CycleBudget => "cycle_budget",
             Self::OpBudget => "op_budget",
+            Self::RuntimeFlushAfterRead => "runtime_flush_after_read",
+            Self::PostInstructionDma => "post_instruction_dma",
             Self::TailEnded => "tail_ended",
             Self::SpanUnavailable => "span_unavailable",
             Self::SpanBlocked => "span_blocked",

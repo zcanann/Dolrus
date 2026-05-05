@@ -1,0 +1,32 @@
+Session focus:
+- Continued runtime performance investigation after the owner noted that boot is tolerable but steady emulation remains roughly at old speeds.
+- Prioritized simple architecture-level signal over tiny leaf tuning.
+
+Changes made:
+- Split direct-safe executable span run stop counters so runtime flush and post-instruction DMA stops are no longer reported as generic op-budget stops.
+- Added public counter labels for:
+  - runtime_flush_after_read
+  - post_instruction_dma
+- Updated the direct-safe DMA regression test to assert the more precise post-instruction DMA stop reason.
+
+Why:
+- The runtime profile shows substantial time in direct-safe span proof/execution and runtime boundary service.
+- The previous stop reason collapsed runtime flush and DMA service exits into op_budget, which made it easy to misread short spans as purely a span-length/op-budget problem.
+- The new capture shows that the old op-budget bucket was hiding nontrivial runtime-boundary exits. For Mario & Luigi one-GBA idle over three seconds:
+  - direct_safe_span_runs=305126/450687/max15
+  - graph_direct_safe_span_runs=24311/27102/max6
+  - stops=[op_budget=279218,runtime_flush_after_read=12953,cycle_budget=10408,post_instruction_dma=2519]
+- Tap-a-start showed the same shape:
+  - stops=[op_budget=276072,runtime_flush_after_read=12858,cycle_budget=10187,post_instruction_dma=2509]
+
+Interpretation:
+- We are not yet collecting big runtime wins from the IR direction because the hot path still spends too much time around runtime window/boundary service and short direct-safe slices.
+- Some short spans are genuine op-budget endings, but some are forced runtime/DMA boundaries. That points next work toward reducing runtime-window churn and improving mixed straight-line summary lowering rather than only raising span budgets or micro-optimizing individual leaves.
+
+Validation:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine direct_safe_thumb_immediate_dma_word_store_services_post_instruction_dma -- --nocapture
+- cargo test -p emulation-gba-machine direct_safe -- --nocapture
+- cargo build --release -p app-headless
+- app-headless gba-boot-smoke for Mario & Luigi one-GBA performance counters, writing captures/gba-boot-smoke-mario-luigi-one-gba-counters-span-stop-reasons-2026-05-05.json
+- cargo test --workspace

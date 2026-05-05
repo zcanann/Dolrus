@@ -4484,7 +4484,7 @@ fn direct_safe_thumb_immediate_dma_word_store_services_post_instruction_dma() {
     );
     assert!(
         performance_counters.runtime_safe_active_block_tail_direct_safe_span_run_stop_reason_counts()
-            [GbaMachineArm7tdmiDirectSafeSpanRunStopReason::OpBudget.index()]
+            [GbaMachineArm7tdmiDirectSafeSpanRunStopReason::PostInstructionDma.index()]
             >= 1,
         "expected the executable span run to stop immediately after the DMA-arming store"
     );

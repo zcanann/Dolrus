@@ -386,6 +386,8 @@ pub(super) enum GbaMachineArm7tdmiDirectSafeExecutableRunStopReason {
     NotStopped,
     CycleBudget,
     OpBudget,
+    RuntimeFlushAfterRead,
+    PostInstructionDma,
     TailEnded,
     SpanUnavailable,
     SpanBlocked,
@@ -405,6 +407,8 @@ impl GbaMachineArm7tdmiDirectSafeExecutableRunStopReason {
             Self::NotStopped => GbaMachineArm7tdmiDirectSafeSpanRunStopReason::NotStopped,
             Self::CycleBudget => GbaMachineArm7tdmiDirectSafeSpanRunStopReason::CycleBudget,
             Self::OpBudget => GbaMachineArm7tdmiDirectSafeSpanRunStopReason::OpBudget,
+            Self::RuntimeFlushAfterRead => GbaMachineArm7tdmiDirectSafeSpanRunStopReason::RuntimeFlushAfterRead,
+            Self::PostInstructionDma => GbaMachineArm7tdmiDirectSafeSpanRunStopReason::PostInstructionDma,
             Self::TailEnded => GbaMachineArm7tdmiDirectSafeSpanRunStopReason::TailEnded,
             Self::SpanUnavailable => GbaMachineArm7tdmiDirectSafeSpanRunStopReason::SpanUnavailable,
             Self::SpanBlocked => GbaMachineArm7tdmiDirectSafeSpanRunStopReason::SpanBlocked,
@@ -568,8 +572,10 @@ impl GbaMachineArm7tdmiDirectSafeExecutableRun {
             .ok_or_else(|| DolrusError::new("gba machine direct-safe executable span cycle count overflowed"))?;
         self.executed_op_count = self.executed_op_count.saturating_add(1);
         self.next_tail_cursor = next_tail_cursor;
-        self.stop_reason = if requires_runtime_flush_after_read || requires_post_instruction_dma_service {
-            GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::OpBudget
+        self.stop_reason = if requires_runtime_flush_after_read {
+            GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::RuntimeFlushAfterRead
+        } else if requires_post_instruction_dma_service {
+            GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::PostInstructionDma
         } else {
             self.budget
                 .stop_reason_after(self.total_cycle_count, self.executed_op_count)
