@@ -1,0 +1,33 @@
+Session focus:
+- Continued runtime path cleanup after the dead-preproof checkpoint.
+- Targeted proof-current churn that remains inside direct-safe executable spans.
+
+Changes made:
+- Wrapped preproved next direct-safe plans with a small trust bit.
+- When the current direct-safe effect is a load and the next plan does not depend on a register written by that load, the next proof is treated as still current instead of immediately rechecking it after execution.
+- Stores still recheck because they can invalidate work-RAM code generations or timing-sensitive proofs.
+
+Why:
+- Direct-safe load effects do not mutate memory generations or WAITCNT timing generations.
+- The existing preproof gate already rejects next plans whose address depends on a register written by the current effect.
+- Rechecking the preproved proof after such loads is redundant work on the hot direct-safe path.
+
+Validation:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine direct_safe -- --nocapture
+- cargo build --release -p app-headless
+- app-headless gba-boot-smoke Mario & Luigi four-GBA live, writing captures/gba-boot-smoke-mario-luigi-four-gba-live-trust-load-preproof-2026-05-05.json
+- app-headless gba-boot-smoke Mario & Luigi one-GBA performance-counters, writing captures/gba-boot-smoke-mario-luigi-one-gba-counters-trust-load-preproof-2026-05-05.json
+- cargo test --workspace
+
+Measurement notes:
+- Compared with the dead-preproof checkpoint:
+  - Four-GBA live idle: 166 -> 166 frames, load 530 -> 527 ms.
+  - Four-GBA live tap-a-start: 152 -> 157 frames.
+  - One-GBA performance-counter idle: 159 -> 159 frames, load 554 -> 541 ms.
+  - One-GBA performance-counter tap-a-start: 154 -> 152 frames.
+- This is not a clean universal smoke win, but the owner-facing live path improved or held, and the safety argument is narrow: trust only load-preserved preproofs.
+
+Next suggested work:
+- Keep looking for simple avoided work around runtime-window and direct-safe cursor churn.
+- Avoid expanding more one-off MMIO cases until the broader span/runtime service shape stops dominating.

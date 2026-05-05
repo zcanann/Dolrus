@@ -230,7 +230,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
         &mut self,
         machine: &mut GbaMachine,
         next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
-        preproved_direct_safe_plan: Option<GbaMachineArm7tdmiDirectSafeExecutableSpanPlan>,
+        preproved_direct_safe_plan: Option<GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanPlan>,
     ) -> Result<(), DolrusError> {
         self.remaining_op_count = self.remaining_op_count.saturating_sub(1);
         let Some(next_tail_cursor) = next_tail_cursor else {
@@ -243,9 +243,10 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
         self.direct_safe_plan = if self.remaining_op_count == 0 {
             None
         } else if let Some(preproved_direct_safe_plan) = preproved_direct_safe_plan {
-            debug_assert_eq!(preproved_direct_safe_plan.memory_plan_kind(), next_tail_cursor.memory_plan_kind());
-            if preproved_direct_safe_plan.proof_is_current(machine)? {
-                Some(preproved_direct_safe_plan)
+            let direct_safe_plan = preproved_direct_safe_plan.plan();
+            debug_assert_eq!(direct_safe_plan.memory_plan_kind(), next_tail_cursor.memory_plan_kind());
+            if preproved_direct_safe_plan.proof_is_trusted_after_current_effect() || direct_safe_plan.proof_is_current(machine)? {
+                Some(direct_safe_plan)
             } else {
                 prove_direct_safe_executable_span_plan_for_cursor(machine, next_tail_cursor)?
             }
@@ -285,7 +286,33 @@ impl GbaMachineArm7tdmiPreRegisterDirectSafeObservation {
 struct GbaMachineArm7tdmiDirectSafeExecutableSpanOp {
     direct_safe_plan: GbaMachineArm7tdmiDirectSafeExecutableSpanPlan,
     effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect,
-    preproved_next_direct_safe_plan: Option<GbaMachineArm7tdmiDirectSafeExecutableSpanPlan>,
+    preproved_next_direct_safe_plan: Option<GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanPlan>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanPlan {
+    plan: GbaMachineArm7tdmiDirectSafeExecutableSpanPlan,
+    proof_is_trusted_after_current_effect: bool,
+}
+
+impl GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanPlan {
+    const fn new(
+        plan: GbaMachineArm7tdmiDirectSafeExecutableSpanPlan,
+        proof_is_trusted_after_current_effect: bool,
+    ) -> Self {
+        Self {
+            plan,
+            proof_is_trusted_after_current_effect,
+        }
+    }
+
+    const fn plan(self) -> GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
+        self.plan
+    }
+
+    const fn proof_is_trusted_after_current_effect(self) -> bool {
+        self.proof_is_trusted_after_current_effect
+    }
 }
 
 impl GbaMachineArm7tdmiDirectSafeExecutableSpanOp {
@@ -347,7 +374,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanOp {
 struct GbaMachineArm7tdmiDirectSafeExecutableSpanStep {
     active_tail_instruction_step: GbaMachineArm7tdmiActiveBlockTailInstructionStep,
     effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect,
-    preproved_next_direct_safe_plan: Option<GbaMachineArm7tdmiDirectSafeExecutableSpanPlan>,
+    preproved_next_direct_safe_plan: Option<GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanPlan>,
     requires_post_instruction_dma_service: bool,
 }
 
@@ -356,7 +383,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanStep {
         self.active_tail_instruction_step.next_tail_cursor()
     }
 
-    const fn preproved_next_direct_safe_plan(&self) -> Option<GbaMachineArm7tdmiDirectSafeExecutableSpanPlan> {
+    const fn preproved_next_direct_safe_plan(&self) -> Option<GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanPlan> {
         self.preproved_next_direct_safe_plan
     }
 
@@ -943,7 +970,7 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         &mut self,
         machine: &mut GbaMachine,
         next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
-        preproved_direct_safe_plan: Option<GbaMachineArm7tdmiDirectSafeExecutableSpanPlan>,
+        preproved_direct_safe_plan: Option<GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanPlan>,
     ) -> Result<(), DolrusError> {
         let Some(direct_safe_span) = self.direct_safe_span.as_mut() else {
             return Ok(());
@@ -977,7 +1004,7 @@ fn preprove_next_direct_safe_plan_before_effect(
     machine: &mut GbaMachine,
     next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
     current_effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect,
-) -> Result<Option<GbaMachineArm7tdmiDirectSafeExecutableSpanPlan>, DolrusError> {
+) -> Result<Option<GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanPlan>, DolrusError> {
     let Some(next_tail_cursor) = next_tail_cursor else {
         return Ok(None);
     };
@@ -991,7 +1018,10 @@ fn preprove_next_direct_safe_plan_before_effect(
         return Ok(None);
     }
 
-    Ok(Some(next_direct_safe_plan))
+    Ok(Some(GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanPlan::new(
+        next_direct_safe_plan,
+        current_effect.effect_kind() == GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
+    )))
 }
 
 fn prove_direct_safe_executable_span_plan_for_cursor(
