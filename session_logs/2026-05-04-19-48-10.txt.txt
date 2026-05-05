@@ -1,0 +1,16 @@
+Session focus:
+- Added a production-shaped measurement checkpoint after the standard cached first-op cleanup series.
+
+Measurement:
+- New capture: `captures/gba-boot-smoke-mario-luigi-four-gba-live-after-standard-entry-cleanup-2026-05-04.json`.
+- Command used a four-GBA live collection, not performance counters.
+- The run reached `VisibleProgress`.
+- Observed `load_ms=719`, `first_frame_ms=98`, and `frames=164`.
+
+Interpretation:
+- The previous counter slices substantially reduced generic cached dispatch in the one-GBA counter smoke, but this four-GBA live checkpoint is not an owner-visible victory by itself.
+- The next meaningful runtime work should focus on larger execution shapes: startup-analysis cost, runtime-window/boundary service, conservative MMIO/save-safe memory lowering, and graph-selected mixed memory-effect spans.
+
+Validation:
+- This measurement follows the already validated code at commit `05971879`.
+- No code changes were made in this checkpoint.
