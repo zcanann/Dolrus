@@ -1,0 +1,28 @@
+Session focus:
+- Continued the standard cached first-op runtime cleanup after the Thumb block-transfer checkpoint, targeting the remaining ARM block-transfer generic dispatch bucket.
+
+Changes:
+- Added a diagnostics-off standard cached ARM block-transfer entry path in `GbaMachine::execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint`.
+- Refactored ARM direct-safe block-transfer proof so cached decoded ARM block-transfer opcodes can be proven directly after the normal ARM condition check.
+- Split the ARM direct-safe block-transfer executor so active-tail cursors and standard cached first-op entries share the same proven direct-safe execution body.
+- Added a regression test showing a standard cached ARM LDMIA first instruction skips generic dispatch, increments direct-safe counters, preserves the active block cursor, and matches the generic diagnostic execution state.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the new counter checkpoint.
+
+Measurement:
+- New capture: `captures/gba-boot-smoke-mario-luigi-standard-arm-block-fastpath-counters-2026-05-04.json`.
+- The three-second Mario & Luigi counter smoke reached `VisibleProgress`.
+- Generic cached dispatch moved from `30078` to `18172`.
+- ARM block transfer left the top generic handler list.
+- Direct-safe instructions rose from `637681` to `645262`.
+- Remaining generic leaders are now `thumb_register_operation=10987`, `thumb_load_store=5261`, `thumb_block_data_transfer=336`, and `thumb_exception=183`.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine standard_cached_direct_safe_arm_block_transfer -- --nocapture`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine standard_cached -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection performance-counters --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-standard-arm-block-fastpath-counters-2026-05-04.json"`
+- `cargo test --workspace`
+
+Next:
+- The first-op generic tax is now mostly down to Thumb register operations and residual unsupported memory/MMIO traffic. Thumb register-operation standard entry coverage may remove another small obvious bucket, but the higher-value architecture work is graph-selected mixed memory-effect spans and conservative MMIO-safe lowering for the remaining `thumb_load_store` miss class.
