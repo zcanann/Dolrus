@@ -1,0 +1,34 @@
+Session focus:
+- Continued runtime performance work after the load-preserved preproof checkpoint.
+- Prioritized simple avoided work in the direct-safe block-transfer path over tiny handler leaf tuning.
+
+Changes made:
+- Removed immediate post-prove freshness rechecks for newly-created direct-safe Thumb/ARM block-transfer plans.
+- Kept freshness checks for reused executable-span plans, where a carried proof can actually become stale.
+- Discarded a failed experiment that tried to gate graph-runtime attribution behind disabled performance counters; short smokes showed no live win.
+
+Why:
+- The direct-safe block-transfer proof builders already prove their load/store surfaces before returning the plan.
+- Rechecking those same freshly-created proofs in the same path duplicates work before the span runner/execution path gets a chance to use the plan.
+- Runtime profiles still show proof/window work dominating; this trims duplicated proof validation without changing the architecture.
+
+Validation:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine direct_safe -- --nocapture
+- cargo build --release -p app-headless
+- app-headless gba-boot-smoke Mario & Luigi four-GBA live idle, writing captures/gba-boot-smoke-mario-luigi-four-gba-live-skip-fresh-block-transfer-recheck-seq-2026-05-05.json
+- app-headless gba-boot-smoke Mario & Luigi four-GBA live tap-a-start, writing captures/gba-boot-smoke-mario-luigi-four-gba-live-skip-fresh-block-transfer-recheck-tap-seq-2026-05-05.json
+- app-headless gba-boot-smoke Mario & Luigi one-GBA performance-counters idle, writing captures/gba-boot-smoke-mario-luigi-one-gba-counters-skip-fresh-block-transfer-recheck-seq-2026-05-05.json
+- cargo test --workspace
+
+Measurement notes:
+- Compared with the prior trust-load-preproof checkpoint:
+  - Four-GBA live idle: 166 -> 161 frames, load 527 -> 544 ms.
+  - Four-GBA live tap-a-start: 157 -> 165 frames.
+  - One-GBA performance-counter idle: 159 -> 156 frames, load 541 -> 558 ms.
+- This is mixed smoke evidence, but the code change is a narrow redundant-work removal and the tap scenario moved positively.
+- Parallel smoke captures from the first attempt were removed because concurrent runs polluted load/frame timing.
+
+Next suggested work:
+- Keep looking for simple whole-loop reductions in runtime-window/proof frequency.
+- The current counters still point at frequent runtime boundary service, short direct-safe spans, and unsupported save/GPIO plus WAITCNT/audio IO cases as larger remaining blockers.

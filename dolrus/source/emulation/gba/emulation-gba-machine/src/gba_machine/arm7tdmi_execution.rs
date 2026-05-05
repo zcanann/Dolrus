@@ -2102,12 +2102,6 @@ impl GbaMachine {
                 self.record_direct_safe_memory_plan_missing_diagnostic(active_block_tail_cursor.memory_plan_kind(), diagnostic);
                 return Ok(None);
             };
-        if !self.direct_safe_thumb_block_transfer_plan_is_current(&block_transfer_plan)? {
-            self.arm7tdmi_performance_counters
-                .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::DirectSafeMemoryPlanStale);
-            return Ok(None);
-        }
-
         Ok(Some(block_transfer_plan))
     }
 
@@ -2163,10 +2157,6 @@ impl GbaMachine {
             } else {
                 return Ok(None);
             };
-        if !self.direct_safe_thumb_block_transfer_plan_is_current(&block_transfer_plan)? {
-            return Ok(None);
-        }
-
         Ok(Some(block_transfer_plan))
     }
 
@@ -2206,10 +2196,6 @@ impl GbaMachine {
         let Some(block_transfer_plan) = self.prove_direct_safe_thumb_block_transfer_plan_for_cached_instruction(cached_decoded_instruction)? else {
             return Ok(None);
         };
-        if !self.direct_safe_thumb_block_transfer_plan_is_current(&block_transfer_plan)? {
-            return Ok(None);
-        }
-
         let (instruction_step, _) = self
             .execute_proven_direct_safe_thumb_block_transfer_from_cached_instruction(
                 cached_decoded_instruction,
@@ -2694,12 +2680,6 @@ impl GbaMachine {
                 .record_direct_safe_memory_plan_missing_handler(performance_handler_kind(active_block_tail_cursor.decoded_instruction().handler_kind));
             return Ok(None);
         };
-        if !self.direct_safe_arm_block_transfer_plan_is_current(&block_transfer_plan)? {
-            self.arm7tdmi_performance_counters
-                .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::DirectSafeMemoryPlanStale);
-            return Ok(None);
-        }
-
         Ok(Some(block_transfer_plan))
     }
 
@@ -2749,10 +2729,6 @@ impl GbaMachine {
             } else {
                 return Ok(None);
             };
-        if !self.direct_safe_arm_block_transfer_plan_is_current(&block_transfer_plan)? {
-            return Ok(None);
-        }
-
         Ok(Some(block_transfer_plan))
     }
 
@@ -2792,10 +2768,6 @@ impl GbaMachine {
         let Some(block_transfer_plan) = self.prove_direct_safe_arm_block_transfer_plan_for_cached_instruction(cached_decoded_instruction)? else {
             return Ok(None);
         };
-        if !self.direct_safe_arm_block_transfer_plan_is_current(&block_transfer_plan)? {
-            return Ok(None);
-        }
-
         let (instruction_step, _) = self
             .execute_proven_direct_safe_arm_block_transfer_from_cached_instruction(
                 cached_decoded_instruction,
