@@ -1666,6 +1666,23 @@ fn single_runtime_safe_tail_op_uses_the_local_loop() {
 }
 
 #[test]
+fn standard_cached_register_only_entry_uses_register_only_executor() {
+    let mut machine = build_arm_work_ram_block_test_machine();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let performance_counters = machine.arm7tdmi_performance_counters();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    assert_eq!(first_instruction_step.opcode_bits(), ARM_ADD_R0_OPCODE);
+    assert_eq!(performance_counters.register_only_cached_instruction_count(), 1);
+    assert_eq!(performance_counters.generic_cached_dispatch_instruction_count(), 0);
+    assert!(machine.arm7tdmi_has_active_block_cursor());
+}
+
+#[test]
 fn arm_work_ram_machine_write_invalidates_the_active_block_cursor_before_the_next_instruction() {
     let mut machine = build_arm_work_ram_block_test_machine();
 

@@ -1,0 +1,33 @@
+Session: standard cached register-only entry fast path
+
+Context
+- Continued the GBA runtime-performance loop after graph runtime-safe attribution showed graph-warmed blocks overlap mixed runtime-safe execution but are still consumed mostly by local active-tail machinery.
+- Tried a narrower graph-warmed op-zero tail-entry experiment first. The focused unit test passed, but the Mario & Luigi smoke regressed to a solid white frame with `cpu-no-instruction-progress`, so that experiment was backed out and its failed capture was deleted.
+
+Changes
+- Routed diagnostics-off standard cached register-only instructions through the existing register-only cached executor before the generic cached dispatcher.
+- Kept the guard conservative: no BIOS, no synthetic no-BIOS IRQ opcode, no diagnostics, and only instructions accepted by `register_only_cached_entry_is_allowed`.
+- Added `standard_cached_register_only_entry_uses_register_only_executor` to prove a cached register-only block entry increments the register-only counter and avoids generic cached dispatch.
+- Recorded a new counter smoke capture:
+  - `captures/gba-boot-smoke-mario-luigi-standard-register-only-fastpath-counters-2026-05-04.json`
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md`.
+
+Validation
+- `cargo test -p emulation-gba-machine runtime_safe_active_tail_counts_are_preclassified_per_block_op -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection performance-counters --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-standard-register-only-fastpath-counters-2026-05-04.json"`
+- `cargo test -p emulation-gba-machine register_only_cached -- --nocapture`
+- `cargo test -p emulation-gba-machine step_budget_executes_active_block_tail_as_a_burst -- --nocapture`
+- `cargo test -p emulation-gba-machine standard_cached_register_only_entry_uses_register_only_executor -- --nocapture`
+
+Results
+- Smoke reached `VisibleProgress`.
+- Generic cached dispatch dropped from the prior good counter capture's `632657` to `463072`.
+- Top remaining generic handlers are now branch/control-flow and memory-effect heavy:
+  - `thumb_branch=181471`
+  - `arm_branch=109710`
+  - `thumb_load_store=63079`
+  - `arm_single_data_transfer=56491`
+
+Next
+- Continue toward true graph-selected executable spans/IR for branch/control-flow and mixed memory-effect regions.
+- The backed-out graph op-zero tail attempt showed that entering active tails before normal first-op execution breaks invariants; future graph entry work needs a first-class span/runtime-window contract, not a cursor shortcut.

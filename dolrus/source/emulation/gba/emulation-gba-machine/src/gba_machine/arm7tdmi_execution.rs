@@ -4334,6 +4334,23 @@ impl GbaMachine {
                 )?
             }
         };
+        if !diagnostics_enabled
+            && synthetic_no_bios_irq_handler_opcode_bits.is_none()
+            && !is_bios_address(current_instruction_address)
+            && let Some(cached_register_only_instruction) = cached_decoded_instruction
+            && register_only_cached_entry_is_allowed(cached_register_only_instruction)
+        {
+            self.arm7tdmi_performance_counters
+                .record_register_only_cached_instruction();
+            let instruction_step = self.execute_next_register_only_cached_arm7tdmi_instruction(
+                cached_register_only_instruction,
+                current_instruction_address,
+                GbaMachineArm7tdmiAccessRegion::from_address(current_instruction_address),
+                current_execution_mode,
+                true,
+            )?;
+            return Ok((instruction_step, cached_decoded_instruction));
+        }
         let execution_result: Result<_, DolrusError> = (|| {
             let mut execution_context = self.begin_arm7tdmi_execution_context();
             let register_file = &mut *execution_context.register_file;
