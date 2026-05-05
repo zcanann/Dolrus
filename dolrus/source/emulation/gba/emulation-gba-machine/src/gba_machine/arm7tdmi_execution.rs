@@ -1050,18 +1050,37 @@ impl GbaMachine {
         consumed_tail_cursor: GbaMachineArm7tdmiConsumedActiveBlockTailCursor,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailInstructionStep>, DolrusError> {
         let cached_decoded_instruction = consumed_tail_cursor.decoded_instruction();
+        let instruction_address = consumed_tail_cursor.instruction_address();
+        let instruction_fetch_timing_plan = consumed_tail_cursor.instruction_fetch_timing_plan();
+        let execution_mode = consumed_tail_cursor.execution_mode();
+
+        self.execute_condition_failed_branch_from_cached_instruction(
+            cached_decoded_instruction,
+            instruction_address,
+            instruction_fetch_timing_plan,
+            execution_mode,
+        )
+        .map(|instruction_step| {
+            instruction_step
+                .map(|instruction_step| GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, consumed_tail_cursor.next_tail_cursor()))
+        })
+    }
+
+    fn execute_condition_failed_branch_from_cached_instruction(
+        &mut self,
+        cached_decoded_instruction: CachedDecodedInstruction,
+        instruction_address: u32,
+        instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+        execution_mode: ArmExecutionMode,
+    ) -> Result<Option<GbaMachineArm7tdmiInstructionStep>, DolrusError> {
         let Some(execution_outcome) = condition_failed_branch_execution_outcome(
             cached_decoded_instruction,
-            consumed_tail_cursor.execution_mode(),
+            execution_mode,
             self.arm7tdmi_register_file.program_status_register(),
         )?
         else {
             return Ok(None);
         };
-
-        let instruction_address = consumed_tail_cursor.instruction_address();
-        let instruction_fetch_timing_plan = consumed_tail_cursor.instruction_fetch_timing_plan();
-        let execution_mode = consumed_tail_cursor.execution_mode();
 
         if !self.arm7tdmi_instruction_runtime_state.is_idle() {
             self.arm7tdmi_instruction_runtime_state.reset();
@@ -1101,10 +1120,7 @@ impl GbaMachine {
             execution_outcome,
             None,
         );
-        Ok(Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(
-            instruction_step,
-            consumed_tail_cursor.next_tail_cursor(),
-        )))
+        Ok(Some(instruction_step))
     }
 
     pub(super) fn execute_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(
@@ -4349,6 +4365,22 @@ impl GbaMachine {
                 current_execution_mode,
                 true,
             )?;
+            return Ok((instruction_step, cached_decoded_instruction));
+        }
+        if !diagnostics_enabled
+            && synthetic_no_bios_irq_handler_opcode_bits.is_none()
+            && !is_bios_address(current_instruction_address)
+            && let Some(cached_branch_instruction) = cached_decoded_instruction
+            && let Some(instruction_step) = self.execute_condition_failed_branch_from_cached_instruction(
+                cached_branch_instruction,
+                current_instruction_address,
+                GbaMachineArm7tdmiInstructionFetchTimingPlan::new(
+                    GbaMachineArm7tdmiAccessRegion::from_address(current_instruction_address),
+                    current_execution_mode,
+                ),
+                current_execution_mode,
+            )?
+        {
             return Ok((instruction_step, cached_decoded_instruction));
         }
         let execution_result: Result<_, DolrusError> = (|| {

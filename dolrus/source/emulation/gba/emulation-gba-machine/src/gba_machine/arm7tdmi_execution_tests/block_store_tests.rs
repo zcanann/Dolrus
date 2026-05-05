@@ -37,6 +37,7 @@ const ARM_ADD_R0_OPCODE: u32 = 0xE280_0001;
 const ARM_ADD_R1_OPCODE: u32 = 0xE281_1001;
 const ARM_ADD_R2_OPCODE: u32 = 0xE282_2001;
 const ARM_ADD_R2_REPLACEMENT_OPCODE: u32 = 0xE282_2002;
+const ARM_EQ_BRANCH_OPCODE: u32 = 0x0A00_0000;
 const ARM_BRANCH_TO_BLOCK_START_OPCODE: u32 = 0xEAFF_FFFB;
 const ARM_EQ_LDR_R1_FROM_R0_OPCODE: u32 = 0x0590_1000;
 const ARM_EQ_LDR_R1_FROM_R0_R3_REGISTER_OFFSET_OPCODE: u32 = 0x0790_1003;
@@ -1680,6 +1681,21 @@ fn standard_cached_register_only_entry_uses_register_only_executor() {
     assert_eq!(performance_counters.register_only_cached_instruction_count(), 1);
     assert_eq!(performance_counters.generic_cached_dispatch_instruction_count(), 0);
     assert!(machine.arm7tdmi_has_active_block_cursor());
+}
+
+#[test]
+fn standard_cached_condition_failed_branch_entry_skips_generic_dispatch() {
+    let mut machine = build_arm_condition_failed_branch_entry_block_test_machine();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    let performance_counters = machine.arm7tdmi_performance_counters();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    assert_eq!(first_instruction_step.opcode_bits(), ARM_EQ_BRANCH_OPCODE);
+    assert_eq!(performance_counters.generic_cached_dispatch_instruction_count(), 0);
 }
 
 #[test]
@@ -5089,6 +5105,21 @@ fn build_arm_work_ram_block_test_machine() -> GbaMachine {
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
             register_file.write_register(0, 0)?;
+            register_file.write_register(1, 0)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, FIRST_INSTRUCTION_ADDRESS + 8)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_arm_condition_failed_branch_entry_block_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_word(&mut machine, FIRST_INSTRUCTION_ADDRESS, ARM_EQ_BRANCH_OPCODE);
+    write_word(&mut machine, SECOND_INSTRUCTION_ADDRESS, ARM_ADD_R1_OPCODE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
             register_file.write_register(1, 0)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, FIRST_INSTRUCTION_ADDRESS + 8)
         })

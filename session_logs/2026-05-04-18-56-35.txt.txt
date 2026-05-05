@@ -1,0 +1,30 @@
+Session: standard condition-failed branch entry fast path
+
+Context
+- Continued immediately after `5294a67e`, which moved standard cached register-only block entries out of generic cached dispatch.
+- Remaining generic dispatch was branch/control-flow and memory-effect heavy.
+
+Changes
+- Factored the active-tail condition-failed branch execution body so standard cached entries can use the same conservative path.
+- Added a diagnostics-off standard cached branch fast path only when the branch condition is false.
+- Left taken branches and branch/link control transfers on the generic path; they still need a real span/runtime-window target contract.
+- Added `standard_cached_condition_failed_branch_entry_skips_generic_dispatch`.
+- Recorded a new counter smoke capture:
+  - `captures/gba-boot-smoke-mario-luigi-standard-condition-failed-branch-fastpath-counters-2026-05-04.json`
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md`.
+
+Validation
+- `cargo test -p emulation-gba-machine standard_cached_condition_failed_branch_entry_skips_generic_dispatch -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection performance-counters --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-standard-condition-failed-branch-fastpath-counters-2026-05-04.json"`
+
+Results
+- Smoke reached `VisibleProgress`.
+- Generic cached dispatch dropped again:
+  - prior checkpoint: `463072`
+  - this checkpoint: `414002`
+- Branch generic pressure moved as expected:
+  - `thumb_branch=149869`
+  - `arm_branch=92237`
+
+Next
+- The easy first-op generic tax is mostly trimmed now. Remaining wins should focus on taken branch/control-transfer spans and memory-effect paths, ideally through graph-selected executable spans rather than more entry shortcuts.
