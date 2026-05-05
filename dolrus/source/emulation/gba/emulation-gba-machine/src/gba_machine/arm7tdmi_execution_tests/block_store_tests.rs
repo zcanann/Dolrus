@@ -38,6 +38,7 @@ const ARM_ADD_R1_OPCODE: u32 = 0xE281_1001;
 const ARM_ADD_R2_OPCODE: u32 = 0xE282_2001;
 const ARM_ADD_R2_REPLACEMENT_OPCODE: u32 = 0xE282_2002;
 const ARM_EQ_BRANCH_OPCODE: u32 = 0x0A00_0000;
+const ARM_BRANCH_TO_SECOND_INSTRUCTION_OPCODE: u32 = 0xEAFF_FFFF;
 const ARM_BRANCH_TO_BLOCK_START_OPCODE: u32 = 0xEAFF_FFFB;
 const ARM_EQ_LDR_R1_FROM_R0_OPCODE: u32 = 0x0590_1000;
 const ARM_EQ_LDR_R1_FROM_R0_R3_REGISTER_OFFSET_OPCODE: u32 = 0x0790_1003;
@@ -65,6 +66,7 @@ const ARM_MRS_R1_CPSR_OPCODE: u32 = 0xE10F_1000;
 const ARM_MSR_CPSR_FLAGS_IMMEDIATE_OPCODE: u32 = 0xE328_F480;
 const THUMB_HIGH_REGISTER_NOP_OPCODE: u16 = 0x46C0;
 const THUMB_MOV_R0_ONE_OPCODE: u16 = 0x2001;
+const THUMB_MOV_R2_TWO_OPCODE: u16 = 0x2202;
 const THUMB_ADD_R0_TWO_OPCODE: u16 = 0x3002;
 const THUMB_CMP_R0_THREE_OPCODE: u16 = 0x2803;
 const THUMB_LDR_R1_R2_IMMEDIATE_OPCODE: u16 = 0x6851;
@@ -91,6 +93,7 @@ const THUMB_LDMIA_R2_R0_R1_OPCODE: u16 = 0xCA03;
 const THUMB_LDMIA_R0_R0_R1_OPCODE: u16 = 0xC803;
 const THUMB_STMIA_R2_R0_R1_OPCODE: u16 = 0xC203;
 const THUMB_STMIA_R2_R0_R1_R3_OPCODE: u16 = 0xC20B;
+const THUMB_BRANCH_TO_THIRD_INSTRUCTION_OPCODE: u16 = 0xE000;
 const THUMB_BRANCH_TO_BLOCK_START_OPCODE: u16 = 0xE7FB;
 const THUMB_LITERAL_EWRAM_DATA_ADDRESS: u32 = 0x0200_0200;
 const THUMB_STACK_DATA_ADDRESS: u32 = 0x0200_3000;
@@ -1712,6 +1715,46 @@ fn standard_cached_condition_failed_arm_memory_entry_skips_generic_dispatch() {
     assert_eq!(first_instruction_step.opcode_bits(), ARM_EQ_LDR_R1_FROM_R0_OPCODE);
     assert_eq!(performance_counters.generic_cached_dispatch_instruction_count(), 0);
     assert_eq!(performance_counters.direct_safe_memory_plan_instruction_count(), 1);
+}
+
+#[test]
+fn standard_cached_taken_branch_entry_skips_generic_dispatch() {
+    let mut generic_machine = build_arm_taken_branch_entry_block_test_machine();
+    let mut fast_machine = build_arm_taken_branch_entry_block_test_machine();
+    generic_machine.set_execution_diagnostics_enabled(true);
+    fast_machine.set_execution_diagnostics_enabled(false);
+    fast_machine.set_arm7tdmi_performance_counters_enabled(true);
+    fast_machine.reset_arm7tdmi_performance_counters();
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let fast_first_instruction_step = fast_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let performance_counters = fast_machine.arm7tdmi_performance_counters();
+
+    assert_eq!(generic_first_instruction_step, fast_first_instruction_step);
+    assert_eq!(fast_first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    assert_eq!(fast_first_instruction_step.opcode_bits(), ARM_BRANCH_TO_SECOND_INSTRUCTION_OPCODE);
+    assert_eq!(performance_counters.generic_cached_dispatch_instruction_count(), 0);
+    assert_runtime_visible_machine_state_matches(&generic_machine, &fast_machine);
+}
+
+#[test]
+fn standard_cached_taken_thumb_branch_entry_skips_generic_dispatch() {
+    let mut generic_machine = build_thumb_taken_branch_entry_block_test_machine();
+    let mut fast_machine = build_thumb_taken_branch_entry_block_test_machine();
+    generic_machine.set_execution_diagnostics_enabled(true);
+    fast_machine.set_execution_diagnostics_enabled(false);
+    fast_machine.set_arm7tdmi_performance_counters_enabled(true);
+    fast_machine.reset_arm7tdmi_performance_counters();
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let fast_first_instruction_step = fast_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let performance_counters = fast_machine.arm7tdmi_performance_counters();
+
+    assert_eq!(generic_first_instruction_step, fast_first_instruction_step);
+    assert_eq!(fast_first_instruction_step.instruction_address(), THUMB_FIRST_INSTRUCTION_ADDRESS);
+    assert_eq!(fast_first_instruction_step.opcode_bits(), u32::from(THUMB_BRANCH_TO_THIRD_INSTRUCTION_OPCODE));
+    assert_eq!(performance_counters.generic_cached_dispatch_instruction_count(), 0);
+    assert_runtime_visible_machine_state_matches(&generic_machine, &fast_machine);
 }
 
 #[test]
@@ -5155,6 +5198,41 @@ fn build_arm_condition_failed_memory_entry_block_test_machine() -> GbaMachine {
             register_file.write_register(0, ARM_DATA_ADDRESS)?;
             register_file.write_register(1, 0)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, FIRST_INSTRUCTION_ADDRESS + 8)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_arm_taken_branch_entry_block_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_word(&mut machine, FIRST_INSTRUCTION_ADDRESS, ARM_BRANCH_TO_SECOND_INSTRUCTION_OPCODE);
+    write_word(&mut machine, SECOND_INSTRUCTION_ADDRESS, ARM_ADD_R1_OPCODE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(1, 0)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, FIRST_INSTRUCTION_ADDRESS + 8)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_thumb_taken_branch_entry_block_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, THUMB_FIRST_INSTRUCTION_ADDRESS, THUMB_BRANCH_TO_THIRD_INSTRUCTION_OPCODE);
+    write_halfword(&mut machine, THUMB_SECOND_INSTRUCTION_ADDRESS, THUMB_MOV_R0_ONE_OPCODE);
+    write_halfword(&mut machine, THUMB_THIRD_INSTRUCTION_ADDRESS, THUMB_MOV_R2_TWO_OPCODE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(0, 0)?;
+            register_file.write_register(2, 0)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
         })
         .unwrap();
     machine.arm7tdmi_execution_enabled = true;

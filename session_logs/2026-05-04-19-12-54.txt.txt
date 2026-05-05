@@ -1,0 +1,35 @@
+Session: standard cached branch fast path
+
+Context
+- Continued after `1fdabee1`, which handled condition-failed ARM memory entries but left branch/control-flow as the largest standard cached generic bucket.
+- Latest counters still showed generic cached dispatch dominated by `thumb_branch` and `arm_branch` before memory traffic.
+
+Changes
+- Added a diagnostics-off cached ARM/Thumb branch executor for standard cached entries.
+- The helper executes the branch through the existing ARM interpreter branch functions, then records the same current-instruction fetch and control-transfer pipeline-refill timing used by the generic memory-view path.
+- Kept BIOS and synthetic no-BIOS IRQ handler paths on the generic route.
+- Added ARM and Thumb parity tests:
+  - `standard_cached_taken_branch_entry_skips_generic_dispatch`
+  - `standard_cached_taken_thumb_branch_entry_skips_generic_dispatch`
+- Recorded a new counter smoke capture:
+  - `captures/gba-boot-smoke-mario-luigi-standard-branch-fastpath-counters-2026-05-04.json`
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md`.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine standard_cached_taken -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection performance-counters --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-standard-branch-fastpath-counters-2026-05-04.json"`
+
+Results
+- Smoke reached `VisibleProgress`.
+- Generic cached dispatch dropped sharply:
+  - prior checkpoint: `419077`
+  - this checkpoint: `173107`
+- Branch handlers left the top generic cached handler list. The new top remaining buckets are memory-effect work:
+  - `thumb_load_store=63387`
+  - `arm_single_data_transfer=56857`
+  - `arm_halfword_signed_data_transfer=17566`
+  - `arm_block_data_transfer=11676`
+
+Next
+- Focus on executed memory traffic next. The branch/control-flow generic tax is no longer the obvious front, and further major wins should come from direct-safe/IR/span execution for memory-effect instructions rather than more branch entry cleanup.
