@@ -1754,12 +1754,71 @@ impl GbaMachine {
         consumed_tail_cursor: GbaMachineArm7tdmiConsumedActiveBlockTailCursor,
         direct_safe_plan: GbaMachineArm7tdmiDirectSafeBlockMemoryPlan,
     ) -> Result<GbaMachineArm7tdmiActiveBlockTailInstructionStep, DolrusError> {
-        let cached_decoded_instruction = consumed_tail_cursor.decoded_instruction();
-        let instruction_address = consumed_tail_cursor.instruction_address();
-        let instruction_fetch_timing_plan = consumed_tail_cursor.instruction_fetch_timing_plan();
+        self.execute_proven_direct_safe_arm7tdmi_memory_plan_from_cached_instruction(
+            consumed_tail_cursor.decoded_instruction(),
+            consumed_tail_cursor.instruction_address(),
+            consumed_tail_cursor.instruction_fetch_timing_plan(),
+            consumed_tail_cursor.execution_mode(),
+            consumed_tail_cursor.next_tail_cursor(),
+            direct_safe_plan,
+        )
+    }
+
+    fn execute_direct_safe_arm7tdmi_memory_plan_from_standard_cached_instruction(
+        &mut self,
+        cached_decoded_instruction: CachedDecodedInstruction,
+        instruction_address: u32,
+        instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+        execution_mode: ArmExecutionMode,
+    ) -> Result<Option<GbaMachineArm7tdmiInstructionStep>, DolrusError> {
+        let Some(direct_safe_plan) = self.prove_direct_safe_arm7tdmi_block_memory_plan_for_cached_instruction(cached_decoded_instruction)? else {
+            return Ok(None);
+        };
+        if !matches!(
+            direct_safe_plan.memory_plan_kind(),
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate
+                | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset
+                | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreImmediate
+                | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreRegisterOffset
+                | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
+                | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset
+                | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate
+                | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset
+                | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
+                | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
+                | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset
+                | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset
+                | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset
+        ) {
+            return Ok(None);
+        }
+        if !direct_safe_plan.proof_is_current(self)? {
+            return Ok(None);
+        }
+
+        let (instruction_step, _) = self
+            .execute_proven_direct_safe_arm7tdmi_memory_plan_from_cached_instruction(
+                cached_decoded_instruction,
+                instruction_address,
+                instruction_fetch_timing_plan,
+                execution_mode,
+                None,
+                direct_safe_plan,
+            )?
+            .into_parts();
+        Ok(Some(instruction_step))
+    }
+
+    fn execute_proven_direct_safe_arm7tdmi_memory_plan_from_cached_instruction(
+        &mut self,
+        cached_decoded_instruction: CachedDecodedInstruction,
+        instruction_address: u32,
+        instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+        execution_mode: ArmExecutionMode,
+        next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+        direct_safe_plan: GbaMachineArm7tdmiDirectSafeBlockMemoryPlan,
+    ) -> Result<GbaMachineArm7tdmiActiveBlockTailInstructionStep, DolrusError> {
         let instruction_access_width = instruction_fetch_timing_plan.access_width();
-        let execution_mode = consumed_tail_cursor.execution_mode();
-        let next_tail_cursor = consumed_tail_cursor.next_tail_cursor();
         let expected_execution_mode = match direct_safe_plan.memory_plan_kind() {
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset => {
                 ArmExecutionMode::Arm
@@ -4530,6 +4589,22 @@ impl GbaMachine {
         {
             self.arm7tdmi_performance_counters
                 .record_direct_safe_memory_plan_instruction();
+            return Ok((instruction_step, cached_decoded_instruction));
+        }
+        if !diagnostics_enabled
+            && synthetic_no_bios_irq_handler_opcode_bits.is_none()
+            && !is_bios_address(current_instruction_address)
+            && let Some(cached_memory_instruction) = cached_decoded_instruction
+            && let Some(instruction_step) = self.execute_direct_safe_arm7tdmi_memory_plan_from_standard_cached_instruction(
+                cached_memory_instruction,
+                current_instruction_address,
+                GbaMachineArm7tdmiInstructionFetchTimingPlan::new(
+                    GbaMachineArm7tdmiAccessRegion::from_address(current_instruction_address),
+                    current_execution_mode,
+                ),
+                current_execution_mode,
+            )?
+        {
             return Ok((instruction_step, cached_decoded_instruction));
         }
         let execution_result: Result<_, DolrusError> = (|| {

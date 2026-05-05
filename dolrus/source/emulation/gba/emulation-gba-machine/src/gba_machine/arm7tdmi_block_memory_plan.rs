@@ -14,6 +14,7 @@ use emulation_gba_memory::{GbaMemoryMapDirectSafeLoadSurface, GbaMemoryMapDirect
 
 use super::GbaMachine;
 use super::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiBlockMemoryPlanKind};
+use super::arm7tdmi_decode_cache::CachedDecodedInstruction;
 #[cfg(test)]
 use super::arm7tdmi_execution_region_facts::GbaMachineDirectSafeRegionFacts;
 use super::arm7tdmi_execution_region_facts::{GbaMachineDirectSafeLoadProof, GbaMachineDirectSafeStoreProof};
@@ -365,38 +366,53 @@ impl GbaMachine {
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
-        match active_block_tail_cursor.memory_plan_kind() {
-            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate => {
-                self.prove_direct_safe_arm_single_immediate_load_block_memory_plan(active_block_tail_cursor)
-            }
+        self.prove_direct_safe_arm7tdmi_block_memory_plan_for_kind_and_opcode(
+            active_block_tail_cursor.memory_plan_kind(),
+            active_block_tail_cursor.decoded_instruction().raw_opcode_bits,
+        )
+    }
+
+    pub(super) fn prove_direct_safe_arm7tdmi_block_memory_plan_for_cached_instruction(
+        &self,
+        cached_decoded_instruction: CachedDecodedInstruction,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
+        self.prove_direct_safe_arm7tdmi_block_memory_plan_for_kind_and_opcode(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::from_cached_decoded_instruction(cached_decoded_instruction),
+            cached_decoded_instruction.raw_opcode_bits,
+        )
+    }
+
+    fn prove_direct_safe_arm7tdmi_block_memory_plan_for_kind_and_opcode(
+        &self,
+        memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
+        opcode_bits: u32,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
+        match memory_plan_kind {
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate => self.prove_direct_safe_arm_single_immediate_load_block_memory_plan(opcode_bits),
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset => {
-                self.prove_direct_safe_arm_single_register_offset_load_block_memory_plan(active_block_tail_cursor)
+                self.prove_direct_safe_arm_single_register_offset_load_block_memory_plan(opcode_bits)
             }
-            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreImmediate => {
-                self.prove_direct_safe_arm_single_immediate_store_block_memory_plan(active_block_tail_cursor)
-            }
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreImmediate => self.prove_direct_safe_arm_single_immediate_store_block_memory_plan(opcode_bits),
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreRegisterOffset => {
-                self.prove_direct_safe_arm_single_register_offset_store_block_memory_plan(active_block_tail_cursor)
+                self.prove_direct_safe_arm_single_register_offset_store_block_memory_plan(opcode_bits)
             }
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
             | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset => {
-                self.prove_direct_safe_arm_halfword_signed_load_block_memory_plan(active_block_tail_cursor)
+                self.prove_direct_safe_arm_halfword_signed_load_block_memory_plan(opcode_bits)
             }
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset => {
-                self.prove_direct_safe_arm_halfword_store_block_memory_plan(active_block_tail_cursor)
+                self.prove_direct_safe_arm_halfword_store_block_memory_plan(opcode_bits)
             }
-            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad => self.prove_direct_safe_thumb_literal_load_block_memory_plan(active_block_tail_cursor),
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad => self.prove_direct_safe_thumb_literal_load_block_memory_plan(opcode_bits),
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset => {
-                self.prove_direct_safe_thumb_immediate_offset_load_block_memory_plan(active_block_tail_cursor)
+                self.prove_direct_safe_thumb_immediate_offset_load_block_memory_plan(opcode_bits)
             }
-            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => {
-                self.prove_direct_safe_thumb_register_offset_load_block_memory_plan(active_block_tail_cursor)
-            }
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => self.prove_direct_safe_thumb_register_offset_load_block_memory_plan(opcode_bits),
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset => {
-                self.prove_direct_safe_thumb_immediate_offset_store_block_memory_plan(active_block_tail_cursor)
+                self.prove_direct_safe_thumb_immediate_offset_store_block_memory_plan(opcode_bits)
             }
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset => {
-                self.prove_direct_safe_thumb_register_offset_store_block_memory_plan(active_block_tail_cursor)
+                self.prove_direct_safe_thumb_register_offset_store_block_memory_plan(opcode_bits)
             }
             _ => Ok(None),
         }
@@ -404,9 +420,8 @@ impl GbaMachine {
 
     fn prove_direct_safe_arm_single_immediate_load_block_memory_plan(
         &self,
-        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        opcode_bits: u32,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
-        let opcode_bits = active_block_tail_cursor.decoded_instruction().raw_opcode_bits;
         if !should_execute_arm_opcode(opcode_bits, self.arm7tdmi_register_file.program_status_register()) {
             return Ok(None);
         }
@@ -456,9 +471,8 @@ impl GbaMachine {
 
     fn prove_direct_safe_arm_single_register_offset_load_block_memory_plan(
         &self,
-        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        opcode_bits: u32,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
-        let opcode_bits = active_block_tail_cursor.decoded_instruction().raw_opcode_bits;
         if !should_execute_arm_opcode(opcode_bits, self.arm7tdmi_register_file.program_status_register()) {
             return Ok(None);
         }
@@ -509,9 +523,8 @@ impl GbaMachine {
 
     fn prove_direct_safe_arm_single_immediate_store_block_memory_plan(
         &self,
-        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        opcode_bits: u32,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
-        let opcode_bits = active_block_tail_cursor.decoded_instruction().raw_opcode_bits;
         if !should_execute_arm_opcode(opcode_bits, self.arm7tdmi_register_file.program_status_register()) {
             return Ok(None);
         }
@@ -559,9 +572,8 @@ impl GbaMachine {
 
     fn prove_direct_safe_arm_single_register_offset_store_block_memory_plan(
         &self,
-        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        opcode_bits: u32,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
-        let opcode_bits = active_block_tail_cursor.decoded_instruction().raw_opcode_bits;
         if !should_execute_arm_opcode(opcode_bits, self.arm7tdmi_register_file.program_status_register()) {
             return Ok(None);
         }
@@ -609,9 +621,8 @@ impl GbaMachine {
 
     fn prove_direct_safe_arm_halfword_signed_load_block_memory_plan(
         &self,
-        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        opcode_bits: u32,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
-        let opcode_bits = active_block_tail_cursor.decoded_instruction().raw_opcode_bits;
         if !should_execute_arm_opcode(opcode_bits, self.arm7tdmi_register_file.program_status_register()) {
             return Ok(None);
         }
@@ -672,9 +683,8 @@ impl GbaMachine {
 
     fn prove_direct_safe_arm_halfword_store_block_memory_plan(
         &self,
-        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        opcode_bits: u32,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
-        let opcode_bits = active_block_tail_cursor.decoded_instruction().raw_opcode_bits;
         if !should_execute_arm_opcode(opcode_bits, self.arm7tdmi_register_file.program_status_register()) {
             return Ok(None);
         }
@@ -739,12 +749,12 @@ impl GbaMachine {
 
     fn prove_direct_safe_thumb_literal_load_block_memory_plan(
         &self,
-        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        opcode_bits: u32,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
         let Some(Arm7tdmiThumbLoadStoreOpcode::LiteralLoad {
             destination_register_index,
             immediate_offset,
-        }) = decode_arm7tdmi_thumb_load_store_opcode(active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16)
+        }) = decode_arm7tdmi_thumb_load_store_opcode(opcode_bits as u16)
         else {
             return Ok(None);
         };
@@ -769,14 +779,14 @@ impl GbaMachine {
 
     fn prove_direct_safe_thumb_immediate_offset_load_block_memory_plan(
         &self,
-        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        opcode_bits: u32,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
         let Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset {
             base_register_index,
             data_register_index,
             immediate_offset,
             operation,
-        }) = decode_arm7tdmi_thumb_load_store_opcode(active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16)
+        }) = decode_arm7tdmi_thumb_load_store_opcode(opcode_bits as u16)
         else {
             return Ok(None);
         };
@@ -811,14 +821,14 @@ impl GbaMachine {
 
     fn prove_direct_safe_thumb_register_offset_load_block_memory_plan(
         &self,
-        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        opcode_bits: u32,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
         let Some(Arm7tdmiThumbLoadStoreOpcode::RegisterOffset {
             base_register_index,
             offset_register_index,
             data_register_index,
             operation,
-        }) = decode_arm7tdmi_thumb_load_store_opcode(active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16)
+        }) = decode_arm7tdmi_thumb_load_store_opcode(opcode_bits as u16)
         else {
             return Ok(None);
         };
@@ -856,14 +866,14 @@ impl GbaMachine {
 
     fn prove_direct_safe_thumb_immediate_offset_store_block_memory_plan(
         &self,
-        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        opcode_bits: u32,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
         let Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset {
             base_register_index,
             data_register_index,
             immediate_offset,
             operation,
-        }) = decode_arm7tdmi_thumb_load_store_opcode(active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16)
+        }) = decode_arm7tdmi_thumb_load_store_opcode(opcode_bits as u16)
         else {
             return Ok(None);
         };
@@ -896,14 +906,14 @@ impl GbaMachine {
 
     fn prove_direct_safe_thumb_register_offset_store_block_memory_plan(
         &self,
-        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        opcode_bits: u32,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
         let Some(Arm7tdmiThumbLoadStoreOpcode::RegisterOffset {
             base_register_index,
             offset_register_index,
             data_register_index,
             operation,
-        }) = decode_arm7tdmi_thumb_load_store_opcode(active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16)
+        }) = decode_arm7tdmi_thumb_load_store_opcode(opcode_bits as u16)
         else {
             return Ok(None);
         };

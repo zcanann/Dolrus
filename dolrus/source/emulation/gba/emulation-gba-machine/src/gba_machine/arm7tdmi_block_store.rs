@@ -755,6 +755,17 @@ impl GbaMachineArm7tdmiBlockMemoryPlanKind {
         }
     }
 
+    pub(super) fn from_cached_decoded_instruction(cached_decoded_instruction: CachedDecodedInstruction) -> Self {
+        match cached_decoded_instruction.handler_kind {
+            DecodedHandlerKind::ArmSingleDataTransfer => arm_single_data_transfer_memory_plan_kind(cached_decoded_instruction.raw_opcode_bits),
+            DecodedHandlerKind::ArmHalfwordSignedDataTransfer => arm_halfword_signed_data_transfer_memory_plan_kind(cached_decoded_instruction.raw_opcode_bits),
+            DecodedHandlerKind::ThumbLoadStore => thumb_load_store_memory_plan_kind(cached_decoded_instruction.raw_opcode_bits as u16),
+            DecodedHandlerKind::ArmBlockDataTransfer => Self::ArmBlockDataTransfer,
+            DecodedHandlerKind::ThumbBlockDataTransfer => Self::ThumbBlockDataTransfer,
+            _ => Self::None,
+        }
+    }
+
     const fn is_runtime_safe_active_tail_direct_safe_run_candidate(self) -> bool {
         matches!(
             self,

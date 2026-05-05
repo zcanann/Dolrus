@@ -1,0 +1,41 @@
+Session: standard cached direct-safe memory fast path
+
+Context
+- Continued from the standard cached branch checkpoint, where generic cached dispatch had dropped to `173107`.
+- The remaining top generic cached buckets were executed memory traffic: Thumb load/store, ARM single data transfer, ARM halfword/signed transfer, and ARM block transfer.
+- The active-block cursor model advances to op 1 when a block is opened, so the first cached memory op cannot use cursor-based direct-safe proof even though the second-and-later ops can.
+
+Changes
+- Factored direct-safe memory proof so it can prove from a cached decoded instruction plus derived memory-plan kind, not only from an active-tail cursor.
+- Factored the proven direct-safe memory executor so active-tail cursor execution and standard cached first-op execution share the same load/store implementation and timing path.
+- Added a diagnostics-off standard cached direct-safe memory fast path before the generic memory-view dispatcher.
+- Added parity tests:
+  - `standard_cached_direct_safe_arm_memory_entry_skips_generic_dispatch`
+  - `standard_cached_direct_safe_thumb_memory_entry_skips_generic_dispatch`
+- Recorded a new counter smoke:
+  - `captures/gba-boot-smoke-mario-luigi-standard-memory-fastpath-counters-2026-05-04.json`
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md`.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine standard_cached_direct_safe -- --nocapture`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine standard_cached -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection performance-counters --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-standard-memory-fastpath-counters-2026-05-04.json"`
+- `cargo test --workspace`
+
+Results
+- Smoke reached `VisibleProgress`.
+- Generic cached dispatch dropped:
+  - prior checkpoint: `173107`
+  - this checkpoint: `40872`
+- Direct-safe instructions rose to `622784`.
+- Remaining top generic cached handlers:
+  - `arm_block_data_transfer=11674`
+  - `thumb_block_data_transfer=11358`
+  - `thumb_register_operation=10992`
+  - `thumb_load_store=5263`
+
+Next
+- Stop spending attention on standard cached single-op fast paths for now; the large first-op register/branch/memory dispatch tax is cleared.
+- Next runtime front is true block-transfer and mixed graph-span/IR lowering. The remaining generic profile is no longer dominated by pure first-op dispatch.

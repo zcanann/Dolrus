@@ -1718,6 +1718,50 @@ fn standard_cached_condition_failed_arm_memory_entry_skips_generic_dispatch() {
 }
 
 #[test]
+fn standard_cached_direct_safe_arm_memory_entry_skips_generic_dispatch() {
+    let mut generic_machine = build_arm_word_load_block_test_machine();
+    let mut fast_machine = build_arm_word_load_block_test_machine();
+    generic_machine.set_execution_diagnostics_enabled(true);
+    fast_machine.set_execution_diagnostics_enabled(false);
+    fast_machine.set_arm7tdmi_performance_counters_enabled(true);
+    fast_machine.reset_arm7tdmi_performance_counters();
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let fast_first_instruction_step = fast_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let performance_counters = fast_machine.arm7tdmi_performance_counters();
+
+    assert_eq!(generic_first_instruction_step, fast_first_instruction_step);
+    assert_eq!(fast_first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    assert_eq!(fast_first_instruction_step.opcode_bits(), ARM_LDR_R1_FROM_R0_OPCODE);
+    assert_eq!(performance_counters.generic_cached_dispatch_instruction_count(), 0);
+    assert_eq!(performance_counters.direct_safe_memory_plan_instruction_count(), 1);
+    assert!(fast_machine.arm7tdmi_has_active_block_cursor());
+    assert_runtime_visible_machine_state_matches(&generic_machine, &fast_machine);
+}
+
+#[test]
+fn standard_cached_direct_safe_thumb_memory_entry_skips_generic_dispatch() {
+    let mut generic_machine = build_thumb_word_load_block_test_machine();
+    let mut fast_machine = build_thumb_word_load_block_test_machine();
+    generic_machine.set_execution_diagnostics_enabled(true);
+    fast_machine.set_execution_diagnostics_enabled(false);
+    fast_machine.set_arm7tdmi_performance_counters_enabled(true);
+    fast_machine.reset_arm7tdmi_performance_counters();
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let fast_first_instruction_step = fast_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let performance_counters = fast_machine.arm7tdmi_performance_counters();
+
+    assert_eq!(generic_first_instruction_step, fast_first_instruction_step);
+    assert_eq!(fast_first_instruction_step.instruction_address(), THUMB_FIRST_INSTRUCTION_ADDRESS);
+    assert_eq!(fast_first_instruction_step.opcode_bits(), u32::from(THUMB_LDR_R1_R2_IMMEDIATE_OPCODE));
+    assert_eq!(performance_counters.generic_cached_dispatch_instruction_count(), 0);
+    assert_eq!(performance_counters.direct_safe_memory_plan_instruction_count(), 1);
+    assert!(fast_machine.arm7tdmi_has_active_block_cursor());
+    assert_runtime_visible_machine_state_matches(&generic_machine, &fast_machine);
+}
+
+#[test]
 fn standard_cached_taken_branch_entry_skips_generic_dispatch() {
     let mut generic_machine = build_arm_taken_branch_entry_block_test_machine();
     let mut fast_machine = build_arm_taken_branch_entry_block_test_machine();
