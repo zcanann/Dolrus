@@ -1,0 +1,29 @@
+Session focus:
+- Continued the runtime fast-path pass from the standard cached memory checkpoint, targeting the remaining Thumb block-transfer generic dispatch bucket.
+
+Changes:
+- Added a diagnostics-off standard cached Thumb block-transfer entry path in `GbaMachine::execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint`.
+- Refactored direct-safe Thumb block-transfer proof so cached decoded block-transfer opcodes can be proven directly, instead of requiring an active-tail cursor for the current instruction.
+- Split the Thumb block-transfer executor so active-tail cursors and standard cached first-op entries share the same proven direct-safe execution body.
+- Added a regression test showing a standard cached Thumb load-multiple first instruction skips generic dispatch, increments direct-safe counters, preserves the existing active cursor, and matches the generic diagnostic execution state.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the new counter checkpoint.
+
+Measurement:
+- New capture: `captures/gba-boot-smoke-mario-luigi-standard-thumb-block-fastpath-counters-2026-05-04.json`.
+- The three-second Mario & Luigi counter smoke reached `VisibleProgress`.
+- Generic cached dispatch moved from `40872` to `30078`.
+- `thumb_block_data_transfer` generic dispatch moved from `11358` to `332`.
+- Direct-safe instructions rose from `622784` to `637681`.
+- Remaining generic leaders are now `arm_block_data_transfer=11835`, `thumb_register_operation=11052`, `thumb_load_store=5263`, and `thumb_block_data_transfer=332`.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine standard_cached_direct_safe_thumb_block_transfer -- --nocapture`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine standard_cached -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection performance-counters --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-standard-thumb-block-fastpath-counters-2026-05-04.json"`
+- `cargo test --workspace`
+- `git diff --check` only reported the repo's normal CRLF conversion warnings for touched text files.
+
+Next:
+- Mirror this standard cached direct-safe path for ARM block transfers. That is now the top generic handler in the counter smoke and should remove another first-op dispatch tax before returning to graph-selected mixed memory-effect spans.

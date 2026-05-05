@@ -3,11 +3,11 @@ use emulation_arm_arm7tdmi::{
     Arm7tdmiArmBlockDataTransferBaseWriteback, Arm7tdmiArmBlockDataTransferExecutionOutcome, Arm7tdmiArmBlockDataTransferOpcode,
     Arm7tdmiArmBlockDataTransferRegisterWalkPlan, Arm7tdmiArmHalfwordSignedDataTransferOffset, Arm7tdmiArmHalfwordSignedDataTransferOpcode,
     Arm7tdmiArmLoadStoreExecutionOutcome, Arm7tdmiArmOpcodeExecutionOutcome, Arm7tdmiArmOpcodeFamily, Arm7tdmiArmSingleDataTransferOffset,
-    Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferBaseWriteback,
-    Arm7tdmiThumbBlockDataTransferExecutionOutcome, Arm7tdmiThumbBlockDataTransferOpcode, Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
-    Arm7tdmiThumbLoadStoreExecutionOutcome, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation, Arm7tdmiThumbOpcodeExecutionOutcome,
-    Arm7tdmiThumbOpcodeFamily, decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode,
-    decode_arm7tdmi_thumb_load_store_opcode, execute_decoded_arm7tdmi_arm_block_data_transfer_opcode,
+    Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiDecodedThumbBlockDataTransferOpcode, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth,
+    Arm7tdmiThumbBlockDataTransferBaseWriteback, Arm7tdmiThumbBlockDataTransferExecutionOutcome, Arm7tdmiThumbBlockDataTransferOpcode,
+    Arm7tdmiThumbBlockDataTransferRegisterWalkPlan, Arm7tdmiThumbLoadStoreExecutionOutcome, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation,
+    Arm7tdmiThumbOpcodeExecutionOutcome, Arm7tdmiThumbOpcodeFamily, decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode,
+    decode_arm7tdmi_arm_single_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode, execute_decoded_arm7tdmi_arm_block_data_transfer_opcode,
     execute_decoded_arm7tdmi_thumb_block_data_transfer_opcode, try_execute_arm7tdmi_arm_opcode, try_execute_arm7tdmi_arm_opcode_in_family,
     try_execute_arm7tdmi_thumb_opcode, try_execute_arm7tdmi_thumb_opcode_in_family,
 };
@@ -2096,6 +2096,34 @@ impl GbaMachine {
         Ok(Some(block_transfer_plan))
     }
 
+    fn prove_direct_safe_thumb_block_transfer_plan_for_cached_instruction(
+        &self,
+        cached_decoded_instruction: CachedDecodedInstruction,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan>, DolrusError> {
+        if cached_decoded_instruction.handler_kind != DecodedHandlerKind::ThumbBlockDataTransfer {
+            return Ok(None);
+        }
+        let Some(decoded_block_data_transfer_opcode) = cached_decoded_instruction
+            .thumb_block_data_transfer_opcode
+            .decoded_opcode()
+        else {
+            return Ok(None);
+        };
+
+        if let Some(block_transfer_plan) = self.prove_direct_safe_thumb_pop_no_program_counter_decoded_block_transfer(decoded_block_data_transfer_opcode)? {
+            return Ok(Some(block_transfer_plan));
+        }
+        if let Some(block_transfer_plan) =
+            self.prove_direct_safe_thumb_load_multiple_writeback_no_program_counter_decoded_block_transfer(decoded_block_data_transfer_opcode)?
+        {
+            return Ok(Some(block_transfer_plan));
+        }
+        if let Some(block_transfer_plan) = self.prove_direct_safe_thumb_push_decoded_block_transfer(decoded_block_data_transfer_opcode)? {
+            return Ok(Some(block_transfer_plan));
+        }
+        self.prove_direct_safe_thumb_store_multiple_no_program_counter_decoded_block_transfer(decoded_block_data_transfer_opcode)
+    }
+
     pub(super) fn prove_trusted_executable_direct_safe_thumb_block_transfer_plan_for_cursor(
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
@@ -2140,9 +2168,56 @@ impl GbaMachine {
         let cached_decoded_instruction = consumed_tail_cursor.decoded_instruction();
         let instruction_address = consumed_tail_cursor.instruction_address();
         let instruction_fetch_timing_plan = consumed_tail_cursor.instruction_fetch_timing_plan();
-        let instruction_access_width = instruction_fetch_timing_plan.access_width();
         let execution_mode = consumed_tail_cursor.execution_mode();
         let next_tail_cursor = consumed_tail_cursor.next_tail_cursor();
+        self.execute_proven_direct_safe_thumb_block_transfer_from_cached_instruction(
+            cached_decoded_instruction,
+            instruction_address,
+            instruction_fetch_timing_plan,
+            execution_mode,
+            next_tail_cursor,
+            block_transfer_plan,
+        )
+        .map(Some)
+    }
+
+    fn execute_direct_safe_thumb_block_transfer_from_standard_cached_instruction(
+        &mut self,
+        cached_decoded_instruction: CachedDecodedInstruction,
+        instruction_address: u32,
+        instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+        execution_mode: ArmExecutionMode,
+    ) -> Result<Option<GbaMachineArm7tdmiInstructionStep>, DolrusError> {
+        let Some(block_transfer_plan) = self.prove_direct_safe_thumb_block_transfer_plan_for_cached_instruction(cached_decoded_instruction)? else {
+            return Ok(None);
+        };
+        if !self.direct_safe_thumb_block_transfer_plan_is_current(&block_transfer_plan)? {
+            return Ok(None);
+        }
+
+        let (instruction_step, _) = self
+            .execute_proven_direct_safe_thumb_block_transfer_from_cached_instruction(
+                cached_decoded_instruction,
+                instruction_address,
+                instruction_fetch_timing_plan,
+                execution_mode,
+                None,
+                block_transfer_plan,
+            )?
+            .into_parts();
+        Ok(Some(instruction_step))
+    }
+
+    fn execute_proven_direct_safe_thumb_block_transfer_from_cached_instruction(
+        &mut self,
+        cached_decoded_instruction: CachedDecodedInstruction,
+        instruction_address: u32,
+        instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+        execution_mode: ArmExecutionMode,
+        next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+        block_transfer_plan: GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan,
+    ) -> Result<GbaMachineArm7tdmiActiveBlockTailInstructionStep, DolrusError> {
+        let instruction_access_width = instruction_fetch_timing_plan.access_width();
         if execution_mode != ArmExecutionMode::Thumb {
             return Err(DolrusError::new("gba machine direct-safe Thumb block-transfer execution mode mismatch"));
         }
@@ -2274,7 +2349,7 @@ impl GbaMachine {
             None,
         );
 
-        Ok(Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)))
+        Ok(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor))
     }
 
     fn prove_direct_safe_thumb_pop_no_program_counter_block_transfer(
@@ -2293,6 +2368,13 @@ impl GbaMachine {
         else {
             return Ok(None);
         };
+        self.prove_direct_safe_thumb_pop_no_program_counter_decoded_block_transfer(decoded_block_data_transfer_opcode)
+    }
+
+    fn prove_direct_safe_thumb_pop_no_program_counter_decoded_block_transfer(
+        &self,
+        decoded_block_data_transfer_opcode: Arm7tdmiDecodedThumbBlockDataTransferOpcode,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan>, DolrusError> {
         let Arm7tdmiThumbBlockDataTransferOpcode::Load {
             base_register_index: ARM_STACK_POINTER_REGISTER_INDEX,
             register_list,
@@ -2355,6 +2437,13 @@ impl GbaMachine {
         else {
             return Ok(None);
         };
+        self.prove_direct_safe_thumb_push_decoded_block_transfer(decoded_block_data_transfer_opcode)
+    }
+
+    fn prove_direct_safe_thumb_push_decoded_block_transfer(
+        &self,
+        decoded_block_data_transfer_opcode: Arm7tdmiDecodedThumbBlockDataTransferOpcode,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan>, DolrusError> {
         let Arm7tdmiThumbBlockDataTransferOpcode::Store {
             base_register_index: ARM_STACK_POINTER_REGISTER_INDEX,
             register_list,
@@ -2419,6 +2508,13 @@ impl GbaMachine {
         else {
             return Ok(None);
         };
+        self.prove_direct_safe_thumb_load_multiple_writeback_no_program_counter_decoded_block_transfer(decoded_block_data_transfer_opcode)
+    }
+
+    fn prove_direct_safe_thumb_load_multiple_writeback_no_program_counter_decoded_block_transfer(
+        &self,
+        decoded_block_data_transfer_opcode: Arm7tdmiDecodedThumbBlockDataTransferOpcode,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan>, DolrusError> {
         let Arm7tdmiThumbBlockDataTransferOpcode::Load {
             base_register_index,
             register_list,
@@ -2479,6 +2575,13 @@ impl GbaMachine {
         else {
             return Ok(None);
         };
+        self.prove_direct_safe_thumb_store_multiple_no_program_counter_decoded_block_transfer(decoded_block_data_transfer_opcode)
+    }
+
+    fn prove_direct_safe_thumb_store_multiple_no_program_counter_decoded_block_transfer(
+        &self,
+        decoded_block_data_transfer_opcode: Arm7tdmiDecodedThumbBlockDataTransferOpcode,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan>, DolrusError> {
         let Arm7tdmiThumbBlockDataTransferOpcode::Store {
             base_register_index,
             register_list,
@@ -4597,6 +4700,22 @@ impl GbaMachine {
             && let Some(cached_memory_instruction) = cached_decoded_instruction
             && let Some(instruction_step) = self.execute_direct_safe_arm7tdmi_memory_plan_from_standard_cached_instruction(
                 cached_memory_instruction,
+                current_instruction_address,
+                GbaMachineArm7tdmiInstructionFetchTimingPlan::new(
+                    GbaMachineArm7tdmiAccessRegion::from_address(current_instruction_address),
+                    current_execution_mode,
+                ),
+                current_execution_mode,
+            )?
+        {
+            return Ok((instruction_step, cached_decoded_instruction));
+        }
+        if !diagnostics_enabled
+            && synthetic_no_bios_irq_handler_opcode_bits.is_none()
+            && !is_bios_address(current_instruction_address)
+            && let Some(cached_block_transfer_instruction) = cached_decoded_instruction
+            && let Some(instruction_step) = self.execute_direct_safe_thumb_block_transfer_from_standard_cached_instruction(
+                cached_block_transfer_instruction,
                 current_instruction_address,
                 GbaMachineArm7tdmiInstructionFetchTimingPlan::new(
                     GbaMachineArm7tdmiAccessRegion::from_address(current_instruction_address),
