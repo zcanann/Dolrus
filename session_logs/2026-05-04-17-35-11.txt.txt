@@ -1,0 +1,26 @@
+Safe IO Thumb Stores In Span Runs
+
+Context:
+- Continued runtime work from the live-shaped `performance-counters` boot smoke.
+- The prior capture showed remaining pressure in safe-IO stores and span blocking, especially DMA post-instruction service, interrupt, and display fences.
+
+Changes:
+- Let direct-safe executable spans carry safe-IO Thumb store plans when the plan does not require a runtime-window flush and does not require post-instruction DMA service.
+- Kept immediate DMA control/count-control stores out of span execution, since those must service DMA immediately after the instruction before batching can continue.
+- Added safe-IO store effect/dependency metadata so the span executor can reason about address/data dependencies and avoid stale preproof across dynamic safe-IO plans.
+- Added a regression proving adjacent span-eligible safe-IO Thumb stores enter one direct-safe span while matching generic runtime-visible state.
+- Recorded the live-shaped counter capture in `docs/architecture/gba-performance-next-architecture-wins.md`.
+
+Validation:
+- `cargo test -p emulation-gba-machine contiguous_safe_io_thumb_store_tail_enters_executable_span -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection performance-counters --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-safe-io-span-counters-2026-05-04.json"`
+- `cargo test --workspace`
+
+Result:
+- Mario & Luigi still reaches `VisibleProgress` in the performance-counter smoke.
+- Compared with the prior live-shaped counter capture, unsupported Thumb load/store misses moved from `24438` to `19249`, direct-safe memory-plan missing from `28179` to `25432`, and `span_blocked` from `7414` to `7082`.
+- `dma_post_instruction` remains visible at `12106`, which is intentional: immediate DMA service is still a batching boundary.
+
+Next:
+- Continue attacking the remaining store/fence pressure with either a richer DMA/display runtime-window contract or move back up to durable graph/span IR consumption for mixed hot summaries.
