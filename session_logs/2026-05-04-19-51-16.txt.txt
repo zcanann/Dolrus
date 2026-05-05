@@ -1,0 +1,29 @@
+Session focus:
+- Reduced upfront GBA effect-graph startup-analysis overhead in the common graph layer.
+
+Changes:
+- Reworked `build_blocks` to precompute instruction slots for block-start addresses and walk those slots directly.
+- Removed repeated block-start membership searches from the inner block scan.
+- Reworked summary-bundle construction to walk sorted snapshot regions with a monotonic cursor instead of doing a per-block region lookup.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the new startup/live checkpoint.
+
+Measurement:
+- New full-ROM audit capture: `captures/gba-effect-graph-audit-mario-luigi-block-cursor-direct-2026-05-04.json`.
+- Direct release binary audit completed in about `561 ms` on this machine.
+- New four-GBA live capture: `captures/gba-boot-smoke-mario-luigi-four-gba-live-effect-graph-block-cursor-2026-05-04.json`.
+- The run reached `VisibleProgress`.
+- Compared with the previous four-GBA live checkpoint, `load_ms` moved from `719` to `567`, with `first_frame_ms=96` and `frames=162`.
+
+Interpretation:
+- This is a real upfront graph-build win and directly answers part of the startup concern.
+- It does not change the runtime execution shape, so the next work should return to runtime-window service, safe MMIO/save-adjacent memory lowering, or graph-selected mixed executable spans.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-common-effect-graph`
+- `target/release/app-headless.exe gba-effect-graph-audit --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --json-out "C:\Projects\Dolrus\captures\gba-effect-graph-audit-mario-luigi-block-cursor-direct-2026-05-04.json"`
+- `target/release/app-headless.exe gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 4 --step-collection live --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-four-gba-live-effect-graph-block-cursor-2026-05-04.json"`
+- `cargo test --workspace`
+
+Next:
+- Continue with runtime-shaped work. The remaining owner-visible gap is not graph construction alone; it is still the foreground execution shape and boundary-service tax.

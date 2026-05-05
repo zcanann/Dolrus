@@ -1,0 +1,62 @@
+{
+  "rom_path": "C:\\Projects\\Dolrus\\game_library\\gba\\1 USA - I-O\\Mario & Luigi - Superstar Saga (USA).gba",
+  "rom_byte_count": 16777216,
+  "audited_byte_count": 16777216,
+  "arm_seed_block_start_address_count": 0,
+  "thumb_seed_block_start_address_count": 0,
+  "note": "Static linear ROM code-shape upper bound. Code/data separation, mode switching, and indirect targets require execution-seeded facts.",
+  "arm_linear": {
+    "instruction_count": 4194304,
+    "block_count": 330485,
+    "routine_candidate_count": 124611,
+    "call_like_edge_count": 73642,
+    "return_like_terminal_count": 74,
+    "indirect_or_unknown_exit_count": 54816,
+    "back_edge_count": 68584,
+    "loop_candidate_count": 68584,
+    "unknown_instruction_count": 0,
+    "system_instruction_count": 185553,
+    "register_only_instruction_count": 2691841,
+    "memory_read_instruction_count": 221866,
+    "memory_write_instruction_count": 370531,
+    "block_memory_instruction_count": 343460,
+    "memory_effect_block_count": 158770,
+    "straight_line_optimizable_block_count": 127625,
+    "routine_optimizable_candidate_count": 18990
+  },
+  "arm_linear_bundle": {
+    "generation": 1,
+    "summary_count": 330485,
+    "dependency_count": 330485,
+    "lookup_record_count": 330485,
+    "executable_span_count": 172846,
+    "first_summary_usable": true
+  },
+  "thumb_linear": {
+    "instruction_count": 8388608,
+    "block_count": 761587,
+    "routine_candidate_count": 1,
+    "call_like_edge_count": 371416,
+    "return_like_terminal_count": 3145,
+    "indirect_or_unknown_exit_count": 8553,
+    "back_edge_count": 58575,
+    "loop_candidate_count": 58575,
+    "unknown_instruction_count": 0,
+    "system_instruction_count": 96378,
+    "register_only_instruction_count": 4991250,
+    "memory_read_instruction_count": 998952,
+    "memory_write_instruction_count": 1382609,
+    "block_memory_instruction_count": 225100,
+    "memory_effect_block_count": 322771,
+    "straight_line_optimizable_block_count": 238827,
+    "routine_optimizable_candidate_count": 0
+  },
+  "thumb_linear_bundle": {
+    "generation": 1,
+    "summary_count": 761587,
+    "dependency_count": 761587,
+    "lookup_record_count": 761587,
+    "executable_span_count": 319070,
+    "first_summary_usable": true
+  }
+}

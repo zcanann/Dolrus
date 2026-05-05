@@ -178,13 +178,6 @@ fn instruction_index_for_address(
         .ok()
 }
 
-fn address_list_contains(
-    addresses: &[u64],
-    address: u64,
-) -> bool {
-    addresses.binary_search(&address).is_ok()
-}
-
 fn starts_new_block_after_instruction(instruction: &EffectGraphInstructionFacts) -> bool {
     !instruction.edges().is_empty() || instruction.has_terminal_edge()
 }
@@ -194,15 +187,18 @@ fn build_blocks(
     block_start_addresses: &[u64],
     summary: &mut EffectGraphAuditSummary,
 ) -> Vec<EffectGraphBlock> {
-    let mut blocks = Vec::new();
-    let mut instruction_index = 0usize;
+    let block_start_instruction_slots = block_start_instruction_slots(instruction_facts, block_start_addresses);
+    let mut blocks = Vec::with_capacity(block_start_instruction_slots.len());
 
-    while instruction_index < instruction_facts.len() {
-        let start_instruction = &instruction_facts[instruction_index];
-        if !address_list_contains(block_start_addresses, start_instruction.address()) {
-            instruction_index += 1;
+    for (block_start_slot, block_start_instruction_slot) in block_start_instruction_slots.iter().copied().enumerate() {
+        let mut instruction_index = block_start_instruction_slot;
+        let next_block_start_instruction_slot = block_start_instruction_slots
+            .get(block_start_slot.saturating_add(1))
+            .copied()
+            .unwrap_or(instruction_facts.len());
+        let Some(start_instruction) = instruction_facts.get(instruction_index) else {
             continue;
-        }
+        };
 
         let block_start = start_instruction.address();
         let mut block_end = start_instruction.end_address();
@@ -214,7 +210,7 @@ fn build_blocks(
 
         while instruction_index < instruction_facts.len() {
             let instruction = &instruction_facts[instruction_index];
-            if instruction_count > 0 && address_list_contains(block_start_addresses, instruction.address()) {
+            if instruction_count > 0 && instruction_index >= next_block_start_instruction_slot {
                 break;
             }
 
@@ -228,21 +224,17 @@ fn build_blocks(
             outgoing_edges.extend_from_slice(instruction.edges());
 
             if ends_block(instruction) {
-                instruction_index += 1;
                 break;
             }
 
             let Some(next_address) = instruction.fallthrough_address() else {
-                instruction_index += 1;
                 break;
             };
             let next_instruction_index = instruction_index + 1;
             let Some(next_instruction) = instruction_facts.get(next_instruction_index) else {
-                instruction_index += 1;
                 break;
             };
             if next_instruction.address() != next_address {
-                instruction_index += 1;
                 break;
             }
 
@@ -284,6 +276,16 @@ fn build_blocks(
     }
 
     blocks
+}
+
+fn block_start_instruction_slots(
+    instruction_facts: &[EffectGraphInstructionFacts],
+    block_start_addresses: &[u64],
+) -> Vec<usize> {
+    block_start_addresses
+        .iter()
+        .filter_map(|address| instruction_index_for_address(instruction_facts, *address))
+        .collect()
 }
 
 fn ends_block(instruction: &EffectGraphInstructionFacts) -> bool {

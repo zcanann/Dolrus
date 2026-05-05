@@ -1,4 +1,6 @@
-use crate::{EffectGraphBuildReport, EffectGraphDependencyRange, EffectGraphDependencyRecord, EffectGraphExecutionSnapshot, EffectInstructionSet};
+use crate::{
+    EffectGraphBuildReport, EffectGraphDependencyRange, EffectGraphDependencyRecord, EffectGraphExecutionSnapshot, EffectGraphRegionIndex, EffectInstructionSet,
+};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub struct EffectGraphSummaryHandle(u32);
@@ -420,12 +422,21 @@ pub fn build_effect_graph_summary_bundle_from_blocks(
 ) -> EffectGraphSummaryBundle {
     let mut summaries = Vec::with_capacity(build_report.blocks().len());
     let mut dependencies = Vec::with_capacity(build_report.blocks().len());
+    let mut region_cursor = 0usize;
 
     for block in build_report.blocks() {
-        let Some((region_index, region)) = snapshot.region_containing_address(block.start_address()) else {
+        while snapshot
+            .executable_regions()
+            .get(region_cursor)
+            .is_some_and(|region| region.end_address_exclusive() <= block.start_address())
+        {
+            region_cursor = region_cursor.saturating_add(1);
+        }
+
+        let Some(region) = snapshot.executable_regions().get(region_cursor).copied() else {
             continue;
         };
-        if block.end_address_exclusive() > region.end_address_exclusive() {
+        if block.start_address() < region.base_address() || block.end_address_exclusive() > region.end_address_exclusive() {
             continue;
         }
 
@@ -437,6 +448,7 @@ pub fn build_effect_graph_summary_bundle_from_blocks(
             continue;
         }
 
+        let region_index = EffectGraphRegionIndex::new(region_cursor as u32);
         let dependency_start = dependencies.len() as u32;
         dependencies.push(EffectGraphDependencyRecord::new(
             region_index,
