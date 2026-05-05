@@ -1,0 +1,38 @@
+Session: 2026-05-04 23:22:12
+
+Focus:
+- Continue runtime performance cleanup after aligned store runtime proofs.
+- Stay on simple broad costs rather than tiny leaf tuning.
+
+Changes:
+- Skipped graph memory-tail direct-safe side-table lookups when the active-tail cursor's local block metadata already says no direct-safe memory-plan run can start there.
+- This removes an avoidable hot-loop binary-search path for register/control/non-direct-safe tails and avoids stale graph-tail side-table hits from overriding current local block shape.
+
+Measurement:
+- Previous aligned-store checkpoint one-GBA counter smoke:
+  - load_ms=556, frames=154, unique=62, first_frame_ms=114.
+  - generic_runtime=5866.
+  - graph_direct_safe_cursors=1666/4862/max3.
+- New one-GBA counter smoke:
+  - load_ms=575, frames=159, unique=64, first_frame_ms=98.
+  - generic_runtime=6077.
+  - graph_direct_safe_cursors=1535/4480/max3.
+  - graph_direct_safe_span_runs=25638/28487/max3.
+- Four-GBA live smoke:
+  - idle load_ms=558, frames=165, unique=63, first_frame_ms=96.
+  - tap-a-start load_ms=543, frames=166, unique=64, first_frame_ms=97.
+  - Both scenarios remained visible-progress.
+
+Notes:
+- This is a small lookup-tax cleanup, not the missing architectural runtime win.
+- The same larger runtime blockers remain visible: short direct-safe spans, scheduler-boundary rejected proofs, and lots of normal per-instruction execution work.
+
+Validation:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine graph_memory_tail -- --nocapture
+- cargo test -p emulation-gba-machine runtime_proofs -- --nocapture
+- cargo build --release -p app-headless
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "../game_library/gba/1 USA - I-O/Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 1 --step-collection performance-counters --scenario idle --json-out ../captures/gba-boot-smoke-mario-luigi-one-gba-counters-skip-empty-graph-tail-lookup-2026-05-05.json
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "../game_library/gba/1 USA - I-O/Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 4 --step-collection live --scenario idle --json-out ../captures/gba-boot-smoke-mario-luigi-four-gba-live-skip-empty-graph-tail-lookup-2026-05-05.json
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "../game_library/gba/1 USA - I-O/Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 4 --step-collection live --scenario tap-a-start --json-out ../captures/gba-boot-smoke-mario-luigi-four-gba-live-skip-empty-graph-tail-lookup-tap-2026-05-05.json
+- cargo test --workspace

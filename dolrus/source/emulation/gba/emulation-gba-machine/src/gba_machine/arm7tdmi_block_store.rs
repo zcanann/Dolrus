@@ -3087,6 +3087,9 @@ impl GbaMachine {
         if carried_run_op_count != 0 {
             return carried_run_op_count;
         }
+        if active_block_tail_cursor.remaining_direct_safe_memory_plan_run_op_count() == 0 {
+            return 0;
+        }
 
         self.arm7tdmi_block_store
             .graph_memory_tail_direct_safe_run_op_count(active_block_tail_cursor.instruction_address(), active_block_tail_cursor.execution_mode())
