@@ -2,6 +2,8 @@
 pub enum GbaMachineStepCollection {
     /// Collect only outputs required by live playback and host integration.
     RuntimeEssentials,
+    /// Collect live outputs plus low-overhead ARM7TDMI performance counters.
+    PerformanceCounters,
     /// Collect live outputs plus public diagnostic summaries.
     #[default]
     Full,
@@ -16,6 +18,10 @@ impl GbaMachineStepCollection {
         Self::Full
     }
 
+    pub const fn performance_counters() -> Self {
+        Self::PerformanceCounters
+    }
+
     pub const fn collect_public_timer_step_outcome(self) -> bool {
         matches!(self, Self::Full)
     }
@@ -26,6 +32,10 @@ impl GbaMachineStepCollection {
 
     pub const fn collect_public_step_diagnostics(self) -> bool {
         matches!(self, Self::Full)
+    }
+
+    pub const fn collect_arm7tdmi_performance_counters(self) -> bool {
+        matches!(self, Self::PerformanceCounters | Self::Full)
     }
 
     pub const fn collect_dma_service_diagnostics(self) -> bool {
@@ -49,6 +59,20 @@ mod tests {
         assert!(!collection.collect_public_timer_step_outcome());
         assert!(!collection.collect_public_ppu_step_outcome());
         assert!(!collection.collect_public_step_diagnostics());
+        assert!(!collection.collect_arm7tdmi_performance_counters());
+        assert!(!collection.collect_dma_service_diagnostics());
+        assert!(!collection.collect_runtime_boundary_diagnostics());
+    }
+
+    #[test]
+    fn performance_counter_collection_keeps_live_step_shape() {
+        let collection = GbaMachineStepCollection::performance_counters();
+
+        assert_eq!(collection, GbaMachineStepCollection::PerformanceCounters);
+        assert!(!collection.collect_public_timer_step_outcome());
+        assert!(!collection.collect_public_ppu_step_outcome());
+        assert!(!collection.collect_public_step_diagnostics());
+        assert!(collection.collect_arm7tdmi_performance_counters());
         assert!(!collection.collect_dma_service_diagnostics());
         assert!(!collection.collect_runtime_boundary_diagnostics());
     }
@@ -61,6 +85,7 @@ mod tests {
         assert!(collection.collect_public_timer_step_outcome());
         assert!(collection.collect_public_ppu_step_outcome());
         assert!(collection.collect_public_step_diagnostics());
+        assert!(collection.collect_arm7tdmi_performance_counters());
         assert!(collection.collect_dma_service_diagnostics());
         assert!(collection.collect_runtime_boundary_diagnostics());
     }

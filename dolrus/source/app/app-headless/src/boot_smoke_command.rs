@@ -140,6 +140,7 @@ pub struct BootSmokeOptions {
 pub enum BootSmokeStepCollection {
     Diagnostics,
     Live,
+    PerformanceCounters,
 }
 
 impl BootSmokeStepCollection {
@@ -147,6 +148,7 @@ impl BootSmokeStepCollection {
         match value {
             "diagnostics" | "full" => Ok(Self::Diagnostics),
             "live" | "runtime-essentials" => Ok(Self::Live),
+            "performance" | "performance-counters" | "perf" | "live-performance" => Ok(Self::PerformanceCounters),
             _ => bail!("Unsupported boot smoke step collection: {value}"),
         }
     }
@@ -155,6 +157,7 @@ impl BootSmokeStepCollection {
         match self {
             Self::Diagnostics => GbaMachineStepCollection::Full,
             Self::Live => GbaMachineStepCollection::RuntimeEssentials,
+            Self::PerformanceCounters => GbaMachineStepCollection::PerformanceCounters,
         }
     }
 }
@@ -1228,7 +1231,7 @@ pub fn run_boot_smoke_command(arguments: impl IntoIterator<Item = String>) -> Re
 }
 
 pub fn usage_text() -> &'static str {
-    "Usage: app-headless gba-boot-smoke [--rom <path>]... [--rom-dir <directory>] [--scenario idle|tap-a|tap-a-start|tap-a-start-combo|advance|z-start]... [--duration-seconds <seconds>] [--gba-count <1-4>] [--step-collection diagnostics|live] [--poll-ms <milliseconds>] [--sample-count <count>] [--sample-offset <count>] [--sample-seed <integer>] [--stop-after-failures <count>] [--stop-after-worker-errors <count>] [--allow-visual-failures] [--tap-press-ms <milliseconds>] [--tap-release-ms <milliseconds>] [--json-out <path>]"
+    "Usage: app-headless gba-boot-smoke [--rom <path>]... [--rom-dir <directory>] [--scenario idle|tap-a|tap-a-start|tap-a-start-combo|advance|z-start]... [--duration-seconds <seconds>] [--gba-count <1-4>] [--step-collection diagnostics|live|performance-counters] [--poll-ms <milliseconds>] [--sample-count <count>] [--sample-offset <count>] [--sample-seed <integer>] [--stop-after-failures <count>] [--stop-after-worker-errors <count>] [--allow-visual-failures] [--tap-press-ms <milliseconds>] [--tap-release-ms <milliseconds>] [--json-out <path>]"
 }
 
 fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Result<BootSmokeOptions> {
@@ -2257,6 +2260,7 @@ fn step_collection_label(step_collection: BootSmokeStepCollection) -> &'static s
     match step_collection {
         BootSmokeStepCollection::Diagnostics => "diagnostics",
         BootSmokeStepCollection::Live => "live",
+        BootSmokeStepCollection::PerformanceCounters => "performance-counters",
     }
 }
 
@@ -2370,6 +2374,19 @@ mod tests {
         .expect("boot smoke step collection should parse");
 
         assert_eq!(options.step_collection, BootSmokeStepCollection::Live);
+    }
+
+    #[test]
+    fn parse_boot_smoke_options_accepts_performance_counter_step_collection() {
+        let options = parse_boot_smoke_options([
+            "--rom".to_string(),
+            "test.gba".to_string(),
+            "--step-collection".to_string(),
+            "performance-counters".to_string(),
+        ])
+        .expect("boot smoke performance-counter step collection should parse");
+
+        assert_eq!(options.step_collection, BootSmokeStepCollection::PerformanceCounters);
     }
 
     #[test]

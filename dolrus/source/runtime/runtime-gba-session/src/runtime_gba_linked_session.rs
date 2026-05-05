@@ -193,7 +193,7 @@ impl RuntimeGbaLinkedSession {
         linked_session.set_shared_arm7tdmi_rom_decode_cache_for_all_machines(Arc::new(GbaMachineArm7tdmiSharedRomDecodeCache::new()))?;
         linked_session.set_shared_arm7tdmi_rom_block_cache_for_all_machines(Arc::new(GbaMachineArm7tdmiSharedRomBlockCache::new()))?;
         linked_session.set_execution_diagnostics_enabled_for_all_machines(execution_diagnostics_requested())?;
-        linked_session.set_arm7tdmi_performance_counters_enabled_for_all_machines(step_collection.collect_public_step_diagnostics())?;
+        linked_session.set_arm7tdmi_performance_counters_enabled_for_all_machines(step_collection.collect_arm7tdmi_performance_counters())?;
 
         let console_count = linked_session.topology_summary().console_handles().len();
         let mut console_frame_slots = Vec::with_capacity(console_count);
@@ -432,6 +432,7 @@ fn run_linked_session_worker(
     let mut last_pressed_keys_mask = GBA_KEY_MASK_NONE_PRESSED;
     let mut step_outcome = GbaLinkedSessionStepOutcome::default();
     let collect_public_step_diagnostics = step_collection.collect_public_step_diagnostics();
+    let collect_arm7tdmi_performance_counters = step_collection.collect_arm7tdmi_performance_counters();
     let mut effect_graph_refinement_worker = None;
     record_effect_graph_startup_candidate_prewarm(
         linked_session,
@@ -499,12 +500,18 @@ fn run_linked_session_worker(
                         .map_err(|error| format!("Live linked GBA session diagnostic machine lookup failed: {}", error.message()))?;
                     diagnostics_accumulator.record_step(machine, machine_step_outcome);
                 }
-                let mut all_machine_arm7tdmi_performance_counters = Vec::with_capacity(step_outcome.machine_step_outcomes().len());
-                for machine_index in 0..step_outcome.machine_step_outcomes().len() {
+            }
+            if collect_arm7tdmi_performance_counters {
+                let mut all_machine_arm7tdmi_performance_counters = Vec::with_capacity(console_count);
+                for machine_index in 0..console_count {
                     let machine = linked_session
                         .machine(machine_index)
                         .map_err(|error| format!("Live linked GBA session diagnostic machine {machine_index} lookup failed: {}", error.message()))?;
-                    all_machine_arm7tdmi_performance_counters.push(machine.arm7tdmi_performance_counters());
+                    let arm7tdmi_performance_counters = machine.arm7tdmi_performance_counters();
+                    if machine_index == 0 {
+                        diagnostics_accumulator.record_primary_machine_arm7tdmi_performance_counters(arm7tdmi_performance_counters);
+                    }
+                    all_machine_arm7tdmi_performance_counters.push(arm7tdmi_performance_counters);
                 }
                 diagnostics_accumulator.record_all_machine_arm7tdmi_performance_counters(all_machine_arm7tdmi_performance_counters);
             }
@@ -583,6 +590,8 @@ fn run_linked_session_worker(
                 diagnostics_accumulator.clear_effect_graph_startup_summary_miss_samples();
             }
             diagnostics_accumulator.refresh_effect_graph_refinement_publication_state(effect_graph_refinement_worker.is_some());
+        }
+        if collect_public_step_diagnostics || collect_arm7tdmi_performance_counters {
             let diagnostics_snapshot = diagnostics_accumulator.snapshot();
             write_diagnostics_snapshot(frame_state, diagnostics_snapshot);
         }

@@ -1151,6 +1151,13 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
         }
     }
 
+    pub(crate) fn record_primary_machine_arm7tdmi_performance_counters(
+        &mut self,
+        counters: GbaMachineArm7tdmiPerformanceCounters,
+    ) {
+        self.snapshot.arm7tdmi_performance_counters = counters;
+    }
+
     pub(crate) fn snapshot(&self) -> RuntimeGbaLinkedSessionDiagnosticsSnapshot {
         let mut snapshot = self.snapshot.clone();
         snapshot.effect_graph_startup_summary_hit_samples = top_effect_graph_startup_summary_samples(&self.effect_graph_startup_summary_hit_samples);

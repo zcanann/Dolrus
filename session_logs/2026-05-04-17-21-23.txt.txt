@@ -1,0 +1,29 @@
+Session log 2026-05-04 17:21:23
+
+Goal:
+- Continue the GBA runtime-performance loop after chained runtime-safe tails.
+- Preserve evidence from live-shaped runs and avoid diagnostics artifacts.
+
+Changes:
+- Added `GbaMachineStepCollection::PerformanceCounters`.
+- Wired runtime linked sessions so `PerformanceCounters` enables ARM7TDMI counters without public step diagnostics, DMA diagnostics, runtime-boundary diagnostics, or deterministic observation windows.
+- Added primary-machine performance-counter recording to runtime diagnostics snapshots even when public step outcomes are not collected.
+- Added `app-headless gba-boot-smoke --step-collection performance-counters`.
+- Documented the new capture in `docs/architecture/gba-performance-next-architecture-wins.md`.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine gba_machine_step_collection -- --nocapture`
+- `cargo test -p app-headless boot_smoke_command::tests::parse_boot_smoke_options_accepts_performance_counter_step_collection -- --nocapture`
+- `cargo test -p runtime-gba-session --lib`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --scenario idle --duration-seconds 3 --gba-count 1 --step-collection performance-counters --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-performance-counters-2026-05-04.json"`
+- `cargo test --workspace`
+
+Results:
+- Mario & Luigi reaches `VisibleProgress` in performance-counter mode with `load_ms=652`, `first_frame_ms=98`, `frames=169`, `unique=63`, and `nonblank_unique=63`.
+- The capture now reports live-shaped ARM7TDMI counters with `arm7tdmi_counters=true`.
+- Remaining live-shaped pressure is still store/fence and span-shape dominated: `direct_safe_store_fences=[dma_post_instruction=12523,interrupt_irq_delay=5940,display_deadline=1271,...]`, `direct_safe_missing_handlers=[thumb_load_store=24438,thumb_block_data_transfer=5194,...]`, and `direct_safe_span_runs=327321/470424/max15` with `span_blocked=7414`.
+
+Next:
+- Use `--step-collection performance-counters` for runtime triage when the fast path must remain live-shaped.
+- Next runtime slice should either make safe-IO store execution span-aware or move to durable graph/mixed-span IR lowering. More diagnostics-only counter chasing is now suspect unless the question specifically requires execution diagnostics.
