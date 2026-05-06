@@ -1,3 +1,5 @@
+use common_errors::DolrusError;
+use common_types::ScratchVec;
 use emulation_gba_io::{
     GBA_IO_REGISTER_FIFO_A_HI_OFFSET, GBA_IO_REGISTER_FIFO_A_LO_OFFSET, GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND1CNT_LO_OFFSET,
     GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, GBA_IO_REGISTER_SOUND2CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND2CNT_LO_OFFSET, GBA_IO_REGISTER_SOUND3CNT_HI_OFFSET,
@@ -5,9 +7,12 @@ use emulation_gba_io::{
     GBA_IO_REGISTER_SOUNDBIAS_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET,
     GBA_IO_REGISTER_WAVE_RAM0_LO_OFFSET, GbaIoRegisterBank,
 };
-use emulation_gba_timers::{GbaTimerController, GbaTimerId, GbaTimerStepOutcome};
+use emulation_gba_timers::{GbaTimerController, GbaTimerId, GbaTimerStepChunk};
 
-use crate::{GbaAudioBiasControl, GbaAudioController, GbaAudioDirectSoundChannelId, GbaAudioDirectSoundControl, GbaAudioEnableControl, GbaAudioStereoSample};
+use crate::{
+    GbaAudioBiasControl, GbaAudioController, GbaAudioDirectSoundChannelId, GbaAudioDirectSoundControl, GbaAudioEnableControl, GbaAudioStereoSample,
+    GbaAudioTimerStepOutcome,
+};
 
 #[test]
 fn parses_direct_sound_control_enable_and_bias_bits() {
@@ -53,10 +58,7 @@ fn resets_direct_sound_fifo_queues_from_write_only_soundcnt_hi_bits() {
         .write_control(&mut register_bank, GbaTimerId::Timer0, 0x0080)
         .unwrap();
 
-    let timer_step_outcome = timer_controller.step(&mut register_bank, 1).unwrap();
-    let audio_step_outcome = audio_controller
-        .sample_timer_overflows(&register_bank, &timer_step_outcome)
-        .unwrap();
+    let audio_step_outcome = sample_timer_overflows(&mut audio_controller, &mut register_bank, &mut timer_controller, 1).unwrap();
     let channel_a_summary = audio_step_outcome.direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA);
     let channel_b_summary = audio_step_outcome.direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelB);
 
@@ -165,10 +167,7 @@ fn audio_mmio_halfword_writes_route_control_and_bias_registers_through_the_audio
         .write_control(&mut register_bank, GbaTimerId::Timer0, 0x0080)
         .unwrap();
 
-    let timer_step_outcome = timer_controller.step(&mut register_bank, 1).unwrap();
-    let audio_step_outcome = audio_controller
-        .sample_timer_overflows(&register_bank, &timer_step_outcome)
-        .unwrap();
+    let audio_step_outcome = sample_timer_overflows(&mut audio_controller, &mut register_bank, &mut timer_controller, 1).unwrap();
     let channel_a_summary = audio_step_outcome.direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA);
 
     assert_eq!(
@@ -1159,10 +1158,7 @@ fn current_mixed_stereo_sample_routes_direct_sound_with_stereo_volume_and_bias()
         .write_control(&mut register_bank, GbaTimerId::Timer0, 0x0080)
         .unwrap();
 
-    let timer_step_outcome = timer_controller.step(&mut register_bank, 1).unwrap();
-    audio_controller
-        .sample_timer_overflows(&register_bank, &timer_step_outcome)
-        .unwrap();
+    sample_timer_overflows(&mut audio_controller, &mut register_bank, &mut timer_controller, 1).unwrap();
 
     assert_eq!(
         audio_controller
@@ -1195,17 +1191,12 @@ fn step_cycles_produces_stereo_samples_at_soundbias_intervals_from_the_current_m
         .write_control(&mut register_bank, GbaTimerId::Timer0, 0x0080)
         .unwrap();
 
-    let seed_timer_step_outcome = timer_controller.step(&mut register_bank, 1).unwrap();
-    audio_controller
-        .sample_timer_overflows(&register_bank, &seed_timer_step_outcome)
-        .unwrap();
+    sample_timer_overflows(&mut audio_controller, &mut register_bank, &mut timer_controller, 1).unwrap();
     let expected_sample = audio_controller
         .current_mixed_stereo_sample(&register_bank)
         .unwrap();
 
-    let audio_step_outcome = audio_controller
-        .step_cycles(&mut register_bank, 256, &GbaTimerStepOutcome::default())
-        .unwrap();
+    let audio_step_outcome = step_audio_cycles(&mut audio_controller, &mut register_bank, 256).unwrap();
 
     assert_eq!(audio_step_outcome.produced_stereo_samples(), &[expected_sample, expected_sample]);
 }
@@ -1230,10 +1221,7 @@ fn step_cycles_respects_soundbias_resolution_changes_when_counting_produced_samp
         .write_control(&mut register_bank, GbaTimerId::Timer0, 0x0080)
         .unwrap();
 
-    let seed_timer_step_outcome = timer_controller.step(&mut register_bank, 1).unwrap();
-    audio_controller
-        .sample_timer_overflows(&register_bank, &seed_timer_step_outcome)
-        .unwrap();
+    sample_timer_overflows(&mut audio_controller, &mut register_bank, &mut timer_controller, 1).unwrap();
     let expected_sample = audio_controller
         .current_mixed_stereo_sample(&register_bank)
         .unwrap();
@@ -1241,16 +1229,12 @@ fn step_cycles_respects_soundbias_resolution_changes_when_counting_produced_samp
     audio_controller
         .write_bias_control(&mut register_bank, 0x8000)
         .unwrap();
-    let fast_resolution_outcome = audio_controller
-        .step_cycles(&mut register_bank, 256, &GbaTimerStepOutcome::default())
-        .unwrap();
+    let fast_resolution_outcome = step_audio_cycles(&mut audio_controller, &mut register_bank, 256).unwrap();
 
     audio_controller
         .write_bias_control(&mut register_bank, 0x4000)
         .unwrap();
-    let slower_resolution_outcome = audio_controller
-        .step_cycles(&mut register_bank, 256, &GbaTimerStepOutcome::default())
-        .unwrap();
+    let slower_resolution_outcome = step_audio_cycles(&mut audio_controller, &mut register_bank, 256).unwrap();
 
     assert_eq!(fast_resolution_outcome.produced_stereo_samples(), &[expected_sample, expected_sample]);
     assert_eq!(slower_resolution_outcome.produced_stereo_samples(), &[expected_sample]);
@@ -1273,10 +1257,7 @@ fn audio_mmio_word_writes_route_fifo_accesses_through_the_audio_controller() {
         .write_control(&mut register_bank, GbaTimerId::Timer0, 0x0080)
         .unwrap();
 
-    let timer_step_outcome = timer_controller.step(&mut register_bank, 1).unwrap();
-    let audio_step_outcome = audio_controller
-        .sample_timer_overflows(&register_bank, &timer_step_outcome)
-        .unwrap();
+    let audio_step_outcome = sample_timer_overflows(&mut audio_controller, &mut register_bank, &mut timer_controller, 1).unwrap();
     let channel_a_summary = audio_step_outcome.direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA);
 
     assert_eq!(channel_a_summary.sample_count(), 1);
@@ -1400,14 +1381,8 @@ fn samples_channel_a_from_timer_zero_and_requests_dma_refill_once_the_fifo_drops
         .write_control(&mut register_bank, GbaTimerId::Timer0, 0x0080)
         .unwrap();
 
-    let timer_step_outcome = timer_controller.step(&mut register_bank, 4).unwrap();
-    let audio_step_outcome = audio_controller
-        .sample_timer_overflows(&register_bank, &timer_step_outcome)
-        .unwrap();
-    let continued_timer_step_outcome = timer_controller.step(&mut register_bank, 2).unwrap();
-    let continued_audio_step_outcome = audio_controller
-        .sample_timer_overflows(&register_bank, &continued_timer_step_outcome)
-        .unwrap();
+    let audio_step_outcome = sample_timer_overflows(&mut audio_controller, &mut register_bank, &mut timer_controller, 4).unwrap();
+    let continued_audio_step_outcome = sample_timer_overflows(&mut audio_controller, &mut register_bank, &mut timer_controller, 2).unwrap();
 
     let channel_a_summary = audio_step_outcome.direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA);
     let continued_channel_a_summary = continued_audio_step_outcome.direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA);
@@ -1447,10 +1422,7 @@ fn records_the_later_timer_overflow_that_first_requests_a_dma_refill() {
         .write_control(&mut register_bank, GbaTimerId::Timer0, 0x0080)
         .unwrap();
 
-    let timer_step_outcome = timer_controller.step(&mut register_bank, 5).unwrap();
-    let audio_step_outcome = audio_controller
-        .sample_timer_overflows(&register_bank, &timer_step_outcome)
-        .unwrap();
+    let audio_step_outcome = sample_timer_overflows(&mut audio_controller, &mut register_bank, &mut timer_controller, 5).unwrap();
     let channel_a_summary = audio_step_outcome.direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA);
 
     assert_eq!(channel_a_summary.sample_count(), 2);
@@ -1480,10 +1452,7 @@ fn samples_channel_b_from_timer_one_when_soundcnt_hi_selects_timer_one() {
         .write_control(&mut register_bank, GbaTimerId::Timer1, 0x0080)
         .unwrap();
 
-    let timer_step_outcome = timer_controller.step(&mut register_bank, 1).unwrap();
-    let audio_step_outcome = audio_controller
-        .sample_timer_overflows(&register_bank, &timer_step_outcome)
-        .unwrap();
+    let audio_step_outcome = sample_timer_overflows(&mut audio_controller, &mut register_bank, &mut timer_controller, 1).unwrap();
 
     let channel_a_summary = audio_step_outcome.direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelA);
     let channel_b_summary = audio_step_outcome.direct_sound_summary(GbaAudioDirectSoundChannelId::ChannelB);
@@ -1507,17 +1476,11 @@ fn leaves_direct_sound_state_idle_while_master_audio_is_disabled() {
         .write_control(&mut register_bank, GbaTimerId::Timer0, 0x0080)
         .unwrap();
 
-    let timer_step_outcome = timer_controller.step(&mut register_bank, 1).unwrap();
-    let audio_step_outcome = audio_controller
-        .sample_timer_overflows(&register_bank, &timer_step_outcome)
-        .unwrap();
+    let audio_step_outcome = sample_timer_overflows(&mut audio_controller, &mut register_bank, &mut timer_controller, 1).unwrap();
     audio_controller
         .write_enable_control(&mut register_bank, 0x0080)
         .unwrap();
-    let enabled_timer_step_outcome = timer_controller.step(&mut register_bank, 1).unwrap();
-    let enabled_audio_step_outcome = audio_controller
-        .sample_timer_overflows(&register_bank, &enabled_timer_step_outcome)
-        .unwrap();
+    let enabled_audio_step_outcome = sample_timer_overflows(&mut audio_controller, &mut register_bank, &mut timer_controller, 1).unwrap();
 
     assert_eq!(
         audio_step_outcome
@@ -1559,6 +1522,46 @@ fn mirrors_fifo_writes_into_the_mmio_register_window_with_mgba_style_readback() 
             .unwrap(),
         0x0000
     );
+}
+
+fn sample_timer_overflows(
+    audio_controller: &mut GbaAudioController,
+    register_bank: &mut GbaIoRegisterBank,
+    timer_controller: &mut GbaTimerController,
+    elapsed_cycles: u32,
+) -> Result<GbaAudioTimerStepOutcome, DolrusError> {
+    let (timer_step_chunk, timer_overflow_cycle_count_scratch) = step_timer(timer_controller, register_bank, elapsed_cycles)?;
+    let audio_step_chunk = audio_controller.sample_timer_overflow_chunk(register_bank, timer_step_chunk, timer_overflow_cycle_count_scratch.as_slice())?;
+    Ok(GbaAudioTimerStepOutcome::from_chunk(audio_step_chunk, &[]))
+}
+
+fn step_timer(
+    timer_controller: &mut GbaTimerController,
+    register_bank: &mut GbaIoRegisterBank,
+    elapsed_cycles: u32,
+) -> Result<(GbaTimerStepChunk, ScratchVec<u32>), DolrusError> {
+    let mut overflow_post_event_cycle_count_scratch = ScratchVec::new();
+    let timer_step_chunk = timer_controller.step_into_scratch(register_bank, elapsed_cycles, &mut overflow_post_event_cycle_count_scratch)?;
+    Ok((timer_step_chunk, overflow_post_event_cycle_count_scratch))
+}
+
+fn step_audio_cycles(
+    audio_controller: &mut GbaAudioController,
+    register_bank: &mut GbaIoRegisterBank,
+    elapsed_cycles: u32,
+) -> Result<GbaAudioTimerStepOutcome, DolrusError> {
+    let mut produced_stereo_sample_scratch = ScratchVec::new();
+    let audio_step_chunk = audio_controller.step_cycles_into_scratch(
+        register_bank,
+        elapsed_cycles,
+        GbaTimerStepChunk::default(),
+        &[],
+        &mut produced_stereo_sample_scratch,
+    )?;
+    Ok(GbaAudioTimerStepOutcome::from_chunk(
+        audio_step_chunk,
+        produced_stereo_sample_scratch.as_slice(),
+    ))
 }
 
 fn read_register_word(

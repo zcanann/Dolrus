@@ -1,12 +1,12 @@
 use common_errors::DolrusError;
 use common_types::{ScratchSpan, ScratchVec};
 use emulation_gba_io::{GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, GbaIoRegisterBank};
-use emulation_gba_timers::{GbaTimerId, GbaTimerStepChunk, GbaTimerStepOutcome};
+use emulation_gba_timers::{GbaTimerId, GbaTimerStepChunk};
 
 use crate::gba_audio_timer_step_outcome::{record_audio_sample_summary, record_produced_stereo_sample_in_scratch};
 use crate::{
     GBA_AUDIO_DIRECT_SOUND_CHANNEL_COUNT, GbaAudioBiasControl, GbaAudioDirectSoundChannelId, GbaAudioDirectSoundControl, GbaAudioDirectSoundStepSummary,
-    GbaAudioPsgMixControl, GbaAudioStereoSample, GbaAudioTimerStepChunk, GbaAudioTimerStepOutcome,
+    GbaAudioPsgMixControl, GbaAudioStereoSample, GbaAudioTimerStepChunk,
 };
 
 use super::GbaAudioController;
@@ -75,13 +75,14 @@ impl GbaAudioController {
         ))
     }
 
-    pub fn sample_timer_overflows(
+    pub fn sample_timer_overflow_chunk(
         &mut self,
         register_bank: &GbaIoRegisterBank,
-        timer_step_outcome: &GbaTimerStepOutcome,
-    ) -> Result<GbaAudioTimerStepOutcome, DolrusError> {
+        timer_step_chunk: GbaTimerStepChunk,
+        timer_overflow_cycle_counts: &[u32],
+    ) -> Result<GbaAudioTimerStepChunk, DolrusError> {
         if !self.master_audio_enabled() {
-            return Ok(GbaAudioTimerStepOutcome::default());
+            return Ok(GbaAudioTimerStepChunk::default());
         }
 
         let direct_sound_control = self.read_direct_sound_control(register_bank)?;
@@ -89,48 +90,19 @@ impl GbaAudioController {
 
         for channel_id in GbaAudioDirectSoundChannelId::ALL {
             let timer_id = direct_sound_control.timer_id(channel_id);
-            let overflow_count = timer_step_outcome.overflow_count(timer_id);
+            let overflow_count = timer_step_chunk.overflow_count(timer_id);
+            let overflow_post_event_cycle_counts = timer_step_chunk.overflow_post_event_cycle_counts(timer_overflow_cycle_counts, timer_id);
 
             for overflow_index in 0..overflow_count {
-                let sample_post_trigger_cycle_count = timer_step_outcome
-                    .overflow_post_event_cycle_count(timer_id, overflow_index)
+                let sample_post_trigger_cycle_count = overflow_post_event_cycle_counts
+                    .get(overflow_index as usize)
+                    .copied()
                     .ok_or_else(|| DolrusError::new("GBA audio direct sound overflow was missing its post-trigger cycle count"))?;
                 self.consume_direct_sound_overflow(channel_id, &mut direct_sound_summaries, sample_post_trigger_cycle_count);
             }
         }
 
-        Ok(GbaAudioTimerStepOutcome::from_chunk(
-            GbaAudioTimerStepChunk::new(direct_sound_summaries, ScratchSpan::empty()),
-            &[],
-        ))
-    }
-
-    #[deprecated(note = "Prefer step_cycles_into_scratch(...) so the caller owns reusable scratch and avoids owned audio step allocation.")]
-    #[doc(hidden)]
-    pub fn step_cycles(
-        &mut self,
-        register_bank: &mut GbaIoRegisterBank,
-        elapsed_cycles: u32,
-        timer_step_outcome: &GbaTimerStepOutcome,
-    ) -> Result<GbaAudioTimerStepOutcome, DolrusError> {
-        let mut timer_overflow_cycle_count_scratch = std::mem::take(&mut self.step_timer_overflow_cycle_count_scratch);
-        timer_overflow_cycle_count_scratch.reset();
-        let timer_step_chunk = timer_step_outcome_to_scratch_chunk(timer_step_outcome, &mut timer_overflow_cycle_count_scratch);
-        let mut produced_stereo_sample_scratch = std::mem::take(&mut self.step_produced_stereo_sample_scratch);
-        produced_stereo_sample_scratch.reset();
-        let audio_step_chunk = self.step_cycles_into_scratch(
-            register_bank,
-            elapsed_cycles,
-            timer_step_chunk,
-            timer_overflow_cycle_count_scratch.as_slice(),
-            &mut produced_stereo_sample_scratch,
-        )?;
-
-        let step_outcome = GbaAudioTimerStepOutcome::from_chunk(audio_step_chunk, produced_stereo_sample_scratch.as_slice());
-        self.step_timer_overflow_cycle_count_scratch = timer_overflow_cycle_count_scratch;
-        self.step_produced_stereo_sample_scratch = produced_stereo_sample_scratch;
-
-        Ok(step_outcome)
+        Ok(GbaAudioTimerStepChunk::new(direct_sound_summaries, ScratchSpan::empty()))
     }
 
     pub fn step_cycles_into_scratch(
@@ -411,22 +383,6 @@ fn next_direct_sound_overflow_event(
     }
 
     next_event
-}
-
-fn timer_step_outcome_to_scratch_chunk(
-    timer_step_outcome: &GbaTimerStepOutcome,
-    timer_overflow_cycle_count_scratch: &mut ScratchVec<u32>,
-) -> GbaTimerStepChunk {
-    let mut overflow_counts = [0u32; emulation_gba_timers::GBA_TIMER_COUNT];
-    let mut overflow_post_event_cycle_count_spans = [ScratchSpan::empty(); emulation_gba_timers::GBA_TIMER_COUNT];
-
-    for timer_id in emulation_gba_timers::GbaTimerId::ALL {
-        overflow_counts[timer_id.index()] = timer_step_outcome.overflow_count(timer_id);
-        overflow_post_event_cycle_count_spans[timer_id.index()] =
-            timer_overflow_cycle_count_scratch.extend_from_slice(timer_step_outcome.overflow_post_event_cycle_counts(timer_id));
-    }
-
-    GbaTimerStepChunk::new(overflow_counts, overflow_post_event_cycle_count_spans)
 }
 
 fn cycles_until_next_output_sample(

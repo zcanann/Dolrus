@@ -140,6 +140,7 @@ impl GbaAudioTimerStepOutcome {
         self.produced_stereo_samples.reset();
     }
 
+    #[cfg(test)]
     pub(crate) fn from_chunk(
         audio_step_chunk: GbaAudioTimerStepChunk,
         produced_stereo_samples: &[GbaAudioStereoSample],

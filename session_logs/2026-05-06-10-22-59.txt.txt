@@ -1,0 +1,23 @@
+Session goal:
+- Continue replacing owned transient step outcomes with caller-owned scratch/chunk APIs.
+
+Changes:
+- Removed `GbaTimerController::step`, the deprecated owned timer step shim.
+- Removed `GbaTimerStepOutcome` and its owned scratch storage entirely.
+- Removed deprecated `GbaAudioController::step_cycles`.
+- Replaced audio timer overflow sampling with `sample_timer_overflow_chunk(...)`, which accepts a timer step chunk plus caller-owned overflow scratch.
+- Removed controller-owned scratch fields that only existed to support the deprecated audio/timer shims.
+- Updated timer, audio, and one machine integration test to keep chunk records and scratch storage together.
+
+Why:
+- The runtime model should pass compact chunks plus reusable scratch through the pipeline, not materialize nested owned outcomes as adapters.
+- This keeps transient timer overflow metadata in one scratch vector with spans/handles, matching the ZII-style storage direction.
+
+Verification:
+- cargo test -p emulation-gba-timers
+- cargo test -p emulation-gba-audio
+- cargo test -p emulation-gba-machine machine_io_surface_integration_tests::audio_runtime_step_produces_samples_from_current_mix_state
+- cargo test --workspace
+
+Next:
+- Continue up the stack: `GbaMachine::step` and `GbaLinkedSession::step` are still deprecated owned outcome shims used heavily by tests. Migrate callers toward `step_into(...)` and delete the shims once usage is contained.

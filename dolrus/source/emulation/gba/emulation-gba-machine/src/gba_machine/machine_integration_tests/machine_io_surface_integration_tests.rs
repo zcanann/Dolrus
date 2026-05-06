@@ -1,3 +1,4 @@
+use common_types::ScratchVec;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_gba_audio::{GbaAudioDirectSoundChannelId, GbaAudioStereoSample};
 use emulation_gba_dma::GbaDmaChannelId;
@@ -565,10 +566,13 @@ fn machine_step_reports_produced_audio_samples_from_the_audio_output_seam() {
     machine
         .memory_map
         .with_io_register_bank_mut(|register_bank| {
-            let seed_timer_step_outcome = machine.timer_controller.step(register_bank, 1)?;
+            let mut timer_overflow_cycle_count_scratch = ScratchVec::new();
+            let seed_timer_step_chunk = machine
+                .timer_controller
+                .step_into_scratch(register_bank, 1, &mut timer_overflow_cycle_count_scratch)?;
             machine
                 .audio_controller
-                .sample_timer_overflows(register_bank, &seed_timer_step_outcome)?;
+                .sample_timer_overflow_chunk(register_bank, seed_timer_step_chunk, timer_overflow_cycle_count_scratch.as_slice())?;
             machine
                 .timer_controller
                 .write_control(register_bank, GbaTimerId::Timer0, 0x0000)
