@@ -1,0 +1,19 @@
+Session: 2026-05-05 22:44:39
+
+Goal
+- Keep cutting stale bridge complexity before building the proper proven-effect execution model.
+
+Changes
+- Extracted preproved run metadata helpers from `arm7tdmi_block_store.rs` into `arm7tdmi_preproved_run.rs`.
+- Moved the preproved memory-tail run record and keying helper into the same module.
+- Renamed the last stale boot-smoke `standard_graph_tail` diagnostic label to `standard_preproved_tail`.
+
+Why
+- Preproved run metadata is becoming its own concept, not incidental block-store plumbing.
+- Giving it a small module creates a better landing zone for the agreed effect-block lookup/execution structure.
+- The block store shed another self-contained chunk instead of accumulating more proof-system responsibility.
+
+Verification
+- `cargo test -p emulation-gba-machine preproved`
+- `cargo test -p app-headless boot_smoke_command::tests::top_named_counter_summary_reports_largest_nonzero_counters`
+- `cargo test --workspace`
