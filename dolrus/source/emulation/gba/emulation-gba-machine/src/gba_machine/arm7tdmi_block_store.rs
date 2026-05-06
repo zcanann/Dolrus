@@ -351,15 +351,15 @@ impl Arm7tdmiSharedRomBlockPreparedMetadata {
 
 #[derive(Clone, Debug)]
 struct Arm7tdmiSharedRomBlockPreproofMetadata {
-    runtime_safe_run_op_counts: Box<[u16]>,
-    memory_tail_direct_safe_run_op_counts: Box<[u16]>,
+    runtime_safe_run_op_counts: Arc<[u16]>,
+    memory_tail_direct_safe_run_op_counts: Arc<[u16]>,
 }
 
 impl Arm7tdmiSharedRomBlockPreproofMetadata {
     fn empty(op_count: usize) -> Self {
         Self {
-            runtime_safe_run_op_counts: vec![0; op_count].into_boxed_slice(),
-            memory_tail_direct_safe_run_op_counts: vec![0; op_count].into_boxed_slice(),
+            runtime_safe_run_op_counts: Arc::from(vec![0; op_count].into_boxed_slice()),
+            memory_tail_direct_safe_run_op_counts: Arc::from(vec![0; op_count].into_boxed_slice()),
         }
     }
 
@@ -369,9 +369,12 @@ impl Arm7tdmiSharedRomBlockPreproofMetadata {
         block_op_index: usize,
         max_effect_op_count: u16,
     ) -> Option<Self> {
-        let mut preproof_metadata = self.clone();
-        preproof_metadata.mark_preproved_runtime_safe_run_op_count(prepared_metadata, block_op_index, max_effect_op_count)?;
-        Some(preproof_metadata)
+        let mut runtime_safe_run_op_counts = self.runtime_safe_run_op_counts.to_vec();
+        mark_shared_rom_preproved_runtime_safe_run_op_count(&mut runtime_safe_run_op_counts, prepared_metadata, block_op_index, max_effect_op_count)?;
+        Some(Self {
+            runtime_safe_run_op_counts: Arc::from(runtime_safe_run_op_counts.into_boxed_slice()),
+            memory_tail_direct_safe_run_op_counts: Arc::clone(&self.memory_tail_direct_safe_run_op_counts),
+        })
     }
 
     fn with_preproved_memory_tail_direct_safe_run_op_count(
@@ -379,61 +382,68 @@ impl Arm7tdmiSharedRomBlockPreproofMetadata {
         block_op_index: usize,
         direct_safe_memory_plan_run_op_count: u16,
     ) -> Option<Self> {
-        let mut preproof_metadata = self.clone();
-        preproof_metadata.mark_preproved_memory_tail_direct_safe_run_op_count(block_op_index, direct_safe_memory_plan_run_op_count)?;
-        Some(preproof_metadata)
+        let mut memory_tail_direct_safe_run_op_counts = self.memory_tail_direct_safe_run_op_counts.to_vec();
+        mark_shared_rom_preproved_memory_tail_direct_safe_run_op_count(
+            &mut memory_tail_direct_safe_run_op_counts,
+            block_op_index,
+            direct_safe_memory_plan_run_op_count,
+        )?;
+        Some(Self {
+            runtime_safe_run_op_counts: Arc::clone(&self.runtime_safe_run_op_counts),
+            memory_tail_direct_safe_run_op_counts: Arc::from(memory_tail_direct_safe_run_op_counts.into_boxed_slice()),
+        })
+    }
+}
+
+fn mark_shared_rom_preproved_runtime_safe_run_op_count(
+    runtime_safe_run_op_counts: &mut [u16],
+    prepared_metadata: &Arm7tdmiSharedRomBlockPreparedMetadata,
+    block_op_index: usize,
+    max_effect_op_count: u16,
+) -> Option<u16> {
+    if max_effect_op_count == 0 {
+        return None;
+    }
+    prepared_metadata.ops.get(block_op_index)?;
+    let preproved_effect_op_count = usize::from(max_effect_op_count).min(prepared_metadata.ops.len().checked_sub(block_op_index)?);
+    let run_end_index = block_op_index.checked_add(preproved_effect_op_count)?;
+    for op_index in block_op_index..run_end_index {
+        let runtime_safe_op_count = prepared_metadata
+            .ops
+            .get(op_index)?
+            .runtime_safe_active_tail_op_count;
+        if runtime_safe_op_count == 0 {
+            continue;
+        }
+
+        let remaining_preproved_effect_op_count = u16::try_from(run_end_index.checked_sub(op_index)?).ok()?;
+        let preproved_runtime_safe_run_op_count = runtime_safe_run_op_counts.get_mut(op_index)?;
+        *preproved_runtime_safe_run_op_count = (*preproved_runtime_safe_run_op_count).max(runtime_safe_op_count.min(remaining_preproved_effect_op_count));
     }
 
-    fn mark_preproved_runtime_safe_run_op_count(
-        &mut self,
-        prepared_metadata: &Arm7tdmiSharedRomBlockPreparedMetadata,
-        block_op_index: usize,
-        max_effect_op_count: u16,
-    ) -> Option<u16> {
-        if max_effect_op_count == 0 {
-            return None;
-        }
-        prepared_metadata.ops.get(block_op_index)?;
-        let preproved_effect_op_count = usize::from(max_effect_op_count).min(prepared_metadata.ops.len().checked_sub(block_op_index)?);
-        let run_end_index = block_op_index.checked_add(preproved_effect_op_count)?;
-        for op_index in block_op_index..run_end_index {
-            let runtime_safe_op_count = prepared_metadata
-                .ops
-                .get(op_index)?
-                .runtime_safe_active_tail_op_count;
-            if runtime_safe_op_count == 0 {
-                continue;
-            }
+    Some(max_effect_op_count)
+}
 
-            let remaining_preproved_effect_op_count = u16::try_from(run_end_index.checked_sub(op_index)?).ok()?;
-            let preproved_runtime_safe_run_op_count = self.runtime_safe_run_op_counts.get_mut(op_index)?;
-            *preproved_runtime_safe_run_op_count = (*preproved_runtime_safe_run_op_count).max(runtime_safe_op_count.min(remaining_preproved_effect_op_count));
-        }
-
-        Some(max_effect_op_count)
+fn mark_shared_rom_preproved_memory_tail_direct_safe_run_op_count(
+    memory_tail_direct_safe_run_op_counts: &mut [u16],
+    block_op_index: usize,
+    direct_safe_memory_plan_run_op_count: u16,
+) -> Option<u16> {
+    memory_tail_direct_safe_run_op_counts.get(block_op_index)?;
+    let run_op_count = usize::from(direct_safe_memory_plan_run_op_count);
+    let run_end_index = block_op_index.checked_add(run_op_count)?;
+    if run_end_index > memory_tail_direct_safe_run_op_counts.len() {
+        return None;
     }
 
-    fn mark_preproved_memory_tail_direct_safe_run_op_count(
-        &mut self,
-        block_op_index: usize,
-        direct_safe_memory_plan_run_op_count: u16,
-    ) -> Option<u16> {
-        self.memory_tail_direct_safe_run_op_counts.get(block_op_index)?;
-        let run_op_count = usize::from(direct_safe_memory_plan_run_op_count);
-        let run_end_index = block_op_index.checked_add(run_op_count)?;
-        if run_end_index > self.memory_tail_direct_safe_run_op_counts.len() {
-            return None;
-        }
-
-        for (op_offset, preproof_run_op_count) in self.memory_tail_direct_safe_run_op_counts[block_op_index..run_end_index]
-            .iter_mut()
-            .enumerate()
-        {
-            *preproof_run_op_count = direct_safe_memory_plan_run_op_count.saturating_sub(u16::try_from(op_offset).ok()?);
-        }
-
-        Some(direct_safe_memory_plan_run_op_count)
+    for (op_offset, preproof_run_op_count) in memory_tail_direct_safe_run_op_counts[block_op_index..run_end_index]
+        .iter_mut()
+        .enumerate()
+    {
+        *preproof_run_op_count = direct_safe_memory_plan_run_op_count.saturating_sub(u16::try_from(op_offset).ok()?);
     }
+
+    Some(direct_safe_memory_plan_run_op_count)
 }
 
 #[derive(Clone, Debug)]

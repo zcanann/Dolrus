@@ -159,6 +159,12 @@ fn shared_rom_preproof_upgrade_reuses_prepared_metadata() {
     let upgraded_metadata = metadata.with_preproved_runtime_safe_run_op_count(0, 2).unwrap();
 
     assert!(Arc::ptr_eq(&metadata.prepared_metadata, &upgraded_metadata.prepared_metadata));
+    assert!(Arc::ptr_eq(
+        &metadata.preproof_metadata.memory_tail_direct_safe_run_op_counts,
+        &upgraded_metadata
+            .preproof_metadata
+            .memory_tail_direct_safe_run_op_counts
+    ));
     assert_eq!(metadata.preproof_metadata.runtime_safe_run_op_counts.as_ref(), &[0, 0]);
     assert_eq!(
         upgraded_metadata
@@ -166,6 +172,23 @@ fn shared_rom_preproof_upgrade_reuses_prepared_metadata() {
             .runtime_safe_run_op_counts
             .as_ref(),
         &[2, 1]
+    );
+
+    let memory_upgraded_metadata = upgraded_metadata
+        .with_preproved_memory_tail_direct_safe_run_op_count(0, 1)
+        .unwrap();
+    assert!(Arc::ptr_eq(
+        &upgraded_metadata.preproof_metadata.runtime_safe_run_op_counts,
+        &memory_upgraded_metadata
+            .preproof_metadata
+            .runtime_safe_run_op_counts
+    ));
+    assert_eq!(
+        memory_upgraded_metadata
+            .preproof_metadata
+            .memory_tail_direct_safe_run_op_counts
+            .as_ref(),
+        &[1, 0]
     );
 }
 

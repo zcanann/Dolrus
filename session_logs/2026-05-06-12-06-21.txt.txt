@@ -1,0 +1,20 @@
+Goal:
+- Keep shrinking shared ROM preproof publication cost after splitting preproof counts from prepared metadata.
+
+Changes:
+- Changed shared ROM preproof count slices from boxed slices to independently shared `Arc<[u16]>` slices.
+- Runtime-safe preproof updates now copy only the runtime-safe count slice and reuse the memory-tail direct-safe count slice.
+- Memory-tail direct-safe preproof updates now copy only the memory-tail count slice and reuse the runtime-safe count slice.
+- Strengthened the shared ROM preproof regression test to assert untouched proof-family slices remain shared across upgrades.
+
+Why:
+- The previous split stopped cloning immutable prepared analysis, but each proof update still cloned both compact preproof arrays.
+- This keeps the mutable overlay compact and independently reusable, closer to the desired ZII/handle-style model where unrelated transient/proof state is not rebuilt together.
+
+Verification:
+- `cargo test -p emulation-gba-machine shared_rom_preproof_upgrade_reuses_prepared_metadata`
+- `cargo test -p emulation-gba-machine arm7tdmi_block_store`
+- `cargo test --workspace`
+
+Next:
+- Continue toward lane-owned mutable overlays or arena-backed proof records so shared ROM proof publication can update records directly instead of replacing metadata entries.
