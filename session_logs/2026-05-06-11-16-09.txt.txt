@@ -1,0 +1,20 @@
+Goal:
+- Continue removing transient allocation and old block-build complexity from the GBA effect/block execution path.
+
+Changes:
+- Changed local decoded block slab commits to append op metadata once and then compute runtime-safe, register-only, and direct-safe memory run counts in place over the appended slab range.
+- Removed the old forward-probing helper that built runtime-safe active-tail counts by rescanning ahead from every op.
+- Updated shared ROM prepared metadata to compute runtime-safe active-tail counts in the same reverse pass used for other run counts.
+
+Why:
+- The local block store already owns recycled slab storage; building temporary run-count vectors before copying into that slab was unnecessary scratch.
+- Runtime-safe active-tail count preparation is now linear for each block instead of repeatedly walking forward.
+- This keeps the cache warmer for the real objective: preprove effects and execute prepared effect/block runs from compact storage instead of paying ARM line-by-line overhead.
+
+Verification:
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next:
+- Keep cutting per-block/per-sample scratch in the block cache and runtime graph bridge.
+- Revisit shared ROM prepared metadata: it still has separate boxed side arrays, which may be a future packing/arena target if it remains on the long-term path.

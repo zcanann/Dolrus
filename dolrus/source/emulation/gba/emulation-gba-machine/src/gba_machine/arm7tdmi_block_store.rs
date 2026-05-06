@@ -276,14 +276,22 @@ impl Arm7tdmiSharedRomBlockPreparedMetadata {
         execution_mode: ArmExecutionMode,
         _prefix_metadata: DecodedBlockPrefixMetadata,
     ) -> Self {
-        let runtime_safe_active_tail_op_counts = runtime_safe_active_tail_op_counts(block_ops);
+        let mut runtime_safe_active_tail_op_counts = vec![0u16; block_ops.len()];
         let mut register_only_run_op_counts = vec![0u16; block_ops.len()];
         let mut direct_safe_memory_plan_run_op_counts = vec![0u16; block_ops.len()];
+        let mut next_runtime_safe_break_op_offset = block_ops.len();
         let mut next_register_only_break_op_offset = block_ops.len();
         let mut next_register_only_handler_kind = None;
         let mut next_direct_safe_memory_plan_break_op_offset = block_ops.len();
         for block_op_offset in (0..block_ops.len()).rev() {
             let block_op = block_ops[block_op_offset];
+            if block_op_can_continue_runtime_safe_active_tail(block_op) {
+                let contiguous_run_op_count = next_runtime_safe_break_op_offset.saturating_sub(block_op_offset);
+                runtime_safe_active_tail_op_counts[block_op_offset] = u16::try_from(contiguous_run_op_count).unwrap_or(u16::MAX);
+            } else {
+                next_runtime_safe_break_op_offset = block_op_offset;
+            }
+
             if block_op_is_register_only_run_candidate_for_execution_mode(block_op, execution_mode) {
                 if next_register_only_handler_kind != Some(block_op.handler_kind) {
                     next_register_only_break_op_offset = block_op_offset.saturating_add(1);
@@ -801,40 +809,11 @@ impl DecodedBlockOpSlab {
         execution_mode: ArmExecutionMode,
         _prefix_metadata: DecodedBlockPrefixMetadata,
     ) {
-        let next_len = self.len().saturating_add(block_ops.len());
+        let block_start_index = self.len();
+        let next_len = block_start_index.saturating_add(block_ops.len());
         self.reserve_min_capacity(next_len);
-        let runtime_safe_active_tail_op_counts = runtime_safe_active_tail_op_counts(block_ops);
-        let mut register_only_run_op_counts = vec![0u16; block_ops.len()];
-        let mut direct_safe_memory_plan_run_op_counts = vec![0u16; block_ops.len()];
-        let mut next_register_only_break_op_offset = block_ops.len();
-        let mut next_register_only_handler_kind = None;
-        let mut next_direct_safe_memory_plan_break_op_offset = block_ops.len();
-        for block_op_offset in (0..block_ops.len()).rev() {
-            let block_op = block_ops[block_op_offset];
-            if block_op_is_register_only_run_candidate_for_execution_mode(block_op, execution_mode) {
-                if next_register_only_handler_kind != Some(block_op.handler_kind) {
-                    next_register_only_break_op_offset = block_op_offset.saturating_add(1);
-                    next_register_only_handler_kind = Some(block_op.handler_kind);
-                }
 
-                register_only_run_op_counts[block_op_offset] =
-                    u16::try_from(next_register_only_break_op_offset.saturating_sub(block_op_offset)).unwrap_or(u16::MAX);
-            } else {
-                next_register_only_break_op_offset = block_op_offset;
-                next_register_only_handler_kind = None;
-            }
-
-            let memory_plan_kind = GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op(block_op);
-            if !memory_plan_kind.is_runtime_safe_active_tail_direct_safe_run_candidate() {
-                next_direct_safe_memory_plan_break_op_offset = block_op_offset;
-                continue;
-            }
-
-            let contiguous_run_op_count = next_direct_safe_memory_plan_break_op_offset.saturating_sub(block_op_offset);
-            direct_safe_memory_plan_run_op_counts[block_op_offset] = u16::try_from(contiguous_run_op_count).unwrap_or(u16::MAX);
-        }
-
-        for (block_op_offset, &block_op) in block_ops.iter().enumerate() {
+        for &block_op in block_ops {
             let instruction_fetch_timing_plan =
                 GbaMachineArm7tdmiInstructionFetchTimingPlan::new(GbaMachineArm7tdmiAccessRegion::from_address(block_op.instruction_address), execution_mode);
             let register_only_internal_wait_kind = GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::from_block_op(block_op);
@@ -848,12 +827,49 @@ impl DecodedBlockOpSlab {
                 arm_register_only_effect,
                 thumb_register_only_effect,
                 memory_plan_kind,
-                runtime_safe_active_tail_op_counts[block_op_offset],
-                register_only_run_op_counts[block_op_offset],
-                direct_safe_memory_plan_run_op_counts[block_op_offset],
+                0,
+                0,
+                0,
                 0,
                 0,
             );
+        }
+
+        let mut next_runtime_safe_break_op_offset = block_ops.len();
+        let mut next_register_only_break_op_offset = block_ops.len();
+        let mut next_register_only_handler_kind = None;
+        let mut next_direct_safe_memory_plan_break_op_offset = block_ops.len();
+        for block_op_offset in (0..block_ops.len()).rev() {
+            let block_op = block_ops[block_op_offset];
+            let slab_index = block_start_index.saturating_add(block_op_offset);
+            if block_op_can_continue_runtime_safe_active_tail(block_op) {
+                let contiguous_run_op_count = next_runtime_safe_break_op_offset.saturating_sub(block_op_offset);
+                self.runtime_safe_active_tail_op_counts[slab_index] = u16::try_from(contiguous_run_op_count).unwrap_or(u16::MAX);
+            } else {
+                next_runtime_safe_break_op_offset = block_op_offset;
+            }
+
+            if block_op_is_register_only_run_candidate_for_execution_mode(block_op, execution_mode) {
+                if next_register_only_handler_kind != Some(block_op.handler_kind) {
+                    next_register_only_break_op_offset = block_op_offset.saturating_add(1);
+                    next_register_only_handler_kind = Some(block_op.handler_kind);
+                }
+
+                self.register_only_run_op_counts[slab_index] =
+                    u16::try_from(next_register_only_break_op_offset.saturating_sub(block_op_offset)).unwrap_or(u16::MAX);
+            } else {
+                next_register_only_break_op_offset = block_op_offset;
+                next_register_only_handler_kind = None;
+            }
+
+            let memory_plan_kind = self.memory_plan_kinds[slab_index];
+            if !memory_plan_kind.is_runtime_safe_active_tail_direct_safe_run_candidate() {
+                next_direct_safe_memory_plan_break_op_offset = block_op_offset;
+                continue;
+            }
+
+            let contiguous_run_op_count = next_direct_safe_memory_plan_break_op_offset.saturating_sub(block_op_offset);
+            self.direct_safe_memory_plan_run_op_counts[slab_index] = u16::try_from(contiguous_run_op_count).unwrap_or(u16::MAX);
         }
     }
 
@@ -1048,32 +1064,6 @@ impl DecodedBlockOpSlab {
     fn capacity(&self) -> usize {
         self.instruction_addresses.capacity()
     }
-}
-
-fn runtime_safe_active_tail_op_counts(block_ops: &[DecodedBlockOp]) -> Vec<u16> {
-    let mut runtime_safe_active_tail_op_counts = vec![0u16; block_ops.len()];
-    for block_op_offset in 0..block_ops.len() {
-        runtime_safe_active_tail_op_counts[block_op_offset] = runtime_safe_active_tail_op_count(block_ops, block_op_offset);
-    }
-    runtime_safe_active_tail_op_counts
-}
-
-fn runtime_safe_active_tail_op_count(
-    block_ops: &[DecodedBlockOp],
-    block_op_offset: usize,
-) -> u16 {
-    let mut safe_op_count = 0u16;
-    let mut candidate_op_offset = block_op_offset;
-    while let Some(candidate_block_op) = block_ops.get(candidate_op_offset).copied() {
-        if !block_op_can_continue_runtime_safe_active_tail(candidate_block_op) {
-            break;
-        }
-
-        safe_op_count = safe_op_count.saturating_add(1);
-        candidate_op_offset = candidate_op_offset.saturating_add(1);
-    }
-
-    safe_op_count
 }
 
 #[derive(Debug)]
