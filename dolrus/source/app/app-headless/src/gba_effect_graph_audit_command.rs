@@ -63,8 +63,10 @@ struct SerializableEffectGraphBundleSummary {
     dependency_count: usize,
     lookup_record_count: usize,
     executable_span_count: usize,
+    executable_effect_block_count: usize,
     executable_span_lowering_classes: Vec<SerializableEffectGraphExecutableSpanLoweringClassSummary>,
     executable_span_memory_effect_patterns: Vec<SerializableEffectGraphExecutableSpanMemoryEffectPatternSummary>,
+    executable_effect_block_memory_effect_patterns: Vec<SerializableEffectGraphExecutableSpanMemoryEffectPatternSummary>,
     first_summary_usable: bool,
 }
 
@@ -93,11 +95,59 @@ impl SerializableEffectGraphBundleSummary {
             dependency_count: stats.dependency_count(),
             lookup_record_count: stats.lookup_record_count(),
             executable_span_count: stats.executable_span_count(),
+            executable_effect_block_count: bundle.executable_effect_blocks().len(),
             executable_span_lowering_classes: executable_span_lowering_class_summaries(bundle),
             executable_span_memory_effect_patterns: executable_span_memory_effect_pattern_summaries(bundle),
+            executable_effect_block_memory_effect_patterns: executable_effect_block_memory_effect_pattern_summaries(bundle),
             first_summary_usable: stats.first_summary_usable(),
         }
     }
+}
+
+fn executable_effect_block_memory_effect_pattern_summaries(
+    bundle: &EffectGraphSummaryBundle
+) -> Vec<SerializableEffectGraphExecutableSpanMemoryEffectPatternSummary> {
+    let mut fill_candidate = SerializableEffectGraphExecutableSpanMemoryEffectPatternSummary {
+        label: "fill_candidate",
+        span_count: 0,
+        instruction_count: 0,
+    };
+    let mut table_init_candidate = SerializableEffectGraphExecutableSpanMemoryEffectPatternSummary {
+        label: "table_init_candidate",
+        span_count: 0,
+        instruction_count: 0,
+    };
+    let mut copy_candidate = SerializableEffectGraphExecutableSpanMemoryEffectPatternSummary {
+        label: "copy_candidate",
+        span_count: 0,
+        instruction_count: 0,
+    };
+    let mut block_memory_candidate = SerializableEffectGraphExecutableSpanMemoryEffectPatternSummary {
+        label: "block_memory_candidate",
+        span_count: 0,
+        instruction_count: 0,
+    };
+
+    for effect_block in bundle.executable_effect_blocks() {
+        let summary = match effect_block.memory_effect_pattern() {
+            EffectGraphMemoryEffectPattern::FillCandidate => &mut fill_candidate,
+            EffectGraphMemoryEffectPattern::TableInitCandidate => &mut table_init_candidate,
+            EffectGraphMemoryEffectPattern::CopyCandidate => &mut copy_candidate,
+            EffectGraphMemoryEffectPattern::BlockMemoryCandidate => &mut block_memory_candidate,
+            EffectGraphMemoryEffectPattern::GenericMemoryEffect | EffectGraphMemoryEffectPattern::None => continue,
+        };
+        summary.span_count = summary.span_count.saturating_add(1);
+        summary.instruction_count = summary
+            .instruction_count
+            .saturating_add(u64::from(effect_block.instruction_count()));
+    }
+
+    vec![
+        fill_candidate,
+        table_init_candidate,
+        copy_candidate,
+        block_memory_candidate,
+    ]
 }
 
 fn executable_span_memory_effect_pattern_summaries(bundle: &EffectGraphSummaryBundle) -> Vec<SerializableEffectGraphExecutableSpanMemoryEffectPatternSummary> {
@@ -394,15 +444,17 @@ fn print_bundle_summary(
     summary: &SerializableEffectGraphBundleSummary,
 ) {
     println!(
-        "{}: generation={} summaries={} dependencies={} lookup_records={} executable_spans={} lowerings=[{}] patterns=[{}] first_summary_usable={}",
+        "{}: generation={} summaries={} dependencies={} lookup_records={} executable_spans={} executable_effect_blocks={} lowerings=[{}] patterns=[{}] effect_block_patterns=[{}] first_summary_usable={}",
         label,
         summary.generation,
         summary.summary_count,
         summary.dependency_count,
         summary.lookup_record_count,
         summary.executable_span_count,
+        summary.executable_effect_block_count,
         executable_span_lowering_class_summary_label(&summary.executable_span_lowering_classes),
         executable_span_memory_effect_pattern_summary_label(&summary.executable_span_memory_effect_patterns),
+        executable_span_memory_effect_pattern_summary_label(&summary.executable_effect_block_memory_effect_patterns),
         summary.first_summary_usable
     );
 }

@@ -1,0 +1,31 @@
+Session: 2026-05-06 14:27:11
+
+Goal
+- Keep converting effect-graph analysis from passive labels into concrete data the runtime can eventually dispatch as semantic effect blocks.
+
+Changes
+- Added a compact handle-backed executable effect-block table to `EffectGraphSummaryBundle`.
+- Added `EffectGraphExecutableEffectBlockHandle` and `EffectGraphExecutableEffectBlockRecord`.
+- Added optional effect-block handles on executable spans using packed zero-as-none storage.
+- Only mints effect-block handles for meaningful memory-effect candidates:
+  - fill
+  - table-init
+  - copy
+  - block-memory
+- Requires the span entry to be the first memory-effect address before assigning an effect-block handle. Full spans with leading setup code remain ordinary executable spans; only their first-memory-effect tail can receive the effect-block handle.
+- Exposed `executable_effect_blocks` and effect-block pattern totals in `gba-effect-graph-audit` output.
+
+Why
+- The previous checkpoint could identify semantic memory-effect patterns but still stored them only as span labels.
+- This gives the next runtime slice a stable, contiguous table to look up by handle, preserving the ZII-ish direction: table data packed together, handles on referring records, no nested owned allocation trees, no unsafe code, and no RefCell/runtime-borrow shortcuts.
+
+Verification
+- `cargo fmt`
+- `cargo test -p emulation-common-effect-graph`
+- `cargo test -p app-headless gba_effect_graph_audit_command`
+- `cargo test --workspace`
+
+Next
+- Add invariant facts that prove base/data registers survive from graph proof to effect-block payload execution.
+- Start defining the tiny executor contract for fill/copy effect blocks.
+- Keep shrinking old PC-loop-specific fast paths once effect-block dispatch can own those cases.

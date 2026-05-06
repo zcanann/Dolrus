@@ -16,6 +16,19 @@ impl EffectGraphSummaryHandle {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Ord, PartialOrd, Hash)]
+pub struct EffectGraphExecutableEffectBlockHandle(u32);
+
+impl EffectGraphExecutableEffectBlockHandle {
+    pub const fn new(index: u32) -> Self {
+        Self(index)
+    }
+
+    pub const fn as_usize(self) -> usize {
+        self.0 as usize
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct EffectGraphSummaryLookupRecord {
     entry_address: u64,
@@ -250,10 +263,64 @@ pub enum EffectGraphExecutableSpanLoweringClass {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct EffectGraphExecutableEffectBlockRecord {
+    summary_handle: EffectGraphSummaryHandle,
+    span_entry_kind: EffectGraphExecutableSpanEntryKind,
+    memory_effect_pattern: EffectGraphMemoryEffectPattern,
+    entry_address: u64,
+    end_address_exclusive: u64,
+    instruction_set: EffectInstructionSet,
+    instruction_count: u32,
+}
+
+impl EffectGraphExecutableEffectBlockRecord {
+    const fn from_span(span: EffectGraphExecutableSpanRecord) -> Self {
+        Self {
+            summary_handle: span.summary_handle(),
+            span_entry_kind: span.entry_kind(),
+            memory_effect_pattern: span.memory_effect_pattern(),
+            entry_address: span.entry_address(),
+            end_address_exclusive: span.end_address_exclusive(),
+            instruction_set: span.instruction_set(),
+            instruction_count: span.instruction_count(),
+        }
+    }
+
+    pub const fn summary_handle(self) -> EffectGraphSummaryHandle {
+        self.summary_handle
+    }
+
+    pub const fn span_entry_kind(self) -> EffectGraphExecutableSpanEntryKind {
+        self.span_entry_kind
+    }
+
+    pub const fn memory_effect_pattern(self) -> EffectGraphMemoryEffectPattern {
+        self.memory_effect_pattern
+    }
+
+    pub const fn entry_address(self) -> u64 {
+        self.entry_address
+    }
+
+    pub const fn end_address_exclusive(self) -> u64 {
+        self.end_address_exclusive
+    }
+
+    pub const fn instruction_set(self) -> EffectInstructionSet {
+        self.instruction_set
+    }
+
+    pub const fn instruction_count(self) -> u32 {
+        self.instruction_count
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct EffectGraphExecutableSpanRecord {
     summary_handle: EffectGraphSummaryHandle,
     entry_kind: EffectGraphExecutableSpanEntryKind,
     lowering_class: EffectGraphExecutableSpanLoweringClass,
+    executable_effect_block_handle_plus_one: u32,
     entry_address: u64,
     end_address_exclusive: u64,
     instruction_set: EffectInstructionSet,
@@ -276,6 +343,7 @@ impl EffectGraphExecutableSpanRecord {
                 Some(lowering_class) => lowering_class,
                 None => EffectGraphExecutableSpanLoweringClass::StraightLineRegisterOnly,
             },
+            executable_effect_block_handle_plus_one: 0,
             entry_address: summary.entry_address(),
             end_address_exclusive: summary.end_address_exclusive(),
             instruction_set: summary.instruction_set(),
@@ -308,6 +376,7 @@ impl EffectGraphExecutableSpanRecord {
             summary_handle,
             entry_kind: EffectGraphExecutableSpanEntryKind::FirstMemoryEffect,
             lowering_class: EffectGraphExecutableSpanLoweringClass::FirstMemoryEffectTail,
+            executable_effect_block_handle_plus_one: 0,
             entry_address: first_memory_effect_address,
             end_address_exclusive: summary.end_address_exclusive(),
             instruction_set: summary.instruction_set(),
@@ -317,6 +386,14 @@ impl EffectGraphExecutableSpanRecord {
             memory_effect_pattern: summary.memory_effect_pattern(),
             first_memory_effect_address_plus_one: pack_optional_address(Some(first_memory_effect_address)),
         })
+    }
+
+    const fn with_executable_effect_block_handle(
+        mut self,
+        handle: EffectGraphExecutableEffectBlockHandle,
+    ) -> Self {
+        self.executable_effect_block_handle_plus_one = handle.0.saturating_add(1);
+        self
     }
 
     pub const fn summary_handle(self) -> EffectGraphSummaryHandle {
@@ -329,6 +406,14 @@ impl EffectGraphExecutableSpanRecord {
 
     pub const fn lowering_class(self) -> EffectGraphExecutableSpanLoweringClass {
         self.lowering_class
+    }
+
+    pub const fn executable_effect_block_handle(self) -> Option<EffectGraphExecutableEffectBlockHandle> {
+        if self.executable_effect_block_handle_plus_one == 0 {
+            None
+        } else {
+            Some(EffectGraphExecutableEffectBlockHandle::new(self.executable_effect_block_handle_plus_one - 1))
+        }
     }
 
     pub const fn entry_address(self) -> u64 {
@@ -383,6 +468,7 @@ pub struct EffectGraphSummaryBundle {
     dependencies: Vec<EffectGraphDependencyRecord>,
     lookup_records: Vec<EffectGraphSummaryLookupRecord>,
     executable_spans: Vec<EffectGraphExecutableSpanRecord>,
+    executable_effect_blocks: Vec<EffectGraphExecutableEffectBlockRecord>,
 }
 
 impl EffectGraphSummaryBundle {
@@ -402,14 +488,23 @@ impl EffectGraphSummaryBundle {
         }
         lookup_records.sort_by_key(|lookup_record| (lookup_record.instruction_set(), lookup_record.entry_address()));
         let mut executable_spans = Vec::with_capacity(summaries.len().saturating_mul(2));
+        let mut executable_effect_blocks = Vec::new();
         for (summary_index, summary) in summaries.iter().copied().enumerate() {
             if !summary.is_straight_line_optimizable_candidate() {
                 continue;
             }
 
             let summary_handle = EffectGraphSummaryHandle::new(summary_index as u32);
-            executable_spans.push(EffectGraphExecutableSpanRecord::from_summary(summary_handle, summary));
+            let mut entry_span = EffectGraphExecutableSpanRecord::from_summary(summary_handle, summary);
+            if let Some(effect_block_handle) = append_executable_effect_block_for_span(&mut executable_effect_blocks, entry_span) {
+                entry_span = entry_span.with_executable_effect_block_handle(effect_block_handle);
+            }
+            executable_spans.push(entry_span);
             if let Some(memory_tail_span) = EffectGraphExecutableSpanRecord::from_summary_first_memory_effect(summary_handle, summary) {
+                let mut memory_tail_span = memory_tail_span;
+                if let Some(effect_block_handle) = append_executable_effect_block_for_span(&mut executable_effect_blocks, memory_tail_span) {
+                    memory_tail_span = memory_tail_span.with_executable_effect_block_handle(effect_block_handle);
+                }
                 executable_spans.push(memory_tail_span);
             }
         }
@@ -420,6 +515,7 @@ impl EffectGraphSummaryBundle {
             dependencies,
             lookup_records,
             executable_spans,
+            executable_effect_blocks,
         }
     }
 
@@ -441,6 +537,17 @@ impl EffectGraphSummaryBundle {
 
     pub fn executable_spans(&self) -> &[EffectGraphExecutableSpanRecord] {
         &self.executable_spans
+    }
+
+    pub fn executable_effect_blocks(&self) -> &[EffectGraphExecutableEffectBlockRecord] {
+        &self.executable_effect_blocks
+    }
+
+    pub fn executable_effect_block(
+        &self,
+        handle: EffectGraphExecutableEffectBlockHandle,
+    ) -> Option<EffectGraphExecutableEffectBlockRecord> {
+        self.executable_effect_blocks.get(handle.as_usize()).copied()
     }
 
     pub fn summary(
@@ -528,6 +635,33 @@ impl EffectGraphSummaryBundle {
         let end = dependency_range.end() as usize;
         self.dependencies.get(start..end)
     }
+}
+
+fn append_executable_effect_block_for_span(
+    executable_effect_blocks: &mut Vec<EffectGraphExecutableEffectBlockRecord>,
+    span: EffectGraphExecutableSpanRecord,
+) -> Option<EffectGraphExecutableEffectBlockHandle> {
+    if !span_can_have_executable_effect_block(span) {
+        return None;
+    }
+
+    let handle = EffectGraphExecutableEffectBlockHandle::new(u32::try_from(executable_effect_blocks.len()).ok()?);
+    executable_effect_blocks.push(EffectGraphExecutableEffectBlockRecord::from_span(span));
+    Some(handle)
+}
+
+fn span_can_have_executable_effect_block(span: EffectGraphExecutableSpanRecord) -> bool {
+    if span.first_memory_effect_address() != Some(span.entry_address()) {
+        return false;
+    }
+
+    matches!(
+        span.memory_effect_pattern(),
+        EffectGraphMemoryEffectPattern::FillCandidate
+            | EffectGraphMemoryEffectPattern::TableInitCandidate
+            | EffectGraphMemoryEffectPattern::CopyCandidate
+            | EffectGraphMemoryEffectPattern::BlockMemoryCandidate
+    )
 }
 
 const fn effect_instruction_width_bytes(instruction_set: EffectInstructionSet) -> Option<u64> {
@@ -920,6 +1054,72 @@ mod tests {
             bundle.executable_spans()[0].memory_effect_pattern(),
             EffectGraphMemoryEffectPattern::FillCandidate
         );
+    }
+
+    #[test]
+    fn summary_bundle_builds_handle_addressed_effect_blocks_for_fill_candidates() {
+        let bytes = [0u8; 8];
+        let snapshot = EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
+            EffectGraphNormalizedRegion::new(0x0800_0000, bytes.len() as u64),
+            &bytes,
+            EffectGraphExecutableRegionMutability::Immutable,
+            0,
+        )]);
+        let build_report = build_effect_graph_audit(vec![
+            store_with_immediate_offset(0x0800_0000, Some(0x0800_0002), 1, 2, 4, 0),
+            store_with_immediate_offset(0x0800_0002, None, 1, 2, 4, 4),
+        ]);
+
+        let bundle = build_effect_graph_summary_bundle_from_blocks(&snapshot, &build_report, EffectInstructionSet::ARM7TDMI_THUMB, 1);
+
+        assert_eq!(bundle.executable_effect_blocks().len(), 1);
+        let effect_block_handle = bundle.executable_spans()[0]
+            .executable_effect_block_handle()
+            .expect("fill candidate effect block handle");
+        let effect_block = bundle
+            .executable_effect_block(effect_block_handle)
+            .expect("fill candidate effect block");
+
+        assert_eq!(effect_block.memory_effect_pattern(), EffectGraphMemoryEffectPattern::FillCandidate);
+        assert_eq!(effect_block.entry_address(), 0x0800_0000);
+        assert_eq!(effect_block.end_address_exclusive(), 0x0800_0004);
+        assert_eq!(effect_block.instruction_count(), 2);
+        assert_eq!(effect_block.summary_handle(), EffectGraphSummaryHandle::new(0));
+    }
+
+    #[test]
+    fn leading_register_setup_only_gives_the_memory_tail_an_effect_block_handle() {
+        let bytes = [0u8; 8];
+        let snapshot = EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
+            EffectGraphNormalizedRegion::new(0x0800_0000, bytes.len() as u64),
+            &bytes,
+            EffectGraphExecutableRegionMutability::Immutable,
+            0,
+        )]);
+        let build_report = build_effect_graph_audit(vec![
+            instruction(0x0800_0000, Some(0x0800_0002), EffectGraphInstructionEdges::empty()),
+            store_with_immediate_offset(0x0800_0002, Some(0x0800_0004), 1, 2, 4, 0),
+            store_with_immediate_offset(0x0800_0004, None, 1, 2, 4, 4),
+        ]);
+
+        let bundle = build_effect_graph_summary_bundle_from_blocks(&snapshot, &build_report, EffectInstructionSet::ARM7TDMI_THUMB, 1);
+
+        assert_eq!(bundle.executable_spans().len(), 2);
+        assert_eq!(bundle.executable_effect_blocks().len(), 1);
+        assert_eq!(bundle.executable_spans()[0].entry_kind(), EffectGraphExecutableSpanEntryKind::SummaryEntry);
+        assert_eq!(bundle.executable_spans()[0].executable_effect_block_handle(), None);
+        assert_eq!(bundle.executable_spans()[1].entry_kind(), EffectGraphExecutableSpanEntryKind::FirstMemoryEffect);
+
+        let effect_block_handle = bundle.executable_spans()[1]
+            .executable_effect_block_handle()
+            .expect("memory tail effect block handle");
+        let effect_block = bundle
+            .executable_effect_block(effect_block_handle)
+            .expect("memory tail effect block");
+
+        assert_eq!(effect_block.entry_address(), 0x0800_0002);
+        assert_eq!(effect_block.span_entry_kind(), EffectGraphExecutableSpanEntryKind::FirstMemoryEffect);
+        assert_eq!(effect_block.memory_effect_pattern(), EffectGraphMemoryEffectPattern::FillCandidate);
     }
 
     fn instruction(
