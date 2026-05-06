@@ -3289,6 +3289,15 @@ impl GbaMachine {
             .min(local_run_limit)
     }
 
+    pub(super) fn graph_memory_tail_direct_safe_run_op_count_for_execution_address(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> u16 {
+        self.arm7tdmi_block_store
+            .graph_memory_tail_direct_safe_run_op_count(instruction_address, execution_mode)
+    }
+
     pub(super) fn graph_runtime_safe_run_op_count_for_active_tail_cursor(
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,

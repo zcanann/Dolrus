@@ -1816,6 +1816,9 @@ impl GbaMachine {
         if !direct_safe_plan.proof_is_current(self)? {
             return Ok(None);
         }
+        let graph_memory_tail_run_op_count = self.graph_memory_tail_direct_safe_run_op_count_for_execution_address(instruction_address, execution_mode);
+        self.arm7tdmi_performance_counters
+            .record_standard_direct_safe_graph_memory_tail_hit(graph_memory_tail_run_op_count);
 
         let (instruction_step, _) = self
             .execute_proven_direct_safe_arm7tdmi_memory_plan_from_cached_instruction(

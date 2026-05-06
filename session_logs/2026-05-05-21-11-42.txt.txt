@@ -1,0 +1,36 @@
+Session: 2026-05-05 21:11:42
+
+Goal
+- Continue the GBA effect-graph performance loop toward the owner vision: prove instruction effects up front, then execute those proven effects instead of remaining a line-by-line ARM emulator.
+- Treat pre-T=0/startup work as less concerning than steady-state runtime payoff.
+
+Changes
+- Added standard direct-safe graph memory-tail counters to `GbaMachineArm7tdmiPerformanceCounters`.
+- Exposed those counters through `app-headless` boot-smoke runtime diagnostics.
+- Added `standard_graph_tail={hits}/{instructions}/max{instructions}` to the boot-smoke ARM7TDMI perf line.
+- Added a machine helper that queries graph memory-tail direct-safe run lengths for an arbitrary current execution address.
+- Recorded those graph-tail hits when the standard current-instruction direct-safe memory-plan path executes with a current proof.
+- Extended the counter reset test to prove the new counters reset while preserving the enabled flag.
+
+Profiling Result
+- A 3s Virtua Tennis boot smoke with performance counters still showed:
+  - `hot_prewarm attempts=0`
+  - `graph_runtime_safe_cursors=0/0/max0`
+  - `graph_direct_safe_cursors=0/0/max0`
+  - `standard_graph_tail=0/0/max0`
+- Earlier threshold-lowered experiments proved startup/hot summary prewarm can mark memory-tail direct-safe runs, but the real sample does not consume those marks from either active-tail graph cursors or the standard current-instruction direct-safe memory path.
+
+Interpretation
+- The current graph-prepared data is landing in block metadata, but the steady-state runtime still largely reaches single-instruction direct-safe or generic/runtime-boundary machinery.
+- The main remaining payoff task is an executable effect surface that can start at the current cached instruction, not only at an active block-tail cursor.
+- IO sound/timer byte/halfword surfaces remain visible in miss diagnostics, but those are correctness-sensitive and less central than making graph-proved memory/effect runs directly executable.
+
+Validation
+- `cargo fmt`
+- `cargo test -p app-headless top_named_counter_summary_reports_none_when_all_counters_are_zero`
+- `cargo test -p emulation-gba-machine runtime_safe_active_tail_stitch_counters_reset_while_preserving_enabled_flag`
+- `cargo test --workspace`
+
+Next
+- Build a current-instruction executable effect run path backed by graph summary metadata.
+- Add diagnostics that classify graph summary hits by why they were or were not executable: not warmed, no block entry, current direct-safe not eligible, active-tail only, exact-runtime constrained, or proof stale.

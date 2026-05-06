@@ -1191,6 +1191,9 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     register_only_cached_block_run_count: u64,
     register_only_cached_block_run_instruction_count: u64,
     direct_safe_memory_plan_instruction_count: u64,
+    standard_direct_safe_graph_memory_tail_hit_count: u64,
+    standard_direct_safe_graph_memory_tail_instruction_count: u64,
+    standard_direct_safe_graph_memory_tail_max_instruction_count: u64,
     runtime_quiet_window_query_count: u64,
     proven_eventless_runtime_flush_count: u64,
     proven_exact_boundary_runtime_flush_count: u64,
@@ -1432,6 +1435,18 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn direct_safe_memory_plan_instruction_count(self) -> u64 {
         self.direct_safe_memory_plan_instruction_count
+    }
+
+    pub const fn standard_direct_safe_graph_memory_tail_hit_count(self) -> u64 {
+        self.standard_direct_safe_graph_memory_tail_hit_count
+    }
+
+    pub const fn standard_direct_safe_graph_memory_tail_instruction_count(self) -> u64 {
+        self.standard_direct_safe_graph_memory_tail_instruction_count
+    }
+
+    pub const fn standard_direct_safe_graph_memory_tail_max_instruction_count(self) -> u64 {
+        self.standard_direct_safe_graph_memory_tail_max_instruction_count
     }
 
     pub const fn runtime_quiet_window_query_count(self) -> u64 {
@@ -2159,6 +2174,25 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     pub(crate) fn record_direct_safe_memory_plan_instruction(&mut self) {
         if self.enabled {
             self.direct_safe_memory_plan_instruction_count = self.direct_safe_memory_plan_instruction_count.saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_standard_direct_safe_graph_memory_tail_hit(
+        &mut self,
+        instruction_count: u16,
+    ) {
+        if self.enabled && instruction_count != 0 {
+            let instruction_count = u64::from(instruction_count);
+            self.standard_direct_safe_graph_memory_tail_hit_count = self
+                .standard_direct_safe_graph_memory_tail_hit_count
+                .saturating_add(1);
+            self.standard_direct_safe_graph_memory_tail_instruction_count = self
+                .standard_direct_safe_graph_memory_tail_instruction_count
+                .saturating_add(instruction_count);
+            self.standard_direct_safe_graph_memory_tail_max_instruction_count = self
+                .standard_direct_safe_graph_memory_tail_max_instruction_count
+                .max(instruction_count);
         }
     }
 
@@ -3226,6 +3260,7 @@ mod tests {
         counters.record_runtime_safe_active_block_tail_direct_safe_span_run(GbaMachineArm7tdmiDirectSafeSpanRunStopReason::TailEnded, 3);
         counters.record_runtime_safe_active_block_tail_direct_safe_span_run(GbaMachineArm7tdmiDirectSafeSpanRunStopReason::CycleBudget, 2);
         counters.record_runtime_safe_active_block_tail_graph_direct_safe_span_run(4);
+        counters.record_standard_direct_safe_graph_memory_tail_hit(6);
 
         assert_eq!(counters.runtime_safe_active_block_tail_stitch_count(), 3);
         assert_eq!(counters.runtime_safe_active_block_tail_register_run_stitch_count(), 1);
@@ -3260,6 +3295,9 @@ mod tests {
         assert_eq!(counters.runtime_safe_active_block_tail_graph_direct_safe_span_run_count(), 1);
         assert_eq!(counters.runtime_safe_active_block_tail_graph_direct_safe_span_run_instruction_count(), 4);
         assert_eq!(counters.runtime_safe_active_block_tail_graph_direct_safe_span_run_max_instruction_count(), 4);
+        assert_eq!(counters.standard_direct_safe_graph_memory_tail_hit_count(), 1);
+        assert_eq!(counters.standard_direct_safe_graph_memory_tail_instruction_count(), 6);
+        assert_eq!(counters.standard_direct_safe_graph_memory_tail_max_instruction_count(), 6);
         assert_eq!(
             counters.runtime_safe_active_block_tail_direct_safe_span_run_stop_reason_counts()[GbaMachineArm7tdmiDirectSafeSpanRunStopReason::TailEnded.index()],
             1
@@ -3306,6 +3344,9 @@ mod tests {
         assert_eq!(counters.runtime_safe_active_block_tail_graph_direct_safe_span_run_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_graph_direct_safe_span_run_instruction_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_graph_direct_safe_span_run_max_instruction_count(), 0);
+        assert_eq!(counters.standard_direct_safe_graph_memory_tail_hit_count(), 0);
+        assert_eq!(counters.standard_direct_safe_graph_memory_tail_instruction_count(), 0);
+        assert_eq!(counters.standard_direct_safe_graph_memory_tail_max_instruction_count(), 0);
         assert_eq!(
             counters.runtime_safe_active_block_tail_direct_safe_span_run_stop_reason_counts()[GbaMachineArm7tdmiDirectSafeSpanRunStopReason::TailEnded.index()],
             0
