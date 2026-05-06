@@ -1071,12 +1071,18 @@ impl DecodedBlockOpSlab {
         } else {
             None
         };
+        let next_tail_cursor_after_two_ops = if next_op_offset.checked_add(2)? < header.op_count {
+            Some(self.active_block_tail_cursor_continuation(block_op_index.checked_add(2)?, header)?)
+        } else {
+            None
+        };
         Some(continuation.into_cursor_with_next(
             GbaMachineArm7tdmiActiveBlockCursor {
                 header_handle: active_block_cursor.header_handle,
                 next_op_offset,
             },
             next_tail_cursor_after_one_op,
+            next_tail_cursor_after_two_ops,
         ))
     }
 
@@ -1197,6 +1203,7 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailCursor {
     graph_runtime_safe_run_op_count: u16,
     graph_memory_tail_direct_safe_run_op_count: u16,
     next_tail_cursor_after_one_op: Option<GbaMachineArm7tdmiActiveBlockTailCursorContinuation>,
+    next_tail_cursor_after_two_ops: Option<GbaMachineArm7tdmiActiveBlockTailCursorContinuation>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1223,6 +1230,7 @@ impl GbaMachineArm7tdmiActiveBlockTailCursorContinuation {
         self,
         active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor,
         next_tail_cursor_after_one_op: Option<Self>,
+        next_tail_cursor_after_two_ops: Option<Self>,
     ) -> GbaMachineArm7tdmiActiveBlockTailCursor {
         GbaMachineArm7tdmiActiveBlockTailCursor {
             active_block_cursor,
@@ -1242,6 +1250,7 @@ impl GbaMachineArm7tdmiActiveBlockTailCursorContinuation {
             graph_runtime_safe_run_op_count: self.graph_runtime_safe_run_op_count,
             graph_memory_tail_direct_safe_run_op_count: self.graph_memory_tail_direct_safe_run_op_count,
             next_tail_cursor_after_one_op,
+            next_tail_cursor_after_two_ops,
         }
     }
 }
@@ -1312,6 +1321,7 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
                     header_handle: self.active_block_cursor.header_handle,
                     next_op_offset,
                 },
+                self.next_tail_cursor_after_two_ops,
                 None,
             )
         })
@@ -4351,6 +4361,7 @@ mod tests {
         block_store.push_builder_op(block_op(0x0200_0000, 0xE280_0001));
         block_store.push_builder_op(block_op(0x0200_0004, 0xE281_1001));
         block_store.push_builder_op(block_op(0x0200_0008, 0xE282_2001));
+        block_store.push_builder_op(block_op(0x0200_000C, 0xE283_3001));
 
         let handle = block_store
             .commit_builder_block(
@@ -4379,6 +4390,10 @@ mod tests {
             .trusted_next_tail_cursor_after_one_op()
             .unwrap();
         assert_eq!(carried_one_step_tail_cursor.instruction_address(), 0x0200_0008);
+        let carried_two_step_tail_cursor = carried_one_step_tail_cursor
+            .trusted_next_tail_cursor_after_one_op()
+            .unwrap();
+        assert_eq!(carried_two_step_tail_cursor.instruction_address(), 0x0200_000C);
         let mut partial_active_block_cursor = active_block_cursor;
         let partial_next_tail_cursor = block_store
             .advance_active_block_tail_cursor_after_trusted_run(&mut partial_active_block_cursor, active_block_tail_cursor, 1)
@@ -4386,6 +4401,13 @@ mod tests {
             .unwrap();
         assert_eq!(partial_active_block_cursor.next_op_offset, 2);
         assert_eq!(partial_next_tail_cursor.instruction_address(), 0x0200_0008);
+        assert_eq!(
+            partial_next_tail_cursor
+                .trusted_next_tail_cursor_after_one_op()
+                .unwrap()
+                .instruction_address(),
+            0x0200_000C
+        );
         let one_op_run = block_store
             .peek_active_block_tail_run(active_block_cursor, active_block_tail_cursor, 1)
             .unwrap();
@@ -4400,7 +4422,13 @@ mod tests {
             .unwrap();
         assert_eq!(run.op_count(), 2);
         assert_eq!(run.run_op(1).unwrap().raw_opcode_bits(), 0xE282_2001);
-        assert_eq!(run.trusted_next_tail_cursor_after_full_run(), Some(None));
+        assert_eq!(
+            run.trusted_next_tail_cursor_after_full_run()
+                .unwrap()
+                .unwrap()
+                .instruction_address(),
+            0x0200_000C
+        );
 
         let next_tail_cursor = block_store
             .advance_active_block_tail_cursor_after_trusted_full_run(
@@ -4414,9 +4442,14 @@ mod tests {
         assert_eq!(active_block_cursor.next_op_offset, 2);
         assert_eq!(next_tail_cursor.instruction_address(), 0x0200_0008);
 
+        let final_tail_cursor = block_store
+            .advance_active_block_tail_cursor_after_trusted_run(&mut active_block_cursor, next_tail_cursor, 1)
+            .unwrap()
+            .unwrap();
+        assert_eq!(final_tail_cursor.instruction_address(), 0x0200_000C);
         assert!(
             block_store
-                .advance_active_block_tail_cursor_after_trusted_run(&mut active_block_cursor, next_tail_cursor, 1)
+                .advance_active_block_tail_cursor_after_trusted_run(&mut active_block_cursor, final_tail_cursor, 1)
                 .unwrap()
                 .is_none()
         );

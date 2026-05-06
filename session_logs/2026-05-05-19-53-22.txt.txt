@@ -1,0 +1,26 @@
+Checkpoint: Carry two-step active tail lookahead
+
+Context:
+- Continuing the GBA effect-emulation performance loop after representing direct-safe span work as prepared items.
+- The next bottleneck in making prepared effects pay off was that an active tail cursor only carried one trusted continuation.
+
+Changes:
+- Extended `GbaMachineArm7tdmiActiveBlockTailCursor` to carry `next_tail_cursor_after_two_ops`.
+- `trusted_next_tail_cursor_after_one_op()` now returns a next cursor that still carries one trusted continuation of its own.
+- Strengthened `trusted_run_advance_carries_validated_active_tail_cursor` so it proves the carried one-step cursor can also advance through its own carried next cursor.
+
+Why this matters:
+- The direct-safe span loop preproves the next effect from `trusted_next_tail_cursor_after_one_op()`.
+- Before this checkpoint, the first carried next cursor lost lookahead, so the next lap often had to reconstruct from the block slab before it could preprove again.
+- This is a small but real step toward a short prepared effect tape: consecutive effects can now keep pulling from trusted cursor metadata instead of falling back immediately after one carried step.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine trusted_run_advance_carries_validated_active_tail_cursor -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_executable_span_consumes_first_plan_proof_trust_once -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- No ROM smoke/profile run was possible because `..\game_library` is absent in this checkout.
+- Next lab target: make the direct-safe span prepare path explicitly exploit the carried chained cursor as a tiny effect tape, then measure via the existing graph/direct-safe span counters when ROMs are available.
