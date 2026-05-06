@@ -1,8 +1,8 @@
 use emulation_common_effect_graph::{
     EffectGraphAuditSummary, EffectGraphBuildReport, EffectGraphEdge, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability,
     EffectGraphExecutionSnapshot, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind,
-    EffectGraphNormalizedRegion, EffectGraphSummaryBundle, EffectGraphSummaryHandle, EffectGraphSummaryRecord, EffectInstructionSet,
-    build_effect_graph_audit_with_seed_addresses, build_effect_graph_summary_bundle_from_blocks,
+    EffectGraphMemoryOperandShape, EffectGraphNormalizedRegion, EffectGraphSummaryBundle, EffectGraphSummaryHandle, EffectGraphSummaryRecord,
+    EffectInstructionSet, build_effect_graph_audit_with_seed_addresses, build_effect_graph_summary_bundle_from_blocks,
 };
 use rayon::prelude::*;
 use std::thread;
@@ -574,7 +574,7 @@ fn classify_arm_instruction(
         } else {
             EffectGraphMemoryEffectKind::BlockWrite
         };
-        return arm_instruction_with_memory_effect(
+        return arm_instruction_with_memory_effect_operand(
             address,
             if loads_program_counter {
                 EffectGraphInstructionClass::Branch
@@ -582,6 +582,7 @@ fn classify_arm_instruction(
                 EffectGraphInstructionClass::BlockMemory
             },
             memory_effect_kind,
+            arm_block_memory_operand_shape(opcode),
             (!loads_program_counter).then_some(address + 4),
             if loads_program_counter {
                 EffectGraphInstructionEdges::one(EffectGraphEdge::indirect_branch())
@@ -593,15 +594,18 @@ fn classify_arm_instruction(
 
     if opcode & 0x0C00_0000 == 0x0400_0000 {
         let loads_program_counter = opcode & (1 << 20) != 0 && ((opcode >> 12) & 0xF) == 15;
-        return arm_instruction(
+        let class = if loads_program_counter {
+            EffectGraphInstructionClass::Branch
+        } else if opcode & (1 << 20) != 0 {
+            EffectGraphInstructionClass::MemoryRead
+        } else {
+            EffectGraphInstructionClass::MemoryWrite
+        };
+        return arm_instruction_with_memory_effect_operand(
             address,
-            if loads_program_counter {
-                EffectGraphInstructionClass::Branch
-            } else if opcode & (1 << 20) != 0 {
-                EffectGraphInstructionClass::MemoryRead
-            } else {
-                EffectGraphInstructionClass::MemoryWrite
-            },
+            class,
+            EffectGraphMemoryEffectKind::from_instruction_class(class),
+            arm_single_transfer_operand_shape(opcode),
             (!loads_program_counter).then_some(address + 4),
             if loads_program_counter {
                 EffectGraphInstructionEdges::one(EffectGraphEdge::indirect_branch())
@@ -690,10 +694,11 @@ fn classify_thumb_instruction(
     }
 
     if opcode & 0xF000 == 0xC000 || opcode & 0xF600 == 0xB400 {
-        return thumb_instruction_with_memory_effect(
+        return thumb_instruction_with_memory_effect_operand(
             address,
             EffectGraphInstructionClass::BlockMemory,
             thumb_block_memory_effect_kind(opcode),
+            thumb_block_memory_operand_shape(opcode),
             fallthrough,
             EffectGraphInstructionEdges::empty(),
         );
@@ -711,7 +716,14 @@ fn classify_thumb_instruction(
         } else {
             EffectGraphInstructionClass::MemoryWrite
         };
-        return thumb_instruction(address, class, fallthrough, EffectGraphInstructionEdges::empty());
+        return thumb_instruction_with_memory_effect_operand(
+            address,
+            class,
+            EffectGraphMemoryEffectKind::from_instruction_class(class),
+            thumb_load_store_operand_shape(opcode),
+            fallthrough,
+            EffectGraphInstructionEdges::empty(),
+        );
     }
 
     thumb_instruction(
@@ -738,14 +750,24 @@ fn arm_instruction(
     EffectGraphInstructionFacts::new_with_edges(address, 4, EffectInstructionSet::ARM7TDMI_ARM, class, fallthrough, edges)
 }
 
-fn arm_instruction_with_memory_effect(
+fn arm_instruction_with_memory_effect_operand(
     address: u64,
     class: EffectGraphInstructionClass,
     memory_effect_kind: EffectGraphMemoryEffectKind,
+    memory_operand_shape: EffectGraphMemoryOperandShape,
     fallthrough: Option<u64>,
     edges: EffectGraphInstructionEdges,
 ) -> EffectGraphInstructionFacts {
-    EffectGraphInstructionFacts::new_with_memory_effect_and_edges(address, 4, EffectInstructionSet::ARM7TDMI_ARM, class, memory_effect_kind, fallthrough, edges)
+    EffectGraphInstructionFacts::new_with_memory_effect_operand_and_edges(
+        address,
+        4,
+        EffectInstructionSet::ARM7TDMI_ARM,
+        class,
+        memory_effect_kind,
+        memory_operand_shape,
+        fallthrough,
+        edges,
+    )
 }
 
 fn thumb_instruction(
@@ -757,19 +779,21 @@ fn thumb_instruction(
     EffectGraphInstructionFacts::new_with_edges(address, 2, EffectInstructionSet::ARM7TDMI_THUMB, class, fallthrough, edges)
 }
 
-fn thumb_instruction_with_memory_effect(
+fn thumb_instruction_with_memory_effect_operand(
     address: u64,
     class: EffectGraphInstructionClass,
     memory_effect_kind: EffectGraphMemoryEffectKind,
+    memory_operand_shape: EffectGraphMemoryOperandShape,
     fallthrough: Option<u64>,
     edges: EffectGraphInstructionEdges,
 ) -> EffectGraphInstructionFacts {
-    EffectGraphInstructionFacts::new_with_memory_effect_and_edges(
+    EffectGraphInstructionFacts::new_with_memory_effect_operand_and_edges(
         address,
         2,
         EffectInstructionSet::ARM7TDMI_THUMB,
         class,
         memory_effect_kind,
+        memory_operand_shape,
         fallthrough,
         edges,
     )
@@ -818,11 +842,80 @@ fn thumb_load_store_is_load(opcode: u16) -> bool {
     opcode & 0x0800 != 0
 }
 
+fn arm_single_transfer_operand_shape(opcode: u32) -> EffectGraphMemoryOperandShape {
+    let base_register_index = ((opcode >> 16) & 0xF) as u8;
+    let data_register_index = ((opcode >> 12) & 0xF) as u8;
+    let access_byte_width = if opcode & (1 << 22) != 0 { 1 } else { 4 };
+    if opcode & (1 << 25) == 0 {
+        EffectGraphMemoryOperandShape::with_immediate_offset(base_register_index, data_register_index, access_byte_width, opcode & 0x0FFF)
+    } else {
+        EffectGraphMemoryOperandShape::register_offset(base_register_index, data_register_index, (opcode & 0xF) as u8, access_byte_width)
+    }
+}
+
+fn arm_block_memory_operand_shape(opcode: u32) -> EffectGraphMemoryOperandShape {
+    let register_list = (opcode & 0xFFFF) as u16;
+    let access_count = register_list.count_ones().max(1).min(u32::from(u8::MAX)) as u8;
+    EffectGraphMemoryOperandShape::sequential_block(((opcode >> 16) & 0xF) as u8, 4, access_count)
+}
+
 fn thumb_block_memory_effect_kind(opcode: u16) -> EffectGraphMemoryEffectKind {
     if opcode & 0x0800 != 0 {
         EffectGraphMemoryEffectKind::BlockRead
     } else {
         EffectGraphMemoryEffectKind::BlockWrite
+    }
+}
+
+fn thumb_block_memory_operand_shape(opcode: u16) -> EffectGraphMemoryOperandShape {
+    let base_register_index = if opcode & 0xF000 == 0xC000 { ((opcode >> 8) & 0x7) as u8 } else { 13 };
+    let access_count = (opcode & 0x00FF).count_ones().max(1).min(u32::from(u8::MAX)) as u8;
+    EffectGraphMemoryOperandShape::sequential_block(base_register_index, 4, access_count)
+}
+
+fn thumb_load_store_operand_shape(opcode: u16) -> EffectGraphMemoryOperandShape {
+    if opcode & 0xF800 == 0x4800 {
+        return EffectGraphMemoryOperandShape::with_immediate_offset(15, ((opcode >> 8) & 0x7) as u8, 4, u32::from(opcode & 0x00FF) << 2);
+    }
+    if opcode & 0xF200 == 0x5000 || opcode & 0xF200 == 0x5200 {
+        return EffectGraphMemoryOperandShape::register_offset(
+            ((opcode >> 3) & 0x7) as u8,
+            (opcode & 0x7) as u8,
+            ((opcode >> 6) & 0x7) as u8,
+            thumb_register_offset_access_byte_width(opcode),
+        );
+    }
+    if opcode & 0xF000 == 0x9000 {
+        return EffectGraphMemoryOperandShape::with_immediate_offset(13, ((opcode >> 8) & 0x7) as u8, 4, u32::from(opcode & 0x00FF) << 2);
+    }
+    if opcode & 0xF000 == 0x8000 {
+        return EffectGraphMemoryOperandShape::with_immediate_offset(
+            ((opcode >> 3) & 0x7) as u8,
+            (opcode & 0x7) as u8,
+            2,
+            u32::from((opcode >> 6) & 0x001F) << 1,
+        );
+    }
+    if opcode & 0xE000 == 0x6000 {
+        let access_byte_width = if opcode & 0x1000 != 0 { 1 } else { 4 };
+        let immediate_scale = if access_byte_width == 4 { 2 } else { 0 };
+        return EffectGraphMemoryOperandShape::with_immediate_offset(
+            ((opcode >> 3) & 0x7) as u8,
+            (opcode & 0x7) as u8,
+            access_byte_width,
+            u32::from((opcode >> 6) & 0x001F) << immediate_scale,
+        );
+    }
+    EffectGraphMemoryOperandShape::none()
+}
+
+fn thumb_register_offset_access_byte_width(opcode: u16) -> u8 {
+    if opcode & 0xF200 == 0x5200 {
+        if opcode & 0x0200 != 0 { 2 } else { 1 }
+    } else if opcode & 0x1000 != 0 {
+        1
+    } else {
+        4
     }
 }
 
@@ -860,6 +953,9 @@ mod tests {
 
         assert_eq!(store_multiple.class(), EffectGraphInstructionClass::BlockMemory);
         assert_eq!(store_multiple.memory_effect_kind(), EffectGraphMemoryEffectKind::BlockWrite);
+        assert_eq!(store_multiple.memory_operand_shape().base_register_index(), Some(0));
+        assert_eq!(store_multiple.memory_operand_shape().access_byte_width(), 4);
+        assert_eq!(store_multiple.memory_operand_shape().access_count(), 2);
         assert_eq!(load_multiple.class(), EffectGraphInstructionClass::BlockMemory);
         assert_eq!(load_multiple.memory_effect_kind(), EffectGraphMemoryEffectKind::BlockRead);
     }
@@ -872,9 +968,71 @@ mod tests {
         let pop = classify_thumb_instruction(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 6, 0xBC03);
 
         assert_eq!(store_multiple.memory_effect_kind(), EffectGraphMemoryEffectKind::BlockWrite);
+        assert_eq!(store_multiple.memory_operand_shape().base_register_index(), Some(0));
+        assert_eq!(store_multiple.memory_operand_shape().access_count(), 2);
         assert_eq!(load_multiple.memory_effect_kind(), EffectGraphMemoryEffectKind::BlockRead);
         assert_eq!(push.memory_effect_kind(), EffectGraphMemoryEffectKind::BlockWrite);
+        assert_eq!(push.memory_operand_shape().base_register_index(), Some(13));
         assert_eq!(pop.memory_effect_kind(), EffectGraphMemoryEffectKind::BlockRead);
+    }
+
+    #[test]
+    fn arm_single_transfer_opcode_records_operand_shape() {
+        let store_word = classify_arm_instruction(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, 0xE581_200C);
+        let load_byte_register_offset = classify_arm_instruction(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4, 0xE7D1_2003);
+
+        assert_eq!(store_word.memory_operand_shape().base_register_index(), Some(1));
+        assert_eq!(store_word.memory_operand_shape().data_register_index(), Some(2));
+        assert_eq!(store_word.memory_operand_shape().access_byte_width(), 4);
+        assert_eq!(store_word.memory_operand_shape().immediate_offset(), 12);
+        assert_eq!(
+            load_byte_register_offset
+                .memory_operand_shape()
+                .base_register_index(),
+            Some(1)
+        );
+        assert_eq!(
+            load_byte_register_offset
+                .memory_operand_shape()
+                .data_register_index(),
+            Some(2)
+        );
+        assert_eq!(
+            load_byte_register_offset
+                .memory_operand_shape()
+                .index_register_index(),
+            Some(3)
+        );
+        assert_eq!(
+            load_byte_register_offset
+                .memory_operand_shape()
+                .access_byte_width(),
+            1
+        );
+    }
+
+    #[test]
+    fn thumb_load_store_opcode_records_operand_shape() {
+        let literal_load = classify_thumb_instruction(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, 0x4902);
+        let immediate_word_load = classify_thumb_instruction(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 2, 0x6851);
+        let register_byte_store = classify_thumb_instruction(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4, 0x54D1);
+
+        assert_eq!(literal_load.memory_operand_shape().base_register_index(), Some(15));
+        assert_eq!(literal_load.memory_operand_shape().data_register_index(), Some(1));
+        assert_eq!(literal_load.memory_operand_shape().immediate_offset(), 8);
+        assert_eq!(immediate_word_load.memory_operand_shape().base_register_index(), Some(2));
+        assert_eq!(immediate_word_load.memory_operand_shape().data_register_index(), Some(1));
+        assert_eq!(immediate_word_load.memory_operand_shape().access_byte_width(), 4);
+        assert_eq!(immediate_word_load.memory_operand_shape().immediate_offset(), 4);
+        assert_eq!(register_byte_store.memory_operand_shape().base_register_index(), Some(2));
+        assert_eq!(register_byte_store.memory_operand_shape().data_register_index(), Some(1));
+        assert_eq!(
+            register_byte_store
+                .memory_operand_shape()
+                .index_register_index(),
+            Some(3)
+        );
+        assert_eq!(register_byte_store.memory_operand_shape().access_byte_width(), 1);
     }
 
     #[test]

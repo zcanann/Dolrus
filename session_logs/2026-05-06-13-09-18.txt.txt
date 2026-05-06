@@ -1,0 +1,29 @@
+Goal:
+- Continue toward semantic effect blocks by recording compact memory operand shape facts for GBA load/store instructions.
+
+Changes:
+- Added `EffectGraphMemoryOperandShape` to instruction facts.
+- The shape stores optional base/data/index register slots, access byte width, access count, and immediate offset as fixed-size value fields.
+- Added an operand-aware instruction fact constructor while keeping existing constructors defaulting to an empty shape.
+- Classified operand shapes for:
+  - ARM single data transfer immediate/register-offset forms.
+  - ARM block memory transfer base/count.
+  - Thumb literal loads.
+  - Thumb register-offset load/store.
+  - Thumb immediate word/byte/halfword load/store.
+  - Thumb SP-relative load/store.
+  - Thumb block memory base/count.
+- Removed dead helper wrappers after routing GBA startup classification through the operand-aware constructors.
+
+Why:
+- Direction tells us whether a span is read-only, write-only, read/write, or block-memory.
+- Operand shape is the next required fact for proving whether a span is copy-like, fill-like, table-init-like, or still just generic original-code emulation.
+- The data is stored inline in existing instruction facts, not as per-instruction owned allocations.
+
+Verification:
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis`
+- `cargo test -p emulation-common-effect-graph`
+- `cargo test --workspace`
+
+Next:
+- Aggregate operand-shape compatibility across straight-line spans so the graph can identify first concrete `fill_candidate` and `copy_candidate` effect blocks.

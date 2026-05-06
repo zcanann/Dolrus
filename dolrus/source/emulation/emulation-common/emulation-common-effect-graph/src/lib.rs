@@ -11,7 +11,7 @@ pub use effect_graph_builder::{EffectGraphBlock, EffectGraphBuildReport, build_e
 pub use effect_graph_dependency::{EffectGraphDependencyRange, EffectGraphDependencyRecord};
 pub use effect_graph_instruction::{
     EffectGraphEdge, EffectGraphEdgeKind, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind,
-    EffectInstructionSet,
+    EffectGraphMemoryOperandShape, EffectInstructionSet,
 };
 pub use effect_graph_region::{EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability, EffectGraphNormalizedRegion, EffectGraphRegionIndex};
 pub use effect_graph_snapshot::EffectGraphExecutionSnapshot;

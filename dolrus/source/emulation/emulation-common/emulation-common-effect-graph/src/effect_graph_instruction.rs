@@ -105,6 +105,104 @@ impl EffectGraphMemoryEffectKind {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct EffectGraphMemoryOperandShape {
+    base_register_plus_one: u8,
+    data_register_plus_one: u8,
+    index_register_plus_one: u8,
+    access_byte_width: u8,
+    access_count: u8,
+    immediate_offset: u32,
+}
+
+impl EffectGraphMemoryOperandShape {
+    pub const fn none() -> Self {
+        Self {
+            base_register_plus_one: 0,
+            data_register_plus_one: 0,
+            index_register_plus_one: 0,
+            access_byte_width: 0,
+            access_count: 0,
+            immediate_offset: 0,
+        }
+    }
+
+    pub const fn with_immediate_offset(
+        base_register_index: u8,
+        data_register_index: u8,
+        access_byte_width: u8,
+        immediate_offset: u32,
+    ) -> Self {
+        Self {
+            base_register_plus_one: base_register_index.saturating_add(1),
+            data_register_plus_one: data_register_index.saturating_add(1),
+            index_register_plus_one: 0,
+            access_byte_width,
+            access_count: 1,
+            immediate_offset,
+        }
+    }
+
+    pub const fn register_offset(
+        base_register_index: u8,
+        data_register_index: u8,
+        index_register_index: u8,
+        access_byte_width: u8,
+    ) -> Self {
+        Self {
+            base_register_plus_one: base_register_index.saturating_add(1),
+            data_register_plus_one: data_register_index.saturating_add(1),
+            index_register_plus_one: index_register_index.saturating_add(1),
+            access_byte_width,
+            access_count: 1,
+            immediate_offset: 0,
+        }
+    }
+
+    pub const fn sequential_block(
+        base_register_index: u8,
+        access_byte_width: u8,
+        access_count: u8,
+    ) -> Self {
+        Self {
+            base_register_plus_one: base_register_index.saturating_add(1),
+            data_register_plus_one: 0,
+            index_register_plus_one: 0,
+            access_byte_width,
+            access_count,
+            immediate_offset: 0,
+        }
+    }
+
+    pub const fn base_register_index(self) -> Option<u8> {
+        unpack_optional_u8(self.base_register_plus_one)
+    }
+
+    pub const fn data_register_index(self) -> Option<u8> {
+        unpack_optional_u8(self.data_register_plus_one)
+    }
+
+    pub const fn index_register_index(self) -> Option<u8> {
+        unpack_optional_u8(self.index_register_plus_one)
+    }
+
+    pub const fn access_byte_width(self) -> u8 {
+        self.access_byte_width
+    }
+
+    pub const fn access_count(self) -> u8 {
+        self.access_count
+    }
+
+    pub const fn immediate_offset(self) -> u32 {
+        self.immediate_offset
+    }
+
+    pub const fn is_known(self) -> bool {
+        self.base_register_plus_one != 0 && self.access_byte_width != 0 && self.access_count != 0
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EffectGraphEdgeKind {
     Fallthrough,
@@ -258,6 +356,7 @@ pub struct EffectGraphInstructionFacts {
     instruction_set: EffectInstructionSet,
     class: EffectGraphInstructionClass,
     memory_effect_kind: EffectGraphMemoryEffectKind,
+    memory_operand_shape: EffectGraphMemoryOperandShape,
     fallthrough_address_plus_one: u64,
     edges: EffectGraphInstructionEdges,
 }
@@ -271,12 +370,13 @@ impl EffectGraphInstructionFacts {
         fallthrough_address: Option<u64>,
         edges: EffectGraphInstructionEdges,
     ) -> Self {
-        Self::new_with_memory_effect_and_edges(
+        Self::new_with_memory_effect_operand_and_edges(
             address,
             byte_len,
             instruction_set,
             class,
             EffectGraphMemoryEffectKind::from_instruction_class(class),
+            EffectGraphMemoryOperandShape::none(),
             fallthrough_address,
             edges,
         )
@@ -291,12 +391,35 @@ impl EffectGraphInstructionFacts {
         fallthrough_address: Option<u64>,
         edges: EffectGraphInstructionEdges,
     ) -> Self {
+        Self::new_with_memory_effect_operand_and_edges(
+            address,
+            byte_len,
+            instruction_set,
+            class,
+            memory_effect_kind,
+            EffectGraphMemoryOperandShape::none(),
+            fallthrough_address,
+            edges,
+        )
+    }
+
+    pub const fn new_with_memory_effect_operand_and_edges(
+        address: u64,
+        byte_len: u8,
+        instruction_set: EffectInstructionSet,
+        class: EffectGraphInstructionClass,
+        memory_effect_kind: EffectGraphMemoryEffectKind,
+        memory_operand_shape: EffectGraphMemoryOperandShape,
+        fallthrough_address: Option<u64>,
+        edges: EffectGraphInstructionEdges,
+    ) -> Self {
         Self {
             address,
             byte_len,
             instruction_set,
             class,
             memory_effect_kind,
+            memory_operand_shape,
             fallthrough_address_plus_one: pack_optional_address(fallthrough_address),
             edges,
         }
@@ -326,6 +449,10 @@ impl EffectGraphInstructionFacts {
         self.memory_effect_kind
     }
 
+    pub const fn memory_operand_shape(&self) -> EffectGraphMemoryOperandShape {
+        self.memory_operand_shape
+    }
+
     pub const fn fallthrough_address(&self) -> Option<u64> {
         unpack_optional_address(self.fallthrough_address_plus_one)
     }
@@ -352,4 +479,8 @@ const fn unpack_optional_address(address_plus_one: u64) -> Option<u64> {
     } else {
         Some(address_plus_one.wrapping_sub(1))
     }
+}
+
+const fn unpack_optional_u8(value_plus_one: u8) -> Option<u8> {
+    if value_plus_one == 0 { None } else { Some(value_plus_one - 1) }
 }
