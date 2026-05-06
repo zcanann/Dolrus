@@ -1,0 +1,23 @@
+Session: 2026-05-06 15:40:09
+
+Goal
+- Add the first non-mutating bulk memory plan builder from dense graph-derived executor contracts.
+
+Changes
+- Added `EffectGraphBulkMemoryPlan`, `EffectGraphBulkMemoryGuardPlan`, and `EffectGraphBulkMemoryPlans` in `emulation-common-effect-graph`.
+- Lowered layout-known dense fill/copy contracts into no-op-safe arena-backed bulk plans.
+- Kept table-init and block-memory contracts out of bulk plans for now because their execution/guard semantics need a separate, less hand-wavy contract.
+- Added audit JSON and console output for `bulk_memory_plan_count` plus fill/copy plan byte totals.
+
+Why
+- This is the first concrete memset/memcpy-shaped representation between analyzed ARM effects and a future machine executor.
+- The foreground path can still treat zero handles as no-op, while future GBA code can consume explicit source/destination/data register guards and transfer byte counts.
+
+Verification
+- `cargo fmt`
+- `cargo test -p emulation-common-effect-graph`
+- `cargo test -p app-headless gba_effect_graph_audit_command`
+- `cargo test --workspace`
+
+Next
+- Thread bulk memory plans toward the GBA machine as immutable shared ROM facts or machine-local executable effect block metadata, still keeping foreground lookup cheap and falling back to existing interpretation when no plan exists.
