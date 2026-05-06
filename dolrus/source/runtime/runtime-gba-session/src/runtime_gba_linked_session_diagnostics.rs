@@ -226,15 +226,6 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     effect_graph_startup_prewarm_memory_tail_direct_safe_success_count: usize,
     effect_graph_startup_prewarm_memory_tail_direct_safe_instruction_count: u64,
     effect_graph_startup_prewarm_memory_tail_direct_safe_max_instruction_count: u16,
-    effect_graph_hot_summary_prewarm_attempt_count: u64,
-    effect_graph_hot_summary_prewarm_candidate_count: usize,
-    effect_graph_hot_summary_prewarm_candidate_instruction_count: u64,
-    effect_graph_hot_summary_prewarm_memory_tail_candidate_count: usize,
-    effect_graph_hot_summary_prewarm_success_count: usize,
-    effect_graph_hot_summary_prewarm_memory_tail_success_count: usize,
-    effect_graph_hot_summary_prewarm_memory_tail_direct_safe_success_count: usize,
-    effect_graph_hot_summary_prewarm_memory_tail_direct_safe_instruction_count: u64,
-    effect_graph_hot_summary_prewarm_memory_tail_direct_safe_max_instruction_count: u16,
     effect_graph_refinement_publication_spawn_count: u64,
     effect_graph_refinement_publication_complete_count: u64,
     effect_graph_refinement_publication_skip_count: u64,
@@ -690,42 +681,6 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub const fn effect_graph_startup_prewarm_memory_tail_direct_safe_max_instruction_count(&self) -> u16 {
         self.effect_graph_startup_prewarm_memory_tail_direct_safe_max_instruction_count
-    }
-
-    pub const fn effect_graph_hot_summary_prewarm_attempt_count(&self) -> u64 {
-        self.effect_graph_hot_summary_prewarm_attempt_count
-    }
-
-    pub const fn effect_graph_hot_summary_prewarm_candidate_count(&self) -> usize {
-        self.effect_graph_hot_summary_prewarm_candidate_count
-    }
-
-    pub const fn effect_graph_hot_summary_prewarm_candidate_instruction_count(&self) -> u64 {
-        self.effect_graph_hot_summary_prewarm_candidate_instruction_count
-    }
-
-    pub const fn effect_graph_hot_summary_prewarm_memory_tail_candidate_count(&self) -> usize {
-        self.effect_graph_hot_summary_prewarm_memory_tail_candidate_count
-    }
-
-    pub const fn effect_graph_hot_summary_prewarm_success_count(&self) -> usize {
-        self.effect_graph_hot_summary_prewarm_success_count
-    }
-
-    pub const fn effect_graph_hot_summary_prewarm_memory_tail_success_count(&self) -> usize {
-        self.effect_graph_hot_summary_prewarm_memory_tail_success_count
-    }
-
-    pub const fn effect_graph_hot_summary_prewarm_memory_tail_direct_safe_success_count(&self) -> usize {
-        self.effect_graph_hot_summary_prewarm_memory_tail_direct_safe_success_count
-    }
-
-    pub const fn effect_graph_hot_summary_prewarm_memory_tail_direct_safe_instruction_count(&self) -> u64 {
-        self.effect_graph_hot_summary_prewarm_memory_tail_direct_safe_instruction_count
-    }
-
-    pub const fn effect_graph_hot_summary_prewarm_memory_tail_direct_safe_max_instruction_count(&self) -> u16 {
-        self.effect_graph_hot_summary_prewarm_memory_tail_direct_safe_max_instruction_count
     }
 
     pub const fn effect_graph_refinement_publication_spawn_count(&self) -> u64 {
@@ -1480,37 +1435,6 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             .effect_graph_startup_prewarm_memory_tail_direct_safe_instruction_count = memory_tail_direct_safe_instruction_count;
         self.snapshot
             .effect_graph_startup_prewarm_memory_tail_direct_safe_max_instruction_count = memory_tail_direct_safe_max_instruction_count;
-    }
-
-    pub(crate) fn record_effect_graph_hot_summary_prewarm(
-        &mut self,
-        candidate_count: usize,
-        candidate_instruction_count: u64,
-        memory_tail_candidate_count: usize,
-        success_count: usize,
-        memory_tail_success_count: usize,
-        memory_tail_direct_safe_success_count: usize,
-        memory_tail_direct_safe_instruction_count: u64,
-        memory_tail_direct_safe_max_instruction_count: u16,
-    ) {
-        self.snapshot.effect_graph_hot_summary_prewarm_attempt_count = self
-            .snapshot
-            .effect_graph_hot_summary_prewarm_attempt_count
-            .saturating_add(1);
-        self.snapshot.effect_graph_hot_summary_prewarm_candidate_count = candidate_count;
-        self.snapshot
-            .effect_graph_hot_summary_prewarm_candidate_instruction_count = candidate_instruction_count;
-        self.snapshot
-            .effect_graph_hot_summary_prewarm_memory_tail_candidate_count = memory_tail_candidate_count;
-        self.snapshot.effect_graph_hot_summary_prewarm_success_count = success_count;
-        self.snapshot
-            .effect_graph_hot_summary_prewarm_memory_tail_success_count = memory_tail_success_count;
-        self.snapshot
-            .effect_graph_hot_summary_prewarm_memory_tail_direct_safe_success_count = memory_tail_direct_safe_success_count;
-        self.snapshot
-            .effect_graph_hot_summary_prewarm_memory_tail_direct_safe_instruction_count = memory_tail_direct_safe_instruction_count;
-        self.snapshot
-            .effect_graph_hot_summary_prewarm_memory_tail_direct_safe_max_instruction_count = memory_tail_direct_safe_max_instruction_count;
     }
 
     pub(crate) fn refresh_effect_graph_refinement_publication_state(

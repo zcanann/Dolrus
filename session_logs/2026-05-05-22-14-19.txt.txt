@@ -1,0 +1,25 @@
+Session focus:
+- Continued the effect-block simplification pass from the previous checkpoints.
+- Treated runtime hot-summary prewarm as bridge machinery that should not survive the "prove effects, publish executable blocks, run by {pc, mode}" architecture.
+
+Changes made:
+- Removed live session hot-summary ROM block prewarm.
+  - Deleted the session-worker loop that periodically converted hot summary samples into foreground ROM block cache warmup.
+  - Removed hot-summary prewarm thresholds, runtime-hit ranking, suffix candidate construction, and their tests.
+  - Refinement publication now prewarms from the refined static analysis executable spans only.
+- Removed hot-summary prewarm diagnostics from runtime snapshots and boot-smoke output.
+  - Boot smoke still reports hot summary shapes as profiling signal.
+  - It no longer reports `hot_prewarm` attempts/successes because that path is gone.
+
+Why:
+- Hotness should be cache policy and profiling signal only, not a semantic execution path.
+- The runtime hot prewarm loop reinforced the old model: observe PCs, then patch old block-cache behavior around them.
+- The next architecture target remains simpler: a direct executable-effect lookup keyed by `{pc, mode}`, with the interpreter as fallback effect.
+
+Verification:
+- `cargo test -p runtime-gba-session -p app-headless`
+- `cargo test --workspace`
+
+Result:
+- 454 net lines removed across runtime session and boot-smoke diagnostics.
+- Runtime foreground execution no longer performs hot-summary-driven effect graph prewarm work.
