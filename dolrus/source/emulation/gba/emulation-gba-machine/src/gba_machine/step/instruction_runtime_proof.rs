@@ -4,7 +4,8 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
     machine: &mut GbaMachine
 ) -> Result<GbaMachineArm7tdmiInstructionExecutionSource, DolrusError> {
     let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
-    let Some(active_block_tail_cursor) = machine.active_arm7tdmi_block_tail_cursor_for_standard_execution_source(standard_execution_source) else {
+    let Some(active_block_tail_cursor) = machine.active_or_activated_arm7tdmi_block_tail_cursor_for_standard_execution_source(standard_execution_source)?
+    else {
         return Ok(GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source));
     };
 

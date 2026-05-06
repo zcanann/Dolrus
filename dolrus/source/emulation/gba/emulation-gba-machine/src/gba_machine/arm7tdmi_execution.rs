@@ -4608,6 +4608,21 @@ impl GbaMachine {
         active_block_tail_cursor
     }
 
+    pub(super) fn active_or_activated_arm7tdmi_block_tail_cursor_for_standard_execution_source(
+        &mut self,
+        standard_execution_source: GbaMachineArm7tdmiStandardExecutionSource,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailCursor>, DolrusError> {
+        let execution_mode = standard_execution_source.execution_mode();
+        let instruction_address = standard_execution_source.instruction_address();
+        let active_block_tail_cursor = match self.active_arm7tdmi_block_tail_cursor_for_execution(execution_mode, instruction_address) {
+            Some(active_block_tail_cursor) => Some(active_block_tail_cursor),
+            None => self.activate_arm7tdmi_block_tail_cursor_for_execution(execution_mode, instruction_address)?,
+        };
+        self.arm7tdmi_performance_counters
+            .record_active_block_tail_cursor_lookup(active_block_tail_cursor.is_some());
+        Ok(active_block_tail_cursor)
+    }
+
     pub(super) fn active_arm7tdmi_block_tail_cursor_for_sequential_fallthrough(
         &mut self,
         instruction_step: &GbaMachineArm7tdmiInstructionStep,

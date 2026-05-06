@@ -1,0 +1,33 @@
+Session: 2026-05-05 21:22:21
+
+Goal
+- Keep moving the GBA runtime toward the simple effect-graph bet: prove useful instruction regions ahead of time, then execute from those proved regions instead of repeatedly falling back to standard one-instruction paths.
+
+Changes
+- Added a block-store path that can activate an active-tail cursor at the current instruction address.
+- Let instruction-source proof activate or conservatively compile a block tail cursor when no live cursor is already positioned at the current PC.
+- Kept the existing active-tail cursor view non-activating so tests and callers that only want the live cursor do not accidentally compile or reposition the block cursor.
+- Added regression coverage proving graph-warmed ROM block metadata can be activated as a current tail cursor with graph runtime-safe and graph memory-tail counts intact.
+
+Profiling Result
+- 3s Virtua Tennis boot smoke still reports:
+  - `graph_runtime_safe_cursors=0/0/max0`
+  - `graph_runtime_safe_runs=0/0/max0`
+  - `graph_direct_safe_cursors=0/0/max0`
+  - `standard_graph_tail=0/0/max0`
+- The new source-proof activation hook is therefore not sufficient by itself to make the current startup/hot summary graph marks line up with the runtime PCs sampled in this ROM.
+
+Interpretation
+- This removes one plausible structural blocker: a prepared block can now become the current execution source before standard cached execution consumes its first op.
+- The remaining gap appears to be address/shape alignment between runtime summary hits and the metadata we warm, not merely the first-op consumption order.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine graph_memory_tail_warmup_reports_entry_direct_safe_memory_run_count`
+- `cargo test -p emulation-gba-machine active_tail_cursor_view_rejects_mismatched_execution_address`
+- `cargo run -p app-headless -- gba-boot-smoke --rom-dir ..\game_library --sample-count 1 --sample-offset 10 --duration-seconds 3 --step-collection performance-counters --allow-visual-failures`
+- `cargo test --workspace`
+
+Next
+- Add diagnostics that classify hot/startup summary hit PCs against warmed block metadata: warmed block present, graph runtime-safe count present, graph memory-tail count present, active-tail eligible, direct-safe eligible, proof stale, or exact-runtime constrained.
+- Use that classification to decide whether the next payoff is better prewarm candidate selection or a new current-instruction graph/effect executor.

@@ -2580,6 +2580,29 @@ impl GbaMachineArm7tdmiBlockStore {
         Some(block_op)
     }
 
+    fn begin_block_tail_cursor_for_instruction_address(
+        &self,
+        active_block_cursor: &mut GbaMachineArm7tdmiActiveBlockCursor,
+        block_handle: ArenaHandle,
+        instruction_address: u32,
+    ) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
+        let Some((header, block_op_index, op_offset)) = self.block_op_index_for_instruction_address(block_handle, instruction_address) else {
+            *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
+            return None;
+        };
+        if !self.execution_region_proof_is_current(header.execution_region_proof) {
+            *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
+            return None;
+        }
+
+        *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor {
+            header_handle: block_handle,
+            next_op_offset: op_offset,
+        };
+        self.ops
+            .active_block_tail_cursor(*active_block_cursor, block_op_index, op_offset, &header)
+    }
+
     fn consume_active_block_op(
         &self,
         active_block_cursor: &mut GbaMachineArm7tdmiActiveBlockCursor,
@@ -3075,6 +3098,52 @@ impl GbaMachine {
     ) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
         self.arm7tdmi_block_store
             .active_block_tail_cursor(self.arm7tdmi_active_block_cursor, instruction_address, execution_mode)
+    }
+
+    pub(super) fn activate_arm7tdmi_block_tail_cursor_for_execution(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailCursor>, DolrusError> {
+        let Some((lane_selector, local_address)) = arm7tdmi_block_lane_selector_for_execution_address(&self.memory_map, instruction_address, execution_mode)?
+        else {
+            return Ok(None);
+        };
+        let block_handle = if let Some(cached_block_slot_state) = self
+            .arm7tdmi_block_store
+            .cached_block_slot_state(lane_selector, local_address)?
+        {
+            let Some(block_handle) = cached_block_slot_state else {
+                return Ok(None);
+            };
+            block_handle
+        } else {
+            let rom_lane = lane_selector.is_rom();
+            let block_lookup = compile_conservative_block_for_execution_address(
+                &mut self.arm7tdmi_block_store,
+                &mut self.arm7tdmi_decode_cache,
+                &mut self.memory_map,
+                instruction_address,
+                execution_mode,
+                lane_selector,
+                local_address,
+                GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT,
+            )?;
+            if block_lookup.attempted_compile {
+                self.arm7tdmi_performance_counters
+                    .record_block_compile_attempt(rom_lane);
+                self.arm7tdmi_performance_counters
+                    .record_block_compile_result(block_lookup.block_handle.is_some(), rom_lane);
+            }
+            let Some(block_handle) = block_lookup.block_handle else {
+                return Ok(None);
+            };
+            block_handle
+        };
+
+        Ok(self
+            .arm7tdmi_block_store
+            .begin_block_tail_cursor_for_instruction_address(&mut self.arm7tdmi_active_block_cursor, block_handle, instruction_address))
     }
 
     #[cfg(test)]
@@ -4362,6 +4431,15 @@ mod tests {
                 .graph_runtime_safe_run_op_counts[0..3],
             [2, 1, 0]
         );
+        machine.clear_active_arm7tdmi_block_cursor();
+        let activated_tail_cursor = machine
+            .activate_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, 0x0800_0000)
+            .unwrap()
+            .unwrap();
+        assert_eq!(activated_tail_cursor.instruction_address(), 0x0800_0000);
+        assert_eq!(activated_tail_cursor.remaining_runtime_safe_op_count(), 3);
+        assert_eq!(activated_tail_cursor.graph_runtime_safe_run_op_count(), 2);
+        assert_eq!(activated_tail_cursor.graph_memory_tail_direct_safe_run_op_count(), 2);
         assert_eq!(
             cached_rom_block_graph_memory_tail_direct_safe_run_count(&machine, 0x0800_0000, ArmExecutionMode::Thumb, 1),
             1
