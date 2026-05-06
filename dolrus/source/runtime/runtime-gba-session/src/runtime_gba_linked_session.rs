@@ -8,7 +8,7 @@ use crate::runtime_gba_rom_load_plan_cache::{load_cached_rom_load_plan_from_path
 use crate::{
     RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphSeedAddresses, RuntimeGbaEffectGraphStartupAnalysis,
     RuntimeGbaEffectGraphStartupSummaryPublication, build_runtime_gba_effect_graph_refined_startup_analysis_from_samples,
-    build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_samples,
+    runtime_gba_effect_graph_refinement::build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_seed_addresses,
 };
 use common_errors::DolrusError;
 use emulation_arm_core::ArmExecutionMode;
@@ -576,9 +576,7 @@ fn run_linked_session_worker(
                     effect_graph_refinement_worker = Some(spawn_effect_graph_refinement_publication_worker(
                         startup_effect_graph_publication.clone(),
                         rom_load_plan.clone(),
-                        diagnostics_snapshot
-                            .effect_graph_startup_summary_miss_samples()
-                            .to_vec(),
+                        seed_addresses,
                     ));
                 }
                 diagnostics_accumulator.clear_effect_graph_startup_summary_miss_samples();
@@ -719,7 +717,7 @@ fn memory_tail_prewarm_candidate_count(candidates: &[GbaMachineArm7tdmiRomBlockW
 fn spawn_effect_graph_refinement_publication_worker(
     startup_effect_graph_publication: RuntimeGbaEffectGraphStartupSummaryPublication,
     rom_load_plan: Arc<GbaCartridgeRomLoadPlan>,
-    miss_samples: Vec<RuntimeGbaEffectGraphStartupSummarySample>,
+    seed_addresses: RuntimeGbaEffectGraphSeedAddresses,
 ) -> JoinHandle<RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome> {
     thread::spawn(move || {
         if !startup_effect_graph_publication.can_publish_refined_analysis() {
@@ -732,7 +730,7 @@ fn spawn_effect_graph_refinement_publication_worker(
 
         let build_started_at = Instant::now();
         let refined_analysis =
-            build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_samples(rom_load_plan.visible_rom_bytes(), None, &miss_samples);
+            build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_seed_addresses(rom_load_plan.visible_rom_bytes(), None, seed_addresses);
         let build_elapsed_nanoseconds = saturating_nanoseconds(build_started_at.elapsed());
         let seed_addresses = refined_analysis.seed_addresses();
         let prewarm_candidates = effect_graph_prewarm_candidates(refined_analysis.startup_analysis(), EFFECT_GRAPH_REFINEMENT_MAX_PREWARM_CANDIDATE_COUNT);

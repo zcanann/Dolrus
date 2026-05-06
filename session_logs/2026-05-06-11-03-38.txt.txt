@@ -1,0 +1,18 @@
+Goal: Keep cutting transient allocation and duplicated work from the effect-graph refinement handoff.
+
+Changes:
+- Background refinement publication workers now receive the already-computed RuntimeGbaEffectGraphSeedAddresses instead of cloning the diagnostics miss-sample Vec.
+- Added a seeded refined-analysis builder that consumes seed addresses directly, so the worker no longer rescans samples to rebuild the same seed set.
+- Left the sample-based builder in place for projection/test APIs that still naturally start from diagnostics samples.
+
+Why:
+- The foreground path already computes seed addresses to decide whether a refinement worker should spawn. Passing the whole miss sample list to the worker was extra allocation and repeated bookkeeping that does not move us toward executable effect blocks.
+- Seed addresses are the compact range/handle-like payload the graph builder actually needs.
+
+Verification:
+- cargo test -p runtime-gba-session
+- cargo test --workspace
+
+Next:
+- Continue collapsing graph/refinement runtime handoffs toward compact seed/range payloads and reusable candidate storage.
+- Keep deleting old step/convenience surfaces when tests can be moved to caller-owned step_into outcomes.

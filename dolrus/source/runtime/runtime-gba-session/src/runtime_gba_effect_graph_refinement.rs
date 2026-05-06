@@ -215,6 +215,14 @@ pub fn build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_sampl
 ) -> RuntimeGbaEffectGraphRefinedStartupAnalysis {
     let audited_byte_count = max_byte_count.unwrap_or(rom_bytes.len()).min(rom_bytes.len());
     let seed_addresses = RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_samples(samples, audited_byte_count);
+    build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_seed_addresses(rom_bytes, max_byte_count, seed_addresses)
+}
+
+pub(crate) fn build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_seed_addresses(
+    rom_bytes: &[u8],
+    max_byte_count: Option<usize>,
+    seed_addresses: RuntimeGbaEffectGraphSeedAddresses,
+) -> RuntimeGbaEffectGraphRefinedStartupAnalysis {
     let startup_analysis = build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_addresses(
         rom_bytes,
         max_byte_count,
