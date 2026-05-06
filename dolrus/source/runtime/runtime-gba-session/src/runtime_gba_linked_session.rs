@@ -648,7 +648,7 @@ fn record_effect_graph_startup_candidate_prewarm(
         .map_err(|error| format!("Live linked GBA session startup effect graph ROM block prewarm failed: {}", error.message()))?;
     let prewarm_candidate_instruction_count = prewarm_candidates
         .iter()
-        .map(|candidate| u64::from(candidate.max_instruction_count()))
+        .map(|candidate| u64::from(candidate.effect_instruction_count()))
         .sum();
     let memory_tail_candidate_count = memory_tail_prewarm_candidate_count(&prewarm_candidates);
     diagnostics_accumulator.record_effect_graph_startup_prewarm(
@@ -717,7 +717,7 @@ fn record_effect_graph_refinement_candidate_prewarm(
     let prewarm_candidate_instruction_count = outcome
         .prewarm_candidates
         .iter()
-        .map(|candidate| u64::from(candidate.max_instruction_count()))
+        .map(|candidate| u64::from(candidate.effect_instruction_count()))
         .sum();
     let memory_tail_candidate_count = memory_tail_prewarm_candidate_count(&outcome.prewarm_candidates);
     diagnostics_accumulator.record_effect_graph_refinement_publication_prewarm(

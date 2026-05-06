@@ -26,7 +26,7 @@ use super::arm7tdmi_decode_cache::{
 };
 use super::arm7tdmi_timing::{GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiInstructionFetchTimingPlan};
 
-const GBA_ARM7TDMI_BLOCK_CACHE_PAGE_SIZE_BYTES: u32 = 1024;
+pub(super) const GBA_ARM7TDMI_BLOCK_CACHE_PAGE_SIZE_BYTES: u32 = 1024;
 const GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT: u32 = 0x0001_0000;
 pub(super) const GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT: usize = 16;
 const GBA_ARM7TDMI_MAX_GRAPH_WARMUP_BLOCK_OP_COUNT: usize = 64;
@@ -73,6 +73,7 @@ pub struct GbaMachineArm7tdmiRomBlockWarmupCandidate {
     instruction_address: u32,
     execution_mode: ArmExecutionMode,
     max_instruction_count: u16,
+    effect_instruction_count: u16,
     starts_at_memory_effect: bool,
 }
 
@@ -105,6 +106,13 @@ impl GbaMachineArm7tdmiRomBlockWarmupCandidate {
         execution_mode: ArmExecutionMode,
         max_instruction_count: u16,
     ) -> Self {
+        let effect_instruction_count = if max_instruction_count == 0 {
+            1
+        } else if max_instruction_count > GBA_ARM7TDMI_MAX_GRAPH_WARMUP_BLOCK_OP_COUNT as u16 {
+            GBA_ARM7TDMI_MAX_GRAPH_WARMUP_BLOCK_OP_COUNT as u16
+        } else {
+            max_instruction_count
+        };
         let max_instruction_count = if max_instruction_count < GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT as u16 {
             GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT as u16
         } else if max_instruction_count > GBA_ARM7TDMI_MAX_GRAPH_WARMUP_BLOCK_OP_COUNT as u16 {
@@ -116,6 +124,7 @@ impl GbaMachineArm7tdmiRomBlockWarmupCandidate {
             instruction_address,
             execution_mode,
             max_instruction_count,
+            effect_instruction_count,
             starts_at_memory_effect: false,
         }
     }
@@ -135,6 +144,10 @@ impl GbaMachineArm7tdmiRomBlockWarmupCandidate {
 
     pub const fn max_instruction_count(self) -> u16 {
         self.max_instruction_count
+    }
+
+    pub const fn effect_instruction_count(self) -> u16 {
+        self.effect_instruction_count
     }
 
     pub const fn starts_at_memory_effect(self) -> bool {
@@ -2076,7 +2089,11 @@ impl GbaMachineArm7tdmiBlockStore {
     fn mark_cached_block_graph_runtime_safe_run_op_counts(
         &mut self,
         block_handle: ArenaHandle,
+        max_effect_op_count: u16,
     ) -> Option<()> {
+        if max_effect_op_count == 0 {
+            return None;
+        }
         if !self.headers.is_valid_handle(block_handle) {
             return None;
         }
@@ -2087,14 +2104,16 @@ impl GbaMachineArm7tdmiBlockStore {
         }
 
         let first_op_index = usize::try_from(header.first_op_index).ok()?;
-        let end_op_index = first_op_index.checked_add(usize::from(header.op_count))?;
+        let graph_effect_op_count = usize::from(max_effect_op_count).min(usize::from(header.op_count));
+        let end_op_index = first_op_index.checked_add(graph_effect_op_count)?;
         for block_op_index in first_op_index..end_op_index {
             let runtime_safe_op_count = self.ops.runtime_safe_active_tail_op_count(block_op_index)?;
             if runtime_safe_op_count == 0 {
                 continue;
             }
+            let remaining_graph_effect_op_count = u16::try_from(end_op_index.checked_sub(block_op_index)?).ok()?;
             self.ops
-                .mark_graph_runtime_safe_run_op_count(block_op_index, runtime_safe_op_count)?;
+                .mark_graph_runtime_safe_run_op_count(block_op_index, runtime_safe_op_count.min(remaining_graph_effect_op_count))?;
         }
 
         Some(())
@@ -3051,7 +3070,7 @@ impl GbaMachine {
         block_handle: ArenaHandle,
     ) -> u16 {
         self.arm7tdmi_block_store
-            .mark_cached_block_graph_runtime_safe_run_op_counts(block_handle);
+            .mark_cached_block_graph_runtime_safe_run_op_counts(block_handle, candidate.effect_instruction_count());
         if candidate.starts_at_memory_effect() {
             let direct_safe_memory_plan_run_op_count = self
                 .arm7tdmi_block_store
@@ -4079,7 +4098,7 @@ mod tests {
 
         let outcome = machine
             .warm_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
-                GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0000, ArmExecutionMode::Thumb, 16).with_memory_effect_start(),
+                GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0000, ArmExecutionMode::Thumb, 2).with_memory_effect_start(),
             )
             .unwrap();
 
@@ -4106,7 +4125,7 @@ mod tests {
                 .arm7tdmi_block_store
                 .ops
                 .graph_runtime_safe_run_op_counts[0..3],
-            [3, 2, 1]
+            [2, 1, 0]
         );
         assert_eq!(
             cached_rom_block_graph_memory_tail_direct_safe_run_count(&machine, 0x0800_0000, ArmExecutionMode::Thumb, 1),

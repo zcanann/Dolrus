@@ -170,12 +170,10 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
         self.written_register_mask
     }
 
-    #[cfg(test)]
     pub(super) const fn address(self) -> u32 {
         self.address
     }
 
-    #[cfg(test)]
     pub(super) const fn access_width(self) -> Arm7tdmiMemoryAccessWidth {
         self.access_width
     }

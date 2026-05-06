@@ -2,7 +2,7 @@ use super::GbaMachine;
 use super::arm7tdmi_block_memory_plan::{
     GbaMachineArm7tdmiDirectSafeBlockMemoryEffect, GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind, GbaMachineArm7tdmiDirectSafeBlockMemoryPlan,
 };
-use super::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiBlockMemoryPlanKind};
+use super::arm7tdmi_block_store::{GBA_ARM7TDMI_BLOCK_CACHE_PAGE_SIZE_BYTES, GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiBlockMemoryPlanKind};
 use super::arm7tdmi_execution::{
     GbaMachineArm7tdmiActiveBlockTailInstructionStep, GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan,
     GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan, GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan, GbaMachineArm7tdmiSafeIoThumbBlockStorePlan,
@@ -1020,7 +1020,7 @@ fn preprove_next_direct_safe_plan_before_effect(
 
     Ok(Some(GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanPlan::new(
         next_direct_safe_plan,
-        current_effect.effect_kind() == GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
+        current_effect_can_preserve_next_plan_proof(current_effect, next_direct_safe_plan.effect()),
     )))
 }
 
@@ -1109,6 +1109,59 @@ const fn current_effect_can_preserve_next_plan_address(
     current_effect.written_register_mask() & next_effect.address_register_mask() == 0
 }
 
+fn current_effect_can_preserve_next_plan_proof(
+    current_effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect,
+    next_effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect,
+) -> bool {
+    current_effect_can_preserve_next_plan_address(current_effect, next_effect)
+        && !current_effect_may_invalidate_next_effect_work_ram_code_generation(current_effect, next_effect)
+}
+
+fn current_effect_may_invalidate_next_effect_work_ram_code_generation(
+    current_effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect,
+    next_effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect,
+) -> bool {
+    if current_effect.effect_kind() != GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store {
+        return false;
+    }
+
+    let Some((current_region, current_first_page, current_last_page)) = effect_work_ram_write_page_range(current_effect) else {
+        return false;
+    };
+    let Some((next_region, next_page)) = effect_work_ram_proof_page(next_effect) else {
+        return false;
+    };
+
+    current_region == next_region && (current_first_page..=current_last_page).contains(&next_page)
+}
+
+fn effect_work_ram_write_page_range(effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect) -> Option<(u8, u32, u32)> {
+    let (region, local_address) = work_ram_local_address(effect.address())?;
+    let byte_count = effect.access_width().byte_count();
+    let last_local_address = local_address.saturating_add(byte_count.saturating_sub(1));
+    Some((
+        region,
+        local_address / GBA_ARM7TDMI_BLOCK_CACHE_PAGE_SIZE_BYTES,
+        last_local_address / GBA_ARM7TDMI_BLOCK_CACHE_PAGE_SIZE_BYTES,
+    ))
+}
+
+fn effect_work_ram_proof_page(effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect) -> Option<(u8, u32)> {
+    let aligned_address = effect.access_width().aligned_address(effect.address());
+    let (region, local_address) = work_ram_local_address(aligned_address)?;
+    Some((region, local_address / GBA_ARM7TDMI_BLOCK_CACHE_PAGE_SIZE_BYTES))
+}
+
+const fn work_ram_local_address(address: u32) -> Option<(u8, u32)> {
+    if address >= 0x0200_0000 && address <= 0x02FF_FFFF {
+        Some((0, address & 0x0003_FFFF))
+    } else if address >= 0x0300_0000 && address <= 0x03FF_FFFF {
+        Some((1, address & 0x0000_7FFF))
+    } else {
+        None
+    }
+}
+
 const fn direct_safe_block_memory_plan_is_executable(direct_safe_plan: GbaMachineArm7tdmiDirectSafeBlockMemoryPlan) -> bool {
     matches!(
         direct_safe_plan.memory_plan_kind(),
@@ -1134,6 +1187,7 @@ mod tests {
         GbaMachineArm7tdmiActiveTailExecutableSpanCandidate, GbaMachineArm7tdmiDirectSafeExecutableRunBudget,
         GbaMachineArm7tdmiDirectSafeExecutableRunEffectSummary, GbaMachineArm7tdmiDirectSafeExecutableRunStopReason,
         GbaMachineArm7tdmiDirectSafeExecutableSpan, GbaMachineArm7tdmiDirectSafeExecutableSpanSource, current_effect_can_preserve_next_plan_address,
+        current_effect_can_preserve_next_plan_proof,
     };
     use crate::gba_machine::arm7tdmi_block_memory_plan::{
         GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies, GbaMachineArm7tdmiDirectSafeBlockMemoryEffect, GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind,
@@ -1325,5 +1379,49 @@ mod tests {
 
         assert!(current_effect_can_preserve_next_plan_address(current_effect, independent_next_effect));
         assert!(!current_effect_can_preserve_next_plan_address(current_effect, dependent_next_effect));
+    }
+
+    #[test]
+    fn direct_safe_effect_proof_lifetime_trusts_store_when_code_generation_page_is_independent() {
+        let current_store = GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
+            0x0200_0400,
+            Arm7tdmiMemoryAccessWidth::Word,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::new(1 << 2, false),
+            0,
+            0,
+        );
+        let independent_work_ram_load = GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
+            0x0200_0800,
+            Arm7tdmiMemoryAccessWidth::Word,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::new(1 << 3, false),
+            1,
+            1 << 1,
+        );
+        let same_page_work_ram_load = GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
+            0x0200_0408,
+            Arm7tdmiMemoryAccessWidth::Word,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::new(1 << 3, false),
+            1,
+            1 << 1,
+        );
+        let rom_load = GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
+            0x0800_0400,
+            Arm7tdmiMemoryAccessWidth::Word,
+            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::new(1 << 15, false),
+            1,
+            1 << 1,
+        );
+
+        assert!(current_effect_can_preserve_next_plan_proof(current_store, independent_work_ram_load));
+        assert!(!current_effect_can_preserve_next_plan_proof(current_store, same_page_work_ram_load));
+        assert!(current_effect_can_preserve_next_plan_proof(current_store, rom_load));
     }
 }

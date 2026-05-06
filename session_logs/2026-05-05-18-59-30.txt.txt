@@ -1,0 +1,27 @@
+Session checkpoint: effect execution perf loop
+
+Context:
+- The owner clarified the target model: prove effects up front, then emulate those effects directly instead of paying ARM line-by-line costs on hot paths.
+- The latest profile shows the current regression is the hybrid middle: effect graph analysis and runtime-window/proof machinery are both active, while many foreground runs are still tiny.
+
+Changes:
+- Split ROM warmup candidate lengths into conservative block compile length and proven effect length.
+- Capped graph-runtime-safe metadata to the proven effect length instead of letting short effect spans bless the larger conservative decoded block.
+- Updated runtime effect-graph prewarm diagnostics to count proven effect instructions rather than conservative compile instructions.
+- Extended direct-safe executable span preproof lifetime across stores when the store cannot invalidate the next plan's WorkRAM code-generation page.
+
+Why this matters:
+- Graph facts now describe exactly the effects they proved, which keeps the architecture honest for later lowering into effect tapes/spans.
+- Diagnostics now report the right denominator for "how much proven effect work did we feed runtime?"
+- The executable span path can reuse more already-proved direct-safe memory plans without rechecking proof state after independent WorkRAM stores.
+
+Verification:
+- cargo test -p emulation-gba-machine graph_memory_tail_warmup_reports_entry_direct_safe_memory_run_count -- --nocapture
+- cargo test -p emulation-gba-machine direct_safe_effect_proof_lifetime_trusts_store_when_code_generation_page_is_independent -- --nocapture
+- cargo test -p runtime-gba-session effect_graph_prewarm -- --nocapture
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- No local .gba ROM was found under ../game_library, so I could not run a headless performance-counter smoke in this environment.
+- Next lab loop: convert graph-runtime-safe metadata from passive counters into a foreground execution primitive, then use counters to chase average graph/direct-safe span length upward and foreground proof calls downward.
