@@ -1,0 +1,20 @@
+Goal:
+- Finish the compact effect-block lookup by making active-tail callers consume both backend facts from one lookup.
+
+Changes:
+- Added `static_runs` to the executable effect-block table so callers can fetch the whole instruction effect-run record once.
+- Active-tail effect-run aggregation now performs one table lookup per instruction and derives direct-memory-plan and register-tape runs from the returned arena record.
+- Removed the now-dead single-kind active-tail helper.
+- Extended the effect-block table test to assert same-instruction backend facts share one key/handle-backed record.
+
+Why:
+- After compacting the table to one record per instruction, doing separate direct-memory and register-tape lookups was pure leftover complexity.
+- This keeps the model closer to the target execution shape: fetch effect facts for the current instruction/block, then choose the backend to execute.
+
+Verification:
+- `cargo test -p emulation-gba-machine arm7tdmi_effect_block`
+- `cargo test -p emulation-gba-machine arm7tdmi_block_store`
+- `cargo test --workspace`
+
+Next:
+- The next larger cut is likely separating shared ROM immutable block metadata from mutable preproof/effect-run overlays so proof publication can update compact mutable records without cloning prepared metadata.

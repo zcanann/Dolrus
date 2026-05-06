@@ -121,7 +121,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockBackend {
         }
     }
 
-    const fn run(
+    pub(super) const fn run(
         self,
         kind: GbaMachineArm7tdmiExecutableEffectBlockKind,
     ) -> Option<GbaMachineArm7tdmiExecutableEffectBlockRun> {
@@ -211,6 +211,20 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .and_then(|block_index| self.backend_handles.get(block_index))
             .and_then(|backend_handle| self.backend_arena.get(*backend_handle).run(kind))
     }
+
+    pub(super) fn static_runs(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> GbaMachineArm7tdmiExecutableEffectBlockBackend {
+        let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode);
+        self.keys
+            .binary_search(&key)
+            .ok()
+            .and_then(|block_index| self.backend_handles.get(block_index))
+            .map(|backend_handle| *self.backend_arena.get(*backend_handle))
+            .unwrap_or_default()
+    }
 }
 
 const fn execution_mode_key(execution_mode: ArmExecutionMode) -> u8 {
@@ -272,6 +286,16 @@ mod tests {
         );
 
         assert_eq!(table.keys.len(), table.backend_handles.len());
+        assert_eq!(table.keys.len(), 1);
+        let stored_runs = table.static_runs(0x0800_0000, ArmExecutionMode::Thumb);
+        assert_eq!(
+            stored_runs.run(GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan),
+            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(4)
+        );
+        assert_eq!(
+            stored_runs.run(GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape),
+            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(5)
+        );
         assert_eq!(
             table.static_run(
                 0x0800_0000,
