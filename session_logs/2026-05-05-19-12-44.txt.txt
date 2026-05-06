@@ -1,0 +1,25 @@
+Session: 2026-05-05 19:12:44
+
+Focus
+- Continued the GBA effect-graph/performance loop after commit `74427844`.
+- Looked for places where freshly proven direct-safe effect facts were still being revalidated immediately in foreground execution.
+
+Changes
+- Added a single-use `first_plan_proof_is_trusted_until_effect` bit to direct-safe executable spans.
+- Freshly observed graph/cursor direct-safe spans now consume that trust before executing their first effect, avoiding the redundant immediate `proof_is_current` check.
+- The trust bit is cleared after use and after span cursor consumption, so proof trust is not carried across runtime service boundaries or unrelated foreground work.
+- Added a focused unit test covering the one-shot trust consumption.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe_executable_span_consumes_first_plan_proof_trust_once -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes
+- `git diff --check` passed with only Git CRLF warnings for the edited Rust file.
+- No ROM smoke/profile run was possible because `..\game_library` is not present in this workspace.
+
+Next Lab
+- Turn the graph direct-safe run metadata into a real prebuilt effect tape, so the foreground span loop can execute a prepared sequence rather than proving each next plan one instruction at a time.
+- Keep explicit invalidation lifetimes around registers, WorkRAM code pages, DMA/runtime boundaries, and IO timing surfaces as the proof horizon grows.

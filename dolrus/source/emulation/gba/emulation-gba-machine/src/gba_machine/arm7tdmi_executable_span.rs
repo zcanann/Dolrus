@@ -18,6 +18,7 @@ struct GbaMachineArm7tdmiDirectSafeExecutableSpan {
     next_instruction_address: u32,
     remaining_op_count: u16,
     direct_safe_plan: Option<GbaMachineArm7tdmiDirectSafeExecutableSpanPlan>,
+    first_plan_proof_is_trusted_until_effect: bool,
     source: GbaMachineArm7tdmiDirectSafeExecutableSpanSource,
 }
 
@@ -134,6 +135,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
                 next_instruction_address: start_instruction_address,
                 remaining_op_count,
                 direct_safe_plan,
+                first_plan_proof_is_trusted_until_effect: direct_safe_plan.is_some(),
                 source,
             })
         }
@@ -222,6 +224,12 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
         self.direct_safe_plan
     }
 
+    fn consume_first_plan_proof_trust(&mut self) -> bool {
+        let first_plan_proof_is_trusted = self.first_plan_proof_is_trusted_until_effect;
+        self.first_plan_proof_is_trusted_until_effect = false;
+        first_plan_proof_is_trusted
+    }
+
     const fn source(self) -> GbaMachineArm7tdmiDirectSafeExecutableSpanSource {
         self.source
     }
@@ -256,6 +264,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
         if self.direct_safe_plan.is_none() {
             self.remaining_op_count = 0;
         }
+        self.first_plan_proof_is_trusted_until_effect = false;
         Ok(())
     }
 
@@ -850,7 +859,13 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
 
         let run_budget = GbaMachineArm7tdmiDirectSafeExecutableRunBudget::new(max_cycle_count, max_direct_safe_op_count);
         let mut direct_safe_run = GbaMachineArm7tdmiDirectSafeExecutableRun::new(active_block_tail_cursor, run_budget);
+        let first_plan_proof_is_trusted = self
+            .direct_safe_span
+            .as_mut()
+            .map(GbaMachineArm7tdmiDirectSafeExecutableSpan::consume_first_plan_proof_trust)
+            .unwrap_or_default();
         if let Some(direct_safe_plan) = direct_safe_span.direct_safe_plan()
+            && !first_plan_proof_is_trusted
             && !direct_safe_plan.proof_is_current(machine)?
         {
             direct_safe_run.record_stop_reason(GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::SpanBlocked);
@@ -1228,6 +1243,21 @@ mod tests {
             .map(GbaMachineArm7tdmiDirectSafeExecutableSpan::remaining_op_count),
             Some(3)
         );
+    }
+
+    #[test]
+    fn direct_safe_executable_span_consumes_first_plan_proof_trust_once() {
+        let mut span = GbaMachineArm7tdmiDirectSafeExecutableSpan {
+            memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset,
+            next_instruction_address: 0x0800_0000,
+            remaining_op_count: 2,
+            direct_safe_plan: None,
+            first_plan_proof_is_trusted_until_effect: true,
+            source: GbaMachineArm7tdmiDirectSafeExecutableSpanSource::GraphMemoryTail,
+        };
+
+        assert!(span.consume_first_plan_proof_trust());
+        assert!(!span.consume_first_plan_proof_trust());
     }
 
     #[test]
