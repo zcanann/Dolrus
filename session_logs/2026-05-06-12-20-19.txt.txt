@@ -1,0 +1,18 @@
+Goal:
+- Trim a redundant effect-record lookup from the runtime-safe active-tail loop.
+
+Changes:
+- Kept the initial active-tail executable-effect record in a pending slot.
+- First loop iteration now consumes that already-fetched record instead of immediately looking it up again.
+- Later loop iterations still fetch by the current cursor after continuation.
+
+Why:
+- The active-tail loop already needed the initial record to seed register-tape trust and runtime-safe limits.
+- Re-querying the same cursor on the first iteration was pure leftover overhead in the path we are trying to make "fetch proven effect facts, then execute."
+
+Verification:
+- `cargo test -p emulation-gba-machine active_tail`
+- `cargo test --workspace`
+
+Next:
+- Continue reducing direct-safe/effect-run reproving where effect records can carry more of the necessary proof or execution facts.
