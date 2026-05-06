@@ -5,6 +5,7 @@ use super::arm7tdmi_block_memory_plan::{
     GbaMachineArm7tdmiDirectSafeBlockMemoryEffect, GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind, GbaMachineArm7tdmiDirectSafeBlockMemoryPlan,
 };
 use super::arm7tdmi_block_store::GbaMachineArm7tdmiBlockMemoryPlanKind;
+use super::arm7tdmi_effect_block::GbaMachineArm7tdmiExecutableEffectBlockKind;
 use super::arm7tdmi_execution::{
     GbaMachineArm7tdmiActiveBlockTailInstructionStep, GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan,
     GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan, GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan, GbaMachineArm7tdmiSafeIoThumbBlockStorePlan,
@@ -855,10 +856,12 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         if self.should_skip_register_only_probe() {
             return Ok(GbaMachineArm7tdmiPreRegisterDirectSafeObservation::SpanObserved);
         }
-        let executable_direct_memory_plan_run_op_count = machine.executable_direct_memory_plan_run_op_count_for_active_tail_cursor(active_block_tail_cursor);
-        if executable_direct_memory_plan_run_op_count == 0 {
+        let Some(executable_effect_block_run) =
+            machine.executable_effect_block_run_for_active_tail_cursor(active_block_tail_cursor, GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan)
+        else {
             return Ok(GbaMachineArm7tdmiPreRegisterDirectSafeObservation::NoDirectSafeCursor);
-        }
+        };
+        let executable_direct_memory_plan_run_op_count = executable_effect_block_run.op_count();
         machine
             .arm7tdmi_performance_counters
             .record_runtime_safe_active_block_tail_preproved_direct_safe_cursor_hit(executable_direct_memory_plan_run_op_count);

@@ -55,41 +55,72 @@ impl GbaMachineArm7tdmiExecutableEffectBlockKind {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockRun {
+    kind: GbaMachineArm7tdmiExecutableEffectBlockKind,
+    op_count: u16,
+}
+
+impl GbaMachineArm7tdmiExecutableEffectBlockRun {
+    pub(super) const fn new(
+        kind: GbaMachineArm7tdmiExecutableEffectBlockKind,
+        op_count: u16,
+    ) -> Option<Self> {
+        if op_count == 0 { None } else { Some(Self { kind, op_count }) }
+    }
+
+    pub(super) const fn direct_memory_plan(op_count: u16) -> Option<Self> {
+        Self::new(GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan, op_count)
+    }
+
+    pub(super) const fn register_tape(op_count: u16) -> Option<Self> {
+        Self::new(GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape, op_count)
+    }
+
+    pub(super) const fn kind(self) -> GbaMachineArm7tdmiExecutableEffectBlockKind {
+        self.kind
+    }
+
+    pub(super) const fn op_count(self) -> u16 {
+        self.op_count
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum GbaMachineArm7tdmiExecutableEffectBlockBackend {
     DirectMemoryPlan { op_count: u16 },
     RegisterTape { op_count: u16 },
 }
 
 impl GbaMachineArm7tdmiExecutableEffectBlockBackend {
-    const fn direct_memory_plan_op_count(self) -> u16 {
+    const fn kind(self) -> GbaMachineArm7tdmiExecutableEffectBlockKind {
+        match self {
+            Self::DirectMemoryPlan { .. } => GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan,
+            Self::RegisterTape { .. } => GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape,
+        }
+    }
+
+    const fn op_count(self) -> u16 {
         match self {
             Self::DirectMemoryPlan { op_count } => op_count,
-            Self::RegisterTape { .. } => 0,
-        }
-    }
-
-    const fn register_tape_op_count(self) -> u16 {
-        match self {
             Self::RegisterTape { op_count } => op_count,
-            Self::DirectMemoryPlan { .. } => 0,
         }
     }
 
-    fn with_max_direct_memory_plan_op_count(
-        self,
-        op_count: u16,
-    ) -> Self {
-        Self::DirectMemoryPlan {
-            op_count: self.direct_memory_plan_op_count().max(op_count),
-        }
+    const fn run(self) -> Option<GbaMachineArm7tdmiExecutableEffectBlockRun> {
+        GbaMachineArm7tdmiExecutableEffectBlockRun::new(self.kind(), self.op_count())
     }
 
-    fn with_max_register_tape_op_count(
+    fn with_max_op_count(
         self,
         op_count: u16,
     ) -> Self {
-        Self::RegisterTape {
-            op_count: self.register_tape_op_count().max(op_count),
+        match self {
+            Self::DirectMemoryPlan { op_count: existing_op_count } => Self::DirectMemoryPlan {
+                op_count: existing_op_count.max(op_count),
+            },
+            Self::RegisterTape { op_count: existing_op_count } => Self::RegisterTape {
+                op_count: existing_op_count.max(op_count),
+            },
         }
     }
 }
@@ -119,30 +150,41 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.blocks.clear();
     }
 
+    pub(super) fn record_static_run(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        run: GbaMachineArm7tdmiExecutableEffectBlockRun,
+    ) {
+        let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode, run.kind());
+        let backend = match run.kind() {
+            GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan => {
+                GbaMachineArm7tdmiExecutableEffectBlockBackend::DirectMemoryPlan { op_count: run.op_count() }
+            }
+            GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape => {
+                GbaMachineArm7tdmiExecutableEffectBlockBackend::RegisterTape { op_count: run.op_count() }
+            }
+        };
+        match self.blocks.binary_search_by(|block| block.key.cmp(&key)) {
+            Ok(block_index) => {
+                self.blocks[block_index].backend = self.blocks[block_index]
+                    .backend
+                    .with_max_op_count(run.op_count());
+            }
+            Err(block_index) => self
+                .blocks
+                .insert(block_index, GbaMachineArm7tdmiExecutableEffectBlock::new(key, backend)),
+        }
+    }
+
     pub(super) fn record_static_direct_memory_plan_run(
         &mut self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
         op_count: u16,
     ) {
-        if op_count == 0 {
-            return;
-        }
-        let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(
-            instruction_address,
-            execution_mode,
-            GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan,
-        );
-        let backend = GbaMachineArm7tdmiExecutableEffectBlockBackend::DirectMemoryPlan { op_count };
-        match self.blocks.binary_search_by(|block| block.key.cmp(&key)) {
-            Ok(block_index) => {
-                self.blocks[block_index].backend = self.blocks[block_index]
-                    .backend
-                    .with_max_direct_memory_plan_op_count(op_count);
-            }
-            Err(block_index) => self
-                .blocks
-                .insert(block_index, GbaMachineArm7tdmiExecutableEffectBlock::new(key, backend)),
+        if let Some(run) = GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(op_count) {
+            self.record_static_run(instruction_address, execution_mode, run);
         }
     }
 
@@ -152,25 +194,22 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         execution_mode: ArmExecutionMode,
         op_count: u16,
     ) {
-        if op_count == 0 {
-            return;
+        if let Some(run) = GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(op_count) {
+            self.record_static_run(instruction_address, execution_mode, run);
         }
-        let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(
-            instruction_address,
-            execution_mode,
-            GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape,
-        );
-        let backend = GbaMachineArm7tdmiExecutableEffectBlockBackend::RegisterTape { op_count };
-        match self.blocks.binary_search_by(|block| block.key.cmp(&key)) {
-            Ok(block_index) => {
-                self.blocks[block_index].backend = self.blocks[block_index]
-                    .backend
-                    .with_max_register_tape_op_count(op_count);
-            }
-            Err(block_index) => self
-                .blocks
-                .insert(block_index, GbaMachineArm7tdmiExecutableEffectBlock::new(key, backend)),
-        }
+    }
+
+    pub(super) fn static_run(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        kind: GbaMachineArm7tdmiExecutableEffectBlockKind,
+    ) -> Option<GbaMachineArm7tdmiExecutableEffectBlockRun> {
+        let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode, kind);
+        self.blocks
+            .binary_search_by(|block| block.key.cmp(&key))
+            .ok()
+            .and_then(|block_index| self.blocks[block_index].backend.run())
     }
 
     pub(super) fn static_direct_memory_plan_run_op_count(
@@ -178,16 +217,13 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) -> u16 {
-        let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(
+        self.static_run(
             instruction_address,
             execution_mode,
             GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan,
-        );
-        self.blocks
-            .binary_search_by(|block| block.key.cmp(&key))
-            .ok()
-            .map(|block_index| self.blocks[block_index].backend.direct_memory_plan_op_count())
-            .unwrap_or_default()
+        )
+        .map(GbaMachineArm7tdmiExecutableEffectBlockRun::op_count)
+        .unwrap_or_default()
     }
 
     pub(super) fn static_register_tape_run_op_count(
@@ -195,15 +231,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) -> u16 {
-        let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(
-            instruction_address,
-            execution_mode,
-            GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape,
-        );
-        self.blocks
-            .binary_search_by(|block| block.key.cmp(&key))
-            .ok()
-            .map(|block_index| self.blocks[block_index].backend.register_tape_op_count())
+        self.static_run(instruction_address, execution_mode, GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape)
+            .map(GbaMachineArm7tdmiExecutableEffectBlockRun::op_count)
             .unwrap_or_default()
     }
 }
@@ -271,6 +300,18 @@ mod tests {
 
         assert_eq!(table.static_direct_memory_plan_run_op_count(0x0800_0000, ArmExecutionMode::Thumb), 4);
         assert_eq!(table.static_register_tape_run_op_count(0x0800_0000, ArmExecutionMode::Thumb), 5);
+        assert_eq!(
+            table.static_run(
+                0x0800_0000,
+                ArmExecutionMode::Thumb,
+                GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan,
+            ),
+            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(4)
+        );
+        assert_eq!(
+            table.static_run(0x0800_0000, ArmExecutionMode::Thumb, GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape,),
+            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(5)
+        );
         assert_eq!(table.static_direct_memory_plan_run_op_count(0x0800_0002, ArmExecutionMode::Thumb), 0);
         assert_eq!(table.static_register_tape_run_op_count(0x0800_0002, ArmExecutionMode::Thumb), 0);
     }

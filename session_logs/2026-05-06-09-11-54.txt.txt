@@ -1,0 +1,22 @@
+Session goal:
+- Replace parallel backend-specific effect-block lookups with a typed executable-effect-block run path.
+
+Changes:
+- Added `GbaMachineArm7tdmiExecutableEffectBlockRun` as the common runtime lookup result.
+- Added table-level `record_static_run` and `static_run` APIs.
+- Routed active-tail direct-memory and register-tape lookup through the shared typed run path.
+- Kept backend-specific count wrappers where existing tests and standard execution still use them as thin adapters.
+
+Why:
+- The agreed model is `current {pc, mode} -> executable effect block lookup -> run effects`.
+- A typed run result prevents each backend from growing its own lookup semantics before we have a common execution entrypoint.
+
+Verification:
+- cargo test -p emulation-gba-machine executable_effect_block
+- cargo test -p emulation-gba-machine register_only_active_tail
+- cargo test -p emulation-gba-machine warmup
+- cargo test --workspace
+
+Next:
+- Build a first common execution entrypoint over typed effect-block runs.
+- Remove more `preproved_runtime_safe`/`preproved_memory_tail` terminology once the effect-block run path owns the behavior instead of only wrapping proof metadata.
