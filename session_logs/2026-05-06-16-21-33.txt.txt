@@ -1,0 +1,24 @@
+Bulk memory guard accounting checkpoint.
+
+Context:
+- Continued from the active-tail bulk-plan probe checkpoint.
+- Goal remains executable effect blocks from analyzed ARM code, with zero/default no-op handles and conservative fallback.
+
+Changes:
+- Added `arm7tdmi_bulk_memory_plan_guard.rs` for active-tail bulk-memory plan guard evaluation.
+- Guard evaluation currently performs structural runtime checks only: non-noop plan shape, required register mask coverage, readable source/destination/data registers, and transfer address-range overflow checks.
+- Active-tail execution now evaluates the guard after the existing bulk-plan probe and records pass/fail without executing the plan yet.
+- Added `GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason` with stable labels and exported it through `emulation-gba-machine`.
+- Added performance counters for guard pass count, guard fail count, and guard fail reasons.
+- Exposed guard pass/fail and fail reasons in boot-smoke runtime diagnostics.
+- Added tests for no-op guard behavior, fill guard register snapshotting, address overflow rejection, and counter reset behavior.
+
+Verification:
+- `cargo test -p emulation-gba-machine bulk_memory_plan_guard`
+- `cargo test -p emulation-gba-machine runtime_safe_active_tail_stitch_counters_reset_while_preserving_enabled_flag`
+- `cargo test -p app-headless parse_boot_smoke_options_accepts_performance_counter_step_collection`
+- `cargo test --workspace`
+
+Next:
+- Implement the first guarded no-op executor decision point: when guard passes, record an executable-bulk-plan candidate and deliberately fall back to the existing active-tail path.
+- Then add a conservative fill executor for directly mapped writable RAM regions, including memory-region support/fallback counters before enabling copy.

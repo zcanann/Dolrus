@@ -1,3 +1,4 @@
+use super::super::arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardResult;
 use super::super::arm7tdmi_effect_block::GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns;
 use super::super::arm7tdmi_executable_span::{GbaMachineArm7tdmiActiveTailExecutableSpanCandidate, GbaMachineArm7tdmiPreRegisterDirectSafeObservation};
 use super::super::arm7tdmi_execution::GbaMachineArm7tdmiActiveBlockTailRunStep;
@@ -41,6 +42,23 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         machine
             .arm7tdmi_performance_counters
             .record_runtime_safe_active_block_tail_bulk_memory_plan_probe(effect_block_runs.bulk_memory_plan());
+        match machine.guard_active_tail_bulk_memory_plan(effect_block_runs.bulk_memory_plan()) {
+            GbaMachineArm7tdmiBulkMemoryPlanGuardResult::NoPlan => {}
+            GbaMachineArm7tdmiBulkMemoryPlanGuardResult::Pass(snapshot) => {
+                let _source_start_address = snapshot.source_start_address();
+                let _destination_start_address = snapshot.destination_start_address();
+                let _data_value = snapshot.data_value();
+                let _transfer_byte_count = snapshot.transfer_byte_count();
+                machine
+                    .arm7tdmi_performance_counters
+                    .record_runtime_safe_active_block_tail_bulk_memory_plan_guard_pass();
+            }
+            GbaMachineArm7tdmiBulkMemoryPlanGuardResult::Fail(reason) => {
+                machine
+                    .arm7tdmi_performance_counters
+                    .record_runtime_safe_active_block_tail_bulk_memory_plan_guard_fail(reason);
+            }
+        }
         let executable_direct_memory_plan_observation = active_executable_span_candidate.observe_executable_direct_memory_plan_before_register_only_probe(
             machine,
             active_block_tail_cursor,

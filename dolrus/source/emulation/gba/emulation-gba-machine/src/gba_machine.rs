@@ -4,6 +4,7 @@ mod arm7tdmi_block_lookup_lane;
 mod arm7tdmi_block_memory_plan;
 mod arm7tdmi_block_store;
 mod arm7tdmi_bulk_memory_plan;
+mod arm7tdmi_bulk_memory_plan_guard;
 mod arm7tdmi_decode_cache;
 mod arm7tdmi_effect_block;
 mod arm7tdmi_executable_span;

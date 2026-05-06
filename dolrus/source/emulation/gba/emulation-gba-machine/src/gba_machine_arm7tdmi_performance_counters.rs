@@ -7,6 +7,7 @@ use emulation_common_effect_graph::{EffectGraphBulkMemoryPlan, EffectGraphBulkMe
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaControl, GbaDmaTransferTiming};
 
 pub const GBA_MACHINE_ARM7TDMI_BLOCK_FALLBACK_REASON_COUNT: usize = 10;
+pub const GBA_MACHINE_ARM7TDMI_BULK_MEMORY_PLAN_GUARD_FAIL_REASON_COUNT: usize = 5;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_SPAN_RUN_STOP_REASON_COUNT: usize = 8;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ACCESS_WIDTH_COUNT: usize = 4;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT: usize = 16;
@@ -63,6 +64,15 @@ pub enum GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource {
     Audio,
     Timer,
     Serial,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason {
+    UnsupportedRegisterMask,
+    MissingAddressRegister,
+    MissingDataRegister,
+    RegisterReadFailed,
+    AddressRangeOverflow,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -188,6 +198,36 @@ impl GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket {
             0x0300..=0x0301 => Self::Halt,
             0x0800..=0x0803 => Self::InternalMemoryControl,
             _ => Self::OtherIo,
+        }
+    }
+}
+
+impl GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason {
+    pub const ALL: [Self; GBA_MACHINE_ARM7TDMI_BULK_MEMORY_PLAN_GUARD_FAIL_REASON_COUNT] = [
+        Self::UnsupportedRegisterMask,
+        Self::MissingAddressRegister,
+        Self::MissingDataRegister,
+        Self::RegisterReadFailed,
+        Self::AddressRangeOverflow,
+    ];
+
+    pub const fn index(self) -> usize {
+        match self {
+            Self::UnsupportedRegisterMask => 0,
+            Self::MissingAddressRegister => 1,
+            Self::MissingDataRegister => 2,
+            Self::RegisterReadFailed => 3,
+            Self::AddressRangeOverflow => 4,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::UnsupportedRegisterMask => "unsupported_register_mask",
+            Self::MissingAddressRegister => "missing_address_register",
+            Self::MissingDataRegister => "missing_data_register",
+            Self::RegisterReadFailed => "register_read_failed",
+            Self::AddressRangeOverflow => "address_range_overflow",
         }
     }
 }
@@ -1171,6 +1211,9 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     runtime_safe_active_block_tail_bulk_memory_plan_copy_hit_count: u64,
     runtime_safe_active_block_tail_bulk_memory_plan_transfer_byte_count: u64,
     runtime_safe_active_block_tail_bulk_memory_plan_max_transfer_byte_count: u64,
+    runtime_safe_active_block_tail_bulk_memory_plan_guard_pass_count: u64,
+    runtime_safe_active_block_tail_bulk_memory_plan_guard_fail_count: u64,
+    runtime_safe_active_block_tail_bulk_memory_plan_guard_fail_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_BULK_MEMORY_PLAN_GUARD_FAIL_REASON_COUNT],
     runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit_count: u64,
     runtime_safe_active_block_tail_preproved_runtime_safe_cursor_instruction_count: u64,
     runtime_safe_active_block_tail_preproved_runtime_safe_cursor_max_instruction_count: u64,
@@ -1356,6 +1399,20 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn runtime_safe_active_block_tail_bulk_memory_plan_max_transfer_byte_count(self) -> u64 {
         self.runtime_safe_active_block_tail_bulk_memory_plan_max_transfer_byte_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_bulk_memory_plan_guard_pass_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_bulk_memory_plan_guard_pass_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_bulk_memory_plan_guard_fail_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_bulk_memory_plan_guard_fail_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_bulk_memory_plan_guard_fail_reason_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_BULK_MEMORY_PLAN_GUARD_FAIL_REASON_COUNT] {
+        self.runtime_safe_active_block_tail_bulk_memory_plan_guard_fail_reason_counts
     }
 
     pub const fn runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit_count(self) -> u64 {
@@ -2073,6 +2130,29 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         self.runtime_safe_active_block_tail_bulk_memory_plan_max_transfer_byte_count = self
             .runtime_safe_active_block_tail_bulk_memory_plan_max_transfer_byte_count
             .max(transfer_byte_count);
+    }
+
+    #[inline]
+    pub(crate) fn record_runtime_safe_active_block_tail_bulk_memory_plan_guard_pass(&mut self) {
+        if self.enabled {
+            self.runtime_safe_active_block_tail_bulk_memory_plan_guard_pass_count = self
+                .runtime_safe_active_block_tail_bulk_memory_plan_guard_pass_count
+                .saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_runtime_safe_active_block_tail_bulk_memory_plan_guard_fail(
+        &mut self,
+        reason: GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason,
+    ) {
+        if self.enabled {
+            self.runtime_safe_active_block_tail_bulk_memory_plan_guard_fail_count = self
+                .runtime_safe_active_block_tail_bulk_memory_plan_guard_fail_count
+                .saturating_add(1);
+            self.runtime_safe_active_block_tail_bulk_memory_plan_guard_fail_reason_counts[reason.index()] =
+                self.runtime_safe_active_block_tail_bulk_memory_plan_guard_fail_reason_counts[reason.index()].saturating_add(1);
+        }
     }
 
     #[inline]
@@ -3001,11 +3081,11 @@ mod tests {
     use super::{
         GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT, GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT,
         GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT, GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT,
-        GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth, GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind,
-        GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiDirectSafeSpanRunStopReason, GbaMachineArm7tdmiPerformanceCounters,
-        GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket,
-        GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket, GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket,
-        GbaMachineArm7tdmiThumbLoadStoreShape,
+        GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth,
+        GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiDirectSafeSpanRunStopReason,
+        GbaMachineArm7tdmiPerformanceCounters, GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket,
+        GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket, GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket, GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket,
+        GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape,
     };
     use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
     use emulation_common_effect_graph::EffectGraphBulkMemoryPlan;
@@ -3330,6 +3410,8 @@ mod tests {
         counters.record_runtime_safe_active_block_tail_generic_instruction_stitch();
         counters.record_runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate(3);
         counters.record_runtime_safe_active_block_tail_bulk_memory_plan_probe(EffectGraphBulkMemoryPlan::default());
+        counters.record_runtime_safe_active_block_tail_bulk_memory_plan_guard_pass();
+        counters.record_runtime_safe_active_block_tail_bulk_memory_plan_guard_fail(GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason::AddressRangeOverflow);
         counters.record_runtime_safe_active_block_tail_preproved_direct_safe_cursor_hit(5);
         counters.record_runtime_safe_active_block_tail_preproved_direct_safe_cursor_proof_miss();
         counters.record_runtime_safe_active_block_tail_preproved_direct_safe_span_candidate(4);
@@ -3361,6 +3443,13 @@ mod tests {
         assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_copy_hit_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_transfer_byte_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_max_transfer_byte_count(), 0);
+        assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_guard_pass_count(), 1);
+        assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_guard_fail_count(), 1);
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_guard_fail_reason_counts()
+                [GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason::AddressRangeOverflow.index()],
+            1
+        );
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_hit_count(), 1);
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_instruction_count(), 5);
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_max_instruction_count(), 5);
@@ -3422,6 +3511,13 @@ mod tests {
         assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_copy_hit_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_transfer_byte_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_max_transfer_byte_count(), 0);
+        assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_guard_pass_count(), 0);
+        assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_guard_fail_count(), 0);
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_guard_fail_reason_counts()
+                [GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason::AddressRangeOverflow.index()],
+            0
+        );
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_hit_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_instruction_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_max_instruction_count(), 0);
