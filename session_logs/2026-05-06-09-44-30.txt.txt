@@ -1,0 +1,21 @@
+Session goal:
+- Continue cutting code that keeps executable effects shaped like backend-specific counters.
+
+Changes:
+- Removed private block-store getters for direct-memory and register-tape effect op counts.
+- Updated warmup tests to assert typed executable effect runs through the effect block lookup.
+
+Why:
+- Backend-specific count accessors keep the old side-table mental model alive.
+- The effect path should traffic in compact, typed effect runs so execution can move toward current pc/mode -> effect block -> execute effects.
+- This also keeps transient state closer to the slab-backed effect table instead of encouraging scattered one-off derived lookups.
+
+Verification:
+- cargo test -p emulation-gba-machine warmup
+- cargo test -p emulation-gba-machine executable_effect_block
+- cargo test -p emulation-gba-machine register_only_active_tail
+- cargo test --workspace
+
+Next:
+- Collapse the remaining record helpers into typed effect-run recording if it stays simpler.
+- Keep auditing transient effect-path allocation and stale abstraction shims.

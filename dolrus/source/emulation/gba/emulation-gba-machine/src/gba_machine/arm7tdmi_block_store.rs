@@ -1579,20 +1579,6 @@ impl GbaMachineArm7tdmiBlockStore {
             .static_run(instruction_address, execution_mode, kind)
     }
 
-    fn executable_direct_memory_plan_run_op_count(
-        &self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-    ) -> u16 {
-        self.executable_effect_block_run(
-            instruction_address,
-            execution_mode,
-            GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan,
-        )
-        .map(GbaMachineArm7tdmiExecutableEffectBlockRun::op_count)
-        .unwrap_or_default()
-    }
-
     fn record_executable_register_tape_run_op_count(
         &mut self,
         instruction_address: u32,
@@ -1603,16 +1589,6 @@ impl GbaMachineArm7tdmiBlockStore {
             self.executable_effect_blocks
                 .record_static_run(instruction_address, execution_mode, run);
         }
-    }
-
-    fn executable_register_tape_run_op_count(
-        &self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-    ) -> u16 {
-        self.executable_effect_block_run(instruction_address, execution_mode, GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape)
-            .map(GbaMachineArm7tdmiExecutableEffectBlockRun::op_count)
-            .unwrap_or_default()
     }
 
     fn execution_region_proof_is_current(
