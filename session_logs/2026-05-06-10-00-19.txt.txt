@@ -1,0 +1,18 @@
+Session goal:
+- Compact dense instruction facts further.
+
+Changes:
+- Bias-encoded `EffectGraphInstructionFacts` fallthrough addresses internally.
+- Preserved the public `fallthrough_address() -> Option<u64>` API.
+
+Why:
+- Startup analysis stores one instruction fact per decoded ROM instruction.
+- Avoiding `Option<u64>` bulk in that dense vector keeps transient analysis memory closer to a compact slab.
+
+Verification:
+- cargo test -p emulation-common-effect-graph
+- cargo test -p runtime-gba-session runtime_gba_effect_graph
+- cargo test --workspace
+
+Next:
+- Continue looking for compatibility constructors and old effect-count plumbing that can be collapsed without reducing clarity.

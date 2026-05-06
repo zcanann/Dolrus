@@ -201,7 +201,7 @@ pub struct EffectGraphInstructionFacts {
     byte_len: u8,
     instruction_set: EffectInstructionSet,
     class: EffectGraphInstructionClass,
-    fallthrough_address: Option<u64>,
+    fallthrough_address_plus_one: u64,
     edges: EffectGraphInstructionEdges,
 }
 
@@ -237,7 +237,7 @@ impl EffectGraphInstructionFacts {
             byte_len,
             instruction_set,
             class,
-            fallthrough_address,
+            fallthrough_address_plus_one: pack_optional_address(fallthrough_address),
             edges,
         }
     }
@@ -263,7 +263,7 @@ impl EffectGraphInstructionFacts {
     }
 
     pub const fn fallthrough_address(&self) -> Option<u64> {
-        self.fallthrough_address
+        unpack_optional_address(self.fallthrough_address_plus_one)
     }
 
     pub fn edges(&self) -> &[EffectGraphEdge] {
@@ -272,5 +272,20 @@ impl EffectGraphInstructionFacts {
 
     pub fn has_terminal_edge(&self) -> bool {
         self.edges().iter().any(|edge| edge.kind().is_terminal())
+    }
+}
+
+const fn pack_optional_address(address: Option<u64>) -> u64 {
+    match address {
+        Some(address) => address.wrapping_add(1),
+        None => 0,
+    }
+}
+
+const fn unpack_optional_address(address_plus_one: u64) -> Option<u64> {
+    if address_plus_one == 0 {
+        None
+    } else {
+        Some(address_plus_one.wrapping_sub(1))
     }
 }
