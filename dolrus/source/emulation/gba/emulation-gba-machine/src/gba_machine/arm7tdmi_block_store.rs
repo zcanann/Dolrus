@@ -31,7 +31,8 @@ use super::arm7tdmi_decode_cache::{
     DecodedThumbBlockDataTransferOpcode, DecodedTimingKind, GbaMachineArm7tdmiDecodeCache,
 };
 use super::arm7tdmi_effect_block::{
-    GbaMachineArm7tdmiExecutableEffectBlockKind, GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiExecutableEffectBlockTable,
+    GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns, GbaMachineArm7tdmiExecutableEffectBlockKind, GbaMachineArm7tdmiExecutableEffectBlockRun,
+    GbaMachineArm7tdmiExecutableEffectBlockTable,
 };
 use super::arm7tdmi_preproved_run::{mark_preproved_memory_tail_direct_safe_run_op_counts, mark_preproved_runtime_safe_run_op_counts};
 use super::arm7tdmi_rom_block_warmup::{
@@ -2449,15 +2450,6 @@ impl GbaMachine {
         }
     }
 
-    pub(super) fn executable_direct_memory_plan_run_op_count_for_active_tail_cursor(
-        &self,
-        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-    ) -> u16 {
-        self.executable_effect_block_run_for_active_tail_cursor(active_block_tail_cursor, GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan)
-            .map(GbaMachineArm7tdmiExecutableEffectBlockRun::op_count)
-            .unwrap_or_default()
-    }
-
     pub(super) fn executable_direct_memory_plan_run_op_count_for_execution_address(
         &self,
         instruction_address: u32,
@@ -2467,25 +2459,25 @@ impl GbaMachine {
             .executable_direct_memory_plan_run_op_count(instruction_address, execution_mode)
     }
 
-    pub(super) fn preproved_runtime_safe_run_op_count_for_active_tail_cursor(
+    pub(super) fn executable_effect_block_runs_for_active_tail_cursor(
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-    ) -> u16 {
-        self.executable_register_tape_run_op_count_for_active_tail_cursor(active_block_tail_cursor)
-            .max(
-                active_block_tail_cursor
-                    .preproved_runtime_safe_run_op_count()
-                    .min(active_block_tail_cursor.remaining_runtime_safe_op_count()),
-            )
-    }
-
-    pub(super) fn executable_register_tape_run_op_count_for_active_tail_cursor(
-        &self,
-        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-    ) -> u16 {
-        self.executable_effect_block_run_for_active_tail_cursor(active_block_tail_cursor, GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape)
-            .map(GbaMachineArm7tdmiExecutableEffectBlockRun::op_count)
-            .unwrap_or_default()
+    ) -> GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns {
+        let direct_memory_plan =
+            self.executable_effect_block_run_for_active_tail_cursor(active_block_tail_cursor, GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan);
+        let register_tape =
+            self.executable_effect_block_run_for_active_tail_cursor(active_block_tail_cursor, GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape);
+        let carried_runtime_safe_op_count = active_block_tail_cursor
+            .preproved_runtime_safe_run_op_count()
+            .min(active_block_tail_cursor.remaining_runtime_safe_op_count());
+        GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns::new(
+            direct_memory_plan,
+            register_tape,
+            register_tape
+                .map(GbaMachineArm7tdmiExecutableEffectBlockRun::op_count)
+                .unwrap_or_default()
+                .max(carried_runtime_safe_op_count),
+        )
     }
 
     pub(super) fn executable_effect_block_run_for_active_tail_cursor(

@@ -1,4 +1,3 @@
-use super::super::arm7tdmi_effect_block::GbaMachineArm7tdmiExecutableEffectBlockKind;
 use super::super::arm7tdmi_executable_span::GbaMachineArm7tdmiActiveTailExecutableSpanCandidate;
 use super::*;
 
@@ -14,27 +13,21 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
     mut remaining_op_count: u16,
 ) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
     let mut batched_active_cycle_count = 0u32;
-    let initial_preproved_runtime_safe_run_op_count = machine.preproved_runtime_safe_run_op_count_for_active_tail_cursor(active_block_tail_cursor);
-    let initial_executable_register_tape_run =
-        machine.executable_effect_block_run_for_active_tail_cursor(active_block_tail_cursor, GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape);
-    let mut register_only_run_setup_is_trusted = initial_executable_register_tape_run.is_some();
-    if initial_preproved_runtime_safe_run_op_count != 0 {
-        remaining_op_count = remaining_op_count.min(initial_preproved_runtime_safe_run_op_count);
+    let initial_effect_block_runs = machine.executable_effect_block_runs_for_active_tail_cursor(active_block_tail_cursor);
+    let mut register_only_run_setup_is_trusted = initial_effect_block_runs.register_tape().is_some();
+    if initial_effect_block_runs.runtime_safe_op_count() != 0 {
+        remaining_op_count = remaining_op_count.min(initial_effect_block_runs.runtime_safe_op_count());
     }
     let mut active_executable_span_candidate = GbaMachineArm7tdmiActiveTailExecutableSpanCandidate::default();
     loop {
-        let preproved_runtime_safe_run_op_count = machine.preproved_runtime_safe_run_op_count_for_active_tail_cursor(active_block_tail_cursor);
-        let executable_direct_memory_plan_run =
-            machine.executable_effect_block_run_for_active_tail_cursor(active_block_tail_cursor, GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan);
-        let executable_register_tape_run =
-            machine.executable_effect_block_run_for_active_tail_cursor(active_block_tail_cursor, GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape);
+        let effect_block_runs = machine.executable_effect_block_runs_for_active_tail_cursor(active_block_tail_cursor);
         machine
             .arm7tdmi_performance_counters
-            .record_runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit(preproved_runtime_safe_run_op_count);
+            .record_runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit(effect_block_runs.runtime_safe_op_count());
         let executable_direct_memory_plan_observation = active_executable_span_candidate.observe_executable_direct_memory_plan_before_register_only_probe(
             machine,
             active_block_tail_cursor,
-            executable_direct_memory_plan_run,
+            effect_block_runs.direct_memory_plan(),
         )?;
         let pre_register_direct_safe_observation = if executable_direct_memory_plan_observation.should_skip_register_only_probe() {
             executable_direct_memory_plan_observation
@@ -78,9 +71,11 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         } else if pre_register_direct_safe_observation.should_skip_register_only_probe() {
             None
         } else {
-            let register_tape_remaining_op_count = executable_register_tape_run.map_or(remaining_op_count, |executable_register_tape_run| {
-                remaining_op_count.min(executable_register_tape_run.op_count())
-            });
+            let register_tape_remaining_op_count = effect_block_runs
+                .register_tape()
+                .map_or(remaining_op_count, |executable_register_tape_run| {
+                    remaining_op_count.min(executable_register_tape_run.op_count())
+                });
             machine.execute_register_only_cached_arm7tdmi_active_block_tail_run(
                 active_block_tail_cursor,
                 runtime_safe_run_cycle_budget,
@@ -94,7 +89,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                 .record_runtime_safe_active_block_tail_preproved_runtime_safe_run(
                     runtime_safe_tail_run_step
                         .executed_instruction_count()
-                        .min(u32::from(preproved_runtime_safe_run_op_count)),
+                        .min(u32::from(effect_block_runs.runtime_safe_op_count())),
                 );
             if !direct_safe_executable_span_is_active {
                 active_executable_span_candidate.clear();
@@ -344,7 +339,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         };
         machine
             .arm7tdmi_performance_counters
-            .record_runtime_safe_active_block_tail_preproved_runtime_safe_run(u32::from(preproved_runtime_safe_run_op_count.min(1)));
+            .record_runtime_safe_active_block_tail_preproved_runtime_safe_run(u32::from(effect_block_runs.runtime_safe_op_count().min(1)));
         let instruction_requires_runtime_flush_after_read = runtime_safe_tail_step.requires_runtime_flush_after_read();
         let (instruction_step, mut next_tail_cursor) = runtime_safe_tail_step.into_parts();
         #[cfg(test)]

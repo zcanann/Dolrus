@@ -1,0 +1,23 @@
+Session goal:
+- Collapse active-tail effect-block lookup into one typed view.
+
+Changes:
+- Added `GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns` to carry direct-memory, register-tape, and runtime-safe run facts together.
+- Replaced separate active-tail direct/register/preproved count calls with `executable_effect_block_runs_for_active_tail_cursor`.
+- Deleted the active-tail backend count shims that only existed to unwrap typed effect-block runs.
+- Updated block-store tests to assert through the typed run view.
+
+Why:
+- Active-tail should first ask "what executable effect runs are available here?" and then choose the backend.
+- This keeps the runtime closer to the intended `lookup effect block -> run effects` shape and stops backend-specific lookup surfaces from spreading.
+
+Verification:
+- cargo test -p emulation-gba-machine executable_effect_block
+- cargo test -p emulation-gba-machine register_only_active_tail
+- cargo test -p emulation-gba-machine warmup
+- cargo test -p emulation-gba-machine direct_safe_executable
+- cargo test --workspace
+
+Next:
+- Move the backend choice itself behind a small active-tail effect-run dispatch boundary.
+- Keep retiring `preproved_*` wording where the remaining data is really executable effect metadata.

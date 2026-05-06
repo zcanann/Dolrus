@@ -85,6 +85,39 @@ impl GbaMachineArm7tdmiExecutableEffectBlockRun {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns {
+    direct_memory_plan: Option<GbaMachineArm7tdmiExecutableEffectBlockRun>,
+    register_tape: Option<GbaMachineArm7tdmiExecutableEffectBlockRun>,
+    runtime_safe_op_count: u16,
+}
+
+impl GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns {
+    pub(super) const fn new(
+        direct_memory_plan: Option<GbaMachineArm7tdmiExecutableEffectBlockRun>,
+        register_tape: Option<GbaMachineArm7tdmiExecutableEffectBlockRun>,
+        runtime_safe_op_count: u16,
+    ) -> Self {
+        Self {
+            direct_memory_plan,
+            register_tape,
+            runtime_safe_op_count,
+        }
+    }
+
+    pub(super) const fn direct_memory_plan(self) -> Option<GbaMachineArm7tdmiExecutableEffectBlockRun> {
+        self.direct_memory_plan
+    }
+
+    pub(super) const fn register_tape(self) -> Option<GbaMachineArm7tdmiExecutableEffectBlockRun> {
+        self.register_tape
+    }
+
+    pub(super) const fn runtime_safe_op_count(self) -> u16 {
+        self.runtime_safe_op_count
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum GbaMachineArm7tdmiExecutableEffectBlockBackend {
     DirectMemoryPlan { op_count: u16 },

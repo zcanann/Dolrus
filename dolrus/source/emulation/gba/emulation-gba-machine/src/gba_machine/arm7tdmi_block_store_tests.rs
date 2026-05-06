@@ -5,8 +5,9 @@ use super::{
     Arm7tdmiBlockExitKind, Arm7tdmiBlockLaneSelector, CachedDecodedInstruction, DecodedArmBlockDataTransferOpcode, DecodedBlockOp, DecodedHandlerKind,
     DecodedInstructionFlags, DecodedMemoryKind, DecodedThumbBlockDataTransferOpcode, DecodedTimingKind, GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT,
     GBA_EWRAM_BYTE_COUNT, GBA_IWRAM_BYTE_COUNT, GbaMachine, GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiBlockMemoryPlanKind,
-    GbaMachineArm7tdmiBlockStore, GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
-    GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiSharedRomBlockCache, arm7tdmi_block_lane_selector_for_execution_address,
+    GbaMachineArm7tdmiBlockStore, GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiInstructionFetchTimingPlan,
+    GbaMachineArm7tdmiRegisterOnlyInternalWaitKind, GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiSharedRomBlockCache,
+    arm7tdmi_block_lane_selector_for_execution_address,
 };
 
 fn build_test_cartridge_rom() -> Vec<u8> {
@@ -264,7 +265,11 @@ fn rom_block_warmup_candidate_marks_existing_aliased_block_from_candidate_addres
         .active_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, 0x0800_0002)
         .unwrap();
     assert_eq!(
-        machine.executable_register_tape_run_op_count_for_active_tail_cursor(register_tape_tail_cursor),
+        machine
+            .executable_effect_block_runs_for_active_tail_cursor(register_tape_tail_cursor)
+            .register_tape()
+            .map(GbaMachineArm7tdmiExecutableEffectBlockRun::op_count)
+            .unwrap_or_default(),
         2
     );
 }
@@ -371,7 +376,11 @@ fn preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
         .active_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, 0x0800_0002)
         .unwrap();
     assert_eq!(
-        second_machine.executable_direct_memory_plan_run_op_count_for_active_tail_cursor(active_tail_cursor),
+        second_machine
+            .executable_effect_block_runs_for_active_tail_cursor(active_tail_cursor)
+            .direct_memory_plan()
+            .map(GbaMachineArm7tdmiExecutableEffectBlockRun::op_count)
+            .unwrap_or_default(),
         1
     );
 }
