@@ -2,7 +2,7 @@ use crate::{
     EffectGraphAuditSummary,
     effect_graph_instruction::{
         EffectGraphEdge, EffectGraphEdgeKind, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts,
-        EffectGraphMemoryEffectKind, EffectGraphMemoryEffectPattern, EffectGraphMemoryOperandShape,
+        EffectGraphMemoryEffectKind, EffectGraphMemoryEffectLayout, EffectGraphMemoryEffectPattern, EffectGraphMemoryOperandShape,
     },
 };
 
@@ -17,6 +17,7 @@ pub struct EffectGraphBlock {
     memory_effect_kind_mask: u8,
     memory_effect_register_mask: u16,
     memory_effect_pattern: EffectGraphMemoryEffectPattern,
+    memory_effect_layout: EffectGraphMemoryEffectLayout,
     first_memory_effect_address_plus_one: u64,
     is_straight_line_optimizable_candidate: bool,
 }
@@ -32,6 +33,7 @@ impl EffectGraphBlock {
         memory_effect_kind_mask: u8,
         memory_effect_register_mask: u16,
         memory_effect_pattern: EffectGraphMemoryEffectPattern,
+        memory_effect_layout: EffectGraphMemoryEffectLayout,
         first_memory_effect_address: Option<u64>,
         is_straight_line_optimizable_candidate: bool,
     ) -> Self {
@@ -45,6 +47,7 @@ impl EffectGraphBlock {
             memory_effect_kind_mask,
             memory_effect_register_mask,
             memory_effect_pattern,
+            memory_effect_layout,
             first_memory_effect_address_plus_one: pack_optional_address(first_memory_effect_address),
             is_straight_line_optimizable_candidate,
         }
@@ -84,6 +87,10 @@ impl EffectGraphBlock {
 
     pub const fn memory_effect_pattern(&self) -> EffectGraphMemoryEffectPattern {
         self.memory_effect_pattern
+    }
+
+    pub const fn memory_effect_layout(&self) -> EffectGraphMemoryEffectLayout {
+        self.memory_effect_layout
     }
 
     pub const fn first_memory_effect_address(&self) -> Option<u64> {
@@ -158,6 +165,29 @@ pub fn build_effect_graph_audit_with_seed_addresses(
     estimate_routine_candidates(&routine_candidate_instruction_slots, &instruction_facts, &mut summary);
 
     EffectGraphBuildReport::new(summary, blocks)
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct EffectGraphMemoryEffectClassification {
+    pattern: EffectGraphMemoryEffectPattern,
+    layout: EffectGraphMemoryEffectLayout,
+}
+
+impl EffectGraphMemoryEffectClassification {
+    const fn new(
+        pattern: EffectGraphMemoryEffectPattern,
+        layout: EffectGraphMemoryEffectLayout,
+    ) -> Self {
+        Self { pattern, layout }
+    }
+
+    const fn none() -> Self {
+        Self::new(EffectGraphMemoryEffectPattern::None, EffectGraphMemoryEffectLayout::none())
+    }
+
+    const fn generic() -> Self {
+        Self::new(EffectGraphMemoryEffectPattern::GenericMemoryEffect, EffectGraphMemoryEffectLayout::none())
+    }
 }
 
 fn count_instruction_classes(
@@ -327,7 +357,7 @@ fn build_blocks(
             summary.increment_straight_line_optimizable_block_count();
         }
 
-        let memory_effect_pattern = classify_memory_effect_pattern(
+        let memory_effect_classification = classify_memory_effect_pattern(
             &instruction_facts[block_start_instruction_slot..block_end_instruction_slot_exclusive],
             has_memory_effect,
             memory_effect_kind_mask,
@@ -343,7 +373,8 @@ fn build_blocks(
             has_memory_effect,
             memory_effect_kind_mask,
             memory_effect_register_mask,
-            memory_effect_pattern,
+            memory_effect_classification.pattern,
+            memory_effect_classification.layout,
             first_memory_effect_address,
             instruction_count > 1 && is_optimizable_candidate,
         ));
@@ -357,15 +388,15 @@ fn classify_memory_effect_pattern(
     has_memory_effect: bool,
     memory_effect_kind_mask: u8,
     is_straight_line_optimizable_candidate: bool,
-) -> EffectGraphMemoryEffectPattern {
+) -> EffectGraphMemoryEffectClassification {
     if !has_memory_effect {
-        return EffectGraphMemoryEffectPattern::None;
+        return EffectGraphMemoryEffectClassification::none();
     }
     if !is_straight_line_optimizable_candidate {
-        return EffectGraphMemoryEffectPattern::GenericMemoryEffect;
+        return EffectGraphMemoryEffectClassification::generic();
     }
     if memory_effect_kind_mask & EffectGraphMemoryEffectKind::block_mask() != 0 {
-        return EffectGraphMemoryEffectPattern::BlockMemoryCandidate;
+        return classify_block_memory_effect_pattern(block_instructions);
     }
     let has_read = memory_effect_kind_mask & EffectGraphMemoryEffectKind::read_mask() != 0;
     let has_write = memory_effect_kind_mask & EffectGraphMemoryEffectKind::write_mask() != 0;
@@ -374,16 +405,41 @@ fn classify_memory_effect_pattern(
     } else if has_read && has_write {
         classify_copy_memory_effect_pattern(block_instructions)
     } else {
-        EffectGraphMemoryEffectPattern::GenericMemoryEffect
+        EffectGraphMemoryEffectClassification::generic()
     }
 }
 
-fn classify_write_only_memory_effect_pattern(block_instructions: &[EffectGraphInstructionFacts]) -> EffectGraphMemoryEffectPattern {
+fn classify_block_memory_effect_pattern(block_instructions: &[EffectGraphInstructionFacts]) -> EffectGraphMemoryEffectClassification {
+    for instruction in block_instructions {
+        if instruction.class() != EffectGraphInstructionClass::BlockMemory {
+            continue;
+        }
+
+        let shape = instruction.memory_operand_shape();
+        let Some(base_register_index) = shape.base_register_index() else {
+            return EffectGraphMemoryEffectClassification::new(EffectGraphMemoryEffectPattern::BlockMemoryCandidate, EffectGraphMemoryEffectLayout::none());
+        };
+        if !shape.is_known() {
+            return EffectGraphMemoryEffectClassification::new(EffectGraphMemoryEffectPattern::BlockMemoryCandidate, EffectGraphMemoryEffectLayout::none());
+        }
+
+        return EffectGraphMemoryEffectClassification::new(
+            EffectGraphMemoryEffectPattern::BlockMemoryCandidate,
+            EffectGraphMemoryEffectLayout::block_memory(base_register_index, shape.access_byte_width(), u32::from(shape.access_count())),
+        );
+    }
+
+    EffectGraphMemoryEffectClassification::generic()
+}
+
+fn classify_write_only_memory_effect_pattern(block_instructions: &[EffectGraphInstructionFacts]) -> EffectGraphMemoryEffectClassification {
     let mut write_count = 0usize;
     let mut expected_offset = 0u32;
     let mut base_register_index = None;
     let mut data_register_index = None;
     let mut access_byte_width = 0u8;
+    let mut first_offset = 0u32;
+    let mut data_register_mask = 0u16;
     let mut saw_varying_data_register = false;
 
     for instruction in block_instructions {
@@ -393,19 +449,23 @@ fn classify_write_only_memory_effect_pattern(block_instructions: &[EffectGraphIn
 
         let shape = instruction.memory_operand_shape();
         if !shape.is_known() || shape.index_register_index().is_some() || shape.access_count() != 1 {
-            return EffectGraphMemoryEffectPattern::GenericMemoryEffect;
+            return EffectGraphMemoryEffectClassification::generic();
         }
         if write_count == 0 {
             base_register_index = shape.base_register_index();
             data_register_index = shape.data_register_index();
             access_byte_width = shape.access_byte_width();
             expected_offset = shape.immediate_offset();
+            first_offset = shape.immediate_offset();
         }
         if shape.base_register_index() != base_register_index || shape.access_byte_width() != access_byte_width || shape.immediate_offset() != expected_offset {
-            return EffectGraphMemoryEffectPattern::GenericMemoryEffect;
+            return EffectGraphMemoryEffectClassification::generic();
         }
         if shape.data_register_index() != data_register_index {
             saw_varying_data_register = true;
+        }
+        if let Some(data_register_index) = shape.data_register_index() {
+            data_register_mask |= 1u16 << data_register_index;
         }
 
         write_count = write_count.saturating_add(1);
@@ -413,65 +473,84 @@ fn classify_write_only_memory_effect_pattern(block_instructions: &[EffectGraphIn
     }
 
     if write_count <= 1 {
-        EffectGraphMemoryEffectPattern::GenericMemoryEffect
+        EffectGraphMemoryEffectClassification::generic()
     } else if saw_varying_data_register {
-        EffectGraphMemoryEffectPattern::TableInitCandidate
+        let Some(base_register_index) = base_register_index else {
+            return EffectGraphMemoryEffectClassification::generic();
+        };
+        EffectGraphMemoryEffectClassification::new(
+            EffectGraphMemoryEffectPattern::TableInitCandidate,
+            EffectGraphMemoryEffectLayout::table_init(base_register_index, data_register_mask, access_byte_width, write_count as u32, first_offset),
+        )
     } else {
-        EffectGraphMemoryEffectPattern::FillCandidate
+        let (Some(base_register_index), Some(data_register_index)) = (base_register_index, data_register_index) else {
+            return EffectGraphMemoryEffectClassification::generic();
+        };
+        EffectGraphMemoryEffectClassification::new(
+            EffectGraphMemoryEffectPattern::FillCandidate,
+            EffectGraphMemoryEffectLayout::fill(base_register_index, data_register_index, access_byte_width, write_count as u32, first_offset),
+        )
     }
 }
 
-fn classify_copy_memory_effect_pattern(block_instructions: &[EffectGraphInstructionFacts]) -> EffectGraphMemoryEffectPattern {
+fn classify_copy_memory_effect_pattern(block_instructions: &[EffectGraphInstructionFacts]) -> EffectGraphMemoryEffectClassification {
     let mut pair_count = 0usize;
     let mut pending_read = EffectGraphMemoryOperandShape::none();
     let mut has_pending_read = false;
     let mut read_base_register_index = None;
     let mut write_base_register_index = None;
+    let mut data_register_index = None;
     let mut access_byte_width = 0u8;
     let mut expected_read_offset = 0u32;
     let mut expected_write_offset = 0u32;
+    let mut first_read_offset = 0u32;
+    let mut first_write_offset = 0u32;
 
     for instruction in block_instructions {
         match instruction.class() {
             EffectGraphInstructionClass::MemoryRead => {
                 if has_pending_read {
-                    return EffectGraphMemoryEffectPattern::GenericMemoryEffect;
+                    return EffectGraphMemoryEffectClassification::generic();
                 }
                 let read_shape = instruction.memory_operand_shape();
                 if !copy_candidate_operand_shape_is_plain(read_shape) {
-                    return EffectGraphMemoryEffectPattern::GenericMemoryEffect;
+                    return EffectGraphMemoryEffectClassification::generic();
                 }
                 if pair_count == 0 {
                     read_base_register_index = read_shape.base_register_index();
+                    data_register_index = read_shape.data_register_index();
                     access_byte_width = read_shape.access_byte_width();
                     expected_read_offset = read_shape.immediate_offset();
+                    first_read_offset = read_shape.immediate_offset();
                 }
                 if read_shape.base_register_index() != read_base_register_index
+                    || read_shape.data_register_index() != data_register_index
                     || read_shape.access_byte_width() != access_byte_width
                     || read_shape.immediate_offset() != expected_read_offset
                 {
-                    return EffectGraphMemoryEffectPattern::GenericMemoryEffect;
+                    return EffectGraphMemoryEffectClassification::generic();
                 }
                 pending_read = read_shape;
                 has_pending_read = true;
             }
             EffectGraphInstructionClass::MemoryWrite => {
                 if !has_pending_read {
-                    return EffectGraphMemoryEffectPattern::GenericMemoryEffect;
+                    return EffectGraphMemoryEffectClassification::generic();
                 }
                 let write_shape = instruction.memory_operand_shape();
                 if !copy_candidate_operand_shape_is_plain(write_shape)
                     || write_shape.data_register_index() != pending_read.data_register_index()
                     || write_shape.access_byte_width() != access_byte_width
                 {
-                    return EffectGraphMemoryEffectPattern::GenericMemoryEffect;
+                    return EffectGraphMemoryEffectClassification::generic();
                 }
                 if pair_count == 0 {
                     write_base_register_index = write_shape.base_register_index();
                     expected_write_offset = write_shape.immediate_offset();
+                    first_write_offset = write_shape.immediate_offset();
                 }
                 if write_shape.base_register_index() != write_base_register_index || write_shape.immediate_offset() != expected_write_offset {
-                    return EffectGraphMemoryEffectPattern::GenericMemoryEffect;
+                    return EffectGraphMemoryEffectClassification::generic();
                 }
 
                 has_pending_read = false;
@@ -484,9 +563,25 @@ fn classify_copy_memory_effect_pattern(block_instructions: &[EffectGraphInstruct
     }
 
     if has_pending_read || pair_count == 0 {
-        EffectGraphMemoryEffectPattern::GenericMemoryEffect
+        EffectGraphMemoryEffectClassification::generic()
     } else {
-        EffectGraphMemoryEffectPattern::CopyCandidate
+        let (Some(read_base_register_index), Some(write_base_register_index), Some(data_register_index)) =
+            (read_base_register_index, write_base_register_index, data_register_index)
+        else {
+            return EffectGraphMemoryEffectClassification::generic();
+        };
+        EffectGraphMemoryEffectClassification::new(
+            EffectGraphMemoryEffectPattern::CopyCandidate,
+            EffectGraphMemoryEffectLayout::copy(
+                read_base_register_index,
+                write_base_register_index,
+                data_register_index,
+                access_byte_width,
+                pair_count as u32,
+                first_read_offset,
+                first_write_offset,
+            ),
+        )
     }
 }
 

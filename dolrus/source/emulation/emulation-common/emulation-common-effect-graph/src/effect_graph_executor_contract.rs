@@ -1,4 +1,7 @@
-use crate::{EffectGraphExecutableEffectBlockHandle, EffectGraphExecutableEffectBlockRecord, EffectGraphMemoryEffectPattern, EffectGraphSummaryBundle};
+use crate::{
+    EffectGraphExecutableEffectBlockHandle, EffectGraphExecutableEffectBlockRecord, EffectGraphMemoryEffectLayout, EffectGraphMemoryEffectPattern,
+    EffectGraphSummaryBundle,
+};
 use common_types::{Arena, ArenaHandle};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -15,6 +18,7 @@ pub enum EffectGraphDenseMemoryExecutorKind {
 pub struct EffectGraphDenseMemoryExecutorContract {
     kind: EffectGraphDenseMemoryExecutorKind,
     effect_block_handle_plus_one: u32,
+    memory_effect_layout: EffectGraphMemoryEffectLayout,
     required_register_invariant_mask: u16,
     entry_address: u64,
     end_address_exclusive: u64,
@@ -30,6 +34,10 @@ impl EffectGraphDenseMemoryExecutorContract {
         if !effect_block.memory_payload_is_dense() {
             return None;
         }
+        let memory_effect_layout = effect_block.memory_effect_layout();
+        if !memory_effect_layout.is_known() {
+            return None;
+        }
 
         let effect_block_handle_plus_one = u32::try_from(effect_block_handle.as_usize())
             .ok()?
@@ -37,6 +45,7 @@ impl EffectGraphDenseMemoryExecutorContract {
         Some(Self {
             kind,
             effect_block_handle_plus_one,
+            memory_effect_layout,
             required_register_invariant_mask: effect_block.required_register_invariant_mask(),
             entry_address: effect_block.entry_address(),
             end_address_exclusive: effect_block.end_address_exclusive(),
@@ -62,6 +71,46 @@ impl EffectGraphDenseMemoryExecutorContract {
 
     pub const fn required_register_invariant_mask(self) -> u16 {
         self.required_register_invariant_mask
+    }
+
+    pub const fn memory_effect_layout(self) -> EffectGraphMemoryEffectLayout {
+        self.memory_effect_layout
+    }
+
+    pub const fn source_base_register_index(self) -> Option<u8> {
+        self.memory_effect_layout.source_base_register_index()
+    }
+
+    pub const fn destination_base_register_index(self) -> Option<u8> {
+        self.memory_effect_layout.destination_base_register_index()
+    }
+
+    pub const fn data_register_index(self) -> Option<u8> {
+        self.memory_effect_layout.data_register_index()
+    }
+
+    pub const fn data_register_mask(self) -> u16 {
+        self.memory_effect_layout.data_register_mask()
+    }
+
+    pub const fn access_byte_width(self) -> u8 {
+        self.memory_effect_layout.access_byte_width()
+    }
+
+    pub const fn transfer_count(self) -> u32 {
+        self.memory_effect_layout.transfer_count()
+    }
+
+    pub const fn transfer_byte_count(self) -> u64 {
+        self.memory_effect_layout.transfer_byte_count()
+    }
+
+    pub const fn source_start_offset(self) -> u32 {
+        self.memory_effect_layout.source_start_offset()
+    }
+
+    pub const fn destination_start_offset(self) -> u32 {
+        self.memory_effect_layout.destination_start_offset()
     }
 
     pub const fn entry_address(self) -> u64 {
@@ -177,6 +226,14 @@ mod tests {
         assert_eq!(contract.kind(), EffectGraphDenseMemoryExecutorKind::Fill);
         assert_eq!(contract.effect_block_handle(), Some(effect_block_handle));
         assert_eq!(contract.required_register_invariant_mask(), (1u16 << 1) | (1u16 << 2));
+        assert_eq!(contract.source_base_register_index(), None);
+        assert_eq!(contract.destination_base_register_index(), Some(1));
+        assert_eq!(contract.data_register_index(), Some(2));
+        assert_eq!(contract.data_register_mask(), 1u16 << 2);
+        assert_eq!(contract.access_byte_width(), 4);
+        assert_eq!(contract.transfer_count(), 2);
+        assert_eq!(contract.transfer_byte_count(), 8);
+        assert_eq!(contract.destination_start_offset(), 0);
         assert_eq!(contract.entry_address(), 0x0800_0000);
         assert_eq!(contract.end_address_exclusive(), 0x0800_0004);
         assert_eq!(contract.instruction_count(), 2);
@@ -195,12 +252,16 @@ mod tests {
             .expect("copy candidate effect block");
         let contracts = EffectGraphDenseMemoryExecutorContracts::from_bundle(&bundle);
 
-        assert_eq!(
-            contracts
-                .contract(contracts.contract_handle_for_effect_block(effect_block_handle))
-                .kind(),
-            EffectGraphDenseMemoryExecutorKind::Copy
-        );
+        let contract = *contracts.contract(contracts.contract_handle_for_effect_block(effect_block_handle));
+
+        assert_eq!(contract.kind(), EffectGraphDenseMemoryExecutorKind::Copy);
+        assert_eq!(contract.source_base_register_index(), Some(1));
+        assert_eq!(contract.destination_base_register_index(), Some(2));
+        assert_eq!(contract.data_register_index(), Some(3));
+        assert_eq!(contract.access_byte_width(), 4);
+        assert_eq!(contract.transfer_count(), 2);
+        assert_eq!(contract.source_start_offset(), 0);
+        assert_eq!(contract.destination_start_offset(), 0);
     }
 
     #[test]

@@ -126,6 +126,149 @@ pub enum EffectGraphMemoryEffectPattern {
     BlockMemoryCandidate,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct EffectGraphMemoryEffectLayout {
+    source_base_register_plus_one: u8,
+    destination_base_register_plus_one: u8,
+    data_register_plus_one: u8,
+    data_register_mask: u16,
+    access_byte_width: u8,
+    transfer_count: u32,
+    source_start_offset: u32,
+    destination_start_offset: u32,
+}
+
+impl EffectGraphMemoryEffectLayout {
+    pub const fn none() -> Self {
+        Self {
+            source_base_register_plus_one: 0,
+            destination_base_register_plus_one: 0,
+            data_register_plus_one: 0,
+            data_register_mask: 0,
+            access_byte_width: 0,
+            transfer_count: 0,
+            source_start_offset: 0,
+            destination_start_offset: 0,
+        }
+    }
+
+    pub const fn fill(
+        destination_base_register_index: u8,
+        data_register_index: u8,
+        access_byte_width: u8,
+        transfer_count: u32,
+        destination_start_offset: u32,
+    ) -> Self {
+        Self {
+            source_base_register_plus_one: 0,
+            destination_base_register_plus_one: destination_base_register_index.saturating_add(1),
+            data_register_plus_one: data_register_index.saturating_add(1),
+            data_register_mask: optional_register_mask(data_register_index.saturating_add(1)),
+            access_byte_width,
+            transfer_count,
+            source_start_offset: 0,
+            destination_start_offset,
+        }
+    }
+
+    pub const fn table_init(
+        destination_base_register_index: u8,
+        data_register_mask: u16,
+        access_byte_width: u8,
+        transfer_count: u32,
+        destination_start_offset: u32,
+    ) -> Self {
+        Self {
+            source_base_register_plus_one: 0,
+            destination_base_register_plus_one: destination_base_register_index.saturating_add(1),
+            data_register_plus_one: 0,
+            data_register_mask,
+            access_byte_width,
+            transfer_count,
+            source_start_offset: 0,
+            destination_start_offset,
+        }
+    }
+
+    pub const fn copy(
+        source_base_register_index: u8,
+        destination_base_register_index: u8,
+        data_register_index: u8,
+        access_byte_width: u8,
+        transfer_count: u32,
+        source_start_offset: u32,
+        destination_start_offset: u32,
+    ) -> Self {
+        Self {
+            source_base_register_plus_one: source_base_register_index.saturating_add(1),
+            destination_base_register_plus_one: destination_base_register_index.saturating_add(1),
+            data_register_plus_one: data_register_index.saturating_add(1),
+            data_register_mask: optional_register_mask(data_register_index.saturating_add(1)),
+            access_byte_width,
+            transfer_count,
+            source_start_offset,
+            destination_start_offset,
+        }
+    }
+
+    pub const fn block_memory(
+        base_register_index: u8,
+        access_byte_width: u8,
+        transfer_count: u32,
+    ) -> Self {
+        Self {
+            source_base_register_plus_one: base_register_index.saturating_add(1),
+            destination_base_register_plus_one: base_register_index.saturating_add(1),
+            data_register_plus_one: 0,
+            data_register_mask: 0,
+            access_byte_width,
+            transfer_count,
+            source_start_offset: 0,
+            destination_start_offset: 0,
+        }
+    }
+
+    pub const fn source_base_register_index(self) -> Option<u8> {
+        unpack_optional_u8(self.source_base_register_plus_one)
+    }
+
+    pub const fn destination_base_register_index(self) -> Option<u8> {
+        unpack_optional_u8(self.destination_base_register_plus_one)
+    }
+
+    pub const fn data_register_index(self) -> Option<u8> {
+        unpack_optional_u8(self.data_register_plus_one)
+    }
+
+    pub const fn data_register_mask(self) -> u16 {
+        self.data_register_mask
+    }
+
+    pub const fn access_byte_width(self) -> u8 {
+        self.access_byte_width
+    }
+
+    pub const fn transfer_count(self) -> u32 {
+        self.transfer_count
+    }
+
+    pub const fn source_start_offset(self) -> u32 {
+        self.source_start_offset
+    }
+
+    pub const fn destination_start_offset(self) -> u32 {
+        self.destination_start_offset
+    }
+
+    pub const fn transfer_byte_count(self) -> u64 {
+        (self.transfer_count as u64).saturating_mul(self.access_byte_width as u64)
+    }
+
+    pub const fn is_known(self) -> bool {
+        self.access_byte_width != 0 && self.transfer_count != 0
+    }
+}
+
 impl EffectGraphMemoryOperandShape {
     pub const fn none() -> Self {
         Self {

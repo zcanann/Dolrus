@@ -1,0 +1,23 @@
+Session: 2026-05-06 15:26:19
+
+Goal
+- Continue the dense effect-block executor contract by preserving operand layout facts.
+
+Changes
+- Added `EffectGraphMemoryEffectLayout` to carry source/destination base registers, data register or mask, access width, transfer count, and source/destination offsets.
+- Threaded memory-effect layout from block classification through block records, summary records, executable spans, and executable effect-block records.
+- Updated dense memory executor contracts to require a known dense layout and expose fill/copy/table/block layout fields.
+- Preserved pattern-only block-memory candidates when old facts do not include operand layout, while preventing them from becoming executor contracts.
+
+Why
+- The previous common contract was not duplicate work; the existing GBA-local effect-block table stores cached backend run counts, while this common contract is graph-derived and fill/copy oriented.
+- The executor layer now has enough static register/width/count data to build the first real fill/copy effect plans instead of merely naming a candidate kind.
+
+Verification
+- `cargo fmt`
+- `cargo test -p emulation-common-effect-graph`
+- `cargo test -p app-headless gba_effect_graph_audit_command`
+- `cargo test --workspace`
+
+Next
+- Add the first non-mutating dense executor plan builder that converts layout-known fill/copy contracts into explicit bulk operation plans with guard requirements, leaving execution itself behind a no-op-safe handle until the GBA machine can consume it.
