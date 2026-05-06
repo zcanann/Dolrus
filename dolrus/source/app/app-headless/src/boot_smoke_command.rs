@@ -401,6 +401,22 @@ pub struct BootSmokeRuntimeDiagnostics {
     effect_graph_startup_summary_executable_candidate_hit_count: u64,
     effect_graph_startup_summary_refined_executable_candidate_hit_count: u64,
     effect_graph_startup_summary_executable_candidate_instruction_count: u64,
+    effect_graph_startup_summary_hit_cached_block_count: u64,
+    effect_graph_startup_summary_hit_runtime_safe_active_tail_count: u64,
+    effect_graph_startup_summary_hit_runtime_safe_active_tail_instruction_count: u64,
+    effect_graph_startup_summary_hit_runtime_safe_active_tail_max_instruction_count: u16,
+    effect_graph_startup_summary_hit_direct_safe_memory_plan_count: u64,
+    effect_graph_startup_summary_hit_direct_safe_memory_plan_instruction_count: u64,
+    effect_graph_startup_summary_hit_direct_safe_memory_plan_max_instruction_count: u16,
+    effect_graph_startup_summary_hit_graph_runtime_safe_count: u64,
+    effect_graph_startup_summary_hit_graph_runtime_safe_instruction_count: u64,
+    effect_graph_startup_summary_hit_graph_runtime_safe_max_instruction_count: u16,
+    effect_graph_startup_summary_hit_graph_memory_tail_count: u64,
+    effect_graph_startup_summary_hit_graph_memory_tail_instruction_count: u64,
+    effect_graph_startup_summary_hit_graph_memory_tail_max_instruction_count: u16,
+    effect_graph_startup_summary_hit_recorded_graph_memory_tail_count: u64,
+    effect_graph_startup_summary_hit_recorded_graph_memory_tail_instruction_count: u64,
+    effect_graph_startup_summary_hit_recorded_graph_memory_tail_max_instruction_count: u16,
     effect_graph_startup_summary_hit_samples: Vec<BootSmokeNamedCounter>,
     effect_graph_startup_summary_hot_shapes: Vec<BootSmokeEffectGraphSummaryShapeCounter>,
     effect_graph_startup_summary_miss_samples: Vec<BootSmokeNamedCounter>,
@@ -954,6 +970,32 @@ impl BootSmokeRuntimeDiagnostics {
             effect_graph_startup_summary_executable_candidate_hit_count: snapshot.effect_graph_startup_summary_executable_candidate_hit_count(),
             effect_graph_startup_summary_refined_executable_candidate_hit_count: snapshot.effect_graph_startup_summary_refined_executable_candidate_hit_count(),
             effect_graph_startup_summary_executable_candidate_instruction_count: snapshot.effect_graph_startup_summary_executable_candidate_instruction_count(),
+            effect_graph_startup_summary_hit_cached_block_count: snapshot.effect_graph_startup_summary_hit_cached_block_count(),
+            effect_graph_startup_summary_hit_runtime_safe_active_tail_count: snapshot.effect_graph_startup_summary_hit_runtime_safe_active_tail_count(),
+            effect_graph_startup_summary_hit_runtime_safe_active_tail_instruction_count: snapshot
+                .effect_graph_startup_summary_hit_runtime_safe_active_tail_instruction_count(),
+            effect_graph_startup_summary_hit_runtime_safe_active_tail_max_instruction_count: snapshot
+                .effect_graph_startup_summary_hit_runtime_safe_active_tail_max_instruction_count(),
+            effect_graph_startup_summary_hit_direct_safe_memory_plan_count: snapshot.effect_graph_startup_summary_hit_direct_safe_memory_plan_count(),
+            effect_graph_startup_summary_hit_direct_safe_memory_plan_instruction_count: snapshot
+                .effect_graph_startup_summary_hit_direct_safe_memory_plan_instruction_count(),
+            effect_graph_startup_summary_hit_direct_safe_memory_plan_max_instruction_count: snapshot
+                .effect_graph_startup_summary_hit_direct_safe_memory_plan_max_instruction_count(),
+            effect_graph_startup_summary_hit_graph_runtime_safe_count: snapshot.effect_graph_startup_summary_hit_graph_runtime_safe_count(),
+            effect_graph_startup_summary_hit_graph_runtime_safe_instruction_count: snapshot
+                .effect_graph_startup_summary_hit_graph_runtime_safe_instruction_count(),
+            effect_graph_startup_summary_hit_graph_runtime_safe_max_instruction_count: snapshot
+                .effect_graph_startup_summary_hit_graph_runtime_safe_max_instruction_count(),
+            effect_graph_startup_summary_hit_graph_memory_tail_count: snapshot.effect_graph_startup_summary_hit_graph_memory_tail_count(),
+            effect_graph_startup_summary_hit_graph_memory_tail_instruction_count: snapshot
+                .effect_graph_startup_summary_hit_graph_memory_tail_instruction_count(),
+            effect_graph_startup_summary_hit_graph_memory_tail_max_instruction_count: snapshot
+                .effect_graph_startup_summary_hit_graph_memory_tail_max_instruction_count(),
+            effect_graph_startup_summary_hit_recorded_graph_memory_tail_count: snapshot.effect_graph_startup_summary_hit_recorded_graph_memory_tail_count(),
+            effect_graph_startup_summary_hit_recorded_graph_memory_tail_instruction_count: snapshot
+                .effect_graph_startup_summary_hit_recorded_graph_memory_tail_instruction_count(),
+            effect_graph_startup_summary_hit_recorded_graph_memory_tail_max_instruction_count: snapshot
+                .effect_graph_startup_summary_hit_recorded_graph_memory_tail_max_instruction_count(),
             effect_graph_startup_summary_hit_samples: effect_graph_startup_summary_samples_to_named_counters(
                 snapshot.effect_graph_startup_summary_hit_samples(),
             ),
@@ -1882,7 +1924,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.linked_stepper_parallel_worker_step_elapsed_nanoseconds,
         );
         println!(
-            "  perf: effect_graph startup_summary={}/{} misses={} arm_hits={} thumb_hits={} baseline_hits={} refined_hits={} exec_candidates={} refined_exec_candidates={} exec_candidate_instructions={} startup_prewarm={}/{} memory_tail_prewarm={}/{} memory_tail_direct_safe={}/{}/max{} memory_tail_direct_safe_instructions={} startup_prewarm_instructions={} current_hit={} hit_pcs=[{}] miss_pcs=[{}]",
+            "  perf: effect_graph startup_summary={}/{} misses={} arm_hits={} thumb_hits={} baseline_hits={} refined_hits={} exec_candidates={} refined_exec_candidates={} exec_candidate_instructions={} hit_surfaces block={} runtime_tail={}/{}/max{} direct_tail={}/{}/max{} graph_runtime={}/{}/max{} graph_tail={}/{}/max{} recorded_tail={}/{}/max{} startup_prewarm={}/{} memory_tail_prewarm={}/{} memory_tail_direct_safe={}/{}/max{} memory_tail_direct_safe_instructions={} startup_prewarm_instructions={} current_hit={} hit_pcs=[{}] miss_pcs=[{}]",
             runtime_diagnostics.effect_graph_startup_summary_hit_count,
             runtime_diagnostics.effect_graph_startup_summary_probe_count,
             runtime_diagnostics.effect_graph_startup_summary_miss_count,
@@ -1893,6 +1935,22 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.effect_graph_startup_summary_executable_candidate_hit_count,
             runtime_diagnostics.effect_graph_startup_summary_refined_executable_candidate_hit_count,
             runtime_diagnostics.effect_graph_startup_summary_executable_candidate_instruction_count,
+            runtime_diagnostics.effect_graph_startup_summary_hit_cached_block_count,
+            runtime_diagnostics.effect_graph_startup_summary_hit_runtime_safe_active_tail_count,
+            runtime_diagnostics.effect_graph_startup_summary_hit_runtime_safe_active_tail_instruction_count,
+            runtime_diagnostics.effect_graph_startup_summary_hit_runtime_safe_active_tail_max_instruction_count,
+            runtime_diagnostics.effect_graph_startup_summary_hit_direct_safe_memory_plan_count,
+            runtime_diagnostics.effect_graph_startup_summary_hit_direct_safe_memory_plan_instruction_count,
+            runtime_diagnostics.effect_graph_startup_summary_hit_direct_safe_memory_plan_max_instruction_count,
+            runtime_diagnostics.effect_graph_startup_summary_hit_graph_runtime_safe_count,
+            runtime_diagnostics.effect_graph_startup_summary_hit_graph_runtime_safe_instruction_count,
+            runtime_diagnostics.effect_graph_startup_summary_hit_graph_runtime_safe_max_instruction_count,
+            runtime_diagnostics.effect_graph_startup_summary_hit_graph_memory_tail_count,
+            runtime_diagnostics.effect_graph_startup_summary_hit_graph_memory_tail_instruction_count,
+            runtime_diagnostics.effect_graph_startup_summary_hit_graph_memory_tail_max_instruction_count,
+            runtime_diagnostics.effect_graph_startup_summary_hit_recorded_graph_memory_tail_count,
+            runtime_diagnostics.effect_graph_startup_summary_hit_recorded_graph_memory_tail_instruction_count,
+            runtime_diagnostics.effect_graph_startup_summary_hit_recorded_graph_memory_tail_max_instruction_count,
             runtime_diagnostics.effect_graph_startup_prewarm_success_count,
             runtime_diagnostics.effect_graph_startup_prewarm_candidate_count,
             runtime_diagnostics.effect_graph_startup_prewarm_memory_tail_success_count,

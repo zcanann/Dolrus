@@ -1,0 +1,45 @@
+Session: 2026-05-05 21:35:18
+
+Goal
+- Keep iterating on the GBA effect-graph performance bet: prove instruction/effect regions ahead of time and make runtime consume those proofs instead of staying in line-by-line ARM execution.
+- Treat pre-T=0 cost as less important than making the runtime payoff visible.
+
+Changes
+- Added `GbaMachineArm7tdmiGraphWarmupProbe`, a read-only per-PC block metadata probe that reports whether a summary-hit PC has:
+  - cached block metadata,
+  - runtime-safe active-tail eligibility,
+  - direct-safe memory-tail eligibility,
+  - graph runtime-safe marks,
+  - graph memory-tail marks,
+  - recorded graph memory-tail side-table marks.
+- Exposed aggregate startup-summary hit-surface counters through runtime diagnostics and `app-headless` boot-smoke output.
+- Added `hit_surfaces ...` to the effect-graph perf line so future profiling can distinguish "summary hit had no block" from "block exists but graph marks are absent".
+- Added a one-shot early hot-summary prewarm trigger after 8 summary hits and 4 unique hit/shape samples; subsequent prewarm attempts still require the existing 64-hit delta.
+
+Profiling Result
+- Baseline diagnostic run before the trigger change showed summary hits overlapping cached blocks and ordinary execution surfaces, but not graph marks:
+  - idle: `hit_surfaces block=24 runtime_tail=24/77/max11 direct_tail=14/15/max2 graph_runtime=0/0/max0 graph_tail=0/0/max0`
+  - tap-a-start: `block=28 runtime_tail=28/71/max10 direct_tail=14/15/max2 graph_runtime=0/0/max0 graph_tail=0/0/max0`
+- Lowering repeated hot prewarm to 8 proved the graph path can pay off but caused repeated runtime stalls:
+  - idle: `graph_runtime_safe_cursors=28356/50803/max12`, `graph_direct_safe_cursors=341/341/max1`, `graph_direct_safe_span_runs=341/341/max1`.
+- Broadening startup prewarm to 256/1024 candidates did not reach the tiny hot loop summaries; static ranking keeps preferring larger memory spans.
+- The committed compromise, one early hot prewarm followed by normal 64-hit cadence, lights up the graph path with less runtime churn:
+  - idle: `hot_prewarm attempts=1`, `graph_runtime_safe_cursors=1390/10354/max12`, `graph_runtime_safe_runs=1390/4093/max7`, `graph_direct_safe_cursors=341/341/max1`, `graph_direct_safe_span_runs=341/341/max1`.
+  - tap-a-start: similar graph counters after one prewarm.
+
+Interpretation
+- The remaining blocker is not lack of cached blocks. The hot summary PCs usually have active-tail/direct-safe surfaces.
+- Startup static prewarm ranking is not enough for tiny hot loops.
+- Runtime hot prewarm can activate the intended graph executor path, but it still runs synchronously and causes a visible short-run stall in debug smoke. The next payoff is to move that first hot prewarm out of the stepping critical path or make graph marks derive directly from current summary hits without a heavyweight synchronous warm pass.
+
+Validation
+- `cargo fmt`
+- `cargo test -p runtime-gba-session hot_summary_prewarm_waits_for_enough_new_samples`
+- `cargo test -p emulation-gba-machine graph_memory_tail_warmup_reports_entry_direct_safe_memory_run_count`
+- `cargo test -p app-headless top_named_counter_summary_reports_none_when_all_counters_are_zero`
+- `cargo run -p app-headless -- gba-boot-smoke --rom-dir ..\game_library --sample-count 1 --sample-offset 10 --duration-seconds 3 --step-collection performance-counters --allow-visual-failures`
+- `cargo test --workspace`
+
+Next
+- Make the early hot-summary prewarm asynchronous, incremental, or otherwise outside the stepping critical path.
+- Alternatively, add a runtime current-summary executor/proof bridge that can use the current summary hit immediately without a full synchronous ROM block warm pass.

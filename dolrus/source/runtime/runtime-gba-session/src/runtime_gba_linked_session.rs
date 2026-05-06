@@ -47,6 +47,7 @@ const EFFECT_GRAPH_REFINEMENT_MIN_UNIQUE_MISS_SAMPLE_COUNT: usize = 8;
 const EFFECT_GRAPH_REFINEMENT_MIN_SEEDED_MISS_SAMPLE_COUNT: u64 = 64;
 const EFFECT_GRAPH_REFINEMENT_MAX_PREWARM_CANDIDATE_COUNT: usize = 64;
 const EFFECT_GRAPH_STARTUP_MAX_PREWARM_CANDIDATE_COUNT: usize = 64;
+const EFFECT_GRAPH_HOT_SUMMARY_INITIAL_PREWARM_MIN_HIT_COUNT: u64 = 8;
 const EFFECT_GRAPH_HOT_SUMMARY_PREWARM_MIN_HIT_DELTA: u64 = 64;
 const EFFECT_GRAPH_HOT_SUMMARY_PREWARM_MIN_UNIQUE_SAMPLE_COUNT: usize = 4;
 
@@ -799,6 +800,10 @@ fn hot_summary_prewarm_should_run(
         return false;
     }
 
+    if last_prewarm_hit_count == 0 {
+        return summary_hit_count >= EFFECT_GRAPH_HOT_SUMMARY_INITIAL_PREWARM_MIN_HIT_COUNT;
+    }
+
     summary_hit_count.saturating_sub(last_prewarm_hit_count) >= EFFECT_GRAPH_HOT_SUMMARY_PREWARM_MIN_HIT_DELTA
 }
 
@@ -1376,8 +1381,9 @@ mod tests {
 
     #[test]
     fn hot_summary_prewarm_waits_for_enough_new_samples() {
-        assert!(!hot_summary_prewarm_should_run(63, 4, 0, 0));
-        assert!(!hot_summary_prewarm_should_run(64, 3, 0, 0));
+        assert!(!hot_summary_prewarm_should_run(7, 4, 0, 0));
+        assert!(!hot_summary_prewarm_should_run(8, 3, 0, 0));
+        assert!(hot_summary_prewarm_should_run(8, 4, 0, 0));
         assert!(!hot_summary_prewarm_should_run(95, 4, 0, 64));
         assert!(hot_summary_prewarm_should_run(128, 3, 1, 64));
     }

@@ -83,6 +83,77 @@ pub struct GbaMachineArm7tdmiRomBlockWarmupOutcome {
     direct_safe_memory_plan_run_op_count: u16,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct GbaMachineArm7tdmiGraphWarmupProbe {
+    cached_block_present: bool,
+    runtime_safe_active_tail_op_count: u16,
+    direct_safe_memory_plan_run_op_count: u16,
+    graph_runtime_safe_run_op_count: u16,
+    graph_memory_tail_direct_safe_run_op_count: u16,
+    recorded_graph_memory_tail_direct_safe_run_op_count: u16,
+}
+
+impl GbaMachineArm7tdmiGraphWarmupProbe {
+    const fn from_cached_block(
+        runtime_safe_active_tail_op_count: u16,
+        direct_safe_memory_plan_run_op_count: u16,
+        graph_runtime_safe_run_op_count: u16,
+        graph_memory_tail_direct_safe_run_op_count: u16,
+        recorded_graph_memory_tail_direct_safe_run_op_count: u16,
+    ) -> Self {
+        Self {
+            cached_block_present: true,
+            runtime_safe_active_tail_op_count,
+            direct_safe_memory_plan_run_op_count,
+            graph_runtime_safe_run_op_count,
+            graph_memory_tail_direct_safe_run_op_count,
+            recorded_graph_memory_tail_direct_safe_run_op_count,
+        }
+    }
+
+    const fn with_recorded_graph_memory_tail_direct_safe_run_op_count(recorded_graph_memory_tail_direct_safe_run_op_count: u16) -> Self {
+        Self {
+            recorded_graph_memory_tail_direct_safe_run_op_count,
+            ..Self::empty()
+        }
+    }
+
+    const fn empty() -> Self {
+        Self {
+            cached_block_present: false,
+            runtime_safe_active_tail_op_count: 0,
+            direct_safe_memory_plan_run_op_count: 0,
+            graph_runtime_safe_run_op_count: 0,
+            graph_memory_tail_direct_safe_run_op_count: 0,
+            recorded_graph_memory_tail_direct_safe_run_op_count: 0,
+        }
+    }
+
+    pub const fn cached_block_present(self) -> bool {
+        self.cached_block_present
+    }
+
+    pub const fn runtime_safe_active_tail_op_count(self) -> u16 {
+        self.runtime_safe_active_tail_op_count
+    }
+
+    pub const fn direct_safe_memory_plan_run_op_count(self) -> u16 {
+        self.direct_safe_memory_plan_run_op_count
+    }
+
+    pub const fn graph_runtime_safe_run_op_count(self) -> u16 {
+        self.graph_runtime_safe_run_op_count
+    }
+
+    pub const fn graph_memory_tail_direct_safe_run_op_count(self) -> u16 {
+        self.graph_memory_tail_direct_safe_run_op_count
+    }
+
+    pub const fn recorded_graph_memory_tail_direct_safe_run_op_count(self) -> u16 {
+        self.recorded_graph_memory_tail_direct_safe_run_op_count
+    }
+}
+
 impl GbaMachineArm7tdmiRomBlockWarmupOutcome {
     const fn success(direct_safe_memory_plan_run_op_count: u16) -> Self {
         Self {
@@ -1065,6 +1136,15 @@ impl DecodedBlockOpSlab {
         block_op_index: usize,
     ) -> Option<u16> {
         self.graph_memory_tail_direct_safe_run_op_counts
+            .get(block_op_index)
+            .copied()
+    }
+
+    fn graph_runtime_safe_run_op_count(
+        &self,
+        block_op_index: usize,
+    ) -> Option<u16> {
+        self.graph_runtime_safe_run_op_counts
             .get(block_op_index)
             .copied()
     }
@@ -2137,6 +2217,27 @@ impl GbaMachineArm7tdmiBlockStore {
     ) -> Option<u16> {
         let (_, block_op_index, _) = self.block_op_index_for_instruction_address(block_handle, instruction_address)?;
         self.ops.direct_safe_memory_plan_run_op_count(block_op_index)
+    }
+
+    fn cached_block_graph_warmup_probe(
+        &self,
+        block_handle: ArenaHandle,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        recorded_graph_memory_tail_direct_safe_run_op_count: u16,
+    ) -> Option<GbaMachineArm7tdmiGraphWarmupProbe> {
+        let (header, block_op_index, _) = self.block_op_index_for_instruction_address(block_handle, instruction_address)?;
+        if header.execution_mode != execution_mode {
+            return None;
+        }
+        Some(GbaMachineArm7tdmiGraphWarmupProbe::from_cached_block(
+            self.ops.runtime_safe_active_tail_op_count(block_op_index)?,
+            self.ops.direct_safe_memory_plan_run_op_count(block_op_index)?,
+            self.ops.graph_runtime_safe_run_op_count(block_op_index)?,
+            self.ops
+                .graph_memory_tail_direct_safe_run_op_count(block_op_index)?,
+            recorded_graph_memory_tail_direct_safe_run_op_count,
+        ))
     }
 
     fn mark_cached_block_graph_memory_tail_direct_safe_run_op_count(
@@ -3367,6 +3468,44 @@ impl GbaMachine {
             .graph_memory_tail_direct_safe_run_op_count(instruction_address, execution_mode)
     }
 
+    pub fn graph_warmup_probe_for_execution_address(
+        &self,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
+    ) -> Result<GbaMachineArm7tdmiGraphWarmupProbe, DolrusError> {
+        let recorded_graph_memory_tail_direct_safe_run_op_count = self
+            .arm7tdmi_block_store
+            .graph_memory_tail_direct_safe_run_op_count(instruction_address, execution_mode);
+        let Some((lane_selector, local_address)) = arm7tdmi_block_lane_selector_for_execution_address(&self.memory_map, instruction_address, execution_mode)?
+        else {
+            return Ok(GbaMachineArm7tdmiGraphWarmupProbe::with_recorded_graph_memory_tail_direct_safe_run_op_count(
+                recorded_graph_memory_tail_direct_safe_run_op_count,
+            ));
+        };
+        let Some(Some(block_handle)) = self
+            .arm7tdmi_block_store
+            .cached_block_slot_state(lane_selector, local_address)?
+        else {
+            return Ok(GbaMachineArm7tdmiGraphWarmupProbe::with_recorded_graph_memory_tail_direct_safe_run_op_count(
+                recorded_graph_memory_tail_direct_safe_run_op_count,
+            ));
+        };
+
+        Ok(self
+            .arm7tdmi_block_store
+            .cached_block_graph_warmup_probe(
+                block_handle,
+                instruction_address,
+                execution_mode,
+                recorded_graph_memory_tail_direct_safe_run_op_count,
+            )
+            .unwrap_or_else(|| {
+                GbaMachineArm7tdmiGraphWarmupProbe::with_recorded_graph_memory_tail_direct_safe_run_op_count(
+                    recorded_graph_memory_tail_direct_safe_run_op_count,
+                )
+            }))
+    }
+
     pub(super) fn graph_runtime_safe_run_op_count_for_active_tail_cursor(
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
@@ -4431,6 +4570,15 @@ mod tests {
                 .graph_runtime_safe_run_op_counts[0..3],
             [2, 1, 0]
         );
+        let entry_probe = machine
+            .graph_warmup_probe_for_execution_address(ArmExecutionMode::Thumb, 0x0800_0000)
+            .unwrap();
+        assert!(entry_probe.cached_block_present());
+        assert_eq!(entry_probe.runtime_safe_active_tail_op_count(), 3);
+        assert_eq!(entry_probe.direct_safe_memory_plan_run_op_count(), 2);
+        assert_eq!(entry_probe.graph_runtime_safe_run_op_count(), 2);
+        assert_eq!(entry_probe.graph_memory_tail_direct_safe_run_op_count(), 2);
+        assert_eq!(entry_probe.recorded_graph_memory_tail_direct_safe_run_op_count(), 2);
         machine.clear_active_arm7tdmi_block_cursor();
         let activated_tail_cursor = machine
             .activate_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, 0x0800_0000)
