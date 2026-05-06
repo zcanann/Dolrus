@@ -1,0 +1,31 @@
+Session: 2026-05-05 21:55:40
+
+Goal
+- Make the effect-execution direction explicit in the task docs.
+- Start gutting complexity around the current ARM7TDMI block-store file without changing behavior.
+
+Changes
+- Rewrote `docs/architecture/gba-effect-execution-architecture.md` from a broad essay into the direct marching order:
+  - `{pc, mode}` lookup into executable effect blocks.
+  - hotness is cache policy only.
+  - interpreter is the exact fallback effect, not the primary architecture.
+  - graph facts must produce executable effect blocks or be deleted/demoted.
+- Added the same active CPU execution focus to `docs/architecture/gba-porting-order.md`.
+- Split graph warmup DTOs and limits out of `arm7tdmi_block_store.rs` into `arm7tdmi_graph_warmup.rs`.
+- Split executable-region proof, lane selectors, and work-RAM generation stamps into `arm7tdmi_block_execution_region.rs`.
+- Moved block-store tests into `arm7tdmi_block_store_tests.rs` as a child module so tests keep private access without bloating production code.
+
+Result
+- `arm7tdmi_block_store.rs` dropped from 5,248 lines to 3,936 lines.
+- This is still a large file, but it is no longer carrying graph warmup DTOs, invariant lifetime proof types, or its full test body.
+- The remaining obvious cuts are block lookup lane storage, shared ROM metadata, decoded op classification, and active-tail cursor/run types.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next
+- Introduce the executable-effect-block module and key type.
+- Move register-only/direct-safe execution surfaces behind effect-block lookup.
+- Keep splitting `arm7tdmi_block_store.rs` by concern until block cache storage is no longer the junk drawer for execution architecture.

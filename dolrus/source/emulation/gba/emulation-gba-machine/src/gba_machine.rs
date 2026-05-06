@@ -1,3 +1,4 @@
+mod arm7tdmi_block_execution_region;
 mod arm7tdmi_block_memory_plan;
 mod arm7tdmi_block_store;
 mod arm7tdmi_decode_cache;
@@ -5,6 +6,7 @@ mod arm7tdmi_executable_span;
 mod arm7tdmi_execution;
 mod arm7tdmi_execution_diagnostics;
 mod arm7tdmi_execution_region_facts;
+mod arm7tdmi_graph_warmup;
 mod arm7tdmi_irq_delivery;
 mod arm7tdmi_low_power_state;
 mod arm7tdmi_memory;
@@ -60,14 +62,12 @@ use emulation_gba_ppu::GbaPpuController;
 use emulation_gba_serial::GbaSerialController;
 use emulation_gba_timers::GbaTimerController;
 
+pub use self::arm7tdmi_block_store::GbaMachineArm7tdmiSharedRomBlockCache;
 use self::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockCursor, GbaMachineArm7tdmiBlockStore};
-pub use self::arm7tdmi_block_store::{
-    GbaMachineArm7tdmiGraphWarmupProbe, GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiRomBlockWarmupOutcome,
-    GbaMachineArm7tdmiSharedRomBlockCache,
-};
 use self::arm7tdmi_decode_cache::GbaMachineArm7tdmiDecodeCache;
 pub use self::arm7tdmi_decode_cache::GbaMachineArm7tdmiSharedRomDecodeCache;
 use self::arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiExecutionDiagnostics;
+pub use self::arm7tdmi_graph_warmup::{GbaMachineArm7tdmiGraphWarmupProbe, GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiRomBlockWarmupOutcome};
 use self::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState;
 use self::arm7tdmi_memory::GbaMachineArm7tdmiInstructionRuntimeState;
 use self::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiSequentialFetchQueue;

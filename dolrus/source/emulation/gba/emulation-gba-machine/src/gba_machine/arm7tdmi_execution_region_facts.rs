@@ -3,7 +3,7 @@ use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_gba_memory::{GbaMemoryMapDirectSafeLoadSurface, GbaMemoryMapDirectSafeStoreSurface};
 
 use super::GbaMachine;
-use super::arm7tdmi_block_store::Arm7tdmiWorkRamCodeGenerationStamp;
+use super::arm7tdmi_block_execution_region::Arm7tdmiWorkRamCodeGenerationStamp;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum GbaMachineExecutionRegionKind {

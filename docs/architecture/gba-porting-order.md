@@ -40,3 +40,19 @@ This document gives agents a concrete bring-up sequence for GBA work so that por
 - Create Rust-native APIs before translating callers.
 - Use `docs/architecture/mgba-to-dolrus-map.md` as the reference index for source discovery.
 - If a source subsystem clearly spans multiple Dolrus crates, split it deliberately instead of forcing a 1:1 copy.
+
+## Current CPU Execution Focus
+
+The active GBA CPU task is no longer "make the ARM interpreter increment PC faster." It is:
+
+```text
+prove effects -> publish executable effect blocks -> run those blocks from {pc, mode}
+```
+
+Immediate work:
+
+- Cut monolithic ARM7TDMI machine files apart.
+- Move register-only and direct-safe memory runs behind an effect-block lookup.
+- Treat hotness/prewarm as cache fill only.
+- Delete sidecar graph machinery when it does not lead to an executable effect block.
+- Keep interpreter execution as the exact fallback effect, not the primary architecture.
