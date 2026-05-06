@@ -1,0 +1,22 @@
+Session goal:
+- Put the active-tail backend choice behind a named effect-run dispatch boundary.
+
+Changes:
+- Added `execute_active_tail_effect_block_run` in the active-tail step path.
+- Moved direct-memory span execution and register-tape execution selection out of the main loop body.
+- Returned explicit dispatch outcomes for a run, direct-memory budget exhaustion, and direct-memory stop-before-run fallback.
+
+Why:
+- The main loop should coordinate runtime windows and hardware boundaries.
+- The effect execution choice should read as `available effect runs -> dispatch backend -> handle outcome`.
+- This is the next small step toward replacing the old PC-walk mental model with executable effect blocks.
+
+Verification:
+- cargo test -p emulation-gba-machine register_only_active_tail
+- cargo test -p emulation-gba-machine direct_safe_executable
+- cargo test -p emulation-gba-machine executable_effect_block
+- cargo test --workspace
+
+Next:
+- Continue shrinking old inline active-tail fallback paths where they obscure effect execution.
+- Start moving backend-specific execution facts into effect-run records once the dispatch boundary can carry them.

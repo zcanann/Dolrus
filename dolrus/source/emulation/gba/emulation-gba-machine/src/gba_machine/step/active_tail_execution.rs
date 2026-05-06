@@ -1,5 +1,16 @@
-use super::super::arm7tdmi_executable_span::GbaMachineArm7tdmiActiveTailExecutableSpanCandidate;
+use super::super::arm7tdmi_effect_block::GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns;
+use super::super::arm7tdmi_executable_span::{GbaMachineArm7tdmiActiveTailExecutableSpanCandidate, GbaMachineArm7tdmiPreRegisterDirectSafeObservation};
+use super::super::arm7tdmi_execution::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::*;
+
+enum GbaMachineArm7tdmiActiveTailEffectRunDispatch {
+    Run {
+        step: Option<GbaMachineArm7tdmiActiveBlockTailRunStep>,
+        direct_memory_plan_was_active: bool,
+    },
+    DirectMemoryPlanBudgetExhausted,
+    DirectMemoryPlanStoppedBeforeRun,
+}
 
 pub(super) fn execute_runtime_safe_active_block_tail_loop(
     machine: &mut GbaMachine,
@@ -41,47 +52,41 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             core::mem::take(&mut register_only_run_setup_is_trusted)
         };
         let runtime_safe_run_cycle_budget = instruction_runtime_window.cycle_budget(*available_cycles);
-        let runtime_safe_tail_run_step = if direct_safe_executable_span_is_active {
-            let (direct_safe_run_step, direct_safe_stop_reason) = active_executable_span_candidate
-                .execute_direct_safe_cursor_span_run(machine, active_block_tail_cursor, runtime_safe_run_cycle_budget, remaining_op_count)?
-                .into_parts();
-            match direct_safe_run_step {
-                Some(direct_safe_run_step) => Some(direct_safe_run_step),
-                None => {
-                    if direct_safe_stop_reason.reached_runtime_budget() {
-                        flush_active_tail_cycles_and_runtime_window(
-                            machine,
-                            machine_step_outcome,
-                            arm7tdmi_step_summary,
-                            runtime_boundary_accumulator,
-                            &mut batched_active_cycle_count,
-                            &mut instruction_runtime_window,
-                            step_collection,
-                        )?;
-                        return Ok(None);
-                    }
-                    return trusted_active_block_tail_source_after_flushing_active_cycles(
-                        machine,
-                        arm7tdmi_step_summary,
-                        &mut batched_active_cycle_count,
-                        active_block_tail_cursor,
-                    );
-                }
+        let effect_run_dispatch = execute_active_tail_effect_block_run(
+            machine,
+            &mut active_executable_span_candidate,
+            active_block_tail_cursor,
+            effect_block_runs,
+            pre_register_direct_safe_observation,
+            runtime_safe_run_cycle_budget,
+            remaining_op_count,
+            current_register_only_run_setup_is_trusted,
+        )?;
+        let (runtime_safe_tail_run_step, direct_safe_executable_span_is_active) = match effect_run_dispatch {
+            GbaMachineArm7tdmiActiveTailEffectRunDispatch::Run {
+                step,
+                direct_memory_plan_was_active,
+            } => (step, direct_memory_plan_was_active),
+            GbaMachineArm7tdmiActiveTailEffectRunDispatch::DirectMemoryPlanBudgetExhausted => {
+                flush_active_tail_cycles_and_runtime_window(
+                    machine,
+                    machine_step_outcome,
+                    arm7tdmi_step_summary,
+                    runtime_boundary_accumulator,
+                    &mut batched_active_cycle_count,
+                    &mut instruction_runtime_window,
+                    step_collection,
+                )?;
+                return Ok(None);
             }
-        } else if pre_register_direct_safe_observation.should_skip_register_only_probe() {
-            None
-        } else {
-            let register_tape_remaining_op_count = effect_block_runs
-                .register_tape()
-                .map_or(remaining_op_count, |executable_register_tape_run| {
-                    remaining_op_count.min(executable_register_tape_run.op_count())
-                });
-            machine.execute_register_only_cached_arm7tdmi_active_block_tail_run(
-                active_block_tail_cursor,
-                runtime_safe_run_cycle_budget,
-                register_tape_remaining_op_count,
-                current_register_only_run_setup_is_trusted,
-            )?
+            GbaMachineArm7tdmiActiveTailEffectRunDispatch::DirectMemoryPlanStoppedBeforeRun => {
+                return trusted_active_block_tail_source_after_flushing_active_cycles(
+                    machine,
+                    arm7tdmi_step_summary,
+                    &mut batched_active_cycle_count,
+                    active_block_tail_cursor,
+                );
+            }
         };
         if let Some(runtime_safe_tail_run_step) = runtime_safe_tail_run_step {
             machine
@@ -532,6 +537,54 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             step_collection,
         );
     }
+}
+
+fn execute_active_tail_effect_block_run(
+    machine: &mut GbaMachine,
+    active_executable_span_candidate: &mut GbaMachineArm7tdmiActiveTailExecutableSpanCandidate,
+    active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    effect_block_runs: GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns,
+    pre_register_direct_safe_observation: GbaMachineArm7tdmiPreRegisterDirectSafeObservation,
+    runtime_safe_run_cycle_budget: u32,
+    remaining_op_count: u16,
+    register_only_run_setup_is_trusted: bool,
+) -> Result<GbaMachineArm7tdmiActiveTailEffectRunDispatch, DolrusError> {
+    let direct_memory_plan_was_active = active_executable_span_candidate.should_skip_register_only_probe();
+    if direct_memory_plan_was_active {
+        let (direct_safe_run_step, direct_safe_stop_reason) = active_executable_span_candidate
+            .execute_direct_safe_cursor_span_run(machine, active_block_tail_cursor, runtime_safe_run_cycle_budget, remaining_op_count)?
+            .into_parts();
+        return Ok(match direct_safe_run_step {
+            Some(direct_safe_run_step) => GbaMachineArm7tdmiActiveTailEffectRunDispatch::Run {
+                step: Some(direct_safe_run_step),
+                direct_memory_plan_was_active,
+            },
+            None if direct_safe_stop_reason.reached_runtime_budget() => GbaMachineArm7tdmiActiveTailEffectRunDispatch::DirectMemoryPlanBudgetExhausted,
+            None => GbaMachineArm7tdmiActiveTailEffectRunDispatch::DirectMemoryPlanStoppedBeforeRun,
+        });
+    }
+
+    if pre_register_direct_safe_observation.should_skip_register_only_probe() {
+        return Ok(GbaMachineArm7tdmiActiveTailEffectRunDispatch::Run {
+            step: None,
+            direct_memory_plan_was_active,
+        });
+    }
+
+    let register_tape_remaining_op_count = effect_block_runs
+        .register_tape()
+        .map_or(remaining_op_count, |executable_register_tape_run| {
+            remaining_op_count.min(executable_register_tape_run.op_count())
+        });
+    Ok(GbaMachineArm7tdmiActiveTailEffectRunDispatch::Run {
+        step: machine.execute_register_only_cached_arm7tdmi_active_block_tail_run(
+            active_block_tail_cursor,
+            runtime_safe_run_cycle_budget,
+            register_tape_remaining_op_count,
+            register_only_run_setup_is_trusted,
+        )?,
+        direct_memory_plan_was_active,
+    })
 }
 
 fn try_reopen_runtime_safe_tail_window_after_boundary(
