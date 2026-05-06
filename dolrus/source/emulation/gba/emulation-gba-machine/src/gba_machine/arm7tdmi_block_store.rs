@@ -389,6 +389,7 @@ struct Arm7tdmiSharedRomBlockPreparedMetadata {
     runtime_safe_active_tail_op_counts: Box<[u16]>,
     register_only_run_op_counts: Box<[u16]>,
     direct_safe_memory_plan_run_op_counts: Box<[u16]>,
+    graph_runtime_safe_run_op_counts: Box<[u16]>,
     graph_memory_tail_direct_safe_run_op_counts: Box<[u16]>,
 }
 
@@ -462,8 +463,24 @@ impl Arm7tdmiSharedRomBlockPreparedMetadata {
             runtime_safe_active_tail_op_counts: runtime_safe_active_tail_op_counts.into_boxed_slice(),
             register_only_run_op_counts: register_only_run_op_counts.into_boxed_slice(),
             direct_safe_memory_plan_run_op_counts: direct_safe_memory_plan_run_op_counts.into_boxed_slice(),
+            graph_runtime_safe_run_op_counts: vec![0u16; block_ops.len()].into_boxed_slice(),
             graph_memory_tail_direct_safe_run_op_counts: vec![0u16; block_ops.len()].into_boxed_slice(),
         }
+    }
+
+    fn with_graph_runtime_safe_run_op_count(
+        &self,
+        block_op_index: usize,
+        max_effect_op_count: u16,
+    ) -> Option<Self> {
+        let mut prepared_metadata = self.clone();
+        mark_graph_runtime_safe_run_op_counts(
+            &mut prepared_metadata.graph_runtime_safe_run_op_counts,
+            &prepared_metadata.runtime_safe_active_tail_op_counts,
+            block_op_index,
+            max_effect_op_count,
+        )?;
+        Some(prepared_metadata)
     }
 
     fn with_graph_memory_tail_direct_safe_run_op_count(
@@ -519,6 +536,18 @@ impl Arm7tdmiSharedRomBlockMetadata {
         metadata.prepared_metadata = self
             .prepared_metadata
             .with_graph_memory_tail_direct_safe_run_op_count(block_op_index, direct_safe_memory_plan_run_op_count)?;
+        Some(metadata)
+    }
+
+    fn with_graph_runtime_safe_run_op_count(
+        &self,
+        block_op_index: usize,
+        max_effect_op_count: u16,
+    ) -> Option<Self> {
+        let mut metadata = self.clone();
+        metadata.prepared_metadata = self
+            .prepared_metadata
+            .with_graph_runtime_safe_run_op_count(block_op_index, max_effect_op_count)?;
         Some(metadata)
     }
 }
@@ -617,6 +646,24 @@ impl Arm7tdmiSharedRomBlockLane {
         let updated_metadata = metadata.with_graph_memory_tail_direct_safe_run_op_count(0, direct_safe_memory_plan_run_op_count)?;
         entries_by_start_address.insert(start_address, Arm7tdmiSharedRomBlockEntry::Positive(Arc::new(updated_metadata)));
         Some(direct_safe_memory_plan_run_op_count)
+    }
+
+    fn mark_graph_runtime_safe_run_op_count(
+        &self,
+        start_address: u32,
+        max_effect_op_count: u16,
+    ) -> Option<u16> {
+        let mut entries_by_start_address = match self.entries_by_start_address.write() {
+            Ok(guard) => guard,
+            Err(poisoned_guard) => poisoned_guard.into_inner(),
+        };
+        let metadata = match entries_by_start_address.get(&start_address)? {
+            Arm7tdmiSharedRomBlockEntry::Positive(metadata) => metadata,
+            Arm7tdmiSharedRomBlockEntry::Negative => return None,
+        };
+        let updated_metadata = metadata.with_graph_runtime_safe_run_op_count(0, max_effect_op_count)?;
+        entries_by_start_address.insert(start_address, Arm7tdmiSharedRomBlockEntry::Positive(Arc::new(updated_metadata)));
+        Some(max_effect_op_count)
     }
 
     #[cfg(test)]
@@ -951,7 +998,7 @@ impl DecodedBlockOpSlab {
                 prepared_metadata.runtime_safe_active_tail_op_counts[block_op_offset],
                 prepared_metadata.register_only_run_op_counts[block_op_offset],
                 prepared_metadata.direct_safe_memory_plan_run_op_counts[block_op_offset],
-                0,
+                prepared_metadata.graph_runtime_safe_run_op_counts[block_op_offset],
                 prepared_metadata.graph_memory_tail_direct_safe_run_op_counts[block_op_offset],
             );
         }
@@ -1144,6 +1191,36 @@ fn mark_graph_memory_tail_direct_safe_run_op_counts(
     }
 
     Some(direct_safe_memory_plan_run_op_count)
+}
+
+fn mark_graph_runtime_safe_run_op_counts(
+    graph_runtime_safe_run_op_counts: &mut [u16],
+    runtime_safe_active_tail_op_counts: &[u16],
+    block_op_index: usize,
+    max_effect_op_count: u16,
+) -> Option<u16> {
+    if max_effect_op_count == 0 {
+        return None;
+    }
+    graph_runtime_safe_run_op_counts.get(block_op_index)?;
+    runtime_safe_active_tail_op_counts.get(block_op_index)?;
+    let graph_effect_op_count = usize::from(max_effect_op_count).min(
+        graph_runtime_safe_run_op_counts
+            .len()
+            .checked_sub(block_op_index)?,
+    );
+    let run_end_index = block_op_index.checked_add(graph_effect_op_count)?;
+    for op_index in block_op_index..run_end_index {
+        let runtime_safe_op_count = *runtime_safe_active_tail_op_counts.get(op_index)?;
+        if runtime_safe_op_count == 0 {
+            continue;
+        }
+        let remaining_graph_effect_op_count = u16::try_from(run_end_index.checked_sub(op_index)?).ok()?;
+        let graph_runtime_safe_run_op_count = graph_runtime_safe_run_op_counts.get_mut(op_index)?;
+        *graph_runtime_safe_run_op_count = (*graph_runtime_safe_run_op_count).max(runtime_safe_op_count.min(remaining_graph_effect_op_count));
+    }
+
+    Some(max_effect_op_count)
 }
 
 fn runtime_safe_active_tail_op_counts(block_ops: &[DecodedBlockOp]) -> Vec<u16> {
@@ -2126,6 +2203,21 @@ impl GbaMachineArm7tdmiBlockStore {
         }
 
         Some(())
+    }
+
+    fn mark_shared_rom_block_entry_graph_runtime_safe_run_op_counts(
+        &self,
+        lane_selector: Arm7tdmiBlockLaneSelector,
+        start_address: u32,
+        max_effect_op_count: u16,
+    ) -> Option<u16> {
+        let shared_rom = self.shared_rom.as_deref()?;
+        let shared_rom_block_lane = match lane_selector {
+            Arm7tdmiBlockLaneSelector::ArmRom => &shared_rom.arm_rom,
+            Arm7tdmiBlockLaneSelector::ThumbRom => &shared_rom.thumb_rom,
+            _ => return None,
+        };
+        shared_rom_block_lane.mark_graph_runtime_safe_run_op_count(start_address, max_effect_op_count)
     }
 
     fn block_header_and_op_offset_for_instruction_address(
@@ -3151,6 +3243,8 @@ impl GbaMachine {
         let instruction_address = candidate.instruction_address();
         self.arm7tdmi_block_store
             .mark_cached_block_graph_runtime_safe_run_op_counts(block_handle, instruction_address, candidate.effect_instruction_count());
+        self.arm7tdmi_block_store
+            .mark_shared_rom_block_entry_graph_runtime_safe_run_op_counts(lane_selector, instruction_address, candidate.effect_instruction_count());
         if candidate.starts_at_memory_effect() {
             let direct_safe_memory_plan_run_op_count = self
                 .arm7tdmi_block_store
@@ -4294,6 +4388,13 @@ mod tests {
         assert_eq!(
             cached_rom_block_graph_memory_tail_direct_safe_run_count(&second_machine, 0x0800_0000, ArmExecutionMode::Thumb, 1),
             1
+        );
+        assert_eq!(
+            second_machine
+                .arm7tdmi_block_store
+                .ops
+                .graph_runtime_safe_run_op_counts[0..3],
+            [2, 1, 0]
         );
 
         second_machine

@@ -1,0 +1,38 @@
+Session focus:
+- Continued the GBA effect-graph performance lane: prove effects up front, preserve those proofs, and measure whether they reach runtime execution.
+
+Changes:
+- Added runtime diagnostics for hot summary prewarm outcomes:
+  - attempt count
+  - candidate count/instruction count
+  - memory-tail candidate/success counts
+  - direct-safe memory-tail success, instruction total, and max run length
+- Printed the hot prewarm diagnostics in `app-headless gba-boot-smoke`.
+- Changed hot summary prewarm to use the outcome-returning ROM block warmup API so diagnostics can report actual warmup quality.
+- Preserved graph runtime-safe run counts in shared ROM block prepared metadata.
+  - Before this, shared ROM metadata carried graph memory-tail direct-safe counts but dropped graph runtime-safe counts when committing into a machine-local block store.
+  - Added a regression assertion that a second machine loading the shared ROM block sees `[2, 1, 0]` graph runtime-safe counts from the shared metadata.
+
+Profiling notes:
+- Experimentally lowered hot summary prewarm threshold from 64 to 24 hits for a 3 second Virtua Tennis smoke sample.
+- The lower threshold fired and warmed about 55/64 candidates, with about 40 memory-tail candidates becoming direct-safe.
+- Even with shared graph runtime count preservation, the smoke sample still reported:
+  - `graph_runtime_safe_cursors=0/0/max0`
+  - `graph_direct_safe_cursors=0/0/max0`
+- Reverted the threshold to 64 because the lower live threshold did not produce runtime cursor payoff in this sample.
+
+Interpretation:
+- We fixed a real proof-preservation hole: shared ROM blocks no longer discard graph runtime-safe marks.
+- The current hot-summary sample is dominated by current-instruction memory effects. Those already go through the standard one-instruction direct-safe path, while the graph cursor machinery only starts paying once execution reaches an active tail cursor.
+- The remaining performance bet is less about warming more blocks and more about publishing executable effect data that can start at the current instruction and run multiple proven effects as one prepared operation.
+
+Verification:
+- `cargo test -p runtime-gba-session hot_summary_prewarm_waits_for_enough_new_samples`
+- `cargo test -p emulation-gba-machine graph_`
+- `cargo test --workspace`
+- Smoke sampled Virtua Tennis for 3 seconds with performance counters; visual progress remained good, but graph cursor counters stayed flat.
+
+Next useful work:
+- Add diagnostics for summary-hit current-instruction direct-safe reuse versus tail-cursor graph eligibility.
+- Build a prepared effect execution surface that can start at the current cached instruction, not only an active tail cursor.
+- Use the effect graph's first-memory-effect/current-entry facts to select multi-op effect tapes instead of treating prewarm as block-cache warming.

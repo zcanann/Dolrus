@@ -567,6 +567,7 @@ fn run_linked_session_worker(
                 linked_session,
                 startup_effect_graph_publication.current_analysis(),
                 &diagnostics_snapshot,
+                &mut diagnostics_accumulator,
                 &mut last_hot_summary_prewarm_hit_count,
             )?;
             if collect_effect_graph_refinement_samples
@@ -738,6 +739,7 @@ fn record_effect_graph_hot_summary_candidate_prewarm(
     linked_session: &mut GbaLinkedSession,
     analysis: &RuntimeGbaEffectGraphStartupAnalysis,
     diagnostics_snapshot: &RuntimeGbaLinkedSessionDiagnosticsSnapshot,
+    diagnostics_accumulator: &mut RuntimeGbaLinkedSessionDiagnosticsAccumulator,
     last_prewarm_hit_count: &mut u64,
 ) -> Result<bool, String> {
     let summary_hit_count = diagnostics_snapshot.effect_graph_startup_summary_hit_count();
@@ -765,9 +767,24 @@ fn record_effect_graph_hot_summary_candidate_prewarm(
         return Ok(false);
     }
 
-    linked_session
-        .warm_arm7tdmi_rom_block_cache_for_all_machines(&prewarm_candidates)
+    let warmup_outcome = linked_session
+        .warm_arm7tdmi_rom_block_cache_for_all_machines_with_outcome(&prewarm_candidates)
         .map_err(|error| format!("Live linked GBA session hot effect graph ROM block prewarm failed: {}", error.message()))?;
+    let prewarm_candidate_instruction_count = prewarm_candidates
+        .iter()
+        .map(|candidate| u64::from(candidate.effect_instruction_count()))
+        .sum();
+    let memory_tail_candidate_count = memory_tail_prewarm_candidate_count(&prewarm_candidates);
+    diagnostics_accumulator.record_effect_graph_hot_summary_prewarm(
+        prewarm_candidates.len(),
+        prewarm_candidate_instruction_count,
+        memory_tail_candidate_count,
+        warmup_outcome.success_count(),
+        warmup_outcome.memory_tail_success_count(),
+        warmup_outcome.memory_tail_direct_safe_success_count(),
+        warmup_outcome.memory_tail_direct_safe_instruction_count(),
+        warmup_outcome.memory_tail_direct_safe_max_instruction_count(),
+    );
     *last_prewarm_hit_count = summary_hit_count;
     Ok(true)
 }
