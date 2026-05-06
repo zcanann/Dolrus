@@ -1,0 +1,20 @@
+Goal:
+- Keep moving shared ROM block preparation toward ZII-style packed storage and away from nested tiny allocations.
+
+Changes:
+- Replaced the shared ROM prepared metadata's many boxed side arrays with one boxed slice of packed per-op prepared metadata.
+- Moved shared ROM runtime-safe and memory-tail preproof mutation onto the packed prepared-op slice.
+- Updated shared ROM commit publication to read preproved effect block runs from packed prepared ops.
+- Removed the now-unused generic runtime-safe preproof array helper.
+
+Why:
+- Shared ROM block metadata was doing the right conceptual thing, but storing each prepared fact family in its own boxed allocation.
+- Packing per-op prepared facts makes the shared block cache cheaper to allocate, cheaper to clone when publishing preproved upgrades, and closer to the target model: one prepared effect/block record set, copied into machine-local slabs when needed.
+
+Verification:
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next:
+- Continue looking for remaining old step compatibility shims and runtime graph bridge allocations.
+- Consider whether shared ROM block upgrades should stop cloning whole metadata records and instead update/publish smaller effect-run records.

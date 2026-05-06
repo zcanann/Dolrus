@@ -34,7 +34,7 @@ use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns, GbaMachineArm7tdmiExecutableEffectBlockKind, GbaMachineArm7tdmiExecutableEffectBlockRun,
     GbaMachineArm7tdmiExecutableEffectBlockTable,
 };
-use super::arm7tdmi_preproved_run::{mark_preproved_memory_tail_direct_safe_run_op_counts, mark_preproved_runtime_safe_run_op_counts};
+use super::arm7tdmi_preproved_run::mark_preproved_memory_tail_direct_safe_run_op_counts;
 use super::arm7tdmi_rom_block_warmup::{
     GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT, GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiRomBlockWarmupOutcome,
 };
@@ -256,18 +256,46 @@ impl GbaMachineArm7tdmiArmRegisterOnlyEffect {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+struct Arm7tdmiSharedRomBlockPreparedOp {
+    instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+    register_only_internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+    arm_register_only_effect: Option<GbaMachineArm7tdmiArmRegisterOnlyEffect>,
+    thumb_register_only_effect: Option<GbaMachineArm7tdmiThumbRegisterOnlyEffect>,
+    memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
+    runtime_safe_active_tail_op_count: u16,
+    register_only_run_op_count: u16,
+    direct_safe_memory_plan_run_op_count: u16,
+    preproved_runtime_safe_run_op_count: u16,
+    preproved_memory_tail_direct_safe_run_op_count: u16,
+}
+
+impl Arm7tdmiSharedRomBlockPreparedOp {
+    fn from_block_op(
+        block_op: DecodedBlockOp,
+        execution_mode: ArmExecutionMode,
+    ) -> Self {
+        Self {
+            instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan::new(
+                GbaMachineArm7tdmiAccessRegion::from_address(block_op.instruction_address),
+                execution_mode,
+            ),
+            register_only_internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::from_block_op(block_op),
+            arm_register_only_effect: GbaMachineArm7tdmiArmRegisterOnlyEffect::from_block_op(block_op),
+            thumb_register_only_effect: GbaMachineArm7tdmiThumbRegisterOnlyEffect::from_block_op(block_op),
+            memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op(block_op),
+            runtime_safe_active_tail_op_count: 0,
+            register_only_run_op_count: 0,
+            direct_safe_memory_plan_run_op_count: 0,
+            preproved_runtime_safe_run_op_count: 0,
+            preproved_memory_tail_direct_safe_run_op_count: 0,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 struct Arm7tdmiSharedRomBlockPreparedMetadata {
-    instruction_fetch_timing_plans: Box<[GbaMachineArm7tdmiInstructionFetchTimingPlan]>,
-    register_only_internal_wait_kinds: Box<[GbaMachineArm7tdmiRegisterOnlyInternalWaitKind]>,
-    arm_register_only_effects: Box<[Option<GbaMachineArm7tdmiArmRegisterOnlyEffect>]>,
-    thumb_register_only_effects: Box<[Option<GbaMachineArm7tdmiThumbRegisterOnlyEffect>]>,
-    memory_plan_kinds: Box<[GbaMachineArm7tdmiBlockMemoryPlanKind]>,
-    runtime_safe_active_tail_op_counts: Box<[u16]>,
-    register_only_run_op_counts: Box<[u16]>,
-    direct_safe_memory_plan_run_op_counts: Box<[u16]>,
-    preproved_runtime_safe_run_op_counts: Box<[u16]>,
-    preproved_memory_tail_direct_safe_run_op_counts: Box<[u16]>,
+    ops: Box<[Arm7tdmiSharedRomBlockPreparedOp]>,
 }
 
 impl Arm7tdmiSharedRomBlockPreparedMetadata {
@@ -276,18 +304,21 @@ impl Arm7tdmiSharedRomBlockPreparedMetadata {
         execution_mode: ArmExecutionMode,
         _prefix_metadata: DecodedBlockPrefixMetadata,
     ) -> Self {
-        let mut runtime_safe_active_tail_op_counts = vec![0u16; block_ops.len()];
-        let mut register_only_run_op_counts = vec![0u16; block_ops.len()];
-        let mut direct_safe_memory_plan_run_op_counts = vec![0u16; block_ops.len()];
+        let mut prepared_ops = Vec::with_capacity(block_ops.len());
+        for block_op in block_ops.iter().copied() {
+            prepared_ops.push(Arm7tdmiSharedRomBlockPreparedOp::from_block_op(block_op, execution_mode));
+        }
+
         let mut next_runtime_safe_break_op_offset = block_ops.len();
         let mut next_register_only_break_op_offset = block_ops.len();
         let mut next_register_only_handler_kind = None;
         let mut next_direct_safe_memory_plan_break_op_offset = block_ops.len();
         for block_op_offset in (0..block_ops.len()).rev() {
             let block_op = block_ops[block_op_offset];
+            let prepared_op = &mut prepared_ops[block_op_offset];
             if block_op_can_continue_runtime_safe_active_tail(block_op) {
                 let contiguous_run_op_count = next_runtime_safe_break_op_offset.saturating_sub(block_op_offset);
-                runtime_safe_active_tail_op_counts[block_op_offset] = u16::try_from(contiguous_run_op_count).unwrap_or(u16::MAX);
+                prepared_op.runtime_safe_active_tail_op_count = u16::try_from(contiguous_run_op_count).unwrap_or(u16::MAX);
             } else {
                 next_runtime_safe_break_op_offset = block_op_offset;
             }
@@ -298,58 +329,26 @@ impl Arm7tdmiSharedRomBlockPreparedMetadata {
                     next_register_only_handler_kind = Some(block_op.handler_kind);
                 }
 
-                register_only_run_op_counts[block_op_offset] =
-                    u16::try_from(next_register_only_break_op_offset.saturating_sub(block_op_offset)).unwrap_or(u16::MAX);
+                prepared_op.register_only_run_op_count = u16::try_from(next_register_only_break_op_offset.saturating_sub(block_op_offset)).unwrap_or(u16::MAX);
             } else {
                 next_register_only_break_op_offset = block_op_offset;
                 next_register_only_handler_kind = None;
             }
 
-            let memory_plan_kind = GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op(block_op);
-            if !memory_plan_kind.is_runtime_safe_active_tail_direct_safe_run_candidate() {
+            if !prepared_op
+                .memory_plan_kind
+                .is_runtime_safe_active_tail_direct_safe_run_candidate()
+            {
                 next_direct_safe_memory_plan_break_op_offset = block_op_offset;
                 continue;
             }
 
             let contiguous_run_op_count = next_direct_safe_memory_plan_break_op_offset.saturating_sub(block_op_offset);
-            direct_safe_memory_plan_run_op_counts[block_op_offset] = u16::try_from(contiguous_run_op_count).unwrap_or(u16::MAX);
+            prepared_op.direct_safe_memory_plan_run_op_count = u16::try_from(contiguous_run_op_count).unwrap_or(u16::MAX);
         }
 
         Self {
-            instruction_fetch_timing_plans: block_ops
-                .iter()
-                .map(|block_op| {
-                    GbaMachineArm7tdmiInstructionFetchTimingPlan::new(
-                        GbaMachineArm7tdmiAccessRegion::from_address(block_op.instruction_address),
-                        execution_mode,
-                    )
-                })
-                .collect(),
-            register_only_internal_wait_kinds: block_ops
-                .iter()
-                .copied()
-                .map(GbaMachineArm7tdmiRegisterOnlyInternalWaitKind::from_block_op)
-                .collect(),
-            arm_register_only_effects: block_ops
-                .iter()
-                .copied()
-                .map(GbaMachineArm7tdmiArmRegisterOnlyEffect::from_block_op)
-                .collect(),
-            thumb_register_only_effects: block_ops
-                .iter()
-                .copied()
-                .map(GbaMachineArm7tdmiThumbRegisterOnlyEffect::from_block_op)
-                .collect(),
-            memory_plan_kinds: block_ops
-                .iter()
-                .copied()
-                .map(GbaMachineArm7tdmiBlockMemoryPlanKind::from_block_op)
-                .collect(),
-            runtime_safe_active_tail_op_counts: runtime_safe_active_tail_op_counts.into_boxed_slice(),
-            register_only_run_op_counts: register_only_run_op_counts.into_boxed_slice(),
-            direct_safe_memory_plan_run_op_counts: direct_safe_memory_plan_run_op_counts.into_boxed_slice(),
-            preproved_runtime_safe_run_op_counts: vec![0u16; block_ops.len()].into_boxed_slice(),
-            preproved_memory_tail_direct_safe_run_op_counts: vec![0u16; block_ops.len()].into_boxed_slice(),
+            ops: prepared_ops.into_boxed_slice(),
         }
     }
 
@@ -359,12 +358,7 @@ impl Arm7tdmiSharedRomBlockPreparedMetadata {
         max_effect_op_count: u16,
     ) -> Option<Self> {
         let mut prepared_metadata = self.clone();
-        mark_preproved_runtime_safe_run_op_counts(
-            &mut prepared_metadata.preproved_runtime_safe_run_op_counts,
-            &prepared_metadata.runtime_safe_active_tail_op_counts,
-            block_op_index,
-            max_effect_op_count,
-        )?;
+        prepared_metadata.mark_preproved_runtime_safe_run_op_count(block_op_index, max_effect_op_count)?;
         Some(prepared_metadata)
     }
 
@@ -374,12 +368,52 @@ impl Arm7tdmiSharedRomBlockPreparedMetadata {
         direct_safe_memory_plan_run_op_count: u16,
     ) -> Option<Self> {
         let mut prepared_metadata = self.clone();
-        mark_preproved_memory_tail_direct_safe_run_op_counts(
-            &mut prepared_metadata.preproved_memory_tail_direct_safe_run_op_counts,
-            block_op_index,
-            direct_safe_memory_plan_run_op_count,
-        )?;
+        prepared_metadata.mark_preproved_memory_tail_direct_safe_run_op_count(block_op_index, direct_safe_memory_plan_run_op_count)?;
         Some(prepared_metadata)
+    }
+
+    fn mark_preproved_runtime_safe_run_op_count(
+        &mut self,
+        block_op_index: usize,
+        max_effect_op_count: u16,
+    ) -> Option<u16> {
+        if max_effect_op_count == 0 {
+            return None;
+        }
+        self.ops.get(block_op_index)?;
+        let preproved_effect_op_count = usize::from(max_effect_op_count).min(self.ops.len().checked_sub(block_op_index)?);
+        let run_end_index = block_op_index.checked_add(preproved_effect_op_count)?;
+        for op_index in block_op_index..run_end_index {
+            let runtime_safe_op_count = self.ops.get(op_index)?.runtime_safe_active_tail_op_count;
+            if runtime_safe_op_count == 0 {
+                continue;
+            }
+
+            let remaining_preproved_effect_op_count = u16::try_from(run_end_index.checked_sub(op_index)?).ok()?;
+            let preproved_runtime_safe_run_op_count = &mut self.ops.get_mut(op_index)?.preproved_runtime_safe_run_op_count;
+            *preproved_runtime_safe_run_op_count = (*preproved_runtime_safe_run_op_count).max(runtime_safe_op_count.min(remaining_preproved_effect_op_count));
+        }
+
+        Some(max_effect_op_count)
+    }
+
+    fn mark_preproved_memory_tail_direct_safe_run_op_count(
+        &mut self,
+        block_op_index: usize,
+        direct_safe_memory_plan_run_op_count: u16,
+    ) -> Option<u16> {
+        self.ops.get(block_op_index)?;
+        let run_op_count = usize::from(direct_safe_memory_plan_run_op_count);
+        let run_end_index = block_op_index.checked_add(run_op_count)?;
+        if run_end_index > self.ops.len() {
+            return None;
+        }
+
+        for (op_offset, prepared_op) in self.ops[block_op_index..run_end_index].iter_mut().enumerate() {
+            prepared_op.preproved_memory_tail_direct_safe_run_op_count = direct_safe_memory_plan_run_op_count.saturating_sub(u16::try_from(op_offset).ok()?);
+        }
+
+        Some(direct_safe_memory_plan_run_op_count)
     }
 }
 
@@ -881,18 +915,19 @@ impl DecodedBlockOpSlab {
         let next_len = self.len().saturating_add(block_ops.len());
         self.reserve_min_capacity(next_len);
         for (block_op_offset, &block_op) in block_ops.iter().enumerate() {
+            let prepared_op = prepared_metadata.ops[block_op_offset];
             self.push(
                 block_op,
-                prepared_metadata.instruction_fetch_timing_plans[block_op_offset],
-                prepared_metadata.register_only_internal_wait_kinds[block_op_offset],
-                prepared_metadata.arm_register_only_effects[block_op_offset],
-                prepared_metadata.thumb_register_only_effects[block_op_offset],
-                prepared_metadata.memory_plan_kinds[block_op_offset],
-                prepared_metadata.runtime_safe_active_tail_op_counts[block_op_offset],
-                prepared_metadata.register_only_run_op_counts[block_op_offset],
-                prepared_metadata.direct_safe_memory_plan_run_op_counts[block_op_offset],
-                prepared_metadata.preproved_runtime_safe_run_op_counts[block_op_offset],
-                prepared_metadata.preproved_memory_tail_direct_safe_run_op_counts[block_op_offset],
+                prepared_op.instruction_fetch_timing_plan,
+                prepared_op.register_only_internal_wait_kind,
+                prepared_op.arm_register_only_effect,
+                prepared_op.thumb_register_only_effect,
+                prepared_op.memory_plan_kind,
+                prepared_op.runtime_safe_active_tail_op_count,
+                prepared_op.register_only_run_op_count,
+                prepared_op.direct_safe_memory_plan_run_op_count,
+                prepared_op.preproved_runtime_safe_run_op_count,
+                prepared_op.preproved_memory_tail_direct_safe_run_op_count,
             );
         }
     }
@@ -1494,33 +1529,22 @@ impl GbaMachineArm7tdmiBlockStore {
         );
         self.ops
             .extend_from_prepared_slice(&metadata.ops, &metadata.prepared_metadata);
-        for (block_op, &preproved_memory_tail_direct_safe_run_op_count) in metadata.ops.iter().zip(
-            metadata
-                .prepared_metadata
-                .preproved_memory_tail_direct_safe_run_op_counts
-                .iter(),
-        ) {
+        for (block_op, prepared_op) in metadata.ops.iter().zip(metadata.prepared_metadata.ops.iter()) {
             self.record_executable_effect_block_run(
                 block_op.instruction_address,
                 metadata.execution_mode,
-                GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(preproved_memory_tail_direct_safe_run_op_count),
+                GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(prepared_op.preproved_memory_tail_direct_safe_run_op_count),
             );
         }
-        for ((block_op, &preproved_runtime_safe_run_op_count), &register_only_run_op_count) in metadata
-            .ops
-            .iter()
-            .zip(
-                metadata
-                    .prepared_metadata
-                    .preproved_runtime_safe_run_op_counts
-                    .iter(),
-            )
-            .zip(metadata.prepared_metadata.register_only_run_op_counts.iter())
-        {
+        for (block_op, prepared_op) in metadata.ops.iter().zip(metadata.prepared_metadata.ops.iter()) {
             self.record_executable_effect_block_run(
                 block_op.instruction_address,
                 metadata.execution_mode,
-                GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(preproved_runtime_safe_run_op_count.min(register_only_run_op_count)),
+                GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(
+                    prepared_op
+                        .preproved_runtime_safe_run_op_count
+                        .min(prepared_op.register_only_run_op_count),
+                ),
             );
         }
         self.cached_block_count = self.cached_block_count.saturating_add(1);
