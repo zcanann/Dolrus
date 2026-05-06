@@ -1,0 +1,15 @@
+Session: 2026-05-05 22:30:20
+
+Goal
+- Keep cutting production surfaces that preserve the old line-by-line execution shape.
+
+Changes
+- Gated `GbaMachine::execute_next_arm7tdmi_instruction` behind `#[cfg(test)]`.
+
+Why
+- The method is only used by tests.
+- Production code should not expose the single-instruction stepping entrypoint as a normal crate API while the runtime direction is proven effect runs with fallback.
+
+Verification
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`

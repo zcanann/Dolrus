@@ -909,6 +909,7 @@ impl GbaMachine {
         callback(&mut self.arm7tdmi_register_file)
     }
 
+    #[cfg(test)]
     pub(crate) fn execute_next_arm7tdmi_instruction(&mut self) -> Result<GbaMachineArm7tdmiInstructionStep, DolrusError> {
         self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(None, None, None)
             .map(|(instruction_step, _)| instruction_step)
