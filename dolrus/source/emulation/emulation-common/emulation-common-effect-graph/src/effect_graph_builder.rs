@@ -10,6 +10,7 @@ pub struct EffectGraphBlock {
     instruction_count: usize,
     outgoing_edges: EffectGraphInstructionEdges,
     has_memory_effect: bool,
+    memory_effect_kind_mask: u8,
     first_memory_effect_address_plus_one: u64,
     is_straight_line_optimizable_candidate: bool,
 }
@@ -21,6 +22,7 @@ impl EffectGraphBlock {
         instruction_count: usize,
         outgoing_edges: EffectGraphInstructionEdges,
         has_memory_effect: bool,
+        memory_effect_kind_mask: u8,
         first_memory_effect_address: Option<u64>,
         is_straight_line_optimizable_candidate: bool,
     ) -> Self {
@@ -30,6 +32,7 @@ impl EffectGraphBlock {
             instruction_count,
             outgoing_edges,
             has_memory_effect,
+            memory_effect_kind_mask,
             first_memory_effect_address_plus_one: pack_optional_address(first_memory_effect_address),
             is_straight_line_optimizable_candidate,
         }
@@ -53,6 +56,10 @@ impl EffectGraphBlock {
 
     pub const fn has_memory_effect(&self) -> bool {
         self.has_memory_effect
+    }
+
+    pub const fn memory_effect_kind_mask(&self) -> u8 {
+        self.memory_effect_kind_mask
     }
 
     pub const fn first_memory_effect_address(&self) -> Option<u64> {
@@ -143,6 +150,16 @@ fn count_instruction_classes(
             EffectGraphInstructionClass::Unknown => summary.increment_unknown_instruction_count(),
             EffectGraphInstructionClass::Branch | EffectGraphInstructionClass::Call | EffectGraphInstructionClass::Return => {}
         }
+
+        let memory_effect_kind = instruction.memory_effect_kind();
+        if memory_effect_kind.is_block_effect() {
+            if memory_effect_kind.is_read_effect() {
+                summary.increment_block_memory_read_instruction_count();
+            }
+            if memory_effect_kind.is_write_effect() {
+                summary.increment_block_memory_write_instruction_count();
+            }
+        }
     }
 }
 
@@ -219,6 +236,7 @@ fn build_blocks(
         let mut instruction_count = 0usize;
         let mut outgoing_edges = EffectGraphInstructionEdges::empty();
         let mut has_memory_effect = false;
+        let mut memory_effect_kind_mask = 0u8;
         let mut first_memory_effect_address = None;
         let mut is_optimizable_candidate = true;
 
@@ -232,6 +250,7 @@ fn build_blocks(
             block_end = instruction.end_address();
             if instruction.class().is_memory_effect() {
                 has_memory_effect = true;
+                memory_effect_kind_mask |= instruction.memory_effect_kind().effect_mask();
                 first_memory_effect_address.get_or_insert(instruction.address());
             }
             is_optimizable_candidate &= instruction.class().is_optimizable_candidate();
@@ -284,6 +303,7 @@ fn build_blocks(
             instruction_count,
             outgoing_edges,
             has_memory_effect,
+            memory_effect_kind_mask,
             first_memory_effect_address,
             instruction_count > 1 && is_optimizable_candidate,
         ));
@@ -360,8 +380,8 @@ fn estimate_routine_candidates(
 #[cfg(test)]
 mod tests {
     use crate::{
-        EffectGraphEdge, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectInstructionSet, build_effect_graph_audit,
-        build_effect_graph_audit_with_seed_addresses, effect_graph_instruction::EffectGraphEdgeKind,
+        EffectGraphEdge, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind,
+        EffectInstructionSet, build_effect_graph_audit, build_effect_graph_audit_with_seed_addresses, effect_graph_instruction::EffectGraphEdgeKind,
     };
 
     #[test]
@@ -410,6 +430,38 @@ mod tests {
         assert_eq!(report.summary().memory_effect_block_count(), 1);
         assert!(report.blocks()[0].has_memory_effect());
         assert_eq!(report.blocks()[0].first_memory_effect_address(), Some(0x2402));
+    }
+
+    #[test]
+    fn block_memory_direction_counts_follow_instruction_memory_effect_kind() {
+        let report = build_effect_graph_audit(vec![
+            EffectGraphInstructionFacts::new_with_memory_effect_and_edges(
+                0x2600,
+                2,
+                EffectInstructionSet::ARM7TDMI_THUMB,
+                EffectGraphInstructionClass::BlockMemory,
+                EffectGraphMemoryEffectKind::BlockRead,
+                Some(0x2602),
+                EffectGraphInstructionEdges::empty(),
+            ),
+            EffectGraphInstructionFacts::new_with_memory_effect_and_edges(
+                0x2602,
+                2,
+                EffectInstructionSet::ARM7TDMI_THUMB,
+                EffectGraphInstructionClass::BlockMemory,
+                EffectGraphMemoryEffectKind::BlockWrite,
+                None,
+                EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge()),
+            ),
+        ]);
+
+        assert_eq!(report.summary().block_memory_instruction_count(), 2);
+        assert_eq!(report.summary().block_memory_read_instruction_count(), 1);
+        assert_eq!(report.summary().block_memory_write_instruction_count(), 1);
+        assert_eq!(
+            report.blocks()[0].memory_effect_kind_mask(),
+            EffectGraphMemoryEffectKind::BlockReadWrite.effect_mask()
+        );
     }
 
     #[test]

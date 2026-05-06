@@ -1,8 +1,8 @@
 use emulation_common_effect_graph::{
     EffectGraphAuditSummary, EffectGraphBuildReport, EffectGraphEdge, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability,
-    EffectGraphExecutionSnapshot, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphNormalizedRegion,
-    EffectGraphSummaryBundle, EffectGraphSummaryHandle, EffectGraphSummaryRecord, EffectInstructionSet, build_effect_graph_audit_with_seed_addresses,
-    build_effect_graph_summary_bundle_from_blocks,
+    EffectGraphExecutionSnapshot, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind,
+    EffectGraphNormalizedRegion, EffectGraphSummaryBundle, EffectGraphSummaryHandle, EffectGraphSummaryRecord, EffectInstructionSet,
+    build_effect_graph_audit_with_seed_addresses, build_effect_graph_summary_bundle_from_blocks,
 };
 use rayon::prelude::*;
 use std::thread;
@@ -569,13 +569,19 @@ fn classify_arm_instruction(
 
     if opcode & 0x0E00_0000 == 0x0800_0000 {
         let loads_program_counter = opcode & (1 << 20) != 0 && opcode & (1 << 15) != 0;
-        return arm_instruction(
+        let memory_effect_kind = if opcode & (1 << 20) != 0 {
+            EffectGraphMemoryEffectKind::BlockRead
+        } else {
+            EffectGraphMemoryEffectKind::BlockWrite
+        };
+        return arm_instruction_with_memory_effect(
             address,
             if loads_program_counter {
                 EffectGraphInstructionClass::Branch
             } else {
                 EffectGraphInstructionClass::BlockMemory
             },
+            memory_effect_kind,
             (!loads_program_counter).then_some(address + 4),
             if loads_program_counter {
                 EffectGraphInstructionEdges::one(EffectGraphEdge::indirect_branch())
@@ -684,9 +690,10 @@ fn classify_thumb_instruction(
     }
 
     if opcode & 0xF000 == 0xC000 || opcode & 0xF600 == 0xB400 {
-        return thumb_instruction(
+        return thumb_instruction_with_memory_effect(
             address,
             EffectGraphInstructionClass::BlockMemory,
+            thumb_block_memory_effect_kind(opcode),
             fallthrough,
             EffectGraphInstructionEdges::empty(),
         );
@@ -731,6 +738,16 @@ fn arm_instruction(
     EffectGraphInstructionFacts::new_with_edges(address, 4, EffectInstructionSet::ARM7TDMI_ARM, class, fallthrough, edges)
 }
 
+fn arm_instruction_with_memory_effect(
+    address: u64,
+    class: EffectGraphInstructionClass,
+    memory_effect_kind: EffectGraphMemoryEffectKind,
+    fallthrough: Option<u64>,
+    edges: EffectGraphInstructionEdges,
+) -> EffectGraphInstructionFacts {
+    EffectGraphInstructionFacts::new_with_memory_effect_and_edges(address, 4, EffectInstructionSet::ARM7TDMI_ARM, class, memory_effect_kind, fallthrough, edges)
+}
+
 fn thumb_instruction(
     address: u64,
     class: EffectGraphInstructionClass,
@@ -738,6 +755,24 @@ fn thumb_instruction(
     edges: EffectGraphInstructionEdges,
 ) -> EffectGraphInstructionFacts {
     EffectGraphInstructionFacts::new_with_edges(address, 2, EffectInstructionSet::ARM7TDMI_THUMB, class, fallthrough, edges)
+}
+
+fn thumb_instruction_with_memory_effect(
+    address: u64,
+    class: EffectGraphInstructionClass,
+    memory_effect_kind: EffectGraphMemoryEffectKind,
+    fallthrough: Option<u64>,
+    edges: EffectGraphInstructionEdges,
+) -> EffectGraphInstructionFacts {
+    EffectGraphInstructionFacts::new_with_memory_effect_and_edges(
+        address,
+        2,
+        EffectInstructionSet::ARM7TDMI_THUMB,
+        class,
+        memory_effect_kind,
+        fallthrough,
+        edges,
+    )
 }
 
 fn arm_branch_target(
@@ -783,6 +818,14 @@ fn thumb_load_store_is_load(opcode: u16) -> bool {
     opcode & 0x0800 != 0
 }
 
+fn thumb_block_memory_effect_kind(opcode: u16) -> EffectGraphMemoryEffectKind {
+    if opcode & 0x0800 != 0 {
+        EffectGraphMemoryEffectKind::BlockRead
+    } else {
+        EffectGraphMemoryEffectKind::BlockWrite
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
@@ -790,7 +833,7 @@ mod tests {
         build_runtime_gba_effect_graph_startup_analysis, build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses, classify_arm_instruction,
         classify_thumb_instruction,
     };
-    use emulation_common_effect_graph::{EffectGraphInstructionClass, EffectInstructionSet};
+    use emulation_common_effect_graph::{EffectGraphInstructionClass, EffectGraphMemoryEffectKind, EffectInstructionSet};
 
     #[test]
     fn arm_branch_opcode_emits_branch_edge() {
@@ -808,6 +851,30 @@ mod tests {
         assert_eq!(instruction.class(), EffectGraphInstructionClass::Branch);
         assert_eq!(instruction.edges().len(), 2);
         assert_eq!(instruction.edges()[0].target_address(), Some(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS));
+    }
+
+    #[test]
+    fn arm_block_memory_opcode_records_transfer_direction() {
+        let store_multiple = classify_arm_instruction(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, 0xE880_0003);
+        let load_multiple = classify_arm_instruction(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4, 0xE890_0003);
+
+        assert_eq!(store_multiple.class(), EffectGraphInstructionClass::BlockMemory);
+        assert_eq!(store_multiple.memory_effect_kind(), EffectGraphMemoryEffectKind::BlockWrite);
+        assert_eq!(load_multiple.class(), EffectGraphInstructionClass::BlockMemory);
+        assert_eq!(load_multiple.memory_effect_kind(), EffectGraphMemoryEffectKind::BlockRead);
+    }
+
+    #[test]
+    fn thumb_block_memory_opcode_records_transfer_direction() {
+        let store_multiple = classify_thumb_instruction(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, 0xC003);
+        let load_multiple = classify_thumb_instruction(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 2, 0xC803);
+        let push = classify_thumb_instruction(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4, 0xB403);
+        let pop = classify_thumb_instruction(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 6, 0xBC03);
+
+        assert_eq!(store_multiple.memory_effect_kind(), EffectGraphMemoryEffectKind::BlockWrite);
+        assert_eq!(load_multiple.memory_effect_kind(), EffectGraphMemoryEffectKind::BlockRead);
+        assert_eq!(push.memory_effect_kind(), EffectGraphMemoryEffectKind::BlockWrite);
+        assert_eq!(pop.memory_effect_kind(), EffectGraphMemoryEffectKind::BlockRead);
     }
 
     #[test]

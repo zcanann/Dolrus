@@ -1,5 +1,6 @@
 use crate::{
-    EffectGraphBuildReport, EffectGraphDependencyRange, EffectGraphDependencyRecord, EffectGraphExecutionSnapshot, EffectGraphRegionIndex, EffectInstructionSet,
+    EffectGraphBuildReport, EffectGraphDependencyRange, EffectGraphDependencyRecord, EffectGraphExecutionSnapshot, EffectGraphMemoryEffectKind,
+    EffectGraphRegionIndex, EffectInstructionSet,
 };
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Ord, PartialOrd, Hash)]
@@ -76,6 +77,7 @@ pub struct EffectGraphSummaryRecord {
     instruction_set: EffectInstructionSet,
     instruction_count: u32,
     has_memory_effect: bool,
+    memory_effect_kind_mask: u8,
     first_memory_effect_address_plus_one: u64,
     is_straight_line_optimizable_candidate: bool,
     generation: u64,
@@ -96,12 +98,45 @@ impl EffectGraphSummaryRecord {
         status: EffectGraphSummaryStatus,
         dependency_range: EffectGraphDependencyRange,
     ) -> Self {
+        Self::new_with_memory_effect_kind_mask(
+            entry_address,
+            end_address_exclusive,
+            instruction_set,
+            instruction_count,
+            has_memory_effect,
+            if has_memory_effect {
+                EffectGraphMemoryEffectKind::BlockReadWrite.effect_mask()
+            } else {
+                0
+            },
+            first_memory_effect_address,
+            is_straight_line_optimizable_candidate,
+            generation,
+            status,
+            dependency_range,
+        )
+    }
+
+    pub const fn new_with_memory_effect_kind_mask(
+        entry_address: u64,
+        end_address_exclusive: u64,
+        instruction_set: EffectInstructionSet,
+        instruction_count: u32,
+        has_memory_effect: bool,
+        memory_effect_kind_mask: u8,
+        first_memory_effect_address: Option<u64>,
+        is_straight_line_optimizable_candidate: bool,
+        generation: u64,
+        status: EffectGraphSummaryStatus,
+        dependency_range: EffectGraphDependencyRange,
+    ) -> Self {
         Self {
             entry_address,
             end_address_exclusive,
             instruction_set,
             instruction_count,
             has_memory_effect,
+            memory_effect_kind_mask,
             first_memory_effect_address_plus_one: pack_optional_address(first_memory_effect_address),
             is_straight_line_optimizable_candidate,
             generation,
@@ -130,6 +165,22 @@ impl EffectGraphSummaryRecord {
         self.has_memory_effect
     }
 
+    pub const fn memory_effect_kind_mask(self) -> u8 {
+        self.memory_effect_kind_mask
+    }
+
+    pub const fn has_read_memory_effect(self) -> bool {
+        self.memory_effect_kind_mask & EffectGraphMemoryEffectKind::read_mask() != 0
+    }
+
+    pub const fn has_write_memory_effect(self) -> bool {
+        self.memory_effect_kind_mask & EffectGraphMemoryEffectKind::write_mask() != 0
+    }
+
+    pub const fn has_block_memory_effect(self) -> bool {
+        self.memory_effect_kind_mask & EffectGraphMemoryEffectKind::block_mask() != 0
+    }
+
     pub const fn first_memory_effect_address(self) -> Option<u64> {
         unpack_optional_address(self.first_memory_effect_address_plus_one)
     }
@@ -141,6 +192,14 @@ impl EffectGraphSummaryRecord {
     pub const fn executable_span_lowering_class(self) -> Option<EffectGraphExecutableSpanLoweringClass> {
         if !self.is_straight_line_optimizable_candidate {
             None
+        } else if self.has_block_memory_effect() {
+            Some(EffectGraphExecutableSpanLoweringClass::StraightLineBlockMemoryEffect)
+        } else if self.has_read_memory_effect() && self.has_write_memory_effect() {
+            Some(EffectGraphExecutableSpanLoweringClass::StraightLineMemoryReadWriteEffect)
+        } else if self.has_write_memory_effect() {
+            Some(EffectGraphExecutableSpanLoweringClass::StraightLineMemoryWriteEffect)
+        } else if self.has_read_memory_effect() {
+            Some(EffectGraphExecutableSpanLoweringClass::StraightLineMemoryReadEffect)
         } else if self.has_memory_effect {
             Some(EffectGraphExecutableSpanLoweringClass::StraightLineMemoryEffect)
         } else {
@@ -171,6 +230,10 @@ pub enum EffectGraphExecutableSpanEntryKind {
 pub enum EffectGraphExecutableSpanLoweringClass {
     StraightLineRegisterOnly,
     StraightLineMemoryEffect,
+    StraightLineMemoryReadEffect,
+    StraightLineMemoryWriteEffect,
+    StraightLineMemoryReadWriteEffect,
+    StraightLineBlockMemoryEffect,
     FirstMemoryEffectTail,
 }
 
@@ -184,6 +247,7 @@ pub struct EffectGraphExecutableSpanRecord {
     instruction_set: EffectInstructionSet,
     instruction_count: u32,
     has_memory_effect: bool,
+    memory_effect_kind_mask: u8,
     first_memory_effect_address_plus_one: u64,
 }
 
@@ -204,6 +268,7 @@ impl EffectGraphExecutableSpanRecord {
             instruction_set: summary.instruction_set(),
             instruction_count: summary.instruction_count(),
             has_memory_effect: summary.has_memory_effect(),
+            memory_effect_kind_mask: summary.memory_effect_kind_mask(),
             first_memory_effect_address_plus_one: pack_optional_address(summary.first_memory_effect_address()),
         }
     }
@@ -234,6 +299,7 @@ impl EffectGraphExecutableSpanRecord {
             instruction_set: summary.instruction_set(),
             instruction_count,
             has_memory_effect: summary.has_memory_effect(),
+            memory_effect_kind_mask: summary.memory_effect_kind_mask(),
             first_memory_effect_address_plus_one: pack_optional_address(Some(first_memory_effect_address)),
         })
     }
@@ -268,6 +334,22 @@ impl EffectGraphExecutableSpanRecord {
 
     pub const fn has_memory_effect(self) -> bool {
         self.has_memory_effect
+    }
+
+    pub const fn memory_effect_kind_mask(self) -> u8 {
+        self.memory_effect_kind_mask
+    }
+
+    pub const fn has_read_memory_effect(self) -> bool {
+        self.memory_effect_kind_mask & EffectGraphMemoryEffectKind::read_mask() != 0
+    }
+
+    pub const fn has_write_memory_effect(self) -> bool {
+        self.memory_effect_kind_mask & EffectGraphMemoryEffectKind::write_mask() != 0
+    }
+
+    pub const fn has_block_memory_effect(self) -> bool {
+        self.memory_effect_kind_mask & EffectGraphMemoryEffectKind::block_mask() != 0
     }
 
     pub const fn first_memory_effect_address(self) -> Option<u64> {
@@ -495,12 +577,13 @@ pub fn build_effect_graph_summary_bundle_from_blocks(
             byte_count as u32,
             region.generation(),
         ));
-        summaries.push(EffectGraphSummaryRecord::new(
+        summaries.push(EffectGraphSummaryRecord::new_with_memory_effect_kind_mask(
             block.start_address(),
             block.end_address_exclusive(),
             instruction_set,
             block.instruction_count().min(u32::MAX as usize) as u32,
             block.has_memory_effect(),
+            block.memory_effect_kind_mask(),
             block.first_memory_effect_address(),
             block.is_straight_line_optimizable_candidate(),
             generation,
@@ -517,8 +600,8 @@ mod tests {
     use crate::{
         EffectGraphDependencyRange, EffectGraphDependencyRecord, EffectGraphEdge, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability,
         EffectGraphExecutableSpanEntryKind, EffectGraphExecutableSpanLoweringClass, EffectGraphExecutionSnapshot, EffectGraphInstructionClass,
-        EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphNormalizedRegion, EffectGraphRegionIndex, EffectGraphSummaryBundle,
-        EffectGraphSummaryHandle, EffectGraphSummaryRecord, EffectGraphSummaryStatus, EffectInstructionSet, build_effect_graph_audit,
+        EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind, EffectGraphNormalizedRegion, EffectGraphRegionIndex,
+        EffectGraphSummaryBundle, EffectGraphSummaryHandle, EffectGraphSummaryRecord, EffectGraphSummaryStatus, EffectInstructionSet, build_effect_graph_audit,
         build_effect_graph_summary_bundle_from_blocks,
     };
 
@@ -655,7 +738,7 @@ mod tests {
         assert_eq!(executable_span.summary_handle(), EffectGraphSummaryHandle::new(0));
         assert_eq!(
             executable_span.lowering_class(),
-            EffectGraphExecutableSpanLoweringClass::StraightLineMemoryEffect
+            EffectGraphExecutableSpanLoweringClass::StraightLineMemoryReadEffect
         );
     }
 
@@ -686,7 +769,10 @@ mod tests {
         assert_eq!(bundle.executable_spans().len(), 2);
         let entry_span = bundle.executable_spans()[0];
         assert_eq!(entry_span.entry_kind(), EffectGraphExecutableSpanEntryKind::SummaryEntry);
-        assert_eq!(entry_span.lowering_class(), EffectGraphExecutableSpanLoweringClass::StraightLineMemoryEffect);
+        assert_eq!(
+            entry_span.lowering_class(),
+            EffectGraphExecutableSpanLoweringClass::StraightLineMemoryReadEffect
+        );
         assert_eq!(entry_span.entry_address(), 0x0800_0000);
         assert_eq!(entry_span.instruction_count(), 3);
         assert_eq!(entry_span.first_memory_effect_address(), Some(0x0800_0002));
@@ -719,6 +805,74 @@ mod tests {
             summary.executable_span_lowering_class(),
             Some(EffectGraphExecutableSpanLoweringClass::StraightLineRegisterOnly)
         );
+    }
+
+    #[test]
+    fn mixed_memory_summary_records_lower_to_read_write_span_class() {
+        let bytes = [0u8; 8];
+        let snapshot = EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
+            EffectGraphNormalizedRegion::new(0x0800_0000, bytes.len() as u64),
+            &bytes,
+            EffectGraphExecutableRegionMutability::Immutable,
+            0,
+        )]);
+        let build_report = build_effect_graph_audit(vec![
+            EffectGraphInstructionFacts::new_with_edges(
+                0x0800_0000,
+                2,
+                EffectInstructionSet::ARM7TDMI_THUMB,
+                EffectGraphInstructionClass::MemoryRead,
+                Some(0x0800_0002),
+                EffectGraphInstructionEdges::empty(),
+            ),
+            EffectGraphInstructionFacts::new_with_edges(
+                0x0800_0002,
+                2,
+                EffectInstructionSet::ARM7TDMI_THUMB,
+                EffectGraphInstructionClass::MemoryWrite,
+                None,
+                EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge()),
+            ),
+        ]);
+
+        let bundle = build_effect_graph_summary_bundle_from_blocks(&snapshot, &build_report, EffectInstructionSet::ARM7TDMI_THUMB, 1);
+
+        assert_eq!(
+            bundle.executable_spans()[0].lowering_class(),
+            EffectGraphExecutableSpanLoweringClass::StraightLineMemoryReadWriteEffect
+        );
+    }
+
+    #[test]
+    fn block_memory_summary_records_lower_to_block_span_class() {
+        let bytes = [0u8; 8];
+        let snapshot = EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
+            EffectGraphNormalizedRegion::new(0x0800_0000, bytes.len() as u64),
+            &bytes,
+            EffectGraphExecutableRegionMutability::Immutable,
+            0,
+        )]);
+        let build_report = build_effect_graph_audit(vec![
+            EffectGraphInstructionFacts::new_with_memory_effect_and_edges(
+                0x0800_0000,
+                2,
+                EffectInstructionSet::ARM7TDMI_THUMB,
+                EffectGraphInstructionClass::BlockMemory,
+                EffectGraphMemoryEffectKind::BlockWrite,
+                Some(0x0800_0002),
+                EffectGraphInstructionEdges::empty(),
+            ),
+            instruction(0x0800_0002, None, EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge())),
+        ]);
+
+        let bundle = build_effect_graph_summary_bundle_from_blocks(&snapshot, &build_report, EffectInstructionSet::ARM7TDMI_THUMB, 1);
+
+        assert_eq!(
+            bundle.executable_spans()[0].lowering_class(),
+            EffectGraphExecutableSpanLoweringClass::StraightLineBlockMemoryEffect
+        );
+        assert!(bundle.executable_spans()[0].has_write_memory_effect());
+        assert!(bundle.executable_spans()[0].has_block_memory_effect());
     }
 
     fn instruction(

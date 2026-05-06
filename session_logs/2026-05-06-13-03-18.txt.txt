@@ -1,0 +1,30 @@
+Goal:
+- Continue the effect-block execution bet by splitting generic memory-effect spans into compact read/write/block shapes that can feed copy/fill/table-init lowering work.
+
+Changes:
+- Added `EffectGraphMemoryEffectKind` to instruction facts as a copy-sized value, not nested allocation state.
+- Aggregated memory-effect kind masks through effect graph blocks, summary records, and executable span records.
+- Refined executable span lowering classes into:
+  - `straight_line_memory_read_effect`
+  - `straight_line_memory_write_effect`
+  - `straight_line_memory_read_write_effect`
+  - `straight_line_block_memory_effect`
+  - existing register-only/generic/tail buckets.
+- Classified ARM and Thumb block-memory opcodes as block reads or block writes during GBA startup graph analysis.
+- Reported the new lowering classes in boot-smoke diagnostics and GBA effect graph audit output.
+- Added audit counts for block-memory read/write direction.
+
+Why:
+- The old model proved that some straight-line spans had memory effects, but that was too blunt for the real goal.
+- Write-only spans are the first fill/table-init surface; read/write spans are the first copy surface; block-memory spans are already semantically chunky enough to deserve their own lowering lane.
+- This keeps the graph model cheap: facts are packed in existing records and reused by summary/span handles.
+
+Verification:
+- `cargo test -p emulation-common-effect-graph`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis`
+- `cargo test -p app-headless boot_smoke_command`
+- `cargo test -p app-headless gba_effect_graph_audit_command`
+- `cargo test --workspace`
+
+Next:
+- Add address/base-register progression facts for memory instructions so write-only spans can become fill/table-init candidates and read/write spans can become copy candidates.

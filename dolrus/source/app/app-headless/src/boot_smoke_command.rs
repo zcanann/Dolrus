@@ -1180,6 +1180,10 @@ fn effect_graph_summary_shape_counters_to_lowering_counts(
 ) -> Vec<BootSmokeNamedCounter> {
     let mut straight_line_register_only = 0u64;
     let mut straight_line_memory_effect = 0u64;
+    let mut straight_line_memory_read_effect = 0u64;
+    let mut straight_line_memory_write_effect = 0u64;
+    let mut straight_line_memory_read_write_effect = 0u64;
+    let mut straight_line_block_memory_effect = 0u64;
     let mut not_executable = 0u64;
     for counter in counters {
         let count = if weighted_by_instruction_count {
@@ -1190,11 +1194,33 @@ fn effect_graph_summary_shape_counters_to_lowering_counts(
         match counter.lowering_class.as_str() {
             "straight_line_register_only" => straight_line_register_only = straight_line_register_only.saturating_add(count),
             "straight_line_memory_effect" => straight_line_memory_effect = straight_line_memory_effect.saturating_add(count),
+            "straight_line_memory_read_effect" => straight_line_memory_read_effect = straight_line_memory_read_effect.saturating_add(count),
+            "straight_line_memory_write_effect" => straight_line_memory_write_effect = straight_line_memory_write_effect.saturating_add(count),
+            "straight_line_memory_read_write_effect" => {
+                straight_line_memory_read_write_effect = straight_line_memory_read_write_effect.saturating_add(count);
+            }
+            "straight_line_block_memory_effect" => straight_line_block_memory_effect = straight_line_block_memory_effect.saturating_add(count),
             _ => not_executable = not_executable.saturating_add(count),
         }
     }
 
     vec![
+        BootSmokeNamedCounter {
+            label: String::from("straight_line_block_memory_effect"),
+            count: straight_line_block_memory_effect,
+        },
+        BootSmokeNamedCounter {
+            label: String::from("straight_line_memory_read_write_effect"),
+            count: straight_line_memory_read_write_effect,
+        },
+        BootSmokeNamedCounter {
+            label: String::from("straight_line_memory_write_effect"),
+            count: straight_line_memory_write_effect,
+        },
+        BootSmokeNamedCounter {
+            label: String::from("straight_line_memory_read_effect"),
+            count: straight_line_memory_read_effect,
+        },
         BootSmokeNamedCounter {
             label: String::from("straight_line_memory_effect"),
             count: straight_line_memory_effect,
@@ -1223,6 +1249,10 @@ fn effect_graph_executable_span_lowering_class_label(lowering_class: Option<Effe
     match lowering_class {
         Some(EffectGraphExecutableSpanLoweringClass::StraightLineRegisterOnly) => "straight_line_register_only",
         Some(EffectGraphExecutableSpanLoweringClass::StraightLineMemoryEffect) => "straight_line_memory_effect",
+        Some(EffectGraphExecutableSpanLoweringClass::StraightLineMemoryReadEffect) => "straight_line_memory_read_effect",
+        Some(EffectGraphExecutableSpanLoweringClass::StraightLineMemoryWriteEffect) => "straight_line_memory_write_effect",
+        Some(EffectGraphExecutableSpanLoweringClass::StraightLineMemoryReadWriteEffect) => "straight_line_memory_read_write_effect",
+        Some(EffectGraphExecutableSpanLoweringClass::StraightLineBlockMemoryEffect) => "straight_line_block_memory_effect",
         Some(EffectGraphExecutableSpanLoweringClass::FirstMemoryEffectTail) => "first_memory_effect_tail",
         None => "not_executable",
     }

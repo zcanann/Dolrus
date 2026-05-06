@@ -14,6 +14,8 @@ pub struct EffectGraphAuditSummary {
     memory_read_instruction_count: usize,
     memory_write_instruction_count: usize,
     block_memory_instruction_count: usize,
+    block_memory_read_instruction_count: usize,
+    block_memory_write_instruction_count: usize,
     memory_effect_block_count: usize,
     straight_line_optimizable_block_count: usize,
     routine_optimizable_candidate_count: usize,
@@ -88,6 +90,14 @@ impl EffectGraphAuditSummary {
         self.block_memory_instruction_count = self.block_memory_instruction_count.saturating_add(1);
     }
 
+    pub(crate) fn increment_block_memory_read_instruction_count(&mut self) {
+        self.block_memory_read_instruction_count = self.block_memory_read_instruction_count.saturating_add(1);
+    }
+
+    pub(crate) fn increment_block_memory_write_instruction_count(&mut self) {
+        self.block_memory_write_instruction_count = self.block_memory_write_instruction_count.saturating_add(1);
+    }
+
     pub(crate) fn increment_memory_effect_block_count(&mut self) {
         self.memory_effect_block_count = self.memory_effect_block_count.saturating_add(1);
     }
@@ -154,6 +164,14 @@ impl EffectGraphAuditSummary {
 
     pub const fn block_memory_instruction_count(&self) -> usize {
         self.block_memory_instruction_count
+    }
+
+    pub const fn block_memory_read_instruction_count(&self) -> usize {
+        self.block_memory_read_instruction_count
+    }
+
+    pub const fn block_memory_write_instruction_count(&self) -> usize {
+        self.block_memory_write_instruction_count
     }
 
     pub const fn memory_effect_block_count(&self) -> usize {

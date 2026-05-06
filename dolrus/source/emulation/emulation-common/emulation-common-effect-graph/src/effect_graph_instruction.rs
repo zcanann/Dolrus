@@ -42,6 +42,70 @@ impl EffectGraphInstructionClass {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EffectGraphMemoryEffectKind {
+    None,
+    Read,
+    Write,
+    BlockRead,
+    BlockWrite,
+    BlockReadWrite,
+}
+
+impl EffectGraphMemoryEffectKind {
+    const READ_MASK: u8 = 1;
+    const WRITE_MASK: u8 = 1 << 1;
+    const BLOCK_MASK: u8 = 1 << 2;
+
+    pub const fn from_instruction_class(class: EffectGraphInstructionClass) -> Self {
+        match class {
+            EffectGraphInstructionClass::MemoryRead => Self::Read,
+            EffectGraphInstructionClass::MemoryWrite => Self::Write,
+            EffectGraphInstructionClass::BlockMemory => Self::BlockReadWrite,
+            _ => Self::None,
+        }
+    }
+
+    pub const fn read_mask() -> u8 {
+        Self::READ_MASK
+    }
+
+    pub const fn write_mask() -> u8 {
+        Self::WRITE_MASK
+    }
+
+    pub const fn block_mask() -> u8 {
+        Self::BLOCK_MASK
+    }
+
+    pub const fn effect_mask(self) -> u8 {
+        match self {
+            Self::None => 0,
+            Self::Read => Self::READ_MASK,
+            Self::Write => Self::WRITE_MASK,
+            Self::BlockRead => Self::READ_MASK | Self::BLOCK_MASK,
+            Self::BlockWrite => Self::WRITE_MASK | Self::BLOCK_MASK,
+            Self::BlockReadWrite => Self::READ_MASK | Self::WRITE_MASK | Self::BLOCK_MASK,
+        }
+    }
+
+    pub const fn is_memory_effect(self) -> bool {
+        self.effect_mask() != 0
+    }
+
+    pub const fn is_read_effect(self) -> bool {
+        self.effect_mask() & Self::READ_MASK != 0
+    }
+
+    pub const fn is_write_effect(self) -> bool {
+        self.effect_mask() & Self::WRITE_MASK != 0
+    }
+
+    pub const fn is_block_effect(self) -> bool {
+        self.effect_mask() & Self::BLOCK_MASK != 0
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EffectGraphEdgeKind {
     Fallthrough,
     Branch,
@@ -193,6 +257,7 @@ pub struct EffectGraphInstructionFacts {
     byte_len: u8,
     instruction_set: EffectInstructionSet,
     class: EffectGraphInstructionClass,
+    memory_effect_kind: EffectGraphMemoryEffectKind,
     fallthrough_address_plus_one: u64,
     edges: EffectGraphInstructionEdges,
 }
@@ -206,11 +271,32 @@ impl EffectGraphInstructionFacts {
         fallthrough_address: Option<u64>,
         edges: EffectGraphInstructionEdges,
     ) -> Self {
+        Self::new_with_memory_effect_and_edges(
+            address,
+            byte_len,
+            instruction_set,
+            class,
+            EffectGraphMemoryEffectKind::from_instruction_class(class),
+            fallthrough_address,
+            edges,
+        )
+    }
+
+    pub const fn new_with_memory_effect_and_edges(
+        address: u64,
+        byte_len: u8,
+        instruction_set: EffectInstructionSet,
+        class: EffectGraphInstructionClass,
+        memory_effect_kind: EffectGraphMemoryEffectKind,
+        fallthrough_address: Option<u64>,
+        edges: EffectGraphInstructionEdges,
+    ) -> Self {
         Self {
             address,
             byte_len,
             instruction_set,
             class,
+            memory_effect_kind,
             fallthrough_address_plus_one: pack_optional_address(fallthrough_address),
             edges,
         }
@@ -234,6 +320,10 @@ impl EffectGraphInstructionFacts {
 
     pub const fn class(&self) -> EffectGraphInstructionClass {
         self.class
+    }
+
+    pub const fn memory_effect_kind(&self) -> EffectGraphMemoryEffectKind {
+        self.memory_effect_kind
     }
 
     pub const fn fallthrough_address(&self) -> Option<u64> {

@@ -47,6 +47,8 @@ struct SerializableEffectGraphAuditSummary {
     memory_read_instruction_count: usize,
     memory_write_instruction_count: usize,
     block_memory_instruction_count: usize,
+    block_memory_read_instruction_count: usize,
+    block_memory_write_instruction_count: usize,
     memory_effect_block_count: usize,
     straight_line_optimizable_block_count: usize,
     routine_optimizable_candidate_count: usize,
@@ -98,6 +100,26 @@ fn executable_span_lowering_class_summaries(bundle: &EffectGraphSummaryBundle) -
         span_count: 0,
         instruction_count: 0,
     };
+    let mut straight_line_memory_read_effect = SerializableEffectGraphExecutableSpanLoweringClassSummary {
+        label: "straight_line_memory_read_effect",
+        span_count: 0,
+        instruction_count: 0,
+    };
+    let mut straight_line_memory_write_effect = SerializableEffectGraphExecutableSpanLoweringClassSummary {
+        label: "straight_line_memory_write_effect",
+        span_count: 0,
+        instruction_count: 0,
+    };
+    let mut straight_line_memory_read_write_effect = SerializableEffectGraphExecutableSpanLoweringClassSummary {
+        label: "straight_line_memory_read_write_effect",
+        span_count: 0,
+        instruction_count: 0,
+    };
+    let mut straight_line_block_memory_effect = SerializableEffectGraphExecutableSpanLoweringClassSummary {
+        label: "straight_line_block_memory_effect",
+        span_count: 0,
+        instruction_count: 0,
+    };
     let mut first_memory_effect_tail = SerializableEffectGraphExecutableSpanLoweringClassSummary {
         label: "first_memory_effect_tail",
         span_count: 0,
@@ -108,6 +130,10 @@ fn executable_span_lowering_class_summaries(bundle: &EffectGraphSummaryBundle) -
         let summary = match span.lowering_class() {
             EffectGraphExecutableSpanLoweringClass::StraightLineRegisterOnly => &mut straight_line_register_only,
             EffectGraphExecutableSpanLoweringClass::StraightLineMemoryEffect => &mut straight_line_memory_effect,
+            EffectGraphExecutableSpanLoweringClass::StraightLineMemoryReadEffect => &mut straight_line_memory_read_effect,
+            EffectGraphExecutableSpanLoweringClass::StraightLineMemoryWriteEffect => &mut straight_line_memory_write_effect,
+            EffectGraphExecutableSpanLoweringClass::StraightLineMemoryReadWriteEffect => &mut straight_line_memory_read_write_effect,
+            EffectGraphExecutableSpanLoweringClass::StraightLineBlockMemoryEffect => &mut straight_line_block_memory_effect,
             EffectGraphExecutableSpanLoweringClass::FirstMemoryEffectTail => &mut first_memory_effect_tail,
         };
         summary.span_count = summary.span_count.saturating_add(1);
@@ -117,6 +143,10 @@ fn executable_span_lowering_class_summaries(bundle: &EffectGraphSummaryBundle) -
     }
 
     vec![
+        straight_line_block_memory_effect,
+        straight_line_memory_read_write_effect,
+        straight_line_memory_write_effect,
+        straight_line_memory_read_effect,
         straight_line_memory_effect,
         first_memory_effect_tail,
         straight_line_register_only,
@@ -140,6 +170,8 @@ impl From<&EffectGraphAuditSummary> for SerializableEffectGraphAuditSummary {
             memory_read_instruction_count: summary.memory_read_instruction_count(),
             memory_write_instruction_count: summary.memory_write_instruction_count(),
             block_memory_instruction_count: summary.block_memory_instruction_count(),
+            block_memory_read_instruction_count: summary.block_memory_read_instruction_count(),
+            block_memory_write_instruction_count: summary.block_memory_write_instruction_count(),
             memory_effect_block_count: summary.memory_effect_block_count(),
             straight_line_optimizable_block_count: summary.straight_line_optimizable_block_count(),
             routine_optimizable_candidate_count: summary.routine_optimizable_candidate_count(),
@@ -267,7 +299,7 @@ fn print_summary(
     summary: &SerializableEffectGraphAuditSummary,
 ) {
     println!(
-        "{}: instructions={} blocks={} routines={} loops={} calls={} returns={} indirect_or_unknown={} straight_blocks={} routine_candidates={} reg={} mem_r={} mem_w={} block_mem={} unknown={} system={}",
+        "{}: instructions={} blocks={} routines={} loops={} calls={} returns={} indirect_or_unknown={} straight_blocks={} routine_candidates={} reg={} mem_r={} mem_w={} block_mem={} block_mem_r={} block_mem_w={} unknown={} system={}",
         label,
         summary.instruction_count,
         summary.block_count,
@@ -282,6 +314,8 @@ fn print_summary(
         summary.memory_read_instruction_count,
         summary.memory_write_instruction_count,
         summary.block_memory_instruction_count,
+        summary.block_memory_read_instruction_count,
+        summary.block_memory_write_instruction_count,
         summary.unknown_instruction_count,
         summary.system_instruction_count,
     );
