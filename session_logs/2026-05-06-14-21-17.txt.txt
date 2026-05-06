@@ -1,0 +1,39 @@
+Session: 2026-05-06 14:21:17
+
+Goal
+- Keep advancing the effect-graph bet: prove useful memory-effect shapes up front so later execution can run semantic effect blocks instead of falling back to PC-by-PC ARM interpretation.
+
+Changes
+- Added `EffectGraphMemoryEffectPattern` with compact span-level labels:
+  - `none`
+  - `generic_memory_effect`
+  - `fill_candidate`
+  - `table_init_candidate`
+  - `copy_candidate`
+  - `block_memory_candidate`
+- Aggregated per-instruction memory operand facts into block-level memory effect patterns during graph build.
+- Carried the pattern through summary records and executable span records.
+- Exposed executable-span pattern counts in the GBA effect graph audit JSON and console summary.
+- Added the pattern label to boot-smoke hot effect-shape counters so profiling output can tell whether hot spans are actually approaching executable effects.
+- Kept this as plain value data on existing records. No unsafe code, no RefCell-style runtime borrowing, and no new nested allocation surfaces.
+
+Why
+- Previous work recorded memory direction and operand shape facts per instruction. This checkpoint turns those raw facts into the first concrete semantic effect-block candidates:
+  - repeated stores from one source register -> fill candidate
+  - sequential stores from varying source registers -> table-init candidate
+  - paired load/store progressions through one transfer register -> copy candidate
+  - ARM/Thumb block memory effects -> block-memory candidate
+- These are still conservative candidates, not executed lowerings. The remaining hard work is proving register/base/data invariants across the span and then placing executable effect records behind cheap handles or arena-backed scratch so runtime can dispatch the semantic effect directly.
+
+Verification
+- `cargo fmt`
+- `cargo test -p emulation-common-effect-graph`
+- `cargo test -p app-headless boot_smoke_command`
+- `cargo test -p app-headless gba_effect_graph_audit_command`
+- `cargo test --workspace`
+
+Next
+- Build a compact handle-backed executable effect-block representation for the candidate spans.
+- Start with fill/copy candidates because they have the clearest semantic executor shape.
+- Add register invariant lifetime facts before trusting candidates that include intervening register-only instructions.
+- Keep cutting any old PC-loop helper complexity that stops being useful once effect-block execution owns the fast path.

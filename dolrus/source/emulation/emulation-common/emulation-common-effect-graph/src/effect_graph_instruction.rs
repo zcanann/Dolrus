@@ -115,6 +115,17 @@ pub struct EffectGraphMemoryOperandShape {
     immediate_offset: u32,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum EffectGraphMemoryEffectPattern {
+    #[default]
+    None,
+    GenericMemoryEffect,
+    FillCandidate,
+    TableInitCandidate,
+    CopyCandidate,
+    BlockMemoryCandidate,
+}
+
 impl EffectGraphMemoryOperandShape {
     pub const fn none() -> Self {
         Self {

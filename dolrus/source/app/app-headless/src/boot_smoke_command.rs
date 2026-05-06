@@ -1,6 +1,6 @@
 use crate::boot_smoke_frame_analysis::{BootSmokeFrameFingerprint, fingerprint_visible_frame};
 use anyhow::{Context, Result, bail};
-use emulation_common_effect_graph::{EffectGraphExecutableSpanLoweringClass, EffectInstructionSet};
+use emulation_common_effect_graph::{EffectGraphExecutableSpanLoweringClass, EffectGraphMemoryEffectPattern, EffectInstructionSet};
 use emulation_gba_input::GbaKey;
 use emulation_gba_machine::{
     GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT, GbaMachineArm7tdmiBlockFallbackReason,
@@ -498,6 +498,7 @@ struct BootSmokeEffectGraphSummaryShapeCounter {
     count: u64,
     source: String,
     lowering_class: String,
+    memory_effect_pattern: String,
     instruction_set: String,
     entry_address: u64,
     end_address_exclusive: u64,
@@ -1140,6 +1141,7 @@ fn effect_graph_startup_summary_shape_samples_to_hot_shape_counters(
             let source = effect_graph_startup_summary_source_label(sample.source());
             let instruction_set = effect_graph_instruction_set_label(summary_record.instruction_set());
             let lowering_class = effect_graph_executable_span_lowering_class_label(summary_record.executable_span_lowering_class());
+            let memory_effect_pattern = effect_graph_memory_effect_pattern_label(summary_record.memory_effect_pattern());
             let label = format!(
                 "{}:{}:{:08X}-{:08X}",
                 source,
@@ -1152,6 +1154,7 @@ fn effect_graph_startup_summary_shape_samples_to_hot_shape_counters(
                 count: sample.count(),
                 source: source.to_string(),
                 lowering_class: lowering_class.to_string(),
+                memory_effect_pattern: memory_effect_pattern.to_string(),
                 instruction_set: instruction_set.to_string(),
                 entry_address: summary_record.entry_address(),
                 end_address_exclusive: summary_record.end_address_exclusive(),
@@ -1255,6 +1258,17 @@ fn effect_graph_executable_span_lowering_class_label(lowering_class: Option<Effe
         Some(EffectGraphExecutableSpanLoweringClass::StraightLineBlockMemoryEffect) => "straight_line_block_memory_effect",
         Some(EffectGraphExecutableSpanLoweringClass::FirstMemoryEffectTail) => "first_memory_effect_tail",
         None => "not_executable",
+    }
+}
+
+fn effect_graph_memory_effect_pattern_label(memory_effect_pattern: EffectGraphMemoryEffectPattern) -> &'static str {
+    match memory_effect_pattern {
+        EffectGraphMemoryEffectPattern::None => "none",
+        EffectGraphMemoryEffectPattern::GenericMemoryEffect => "generic_memory_effect",
+        EffectGraphMemoryEffectPattern::FillCandidate => "fill_candidate",
+        EffectGraphMemoryEffectPattern::TableInitCandidate => "table_init_candidate",
+        EffectGraphMemoryEffectPattern::CopyCandidate => "copy_candidate",
+        EffectGraphMemoryEffectPattern::BlockMemoryCandidate => "block_memory_candidate",
     }
 }
 
@@ -2340,12 +2354,13 @@ fn top_effect_graph_summary_shape_summary(
         .take(max_counter_count)
         .map(|counter| {
             format!(
-                "{} hits={} instr={} weight={} lowering={} mem={} straight={}",
+                "{} hits={} instr={} weight={} lowering={} pattern={} mem={} straight={}",
                 counter.label,
                 counter.count,
                 counter.instruction_count,
                 counter.weighted_instruction_count,
                 counter.lowering_class,
+                counter.memory_effect_pattern,
                 counter.has_memory_effect,
                 counter.straight_line_optimizable_candidate
             )
