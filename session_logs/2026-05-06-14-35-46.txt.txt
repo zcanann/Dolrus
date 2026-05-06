@@ -1,0 +1,20 @@
+Session: 2026-05-06 14:35:46
+
+Goal
+- Make profiling/audit output show how many handle-backed effect blocks are dense enough to target first.
+
+Changes
+- Added dense and mixed executable effect-block counts to the GBA effect graph audit JSON summary.
+- Printed `dense_effect_blocks` and `mixed_effect_blocks` in the audit console summary.
+
+Why
+- The graph now distinguishes semantic candidates, handle-backed effect blocks, and dense memory payloads.
+- This makes the audit output a closer approximation of where the effect-execution bet is paying off versus where invariant/lifetime proof is still blocking direct execution.
+
+Verification
+- `cargo fmt`
+- `cargo test -p app-headless gba_effect_graph_audit_command`
+- `cargo test --workspace`
+
+Next
+- Define and wire the first fill/copy executor contract for dense effect blocks.

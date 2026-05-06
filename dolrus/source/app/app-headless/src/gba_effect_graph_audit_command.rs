@@ -64,6 +64,8 @@ struct SerializableEffectGraphBundleSummary {
     lookup_record_count: usize,
     executable_span_count: usize,
     executable_effect_block_count: usize,
+    dense_executable_effect_block_count: usize,
+    mixed_executable_effect_block_count: usize,
     executable_span_lowering_classes: Vec<SerializableEffectGraphExecutableSpanLoweringClassSummary>,
     executable_span_memory_effect_patterns: Vec<SerializableEffectGraphExecutableSpanMemoryEffectPatternSummary>,
     executable_effect_block_memory_effect_patterns: Vec<SerializableEffectGraphExecutableSpanMemoryEffectPatternSummary>,
@@ -96,12 +98,29 @@ impl SerializableEffectGraphBundleSummary {
             lookup_record_count: stats.lookup_record_count(),
             executable_span_count: stats.executable_span_count(),
             executable_effect_block_count: bundle.executable_effect_blocks().len(),
+            dense_executable_effect_block_count: dense_executable_effect_block_count(bundle),
+            mixed_executable_effect_block_count: mixed_executable_effect_block_count(bundle),
             executable_span_lowering_classes: executable_span_lowering_class_summaries(bundle),
             executable_span_memory_effect_patterns: executable_span_memory_effect_pattern_summaries(bundle),
             executable_effect_block_memory_effect_patterns: executable_effect_block_memory_effect_pattern_summaries(bundle),
             first_summary_usable: stats.first_summary_usable(),
         }
     }
+}
+
+fn dense_executable_effect_block_count(bundle: &EffectGraphSummaryBundle) -> usize {
+    bundle
+        .executable_effect_blocks()
+        .iter()
+        .filter(|effect_block| effect_block.memory_payload_is_dense())
+        .count()
+}
+
+fn mixed_executable_effect_block_count(bundle: &EffectGraphSummaryBundle) -> usize {
+    bundle
+        .executable_effect_blocks()
+        .len()
+        .saturating_sub(dense_executable_effect_block_count(bundle))
 }
 
 fn executable_effect_block_memory_effect_pattern_summaries(
@@ -444,7 +463,7 @@ fn print_bundle_summary(
     summary: &SerializableEffectGraphBundleSummary,
 ) {
     println!(
-        "{}: generation={} summaries={} dependencies={} lookup_records={} executable_spans={} executable_effect_blocks={} lowerings=[{}] patterns=[{}] effect_block_patterns=[{}] first_summary_usable={}",
+        "{}: generation={} summaries={} dependencies={} lookup_records={} executable_spans={} executable_effect_blocks={} dense_effect_blocks={} mixed_effect_blocks={} lowerings=[{}] patterns=[{}] effect_block_patterns=[{}] first_summary_usable={}",
         label,
         summary.generation,
         summary.summary_count,
@@ -452,6 +471,8 @@ fn print_bundle_summary(
         summary.lookup_record_count,
         summary.executable_span_count,
         summary.executable_effect_block_count,
+        summary.dense_executable_effect_block_count,
+        summary.mixed_executable_effect_block_count,
         executable_span_lowering_class_summary_label(&summary.executable_span_lowering_classes),
         executable_span_memory_effect_pattern_summary_label(&summary.executable_span_memory_effect_patterns),
         executable_span_memory_effect_pattern_summary_label(&summary.executable_effect_block_memory_effect_patterns),
