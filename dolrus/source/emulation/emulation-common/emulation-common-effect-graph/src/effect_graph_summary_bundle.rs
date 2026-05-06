@@ -138,6 +138,16 @@ impl EffectGraphSummaryRecord {
         self.is_straight_line_optimizable_candidate
     }
 
+    pub const fn executable_span_lowering_class(self) -> Option<EffectGraphExecutableSpanLoweringClass> {
+        if !self.is_straight_line_optimizable_candidate {
+            None
+        } else if self.has_memory_effect {
+            Some(EffectGraphExecutableSpanLoweringClass::StraightLineMemoryEffect)
+        } else {
+            Some(EffectGraphExecutableSpanLoweringClass::StraightLineRegisterOnly)
+        }
+    }
+
     pub const fn generation(self) -> u64 {
         self.generation
     }
@@ -158,9 +168,17 @@ pub enum EffectGraphExecutableSpanEntryKind {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EffectGraphExecutableSpanLoweringClass {
+    StraightLineRegisterOnly,
+    StraightLineMemoryEffect,
+    FirstMemoryEffectTail,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct EffectGraphExecutableSpanRecord {
     summary_handle: EffectGraphSummaryHandle,
     entry_kind: EffectGraphExecutableSpanEntryKind,
+    lowering_class: EffectGraphExecutableSpanLoweringClass,
     entry_address: u64,
     end_address_exclusive: u64,
     instruction_set: EffectInstructionSet,
@@ -177,6 +195,10 @@ impl EffectGraphExecutableSpanRecord {
         Self {
             summary_handle,
             entry_kind: EffectGraphExecutableSpanEntryKind::SummaryEntry,
+            lowering_class: match summary.executable_span_lowering_class() {
+                Some(lowering_class) => lowering_class,
+                None => EffectGraphExecutableSpanLoweringClass::StraightLineRegisterOnly,
+            },
             entry_address: summary.entry_address(),
             end_address_exclusive: summary.end_address_exclusive(),
             instruction_set: summary.instruction_set(),
@@ -206,6 +228,7 @@ impl EffectGraphExecutableSpanRecord {
         Some(Self {
             summary_handle,
             entry_kind: EffectGraphExecutableSpanEntryKind::FirstMemoryEffect,
+            lowering_class: EffectGraphExecutableSpanLoweringClass::FirstMemoryEffectTail,
             entry_address: first_memory_effect_address,
             end_address_exclusive: summary.end_address_exclusive(),
             instruction_set: summary.instruction_set(),
@@ -221,6 +244,10 @@ impl EffectGraphExecutableSpanRecord {
 
     pub const fn entry_kind(self) -> EffectGraphExecutableSpanEntryKind {
         self.entry_kind
+    }
+
+    pub const fn lowering_class(self) -> EffectGraphExecutableSpanLoweringClass {
+        self.lowering_class
     }
 
     pub const fn entry_address(self) -> u64 {
@@ -489,9 +516,10 @@ pub fn build_effect_graph_summary_bundle_from_blocks(
 mod tests {
     use crate::{
         EffectGraphDependencyRange, EffectGraphDependencyRecord, EffectGraphEdge, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability,
-        EffectGraphExecutableSpanEntryKind, EffectGraphExecutionSnapshot, EffectGraphInstructionClass, EffectGraphInstructionEdges,
-        EffectGraphInstructionFacts, EffectGraphNormalizedRegion, EffectGraphRegionIndex, EffectGraphSummaryBundle, EffectGraphSummaryHandle,
-        EffectGraphSummaryRecord, EffectGraphSummaryStatus, EffectInstructionSet, build_effect_graph_audit, build_effect_graph_summary_bundle_from_blocks,
+        EffectGraphExecutableSpanEntryKind, EffectGraphExecutableSpanLoweringClass, EffectGraphExecutionSnapshot, EffectGraphInstructionClass,
+        EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphNormalizedRegion, EffectGraphRegionIndex, EffectGraphSummaryBundle,
+        EffectGraphSummaryHandle, EffectGraphSummaryRecord, EffectGraphSummaryStatus, EffectInstructionSet, build_effect_graph_audit,
+        build_effect_graph_summary_bundle_from_blocks,
     };
 
     #[test]
@@ -625,6 +653,10 @@ mod tests {
         assert!(executable_span.has_memory_effect());
         assert_eq!(executable_span.first_memory_effect_address(), Some(0x0800_0000));
         assert_eq!(executable_span.summary_handle(), EffectGraphSummaryHandle::new(0));
+        assert_eq!(
+            executable_span.lowering_class(),
+            EffectGraphExecutableSpanLoweringClass::StraightLineMemoryEffect
+        );
     }
 
     #[test]
@@ -654,16 +686,39 @@ mod tests {
         assert_eq!(bundle.executable_spans().len(), 2);
         let entry_span = bundle.executable_spans()[0];
         assert_eq!(entry_span.entry_kind(), EffectGraphExecutableSpanEntryKind::SummaryEntry);
+        assert_eq!(entry_span.lowering_class(), EffectGraphExecutableSpanLoweringClass::StraightLineMemoryEffect);
         assert_eq!(entry_span.entry_address(), 0x0800_0000);
         assert_eq!(entry_span.instruction_count(), 3);
         assert_eq!(entry_span.first_memory_effect_address(), Some(0x0800_0002));
 
         let memory_tail_span = bundle.executable_spans()[1];
         assert_eq!(memory_tail_span.entry_kind(), EffectGraphExecutableSpanEntryKind::FirstMemoryEffect);
+        assert_eq!(memory_tail_span.lowering_class(), EffectGraphExecutableSpanLoweringClass::FirstMemoryEffectTail);
         assert_eq!(memory_tail_span.entry_address(), 0x0800_0002);
         assert_eq!(memory_tail_span.end_address_exclusive(), 0x0800_0006);
         assert_eq!(memory_tail_span.instruction_count(), 2);
         assert_eq!(memory_tail_span.summary_handle(), EffectGraphSummaryHandle::new(0));
+    }
+
+    #[test]
+    fn register_only_summary_records_lower_to_register_only_span_class() {
+        let summary = EffectGraphSummaryRecord::new(
+            0x0800_0000,
+            0x0800_0004,
+            EffectInstructionSet::ARM7TDMI_THUMB,
+            2,
+            false,
+            None,
+            true,
+            1,
+            EffectGraphSummaryStatus::Valid,
+            EffectGraphDependencyRange::new(0, 0),
+        );
+
+        assert_eq!(
+            summary.executable_span_lowering_class(),
+            Some(EffectGraphExecutableSpanLoweringClass::StraightLineRegisterOnly)
+        );
     }
 
     fn instruction(

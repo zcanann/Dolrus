@@ -1,6 +1,6 @@
 use crate::boot_smoke_frame_analysis::{BootSmokeFrameFingerprint, fingerprint_visible_frame};
 use anyhow::{Context, Result, bail};
-use emulation_common_effect_graph::EffectInstructionSet;
+use emulation_common_effect_graph::{EffectGraphExecutableSpanLoweringClass, EffectInstructionSet};
 use emulation_gba_input::GbaKey;
 use emulation_gba_machine::{
     GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT, GbaMachineArm7tdmiBlockFallbackReason,
@@ -403,6 +403,8 @@ pub struct BootSmokeRuntimeDiagnostics {
     effect_graph_startup_summary_executable_candidate_instruction_count: u64,
     effect_graph_startup_summary_hit_samples: Vec<BootSmokeNamedCounter>,
     effect_graph_startup_summary_hot_shapes: Vec<BootSmokeEffectGraphSummaryShapeCounter>,
+    effect_graph_startup_summary_executable_lowering_counts: Vec<BootSmokeNamedCounter>,
+    effect_graph_startup_summary_executable_lowering_instruction_counts: Vec<BootSmokeNamedCounter>,
     effect_graph_startup_summary_miss_samples: Vec<BootSmokeNamedCounter>,
     effect_graph_startup_prewarm_candidate_count: usize,
     effect_graph_startup_prewarm_candidate_instruction_count: u64,
@@ -495,6 +497,7 @@ struct BootSmokeEffectGraphSummaryShapeCounter {
     label: String,
     count: u64,
     source: String,
+    lowering_class: String,
     instruction_set: String,
     entry_address: u64,
     end_address_exclusive: u64,
@@ -541,6 +544,10 @@ impl BootSmokeRuntimeDiagnostics {
         snapshot: RuntimeGbaLinkedSessionDiagnosticsSnapshot,
         effect_graph_startup_summary_hot_shapes: Vec<BootSmokeEffectGraphSummaryShapeCounter>,
     ) -> Self {
+        let effect_graph_startup_summary_executable_lowering_counts =
+            effect_graph_summary_shape_counters_to_lowering_counts(&effect_graph_startup_summary_hot_shapes, false);
+        let effect_graph_startup_summary_executable_lowering_instruction_counts =
+            effect_graph_summary_shape_counters_to_lowering_counts(&effect_graph_startup_summary_hot_shapes, true);
         let arm7tdmi_performance_counters = snapshot.arm7tdmi_performance_counters();
         let arm7tdmi_fallback_reason_labels = GbaMachineArm7tdmiBlockFallbackReason::ALL.map(GbaMachineArm7tdmiBlockFallbackReason::label);
         let arm7tdmi_direct_safe_miss_access_width_labels =
@@ -949,6 +956,8 @@ impl BootSmokeRuntimeDiagnostics {
                 snapshot.effect_graph_startup_summary_hit_samples(),
             ),
             effect_graph_startup_summary_hot_shapes,
+            effect_graph_startup_summary_executable_lowering_counts,
+            effect_graph_startup_summary_executable_lowering_instruction_counts,
             effect_graph_startup_summary_miss_samples: effect_graph_startup_summary_samples_to_named_counters(
                 snapshot.effect_graph_startup_summary_miss_samples(),
             ),
@@ -1130,6 +1139,7 @@ fn effect_graph_startup_summary_shape_samples_to_hot_shape_counters(
             let summary_record = sample.summary_record();
             let source = effect_graph_startup_summary_source_label(sample.source());
             let instruction_set = effect_graph_instruction_set_label(summary_record.instruction_set());
+            let lowering_class = effect_graph_executable_span_lowering_class_label(summary_record.executable_span_lowering_class());
             let label = format!(
                 "{}:{}:{:08X}-{:08X}",
                 source,
@@ -1141,6 +1151,7 @@ fn effect_graph_startup_summary_shape_samples_to_hot_shape_counters(
                 label,
                 count: sample.count(),
                 source: source.to_string(),
+                lowering_class: lowering_class.to_string(),
                 instruction_set: instruction_set.to_string(),
                 entry_address: summary_record.entry_address(),
                 end_address_exclusive: summary_record.end_address_exclusive(),
@@ -1163,12 +1174,57 @@ fn effect_graph_startup_summary_shape_samples_to_hot_shape_counters(
     counters
 }
 
+fn effect_graph_summary_shape_counters_to_lowering_counts(
+    counters: &[BootSmokeEffectGraphSummaryShapeCounter],
+    weighted_by_instruction_count: bool,
+) -> Vec<BootSmokeNamedCounter> {
+    let mut straight_line_register_only = 0u64;
+    let mut straight_line_memory_effect = 0u64;
+    let mut not_executable = 0u64;
+    for counter in counters {
+        let count = if weighted_by_instruction_count {
+            counter.weighted_instruction_count
+        } else {
+            counter.count
+        };
+        match counter.lowering_class.as_str() {
+            "straight_line_register_only" => straight_line_register_only = straight_line_register_only.saturating_add(count),
+            "straight_line_memory_effect" => straight_line_memory_effect = straight_line_memory_effect.saturating_add(count),
+            _ => not_executable = not_executable.saturating_add(count),
+        }
+    }
+
+    vec![
+        BootSmokeNamedCounter {
+            label: String::from("straight_line_memory_effect"),
+            count: straight_line_memory_effect,
+        },
+        BootSmokeNamedCounter {
+            label: String::from("straight_line_register_only"),
+            count: straight_line_register_only,
+        },
+        BootSmokeNamedCounter {
+            label: String::from("not_executable"),
+            count: not_executable,
+        },
+    ]
+}
+
 fn effect_graph_instruction_set_label(instruction_set: EffectInstructionSet) -> &'static str {
     match instruction_set {
         EffectInstructionSet::ARM7TDMI_ARM => "arm",
         EffectInstructionSet::ARM7TDMI_THUMB => "thumb",
         EffectInstructionSet::POWERPC => "powerpc",
         _ => "unknown",
+    }
+}
+
+fn effect_graph_executable_span_lowering_class_label(lowering_class: Option<EffectGraphExecutableSpanLoweringClass>) -> &'static str {
+    match lowering_class {
+        Some(EffectGraphExecutableSpanLoweringClass::StraightLineRegisterOnly) => "straight_line_register_only",
+        Some(EffectGraphExecutableSpanLoweringClass::StraightLineMemoryEffect) => "straight_line_memory_effect",
+        Some(EffectGraphExecutableSpanLoweringClass::FirstMemoryEffectTail) => "first_memory_effect_tail",
+        None => "not_executable",
     }
 }
 
@@ -1861,7 +1917,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.linked_stepper_parallel_worker_step_elapsed_nanoseconds,
         );
         println!(
-            "  perf: effect_graph startup_summary={}/{} misses={} arm_hits={} thumb_hits={} baseline_hits={} refined_hits={} exec_candidates={} refined_exec_candidates={} exec_candidate_instructions={} startup_prewarm={}/{} memory_tail_prewarm={}/{} memory_tail_direct_safe={}/{}/max{} memory_tail_direct_safe_instructions={} startup_prewarm_instructions={} current_hit={} hit_pcs=[{}] miss_pcs=[{}]",
+            "  perf: effect_graph startup_summary={}/{} misses={} arm_hits={} thumb_hits={} baseline_hits={} refined_hits={} exec_candidates={} refined_exec_candidates={} exec_candidate_instructions={} executable_lowerings=[{}] executable_lowering_instructions=[{}] startup_prewarm={}/{} memory_tail_prewarm={}/{} memory_tail_direct_safe={}/{}/max{} memory_tail_direct_safe_instructions={} startup_prewarm_instructions={} current_hit={} hit_pcs=[{}] miss_pcs=[{}]",
             runtime_diagnostics.effect_graph_startup_summary_hit_count,
             runtime_diagnostics.effect_graph_startup_summary_probe_count,
             runtime_diagnostics.effect_graph_startup_summary_miss_count,
@@ -1872,6 +1928,8 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.effect_graph_startup_summary_executable_candidate_hit_count,
             runtime_diagnostics.effect_graph_startup_summary_refined_executable_candidate_hit_count,
             runtime_diagnostics.effect_graph_startup_summary_executable_candidate_instruction_count,
+            top_named_counter_summary(&runtime_diagnostics.effect_graph_startup_summary_executable_lowering_counts, 4),
+            top_named_counter_summary(&runtime_diagnostics.effect_graph_startup_summary_executable_lowering_instruction_counts, 4),
             runtime_diagnostics.effect_graph_startup_prewarm_success_count,
             runtime_diagnostics.effect_graph_startup_prewarm_candidate_count,
             runtime_diagnostics.effect_graph_startup_prewarm_memory_tail_success_count,
@@ -2252,11 +2310,12 @@ fn top_effect_graph_summary_shape_summary(
         .take(max_counter_count)
         .map(|counter| {
             format!(
-                "{} hits={} instr={} weight={} mem={} straight={}",
+                "{} hits={} instr={} weight={} lowering={} mem={} straight={}",
                 counter.label,
                 counter.count,
                 counter.instruction_count,
                 counter.weighted_instruction_count,
+                counter.lowering_class,
                 counter.has_memory_effect,
                 counter.straight_line_optimizable_candidate
             )

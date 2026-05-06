@@ -1,0 +1,26 @@
+Goal:
+- Start measuring what kind of executable effect spans we actually have before claiming memcpy/fill/SIMD wins.
+
+Changes:
+- Added `EffectGraphExecutableSpanLoweringClass` to the common effect-graph crate.
+- Executable span records now carry a compact lowering class:
+  - `StraightLineRegisterOnly`
+  - `StraightLineMemoryEffect`
+  - `FirstMemoryEffectTail`
+- Summary records expose their summary-entry lowering class without allocating side records.
+- Boot-smoke diagnostics now include lowering class on hot summary shapes.
+- Boot-smoke diagnostics now aggregate executable summary hits and weighted instructions by lowering class.
+
+Why:
+- The previous diagnostics answered "is this summary executable?" but not "what kind of executable work is it?"
+- This is the first measurement layer needed before chasing fat ops like memcpy/fill/SIMD.
+- The change stays in existing graph/span records and derives boot-smoke counters from existing samples, so it does not add per-node owned vectors or runtime byte copies.
+
+Verification:
+- `cargo test -p emulation-common-effect-graph executable_spans`
+- `cargo test -p app-headless boot_smoke_command`
+- `cargo test --workspace`
+
+Next:
+- Use the new lowering-class counters in the next profile capture.
+- Add a second classifier below `StraightLineMemoryEffect` for copy/fill/poll/table-init candidates once operand/address progression facts are available.
