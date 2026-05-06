@@ -122,6 +122,56 @@ impl EffectGraphEdge {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct EffectGraphInstructionEdges {
+    edges: [EffectGraphEdge; 2],
+    len: u8,
+}
+
+impl EffectGraphInstructionEdges {
+    pub const fn empty() -> Self {
+        Self {
+            edges: [EffectGraphEdge::unknown(); 2],
+            len: 0,
+        }
+    }
+
+    pub const fn one(edge: EffectGraphEdge) -> Self {
+        Self {
+            edges: [edge, EffectGraphEdge::unknown()],
+            len: 1,
+        }
+    }
+
+    pub const fn two(
+        first_edge: EffectGraphEdge,
+        second_edge: EffectGraphEdge,
+    ) -> Self {
+        Self {
+            edges: [first_edge, second_edge],
+            len: 2,
+        }
+    }
+
+    pub fn from_slice(edges: &[EffectGraphEdge]) -> Self {
+        match edges {
+            [] => Self::empty(),
+            [edge] => Self::one(*edge),
+            [first_edge, second_edge, ..] => Self::two(*first_edge, *second_edge),
+        }
+    }
+
+    pub fn as_slice(&self) -> &[EffectGraphEdge] {
+        &self.edges[..usize::from(self.len)]
+    }
+}
+
+impl Default for EffectGraphInstructionEdges {
+    fn default() -> Self {
+        Self::empty()
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct EffectGraphInstructionFacts {
     address: u64,
@@ -129,7 +179,7 @@ pub struct EffectGraphInstructionFacts {
     instruction_set: EffectInstructionSet,
     class: EffectGraphInstructionClass,
     fallthrough_address: Option<u64>,
-    edges: Vec<EffectGraphEdge>,
+    edges: EffectGraphInstructionEdges,
 }
 
 impl EffectGraphInstructionFacts {
@@ -140,6 +190,24 @@ impl EffectGraphInstructionFacts {
         class: EffectGraphInstructionClass,
         fallthrough_address: Option<u64>,
         edges: Vec<EffectGraphEdge>,
+    ) -> Self {
+        Self::new_with_edges(
+            address,
+            byte_len,
+            instruction_set,
+            class,
+            fallthrough_address,
+            EffectGraphInstructionEdges::from_slice(&edges),
+        )
+    }
+
+    pub const fn new_with_edges(
+        address: u64,
+        byte_len: u8,
+        instruction_set: EffectInstructionSet,
+        class: EffectGraphInstructionClass,
+        fallthrough_address: Option<u64>,
+        edges: EffectGraphInstructionEdges,
     ) -> Self {
         Self {
             address,
@@ -176,10 +244,10 @@ impl EffectGraphInstructionFacts {
     }
 
     pub fn edges(&self) -> &[EffectGraphEdge] {
-        &self.edges
+        self.edges.as_slice()
     }
 
     pub fn has_terminal_edge(&self) -> bool {
-        self.edges.iter().any(|edge| edge.kind().is_terminal())
+        self.edges().iter().any(|edge| edge.kind().is_terminal())
     }
 }

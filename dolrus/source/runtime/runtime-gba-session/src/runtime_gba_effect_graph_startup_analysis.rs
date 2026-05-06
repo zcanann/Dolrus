@@ -1,7 +1,7 @@
 use emulation_common_effect_graph::{
     EffectGraphAuditSummary, EffectGraphBuildReport, EffectGraphEdge, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability,
-    EffectGraphExecutionSnapshot, EffectGraphInstructionClass, EffectGraphInstructionFacts, EffectGraphNormalizedRegion, EffectGraphSummaryBundle,
-    EffectGraphSummaryHandle, EffectGraphSummaryRecord, EffectInstructionSet, build_effect_graph_audit_with_seed_addresses,
+    EffectGraphExecutionSnapshot, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphNormalizedRegion,
+    EffectGraphSummaryBundle, EffectGraphSummaryHandle, EffectGraphSummaryRecord, EffectInstructionSet, build_effect_graph_audit_with_seed_addresses,
     build_effect_graph_summary_bundle_from_blocks,
 };
 use rayon::prelude::*;
@@ -527,11 +527,16 @@ fn classify_arm_instruction(
         } else {
             (EffectGraphInstructionClass::Branch, EffectGraphEdge::indirect_branch())
         };
-        return arm_instruction(address, class, None, vec![edge]);
+        return arm_instruction(address, class, None, EffectGraphInstructionEdges::one(edge));
     }
 
     if opcode & 0x0F00_0000 == 0x0F00_0000 {
-        return arm_instruction(address, EffectGraphInstructionClass::System, None, vec![EffectGraphEdge::trap()]);
+        return arm_instruction(
+            address,
+            EffectGraphInstructionClass::System,
+            None,
+            EffectGraphInstructionEdges::one(EffectGraphEdge::trap()),
+        );
     }
 
     if opcode & 0x0E00_0000 == 0x0A00_0000 {
@@ -543,10 +548,7 @@ fn classify_arm_instruction(
                 address,
                 EffectGraphInstructionClass::Call,
                 fallthrough,
-                vec![
-                    EffectGraphEdge::call(Some(target_address)),
-                    EffectGraphEdge::fallthrough(address + 4),
-                ],
+                EffectGraphInstructionEdges::two(EffectGraphEdge::call(Some(target_address)), EffectGraphEdge::fallthrough(address + 4)),
             );
         }
         if is_unconditional {
@@ -554,26 +556,19 @@ fn classify_arm_instruction(
                 address,
                 EffectGraphInstructionClass::Branch,
                 None,
-                vec![EffectGraphEdge::branch(target_address)],
+                EffectGraphInstructionEdges::one(EffectGraphEdge::branch(target_address)),
             );
         }
         return arm_instruction(
             address,
             EffectGraphInstructionClass::Branch,
             fallthrough,
-            vec![
-                EffectGraphEdge::conditional_branch(target_address),
-                EffectGraphEdge::fallthrough(address + 4),
-            ],
+            EffectGraphInstructionEdges::two(EffectGraphEdge::conditional_branch(target_address), EffectGraphEdge::fallthrough(address + 4)),
         );
     }
 
     if opcode & 0x0E00_0000 == 0x0800_0000 {
         let loads_program_counter = opcode & (1 << 20) != 0 && opcode & (1 << 15) != 0;
-        let mut edges = Vec::new();
-        if loads_program_counter {
-            edges.push(EffectGraphEdge::indirect_branch());
-        }
         return arm_instruction(
             address,
             if loads_program_counter {
@@ -582,16 +577,16 @@ fn classify_arm_instruction(
                 EffectGraphInstructionClass::BlockMemory
             },
             (!loads_program_counter).then_some(address + 4),
-            edges,
+            if loads_program_counter {
+                EffectGraphInstructionEdges::one(EffectGraphEdge::indirect_branch())
+            } else {
+                EffectGraphInstructionEdges::empty()
+            },
         );
     }
 
     if opcode & 0x0C00_0000 == 0x0400_0000 {
         let loads_program_counter = opcode & (1 << 20) != 0 && ((opcode >> 12) & 0xF) == 15;
-        let mut edges = Vec::new();
-        if loads_program_counter {
-            edges.push(EffectGraphEdge::indirect_branch());
-        }
         return arm_instruction(
             address,
             if loads_program_counter {
@@ -602,15 +597,29 @@ fn classify_arm_instruction(
                 EffectGraphInstructionClass::MemoryWrite
             },
             (!loads_program_counter).then_some(address + 4),
-            edges,
+            if loads_program_counter {
+                EffectGraphInstructionEdges::one(EffectGraphEdge::indirect_branch())
+            } else {
+                EffectGraphInstructionEdges::empty()
+            },
         );
     }
 
     if arm_data_processing_writes_program_counter(opcode) {
-        return arm_instruction(address, EffectGraphInstructionClass::Branch, None, vec![EffectGraphEdge::indirect_branch()]);
+        return arm_instruction(
+            address,
+            EffectGraphInstructionClass::Branch,
+            None,
+            EffectGraphInstructionEdges::one(EffectGraphEdge::indirect_branch()),
+        );
     }
 
-    arm_instruction(address, EffectGraphInstructionClass::RegisterOnly, fallthrough, Vec::new())
+    arm_instruction(
+        address,
+        EffectGraphInstructionClass::RegisterOnly,
+        fallthrough,
+        EffectGraphInstructionEdges::empty(),
+    )
 }
 
 fn classify_thumb_instruction(
@@ -619,7 +628,12 @@ fn classify_thumb_instruction(
 ) -> EffectGraphInstructionFacts {
     let fallthrough = Some(address + 2);
     if opcode & 0xFF00 == 0xDF00 || opcode & 0xFF00 == 0xDE00 || opcode & 0xF800 == 0xE800 {
-        return thumb_instruction(address, EffectGraphInstructionClass::System, None, vec![EffectGraphEdge::trap()]);
+        return thumb_instruction(
+            address,
+            EffectGraphInstructionClass::System,
+            None,
+            EffectGraphInstructionEdges::one(EffectGraphEdge::trap()),
+        );
     }
 
     if opcode & 0xF000 == 0xD000 && opcode & 0x0F00 != 0x0F00 {
@@ -628,10 +642,7 @@ fn classify_thumb_instruction(
             address,
             EffectGraphInstructionClass::Branch,
             fallthrough,
-            vec![
-                EffectGraphEdge::conditional_branch(target_address),
-                EffectGraphEdge::fallthrough(address + 2),
-            ],
+            EffectGraphInstructionEdges::two(EffectGraphEdge::conditional_branch(target_address), EffectGraphEdge::fallthrough(address + 2)),
         );
     }
 
@@ -640,14 +651,17 @@ fn classify_thumb_instruction(
             address,
             EffectGraphInstructionClass::Branch,
             None,
-            vec![EffectGraphEdge::branch(thumb_unconditional_branch_target(
-                address, opcode,
-            ))],
+            EffectGraphInstructionEdges::one(EffectGraphEdge::branch(thumb_unconditional_branch_target(address, opcode))),
         );
     }
 
     if opcode & 0xF800 == 0xF000 || opcode & 0xF800 == 0xF800 {
-        return thumb_instruction(address, EffectGraphInstructionClass::Call, fallthrough, vec![EffectGraphEdge::call(None)]);
+        return thumb_instruction(
+            address,
+            EffectGraphInstructionClass::Call,
+            fallthrough,
+            EffectGraphInstructionEdges::one(EffectGraphEdge::call(None)),
+        );
     }
 
     if opcode & 0xFF87 == 0x4700 {
@@ -657,15 +671,25 @@ fn classify_thumb_instruction(
         } else {
             (EffectGraphInstructionClass::Branch, EffectGraphEdge::indirect_branch())
         };
-        return thumb_instruction(address, class, None, vec![edge]);
+        return thumb_instruction(address, class, None, EffectGraphInstructionEdges::one(edge));
     }
 
     if opcode & 0xFF00 == 0xBD00 {
-        return thumb_instruction(address, EffectGraphInstructionClass::Return, None, vec![EffectGraphEdge::return_edge()]);
+        return thumb_instruction(
+            address,
+            EffectGraphInstructionClass::Return,
+            None,
+            EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge()),
+        );
     }
 
     if opcode & 0xF000 == 0xC000 || opcode & 0xF600 == 0xB400 {
-        return thumb_instruction(address, EffectGraphInstructionClass::BlockMemory, fallthrough, Vec::new());
+        return thumb_instruction(
+            address,
+            EffectGraphInstructionClass::BlockMemory,
+            fallthrough,
+            EffectGraphInstructionEdges::empty(),
+        );
     }
 
     if opcode & 0xF800 == 0x4800
@@ -680,10 +704,15 @@ fn classify_thumb_instruction(
         } else {
             EffectGraphInstructionClass::MemoryWrite
         };
-        return thumb_instruction(address, class, fallthrough, Vec::new());
+        return thumb_instruction(address, class, fallthrough, EffectGraphInstructionEdges::empty());
     }
 
-    thumb_instruction(address, EffectGraphInstructionClass::RegisterOnly, fallthrough, Vec::new())
+    thumb_instruction(
+        address,
+        EffectGraphInstructionClass::RegisterOnly,
+        fallthrough,
+        EffectGraphInstructionEdges::empty(),
+    )
 }
 
 fn classify_thumb_instruction_from_bytes(
@@ -697,18 +726,18 @@ fn arm_instruction(
     address: u64,
     class: EffectGraphInstructionClass,
     fallthrough: Option<u64>,
-    edges: Vec<EffectGraphEdge>,
+    edges: EffectGraphInstructionEdges,
 ) -> EffectGraphInstructionFacts {
-    EffectGraphInstructionFacts::new(address, 4, EffectInstructionSet::ARM7TDMI_ARM, class, fallthrough, edges)
+    EffectGraphInstructionFacts::new_with_edges(address, 4, EffectInstructionSet::ARM7TDMI_ARM, class, fallthrough, edges)
 }
 
 fn thumb_instruction(
     address: u64,
     class: EffectGraphInstructionClass,
     fallthrough: Option<u64>,
-    edges: Vec<EffectGraphEdge>,
+    edges: EffectGraphInstructionEdges,
 ) -> EffectGraphInstructionFacts {
-    EffectGraphInstructionFacts::new(address, 2, EffectInstructionSet::ARM7TDMI_THUMB, class, fallthrough, edges)
+    EffectGraphInstructionFacts::new_with_edges(address, 2, EffectInstructionSet::ARM7TDMI_THUMB, class, fallthrough, edges)
 }
 
 fn arm_branch_target(

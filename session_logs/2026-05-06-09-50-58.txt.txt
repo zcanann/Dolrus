@@ -1,0 +1,21 @@
+Session goal:
+- Improve effect-graph startup allocation shape.
+
+Changes:
+- Replaced per-instruction `Vec<EffectGraphEdge>` storage with compact inline `EffectGraphInstructionEdges`.
+- Kept the existing `EffectGraphInstructionFacts::new(..., Vec<_>)` compatibility path for tests and colder callers.
+- Updated GBA startup classifiers to build inline edge sets directly, avoiding tiny edge Vec allocations during linear ROM scans.
+
+Why:
+- The startup audit path is hot in profiles and scans large ROM ranges.
+- Most decoded instruction facts have zero edges, and the branch cases have one or two.
+- Storing those edges inline keeps transient analysis data in the main facts allocation instead of scattering thousands of tiny heap allocations.
+
+Verification:
+- cargo test -p emulation-common-effect-graph
+- cargo test -p runtime-gba-session runtime_gba_effect_graph
+- cargo test --workspace
+
+Next:
+- Compact target-address representation if the larger inline edge payload shows cache pressure.
+- Continue moving effect execution toward compact payload dispatch instead of PC-step fallback.
