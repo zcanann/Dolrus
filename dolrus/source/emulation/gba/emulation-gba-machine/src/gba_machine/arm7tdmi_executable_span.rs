@@ -1,9 +1,10 @@
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailCursor;
+use super::arm7tdmi_block_lookup_lane::GBA_ARM7TDMI_BLOCK_CACHE_PAGE_SIZE_BYTES;
 use super::arm7tdmi_block_memory_plan::{
     GbaMachineArm7tdmiDirectSafeBlockMemoryEffect, GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind, GbaMachineArm7tdmiDirectSafeBlockMemoryPlan,
 };
-use super::arm7tdmi_block_store::{GBA_ARM7TDMI_BLOCK_CACHE_PAGE_SIZE_BYTES, GbaMachineArm7tdmiBlockMemoryPlanKind};
+use super::arm7tdmi_block_store::GbaMachineArm7tdmiBlockMemoryPlanKind;
 use super::arm7tdmi_execution::{
     GbaMachineArm7tdmiActiveBlockTailInstructionStep, GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan,
     GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan, GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan, GbaMachineArm7tdmiSafeIoThumbBlockStorePlan,

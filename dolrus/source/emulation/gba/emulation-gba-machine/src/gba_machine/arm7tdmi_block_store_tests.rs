@@ -79,28 +79,24 @@ fn work_ram_block_lookup_lanes_reserve_full_slot_capacity_up_front() {
     let block_store = GbaMachineArm7tdmiBlockStore::new();
 
     assert!(
-        block_store.thumb_iwram.block_handles.capacity()
-            >= block_store
-                .thumb_iwram
-                .slot_count_for_byte_len(GBA_IWRAM_BYTE_COUNT)
+        block_store
+            .thumb_iwram
+            .has_reserved_slot_capacity_for_byte_len(GBA_IWRAM_BYTE_COUNT)
     );
     assert!(
-        block_store.arm_iwram.block_handles.capacity()
-            >= block_store
-                .arm_iwram
-                .slot_count_for_byte_len(GBA_IWRAM_BYTE_COUNT)
+        block_store
+            .arm_iwram
+            .has_reserved_slot_capacity_for_byte_len(GBA_IWRAM_BYTE_COUNT)
     );
     assert!(
-        block_store.thumb_ewram.block_handles.capacity()
-            >= block_store
-                .thumb_ewram
-                .slot_count_for_byte_len(GBA_EWRAM_BYTE_COUNT)
+        block_store
+            .thumb_ewram
+            .has_reserved_slot_capacity_for_byte_len(GBA_EWRAM_BYTE_COUNT)
     );
     assert!(
-        block_store.arm_ewram.block_handles.capacity()
-            >= block_store
-                .arm_ewram
-                .slot_count_for_byte_len(GBA_EWRAM_BYTE_COUNT)
+        block_store
+            .arm_ewram
+            .has_reserved_slot_capacity_for_byte_len(GBA_EWRAM_BYTE_COUNT)
     );
     assert!(block_store.headers.capacity() >= block_store.work_ram_reserved_page_count().saturating_add(1));
     assert!(
@@ -120,18 +116,16 @@ fn cartridge_load_reserves_bounded_rom_block_capacity() {
 
     let reserved_byte_count = (rom_bytes.len() as u32).min(GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT);
     assert!(
-        machine.arm7tdmi_block_store.thumb_rom.block_handles.capacity()
-            >= machine
-                .arm7tdmi_block_store
-                .thumb_rom
-                .slot_count_for_byte_len(reserved_byte_count)
+        machine
+            .arm7tdmi_block_store
+            .thumb_rom
+            .has_reserved_slot_capacity_for_byte_len(reserved_byte_count)
     );
     assert!(
-        machine.arm7tdmi_block_store.arm_rom.block_handles.capacity()
-            >= machine
-                .arm7tdmi_block_store
-                .arm_rom
-                .slot_count_for_byte_len(reserved_byte_count)
+        machine
+            .arm7tdmi_block_store
+            .arm_rom
+            .has_reserved_slot_capacity_for_byte_len(reserved_byte_count)
     );
 }
 

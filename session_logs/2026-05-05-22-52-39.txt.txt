@@ -1,0 +1,21 @@
+Session goal:
+- Keep cutting stale block-store complexity while preserving the path toward executable effect blocks.
+
+Changes:
+- Extracted Arm7tdmiBlockLookupLane into arm7tdmi_block_lookup_lane.rs.
+- Moved the block-cache page-size constant with the lookup-lane/generation-cache concern.
+- Updated executable-span code to import the page-size guard constant from the lookup-lane module.
+- Replaced test reaches into lookup-lane block handle vectors with a test-only capacity predicate.
+
+Why:
+- Block lookup and page-generation invalidation are their own guard/cache concern.
+- Future executable effect-block lookup needs this kind of generation guard without dragging the rest of block-store compilation with it.
+- arm7tdmi_block_store.rs shed another unrelated subsystem instead of remaining the dumping ground for decode storage, lookup, proof metadata, and execution prep.
+
+Verification:
+- cargo test -p emulation-gba-machine preproved
+- cargo test --workspace
+
+Next:
+- Continue splitting block-store-owned concepts that will survive as effect-block support, especially shared ROM prepared metadata and executable run publication.
+- Start introducing the executable effect-block key/table once the lookup and proof metadata are small enough to wire cleanly.
