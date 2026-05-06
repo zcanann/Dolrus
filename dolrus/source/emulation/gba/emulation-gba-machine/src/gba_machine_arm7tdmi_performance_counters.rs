@@ -1988,7 +1988,7 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         &mut self,
         instruction_count: u16,
     ) {
-        if self.enabled && instruction_count > 1 {
+        if self.enabled && instruction_count != 0 {
             let instruction_count = u64::from(instruction_count);
             self.runtime_safe_active_block_tail_graph_runtime_safe_cursor_hit_count = self
                 .runtime_safe_active_block_tail_graph_runtime_safe_cursor_hit_count
@@ -2007,7 +2007,7 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         &mut self,
         instruction_count: u32,
     ) {
-        if self.enabled && instruction_count > 1 {
+        if self.enabled && instruction_count != 0 {
             let instruction_count = u64::from(instruction_count);
             self.runtime_safe_active_block_tail_graph_runtime_safe_run_count = self
                 .runtime_safe_active_block_tail_graph_runtime_safe_run_count
@@ -2026,7 +2026,7 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         &mut self,
         instruction_count: u16,
     ) {
-        if self.enabled && instruction_count > 1 {
+        if self.enabled && instruction_count != 0 {
             let instruction_count = u64::from(instruction_count);
             self.runtime_safe_active_block_tail_graph_direct_safe_cursor_hit_count = self
                 .runtime_safe_active_block_tail_graph_direct_safe_cursor_hit_count
@@ -2054,7 +2054,7 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         &mut self,
         instruction_count: u16,
     ) {
-        if self.enabled && instruction_count > 1 {
+        if self.enabled && instruction_count != 0 {
             let instruction_count = u64::from(instruction_count);
             self.runtime_safe_active_block_tail_graph_direct_safe_span_candidate_count = self
                 .runtime_safe_active_block_tail_graph_direct_safe_span_candidate_count

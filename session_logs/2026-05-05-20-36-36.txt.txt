@@ -1,0 +1,31 @@
+Session focus:
+- Continued the GBA effect-graph performance loop after the direct-safe successor and headless-stack checkpoints.
+- User clarified that pre-T=0 cost is acceptable, but runtime payoff remains the goal.
+
+Experiments:
+- Tried increasing startup effect-graph ROM block prewarm from 64 to 256 candidates.
+  - Result: startup prewarm rose to 199/256, but graph runtime/direct-safe cursor counters remained zero and the one-second smoke regressed to a single partial white frame.
+  - Reverted.
+- Tried adding static summary-shaped candidates to startup prewarm.
+  - Result: no runtime graph cursor payoff; also made the one-second smoke harness vulnerable to measuring startup cost instead of runtime progress.
+  - Reverted.
+- Tried lowering hot-summary prewarm threshold to 8 with only one candidate per trigger.
+  - Result: graph runtime-safe counters lit up in a three-second smoke, but only as single-op runs (`max1`) and graph direct-safe remained zero.
+  - A/B with the original 64-hit threshold produced better visible-frame throughput, so the behavior change was reverted.
+
+Checkpoint kept:
+- Graph-specific runtime-safe and graph-direct-safe counters now count any nonzero instruction count instead of only counts greater than one.
+- This removes a profiling blind spot: single-instruction graph consumption is now visible instead of reported as zero.
+
+Profiling notes:
+- With old hot threshold and new counters, the three-second Virtua Tennis sample stayed at `graph_runtime_safe_cursors=0/0/max0`.
+- With temporary one-candidate hot prewarm, the same sample showed `graph_runtime_safe_cursors=13369/13369/max1` and `graph_runtime_safe_runs=13369/13369/max1`, while `graph_direct_safe_cursors=0/0/max0`.
+- Interpretation: runtime-guided prewarm can put graph marks under live cursors, but the current executor consumes them only as one-op runtime-safe/register-only trust hints. The effect graph is not yet acting as a multi-op prepared effect executor.
+
+Next useful work:
+- Build the real graph/effect executor path instead of leaning on `graph_runtime_safe_run_op_count`, which is clamped by local runtime-safe/register-only metadata.
+- Investigate how to represent and execute prepared memory effects for hot summaries, especially where direct-safe currently fails on IO/audio/timer boundaries.
+- Keep the one-op graph counters as the guardrail for future attempts: if a change only moves `graph_runtime_safe_*` with `max1`, it is not enough.
+
+Validation:
+- `cargo test --workspace` passed from `dolrus/`.
