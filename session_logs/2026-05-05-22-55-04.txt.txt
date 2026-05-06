@@ -1,0 +1,22 @@
+Session goal:
+- Start building the executable-effect-block model after the latest cleanup checkpoint.
+
+Changes:
+- Added arm7tdmi_effect_block.rs with GbaMachineArm7tdmiExecutableEffectBlockKey.
+- The key carries execution mode, instruction address, and executable-region generation.
+- Replaced the preproved memory-tail table's bespoke tuple key with the executable-effect-block key.
+- Added a focused ordering test for the key shape.
+
+Why:
+- The architecture target is current {pc, mode} plus executable-region generation -> executable effect block.
+- Preproved memory-tail lookup is currently the nearest real runtime lookup to that model, so it should use the same key shape instead of growing as another side table.
+- Static ROM/shared-ROM preproofs use generation zero for now; work-RAM effect blocks can later use live page generations without changing the table key type.
+
+Verification:
+- cargo test -p emulation-gba-machine executable_effect_block_key
+- cargo test -p emulation-gba-machine preproved
+- cargo test --workspace
+
+Next:
+- Add the first executable effect-block table record type, likely wrapping the existing preproved direct-memory run as a v1 DirectMemoryPlan backend.
+- Keep deleting side-table naming and code that does not publish executable runs.

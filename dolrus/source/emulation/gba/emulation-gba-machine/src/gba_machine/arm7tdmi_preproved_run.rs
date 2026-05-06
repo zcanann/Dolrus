@@ -1,5 +1,7 @@
 use emulation_arm_core::ArmExecutionMode;
 
+use super::arm7tdmi_effect_block::GbaMachineArm7tdmiExecutableEffectBlockKey;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Arm7tdmiPreprovedMemoryTailDirectSafeRun {
     instruction_address: u32,
@@ -20,8 +22,8 @@ impl Arm7tdmiPreprovedMemoryTailDirectSafeRun {
         }
     }
 
-    pub(super) const fn key(self) -> (u8, u32) {
-        preproved_memory_tail_direct_safe_run_key(self.execution_mode, self.instruction_address)
+    pub(super) const fn key(self) -> GbaMachineArm7tdmiExecutableEffectBlockKey {
+        GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(self.instruction_address, self.execution_mode)
     }
 }
 
@@ -44,7 +46,7 @@ impl Arm7tdmiPreprovedMemoryTailDirectSafeRunTable {
         if direct_safe_memory_plan_run_op_count == 0 {
             return;
         }
-        let key = preproved_memory_tail_direct_safe_run_key(execution_mode, instruction_address);
+        let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode);
         match self.runs.binary_search_by(|run| run.key().cmp(&key)) {
             Ok(run_index) => {
                 self.runs[run_index].direct_safe_memory_plan_run_op_count = self.runs[run_index]
@@ -63,31 +65,13 @@ impl Arm7tdmiPreprovedMemoryTailDirectSafeRunTable {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) -> u16 {
-        let key = preproved_memory_tail_direct_safe_run_key(execution_mode, instruction_address);
+        let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode);
         self.runs
             .binary_search_by(|run| run.key().cmp(&key))
             .ok()
             .map(|run_index| self.runs[run_index].direct_safe_memory_plan_run_op_count)
             .unwrap_or_default()
     }
-}
-
-const fn preproved_memory_tail_direct_safe_run_key(
-    execution_mode: ArmExecutionMode,
-    instruction_address: u32,
-) -> (u8, u32) {
-    preproved_run_key(execution_mode, instruction_address)
-}
-
-const fn preproved_run_key(
-    execution_mode: ArmExecutionMode,
-    instruction_address: u32,
-) -> (u8, u32) {
-    let execution_mode_key = match execution_mode {
-        ArmExecutionMode::Arm => 0,
-        ArmExecutionMode::Thumb => 1,
-    };
-    (execution_mode_key, instruction_address)
 }
 
 pub(super) fn mark_preproved_memory_tail_direct_safe_run_op_counts(
