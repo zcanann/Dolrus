@@ -18,6 +18,7 @@ struct GbaMachineArm7tdmiDirectSafeExecutableSpan {
     next_instruction_address: u32,
     remaining_op_count: u16,
     direct_safe_plan: Option<GbaMachineArm7tdmiDirectSafeExecutableSpanPlan>,
+    direct_safe_effect: Option<GbaMachineArm7tdmiDirectSafeBlockMemoryEffect>,
     first_plan_proof_is_trusted_until_effect: bool,
     source: GbaMachineArm7tdmiDirectSafeExecutableSpanSource,
 }
@@ -130,11 +131,16 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
         if remaining_op_count == 0 || matches!(memory_plan_kind, GbaMachineArm7tdmiBlockMemoryPlanKind::None) {
             None
         } else {
+            let direct_safe_effect = match direct_safe_plan {
+                Some(direct_safe_plan) => Some(direct_safe_plan.effect()),
+                None => None,
+            };
             Some(Self {
                 memory_plan_kind,
                 next_instruction_address: start_instruction_address,
                 remaining_op_count,
                 direct_safe_plan,
+                direct_safe_effect,
                 first_plan_proof_is_trusted_until_effect: direct_safe_plan.is_some(),
                 source,
             })
@@ -224,6 +230,10 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
         self.direct_safe_plan
     }
 
+    const fn direct_safe_effect(self) -> Option<GbaMachineArm7tdmiDirectSafeBlockMemoryEffect> {
+        self.direct_safe_effect
+    }
+
     fn consume_first_plan_proof_trust(&mut self) -> bool {
         let first_plan_proof_is_trusted = self.first_plan_proof_is_trusted_until_effect;
         self.first_plan_proof_is_trusted_until_effect = false;
@@ -248,19 +258,26 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
         };
         self.next_instruction_address = next_tail_cursor.instruction_address();
         self.memory_plan_kind = next_tail_cursor.memory_plan_kind();
-        self.direct_safe_plan = if self.remaining_op_count == 0 {
-            None
+        let (next_direct_safe_plan, next_direct_safe_effect) = if self.remaining_op_count == 0 {
+            (None, None)
         } else if let Some(preproved_direct_safe_plan) = preproved_direct_safe_plan {
             let direct_safe_plan = preproved_direct_safe_plan.plan();
             debug_assert_eq!(direct_safe_plan.memory_plan_kind(), next_tail_cursor.memory_plan_kind());
             if preproved_direct_safe_plan.proof_is_trusted_after_current_effect() || direct_safe_plan.proof_is_current(machine)? {
-                Some(direct_safe_plan)
+                (Some(direct_safe_plan), Some(preproved_direct_safe_plan.effect()))
             } else {
-                prove_direct_safe_executable_span_plan_for_cursor(machine, next_tail_cursor)?
+                let reproved_direct_safe_plan = prove_direct_safe_executable_span_plan_for_cursor(machine, next_tail_cursor)?;
+                (
+                    reproved_direct_safe_plan,
+                    reproved_direct_safe_plan.map(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::effect),
+                )
             }
         } else {
-            prove_direct_safe_executable_span_plan_for_cursor(machine, next_tail_cursor)?
+            let direct_safe_plan = prove_direct_safe_executable_span_plan_for_cursor(machine, next_tail_cursor)?;
+            (direct_safe_plan, direct_safe_plan.map(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::effect))
         };
+        self.direct_safe_plan = next_direct_safe_plan;
+        self.direct_safe_effect = next_direct_safe_effect;
         if self.direct_safe_plan.is_none() {
             self.remaining_op_count = 0;
         }
@@ -301,22 +318,29 @@ struct GbaMachineArm7tdmiDirectSafeExecutableSpanOp {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanPlan {
     plan: GbaMachineArm7tdmiDirectSafeExecutableSpanPlan,
+    effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect,
     proof_is_trusted_after_current_effect: bool,
 }
 
 impl GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanPlan {
     const fn new(
         plan: GbaMachineArm7tdmiDirectSafeExecutableSpanPlan,
+        effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect,
         proof_is_trusted_after_current_effect: bool,
     ) -> Self {
         Self {
             plan,
+            effect,
             proof_is_trusted_after_current_effect,
         }
     }
 
     const fn plan(self) -> GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
         self.plan
+    }
+
+    const fn effect(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
+        self.effect
     }
 
     const fn proof_is_trusted_after_current_effect(self) -> bool {
@@ -329,9 +353,9 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanOp {
         machine: &mut GbaMachine,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         direct_safe_plan: GbaMachineArm7tdmiDirectSafeExecutableSpanPlan,
+        effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect,
         should_preprove_next_direct_safe_plan: bool,
     ) -> Result<Self, DolrusError> {
-        let effect = direct_safe_plan.effect();
         let preproved_next_direct_safe_plan = if should_preprove_next_direct_safe_plan
             && !direct_safe_plan.requires_runtime_flush_after_read()
             && !direct_safe_plan.requires_post_instruction_dma_service()
@@ -933,10 +957,14 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         let Some(direct_safe_plan) = direct_safe_span.direct_safe_plan() else {
             return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Unavailable);
         };
+        let Some(direct_safe_effect) = direct_safe_span.direct_safe_effect() else {
+            return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Unavailable);
+        };
         let span_op = GbaMachineArm7tdmiDirectSafeExecutableSpanOp::prepare(
             machine,
             active_block_tail_cursor,
             direct_safe_plan,
+            direct_safe_effect,
             direct_safe_span.remaining_op_count() > 1,
         )?;
         let Some(span_step) = span_op.execute_from_active_block_tail_cursor(machine, active_block_tail_cursor)? else {
@@ -960,10 +988,14 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         let Some(direct_safe_plan) = direct_safe_span.direct_safe_plan() else {
             return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Unavailable);
         };
+        let Some(direct_safe_effect) = direct_safe_span.direct_safe_effect() else {
+            return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Unavailable);
+        };
         let span_op = GbaMachineArm7tdmiDirectSafeExecutableSpanOp::prepare(
             machine,
             active_block_tail_cursor,
             direct_safe_plan,
+            direct_safe_effect,
             direct_safe_span.remaining_op_count() > 1,
         )?;
         let Some(span_step) = span_op.execute_from_trusted_active_block_tail_cursor(machine, active_block_tail_cursor)? else {
@@ -1029,13 +1061,15 @@ fn preprove_next_direct_safe_plan_before_effect(
     if next_direct_safe_plan.is_dynamic_safe_io_plan() {
         return Ok(None);
     }
-    if !current_effect_can_preserve_next_plan_address(current_effect, next_direct_safe_plan.effect()) {
+    let next_effect = next_direct_safe_plan.effect();
+    if !current_effect_can_preserve_next_plan_address(current_effect, next_effect) {
         return Ok(None);
     }
 
     Ok(Some(GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanPlan::new(
         next_direct_safe_plan,
-        current_effect_can_preserve_next_plan_proof(current_effect, next_direct_safe_plan.effect()),
+        next_effect,
+        current_effect_can_preserve_next_plan_proof(current_effect, next_effect),
     )))
 }
 
@@ -1252,6 +1286,7 @@ mod tests {
             next_instruction_address: 0x0800_0000,
             remaining_op_count: 2,
             direct_safe_plan: None,
+            direct_safe_effect: None,
             first_plan_proof_is_trusted_until_effect: true,
             source: GbaMachineArm7tdmiDirectSafeExecutableSpanSource::GraphMemoryTail,
         };

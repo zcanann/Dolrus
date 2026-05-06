@@ -1,0 +1,25 @@
+Session: 2026-05-05 19:15:20
+
+Focus
+- Continued the GBA effect-graph/performance loop after commit `d7e8d289`.
+- Nudged direct-safe span execution closer to a prepared effect tape by carrying effect facts alongside proven plans.
+
+Changes
+- Added `direct_safe_effect` to `GbaMachineArm7tdmiDirectSafeExecutableSpan`.
+- Fresh spans now derive the effect descriptor once when the plan enters the span.
+- Preproved next-span plans now carry their already-derived effect descriptor forward.
+- The span executor now prepares work from the stored effect instead of recomputing the effect from the plan each step.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe_executable_span_consumes_first_plan_proof_trust_once -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes
+- `git diff --check` passed with only Git CRLF warnings for the edited Rust file.
+- No ROM smoke/profile run was possible because `..\game_library` is not present in this workspace.
+
+Next Lab
+- Promote `direct_safe_plan + direct_safe_effect` from a single carried span item into a short fixed-size effect tape prepared during graph warmup.
+- Use register/write masks and WorkRAM page generations as explicit invalidation lifetimes so the tape can survive independent effects and stop exactly where invariants expire.
