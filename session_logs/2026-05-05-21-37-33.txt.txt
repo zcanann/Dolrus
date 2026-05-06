@@ -1,0 +1,33 @@
+Session: 2026-05-05 21:37:33
+
+Goal
+- Continue the effect-graph runtime payoff loop after the graph hit-surface checkpoint.
+- Reduce the runtime stall from the early hot-summary prewarm while keeping the graph executor path active.
+
+Changes
+- Capped the first early hot-summary prewarm to the top 16 ranked candidates.
+- Left later hot-summary prewarm attempts at the normal 64-candidate limit and 64-hit delta.
+
+Profiling Result
+- Previous checkpoint's one-shot early prewarm warmed 55/64 candidates and lit graph execution, but the warm pass was still too broad for the stepping critical path:
+  - `hot_prewarm attempts=1 prewarm=55/64 ... prewarm_instructions=3434`
+  - `graph_runtime_safe_cursors=1390/10354/max12`
+  - `graph_direct_safe_cursors=341/341/max1`
+- With the capped initial prewarm:
+  - idle: `hot_prewarm attempts=1 prewarm=16/16 memory_tail_direct_safe=7/7/max4 prewarm_instructions=362`
+  - idle graph path remained active: `graph_runtime_safe_cursors=1390/10354/max12`, `graph_runtime_safe_runs=1390/4093/max7`, `graph_direct_safe_cursors=341/341/max1`, `graph_direct_safe_span_runs=341/341/max1`
+  - tap-a-start showed the same graph executor activation with the smaller warm batch.
+
+Interpretation
+- The first useful payoff comes from a small number of hot-ranked candidates, not the whole 64-candidate warm list.
+- The current synchronous warm pass is still visible in short debug smoke, but the batch is now small enough to be a more reasonable stepping stone toward incremental/background warming.
+
+Validation
+- `cargo fmt`
+- `cargo test -p runtime-gba-session hot_summary_prewarm_waits_for_enough_new_samples`
+- `cargo run -p app-headless -- gba-boot-smoke --rom-dir ..\game_library --sample-count 1 --sample-offset 10 --duration-seconds 3 --step-collection performance-counters --allow-visual-failures`
+- `cargo test --workspace`
+
+Next
+- Make hot prewarm incremental/backgrounded instead of synchronous.
+- Add direct current-summary execution/marking so hot summary hits can become graph-marked without a separate warm pass.

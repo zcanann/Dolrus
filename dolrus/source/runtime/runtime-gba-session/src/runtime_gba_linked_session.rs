@@ -47,6 +47,7 @@ const EFFECT_GRAPH_REFINEMENT_MIN_UNIQUE_MISS_SAMPLE_COUNT: usize = 8;
 const EFFECT_GRAPH_REFINEMENT_MIN_SEEDED_MISS_SAMPLE_COUNT: u64 = 64;
 const EFFECT_GRAPH_REFINEMENT_MAX_PREWARM_CANDIDATE_COUNT: usize = 64;
 const EFFECT_GRAPH_STARTUP_MAX_PREWARM_CANDIDATE_COUNT: usize = 64;
+const EFFECT_GRAPH_HOT_SUMMARY_INITIAL_PREWARM_CANDIDATE_COUNT: usize = 16;
 const EFFECT_GRAPH_HOT_SUMMARY_INITIAL_PREWARM_MIN_HIT_COUNT: u64 = 8;
 const EFFECT_GRAPH_HOT_SUMMARY_PREWARM_MIN_HIT_DELTA: u64 = 64;
 const EFFECT_GRAPH_HOT_SUMMARY_PREWARM_MIN_UNIQUE_SAMPLE_COUNT: usize = 4;
@@ -757,11 +758,16 @@ fn record_effect_graph_hot_summary_candidate_prewarm(
         return Ok(false);
     }
 
+    let max_prewarm_candidate_count = if *last_prewarm_hit_count == 0 {
+        EFFECT_GRAPH_HOT_SUMMARY_INITIAL_PREWARM_CANDIDATE_COUNT
+    } else {
+        EFFECT_GRAPH_REFINEMENT_MAX_PREWARM_CANDIDATE_COUNT
+    };
     let prewarm_candidates = effect_graph_prewarm_candidates_for_analysis_and_hot_summary_shapes(
         analysis,
         diagnostics_snapshot.effect_graph_startup_summary_hit_samples(),
         diagnostics_snapshot.effect_graph_startup_summary_shape_samples(),
-        EFFECT_GRAPH_REFINEMENT_MAX_PREWARM_CANDIDATE_COUNT,
+        max_prewarm_candidate_count,
     );
     if prewarm_candidates.is_empty() {
         *last_prewarm_hit_count = summary_hit_count;
