@@ -1,0 +1,23 @@
+Checkpoint: Bound graph direct-safe counts to cursor limits
+
+Context:
+- Continuing the GBA effect-emulation performance loop after adding two-step active tail lookahead.
+- The graph memory-tail direct-safe counter can come from carried cursor metadata or the shared block-store record.
+
+Changes:
+- `graph_memory_tail_direct_safe_run_op_count_for_active_tail_cursor` now clamps graph direct-safe counts to the active cursor's local direct-safe memory-plan run count and runtime-safe op count.
+- Added a regression assertion that inflates a carried graph count and verifies the active cursor still reports only the locally executable one-op span.
+
+Why this matters:
+- The graph should seed prepared direct-safe span work only for effects the current runtime-safe window can actually execute.
+- This keeps span selection and performance counters honest, and avoids over-wide graph memories making the runtime chase span work that local cursor/runtime limits will reject anyway.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine graph_memory_tail_warmup_reports_entry_direct_safe_memory_run_count -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- No ROM smoke/profile run was possible because `..\game_library` is absent in this checkout.
+- Next lab target: use the now-bounded graph count plus chained cursor lookahead to prepare multiple direct-safe span items ahead of execution.

@@ -3112,16 +3112,21 @@ impl GbaMachine {
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> u16 {
+        let local_run_limit = active_block_tail_cursor
+            .remaining_direct_safe_memory_plan_run_op_count()
+            .min(active_block_tail_cursor.remaining_runtime_safe_op_count());
+        if local_run_limit == 0 {
+            return 0;
+        }
+
         let carried_run_op_count = active_block_tail_cursor.graph_memory_tail_direct_safe_run_op_count();
         if carried_run_op_count != 0 {
-            return carried_run_op_count;
-        }
-        if active_block_tail_cursor.remaining_direct_safe_memory_plan_run_op_count() == 0 {
-            return 0;
+            return carried_run_op_count.min(local_run_limit);
         }
 
         self.arm7tdmi_block_store
             .graph_memory_tail_direct_safe_run_op_count(active_block_tail_cursor.instruction_address(), active_block_tail_cursor.execution_mode())
+            .min(local_run_limit)
     }
 
     pub(super) fn graph_runtime_safe_run_op_count_for_active_tail_cursor(
@@ -4171,6 +4176,18 @@ mod tests {
         );
         assert_eq!(
             cached_rom_block_graph_memory_tail_direct_safe_run_count(&second_machine, 0x0800_0000, ArmExecutionMode::Thumb, 1),
+            1
+        );
+
+        second_machine
+            .arm7tdmi_block_store
+            .ops
+            .graph_memory_tail_direct_safe_run_op_counts[1] = 99;
+        let active_tail_cursor = second_machine
+            .active_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, 0x0800_0002)
+            .unwrap();
+        assert_eq!(
+            second_machine.graph_memory_tail_direct_safe_run_op_count_for_active_tail_cursor(active_tail_cursor),
             1
         );
     }
