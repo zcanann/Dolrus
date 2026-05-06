@@ -199,22 +199,6 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     effect_graph_startup_summary_executable_candidate_hit_count: u64,
     effect_graph_startup_summary_refined_executable_candidate_hit_count: u64,
     effect_graph_startup_summary_executable_candidate_instruction_count: u64,
-    effect_graph_startup_summary_hit_cached_block_count: u64,
-    effect_graph_startup_summary_hit_runtime_safe_active_tail_count: u64,
-    effect_graph_startup_summary_hit_runtime_safe_active_tail_instruction_count: u64,
-    effect_graph_startup_summary_hit_runtime_safe_active_tail_max_instruction_count: u16,
-    effect_graph_startup_summary_hit_direct_safe_memory_plan_count: u64,
-    effect_graph_startup_summary_hit_direct_safe_memory_plan_instruction_count: u64,
-    effect_graph_startup_summary_hit_direct_safe_memory_plan_max_instruction_count: u16,
-    effect_graph_startup_summary_hit_graph_runtime_safe_count: u64,
-    effect_graph_startup_summary_hit_graph_runtime_safe_instruction_count: u64,
-    effect_graph_startup_summary_hit_graph_runtime_safe_max_instruction_count: u16,
-    effect_graph_startup_summary_hit_graph_memory_tail_count: u64,
-    effect_graph_startup_summary_hit_graph_memory_tail_instruction_count: u64,
-    effect_graph_startup_summary_hit_graph_memory_tail_max_instruction_count: u16,
-    effect_graph_startup_summary_hit_recorded_graph_memory_tail_count: u64,
-    effect_graph_startup_summary_hit_recorded_graph_memory_tail_instruction_count: u64,
-    effect_graph_startup_summary_hit_recorded_graph_memory_tail_max_instruction_count: u16,
     effect_graph_startup_summary_hit_samples: Vec<RuntimeGbaEffectGraphStartupSummarySample>,
     effect_graph_startup_summary_shape_samples: Vec<RuntimeGbaEffectGraphStartupSummaryShapeSample>,
     effect_graph_startup_summary_miss_samples: Vec<RuntimeGbaEffectGraphStartupSummarySample>,
@@ -573,70 +557,6 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub const fn effect_graph_startup_summary_executable_candidate_instruction_count(&self) -> u64 {
         self.effect_graph_startup_summary_executable_candidate_instruction_count
-    }
-
-    pub const fn effect_graph_startup_summary_hit_cached_block_count(&self) -> u64 {
-        self.effect_graph_startup_summary_hit_cached_block_count
-    }
-
-    pub const fn effect_graph_startup_summary_hit_runtime_safe_active_tail_count(&self) -> u64 {
-        self.effect_graph_startup_summary_hit_runtime_safe_active_tail_count
-    }
-
-    pub const fn effect_graph_startup_summary_hit_runtime_safe_active_tail_instruction_count(&self) -> u64 {
-        self.effect_graph_startup_summary_hit_runtime_safe_active_tail_instruction_count
-    }
-
-    pub const fn effect_graph_startup_summary_hit_runtime_safe_active_tail_max_instruction_count(&self) -> u16 {
-        self.effect_graph_startup_summary_hit_runtime_safe_active_tail_max_instruction_count
-    }
-
-    pub const fn effect_graph_startup_summary_hit_direct_safe_memory_plan_count(&self) -> u64 {
-        self.effect_graph_startup_summary_hit_direct_safe_memory_plan_count
-    }
-
-    pub const fn effect_graph_startup_summary_hit_direct_safe_memory_plan_instruction_count(&self) -> u64 {
-        self.effect_graph_startup_summary_hit_direct_safe_memory_plan_instruction_count
-    }
-
-    pub const fn effect_graph_startup_summary_hit_direct_safe_memory_plan_max_instruction_count(&self) -> u16 {
-        self.effect_graph_startup_summary_hit_direct_safe_memory_plan_max_instruction_count
-    }
-
-    pub const fn effect_graph_startup_summary_hit_graph_runtime_safe_count(&self) -> u64 {
-        self.effect_graph_startup_summary_hit_graph_runtime_safe_count
-    }
-
-    pub const fn effect_graph_startup_summary_hit_graph_runtime_safe_instruction_count(&self) -> u64 {
-        self.effect_graph_startup_summary_hit_graph_runtime_safe_instruction_count
-    }
-
-    pub const fn effect_graph_startup_summary_hit_graph_runtime_safe_max_instruction_count(&self) -> u16 {
-        self.effect_graph_startup_summary_hit_graph_runtime_safe_max_instruction_count
-    }
-
-    pub const fn effect_graph_startup_summary_hit_graph_memory_tail_count(&self) -> u64 {
-        self.effect_graph_startup_summary_hit_graph_memory_tail_count
-    }
-
-    pub const fn effect_graph_startup_summary_hit_graph_memory_tail_instruction_count(&self) -> u64 {
-        self.effect_graph_startup_summary_hit_graph_memory_tail_instruction_count
-    }
-
-    pub const fn effect_graph_startup_summary_hit_graph_memory_tail_max_instruction_count(&self) -> u16 {
-        self.effect_graph_startup_summary_hit_graph_memory_tail_max_instruction_count
-    }
-
-    pub const fn effect_graph_startup_summary_hit_recorded_graph_memory_tail_count(&self) -> u64 {
-        self.effect_graph_startup_summary_hit_recorded_graph_memory_tail_count
-    }
-
-    pub const fn effect_graph_startup_summary_hit_recorded_graph_memory_tail_instruction_count(&self) -> u64 {
-        self.effect_graph_startup_summary_hit_recorded_graph_memory_tail_instruction_count
-    }
-
-    pub const fn effect_graph_startup_summary_hit_recorded_graph_memory_tail_max_instruction_count(&self) -> u16 {
-        self.effect_graph_startup_summary_hit_recorded_graph_memory_tail_max_instruction_count
     }
 
     pub fn effect_graph_startup_summary_hit_samples(&self) -> &[RuntimeGbaEffectGraphStartupSummarySample] {
@@ -1097,7 +1017,7 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
         self.snapshot.arm7tdmi_performance_counters = machine.arm7tdmi_performance_counters();
 
         match machine.runtime_state() {
-            Ok(runtime_state) => self.record_runtime_state(machine, runtime_state),
+            Ok(runtime_state) => self.record_runtime_state(runtime_state),
             Err(error) => {
                 self.snapshot.snapshot_error_message = Some(format!("Failed to capture GBA runtime state: {}", error.message()));
             }
@@ -1243,7 +1163,7 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
         machine: &GbaMachine,
     ) {
         match machine.runtime_state() {
-            Ok(runtime_state) => self.record_runtime_state(machine, runtime_state),
+            Ok(runtime_state) => self.record_runtime_state(runtime_state),
             Err(error) => {
                 self.snapshot.snapshot_error_message = Some(format!("Failed to capture GBA runtime state: {}", error.message()));
             }
@@ -1500,7 +1420,6 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
 
     fn record_runtime_state(
         &mut self,
-        machine: &GbaMachine,
         runtime_state: GbaMachineRuntimeState,
     ) {
         self.snapshot.execution_enabled = Some(runtime_state.execution_enabled());
@@ -1521,7 +1440,7 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
         self.snapshot.post_boot_flag = Some(runtime_state.post_boot_flag());
 
         if let Some(current_instruction_address) = runtime_state.current_instruction_address() {
-            self.record_effect_graph_startup_summary_probe(machine, current_instruction_address, runtime_state.execution_mode());
+            self.record_effect_graph_startup_summary_probe(current_instruction_address, runtime_state.execution_mode());
             self.sampled_instruction_addresses
                 .insert(current_instruction_address);
             self.snapshot.sampled_instruction_address_count = self
@@ -1547,7 +1466,6 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
 
     fn record_effect_graph_startup_summary_probe(
         &mut self,
-        machine: &GbaMachine,
         current_instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) {
@@ -1578,7 +1496,6 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
                 .effect_graph_startup_summary_hit_count
                 .saturating_add(1);
             self.snapshot.current_effect_graph_startup_summary_hit = Some(true);
-            self.record_effect_graph_startup_summary_hit_surfaces(machine, current_instruction_address, execution_mode);
             match instruction_set {
                 EffectInstructionSet::ARM7TDMI_ARM => {
                     self.snapshot.effect_graph_startup_summary_arm_hit_count = self
@@ -1634,118 +1551,6 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
                 .effect_graph_startup_summary_miss_count
                 .saturating_add(1);
             self.snapshot.current_effect_graph_startup_summary_hit = Some(false);
-        }
-    }
-
-    fn record_effect_graph_startup_summary_hit_surfaces(
-        &mut self,
-        machine: &GbaMachine,
-        current_instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-    ) {
-        let probe = match machine.graph_warmup_probe_for_execution_address(execution_mode, current_instruction_address) {
-            Ok(probe) => probe,
-            Err(error) => {
-                self.snapshot.snapshot_error_message = Some(format!("Failed to probe effect graph block warmup surfaces: {}", error.message()));
-                return;
-            }
-        };
-        if probe.cached_block_present() {
-            self.snapshot
-                .effect_graph_startup_summary_hit_cached_block_count = self
-                .snapshot
-                .effect_graph_startup_summary_hit_cached_block_count
-                .saturating_add(1);
-        }
-        let runtime_safe_active_tail_op_count = probe.runtime_safe_active_tail_op_count();
-        if runtime_safe_active_tail_op_count != 0 {
-            self.snapshot
-                .effect_graph_startup_summary_hit_runtime_safe_active_tail_count = self
-                .snapshot
-                .effect_graph_startup_summary_hit_runtime_safe_active_tail_count
-                .saturating_add(1);
-            self.snapshot
-                .effect_graph_startup_summary_hit_runtime_safe_active_tail_instruction_count = self
-                .snapshot
-                .effect_graph_startup_summary_hit_runtime_safe_active_tail_instruction_count
-                .saturating_add(u64::from(runtime_safe_active_tail_op_count));
-            self.snapshot
-                .effect_graph_startup_summary_hit_runtime_safe_active_tail_max_instruction_count = self
-                .snapshot
-                .effect_graph_startup_summary_hit_runtime_safe_active_tail_max_instruction_count
-                .max(runtime_safe_active_tail_op_count);
-        }
-        let direct_safe_memory_plan_run_op_count = probe.direct_safe_memory_plan_run_op_count();
-        if direct_safe_memory_plan_run_op_count != 0 {
-            self.snapshot
-                .effect_graph_startup_summary_hit_direct_safe_memory_plan_count = self
-                .snapshot
-                .effect_graph_startup_summary_hit_direct_safe_memory_plan_count
-                .saturating_add(1);
-            self.snapshot
-                .effect_graph_startup_summary_hit_direct_safe_memory_plan_instruction_count = self
-                .snapshot
-                .effect_graph_startup_summary_hit_direct_safe_memory_plan_instruction_count
-                .saturating_add(u64::from(direct_safe_memory_plan_run_op_count));
-            self.snapshot
-                .effect_graph_startup_summary_hit_direct_safe_memory_plan_max_instruction_count = self
-                .snapshot
-                .effect_graph_startup_summary_hit_direct_safe_memory_plan_max_instruction_count
-                .max(direct_safe_memory_plan_run_op_count);
-        }
-        let graph_runtime_safe_run_op_count = probe.graph_runtime_safe_run_op_count();
-        if graph_runtime_safe_run_op_count != 0 {
-            self.snapshot
-                .effect_graph_startup_summary_hit_graph_runtime_safe_count = self
-                .snapshot
-                .effect_graph_startup_summary_hit_graph_runtime_safe_count
-                .saturating_add(1);
-            self.snapshot
-                .effect_graph_startup_summary_hit_graph_runtime_safe_instruction_count = self
-                .snapshot
-                .effect_graph_startup_summary_hit_graph_runtime_safe_instruction_count
-                .saturating_add(u64::from(graph_runtime_safe_run_op_count));
-            self.snapshot
-                .effect_graph_startup_summary_hit_graph_runtime_safe_max_instruction_count = self
-                .snapshot
-                .effect_graph_startup_summary_hit_graph_runtime_safe_max_instruction_count
-                .max(graph_runtime_safe_run_op_count);
-        }
-        let graph_memory_tail_direct_safe_run_op_count = probe.graph_memory_tail_direct_safe_run_op_count();
-        if graph_memory_tail_direct_safe_run_op_count != 0 {
-            self.snapshot
-                .effect_graph_startup_summary_hit_graph_memory_tail_count = self
-                .snapshot
-                .effect_graph_startup_summary_hit_graph_memory_tail_count
-                .saturating_add(1);
-            self.snapshot
-                .effect_graph_startup_summary_hit_graph_memory_tail_instruction_count = self
-                .snapshot
-                .effect_graph_startup_summary_hit_graph_memory_tail_instruction_count
-                .saturating_add(u64::from(graph_memory_tail_direct_safe_run_op_count));
-            self.snapshot
-                .effect_graph_startup_summary_hit_graph_memory_tail_max_instruction_count = self
-                .snapshot
-                .effect_graph_startup_summary_hit_graph_memory_tail_max_instruction_count
-                .max(graph_memory_tail_direct_safe_run_op_count);
-        }
-        let recorded_graph_memory_tail_direct_safe_run_op_count = probe.recorded_graph_memory_tail_direct_safe_run_op_count();
-        if recorded_graph_memory_tail_direct_safe_run_op_count != 0 {
-            self.snapshot
-                .effect_graph_startup_summary_hit_recorded_graph_memory_tail_count = self
-                .snapshot
-                .effect_graph_startup_summary_hit_recorded_graph_memory_tail_count
-                .saturating_add(1);
-            self.snapshot
-                .effect_graph_startup_summary_hit_recorded_graph_memory_tail_instruction_count = self
-                .snapshot
-                .effect_graph_startup_summary_hit_recorded_graph_memory_tail_instruction_count
-                .saturating_add(u64::from(recorded_graph_memory_tail_direct_safe_run_op_count));
-            self.snapshot
-                .effect_graph_startup_summary_hit_recorded_graph_memory_tail_max_instruction_count = self
-                .snapshot
-                .effect_graph_startup_summary_hit_recorded_graph_memory_tail_max_instruction_count
-                .max(recorded_graph_memory_tail_direct_safe_run_op_count);
         }
     }
 

@@ -1,0 +1,30 @@
+Session focus:
+- Continued controlled burn toward direct executable-effect blocks.
+- Removed diagnostic bridge code that reported whether startup summaries overlapped old block-cache warmup markings.
+
+Changes made:
+- Deleted `GbaMachineArm7tdmiGraphWarmupProbe` and its public exports.
+- Removed `GbaMachine::graph_warmup_probe_for_execution_address`.
+- Removed the cached-block probe helper from `arm7tdmi_block_store.rs`.
+- Removed boot-smoke and runtime snapshot fields for `hit_surfaces`:
+  - cached block hits
+  - runtime-safe active-tail hit surface
+  - direct-safe memory-plan hit surface
+  - graph runtime-safe hit surface
+  - graph memory-tail and recorded-tail hit surfaces
+- Kept execution counters that still measure the actual active-tail/direct-safe runtime paths.
+
+Why:
+- The probe was diagnostic-only and described the transitional block-cache representation, not the future executable-effect lookup.
+- Keeping it made the profiling surface feel like a product contract for graph-mark side tables.
+- The retained signal is simpler: startup summary hits/misses, hot shapes, prewarm counts, and the actual ARM7TDMI execution counters.
+
+Verification:
+- `cargo test -p emulation-gba-machine -p runtime-gba-session -p app-headless`
+- `cargo test -p runtime-gba-session --lib`
+- `cargo test -p emulation-gba-machine graph_memory_tail_warmup_reports_entry_direct_safe_memory_run_count`
+- `cargo test --workspace`
+
+Result:
+- 410 net lines removed.
+- No remaining live-code references to `GraphWarmupProbe`, `graph_warmup_probe_for_execution_address`, or effect-graph startup summary `hit_surfaces`.

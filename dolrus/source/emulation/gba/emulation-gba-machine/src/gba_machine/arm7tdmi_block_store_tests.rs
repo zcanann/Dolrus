@@ -294,15 +294,6 @@ fn graph_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
             .graph_runtime_safe_run_op_counts[0..3],
         [2, 1, 0]
     );
-    let entry_probe = machine
-        .graph_warmup_probe_for_execution_address(ArmExecutionMode::Thumb, 0x0800_0000)
-        .unwrap();
-    assert!(entry_probe.cached_block_present());
-    assert_eq!(entry_probe.runtime_safe_active_tail_op_count(), 3);
-    assert_eq!(entry_probe.direct_safe_memory_plan_run_op_count(), 2);
-    assert_eq!(entry_probe.graph_runtime_safe_run_op_count(), 2);
-    assert_eq!(entry_probe.graph_memory_tail_direct_safe_run_op_count(), 2);
-    assert_eq!(entry_probe.recorded_graph_memory_tail_direct_safe_run_op_count(), 2);
     machine.clear_active_arm7tdmi_block_cursor();
     let activated_tail_cursor = machine
         .activate_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, 0x0800_0000)
