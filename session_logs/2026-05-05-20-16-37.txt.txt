@@ -1,0 +1,30 @@
+Checkpoint: unblock headless performance-counter smoke
+
+Context:
+- After adding direct-safe successor counters, debug app-headless boot-smoke runs overflowed the OS main thread stack before printing runtime counters.
+- The overflow repeated at multiple ROM sample offsets, so it was not isolated to one ROM.
+
+Changes:
+- Updated app-headless main to run the command on a named worker thread with a 32 MiB stack.
+- This keeps command behavior unchanged while giving boot-smoke/effect-graph startup analysis enough stack in debug builds.
+
+Validation:
+- cargo test -p app-headless
+- cargo run -p app-headless -- gba-boot-smoke --rom-dir ..\game_library --sample-count 1 --sample-offset 10 --duration-seconds 1 --step-collection performance-counters --allow-visual-failures
+- cargo test --workspace
+- git diff --check
+
+Observed profiler signal after the fix:
+- Virtua Tennis (USA), idle:
+  - direct_safe_successors=prepared:46,hit:13,miss:2811
+  - direct_safe_span_runs=9168/11580/max12
+  - register_only_runs=46135/74522
+- Virtua Tennis (USA), tap-a-start:
+  - direct_safe_successors=prepared:32,hit:3,miss:2188
+  - direct_safe_span_runs=7202/9078/max12
+
+Interpretation:
+- The successor path is live, but it pays off rarely. The current shape can only carry a shallow prepared successor, and most direct-safe span preparation still falls back to just-in-time proof work.
+
+Next task:
+- Carry a deeper direct-safe successor chain so one miss can amortize more than one later hit where effect lifetimes prove cleanly.
