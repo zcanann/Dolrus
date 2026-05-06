@@ -2,12 +2,13 @@ use emulation_arm_core::ArmExecutionMode;
 use std::sync::Arc;
 
 use super::{
-    Arm7tdmiBlockExitKind, Arm7tdmiBlockLaneSelector, Arm7tdmiSharedRomBlockMetadata, CachedDecodedInstruction, DecodedArmBlockDataTransferOpcode,
-    DecodedBlockOp, DecodedHandlerKind, DecodedInstructionFlags, DecodedMemoryKind, DecodedThumbBlockDataTransferOpcode, DecodedTimingKind,
-    GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT, GBA_EWRAM_BYTE_COUNT, GBA_IWRAM_BYTE_COUNT, GbaMachine, GbaMachineArm7tdmiAccessRegion,
-    GbaMachineArm7tdmiBlockMemoryPlanKind, GbaMachineArm7tdmiBlockStore, GbaMachineArm7tdmiExecutableEffectBlockKind,
-    GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
-    GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiSharedRomBlockCache, arm7tdmi_block_lane_selector_for_execution_address,
+    Arm7tdmiBlockExitKind, Arm7tdmiBlockLaneSelector, Arm7tdmiSharedRomBlockEntry, Arm7tdmiSharedRomBlockLane, Arm7tdmiSharedRomBlockMetadata,
+    CachedDecodedInstruction, DecodedArmBlockDataTransferOpcode, DecodedBlockOp, DecodedHandlerKind, DecodedInstructionFlags, DecodedMemoryKind,
+    DecodedThumbBlockDataTransferOpcode, DecodedTimingKind, GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT, GBA_EWRAM_BYTE_COUNT, GBA_IWRAM_BYTE_COUNT,
+    GbaMachine, GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiBlockMemoryPlanKind, GbaMachineArm7tdmiBlockStore,
+    GbaMachineArm7tdmiExecutableEffectBlockKind, GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiInstructionFetchTimingPlan,
+    GbaMachineArm7tdmiRegisterOnlyInternalWaitKind, GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiSharedRomBlockCache,
+    arm7tdmi_block_lane_selector_for_execution_address,
 };
 
 fn build_test_cartridge_rom() -> Vec<u8> {
@@ -190,6 +191,58 @@ fn shared_rom_preproof_upgrade_reuses_prepared_metadata() {
             .as_ref(),
         &[1, 0]
     );
+}
+
+#[test]
+fn shared_rom_lane_preproof_update_reuses_unique_metadata_entry() {
+    let block_op = DecodedBlockOp {
+        flags: DecodedInstructionFlags::default(),
+        handler_kind: DecodedHandlerKind::ThumbDataProcessing,
+        instruction_address: 0x0800_0000,
+        memory_kind: DecodedMemoryKind::RegisterOnly,
+        arm_block_data_transfer_opcode: DecodedArmBlockDataTransferOpcode::default(),
+        raw_opcode_bits: 0x1C40,
+        thumb_block_data_transfer_opcode: DecodedThumbBlockDataTransferOpcode::default(),
+        timing_kind: DecodedTimingKind::default(),
+    };
+    let metadata = Arm7tdmiSharedRomBlockMetadata::new(
+        0x0800_0000,
+        ArmExecutionMode::Thumb,
+        Arm7tdmiBlockExitKind::MaxOpCount,
+        vec![
+            block_op,
+            DecodedBlockOp {
+                instruction_address: 0x0800_0002,
+                ..block_op
+            },
+        ],
+    )
+    .unwrap();
+    let lane = Arm7tdmiSharedRomBlockLane::new();
+    lane.entries_by_start_address
+        .write()
+        .unwrap()
+        .insert(0x0800_0000, Arm7tdmiSharedRomBlockEntry::Positive(Arc::new(metadata)));
+    let before_metadata_pointer = match lane
+        .entries_by_start_address
+        .read()
+        .unwrap()
+        .get(&0x0800_0000)
+        .unwrap()
+    {
+        Arm7tdmiSharedRomBlockEntry::Positive(metadata) => Arc::as_ptr(metadata),
+        Arm7tdmiSharedRomBlockEntry::Negative => unreachable!(),
+    };
+
+    assert_eq!(lane.mark_preproved_runtime_safe_run_op_count(0x0800_0000, 2), Some(2));
+
+    let entries_by_start_address = lane.entries_by_start_address.read().unwrap();
+    let metadata = match entries_by_start_address.get(&0x0800_0000).unwrap() {
+        Arm7tdmiSharedRomBlockEntry::Positive(metadata) => metadata,
+        Arm7tdmiSharedRomBlockEntry::Negative => unreachable!(),
+    };
+    assert_eq!(Arc::as_ptr(metadata), before_metadata_pointer);
+    assert_eq!(metadata.preproof_metadata.runtime_safe_run_op_counts.as_ref(), &[2, 1]);
 }
 
 #[test]

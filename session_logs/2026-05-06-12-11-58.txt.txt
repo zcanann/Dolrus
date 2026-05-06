@@ -1,0 +1,22 @@
+Goal:
+- Continue the effect-graph cleanup loop by reducing shared ROM proof publication cost.
+
+Changes:
+- Changed shared ROM lane preproof updates to mutate the existing metadata entry through `Arc::make_mut` while holding the lane write path.
+- Added mutating metadata mark helpers so runtime-safe and memory-tail preproof counts update the compact preproof overlay without rebuilding the lane map entry.
+- Kept the old metadata replacement helpers available only for tests.
+- Added a regression test proving a uniquely owned lane metadata `Arc` keeps the same allocation after a preproof update.
+
+Why:
+- Effect proof publication is on the path toward "prove once, execute effects" and should be cheap scratch/overlay work, not broad immutable metadata churn.
+- The immutable prepared ROM facts stay shared, while proof overlays copy only the count slice that actually changes.
+- Copy-on-write still preserves reader correctness if some other path is holding a cloned metadata snapshot.
+
+Verification:
+- `cargo test -p emulation-gba-machine shared_rom_lane_preproof_update_reuses_unique_metadata_entry`
+- `cargo test -p emulation-gba-machine arm7tdmi_block_store`
+- `cargo test --workspace`
+
+Next:
+- Consider splitting lane entries into immutable prepared metadata plus lane-owned mutable preproof overlay handles, removing metadata-level copy-on-write from hot proof publication entirely.
+- Continue scanning effect execution/storage for old PC-step complexity that should collapse into proof-backed effect block lookup and execution.

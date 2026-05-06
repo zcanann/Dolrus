@@ -478,6 +478,7 @@ impl Arm7tdmiSharedRomBlockMetadata {
         })
     }
 
+    #[cfg(test)]
     fn with_preproved_memory_tail_direct_safe_run_op_count(
         &self,
         block_op_index: usize,
@@ -497,6 +498,18 @@ impl Arm7tdmiSharedRomBlockMetadata {
         })
     }
 
+    fn mark_preproved_memory_tail_direct_safe_run_op_count(
+        &mut self,
+        block_op_index: usize,
+        direct_safe_memory_plan_run_op_count: u16,
+    ) -> Option<u16> {
+        self.preproof_metadata = self
+            .preproof_metadata
+            .with_preproved_memory_tail_direct_safe_run_op_count(block_op_index, direct_safe_memory_plan_run_op_count)?;
+        Some(direct_safe_memory_plan_run_op_count)
+    }
+
+    #[cfg(test)]
     fn with_preproved_runtime_safe_run_op_count(
         &self,
         block_op_index: usize,
@@ -514,6 +527,17 @@ impl Arm7tdmiSharedRomBlockMetadata {
             prepared_metadata: Arc::clone(&self.prepared_metadata),
             preproof_metadata,
         })
+    }
+
+    fn mark_preproved_runtime_safe_run_op_count(
+        &mut self,
+        block_op_index: usize,
+        max_effect_op_count: u16,
+    ) -> Option<u16> {
+        self.preproof_metadata = self
+            .preproof_metadata
+            .with_preproved_runtime_safe_run_op_count(&self.prepared_metadata, block_op_index, max_effect_op_count)?;
+        Some(max_effect_op_count)
     }
 }
 
@@ -604,13 +628,11 @@ impl Arm7tdmiSharedRomBlockLane {
             Ok(guard) => guard,
             Err(poisoned_guard) => poisoned_guard.into_inner(),
         };
-        let metadata = match entries_by_start_address.get(&start_address)? {
+        let metadata = match entries_by_start_address.get_mut(&start_address)? {
             Arm7tdmiSharedRomBlockEntry::Positive(metadata) => metadata,
             Arm7tdmiSharedRomBlockEntry::Negative => return None,
         };
-        let updated_metadata = metadata.with_preproved_memory_tail_direct_safe_run_op_count(0, direct_safe_memory_plan_run_op_count)?;
-        entries_by_start_address.insert(start_address, Arm7tdmiSharedRomBlockEntry::Positive(Arc::new(updated_metadata)));
-        Some(direct_safe_memory_plan_run_op_count)
+        Arc::make_mut(metadata).mark_preproved_memory_tail_direct_safe_run_op_count(0, direct_safe_memory_plan_run_op_count)
     }
 
     fn mark_preproved_runtime_safe_run_op_count(
@@ -622,13 +644,11 @@ impl Arm7tdmiSharedRomBlockLane {
             Ok(guard) => guard,
             Err(poisoned_guard) => poisoned_guard.into_inner(),
         };
-        let metadata = match entries_by_start_address.get(&start_address)? {
+        let metadata = match entries_by_start_address.get_mut(&start_address)? {
             Arm7tdmiSharedRomBlockEntry::Positive(metadata) => metadata,
             Arm7tdmiSharedRomBlockEntry::Negative => return None,
         };
-        let updated_metadata = metadata.with_preproved_runtime_safe_run_op_count(0, max_effect_op_count)?;
-        entries_by_start_address.insert(start_address, Arm7tdmiSharedRomBlockEntry::Positive(Arc::new(updated_metadata)));
-        Some(max_effect_op_count)
+        Arc::make_mut(metadata).mark_preproved_runtime_safe_run_op_count(0, max_effect_op_count)
     }
 
     #[cfg(test)]
