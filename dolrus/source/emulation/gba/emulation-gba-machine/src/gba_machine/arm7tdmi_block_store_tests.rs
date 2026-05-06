@@ -804,14 +804,43 @@ fn trusted_run_advance_carries_validated_active_tail_cursor() {
         .ops
         .active_block_tail_cursor(active_block_cursor, 1, active_block_cursor.next_op_offset, header)
         .unwrap();
+    assert_eq!(
+        active_block_tail_cursor
+            .trusted_next_tail_cursor_after_op_count(0)
+            .unwrap()
+            .unwrap()
+            .instruction_address(),
+        0x0200_0004
+    );
     let carried_one_step_tail_cursor = active_block_tail_cursor
         .trusted_next_tail_cursor_after_one_op()
         .unwrap();
     assert_eq!(carried_one_step_tail_cursor.instruction_address(), 0x0200_0008);
+    assert_eq!(
+        active_block_tail_cursor
+            .trusted_next_tail_cursor_after_op_count(1)
+            .unwrap()
+            .unwrap()
+            .instruction_address(),
+        0x0200_0008
+    );
     let carried_two_step_tail_cursor = carried_one_step_tail_cursor
         .trusted_next_tail_cursor_after_one_op()
         .unwrap();
     assert_eq!(carried_two_step_tail_cursor.instruction_address(), 0x0200_000C);
+    assert_eq!(
+        active_block_tail_cursor
+            .trusted_next_tail_cursor_after_op_count(2)
+            .unwrap()
+            .unwrap()
+            .instruction_address(),
+        0x0200_000C
+    );
+    assert!(
+        active_block_tail_cursor
+            .trusted_next_tail_cursor_after_op_count(3)
+            .is_none()
+    );
     let mut partial_active_block_cursor = active_block_cursor;
     let partial_next_tail_cursor = block_store
         .advance_active_block_tail_cursor_after_trusted_run(&mut partial_active_block_cursor, active_block_tail_cursor, 1)

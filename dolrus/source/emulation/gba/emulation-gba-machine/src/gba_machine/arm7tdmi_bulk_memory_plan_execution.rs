@@ -14,6 +14,12 @@ pub(super) struct GbaMachineArm7tdmiPreparedBulkFillExecution {
     data_value: u32,
 }
 
+impl GbaMachineArm7tdmiPreparedBulkFillExecution {
+    pub(super) const fn transfer_count(self) -> u32 {
+        self.transfer_count
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum GbaMachineArm7tdmiBulkMemoryPlanExecutionResult {
     Fallback,

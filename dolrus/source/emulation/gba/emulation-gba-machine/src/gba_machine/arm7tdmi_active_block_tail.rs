@@ -164,6 +164,30 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
         })
     }
 
+    pub(super) fn trusted_next_tail_cursor_after_op_count(
+        self,
+        op_count: u16,
+    ) -> Option<Option<Self>> {
+        match op_count {
+            0 => Some(Some(self)),
+            1 => Some(self.trusted_next_tail_cursor_after_one_op()),
+            2 => {
+                let next_op_offset = self.active_block_cursor.next_op_offset.checked_add(2)?;
+                Some(self.next_tail_cursor_after_two_ops.map(|continuation| {
+                    continuation.into_cursor_with_next(
+                        GbaMachineArm7tdmiActiveBlockCursor {
+                            header_handle: self.active_block_cursor.header_handle,
+                            next_op_offset,
+                        },
+                        None,
+                        None,
+                    )
+                }))
+            }
+            _ => None,
+        }
+    }
+
     #[cfg(debug_assertions)]
     pub(super) fn debug_execution_equivalent_to(
         self,

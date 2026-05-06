@@ -1,3 +1,4 @@
+use super::super::arm7tdmi_bulk_memory_plan_execution::GbaMachineArm7tdmiBulkMemoryPlanExecutionResult;
 use super::super::arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardResult;
 use super::super::arm7tdmi_effect_block::GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns;
 use super::super::arm7tdmi_executable_span::{GbaMachineArm7tdmiActiveTailExecutableSpanCandidate, GbaMachineArm7tdmiPreRegisterDirectSafeObservation};
@@ -48,7 +49,12 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                 machine
                     .arm7tdmi_performance_counters
                     .record_runtime_safe_active_block_tail_bulk_memory_plan_guard_pass();
-                machine.try_execute_guarded_active_tail_bulk_memory_plan(effect_block_runs.bulk_memory_plan(), snapshot);
+                if let GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedFillFallback(prepared_fill) =
+                    machine.try_execute_guarded_active_tail_bulk_memory_plan(effect_block_runs.bulk_memory_plan(), snapshot)
+                    && let Ok(prepared_op_count) = u16::try_from(prepared_fill.transfer_count())
+                {
+                    let _prepared_fill_next_tail_cursor = active_block_tail_cursor.trusted_next_tail_cursor_after_op_count(prepared_op_count);
+                }
             }
             GbaMachineArm7tdmiBulkMemoryPlanGuardResult::Fail(reason) => {
                 machine

@@ -1,0 +1,21 @@
+Prepared fill cursor dry-run checkpoint.
+
+Context:
+- Continued after carrying the prepared bulk fill execution shape.
+- The next executor step needs a trusted way to advance active-tail cursor state for exactly the number of replaced effects.
+
+Changes:
+- Added `trusted_next_tail_cursor_after_op_count` for active-tail cursors.
+- Supports zero, one, and two op cursor advancement using the metadata already carried by the active tail.
+- Added block-store tests covering zero/one/two-op cursor advancement and unsupported longer advancement.
+- The prepared-fill fallback probe now dry-runs cursor advancement for the prepared fill transfer count, still without mutating memory or skipping instructions.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine trusted_run_advance_carries_validated_active_tail_cursor
+- cargo test -p emulation-gba-machine bulk_memory_plan_execution
+- cargo test --workspace
+
+Next:
+- Add an explicit executed bulk-fill result carrying cycle count and next cursor.
+- Enable real RAM fill mutation only for prepared fills whose op count has a trusted cursor advance and whose timing can be accounted.
