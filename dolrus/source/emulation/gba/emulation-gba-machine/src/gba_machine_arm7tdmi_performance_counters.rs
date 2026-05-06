@@ -1217,6 +1217,7 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_count: u64,
     runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_transfer_byte_count: u64,
     runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_max_transfer_byte_count: u64,
+    runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_fill_count: u64,
     runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count: u64,
     runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit_count: u64,
     runtime_safe_active_block_tail_preproved_runtime_safe_cursor_instruction_count: u64,
@@ -1429,6 +1430,10 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_max_transfer_byte_count(self) -> u64 {
         self.runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_max_transfer_byte_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_fill_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_fill_count
     }
 
     pub const fn runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count(self) -> u64 {
@@ -2199,6 +2204,15 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         if self.enabled {
             self.runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count = self
                 .runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count
+                .saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_fill(&mut self) {
+        if self.enabled {
+            self.runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_fill_count = self
+                .runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_fill_count
                 .saturating_add(1);
         }
     }
@@ -3461,6 +3475,7 @@ mod tests {
         counters.record_runtime_safe_active_block_tail_bulk_memory_plan_guard_pass();
         counters.record_runtime_safe_active_block_tail_bulk_memory_plan_guard_fail(GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason::AddressRangeOverflow);
         counters.record_runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate(EffectGraphBulkMemoryPlan::default(), 8);
+        counters.record_runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_fill();
         counters.record_runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback();
         counters.record_runtime_safe_active_block_tail_preproved_direct_safe_cursor_hit(5);
         counters.record_runtime_safe_active_block_tail_preproved_direct_safe_cursor_proof_miss();
@@ -3509,6 +3524,7 @@ mod tests {
             counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_max_transfer_byte_count(),
             8
         );
+        assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_fill_count(), 1);
         assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count(), 1);
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_hit_count(), 1);
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_instruction_count(), 5);
@@ -3587,6 +3603,7 @@ mod tests {
             counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_max_transfer_byte_count(),
             0
         );
+        assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_fill_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_hit_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_instruction_count(), 0);

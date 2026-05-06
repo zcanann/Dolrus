@@ -1,0 +1,23 @@
+Prepared RAM fill fallback checkpoint.
+
+Context:
+- Continued from the direct-safe RAM bulk fill primitive.
+- The runtime active-tail probe cannot mutate memory yet because the old instruction path would still run; this slice made preparation visible without double execution.
+
+Changes:
+- Taught guarded active-tail bulk fill execution to recognize direct-safe RAM fill surfaces.
+- Added a `PreparedFillFallback` result to separate "ready for direct fill, but still falling back" from ordinary fallback.
+- Recorded prepared-fill fallback counters in ARM7TDMI performance counters.
+- Exposed prepared-fill counts through boot-smoke runtime diagnostics and the performance summary line.
+- Added tests for prepared EWRAM fill candidates and non-work-RAM fallback.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine bulk_memory_plan_execution
+- cargo test -p emulation-gba-machine runtime_safe_active_tail_stitch_counters_reset_while_preserving_enabled_flag
+- cargo test -p app-headless parse_boot_smoke_options_accepts_performance_counter_step_collection
+- cargo test --workspace
+
+Next:
+- Add an active-tail execution result that carries executed op count/next cursor state.
+- Once the loop can consume that result, enable the RAM fill mutation and skip the covered ARM/Thumb effects instead of running them twice.
