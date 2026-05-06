@@ -1,0 +1,18 @@
+Goal:
+- Continue cutting overhead that does not serve the effect-graph/effect-block execution direction.
+
+Changes:
+- Removed a duplicate prepared-metadata clone during shared ROM preproof upgrades.
+- `Arm7tdmiSharedRomBlockMetadata` replacement records now copy scalar immutable facts directly, clone the shared op slice handle, and only rebuild the prepared metadata once with the upgraded preproof count.
+
+Why:
+- Shared ROM preproof upgrades still publish replacement metadata records, but they should not pay more copy cost than necessary while we work toward a cleaner immutable-block plus mutable-proof overlay.
+- This keeps the current model moving toward ZII-style shared storage and cheap handle updates instead of nested owned replacement trees.
+
+Verification:
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next:
+- Keep looking for shared ROM/preproof/effect-block paths where immutable analysis and mutable runtime proof facts are still entangled.
+- Prefer an overlay or recycled lane storage for mutable proof facts if the next cut needs more than a local clone removal.

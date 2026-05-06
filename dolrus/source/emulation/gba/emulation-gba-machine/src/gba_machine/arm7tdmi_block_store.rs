@@ -451,11 +451,17 @@ impl Arm7tdmiSharedRomBlockMetadata {
         block_op_index: usize,
         direct_safe_memory_plan_run_op_count: u16,
     ) -> Option<Self> {
-        let mut metadata = self.clone();
-        metadata.prepared_metadata = self
+        let prepared_metadata = self
             .prepared_metadata
             .with_preproved_memory_tail_direct_safe_run_op_count(block_op_index, direct_safe_memory_plan_run_op_count)?;
-        Some(metadata)
+        Some(Self {
+            start_address: self.start_address,
+            execution_mode: self.execution_mode,
+            exit_kind: self.exit_kind,
+            prefix_metadata: self.prefix_metadata,
+            ops: Arc::clone(&self.ops),
+            prepared_metadata,
+        })
     }
 
     fn with_preproved_runtime_safe_run_op_count(
@@ -463,11 +469,17 @@ impl Arm7tdmiSharedRomBlockMetadata {
         block_op_index: usize,
         max_effect_op_count: u16,
     ) -> Option<Self> {
-        let mut metadata = self.clone();
-        metadata.prepared_metadata = self
+        let prepared_metadata = self
             .prepared_metadata
             .with_preproved_runtime_safe_run_op_count(block_op_index, max_effect_op_count)?;
-        Some(metadata)
+        Some(Self {
+            start_address: self.start_address,
+            execution_mode: self.execution_mode,
+            exit_kind: self.exit_kind,
+            prefix_metadata: self.prefix_metadata,
+            ops: Arc::clone(&self.ops),
+            prepared_metadata,
+        })
     }
 }
 
