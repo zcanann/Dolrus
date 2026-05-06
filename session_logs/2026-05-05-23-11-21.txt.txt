@@ -1,0 +1,21 @@
+Session goal:
+- Route active-tail direct-safe memory execution through executable-effect-block naming and API.
+
+Changes:
+- Renamed active-tail direct-safe observation to query executable direct-memory-plan blocks before register-only probing.
+- Renamed block-store and machine address-level direct-memory-plan lookup/record methods to executable-effect terminology.
+- Kept preproved naming where the data is still per-op proof metadata or existing performance counter labels.
+- Updated tests to call executable direct-memory-plan lookup for the address-level effect-block table.
+
+Why:
+- The table now holds executable-effect blocks, so the hot runtime path should query it as executable work instead of as a side proof table.
+- This removes another layer of transitional side-table language from active-tail execution.
+
+Verification:
+- cargo test -p emulation-gba-machine executable_effect_block
+- cargo test -p emulation-gba-machine preproved
+- cargo test --workspace
+
+Next:
+- Add register-tape entries beside DirectMemoryPlan in the executable-effect-block table.
+- Begin routing preproved runtime-safe/register-only runs through that table instead of cursor counts only.

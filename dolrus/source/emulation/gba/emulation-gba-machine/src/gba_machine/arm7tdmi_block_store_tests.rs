@@ -272,13 +272,13 @@ fn preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
     assert_eq!(
         machine
             .arm7tdmi_block_store
-            .preproved_memory_tail_direct_safe_run_op_count(0x0800_0000, ArmExecutionMode::Thumb),
+            .executable_direct_memory_plan_run_op_count(0x0800_0000, ArmExecutionMode::Thumb),
         2
     );
     assert_eq!(
         machine
             .arm7tdmi_block_store
-            .preproved_memory_tail_direct_safe_run_op_count(0x0800_0002, ArmExecutionMode::Thumb),
+            .executable_direct_memory_plan_run_op_count(0x0800_0002, ArmExecutionMode::Thumb),
         1
     );
     assert_eq!(
@@ -320,13 +320,13 @@ fn preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
     assert_eq!(
         second_machine
             .arm7tdmi_block_store
-            .preproved_memory_tail_direct_safe_run_op_count(0x0800_0000, ArmExecutionMode::Thumb),
+            .executable_direct_memory_plan_run_op_count(0x0800_0000, ArmExecutionMode::Thumb),
         2
     );
     assert_eq!(
         second_machine
             .arm7tdmi_block_store
-            .preproved_memory_tail_direct_safe_run_op_count(0x0800_0002, ArmExecutionMode::Thumb),
+            .executable_direct_memory_plan_run_op_count(0x0800_0002, ArmExecutionMode::Thumb),
         1
     );
     assert_eq!(
@@ -349,7 +349,7 @@ fn preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
         .active_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, 0x0800_0002)
         .unwrap();
     assert_eq!(
-        second_machine.preproved_memory_tail_direct_safe_run_op_count_for_active_tail_cursor(active_tail_cursor),
+        second_machine.executable_direct_memory_plan_run_op_count_for_active_tail_cursor(active_tail_cursor),
         1
     );
 }

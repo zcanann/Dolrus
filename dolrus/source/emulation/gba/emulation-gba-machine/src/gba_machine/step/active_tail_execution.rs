@@ -24,10 +24,10 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         machine
             .arm7tdmi_performance_counters
             .record_runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit(preproved_runtime_safe_run_op_count);
-        let preproved_direct_safe_observation =
-            active_executable_span_candidate.observe_preproved_memory_tail_direct_safe_cursor_before_register_only_probe(machine, active_block_tail_cursor)?;
-        let pre_register_direct_safe_observation = if preproved_direct_safe_observation.should_skip_register_only_probe() {
-            preproved_direct_safe_observation
+        let executable_direct_memory_plan_observation =
+            active_executable_span_candidate.observe_executable_direct_memory_plan_before_register_only_probe(machine, active_block_tail_cursor)?;
+        let pre_register_direct_safe_observation = if executable_direct_memory_plan_observation.should_skip_register_only_probe() {
+            executable_direct_memory_plan_observation
         } else {
             active_executable_span_candidate.observe_direct_safe_cursor_before_register_only_probe(machine, active_block_tail_cursor)?
         };

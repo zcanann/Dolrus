@@ -29,7 +29,7 @@ struct GbaMachineArm7tdmiDirectSafeExecutableSpan {
 enum GbaMachineArm7tdmiDirectSafeExecutableSpanSource {
     #[default]
     Cursor,
-    PreprovedMemoryTail,
+    ExecutableEffectBlock,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -235,15 +235,15 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
         ))
     }
 
-    fn from_preproved_memory_tail_active_tail_cursor(
+    fn from_executable_direct_memory_plan_active_tail_cursor(
         machine: &mut GbaMachine,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-        preproved_memory_tail_run_op_count: u16,
+        executable_direct_memory_plan_run_op_count: u16,
     ) -> Result<Option<Self>, DolrusError> {
         if machine.execution_diagnostics_enabled() {
             return Ok(None);
         }
-        if preproved_memory_tail_run_op_count == 0 {
+        if executable_direct_memory_plan_run_op_count == 0 {
             return Ok(None);
         }
 
@@ -253,9 +253,9 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
         Ok(Self::new(
             direct_safe_plan.memory_plan_kind(),
             active_block_tail_cursor.instruction_address(),
-            preproved_memory_tail_run_op_count,
+            executable_direct_memory_plan_run_op_count,
             Some(direct_safe_plan),
-            GbaMachineArm7tdmiDirectSafeExecutableSpanSource::PreprovedMemoryTail,
+            GbaMachineArm7tdmiDirectSafeExecutableSpanSource::ExecutableEffectBlock,
         ))
     }
 
@@ -847,7 +847,7 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         Ok(GbaMachineArm7tdmiPreRegisterDirectSafeObservation::SpanObserved)
     }
 
-    pub(super) fn observe_preproved_memory_tail_direct_safe_cursor_before_register_only_probe(
+    pub(super) fn observe_executable_direct_memory_plan_before_register_only_probe(
         &mut self,
         machine: &mut GbaMachine,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
@@ -855,18 +855,18 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         if self.should_skip_register_only_probe() {
             return Ok(GbaMachineArm7tdmiPreRegisterDirectSafeObservation::SpanObserved);
         }
-        let preproved_memory_tail_run_op_count = machine.preproved_memory_tail_direct_safe_run_op_count_for_active_tail_cursor(active_block_tail_cursor);
-        if preproved_memory_tail_run_op_count == 0 {
+        let executable_direct_memory_plan_run_op_count = machine.executable_direct_memory_plan_run_op_count_for_active_tail_cursor(active_block_tail_cursor);
+        if executable_direct_memory_plan_run_op_count == 0 {
             return Ok(GbaMachineArm7tdmiPreRegisterDirectSafeObservation::NoDirectSafeCursor);
         }
         machine
             .arm7tdmi_performance_counters
-            .record_runtime_safe_active_block_tail_preproved_direct_safe_cursor_hit(preproved_memory_tail_run_op_count);
+            .record_runtime_safe_active_block_tail_preproved_direct_safe_cursor_hit(executable_direct_memory_plan_run_op_count);
 
-        let Some(candidate_span) = GbaMachineArm7tdmiDirectSafeExecutableSpan::from_preproved_memory_tail_active_tail_cursor(
+        let Some(candidate_span) = GbaMachineArm7tdmiDirectSafeExecutableSpan::from_executable_direct_memory_plan_active_tail_cursor(
             machine,
             active_block_tail_cursor,
-            preproved_memory_tail_run_op_count,
+            executable_direct_memory_plan_run_op_count,
         )?
         else {
             machine
@@ -889,7 +889,7 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
             machine
                 .arm7tdmi_performance_counters
                 .record_runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate(candidate_span.remaining_op_count());
-            if candidate_span.source() == GbaMachineArm7tdmiDirectSafeExecutableSpanSource::PreprovedMemoryTail {
+            if candidate_span.source() == GbaMachineArm7tdmiDirectSafeExecutableSpanSource::ExecutableEffectBlock {
                 machine
                     .arm7tdmi_performance_counters
                     .record_runtime_safe_active_block_tail_preproved_direct_safe_span_candidate(candidate_span.remaining_op_count());
@@ -995,7 +995,7 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
 
         let span_run_result = direct_safe_run.into_span_run_result();
         Self::record_direct_safe_span_run_result(machine, &span_run_result);
-        if direct_safe_span.source() == GbaMachineArm7tdmiDirectSafeExecutableSpanSource::PreprovedMemoryTail {
+        if direct_safe_span.source() == GbaMachineArm7tdmiDirectSafeExecutableSpanSource::ExecutableEffectBlock {
             machine
                 .arm7tdmi_performance_counters
                 .record_runtime_safe_active_block_tail_preproved_direct_safe_span_run(span_run_result.executed_instruction_count());
@@ -1399,7 +1399,7 @@ mod tests {
             direct_safe_item: None,
             preproved_next_direct_safe_plan: None,
             first_plan_proof_is_trusted_until_effect: true,
-            source: GbaMachineArm7tdmiDirectSafeExecutableSpanSource::PreprovedMemoryTail,
+            source: GbaMachineArm7tdmiDirectSafeExecutableSpanSource::ExecutableEffectBlock,
         };
 
         assert!(span.consume_first_plan_proof_trust());

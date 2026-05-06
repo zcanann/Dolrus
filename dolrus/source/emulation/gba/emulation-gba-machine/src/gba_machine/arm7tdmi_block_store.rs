@@ -1241,11 +1241,7 @@ impl GbaMachineArm7tdmiBlockStore {
                 continue;
             }
             let instruction_address = self.ops.instruction_address(block_op_index)?;
-            self.record_preproved_memory_tail_direct_safe_run_op_count(
-                instruction_address,
-                header.execution_mode,
-                preproved_memory_tail_direct_safe_run_op_count,
-            );
+            self.record_executable_direct_memory_plan_run_op_count(instruction_address, header.execution_mode, preproved_memory_tail_direct_safe_run_op_count);
         }
 
         Some(())
@@ -1497,7 +1493,7 @@ impl GbaMachineArm7tdmiBlockStore {
                 .preproved_memory_tail_direct_safe_run_op_counts
                 .iter(),
         ) {
-            self.record_preproved_memory_tail_direct_safe_run_op_count(
+            self.record_executable_direct_memory_plan_run_op_count(
                 block_op.instruction_address,
                 metadata.execution_mode,
                 preproved_memory_tail_direct_safe_run_op_count,
@@ -1535,7 +1531,7 @@ impl GbaMachineArm7tdmiBlockStore {
         shared_rom_block_lane.mark_preproved_memory_tail_direct_safe_run_op_count(start_address, direct_safe_memory_plan_run_op_count)
     }
 
-    fn record_preproved_memory_tail_direct_safe_run_op_count(
+    fn record_executable_direct_memory_plan_run_op_count(
         &mut self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
@@ -1545,7 +1541,7 @@ impl GbaMachineArm7tdmiBlockStore {
             .record_static_direct_memory_plan_run(instruction_address, execution_mode, direct_safe_memory_plan_run_op_count);
     }
 
-    fn preproved_memory_tail_direct_safe_run_op_count(
+    fn executable_direct_memory_plan_run_op_count(
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
@@ -2378,7 +2374,7 @@ impl GbaMachine {
                     direct_safe_memory_plan_run_op_count,
                 );
             self.arm7tdmi_block_store
-                .record_preproved_memory_tail_direct_safe_run_op_count(instruction_address, candidate.execution_mode(), direct_safe_memory_plan_run_op_count);
+                .record_executable_direct_memory_plan_run_op_count(instruction_address, candidate.execution_mode(), direct_safe_memory_plan_run_op_count);
             self.arm7tdmi_block_store
                 .record_cached_block_preproved_memory_tail_direct_safe_run_op_counts(block_handle);
             direct_safe_memory_plan_run_op_count
@@ -2389,7 +2385,7 @@ impl GbaMachine {
         }
     }
 
-    pub(super) fn preproved_memory_tail_direct_safe_run_op_count_for_active_tail_cursor(
+    pub(super) fn executable_direct_memory_plan_run_op_count_for_active_tail_cursor(
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> u16 {
@@ -2406,17 +2402,17 @@ impl GbaMachine {
         }
 
         self.arm7tdmi_block_store
-            .preproved_memory_tail_direct_safe_run_op_count(active_block_tail_cursor.instruction_address(), active_block_tail_cursor.execution_mode())
+            .executable_direct_memory_plan_run_op_count(active_block_tail_cursor.instruction_address(), active_block_tail_cursor.execution_mode())
             .min(local_run_limit)
     }
 
-    pub(super) fn preproved_memory_tail_direct_safe_run_op_count_for_execution_address(
+    pub(super) fn executable_direct_memory_plan_run_op_count_for_execution_address(
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) -> u16 {
         self.arm7tdmi_block_store
-            .preproved_memory_tail_direct_safe_run_op_count(instruction_address, execution_mode)
+            .executable_direct_memory_plan_run_op_count(instruction_address, execution_mode)
     }
 
     pub(super) fn preproved_runtime_safe_run_op_count_for_active_tail_cursor(
