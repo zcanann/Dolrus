@@ -14,13 +14,15 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
 ) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
     let mut batched_active_cycle_count = 0u32;
     let initial_preproved_runtime_safe_run_op_count = machine.preproved_runtime_safe_run_op_count_for_active_tail_cursor(active_block_tail_cursor);
-    let mut register_only_run_setup_is_trusted = initial_preproved_runtime_safe_run_op_count != 0;
+    let initial_executable_register_tape_run_op_count = machine.executable_register_tape_run_op_count_for_active_tail_cursor(active_block_tail_cursor);
+    let mut register_only_run_setup_is_trusted = initial_executable_register_tape_run_op_count != 0;
     if initial_preproved_runtime_safe_run_op_count != 0 {
         remaining_op_count = remaining_op_count.min(initial_preproved_runtime_safe_run_op_count);
     }
     let mut active_executable_span_candidate = GbaMachineArm7tdmiActiveTailExecutableSpanCandidate::default();
     loop {
         let preproved_runtime_safe_run_op_count = machine.preproved_runtime_safe_run_op_count_for_active_tail_cursor(active_block_tail_cursor);
+        let executable_register_tape_run_op_count = machine.executable_register_tape_run_op_count_for_active_tail_cursor(active_block_tail_cursor);
         machine
             .arm7tdmi_performance_counters
             .record_runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit(preproved_runtime_safe_run_op_count);
@@ -68,10 +70,15 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         } else if pre_register_direct_safe_observation.should_skip_register_only_probe() {
             None
         } else {
+            let register_tape_remaining_op_count = if executable_register_tape_run_op_count == 0 {
+                remaining_op_count
+            } else {
+                remaining_op_count.min(executable_register_tape_run_op_count)
+            };
             machine.execute_register_only_cached_arm7tdmi_active_block_tail_run(
                 active_block_tail_cursor,
                 runtime_safe_run_cycle_budget,
-                remaining_op_count,
+                register_tape_remaining_op_count,
                 current_register_only_run_setup_is_trusted,
             )?
         };

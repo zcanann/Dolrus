@@ -1,0 +1,20 @@
+Session goal:
+- Make active-tail register-only execution consume executable register-tape proof explicitly.
+
+Changes:
+- Split register-tape proof from broader runtime-safe proof in the active-tail loop setup.
+- Kept runtime-safe proof as the overall active-tail window/run limit.
+- Limited register-only cached execution by executable register-tape count when one is published.
+
+Why:
+- Register-only/effect-tape execution should be driven by executable effect-block proof, not only by generic runtime-safe cursor metadata.
+- This is a small route change toward `lookup executable effect block -> run effects` without replacing the executor in one risky jump.
+
+Verification:
+- cargo test -p emulation-gba-machine register_only_active_tail
+- cargo test -p emulation-gba-machine runtime_safe_tail_uses_register
+- cargo test --workspace
+
+Next:
+- Collapse the remaining `preproved_runtime_safe` naming around register-tape paths once direct memory and register tape have clearer shared effect-block observation APIs.
+- Start shaping a common effect-block execution entrypoint for register tape and direct memory.
