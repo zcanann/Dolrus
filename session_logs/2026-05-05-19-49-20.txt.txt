@@ -1,0 +1,25 @@
+Checkpoint: Represent direct-safe span items
+
+Context:
+- Continuing the GBA runtime/effect-graph performance push toward "prove effects up front, then emulate prepared effects" instead of repeatedly behaving like a line-by-line ARM interpreter.
+- Previous checkpoint bounded graph-backed direct-safe spans by the proven runtime-safe op budget.
+
+Changes:
+- Replaced the executable-span pair of `direct_safe_plan` plus `direct_safe_effect` with `GbaMachineArm7tdmiDirectSafeExecutableSpanItem`.
+- The prepared item now carries the plan and its effect together, and exposes proof/currentness, memory-kind, DMA/runtime-flush, and dynamic-safe-IO predicates through one value.
+- Preproved next-span state now carries the prepared item directly, so the hot span loop moves one coherent executable effect item forward instead of keeping parallel optional state in sync.
+
+Why this matters:
+- This is intentionally a small representation checkpoint, not a big headline speedup by itself.
+- It makes the runtime model closer to the desired shape: a prepared executable effect is a single value that can later become an entry in a fixed-size effect tape.
+- It reduces bookkeeping fragility around preproved effects and gives the next lap a cleaner hook for batching more than one proven effect.
+
+Validation:
+- `cargo test -p emulation-gba-machine direct_safe_executable_span_consumes_first_plan_proof_trust_once -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_effect_dependency_check_rejects_written_address_registers -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- No ROM smoke/profile run was possible because `..\game_library` is absent in this checkout.
+- Next lab target: turn the single prepared direct-safe item into a short prepared effect tape, or otherwise extend graph memory-tail facts so more effects are proven before the hot execution loop starts.
