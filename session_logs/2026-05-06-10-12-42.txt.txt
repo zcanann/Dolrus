@@ -1,0 +1,22 @@
+Session goal:
+- Continue gutting allocation-shaped compatibility paths from the effect graph pipeline.
+
+Changes:
+- Removed the public `EffectGraphInstructionFacts::new(..., Vec<EffectGraphEdge>)` constructor.
+- Removed the now-unused `EffectGraphInstructionEdges::from_slice` helper.
+- Updated effect graph tests to construct inline `EffectGraphInstructionEdges` directly.
+- Made summary bundle lookup/executable-span slabs use explicit capacities during construction.
+- Made block-start and block-start-slot builder allocations explicit without preallocating a huge ROM-sized scratch vector.
+
+Why:
+- The effect graph model should prove compact instruction facts up front and feed effect execution from dense records/handles.
+- Keeping a Vec-shaped instruction-edge API invited the old nested allocation model back into the hot graph path.
+- The remaining empty `Vec::new()` uses in this scan are top-level empty bundle/test slabs, not per-instruction edge churn.
+
+Verification:
+- cargo test -p emulation-common-effect-graph
+- cargo test -p runtime-gba-session runtime_gba_effect_graph
+- cargo test --workspace
+
+Next:
+- Continue scanning effect execution and runtime step paths for deprecated owned step/allocation shims that should be replaced by caller-owned scratch or handle-backed reusable storage.

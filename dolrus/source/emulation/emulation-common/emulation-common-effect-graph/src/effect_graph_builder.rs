@@ -150,7 +150,7 @@ fn block_start_addresses(
     instruction_facts: &[EffectGraphInstructionFacts],
     seed_block_start_addresses: &[u64],
 ) -> Vec<u64> {
-    let mut block_starts = Vec::new();
+    let mut block_starts = Vec::with_capacity(seed_block_start_addresses.len().saturating_add(1));
     if let Some(first_instruction) = instruction_facts.first() {
         block_starts.push(first_instruction.address());
     }
@@ -297,10 +297,13 @@ fn block_start_instruction_slots(
     instruction_facts: &[EffectGraphInstructionFacts],
     block_start_addresses: &[u64],
 ) -> Vec<usize> {
-    block_start_addresses
-        .iter()
-        .filter_map(|address| instruction_index_for_address(instruction_facts, *address))
-        .collect()
+    let mut block_start_instruction_slots = Vec::with_capacity(block_start_addresses.len());
+    for address in block_start_addresses {
+        if let Some(instruction_index) = instruction_index_for_address(instruction_facts, *address) {
+            block_start_instruction_slots.push(instruction_index);
+        }
+    }
+    block_start_instruction_slots
 }
 
 fn ends_block(instruction: &EffectGraphInstructionFacts) -> bool {
@@ -312,7 +315,8 @@ fn ends_block(instruction: &EffectGraphInstructionFacts) -> bool {
 }
 
 fn routine_candidate_addresses(instruction_facts: &[EffectGraphInstructionFacts]) -> Vec<u64> {
-    let mut routine_candidate_addresses = Vec::new();
+    let routine_candidate_capacity = if instruction_facts.is_empty() { 0 } else { 1 };
+    let mut routine_candidate_addresses = Vec::with_capacity(routine_candidate_capacity);
     if let Some(first_instruction) = instruction_facts.first() {
         routine_candidate_addresses.push(first_instruction.address());
     }
@@ -370,16 +374,16 @@ fn estimate_routine_candidates(
 #[cfg(test)]
 mod tests {
     use crate::{
-        EffectGraphEdge, EffectGraphInstructionClass, EffectGraphInstructionFacts, EffectInstructionSet, build_effect_graph_audit,
+        EffectGraphEdge, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectInstructionSet, build_effect_graph_audit,
         build_effect_graph_audit_with_seed_addresses, effect_graph_instruction::EffectGraphEdgeKind,
     };
 
     #[test]
     fn straight_line_register_block_is_optimizable_candidate() {
         let report = build_effect_graph_audit(vec![
-            register_only(0x1000, Some(0x1002), Vec::new()),
-            register_only(0x1002, Some(0x1004), Vec::new()),
-            register_only(0x1004, None, vec![EffectGraphEdge::return_edge()]),
+            register_only(0x1000, Some(0x1002), EffectGraphInstructionEdges::empty()),
+            register_only(0x1002, Some(0x1004), EffectGraphInstructionEdges::empty()),
+            register_only(0x1004, None, EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge())),
         ]);
 
         assert_eq!(report.summary().instruction_count(), 3);
@@ -391,9 +395,13 @@ mod tests {
     #[test]
     fn backwards_edge_is_loop_candidate() {
         let report = build_effect_graph_audit(vec![
-            register_only(0x2000, Some(0x2002), Vec::new()),
-            register_only(0x2002, Some(0x2004), vec![EffectGraphEdge::conditional_branch(0x2000)]),
-            register_only(0x2004, None, vec![EffectGraphEdge::return_edge()]),
+            register_only(0x2000, Some(0x2002), EffectGraphInstructionEdges::empty()),
+            register_only(
+                0x2002,
+                Some(0x2004),
+                EffectGraphInstructionEdges::one(EffectGraphEdge::conditional_branch(0x2000)),
+            ),
+            register_only(0x2004, None, EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge())),
         ]);
 
         assert_eq!(report.summary().back_edge_count(), 1);
@@ -403,9 +411,14 @@ mod tests {
     #[test]
     fn straight_line_memory_block_records_first_memory_effect_address() {
         let report = build_effect_graph_audit(vec![
-            register_only(0x2400, Some(0x2402), Vec::new()),
-            instruction(0x2402, Some(0x2404), EffectGraphInstructionClass::MemoryRead, Vec::new()),
-            register_only(0x2404, None, vec![EffectGraphEdge::return_edge()]),
+            register_only(0x2400, Some(0x2402), EffectGraphInstructionEdges::empty()),
+            instruction(
+                0x2402,
+                Some(0x2404),
+                EffectGraphInstructionClass::MemoryRead,
+                EffectGraphInstructionEdges::empty(),
+            ),
+            register_only(0x2404, None, EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge())),
         ]);
 
         assert_eq!(report.summary().memory_effect_block_count(), 1);
@@ -416,9 +429,9 @@ mod tests {
     #[test]
     fn call_target_becomes_routine_candidate() {
         let report = build_effect_graph_audit(vec![
-            register_only(0x3000, Some(0x3002), vec![EffectGraphEdge::call(Some(0x3010))]),
-            register_only(0x3002, None, vec![EffectGraphEdge::return_edge()]),
-            register_only(0x3010, None, vec![EffectGraphEdge::return_edge()]),
+            register_only(0x3000, Some(0x3002), EffectGraphInstructionEdges::one(EffectGraphEdge::call(Some(0x3010)))),
+            register_only(0x3002, None, EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge())),
+            register_only(0x3010, None, EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge())),
         ]);
 
         assert_eq!(report.summary().routine_candidate_count(), 2);
@@ -429,9 +442,9 @@ mod tests {
     fn seed_address_splits_a_static_straight_line_block() {
         let report = build_effect_graph_audit_with_seed_addresses(
             vec![
-                register_only(0x4000, Some(0x4002), Vec::new()),
-                register_only(0x4002, Some(0x4004), Vec::new()),
-                register_only(0x4004, None, vec![EffectGraphEdge::return_edge()]),
+                register_only(0x4000, Some(0x4002), EffectGraphInstructionEdges::empty()),
+                register_only(0x4002, Some(0x4004), EffectGraphInstructionEdges::empty()),
+                register_only(0x4004, None, EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge())),
             ],
             &[0x4002],
         );
@@ -445,9 +458,10 @@ mod tests {
     fn register_only(
         address: u64,
         fallthrough_address: Option<u64>,
-        edges: Vec<EffectGraphEdge>,
+        edges: EffectGraphInstructionEdges,
     ) -> EffectGraphInstructionFacts {
         let class = if edges
+            .as_slice()
             .iter()
             .any(|edge| matches!(edge.kind(), EffectGraphEdgeKind::Return))
         {
@@ -462,8 +476,8 @@ mod tests {
         address: u64,
         fallthrough_address: Option<u64>,
         class: EffectGraphInstructionClass,
-        edges: Vec<EffectGraphEdge>,
+        edges: EffectGraphInstructionEdges,
     ) -> EffectGraphInstructionFacts {
-        EffectGraphInstructionFacts::new(address, 2, EffectInstructionSet::ARM7TDMI_THUMB, class, fallthrough_address, edges)
+        EffectGraphInstructionFacts::new_with_edges(address, 2, EffectInstructionSet::ARM7TDMI_THUMB, class, fallthrough_address, edges)
     }
 }

@@ -263,20 +263,17 @@ impl EffectGraphSummaryBundle {
         summaries: Vec<EffectGraphSummaryRecord>,
         dependencies: Vec<EffectGraphDependencyRecord>,
     ) -> Self {
-        let mut lookup_records = summaries
-            .iter()
-            .enumerate()
-            .map(|(index, summary)| {
-                EffectGraphSummaryLookupRecord::new(
-                    summary.entry_address(),
-                    summary.end_address_exclusive(),
-                    summary.instruction_set(),
-                    EffectGraphSummaryHandle::new(index as u32),
-                )
-            })
-            .collect::<Vec<_>>();
+        let mut lookup_records = Vec::with_capacity(summaries.len());
+        for (summary_index, summary) in summaries.iter().enumerate() {
+            lookup_records.push(EffectGraphSummaryLookupRecord::new(
+                summary.entry_address(),
+                summary.end_address_exclusive(),
+                summary.instruction_set(),
+                EffectGraphSummaryHandle::new(summary_index as u32),
+            ));
+        }
         lookup_records.sort_by_key(|lookup_record| (lookup_record.instruction_set(), lookup_record.entry_address()));
-        let mut executable_spans = Vec::new();
+        let mut executable_spans = Vec::with_capacity(summaries.len().saturating_mul(2));
         for (summary_index, summary) in summaries.iter().copied().enumerate() {
             if !summary.is_straight_line_optimizable_candidate() {
                 continue;
@@ -492,9 +489,9 @@ pub fn build_effect_graph_summary_bundle_from_blocks(
 mod tests {
     use crate::{
         EffectGraphDependencyRange, EffectGraphDependencyRecord, EffectGraphEdge, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability,
-        EffectGraphExecutableSpanEntryKind, EffectGraphExecutionSnapshot, EffectGraphInstructionClass, EffectGraphInstructionFacts,
-        EffectGraphNormalizedRegion, EffectGraphRegionIndex, EffectGraphSummaryBundle, EffectGraphSummaryHandle, EffectGraphSummaryRecord,
-        EffectGraphSummaryStatus, EffectInstructionSet, build_effect_graph_audit, build_effect_graph_summary_bundle_from_blocks,
+        EffectGraphExecutableSpanEntryKind, EffectGraphExecutionSnapshot, EffectGraphInstructionClass, EffectGraphInstructionEdges,
+        EffectGraphInstructionFacts, EffectGraphNormalizedRegion, EffectGraphRegionIndex, EffectGraphSummaryBundle, EffectGraphSummaryHandle,
+        EffectGraphSummaryRecord, EffectGraphSummaryStatus, EffectInstructionSet, build_effect_graph_audit, build_effect_graph_summary_bundle_from_blocks,
     };
 
     #[test]
@@ -577,8 +574,8 @@ mod tests {
             0,
         )]);
         let build_report = build_effect_graph_audit(vec![
-            instruction(0x0800_0000, Some(0x0800_0002), Vec::new()),
-            instruction(0x0800_0002, None, vec![EffectGraphEdge::return_edge()]),
+            instruction(0x0800_0000, Some(0x0800_0002), EffectGraphInstructionEdges::empty()),
+            instruction(0x0800_0002, None, EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge())),
         ]);
         let bundle = build_effect_graph_summary_bundle_from_blocks(&snapshot, &build_report, EffectInstructionSet::ARM7TDMI_THUMB, 1);
 
@@ -604,16 +601,16 @@ mod tests {
             0,
         )]);
         let build_report = build_effect_graph_audit(vec![
-            EffectGraphInstructionFacts::new(
+            EffectGraphInstructionFacts::new_with_edges(
                 0x0800_0000,
                 2,
                 EffectInstructionSet::ARM7TDMI_THUMB,
                 EffectGraphInstructionClass::MemoryRead,
                 Some(0x0800_0002),
-                Vec::new(),
+                EffectGraphInstructionEdges::empty(),
             ),
-            instruction(0x0800_0002, Some(0x0800_0004), Vec::new()),
-            instruction(0x0800_0004, None, vec![EffectGraphEdge::return_edge()]),
+            instruction(0x0800_0002, Some(0x0800_0004), EffectGraphInstructionEdges::empty()),
+            instruction(0x0800_0004, None, EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge())),
         ]);
 
         let bundle = build_effect_graph_summary_bundle_from_blocks(&snapshot, &build_report, EffectInstructionSet::ARM7TDMI_THUMB, 1);
@@ -640,16 +637,16 @@ mod tests {
             0,
         )]);
         let build_report = build_effect_graph_audit(vec![
-            instruction(0x0800_0000, Some(0x0800_0002), Vec::new()),
-            EffectGraphInstructionFacts::new(
+            instruction(0x0800_0000, Some(0x0800_0002), EffectGraphInstructionEdges::empty()),
+            EffectGraphInstructionFacts::new_with_edges(
                 0x0800_0002,
                 2,
                 EffectInstructionSet::ARM7TDMI_THUMB,
                 EffectGraphInstructionClass::MemoryRead,
                 Some(0x0800_0004),
-                Vec::new(),
+                EffectGraphInstructionEdges::empty(),
             ),
-            instruction(0x0800_0004, None, vec![EffectGraphEdge::return_edge()]),
+            instruction(0x0800_0004, None, EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge())),
         ]);
 
         let bundle = build_effect_graph_summary_bundle_from_blocks(&snapshot, &build_report, EffectInstructionSet::ARM7TDMI_THUMB, 1);
@@ -672,13 +669,13 @@ mod tests {
     fn instruction(
         address: u64,
         fallthrough_address: Option<u64>,
-        edges: Vec<EffectGraphEdge>,
+        edges: EffectGraphInstructionEdges,
     ) -> EffectGraphInstructionFacts {
-        let class = if edges.iter().any(|edge| edge.kind().is_terminal()) {
+        let class = if edges.as_slice().iter().any(|edge| edge.kind().is_terminal()) {
             EffectGraphInstructionClass::Return
         } else {
             EffectGraphInstructionClass::RegisterOnly
         };
-        EffectGraphInstructionFacts::new(address, 2, EffectInstructionSet::ARM7TDMI_THUMB, class, fallthrough_address, edges)
+        EffectGraphInstructionFacts::new_with_edges(address, 2, EffectInstructionSet::ARM7TDMI_THUMB, class, fallthrough_address, edges)
     }
 }

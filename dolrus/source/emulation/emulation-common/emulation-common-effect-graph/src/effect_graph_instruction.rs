@@ -163,14 +163,6 @@ impl EffectGraphInstructionEdges {
         }
     }
 
-    pub fn from_slice(edges: &[EffectGraphEdge]) -> Self {
-        match edges {
-            [] => Self::empty(),
-            [edge] => Self::one(*edge),
-            [first_edge, second_edge, ..] => Self::two(*first_edge, *second_edge),
-        }
-    }
-
     pub fn extend_from_slice(
         &mut self,
         edges: &[EffectGraphEdge],
@@ -206,24 +198,6 @@ pub struct EffectGraphInstructionFacts {
 }
 
 impl EffectGraphInstructionFacts {
-    pub fn new(
-        address: u64,
-        byte_len: u8,
-        instruction_set: EffectInstructionSet,
-        class: EffectGraphInstructionClass,
-        fallthrough_address: Option<u64>,
-        edges: Vec<EffectGraphEdge>,
-    ) -> Self {
-        Self::new_with_edges(
-            address,
-            byte_len,
-            instruction_set,
-            class,
-            fallthrough_address,
-            EffectGraphInstructionEdges::from_slice(&edges),
-        )
-    }
-
     pub const fn new_with_edges(
         address: u64,
         byte_len: u8,
