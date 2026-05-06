@@ -54,8 +54,8 @@ pub(super) struct GbaTrackedInflightTransfer {
 
 #[derive(Debug)]
 pub struct GbaLinkedSession {
-    machines: Box<GbaLinkedSessionMachineVec<GbaMachine>>,
-    machine_load_reports: Box<GbaLinkedSessionMachineVec<Option<GbaProgramLoadReport>>>,
+    machines: GbaLinkedSessionMachineVec<GbaMachine>,
+    machine_load_reports: GbaLinkedSessionMachineVec<Option<GbaProgramLoadReport>>,
     tracked_inflight_transfers: Option<GbaLinkedSessionMachineVec<GbaTrackedInflightTransfer>>,
     topology_summary: SessionTopologySummary,
 }

@@ -93,6 +93,8 @@ mod tests {
     use emulation_gba_loader::GbaProgramLoadRequest;
     use emulation_session_types::SessionId;
 
+    use crate::GbaLinkedSessionStepOutcome;
+
     use super::GbaLinkedSession;
 
     const GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT: u32 = 1232 * 160;
@@ -168,8 +170,9 @@ mod tests {
                 )
                 .unwrap();
 
+                let mut step_outcome = GbaLinkedSessionStepOutcome::default();
                 session
-                    .step(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT - 1)
+                    .step_into(GBA_COMPLETED_FRAME_HANDOFF_CYCLE_COUNT - 1, &mut step_outcome)
                     .unwrap();
 
                 let bootstrap_outcome = session

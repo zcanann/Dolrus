@@ -9,13 +9,13 @@ use crate::{
 use super::{GbaLinkedSession, GbaLinkedSessionSerialStepPlan};
 
 impl GbaLinkedSession {
-    #[deprecated(note = "Prefer step_into(...) to reuse caller-owned outcome storage and avoid owned session step allocation.")]
+    #[deprecated(note = "Prefer step_into(...) to reuse caller-owned outcome storage.")]
     #[doc(hidden)]
     pub fn step(
         &mut self,
         elapsed_cycles: u32,
-    ) -> Result<Box<GbaLinkedSessionStepOutcome>, DolrusError> {
-        let mut step_outcome = Box::<GbaLinkedSessionStepOutcome>::default();
+    ) -> Result<GbaLinkedSessionStepOutcome, DolrusError> {
+        let mut step_outcome = GbaLinkedSessionStepOutcome::default();
         self.step_into(elapsed_cycles, &mut step_outcome)?;
         Ok(step_outcome)
     }

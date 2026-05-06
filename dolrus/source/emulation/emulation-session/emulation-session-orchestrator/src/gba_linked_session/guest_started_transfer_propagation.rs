@@ -188,13 +188,18 @@ impl GbaLinkedSession {
 
 #[cfg(test)]
 mod tests {
+    use common_errors::DolrusError;
     use emulation_gba_loader::GbaProgramLoadRequest;
     use emulation_gba_serial::{GbaSerialMode, GbaSerialTransferRequest};
     use emulation_session_types::SessionId;
 
-    use crate::gba_linked_session_tests::gba_linked_session_test_support::{
-        active_multiplayer_cycle_count, active_multiplayer_remaining_cycle_count, active_normal_cycle_count, active_normal_remaining_cycle_count,
-        build_branch_to_self_test_bios, build_serial_control_write_test_bios, configure_multiplayer_port, configure_normal_8_port, configure_normal_32_port,
+    use crate::{
+        GbaLinkedSessionStepOutcome,
+        gba_linked_session_tests::gba_linked_session_test_support::{
+            active_multiplayer_cycle_count, active_multiplayer_remaining_cycle_count, active_normal_cycle_count, active_normal_remaining_cycle_count,
+            build_branch_to_self_test_bios, build_serial_control_write_test_bios, configure_multiplayer_port, configure_normal_8_port,
+            configure_normal_32_port,
+        },
     };
 
     use super::GbaLinkedSession;
@@ -619,7 +624,7 @@ mod tests {
             }
         };
 
-        session.step(guest_start_step_cycle_count).unwrap();
+        step_session(&mut session, guest_start_step_cycle_count).unwrap();
 
         let expected_total_cycle_count = active_normal_cycle_count(session.machine(0).unwrap(), transfer_mode);
         let expected_remaining_cycle_count = active_normal_remaining_cycle_count(session.machine(0).unwrap(), transfer_mode);
@@ -648,7 +653,7 @@ mod tests {
         configure_multiplayer_port(&mut session, 0, 0x1111, 0x2000);
         configure_multiplayer_port(&mut session, 1, 0x2222, 0x2000);
 
-        session.step(64).unwrap();
+        step_session(&mut session, 64).unwrap();
 
         let expected_total_cycle_count = active_multiplayer_cycle_count(session.machine(0).unwrap());
         let expected_remaining_cycle_count = active_multiplayer_remaining_cycle_count(session.machine(0).unwrap());
@@ -669,6 +674,14 @@ mod tests {
         configure_multiplayer_port(&mut session, 1, 0x2222, 0x2000);
 
         session
+    }
+
+    fn step_session(
+        session: &mut GbaLinkedSession,
+        elapsed_cycles: u32,
+    ) -> Result<(), DolrusError> {
+        let mut step_outcome = GbaLinkedSessionStepOutcome::default();
+        session.step_into(elapsed_cycles, &mut step_outcome)
     }
 
     fn build_two_machine_normal_configuration_session(

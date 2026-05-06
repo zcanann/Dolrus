@@ -8,8 +8,8 @@ use crate::{
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct GbaLinkedSessionStepOutcome {
     completed_frame_events: GbaLinkedSessionMachineVec<GbaLinkedSessionCompletedFrameEvent>,
-    completed_frame_publications: Box<GbaLinkedSessionMachineVec<GbaLinkedSessionCompletedFramePublication>>,
-    machine_step_outcomes: Box<GbaLinkedSessionMachineVec<GbaMachineStepOutcome>>,
+    completed_frame_publications: GbaLinkedSessionMachineVec<GbaLinkedSessionCompletedFramePublication>,
+    machine_step_outcomes: GbaLinkedSessionMachineVec<GbaMachineStepOutcome>,
     multiplayer_link_step_outcome: GbaMultiplayerLinkStepOutcome,
     normal_link_step_outcome: GbaNormalLinkStepOutcome,
     pending_joybus_host_command_requests: GbaLinkedSessionMachineVec<GbaLinkedSessionJoybusHostCommandRequest>,
@@ -26,8 +26,8 @@ impl GbaLinkedSessionStepOutcome {
     ) -> Self {
         Self {
             completed_frame_events,
-            completed_frame_publications: Box::new(completed_frame_publications),
-            machine_step_outcomes: Box::new(machine_step_outcomes),
+            completed_frame_publications,
+            machine_step_outcomes,
             multiplayer_link_step_outcome,
             normal_link_step_outcome,
             pending_joybus_host_command_requests,
@@ -85,7 +85,7 @@ impl GbaLinkedSessionStepOutcome {
     }
 
     pub(crate) fn machine_step_outcomes_mut(&mut self) -> &mut GbaLinkedSessionMachineVec<GbaMachineStepOutcome> {
-        self.machine_step_outcomes.as_mut()
+        &mut self.machine_step_outcomes
     }
 
     pub(crate) fn machine_step_outcomes_and_completed_frame_publications_mut(
@@ -94,7 +94,7 @@ impl GbaLinkedSessionStepOutcome {
         &[GbaMachineStepOutcome],
         &mut GbaLinkedSessionMachineVec<GbaLinkedSessionCompletedFramePublication>,
     ) {
-        (self.machine_step_outcomes.as_slice(), self.completed_frame_publications.as_mut())
+        (self.machine_step_outcomes.as_slice(), &mut self.completed_frame_publications)
     }
 
     pub(crate) fn completed_frame_publications_and_events_mut(

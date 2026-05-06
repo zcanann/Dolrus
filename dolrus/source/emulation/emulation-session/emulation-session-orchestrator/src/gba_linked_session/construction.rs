@@ -152,8 +152,8 @@ impl GbaLinkedSession {
         }
 
         let mut session = Self {
-            machines: Box::new(machines),
-            machine_load_reports: Box::new(machine_load_reports),
+            machines,
+            machine_load_reports,
             tracked_inflight_transfers: None,
             topology_summary: build_topology_summary(session_id, machine_count),
         };

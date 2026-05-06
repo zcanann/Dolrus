@@ -2,7 +2,7 @@ use crate::{GbaLinkedSessionBlockedJoybusHostWorkBatch, GbaLinkedSessionComplete
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct GbaLinkedSessionWaitedJoybusHostWorkBatch {
-    completed_frame_publications: Box<GbaLinkedSessionMachineVec<GbaLinkedSessionCompletedFramePublication>>,
+    completed_frame_publications: GbaLinkedSessionMachineVec<GbaLinkedSessionCompletedFramePublication>,
     blocked_joybus_host_work_batch: GbaLinkedSessionBlockedJoybusHostWorkBatch,
 }
 
@@ -12,7 +12,7 @@ impl GbaLinkedSessionWaitedJoybusHostWorkBatch {
         blocked_joybus_host_work_batch: GbaLinkedSessionBlockedJoybusHostWorkBatch,
     ) -> Self {
         Self {
-            completed_frame_publications: Box::new(completed_frame_publications),
+            completed_frame_publications,
             blocked_joybus_host_work_batch,
         }
     }
@@ -31,6 +31,6 @@ impl GbaLinkedSessionWaitedJoybusHostWorkBatch {
         GbaLinkedSessionMachineVec<GbaLinkedSessionCompletedFramePublication>,
         GbaLinkedSessionBlockedJoybusHostWorkBatch,
     ) {
-        (*self.completed_frame_publications, self.blocked_joybus_host_work_batch)
+        (self.completed_frame_publications, self.blocked_joybus_host_work_batch)
     }
 }

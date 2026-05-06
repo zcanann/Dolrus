@@ -1,0 +1,23 @@
+Session goal:
+- Continue cutting allocation-shaped linked-session compatibility storage in favor of direct reusable scratch/results.
+
+Changes:
+- Removed boxed `GbaLinkedSessionMachineVec` fields from `GbaLinkedSession`.
+- Removed boxed machine step outcome and completed frame publication vectors from `GbaLinkedSessionStepOutcome`.
+- Removed boxed completed frame publication vectors from bootstrap and waited Joybus host-work outcomes.
+- Removed the boxed linked step outcome from stepped Joybus host-work outcomes.
+- Changed deprecated `GbaLinkedSession::step` to return a direct `GbaLinkedSessionStepOutcome` instead of allocating a boxed outcome.
+- Updated touched internal tests to use `step_into(...)` where they were already close to reusable outcome storage.
+- Updated stale deprecated step notes after the boxed allocation path was removed.
+
+Why:
+- These boxes wrapped already heap-backed vectors or one-shot outcomes and did not serve the effect-proving model.
+- The direction remains dense records, handles, and caller-owned scratch that can be reused between steps, not nested owned transients.
+
+Verification:
+- cargo test -p emulation-session-orchestrator
+- cargo test --workspace
+
+Next:
+- The test trees still lean heavily on deprecated `GbaMachine::step` and `GbaLinkedSession::step`; migrate common test helpers to reusable `step_into(...)` scratch so the shims can be deleted.
+- Keep scanning hot step and effect execution paths for nested allocation adapters that do not survive the proved-effects model.
