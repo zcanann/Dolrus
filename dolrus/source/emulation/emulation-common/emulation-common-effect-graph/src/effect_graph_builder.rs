@@ -117,8 +117,8 @@ pub fn build_effect_graph_audit_with_seed_addresses(
     summary.set_instruction_count(instruction_facts.len());
     count_instruction_classes(&instruction_facts, &mut summary);
 
-    let block_start_addresses = block_start_addresses(&instruction_facts, seed_block_start_addresses);
-    let blocks = build_blocks(&instruction_facts, &block_start_addresses, &mut summary);
+    let block_start_instruction_slots = block_start_instruction_slots(&instruction_facts, seed_block_start_addresses);
+    let blocks = build_blocks(&instruction_facts, &block_start_instruction_slots, &mut summary);
     summary.set_block_count(blocks.len());
 
     let routine_candidate_addresses = routine_candidate_addresses(&instruction_facts);
@@ -146,42 +146,42 @@ fn count_instruction_classes(
     }
 }
 
-fn block_start_addresses(
+fn block_start_instruction_slots(
     instruction_facts: &[EffectGraphInstructionFacts],
     seed_block_start_addresses: &[u64],
-) -> Vec<u64> {
-    let mut block_starts = Vec::with_capacity(seed_block_start_addresses.len().saturating_add(1));
-    if let Some(first_instruction) = instruction_facts.first() {
-        block_starts.push(first_instruction.address());
+) -> Vec<usize> {
+    let mut block_start_instruction_slots = Vec::with_capacity(seed_block_start_addresses.len().saturating_add(1));
+    if !instruction_facts.is_empty() {
+        block_start_instruction_slots.push(0);
     }
 
     for seed_address in seed_block_start_addresses {
-        if instruction_index_for_address(instruction_facts, *seed_address).is_some() {
-            block_starts.push(*seed_address);
+        if let Some(instruction_index) = instruction_index_for_address(instruction_facts, *seed_address) {
+            block_start_instruction_slots.push(instruction_index);
         }
     }
 
     for instruction in instruction_facts {
         if starts_new_block_after_instruction(instruction) {
             if let Some(fallthrough_address) = instruction.fallthrough_address() {
-                if instruction_index_for_address(instruction_facts, fallthrough_address).is_some() {
-                    block_starts.push(fallthrough_address);
+                if let Some(instruction_index) = instruction_index_for_address(instruction_facts, fallthrough_address) {
+                    block_start_instruction_slots.push(instruction_index);
                 }
             }
         }
 
         for edge in instruction.edges() {
             if let Some(target_address) = edge.target_address() {
-                if instruction_index_for_address(instruction_facts, target_address).is_some() {
-                    block_starts.push(target_address);
+                if let Some(instruction_index) = instruction_index_for_address(instruction_facts, target_address) {
+                    block_start_instruction_slots.push(instruction_index);
                 }
             }
         }
     }
 
-    block_starts.sort_unstable();
-    block_starts.dedup();
-    block_starts
+    block_start_instruction_slots.sort_unstable();
+    block_start_instruction_slots.dedup();
+    block_start_instruction_slots
 }
 
 fn instruction_index_for_address(
@@ -199,10 +199,9 @@ fn starts_new_block_after_instruction(instruction: &EffectGraphInstructionFacts)
 
 fn build_blocks(
     instruction_facts: &[EffectGraphInstructionFacts],
-    block_start_addresses: &[u64],
+    block_start_instruction_slots: &[usize],
     summary: &mut EffectGraphAuditSummary,
 ) -> Vec<EffectGraphBlock> {
-    let block_start_instruction_slots = block_start_instruction_slots(instruction_facts, block_start_addresses);
     let mut blocks = Vec::with_capacity(block_start_instruction_slots.len());
 
     for (block_start_slot, block_start_instruction_slot) in block_start_instruction_slots.iter().copied().enumerate() {
@@ -291,19 +290,6 @@ fn build_blocks(
     }
 
     blocks
-}
-
-fn block_start_instruction_slots(
-    instruction_facts: &[EffectGraphInstructionFacts],
-    block_start_addresses: &[u64],
-) -> Vec<usize> {
-    let mut block_start_instruction_slots = Vec::with_capacity(block_start_addresses.len());
-    for address in block_start_addresses {
-        if let Some(instruction_index) = instruction_index_for_address(instruction_facts, *address) {
-            block_start_instruction_slots.push(instruction_index);
-        }
-    }
-    block_start_instruction_slots
 }
 
 fn ends_block(instruction: &EffectGraphInstructionFacts) -> bool {

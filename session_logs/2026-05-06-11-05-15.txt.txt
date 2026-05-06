@@ -1,0 +1,18 @@
+Goal: Remove another unnecessary transient vector from common effect-graph construction.
+
+Changes:
+- Effect graph block-start discovery now stores instruction slots directly instead of block-start addresses.
+- Removed the second allocation/pass that translated block-start addresses back into instruction slots before building blocks.
+- Block building now consumes the slot list directly.
+
+Why:
+- The graph builder is part of startup/refinement proof work. It should keep derived facts in compact range/index form instead of materializing address lists that immediately become indices again.
+- This moves common graph construction a little closer to the arena/range model that executable effect blocks need.
+
+Verification:
+- cargo test -p emulation-common-effect-graph
+- cargo test --workspace
+
+Next:
+- Continue collapsing graph summary/publication structures toward compact index/range payloads.
+- Continue deleting caller-owned-step shims and legacy PC-step surfaces when tests can be migrated safely.
