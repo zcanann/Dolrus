@@ -45,13 +45,10 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         match machine.guard_active_tail_bulk_memory_plan(effect_block_runs.bulk_memory_plan()) {
             GbaMachineArm7tdmiBulkMemoryPlanGuardResult::NoPlan => {}
             GbaMachineArm7tdmiBulkMemoryPlanGuardResult::Pass(snapshot) => {
-                let _source_start_address = snapshot.source_start_address();
-                let _destination_start_address = snapshot.destination_start_address();
-                let _data_value = snapshot.data_value();
-                let _transfer_byte_count = snapshot.transfer_byte_count();
                 machine
                     .arm7tdmi_performance_counters
                     .record_runtime_safe_active_block_tail_bulk_memory_plan_guard_pass();
+                machine.try_execute_guarded_active_tail_bulk_memory_plan(effect_block_runs.bulk_memory_plan(), snapshot);
             }
             GbaMachineArm7tdmiBulkMemoryPlanGuardResult::Fail(reason) => {
                 machine

@@ -1,0 +1,24 @@
+Guarded bulk execution fallback checkpoint.
+
+Context:
+- Continued the GBA performance architecture push toward executable effect blocks from analyzed ARM code.
+- Picked up after guarded active-tail bulk memory plan accounting: imported plans could be probed and guarded, but there was still no explicit execution boundary.
+
+Changes:
+- Added an active-tail bulk memory plan execution module in the GBA machine layer.
+- Wired guard-passing active-tail bulk memory plans into a deliberate executor hook.
+- The hook records a runtime-safe executable-candidate counter, records the planned transfer byte count/max, and then deliberately falls back to the existing active-tail path.
+- Added fallback execution accounting so boot-smoke diagnostics can distinguish "guard passed but execution not implemented yet" from guard rejection.
+- Exposed the new execution candidate/fallback counters through headless boot-smoke diagnostics and the performance summary line.
+- Added tests for candidate-then-fallback execution accounting and reset behavior.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine bulk_memory_plan_execution
+- cargo test -p emulation-gba-machine runtime_safe_active_tail_stitch_counters_reset_while_preserving_enabled_flag
+- cargo test -p app-headless parse_boot_smoke_options_accepts_performance_counter_step_collection
+- cargo test --workspace
+
+Next:
+- Replace the deliberate fallback for a tightly scoped first case: guarded RAM-only fill plans with direct writable-memory support.
+- Keep all unsupported plans falling back with counters, then broaden to copy plans once fill execution proves out.

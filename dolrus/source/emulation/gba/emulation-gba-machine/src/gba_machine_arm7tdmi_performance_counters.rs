@@ -1214,6 +1214,10 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     runtime_safe_active_block_tail_bulk_memory_plan_guard_pass_count: u64,
     runtime_safe_active_block_tail_bulk_memory_plan_guard_fail_count: u64,
     runtime_safe_active_block_tail_bulk_memory_plan_guard_fail_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_BULK_MEMORY_PLAN_GUARD_FAIL_REASON_COUNT],
+    runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_count: u64,
+    runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_transfer_byte_count: u64,
+    runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_max_transfer_byte_count: u64,
+    runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count: u64,
     runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit_count: u64,
     runtime_safe_active_block_tail_preproved_runtime_safe_cursor_instruction_count: u64,
     runtime_safe_active_block_tail_preproved_runtime_safe_cursor_max_instruction_count: u64,
@@ -1413,6 +1417,22 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         self
     ) -> [u64; GBA_MACHINE_ARM7TDMI_BULK_MEMORY_PLAN_GUARD_FAIL_REASON_COUNT] {
         self.runtime_safe_active_block_tail_bulk_memory_plan_guard_fail_reason_counts
+    }
+
+    pub const fn runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_transfer_byte_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_transfer_byte_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_max_transfer_byte_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_max_transfer_byte_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count
     }
 
     pub const fn runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit_count(self) -> u64 {
@@ -2152,6 +2172,34 @@ impl GbaMachineArm7tdmiPerformanceCounters {
                 .saturating_add(1);
             self.runtime_safe_active_block_tail_bulk_memory_plan_guard_fail_reason_counts[reason.index()] =
                 self.runtime_safe_active_block_tail_bulk_memory_plan_guard_fail_reason_counts[reason.index()].saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate(
+        &mut self,
+        _plan: EffectGraphBulkMemoryPlan,
+        transfer_byte_count: u64,
+    ) {
+        if self.enabled {
+            self.runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_count = self
+                .runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_count
+                .saturating_add(1);
+            self.runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_transfer_byte_count = self
+                .runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_transfer_byte_count
+                .saturating_add(transfer_byte_count);
+            self.runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_max_transfer_byte_count = self
+                .runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_max_transfer_byte_count
+                .max(transfer_byte_count);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback(&mut self) {
+        if self.enabled {
+            self.runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count = self
+                .runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count
+                .saturating_add(1);
         }
     }
 
@@ -3412,6 +3460,8 @@ mod tests {
         counters.record_runtime_safe_active_block_tail_bulk_memory_plan_probe(EffectGraphBulkMemoryPlan::default());
         counters.record_runtime_safe_active_block_tail_bulk_memory_plan_guard_pass();
         counters.record_runtime_safe_active_block_tail_bulk_memory_plan_guard_fail(GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason::AddressRangeOverflow);
+        counters.record_runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate(EffectGraphBulkMemoryPlan::default(), 8);
+        counters.record_runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback();
         counters.record_runtime_safe_active_block_tail_preproved_direct_safe_cursor_hit(5);
         counters.record_runtime_safe_active_block_tail_preproved_direct_safe_cursor_proof_miss();
         counters.record_runtime_safe_active_block_tail_preproved_direct_safe_span_candidate(4);
@@ -3450,6 +3500,16 @@ mod tests {
                 [GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason::AddressRangeOverflow.index()],
             1
         );
+        assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_count(), 1);
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_transfer_byte_count(),
+            8
+        );
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_max_transfer_byte_count(),
+            8
+        );
+        assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count(), 1);
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_hit_count(), 1);
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_instruction_count(), 5);
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_max_instruction_count(), 5);
@@ -3518,6 +3578,16 @@ mod tests {
                 [GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason::AddressRangeOverflow.index()],
             0
         );
+        assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_count(), 0);
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_transfer_byte_count(),
+            0
+        );
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_max_transfer_byte_count(),
+            0
+        );
+        assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_hit_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_instruction_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_max_instruction_count(), 0);
