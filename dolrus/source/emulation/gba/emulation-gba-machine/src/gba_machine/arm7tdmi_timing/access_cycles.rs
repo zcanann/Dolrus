@@ -271,6 +271,7 @@ pub(super) fn instruction_fetch_access_cycle_count_for_region(
     timing_surface.instruction_fetch_access_cycle_count(access_region, access_width, access_kind)
 }
 
+#[cfg(test)]
 pub(super) fn instruction_fetch_access_cycle_count_for_register_bank(
     register_bank: &GbaIoRegisterBank,
     address: u32,
@@ -294,6 +295,7 @@ pub(super) fn instruction_fetch_waitstate_cycle_count_for_region(
     timing_surface.instruction_fetch_waitstate_cycle_count(access_region, access_width, access_kind)
 }
 
+#[cfg(test)]
 pub(super) fn instruction_fetch_waitstate_cycle_count_for_register_bank(
     register_bank: &GbaIoRegisterBank,
     address: u32,

@@ -1,6 +1,7 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::ArmExecutionMode;
+#[cfg(test)]
 use emulation_gba_io::GbaIoRegisterBank;
 
 use super::{
@@ -539,6 +540,7 @@ struct GbaMachineArm7tdmiDataAccessTimingRecord {
 }
 
 impl GbaMachineArm7tdmiInstructionCycleCounter {
+    #[cfg(test)]
     pub(crate) fn new(
         fetch_kind: GbaMachineArm7tdmiFetchKind,
         instruction_address: u32,
@@ -641,6 +643,7 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn record_instruction_fetch_with_current_timing_surface(
         &mut self,
         address: u32,
@@ -666,6 +669,7 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn record_instruction_fetch(
         &mut self,
         register_bank: &GbaIoRegisterBank,
@@ -684,6 +688,7 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         self.record_data_access_with_current_timing_surface(address, access_width, GbaMachineArm7tdmiAccessSource::DataLoad)
     }
 
+    #[cfg(test)]
     pub(crate) fn record_data_load(
         &mut self,
         register_bank: &GbaIoRegisterBank,
@@ -714,6 +719,7 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         self.record_data_access_prefetch_overlap_with_current_timing_surface(data_access)
     }
 
+    #[cfg(test)]
     pub(crate) fn record_data_store(
         &mut self,
         register_bank: &GbaIoRegisterBank,
@@ -780,6 +786,7 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn record_control_transfer_pipeline_refill(
         &mut self,
         register_bank: &GbaIoRegisterBank,
@@ -799,6 +806,7 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn record_prefetchable_wait_cycles(
         &mut self,
         register_bank: &GbaIoRegisterBank,
@@ -829,6 +837,7 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         self.accumulate_cycle_count(fetch_penalty_cycle_count)
     }
 
+    #[cfg(test)]
     pub(crate) fn record_data_access_fetch_penalty(
         &mut self,
         register_bank: &GbaIoRegisterBank,
@@ -895,6 +904,7 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn record_block_data_transfer_timing_correction(
         &mut self,
         register_bank: &GbaIoRegisterBank,
@@ -1026,6 +1036,7 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
         prefetch_cycle_credit
     }
 
+    #[cfg(test)]
     fn consume_game_pak_prefetched_fetch_cycle_credit(
         &mut self,
         address: u32,

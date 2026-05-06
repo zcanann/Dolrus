@@ -324,6 +324,7 @@ pub(super) fn advance_eventless_runtime_cycles(
     Ok(())
 }
 
+#[cfg(test)]
 pub(super) fn try_advance_runtime_eventlessly(
     machine: &mut GbaMachine,
     active_cycle_count: u32,

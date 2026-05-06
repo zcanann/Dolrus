@@ -134,6 +134,7 @@ impl Arm7tdmiBlockLocalAddressRange {
         self.start_address
     }
 
+    #[cfg(test)]
     pub(super) const fn byte_count(self) -> u32 {
         self.byte_count
     }

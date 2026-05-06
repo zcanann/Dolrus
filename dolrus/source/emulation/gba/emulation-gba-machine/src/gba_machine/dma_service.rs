@@ -199,6 +199,7 @@ impl GbaMachine {
             })
     }
 
+    #[cfg(test)]
     pub(super) fn service_all_pending_dma_transfers_with_audio_mmio_replay_summary(&mut self) -> Result<GbaMachineDmaServiceSummary, DolrusError> {
         self.service_all_pending_dma_transfers_with_audio_mmio_replay_summary_and_diagnostics(true)
     }

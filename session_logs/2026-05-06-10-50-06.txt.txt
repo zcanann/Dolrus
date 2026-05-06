@@ -1,0 +1,17 @@
+Goal: Continue the controlled burn toward effect-proven execution, keeping production surfaces focused on reusable step_into/outcome storage, timing surfaces, and effect/runtime proofs.
+
+Changes:
+- Gated test-only machine helper surfaces behind cfg(test): register-bank instruction fetch timing wrappers, register-bank instruction cycle counter convenience wrappers, eventless runtime advance helper, DMA replay summary shim, local block range byte_count, and the prefetch-credit helper/import that only those wrappers needed.
+- Kept production code on explicit timing-surface/runtime-service paths instead of retaining older register-bank probe APIs.
+
+Why:
+- The effect execution model needs small, reusable, arena/handle-friendly runtime surfaces. These older helpers were production-visible compatibility/test shims and made the machine API look more line-emulator-shaped than it needs to be.
+- This pass did not change runtime behavior; it trims release surface area so the next effect-block executor work has fewer legacy paths to account for.
+
+Verification:
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next:
+- Continue scanning the recent effect/timing/runtime files for remaining production-visible test shims and dead compatibility paths.
+- Keep migrating tests off crate-local GbaMachine::step so the last owned public step convenience can be deleted rather than merely cfg(test)-gated.
