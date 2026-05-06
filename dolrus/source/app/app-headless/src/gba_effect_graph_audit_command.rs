@@ -1,8 +1,8 @@
 use anyhow::{Context, Result, bail};
 use emulation_common_effect_graph::{
-    EffectGraphAuditSummary, EffectGraphBulkMemoryPlanKind, EffectGraphBulkMemoryPlans, EffectGraphDenseMemoryExecutorContract,
-    EffectGraphDenseMemoryExecutorContracts, EffectGraphDenseMemoryExecutorKind, EffectGraphExecutableEffectBlockHandle,
-    EffectGraphExecutableSpanLoweringClass, EffectGraphMemoryEffectPattern, EffectGraphSummaryBundle,
+    EffectGraphAuditSummary, EffectGraphBulkMemoryPlanKind, EffectGraphBulkMemoryPlans, EffectGraphDenseMemoryExecutorContracts,
+    EffectGraphDenseMemoryExecutorKind, EffectGraphExecutableEffectBlockHandle, EffectGraphExecutableSpanLoweringClass, EffectGraphMemoryEffectPattern,
+    EffectGraphPreparedSummaryBundle, EffectGraphSummaryBundle,
 };
 use runtime_gba_session::{RuntimeGbaEffectGraphBundleStats, build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses};
 use serde::Serialize;
@@ -108,27 +108,28 @@ struct SerializableEffectGraphBulkMemoryPlanKindSummary {
 
 impl SerializableEffectGraphBundleSummary {
     fn from_bundle_and_stats(
-        bundle: &EffectGraphSummaryBundle,
+        prepared_bundle: &EffectGraphPreparedSummaryBundle,
         stats: RuntimeGbaEffectGraphBundleStats,
     ) -> Self {
-        let dense_memory_executor_contracts = EffectGraphDenseMemoryExecutorContracts::from_bundle(bundle);
-        let bulk_memory_plans = EffectGraphBulkMemoryPlans::from_bundle_and_contracts(bundle, &dense_memory_executor_contracts);
+        let bundle = prepared_bundle.summary_bundle();
+        let dense_memory_executor_contracts = prepared_bundle.dense_memory_executor_contracts();
+        let bulk_memory_plans = prepared_bundle.bulk_memory_plans();
         Self {
             generation: stats.generation(),
             summary_count: stats.summary_count(),
             dependency_count: stats.dependency_count(),
             lookup_record_count: stats.lookup_record_count(),
             executable_span_count: stats.executable_span_count(),
-            executable_effect_block_count: bundle.executable_effect_blocks().len(),
+            executable_effect_block_count: stats.executable_effect_block_count(),
             dense_executable_effect_block_count: dense_executable_effect_block_count(bundle),
             mixed_executable_effect_block_count: mixed_executable_effect_block_count(bundle),
-            dense_memory_executor_contract_count: dense_memory_executor_contracts.contract_count(),
-            bulk_memory_plan_count: bulk_memory_plans.plan_count(),
+            dense_memory_executor_contract_count: stats.dense_memory_executor_contract_count(),
+            bulk_memory_plan_count: stats.bulk_memory_plan_count(),
             executable_span_lowering_classes: executable_span_lowering_class_summaries(bundle),
             executable_span_memory_effect_patterns: executable_span_memory_effect_pattern_summaries(bundle),
             executable_effect_block_memory_effect_patterns: executable_effect_block_memory_effect_pattern_summaries(bundle),
-            dense_memory_executor_contract_kinds: dense_memory_executor_contract_kind_summaries(bundle),
-            bulk_memory_plan_kinds: bulk_memory_plan_kind_summaries(bundle, &bulk_memory_plans),
+            dense_memory_executor_contract_kinds: dense_memory_executor_contract_kind_summaries(bundle, dense_memory_executor_contracts),
+            bulk_memory_plan_kinds: bulk_memory_plan_kind_summaries(bundle, bulk_memory_plans),
             first_summary_usable: stats.first_summary_usable(),
         }
     }
@@ -195,7 +196,10 @@ fn executable_effect_block_memory_effect_pattern_summaries(
     ]
 }
 
-fn dense_memory_executor_contract_kind_summaries(bundle: &EffectGraphSummaryBundle) -> Vec<SerializableEffectGraphDenseMemoryExecutorContractKindSummary> {
+fn dense_memory_executor_contract_kind_summaries(
+    bundle: &EffectGraphSummaryBundle,
+    contracts: &EffectGraphDenseMemoryExecutorContracts,
+) -> Vec<SerializableEffectGraphDenseMemoryExecutorContractKindSummary> {
     let mut fill = SerializableEffectGraphDenseMemoryExecutorContractKindSummary {
         label: "fill",
         contract_count: 0,
@@ -217,15 +221,12 @@ fn dense_memory_executor_contract_kind_summaries(bundle: &EffectGraphSummaryBund
         instruction_count: 0,
     };
 
-    for (effect_block_index, effect_block) in bundle.executable_effect_blocks().iter().copied().enumerate() {
+    for (effect_block_index, _effect_block) in bundle.executable_effect_blocks().iter().enumerate() {
         let Some(effect_block_index) = u32::try_from(effect_block_index).ok() else {
             continue;
         };
-        let Some(contract) =
-            EffectGraphDenseMemoryExecutorContract::from_effect_block(EffectGraphExecutableEffectBlockHandle::new(effect_block_index), effect_block)
-        else {
-            continue;
-        };
+        let effect_block_handle = EffectGraphExecutableEffectBlockHandle::new(effect_block_index);
+        let contract = *contracts.contract(contracts.contract_handle_for_effect_block(effect_block_handle));
         let summary = match contract.kind() {
             EffectGraphDenseMemoryExecutorKind::Fill => &mut fill,
             EffectGraphDenseMemoryExecutorKind::TableInit => &mut table_init,
@@ -443,12 +444,12 @@ pub fn run_gba_effect_graph_audit_command(arguments: impl IntoIterator<Item = St
         note: "Static linear ROM code-shape upper bound. Code/data separation, mode switching, and indirect targets require execution-seeded facts.",
         arm_linear: SerializableEffectGraphAuditSummary::from(startup_analysis.arm_linear_summary()),
         arm_linear_bundle: SerializableEffectGraphBundleSummary::from_bundle_and_stats(
-            startup_analysis.arm_linear_bundle(),
+            startup_analysis.arm_linear_prepared_bundle(),
             startup_analysis.arm_linear_bundle_stats(),
         ),
         thumb_linear: SerializableEffectGraphAuditSummary::from(startup_analysis.thumb_linear_summary()),
         thumb_linear_bundle: SerializableEffectGraphBundleSummary::from_bundle_and_stats(
-            startup_analysis.thumb_linear_bundle(),
+            startup_analysis.thumb_linear_prepared_bundle(),
             startup_analysis.thumb_linear_bundle_stats(),
         ),
     };

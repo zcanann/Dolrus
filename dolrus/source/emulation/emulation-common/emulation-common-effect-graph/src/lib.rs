@@ -4,6 +4,7 @@ mod effect_graph_bulk_memory_plan;
 mod effect_graph_dependency;
 mod effect_graph_executor_contract;
 mod effect_graph_instruction;
+mod effect_graph_prepared_summary_bundle;
 mod effect_graph_region;
 mod effect_graph_snapshot;
 mod effect_graph_summary_bundle;
@@ -17,6 +18,7 @@ pub use effect_graph_instruction::{
     EffectGraphEdge, EffectGraphEdgeKind, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind,
     EffectGraphMemoryEffectLayout, EffectGraphMemoryEffectPattern, EffectGraphMemoryOperandShape, EffectInstructionSet,
 };
+pub use effect_graph_prepared_summary_bundle::EffectGraphPreparedSummaryBundle;
 pub use effect_graph_region::{EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability, EffectGraphNormalizedRegion, EffectGraphRegionIndex};
 pub use effect_graph_snapshot::EffectGraphExecutionSnapshot;
 pub use effect_graph_summary_bundle::{

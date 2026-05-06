@@ -1,0 +1,27 @@
+Session: 2026-05-06 15:45:47
+
+Goal
+- Thread graph-derived dense executor contracts and bulk memory plans into startup-prepared GBA effect graph facts instead of leaving them as audit-only recomputation.
+
+Changes
+- Added `EffectGraphPreparedSummaryBundle` in `emulation-common-effect-graph`.
+- The prepared bundle owns a summary bundle, dense memory executor contracts, and bulk memory plans as one immutable artifact.
+- Runtime GBA startup analysis now carries prepared ARM and Thumb bundles while preserving the existing `arm_linear_bundle()` / `thumb_linear_bundle()` accessors.
+- `RuntimeGbaEffectGraphBundleStats` now reports executable effect block, dense executor contract, and bulk memory plan counts from the prepared artifact.
+- Updated the headless audit command to consume prepared startup bundles instead of rebuilding dense contracts and bulk plans locally.
+- Added a startup-analysis regression that builds a real dense ARM fill shape and verifies it becomes a nonzero bulk memory plan.
+
+Why
+- This answers the contract concern directly: the common contract is not duplicate GBA-local effect-block bookkeeping, and it is now prepared once with the summary bundle that runtime already publishes/caches.
+- The next machine-side consumer can ask startup/shared ROM facts for no-op-safe handles and plans without redoing graph lowering in the foreground path.
+
+Verification
+- `cargo fmt`
+- `cargo test -p emulation-common-effect-graph`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis`
+- `cargo test -p app-headless gba_effect_graph_audit_command`
+- `cargo test --workspace`
+
+Next
+- Add a GBA-machine import surface for prepared bulk memory plans keyed by static ROM effect-block entry/mode, initially as a cheap lookup/no-op fallback with no execution widening.
+- After import exists, lower the first fill/copy plan into a machine-local executable effect block path behind strict guards.

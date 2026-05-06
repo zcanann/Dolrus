@@ -1,8 +1,8 @@
 use emulation_common_effect_graph::{
     EffectGraphAuditSummary, EffectGraphBuildReport, EffectGraphEdge, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability,
     EffectGraphExecutionSnapshot, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind,
-    EffectGraphMemoryOperandShape, EffectGraphNormalizedRegion, EffectGraphSummaryBundle, EffectGraphSummaryHandle, EffectGraphSummaryRecord,
-    EffectInstructionSet, build_effect_graph_audit_with_seed_addresses, build_effect_graph_summary_bundle_from_blocks,
+    EffectGraphMemoryOperandShape, EffectGraphNormalizedRegion, EffectGraphPreparedSummaryBundle, EffectGraphSummaryBundle, EffectGraphSummaryHandle,
+    EffectGraphSummaryRecord, EffectInstructionSet, build_effect_graph_audit_with_seed_addresses, build_effect_graph_summary_bundle_from_blocks,
 };
 use rayon::prelude::*;
 use std::thread;
@@ -21,6 +21,9 @@ pub struct RuntimeGbaEffectGraphBundleStats {
     dependency_count: usize,
     lookup_record_count: usize,
     executable_span_count: usize,
+    executable_effect_block_count: usize,
+    dense_memory_executor_contract_count: usize,
+    bulk_memory_plan_count: usize,
     first_summary_usable: bool,
 }
 
@@ -43,6 +46,18 @@ impl RuntimeGbaEffectGraphBundleStats {
 
     pub const fn executable_span_count(self) -> usize {
         self.executable_span_count
+    }
+
+    pub const fn executable_effect_block_count(self) -> usize {
+        self.executable_effect_block_count
+    }
+
+    pub const fn dense_memory_executor_contract_count(self) -> usize {
+        self.dense_memory_executor_contract_count
+    }
+
+    pub const fn bulk_memory_plan_count(self) -> usize {
+        self.bulk_memory_plan_count
     }
 
     pub const fn first_summary_usable(self) -> bool {
@@ -83,10 +98,10 @@ impl RuntimeGbaEffectGraphSummaryHit {
 pub struct RuntimeGbaEffectGraphStartupAnalysis {
     audited_byte_count: usize,
     arm_linear_summary: EffectGraphAuditSummary,
-    arm_linear_bundle: EffectGraphSummaryBundle,
+    arm_linear_prepared_bundle: EffectGraphPreparedSummaryBundle,
     arm_linear_bundle_stats: RuntimeGbaEffectGraphBundleStats,
     thumb_linear_summary: EffectGraphAuditSummary,
-    thumb_linear_bundle: EffectGraphSummaryBundle,
+    thumb_linear_prepared_bundle: EffectGraphPreparedSummaryBundle,
     thumb_linear_bundle_stats: RuntimeGbaEffectGraphBundleStats,
 }
 
@@ -100,7 +115,11 @@ impl RuntimeGbaEffectGraphStartupAnalysis {
     }
 
     pub const fn arm_linear_bundle(&self) -> &EffectGraphSummaryBundle {
-        &self.arm_linear_bundle
+        self.arm_linear_prepared_bundle.summary_bundle()
+    }
+
+    pub const fn arm_linear_prepared_bundle(&self) -> &EffectGraphPreparedSummaryBundle {
+        &self.arm_linear_prepared_bundle
     }
 
     pub const fn arm_linear_bundle_stats(&self) -> RuntimeGbaEffectGraphBundleStats {
@@ -112,7 +131,11 @@ impl RuntimeGbaEffectGraphStartupAnalysis {
     }
 
     pub const fn thumb_linear_bundle(&self) -> &EffectGraphSummaryBundle {
-        &self.thumb_linear_bundle
+        self.thumb_linear_prepared_bundle.summary_bundle()
+    }
+
+    pub const fn thumb_linear_prepared_bundle(&self) -> &EffectGraphPreparedSummaryBundle {
+        &self.thumb_linear_prepared_bundle
     }
 
     pub const fn thumb_linear_bundle_stats(&self) -> RuntimeGbaEffectGraphBundleStats {
@@ -126,8 +149,8 @@ impl RuntimeGbaEffectGraphStartupAnalysis {
         execution_snapshot: &EffectGraphExecutionSnapshot<'_>,
     ) -> Option<RuntimeGbaEffectGraphSummaryHit> {
         let summary_bundle = match instruction_set {
-            EffectInstructionSet::ARM7TDMI_ARM => &self.arm_linear_bundle,
-            EffectInstructionSet::ARM7TDMI_THUMB => &self.thumb_linear_bundle,
+            EffectInstructionSet::ARM7TDMI_ARM => self.arm_linear_bundle(),
+            EffectInstructionSet::ARM7TDMI_THUMB => self.thumb_linear_bundle(),
             _ => return None,
         };
         let summary_handle = summary_bundle.summary_handle_for_entry(entry_address, instruction_set)?;
@@ -144,8 +167,8 @@ impl RuntimeGbaEffectGraphStartupAnalysis {
         execution_snapshot: &EffectGraphExecutionSnapshot<'_>,
     ) -> Option<RuntimeGbaEffectGraphSummaryHit> {
         let summary_bundle = match instruction_set {
-            EffectInstructionSet::ARM7TDMI_ARM => &self.arm_linear_bundle,
-            EffectInstructionSet::ARM7TDMI_THUMB => &self.thumb_linear_bundle,
+            EffectInstructionSet::ARM7TDMI_ARM => self.arm_linear_bundle(),
+            EffectInstructionSet::ARM7TDMI_THUMB => self.thumb_linear_bundle(),
             _ => return None,
         };
         let summary_handle = summary_bundle.summary_handle_containing_address(address, instruction_set)?;
@@ -161,8 +184,8 @@ impl RuntimeGbaEffectGraphStartupAnalysis {
         instruction_set: EffectInstructionSet,
     ) -> Option<RuntimeGbaEffectGraphSummaryHit> {
         let summary_bundle = match instruction_set {
-            EffectInstructionSet::ARM7TDMI_ARM => &self.arm_linear_bundle,
-            EffectInstructionSet::ARM7TDMI_THUMB => &self.thumb_linear_bundle,
+            EffectInstructionSet::ARM7TDMI_ARM => self.arm_linear_bundle(),
+            EffectInstructionSet::ARM7TDMI_THUMB => self.thumb_linear_bundle(),
             _ => return None,
         };
         let summary_handle = summary_bundle.summary_handle_for_entry(entry_address, instruction_set)?;
@@ -176,8 +199,8 @@ impl RuntimeGbaEffectGraphStartupAnalysis {
         instruction_set: EffectInstructionSet,
     ) -> Option<RuntimeGbaEffectGraphSummaryHit> {
         let summary_bundle = match instruction_set {
-            EffectInstructionSet::ARM7TDMI_ARM => &self.arm_linear_bundle,
-            EffectInstructionSet::ARM7TDMI_THUMB => &self.thumb_linear_bundle,
+            EffectInstructionSet::ARM7TDMI_ARM => self.arm_linear_bundle(),
+            EffectInstructionSet::ARM7TDMI_THUMB => self.thumb_linear_bundle(),
             _ => return None,
         };
         let summary_handle = summary_bundle.summary_handle_containing_address(address, instruction_set)?;
@@ -226,16 +249,18 @@ pub fn build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
     let (arm_report, thumb_report) = build_parallel_linear_audit_reports(rom_region, arm_seed_block_start_addresses, thumb_seed_block_start_addresses);
     let (arm_bundle, thumb_bundle) =
         build_parallel_summary_bundles(&execution_snapshot, &arm_report, &thumb_report, GBA_EFFECT_GRAPH_STARTUP_BUNDLE_GENERATION);
-    let arm_bundle_stats = bundle_stats(&arm_bundle, &execution_snapshot);
-    let thumb_bundle_stats = bundle_stats(&thumb_bundle, &execution_snapshot);
+    let arm_linear_prepared_bundle = EffectGraphPreparedSummaryBundle::new(arm_bundle);
+    let thumb_linear_prepared_bundle = EffectGraphPreparedSummaryBundle::new(thumb_bundle);
+    let arm_bundle_stats = bundle_stats(&arm_linear_prepared_bundle, &execution_snapshot);
+    let thumb_bundle_stats = bundle_stats(&thumb_linear_prepared_bundle, &execution_snapshot);
 
     RuntimeGbaEffectGraphStartupAnalysis {
         audited_byte_count,
         arm_linear_summary: arm_report.summary().clone(),
-        arm_linear_bundle: arm_bundle,
+        arm_linear_prepared_bundle,
         arm_linear_bundle_stats: arm_bundle_stats,
         thumb_linear_summary: thumb_report.summary().clone(),
-        thumb_linear_bundle: thumb_bundle,
+        thumb_linear_prepared_bundle,
         thumb_linear_bundle_stats: thumb_bundle_stats,
     }
 }
@@ -261,16 +286,18 @@ pub(crate) fn build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_a
     let (arm_report, thumb_report) = build_parallel_seeded_audit_reports(rom_region, arm_seed_block_start_addresses, thumb_seed_block_start_addresses);
     let (arm_bundle, thumb_bundle) =
         build_parallel_summary_bundles(&execution_snapshot, &arm_report, &thumb_report, GBA_EFFECT_GRAPH_REFINED_BUNDLE_GENERATION);
-    let arm_bundle_stats = bundle_stats(&arm_bundle, &execution_snapshot);
-    let thumb_bundle_stats = bundle_stats(&thumb_bundle, &execution_snapshot);
+    let arm_linear_prepared_bundle = EffectGraphPreparedSummaryBundle::new(arm_bundle);
+    let thumb_linear_prepared_bundle = EffectGraphPreparedSummaryBundle::new(thumb_bundle);
+    let arm_bundle_stats = bundle_stats(&arm_linear_prepared_bundle, &execution_snapshot);
+    let thumb_bundle_stats = bundle_stats(&thumb_linear_prepared_bundle, &execution_snapshot);
 
     RuntimeGbaEffectGraphStartupAnalysis {
         audited_byte_count,
         arm_linear_summary: arm_report.summary().clone(),
-        arm_linear_bundle: arm_bundle,
+        arm_linear_prepared_bundle,
         arm_linear_bundle_stats: arm_bundle_stats,
         thumb_linear_summary: thumb_report.summary().clone(),
-        thumb_linear_bundle: thumb_bundle,
+        thumb_linear_prepared_bundle,
         thumb_linear_bundle_stats: thumb_bundle_stats,
     }
 }
@@ -338,24 +365,33 @@ fn build_parallel_summary_bundles(
 }
 
 fn empty_runtime_gba_effect_graph_startup_analysis(audited_byte_count: usize) -> RuntimeGbaEffectGraphStartupAnalysis {
-    let arm_linear_bundle = EffectGraphSummaryBundle::new(GBA_EFFECT_GRAPH_STARTUP_BUNDLE_GENERATION, Vec::new(), Vec::new());
-    let thumb_linear_bundle = EffectGraphSummaryBundle::new(GBA_EFFECT_GRAPH_STARTUP_BUNDLE_GENERATION, Vec::new(), Vec::new());
+    let arm_linear_prepared_bundle = EffectGraphPreparedSummaryBundle::new(EffectGraphSummaryBundle::new(
+        GBA_EFFECT_GRAPH_STARTUP_BUNDLE_GENERATION,
+        Vec::new(),
+        Vec::new(),
+    ));
+    let thumb_linear_prepared_bundle = EffectGraphPreparedSummaryBundle::new(EffectGraphSummaryBundle::new(
+        GBA_EFFECT_GRAPH_STARTUP_BUNDLE_GENERATION,
+        Vec::new(),
+        Vec::new(),
+    ));
 
     RuntimeGbaEffectGraphStartupAnalysis {
         audited_byte_count,
         arm_linear_summary: EffectGraphAuditSummary::default(),
         arm_linear_bundle_stats: RuntimeGbaEffectGraphBundleStats::default(),
-        arm_linear_bundle,
+        arm_linear_prepared_bundle,
         thumb_linear_summary: EffectGraphAuditSummary::default(),
         thumb_linear_bundle_stats: RuntimeGbaEffectGraphBundleStats::default(),
-        thumb_linear_bundle,
+        thumb_linear_prepared_bundle,
     }
 }
 
 fn bundle_stats(
-    bundle: &EffectGraphSummaryBundle,
+    prepared_bundle: &EffectGraphPreparedSummaryBundle,
     execution_snapshot: &EffectGraphExecutionSnapshot<'_>,
 ) -> RuntimeGbaEffectGraphBundleStats {
+    let bundle = prepared_bundle.summary_bundle();
     let first_summary_usable = bundle
         .summaries()
         .first()
@@ -367,6 +403,11 @@ fn bundle_stats(
         dependency_count: bundle.dependencies().len(),
         lookup_record_count: bundle.lookup_records().len(),
         executable_span_count: bundle.executable_spans().len(),
+        executable_effect_block_count: bundle.executable_effect_blocks().len(),
+        dense_memory_executor_contract_count: prepared_bundle
+            .dense_memory_executor_contracts()
+            .contract_count(),
+        bulk_memory_plan_count: prepared_bundle.bulk_memory_plans().plan_count(),
         first_summary_usable,
     }
 }
@@ -926,7 +967,7 @@ mod tests {
         build_runtime_gba_effect_graph_startup_analysis, build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses, classify_arm_instruction,
         classify_thumb_instruction,
     };
-    use emulation_common_effect_graph::{EffectGraphInstructionClass, EffectGraphMemoryEffectKind, EffectInstructionSet};
+    use emulation_common_effect_graph::{EffectGraphBulkMemoryPlanKind, EffectGraphInstructionClass, EffectGraphMemoryEffectKind, EffectInstructionSet};
 
     #[test]
     fn arm_branch_opcode_emits_branch_edge() {
@@ -1059,6 +1100,22 @@ mod tests {
         );
         assert!(analysis.arm_linear_bundle_stats().first_summary_usable());
         assert!(analysis.thumb_linear_bundle_stats().first_summary_usable());
+        assert_eq!(
+            analysis
+                .arm_linear_bundle_stats()
+                .dense_memory_executor_contract_count(),
+            analysis
+                .arm_linear_prepared_bundle()
+                .dense_memory_executor_contracts()
+                .contract_count()
+        );
+        assert_eq!(
+            analysis.thumb_linear_bundle_stats().bulk_memory_plan_count(),
+            analysis
+                .thumb_linear_prepared_bundle()
+                .bulk_memory_plans()
+                .plan_count()
+        );
         assert!(
             analysis
                 .summary_for_entry(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, EffectInstructionSet::ARM7TDMI_ARM)
@@ -1069,6 +1126,37 @@ mod tests {
                 .summary_containing_address(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 2, EffectInstructionSet::ARM7TDMI_THUMB)
                 .is_some()
         );
+    }
+
+    #[test]
+    fn startup_analysis_prepares_bulk_memory_plans_from_dense_effect_blocks() {
+        let mut rom_bytes = vec![0u8; 8];
+        rom_bytes[0..4].copy_from_slice(&0xE581_2000u32.to_le_bytes());
+        rom_bytes[4..8].copy_from_slice(&0xE581_2004u32.to_le_bytes());
+
+        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+        let prepared_bundle = analysis.arm_linear_prepared_bundle();
+        let effect_block_handle = prepared_bundle
+            .summary_bundle()
+            .executable_spans()
+            .iter()
+            .find_map(|span| span.executable_effect_block_handle())
+            .expect("dense fill effect block");
+        let plan = *prepared_bundle.bulk_memory_plans().plan(
+            prepared_bundle
+                .bulk_memory_plans()
+                .plan_handle_for_effect_block(effect_block_handle),
+        );
+
+        assert_eq!(
+            analysis
+                .arm_linear_bundle_stats()
+                .dense_memory_executor_contract_count(),
+            1
+        );
+        assert_eq!(analysis.arm_linear_bundle_stats().bulk_memory_plan_count(), 1);
+        assert_eq!(plan.kind(), EffectGraphBulkMemoryPlanKind::Fill);
+        assert_eq!(plan.transfer_byte_count(), 8);
     }
 
     #[test]
