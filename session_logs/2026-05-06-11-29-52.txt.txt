@@ -1,0 +1,18 @@
+Goal:
+- Reduce shared ROM block preproof publication cloning while keeping immutable block facts shared.
+
+Changes:
+- Changed shared ROM block metadata to store decoded block ops as `Arc<[DecodedBlockOp]>`.
+
+Why:
+- Preproof upgrades still publish a replacement shared ROM metadata record today, but the decoded ops are immutable after compile.
+- Sharing the op slice means those replacement metadata records stop duplicating the decoded opcode/fact payload; only the prepared preproof metadata is copied for the upgrade.
+- This is a small step toward the desired split: immutable proven block facts shared once, mutable/preproved effect-run facts updated separately.
+
+Verification:
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next:
+- Keep working toward a smaller shared ROM preproof overlay so upgrades do not clone the prepared op slice either.
+- Continue scanning runtime/session code for owned scratch that should be arena, handle, or recycled storage.

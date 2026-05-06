@@ -423,7 +423,7 @@ struct Arm7tdmiSharedRomBlockMetadata {
     execution_mode: ArmExecutionMode,
     exit_kind: Arm7tdmiBlockExitKind,
     prefix_metadata: DecodedBlockPrefixMetadata,
-    ops: Box<[DecodedBlockOp]>,
+    ops: Arc<[DecodedBlockOp]>,
     prepared_metadata: Arm7tdmiSharedRomBlockPreparedMetadata,
 }
 
@@ -441,7 +441,7 @@ impl Arm7tdmiSharedRomBlockMetadata {
             execution_mode,
             exit_kind,
             prefix_metadata,
-            ops: ops.into_boxed_slice(),
+            ops: Arc::from(ops.into_boxed_slice()),
             prepared_metadata,
         })
     }
