@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, bail};
-use emulation_common_effect_graph::EffectGraphAuditSummary;
+use emulation_common_effect_graph::{EffectGraphAuditSummary, EffectGraphExecutableSpanLoweringClass, EffectGraphSummaryBundle};
 use runtime_gba_session::{RuntimeGbaEffectGraphBundleStats, build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses};
 use serde::Serialize;
 use std::{
@@ -59,20 +59,68 @@ struct SerializableEffectGraphBundleSummary {
     dependency_count: usize,
     lookup_record_count: usize,
     executable_span_count: usize,
+    executable_span_lowering_classes: Vec<SerializableEffectGraphExecutableSpanLoweringClassSummary>,
     first_summary_usable: bool,
 }
 
+#[derive(Clone, Debug, Serialize)]
+struct SerializableEffectGraphExecutableSpanLoweringClassSummary {
+    label: &'static str,
+    span_count: usize,
+    instruction_count: u64,
+}
+
 impl SerializableEffectGraphBundleSummary {
-    const fn from_stats(stats: RuntimeGbaEffectGraphBundleStats) -> Self {
+    fn from_bundle_and_stats(
+        bundle: &EffectGraphSummaryBundle,
+        stats: RuntimeGbaEffectGraphBundleStats,
+    ) -> Self {
         Self {
             generation: stats.generation(),
             summary_count: stats.summary_count(),
             dependency_count: stats.dependency_count(),
             lookup_record_count: stats.lookup_record_count(),
             executable_span_count: stats.executable_span_count(),
+            executable_span_lowering_classes: executable_span_lowering_class_summaries(bundle),
             first_summary_usable: stats.first_summary_usable(),
         }
     }
+}
+
+fn executable_span_lowering_class_summaries(bundle: &EffectGraphSummaryBundle) -> Vec<SerializableEffectGraphExecutableSpanLoweringClassSummary> {
+    let mut straight_line_register_only = SerializableEffectGraphExecutableSpanLoweringClassSummary {
+        label: "straight_line_register_only",
+        span_count: 0,
+        instruction_count: 0,
+    };
+    let mut straight_line_memory_effect = SerializableEffectGraphExecutableSpanLoweringClassSummary {
+        label: "straight_line_memory_effect",
+        span_count: 0,
+        instruction_count: 0,
+    };
+    let mut first_memory_effect_tail = SerializableEffectGraphExecutableSpanLoweringClassSummary {
+        label: "first_memory_effect_tail",
+        span_count: 0,
+        instruction_count: 0,
+    };
+
+    for span in bundle.executable_spans() {
+        let summary = match span.lowering_class() {
+            EffectGraphExecutableSpanLoweringClass::StraightLineRegisterOnly => &mut straight_line_register_only,
+            EffectGraphExecutableSpanLoweringClass::StraightLineMemoryEffect => &mut straight_line_memory_effect,
+            EffectGraphExecutableSpanLoweringClass::FirstMemoryEffectTail => &mut first_memory_effect_tail,
+        };
+        summary.span_count = summary.span_count.saturating_add(1);
+        summary.instruction_count = summary
+            .instruction_count
+            .saturating_add(u64::from(span.instruction_count()));
+    }
+
+    vec![
+        straight_line_memory_effect,
+        first_memory_effect_tail,
+        straight_line_register_only,
+    ]
 }
 
 impl From<&EffectGraphAuditSummary> for SerializableEffectGraphAuditSummary {
@@ -120,9 +168,15 @@ pub fn run_gba_effect_graph_audit_command(arguments: impl IntoIterator<Item = St
         thumb_seed_block_start_address_count: options.thumb_seed_block_start_addresses.len(),
         note: "Static linear ROM code-shape upper bound. Code/data separation, mode switching, and indirect targets require execution-seeded facts.",
         arm_linear: SerializableEffectGraphAuditSummary::from(startup_analysis.arm_linear_summary()),
-        arm_linear_bundle: SerializableEffectGraphBundleSummary::from_stats(startup_analysis.arm_linear_bundle_stats()),
+        arm_linear_bundle: SerializableEffectGraphBundleSummary::from_bundle_and_stats(
+            startup_analysis.arm_linear_bundle(),
+            startup_analysis.arm_linear_bundle_stats(),
+        ),
         thumb_linear: SerializableEffectGraphAuditSummary::from(startup_analysis.thumb_linear_summary()),
-        thumb_linear_bundle: SerializableEffectGraphBundleSummary::from_stats(startup_analysis.thumb_linear_bundle_stats()),
+        thumb_linear_bundle: SerializableEffectGraphBundleSummary::from_bundle_and_stats(
+            startup_analysis.thumb_linear_bundle(),
+            startup_analysis.thumb_linear_bundle_stats(),
+        ),
     };
 
     print_gba_effect_graph_audit_report(&report);
@@ -238,15 +292,25 @@ fn print_bundle_summary(
     summary: &SerializableEffectGraphBundleSummary,
 ) {
     println!(
-        "{}: generation={} summaries={} dependencies={} lookup_records={} executable_spans={} first_summary_usable={}",
+        "{}: generation={} summaries={} dependencies={} lookup_records={} executable_spans={} lowerings=[{}] first_summary_usable={}",
         label,
         summary.generation,
         summary.summary_count,
         summary.dependency_count,
         summary.lookup_record_count,
         summary.executable_span_count,
+        executable_span_lowering_class_summary_label(&summary.executable_span_lowering_classes),
         summary.first_summary_usable
     );
+}
+
+fn executable_span_lowering_class_summary_label(summaries: &[SerializableEffectGraphExecutableSpanLoweringClassSummary]) -> String {
+    let labels: Vec<_> = summaries
+        .iter()
+        .filter(|summary| summary.span_count != 0)
+        .map(|summary| format!("{}={}/{}", summary.label, summary.span_count, summary.instruction_count))
+        .collect();
+    if labels.is_empty() { String::from("none") } else { labels.join(",") }
 }
 
 fn write_json_report(

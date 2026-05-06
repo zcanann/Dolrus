@@ -1,0 +1,20 @@
+Goal:
+- Continue the effect-block execution bet by making the static GBA effect graph audit report the same executable span lowering classes that boot-smoke runtime diagnostics now report.
+
+Changes:
+- Updated the GBA effect graph audit bundle summary to derive executable span lowering-class counts from `EffectGraphSummaryBundle::executable_spans()`.
+- Added text and JSON reporting for:
+  - `straight_line_memory_effect`
+  - `first_memory_effect_tail`
+  - `straight_line_register_only`
+- Kept the measurement as a readout over existing summary records; no new graph-side storage or nested allocation structure was added.
+
+Why:
+- We still do not have true memcpy/fill/SIMD semantic classifiers yet.
+- This checkpoint makes the current executable-effect-block surface measurable in both runtime boot-smoke and static audit tooling.
+- The next practical step is to use these counts to decide where operand/address-progression facts should be added so memory-effect spans can become copy/fill/table-init/poll blocks.
+
+Verification:
+- `cargo test -p app-headless gba_effect_graph_audit_command`
+- `cargo test -p app-headless boot_smoke_command`
+- `cargo test --workspace`
