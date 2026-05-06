@@ -1,0 +1,21 @@
+Session goal:
+- Make the active-tail loop own direct-memory effect-block lookup.
+
+Changes:
+- Passed typed direct-memory effect-block runs into the direct-safe span observation path.
+- Removed hidden direct-memory effect-block lookup from `arm7tdmi_executable_span`.
+- Kept the span code focused on validating/proving/executing the supplied direct-memory run.
+
+Why:
+- The active-tail loop should decide which executable effect block was found before choosing direct-memory vs register-tape behavior.
+- This keeps the runtime shape closer to `lookup effect block -> run effects` rather than backend helpers doing their own lookups.
+
+Verification:
+- cargo test -p emulation-gba-machine executable_effect_block
+- cargo test -p emulation-gba-machine register_only_active_tail
+- cargo test -p emulation-gba-machine direct_safe_executable
+- cargo test --workspace
+
+Next:
+- Build a common active-tail effect-block execution/dispatch helper over typed runs.
+- Continue deleting old `preproved_*` terminology once runtime behavior is no longer relying on cursor side metadata.

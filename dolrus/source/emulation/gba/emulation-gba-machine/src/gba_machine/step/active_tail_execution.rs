@@ -24,13 +24,18 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
     let mut active_executable_span_candidate = GbaMachineArm7tdmiActiveTailExecutableSpanCandidate::default();
     loop {
         let preproved_runtime_safe_run_op_count = machine.preproved_runtime_safe_run_op_count_for_active_tail_cursor(active_block_tail_cursor);
+        let executable_direct_memory_plan_run =
+            machine.executable_effect_block_run_for_active_tail_cursor(active_block_tail_cursor, GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan);
         let executable_register_tape_run =
             machine.executable_effect_block_run_for_active_tail_cursor(active_block_tail_cursor, GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape);
         machine
             .arm7tdmi_performance_counters
             .record_runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit(preproved_runtime_safe_run_op_count);
-        let executable_direct_memory_plan_observation =
-            active_executable_span_candidate.observe_executable_direct_memory_plan_before_register_only_probe(machine, active_block_tail_cursor)?;
+        let executable_direct_memory_plan_observation = active_executable_span_candidate.observe_executable_direct_memory_plan_before_register_only_probe(
+            machine,
+            active_block_tail_cursor,
+            executable_direct_memory_plan_run,
+        )?;
         let pre_register_direct_safe_observation = if executable_direct_memory_plan_observation.should_skip_register_only_probe() {
             executable_direct_memory_plan_observation
         } else {
