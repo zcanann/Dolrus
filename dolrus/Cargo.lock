@@ -1412,6 +1412,9 @@ dependencies = [
 [[package]]
 name = "emulation-common-effect-graph"
 version = "0.1.0"
+dependencies = [
+ "common-types",
+]
 
 [[package]]
 name = "emulation-common-loader"

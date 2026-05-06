@@ -1,0 +1,23 @@
+Session: 2026-05-06 15:19:14
+
+Goal
+- Define the first executor-facing contract for dense memory effect blocks.
+
+Changes
+- Added `EffectGraphDenseMemoryExecutorContract` and `EffectGraphDenseMemoryExecutorContracts` in `emulation-common-effect-graph`.
+- Backed executor contracts with the shared generational `Arena`, so default/zero handles resolve to a no-op contract under ZII.
+- Lowered dense fill, table-init, copy, and block-memory effect-block records into executor contract kinds while rejecting mixed payloads.
+- Added audit JSON and console fields for dense memory executor contract counts and contract kinds.
+
+Why
+- The graph already finds dense effect blocks; the next layer now has a stable no-op-safe contract to target before executing fill/copy/table/block effects.
+- This keeps executor-readiness separate from broader semantic candidates, so mixed effect blocks remain visible without being treated as directly runnable.
+
+Verification
+- `cargo fmt`
+- `cargo test -p emulation-common-effect-graph`
+- `cargo test -p app-headless gba_effect_graph_audit_command`
+- `cargo test --workspace`
+
+Next
+- Carry operand-shape details into the dense executor contract so fill/copy plans can name source/destination registers, access width, and transfer count instead of only kind and invariant mask.

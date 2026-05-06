@@ -1,6 +1,7 @@
 use anyhow::{Context, Result, bail};
 use emulation_common_effect_graph::{
-    EffectGraphAuditSummary, EffectGraphExecutableSpanLoweringClass, EffectGraphMemoryEffectPattern, EffectGraphSummaryBundle,
+    EffectGraphAuditSummary, EffectGraphDenseMemoryExecutorContract, EffectGraphDenseMemoryExecutorContracts, EffectGraphDenseMemoryExecutorKind,
+    EffectGraphExecutableEffectBlockHandle, EffectGraphExecutableSpanLoweringClass, EffectGraphMemoryEffectPattern, EffectGraphSummaryBundle,
 };
 use runtime_gba_session::{RuntimeGbaEffectGraphBundleStats, build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses};
 use serde::Serialize;
@@ -66,9 +67,11 @@ struct SerializableEffectGraphBundleSummary {
     executable_effect_block_count: usize,
     dense_executable_effect_block_count: usize,
     mixed_executable_effect_block_count: usize,
+    dense_memory_executor_contract_count: usize,
     executable_span_lowering_classes: Vec<SerializableEffectGraphExecutableSpanLoweringClassSummary>,
     executable_span_memory_effect_patterns: Vec<SerializableEffectGraphExecutableSpanMemoryEffectPatternSummary>,
     executable_effect_block_memory_effect_patterns: Vec<SerializableEffectGraphExecutableSpanMemoryEffectPatternSummary>,
+    dense_memory_executor_contract_kinds: Vec<SerializableEffectGraphDenseMemoryExecutorContractKindSummary>,
     first_summary_usable: bool,
 }
 
@@ -86,11 +89,19 @@ struct SerializableEffectGraphExecutableSpanMemoryEffectPatternSummary {
     instruction_count: u64,
 }
 
+#[derive(Clone, Debug, Serialize)]
+struct SerializableEffectGraphDenseMemoryExecutorContractKindSummary {
+    label: &'static str,
+    contract_count: usize,
+    instruction_count: u64,
+}
+
 impl SerializableEffectGraphBundleSummary {
     fn from_bundle_and_stats(
         bundle: &EffectGraphSummaryBundle,
         stats: RuntimeGbaEffectGraphBundleStats,
     ) -> Self {
+        let dense_memory_executor_contracts = EffectGraphDenseMemoryExecutorContracts::from_bundle(bundle);
         Self {
             generation: stats.generation(),
             summary_count: stats.summary_count(),
@@ -100,9 +111,11 @@ impl SerializableEffectGraphBundleSummary {
             executable_effect_block_count: bundle.executable_effect_blocks().len(),
             dense_executable_effect_block_count: dense_executable_effect_block_count(bundle),
             mixed_executable_effect_block_count: mixed_executable_effect_block_count(bundle),
+            dense_memory_executor_contract_count: dense_memory_executor_contracts.contract_count(),
             executable_span_lowering_classes: executable_span_lowering_class_summaries(bundle),
             executable_span_memory_effect_patterns: executable_span_memory_effect_pattern_summaries(bundle),
             executable_effect_block_memory_effect_patterns: executable_effect_block_memory_effect_pattern_summaries(bundle),
+            dense_memory_executor_contract_kinds: dense_memory_executor_contract_kind_summaries(bundle),
             first_summary_usable: stats.first_summary_usable(),
         }
     }
@@ -167,6 +180,53 @@ fn executable_effect_block_memory_effect_pattern_summaries(
         copy_candidate,
         block_memory_candidate,
     ]
+}
+
+fn dense_memory_executor_contract_kind_summaries(bundle: &EffectGraphSummaryBundle) -> Vec<SerializableEffectGraphDenseMemoryExecutorContractKindSummary> {
+    let mut fill = SerializableEffectGraphDenseMemoryExecutorContractKindSummary {
+        label: "fill",
+        contract_count: 0,
+        instruction_count: 0,
+    };
+    let mut table_init = SerializableEffectGraphDenseMemoryExecutorContractKindSummary {
+        label: "table_init",
+        contract_count: 0,
+        instruction_count: 0,
+    };
+    let mut copy = SerializableEffectGraphDenseMemoryExecutorContractKindSummary {
+        label: "copy",
+        contract_count: 0,
+        instruction_count: 0,
+    };
+    let mut block_memory = SerializableEffectGraphDenseMemoryExecutorContractKindSummary {
+        label: "block_memory",
+        contract_count: 0,
+        instruction_count: 0,
+    };
+
+    for (effect_block_index, effect_block) in bundle.executable_effect_blocks().iter().copied().enumerate() {
+        let Some(effect_block_index) = u32::try_from(effect_block_index).ok() else {
+            continue;
+        };
+        let Some(contract) =
+            EffectGraphDenseMemoryExecutorContract::from_effect_block(EffectGraphExecutableEffectBlockHandle::new(effect_block_index), effect_block)
+        else {
+            continue;
+        };
+        let summary = match contract.kind() {
+            EffectGraphDenseMemoryExecutorKind::Fill => &mut fill,
+            EffectGraphDenseMemoryExecutorKind::TableInit => &mut table_init,
+            EffectGraphDenseMemoryExecutorKind::Copy => &mut copy,
+            EffectGraphDenseMemoryExecutorKind::BlockMemory => &mut block_memory,
+            EffectGraphDenseMemoryExecutorKind::Noop => continue,
+        };
+        summary.contract_count = summary.contract_count.saturating_add(1);
+        summary.instruction_count = summary
+            .instruction_count
+            .saturating_add(u64::from(contract.instruction_count()));
+    }
+
+    vec![fill, table_init, copy, block_memory]
 }
 
 fn executable_span_memory_effect_pattern_summaries(bundle: &EffectGraphSummaryBundle) -> Vec<SerializableEffectGraphExecutableSpanMemoryEffectPatternSummary> {
@@ -463,7 +523,7 @@ fn print_bundle_summary(
     summary: &SerializableEffectGraphBundleSummary,
 ) {
     println!(
-        "{}: generation={} summaries={} dependencies={} lookup_records={} executable_spans={} executable_effect_blocks={} dense_effect_blocks={} mixed_effect_blocks={} lowerings=[{}] patterns=[{}] effect_block_patterns=[{}] first_summary_usable={}",
+        "{}: generation={} summaries={} dependencies={} lookup_records={} executable_spans={} executable_effect_blocks={} dense_effect_blocks={} mixed_effect_blocks={} executor_contracts={} lowerings=[{}] patterns=[{}] effect_block_patterns=[{}] executor_kinds=[{}] first_summary_usable={}",
         label,
         summary.generation,
         summary.summary_count,
@@ -473,9 +533,11 @@ fn print_bundle_summary(
         summary.executable_effect_block_count,
         summary.dense_executable_effect_block_count,
         summary.mixed_executable_effect_block_count,
+        summary.dense_memory_executor_contract_count,
         executable_span_lowering_class_summary_label(&summary.executable_span_lowering_classes),
         executable_span_memory_effect_pattern_summary_label(&summary.executable_span_memory_effect_patterns),
         executable_span_memory_effect_pattern_summary_label(&summary.executable_effect_block_memory_effect_patterns),
+        dense_memory_executor_contract_kind_summary_label(&summary.dense_memory_executor_contract_kinds),
         summary.first_summary_usable
     );
 }
@@ -494,6 +556,15 @@ fn executable_span_memory_effect_pattern_summary_label(summaries: &[Serializable
         .iter()
         .filter(|summary| summary.span_count != 0)
         .map(|summary| format!("{}={}/{}", summary.label, summary.span_count, summary.instruction_count))
+        .collect();
+    if labels.is_empty() { String::from("none") } else { labels.join(",") }
+}
+
+fn dense_memory_executor_contract_kind_summary_label(summaries: &[SerializableEffectGraphDenseMemoryExecutorContractKindSummary]) -> String {
+    let labels: Vec<_> = summaries
+        .iter()
+        .filter(|summary| summary.contract_count != 0)
+        .map(|summary| format!("{}={}/{}", summary.label, summary.contract_count, summary.instruction_count))
         .collect();
     if labels.is_empty() { String::from("none") } else { labels.join(",") }
 }
