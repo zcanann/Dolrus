@@ -12,6 +12,7 @@ use emulation_arm_interpreter::{
     ArmDataProcessingImmediateEffect, ArmDataProcessingRegisterEffect, ArmMultiplyEffect, ArmProgramStatusTransferEffect, ThumbAddressOperationEffect,
     ThumbDataProcessingEffect, ThumbRegisterOperationEffect,
 };
+use emulation_common_effect_graph::EffectGraphBulkMemoryPlan;
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
 use emulation_gba_memory::GbaMemoryMap;
 use std::{
@@ -26,6 +27,7 @@ use super::arm7tdmi_active_block_tail::{
 };
 use super::arm7tdmi_block_execution_region::{Arm7tdmiBlockExecutionRegionProof, Arm7tdmiBlockLaneSelector, Arm7tdmiWorkRamCodeGenerationStamp};
 use super::arm7tdmi_block_lookup_lane::Arm7tdmiBlockLookupLane;
+use super::arm7tdmi_bulk_memory_plan::{GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiBulkMemoryPlanTable};
 use super::arm7tdmi_decode_cache::{
     CachedDecodedInstruction, DecodedArmBlockDataTransferOpcode, DecodedHandlerKind, DecodedInstructionFlags, DecodedMemoryKind,
     DecodedThumbBlockDataTransferOpcode, DecodedTimingKind, GbaMachineArm7tdmiDecodeCache,
@@ -1176,6 +1178,7 @@ pub(super) struct GbaMachineArm7tdmiBlockStore {
     builder_ops: ScratchVec<DecodedBlockOp>,
     shared_rom: Option<Arc<GbaMachineArm7tdmiSharedRomBlockCache>>,
     executable_effect_blocks: GbaMachineArm7tdmiExecutableEffectBlockTable,
+    bulk_memory_plans: GbaMachineArm7tdmiBulkMemoryPlanTable,
     thumb_rom: Arm7tdmiBlockLookupLane,
     thumb_iwram: Arm7tdmiBlockLookupLane,
     thumb_ewram: Arm7tdmiBlockLookupLane,
@@ -1193,6 +1196,7 @@ impl GbaMachineArm7tdmiBlockStore {
             builder_ops: ScratchVec::new(),
             shared_rom: None,
             executable_effect_blocks: GbaMachineArm7tdmiExecutableEffectBlockTable::default(),
+            bulk_memory_plans: GbaMachineArm7tdmiBulkMemoryPlanTable::default(),
             thumb_rom: Arm7tdmiBlockLookupLane::new(
                 GBA_ROM_LOCAL_BASE_ADDRESS,
                 GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32,
@@ -1482,6 +1486,7 @@ impl GbaMachineArm7tdmiBlockStore {
         self.thumb_rom.reset();
         self.arm_rom.reset();
         self.executable_effect_blocks.clear();
+        self.bulk_memory_plans.clear();
         self.shared_rom = None;
     }
 
@@ -1492,6 +1497,7 @@ impl GbaMachineArm7tdmiBlockStore {
         self.thumb_rom.reset();
         self.arm_rom.reset();
         self.executable_effect_blocks.clear();
+        self.bulk_memory_plans.clear();
         self.shared_rom = Some(shared_rom);
     }
 
@@ -1661,6 +1667,33 @@ impl GbaMachineArm7tdmiBlockStore {
             self.executable_effect_blocks
                 .record_static_run(instruction_address, execution_mode, run);
         }
+    }
+
+    fn reserve_static_bulk_memory_plan_capacity(
+        &mut self,
+        additional_plan_count: usize,
+    ) {
+        self.bulk_memory_plans
+            .reserve_static_plan_capacity(additional_plan_count);
+    }
+
+    fn record_static_bulk_memory_plan(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        plan: EffectGraphBulkMemoryPlan,
+    ) {
+        self.bulk_memory_plans
+            .record_static_plan(instruction_address, execution_mode, plan);
+    }
+
+    fn static_bulk_memory_plan(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> EffectGraphBulkMemoryPlan {
+        self.bulk_memory_plans
+            .static_plan(instruction_address, execution_mode)
     }
 
     fn executable_effect_block_runs(
@@ -2471,6 +2504,27 @@ impl GbaMachine {
         };
         let direct_safe_memory_plan_run_op_count = self.warmup_candidate_direct_safe_memory_plan_run_op_count(candidate, lane_selector, block_handle);
         Ok(GbaMachineArm7tdmiRomBlockWarmupOutcome::success(direct_safe_memory_plan_run_op_count))
+    }
+
+    pub fn import_static_arm7tdmi_bulk_memory_plans(
+        &mut self,
+        plan_imports: &[GbaMachineArm7tdmiBulkMemoryPlanImport],
+    ) {
+        self.arm7tdmi_block_store
+            .reserve_static_bulk_memory_plan_capacity(plan_imports.len());
+        for plan_import in plan_imports.iter().copied() {
+            self.arm7tdmi_block_store
+                .record_static_bulk_memory_plan(plan_import.instruction_address(), plan_import.execution_mode(), plan_import.plan());
+        }
+    }
+
+    pub fn static_arm7tdmi_bulk_memory_plan_for_execution_address(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> EffectGraphBulkMemoryPlan {
+        self.arm7tdmi_block_store
+            .static_bulk_memory_plan(instruction_address, execution_mode)
     }
 
     fn warmup_candidate_direct_safe_memory_plan_run_op_count(

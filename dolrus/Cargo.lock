@@ -1558,6 +1558,7 @@ dependencies = [
  "emulation-arm-arm7tdmi",
  "emulation-arm-core",
  "emulation-arm-interpreter",
+ "emulation-common-effect-graph",
  "emulation-gba-audio",
  "emulation-gba-cartridge",
  "emulation-gba-dma",

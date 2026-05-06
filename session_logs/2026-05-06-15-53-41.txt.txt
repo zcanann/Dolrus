@@ -1,0 +1,25 @@
+Session: 2026-05-06 15:53:41
+
+Goal
+- Give GBA machines a durable, no-op-safe import surface for prepared graph bulk memory plans.
+
+Changes
+- Added `GbaMachineArm7tdmiBulkMemoryPlanImport` and a static bulk memory plan table in `emulation-gba-machine`.
+- The machine table is keyed by static ROM instruction address, execution mode, and generation, and returns the default no-op `EffectGraphBulkMemoryPlan` for missing entries.
+- Added public machine and linked-session import methods so runtime can push prepared plans into every repeated-ROM machine.
+- Runtime startup and refined publication paths now import prepared bulk memory plans alongside existing graph prewarm candidates.
+- Added tests for no-op lookup, address/mode-keyed plan storage, and runtime conversion from prepared dense ARM fill facts into a machine import.
+
+Why
+- Prepared graph plans are now real machine-local metadata, not just audit output or runtime-side bookkeeping.
+- This keeps the foreground path cheap: a future executor can do an address/mode lookup and either get a plan or the zero/default no-op.
+
+Verification
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine arm7tdmi_bulk_memory_plan`
+- `cargo test -p runtime-gba-session effect_graph_bulk_memory_plan_imports_include_prepared_dense_plans`
+- `cargo test -p emulation-session-orchestrator`
+- `cargo test --workspace`
+
+Next
+- Wire the static bulk-plan lookup into active-tail/effect-block execution as a guarded no-op-observed probe first, then add actual fill/copy execution once guard failure and fallback accounting are visible.

@@ -1,7 +1,10 @@
 use common_errors::DolrusError;
 
 use super::GbaLinkedSession;
-use emulation_gba_machine::{GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache};
+use emulation_gba_machine::{
+    GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiSharedRomBlockCache,
+    GbaMachineArm7tdmiSharedRomDecodeCache,
+};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -129,5 +132,17 @@ impl GbaLinkedSession {
         }
 
         Ok(outcome)
+    }
+
+    pub fn import_static_arm7tdmi_bulk_memory_plans_for_all_machines(
+        &mut self,
+        plan_imports: &[GbaMachineArm7tdmiBulkMemoryPlanImport],
+    ) -> Result<(), DolrusError> {
+        for machine_index in 0..self.machines.len() {
+            self.machine_mut(machine_index)?
+                .import_static_arm7tdmi_bulk_memory_plans(plan_imports);
+        }
+
+        Ok(())
     }
 }
