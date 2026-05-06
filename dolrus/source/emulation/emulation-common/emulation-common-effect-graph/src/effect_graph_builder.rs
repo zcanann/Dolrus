@@ -10,7 +10,7 @@ pub struct EffectGraphBlock {
     instruction_count: usize,
     outgoing_edges: EffectGraphInstructionEdges,
     has_memory_effect: bool,
-    first_memory_effect_address: Option<u64>,
+    first_memory_effect_address_plus_one: u64,
     is_straight_line_optimizable_candidate: bool,
 }
 
@@ -30,7 +30,7 @@ impl EffectGraphBlock {
             instruction_count,
             outgoing_edges,
             has_memory_effect,
-            first_memory_effect_address,
+            first_memory_effect_address_plus_one: pack_optional_address(first_memory_effect_address),
             is_straight_line_optimizable_candidate,
         }
     }
@@ -56,11 +56,26 @@ impl EffectGraphBlock {
     }
 
     pub const fn first_memory_effect_address(&self) -> Option<u64> {
-        self.first_memory_effect_address
+        unpack_optional_address(self.first_memory_effect_address_plus_one)
     }
 
     pub const fn is_straight_line_optimizable_candidate(&self) -> bool {
         self.is_straight_line_optimizable_candidate
+    }
+}
+
+const fn pack_optional_address(address: Option<u64>) -> u64 {
+    match address {
+        Some(address) => address.wrapping_add(1),
+        None => 0,
+    }
+}
+
+const fn unpack_optional_address(address_plus_one: u64) -> Option<u64> {
+    if address_plus_one == 0 {
+        None
+    } else {
+        Some(address_plus_one.wrapping_sub(1))
     }
 }
 

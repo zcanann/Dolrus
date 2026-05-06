@@ -1,0 +1,18 @@
+Session goal:
+- Finish the current dense-record compaction pass for effect graph build reports.
+
+Changes:
+- Bias-encoded `EffectGraphBlock` first-memory-effect addresses internally.
+- Preserved the public `first_memory_effect_address() -> Option<u64>` API.
+
+Why:
+- Build reports store one block record per discovered effect block.
+- This keeps optional memory-tail entry metadata dense without changing callers or semantics.
+
+Verification:
+- cargo test -p emulation-common-effect-graph
+- cargo test -p runtime-gba-session runtime_gba_effect_graph
+- cargo test --workspace
+
+Next:
+- Continue collapsing old effect-count plumbing and scan for places where tests or compatibility constructors still force temporary `Vec` allocation.
