@@ -121,10 +121,10 @@ pub fn build_effect_graph_audit_with_seed_addresses(
     let blocks = build_blocks(&instruction_facts, &block_start_instruction_slots, &mut summary);
     summary.set_block_count(blocks.len());
 
-    let routine_candidate_addresses = routine_candidate_addresses(&instruction_facts);
-    summary.set_routine_candidate_count(routine_candidate_addresses.len());
+    let routine_candidate_instruction_slots = routine_candidate_instruction_slots(&instruction_facts);
+    summary.set_routine_candidate_count(routine_candidate_instruction_slots.len());
     summary.set_loop_candidate_count(summary.back_edge_count());
-    estimate_routine_candidates(&routine_candidate_addresses, &instruction_facts, &mut summary);
+    estimate_routine_candidates(&routine_candidate_instruction_slots, &instruction_facts, &mut summary);
 
     EffectGraphBuildReport::new(summary, blocks)
 }
@@ -300,37 +300,37 @@ fn ends_block(instruction: &EffectGraphInstructionFacts) -> bool {
             .any(|edge| !matches!(edge.kind(), EffectGraphEdgeKind::Fallthrough))
 }
 
-fn routine_candidate_addresses(instruction_facts: &[EffectGraphInstructionFacts]) -> Vec<u64> {
+fn routine_candidate_instruction_slots(instruction_facts: &[EffectGraphInstructionFacts]) -> Vec<usize> {
     let routine_candidate_capacity = if instruction_facts.is_empty() { 0 } else { 1 };
-    let mut routine_candidate_addresses = Vec::with_capacity(routine_candidate_capacity);
-    if let Some(first_instruction) = instruction_facts.first() {
-        routine_candidate_addresses.push(first_instruction.address());
+    let mut routine_candidate_instruction_slots = Vec::with_capacity(routine_candidate_capacity);
+    if !instruction_facts.is_empty() {
+        routine_candidate_instruction_slots.push(0);
     }
 
     for instruction in instruction_facts {
         for edge in instruction.edges() {
             if edge.kind().is_call_like() {
                 if let Some(target_address) = edge.target_address() {
-                    routine_candidate_addresses.push(target_address);
+                    if let Some(instruction_index) = instruction_index_for_address(instruction_facts, target_address) {
+                        routine_candidate_instruction_slots.push(instruction_index);
+                    }
                 }
             }
         }
     }
 
-    routine_candidate_addresses.sort_unstable();
-    routine_candidate_addresses.dedup();
-    routine_candidate_addresses
+    routine_candidate_instruction_slots.sort_unstable();
+    routine_candidate_instruction_slots.dedup();
+    routine_candidate_instruction_slots
 }
 
 fn estimate_routine_candidates(
-    routine_candidate_addresses: &[u64],
+    routine_candidate_instruction_slots: &[usize],
     instruction_facts: &[EffectGraphInstructionFacts],
     summary: &mut EffectGraphAuditSummary,
 ) {
-    for routine_address in routine_candidate_addresses {
-        let Some(mut instruction_index) = instruction_index_for_address(instruction_facts, *routine_address) else {
-            continue;
-        };
+    for routine_candidate_instruction_slot in routine_candidate_instruction_slots {
+        let mut instruction_index = *routine_candidate_instruction_slot;
         let mut scanned_instruction_count = 0usize;
         let mut is_optimizable_candidate = true;
         while let Some(instruction) = instruction_facts.get(instruction_index) {

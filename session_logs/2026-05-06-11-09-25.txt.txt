@@ -1,0 +1,18 @@
+Goal: Keep common effect-graph construction in compact index/range form instead of bouncing through temporary address lists.
+
+Changes:
+- Routine candidate discovery now stores instruction slots directly.
+- Routine candidate estimation now starts from those slots instead of binary-searching candidate addresses back into the instruction-fact arena.
+- Preserved call-target filtering, sorting, deduping, and routine candidate counts.
+
+Why:
+- The graph builder had already moved block starts from address lists to instruction slots. Routine candidates had the same old shape: materialize addresses, then resolve them back to indices.
+- Executable effect blocks want ranges, handles, and compact indices. This removes another small derived Vec/pass from startup/refinement proof construction.
+
+Verification:
+- cargo test -p emulation-common-effect-graph
+- cargo test --workspace
+
+Next:
+- Continue collapsing graph summary/publication structures toward compact index/range payloads.
+- Continue deleting caller-owned-step shims and legacy PC-step surfaces when tests can be migrated safely.
