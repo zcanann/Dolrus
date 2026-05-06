@@ -1,7 +1,7 @@
 use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
 use emulation_gba_cartridge::{GBA_CARTRIDGE_HEADER_BYTE_COUNT, GbaCartridgeHeader, GbaCartridgeRomLoadPlan, GbaCartridgeSaveType};
 use emulation_gba_firmware::{GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_OFFICIAL_BIOS_CHECKSUM, GbaFirmwareImageKind};
-use emulation_gba_machine::GbaMachineBootPath;
+use emulation_gba_machine::{GbaMachineBootPath, GbaMachineStepOutcome};
 
 use crate::{GbaCartridgeHardwareFeature, GbaProgramLoadRequest, GbaProgramLoader};
 
@@ -203,7 +203,8 @@ fn loads_a_multiboot_machine_when_only_an_explicit_ewram_payload_is_present() {
         0x0200_00C8
     );
 
-    let step_outcome = machine.step(1).unwrap();
+    let mut step_outcome = GbaMachineStepOutcome::default();
+    machine.step_into(1, &mut step_outcome).unwrap();
 
     assert_eq!(step_outcome.executed_arm7tdmi_instruction_count(), 1);
     assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 1);

@@ -1,0 +1,21 @@
+Session goal:
+- Continue removing step compatibility paths that keep old owned-outcome habits alive.
+
+Changes:
+- Removed production `GbaLinkedSession::step`; tests now get that convenience only through a test-support extension trait backed by `step_into(...)`.
+- Limited `GbaMachine::step` to crate-local test builds, leaving release consumers on `step_into(...)`.
+- Migrated the remaining downstream loader test from `machine.step(...)` to reusable `GbaMachineStepOutcome` plus `step_into(...)`.
+- Deleted unused audio/timer trailing-cycle accumulation helpers from `GbaMachineStepOutcome`.
+
+Why:
+- The runtime-facing model should be explicit caller-owned outcome storage and reusable scratch, not convenience APIs that hide one-shot outcome materialization.
+- The deleted trailing-cycle helpers were dead leftovers from an older accumulation shape.
+
+Verification:
+- cargo test -p emulation-gba-machine
+- cargo test -p emulation-session-orchestrator
+- cargo test --workspace
+
+Next:
+- Keep cutting warning-reported dead code in hot GBA machine/PPU areas when it is not part of the effect-block direction.
+- Continue migrating machine tests toward shared reusable `step_into(...)` helpers so even crate-local `GbaMachine::step` can disappear.

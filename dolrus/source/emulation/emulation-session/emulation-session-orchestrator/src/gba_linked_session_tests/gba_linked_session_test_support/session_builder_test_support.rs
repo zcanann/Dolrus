@@ -1,4 +1,4 @@
-use super::{GbaLinkedSession, GbaMachine, GbaSerialMode, GbaSerialTransferRequest, SessionId};
+use super::{GbaLinkedSession, GbaLinkedSessionStepTestSupport, GbaMachine, GbaSerialMode, GbaSerialTransferRequest, SessionId};
 
 pub(crate) fn configure_multiplayer_port(
     session: &mut GbaLinkedSession,

@@ -426,34 +426,6 @@ impl GbaMachineStepOutcome {
         self.vblank_dma_activation_count
     }
 
-    pub(crate) fn accumulate_audio_step_chunk_with_trailing_cycles(
-        &mut self,
-        audio_step_chunk: GbaAudioTimerStepChunk,
-        produced_stereo_samples: &[GbaAudioStereoSample],
-        trailing_active_cycle_count: u32,
-    ) -> Result<(), DolrusError> {
-        for channel_id in GbaAudioDirectSoundChannelId::ALL {
-            self.audio_direct_sound_summaries[channel_id.index()]
-                .accumulate_with_trailing_cycles(audio_step_chunk.direct_sound_summary(channel_id), trailing_active_cycle_count)?;
-        }
-
-        let produced_stereo_samples = audio_step_chunk.produced_stereo_samples(produced_stereo_samples);
-        if !produced_stereo_samples.is_empty() {
-            if self.audio_produced_stereo_sample_span.len == 0 {
-                self.audio_produced_stereo_sample_span.start = self.audio_produced_stereo_samples.len();
-            }
-            self.audio_produced_stereo_sample_span.len = self
-                .audio_produced_stereo_sample_span
-                .len
-                .checked_add(produced_stereo_samples.len())
-                .ok_or_else(|| DolrusError::new("GBA machine audio produced stereo sample span overflowed"))?;
-            self.audio_produced_stereo_samples
-                .extend_from_slice(produced_stereo_samples);
-        }
-
-        Ok(())
-    }
-
     pub(crate) fn record_audio_step_chunk_summary_with_elapsed_cycles(
         &mut self,
         audio_step_chunk: GbaAudioTimerStepChunk,
@@ -495,36 +467,6 @@ impl GbaMachineStepOutcome {
                 .ok_or_else(|| DolrusError::new("GBA machine audio produced stereo sample span overflowed"))?;
             self.audio_produced_stereo_samples
                 .extend_from_slice(produced_stereo_samples);
-        }
-
-        Ok(())
-    }
-
-    pub(crate) fn accumulate_timer_summary_with_trailing_cycles(
-        &mut self,
-        timer_id: GbaTimerId,
-        overflow_count: u32,
-        overflow_post_event_cycle_counts: &[u32],
-        trailing_active_cycle_count: u32,
-    ) -> Result<(), DolrusError> {
-        let timer_index = timer_id.index();
-        self.timer_overflow_counts[timer_index] = self.timer_overflow_counts[timer_index]
-            .checked_add(overflow_count)
-            .ok_or_else(|| DolrusError::new("GBA timer step overflow count accumulation overflowed"))?;
-
-        if !overflow_post_event_cycle_counts.is_empty() && self.timer_overflow_post_event_cycle_count_spans[timer_index].len == 0 {
-            self.timer_overflow_post_event_cycle_count_spans[timer_index].start = self.timer_overflow_post_event_cycle_counts.len();
-        }
-        for overflow_post_event_cycle_count in overflow_post_event_cycle_counts {
-            let shifted_cycle_count = overflow_post_event_cycle_count
-                .checked_add(trailing_active_cycle_count)
-                .ok_or_else(|| DolrusError::new("GBA timer step post-overflow cycle count accumulation overflowed"))?;
-            self.timer_overflow_post_event_cycle_count_spans[timer_index].len = self.timer_overflow_post_event_cycle_count_spans[timer_index]
-                .len
-                .checked_add(1)
-                .ok_or_else(|| DolrusError::new("GBA machine timer overflow span length overflowed"))?;
-            self.timer_overflow_post_event_cycle_counts
-                .push(shifted_cycle_count);
         }
 
         Ok(())

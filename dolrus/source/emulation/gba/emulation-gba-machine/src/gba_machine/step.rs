@@ -69,7 +69,7 @@ use self::runtime_service::*;
 use self::runtime_window::*;
 
 impl GbaMachine {
-    #[deprecated(note = "Prefer step_into(...) to reuse caller-owned outcome storage.")]
+    #[cfg(test)]
     #[doc(hidden)]
     pub fn step(
         &mut self,
