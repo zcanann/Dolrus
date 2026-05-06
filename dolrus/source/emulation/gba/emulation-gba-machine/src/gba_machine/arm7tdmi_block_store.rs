@@ -30,9 +30,8 @@ use super::arm7tdmi_decode_cache::{
     CachedDecodedInstruction, DecodedArmBlockDataTransferOpcode, DecodedHandlerKind, DecodedInstructionFlags, DecodedMemoryKind,
     DecodedThumbBlockDataTransferOpcode, DecodedTimingKind, GbaMachineArm7tdmiDecodeCache,
 };
-use super::arm7tdmi_preproved_run::{
-    Arm7tdmiPreprovedMemoryTailDirectSafeRunTable, mark_preproved_memory_tail_direct_safe_run_op_counts, mark_preproved_runtime_safe_run_op_counts,
-};
+use super::arm7tdmi_effect_block::GbaMachineArm7tdmiExecutableEffectBlockTable;
+use super::arm7tdmi_preproved_run::{mark_preproved_memory_tail_direct_safe_run_op_counts, mark_preproved_runtime_safe_run_op_counts};
 use super::arm7tdmi_rom_block_warmup::{
     GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT, GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiRomBlockWarmupOutcome,
 };
@@ -1081,7 +1080,7 @@ pub(super) struct GbaMachineArm7tdmiBlockStore {
     ops: DecodedBlockOpSlab,
     builder_ops: ScratchVec<DecodedBlockOp>,
     shared_rom: Option<Arc<GbaMachineArm7tdmiSharedRomBlockCache>>,
-    preproved_memory_tail_direct_safe_runs: Arm7tdmiPreprovedMemoryTailDirectSafeRunTable,
+    executable_effect_blocks: GbaMachineArm7tdmiExecutableEffectBlockTable,
     thumb_rom: Arm7tdmiBlockLookupLane,
     thumb_iwram: Arm7tdmiBlockLookupLane,
     thumb_ewram: Arm7tdmiBlockLookupLane,
@@ -1098,7 +1097,7 @@ impl GbaMachineArm7tdmiBlockStore {
             ops: DecodedBlockOpSlab::default(),
             builder_ops: ScratchVec::new(),
             shared_rom: None,
-            preproved_memory_tail_direct_safe_runs: Arm7tdmiPreprovedMemoryTailDirectSafeRunTable::default(),
+            executable_effect_blocks: GbaMachineArm7tdmiExecutableEffectBlockTable::default(),
             thumb_rom: Arm7tdmiBlockLookupLane::new(
                 GBA_ROM_LOCAL_BASE_ADDRESS,
                 GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32,
@@ -1377,7 +1376,7 @@ impl GbaMachineArm7tdmiBlockStore {
     fn reset_rom_lanes(&mut self) {
         self.thumb_rom.reset();
         self.arm_rom.reset();
-        self.preproved_memory_tail_direct_safe_runs.clear();
+        self.executable_effect_blocks.clear();
         self.shared_rom = None;
     }
 
@@ -1387,7 +1386,7 @@ impl GbaMachineArm7tdmiBlockStore {
     ) {
         self.thumb_rom.reset();
         self.arm_rom.reset();
-        self.preproved_memory_tail_direct_safe_runs.clear();
+        self.executable_effect_blocks.clear();
         self.shared_rom = Some(shared_rom);
     }
 
@@ -1542,8 +1541,8 @@ impl GbaMachineArm7tdmiBlockStore {
         execution_mode: ArmExecutionMode,
         direct_safe_memory_plan_run_op_count: u16,
     ) {
-        self.preproved_memory_tail_direct_safe_runs
-            .record(instruction_address, execution_mode, direct_safe_memory_plan_run_op_count);
+        self.executable_effect_blocks
+            .record_static_direct_memory_plan_run(instruction_address, execution_mode, direct_safe_memory_plan_run_op_count);
     }
 
     fn preproved_memory_tail_direct_safe_run_op_count(
@@ -1551,8 +1550,8 @@ impl GbaMachineArm7tdmiBlockStore {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) -> u16 {
-        self.preproved_memory_tail_direct_safe_runs
-            .direct_safe_run_op_count(instruction_address, execution_mode)
+        self.executable_effect_blocks
+            .static_direct_memory_plan_run_op_count(instruction_address, execution_mode)
     }
 
     fn execution_region_proof_is_current(

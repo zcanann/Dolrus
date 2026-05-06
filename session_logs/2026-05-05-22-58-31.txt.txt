@@ -1,0 +1,23 @@
+Session goal:
+- Turn the first preproved run lookup into a real executable-effect-block table instead of another side table.
+
+Changes:
+- Added GbaMachineArm7tdmiExecutableEffectBlockTable.
+- Added a v1 DirectMemoryPlan executable-effect backend carrying the proven op count.
+- Moved the static direct-memory run lookup/record behavior from arm7tdmi_preproved_run.rs into arm7tdmi_effect_block.rs.
+- Renamed the block-store field from preproved memory-tail runs to executable effect blocks.
+- Left arm7tdmi_preproved_run.rs focused on marking per-op proof counts.
+
+Why:
+- The architecture bet is "prove effects, publish executable effect blocks, execute those blocks."
+- The memory-tail direct-safe path is currently the first concrete proven effect run, so it should live in the executable effect-block table now.
+- This gives the next runtime slice a table-shaped place to ask for a DirectMemoryPlan block rather than continuing to grow graph/preproved side tables.
+
+Verification:
+- cargo test -p emulation-gba-machine executable_effect_block
+- cargo test -p emulation-gba-machine preproved
+- cargo test --workspace
+
+Next:
+- Route the active-tail direct-safe memory execution through the executable-effect-block table naming/API directly.
+- Then add register-tape entries beside DirectMemoryPlan so runtime-safe preproved runs stop being carried only as cursor counts.

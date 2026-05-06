@@ -30,6 +30,90 @@ impl GbaMachineArm7tdmiExecutableEffectBlockKey {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum GbaMachineArm7tdmiExecutableEffectBlockBackend {
+    DirectMemoryPlan { op_count: u16 },
+}
+
+impl GbaMachineArm7tdmiExecutableEffectBlockBackend {
+    const fn direct_memory_plan_op_count(self) -> u16 {
+        match self {
+            Self::DirectMemoryPlan { op_count } => op_count,
+        }
+    }
+
+    fn with_max_direct_memory_plan_op_count(
+        self,
+        op_count: u16,
+    ) -> Self {
+        Self::DirectMemoryPlan {
+            op_count: self.direct_memory_plan_op_count().max(op_count),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiExecutableEffectBlock {
+    key: GbaMachineArm7tdmiExecutableEffectBlockKey,
+    backend: GbaMachineArm7tdmiExecutableEffectBlockBackend,
+}
+
+impl GbaMachineArm7tdmiExecutableEffectBlock {
+    const fn new(
+        key: GbaMachineArm7tdmiExecutableEffectBlockKey,
+        backend: GbaMachineArm7tdmiExecutableEffectBlockBackend,
+    ) -> Self {
+        Self { key, backend }
+    }
+}
+
+#[derive(Debug, Default)]
+pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockTable {
+    blocks: Vec<GbaMachineArm7tdmiExecutableEffectBlock>,
+}
+
+impl GbaMachineArm7tdmiExecutableEffectBlockTable {
+    pub(super) fn clear(&mut self) {
+        self.blocks.clear();
+    }
+
+    pub(super) fn record_static_direct_memory_plan_run(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        op_count: u16,
+    ) {
+        if op_count == 0 {
+            return;
+        }
+        let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode);
+        let backend = GbaMachineArm7tdmiExecutableEffectBlockBackend::DirectMemoryPlan { op_count };
+        match self.blocks.binary_search_by(|block| block.key.cmp(&key)) {
+            Ok(block_index) => {
+                self.blocks[block_index].backend = self.blocks[block_index]
+                    .backend
+                    .with_max_direct_memory_plan_op_count(op_count);
+            }
+            Err(block_index) => self
+                .blocks
+                .insert(block_index, GbaMachineArm7tdmiExecutableEffectBlock::new(key, backend)),
+        }
+    }
+
+    pub(super) fn static_direct_memory_plan_run_op_count(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> u16 {
+        let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode);
+        self.blocks
+            .binary_search_by(|block| block.key.cmp(&key))
+            .ok()
+            .map(|block_index| self.blocks[block_index].backend.direct_memory_plan_op_count())
+            .unwrap_or_default()
+    }
+}
+
 const fn execution_mode_key(execution_mode: ArmExecutionMode) -> u8 {
     match execution_mode {
         ArmExecutionMode::Arm => 0,
@@ -51,5 +135,17 @@ mod tests {
         assert!(arm_key < older_thumb_key);
         assert!(older_thumb_key < later_thumb_key);
         assert!(older_thumb_key < newer_thumb_key);
+    }
+
+    #[test]
+    fn executable_effect_block_table_keeps_largest_static_direct_memory_plan_run() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+
+        table.record_static_direct_memory_plan_run(0x0800_0000, ArmExecutionMode::Thumb, 2);
+        table.record_static_direct_memory_plan_run(0x0800_0000, ArmExecutionMode::Thumb, 4);
+        table.record_static_direct_memory_plan_run(0x0800_0000, ArmExecutionMode::Thumb, 3);
+
+        assert_eq!(table.static_direct_memory_plan_run_op_count(0x0800_0000, ArmExecutionMode::Thumb), 4);
+        assert_eq!(table.static_direct_memory_plan_run_op_count(0x0800_0002, ArmExecutionMode::Thumb), 0);
     }
 }
