@@ -1,6 +1,6 @@
 use crate::{
     EffectGraphAuditSummary,
-    effect_graph_instruction::{EffectGraphEdge, EffectGraphEdgeKind, EffectGraphInstructionClass, EffectGraphInstructionFacts},
+    effect_graph_instruction::{EffectGraphEdge, EffectGraphEdgeKind, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts},
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -8,7 +8,7 @@ pub struct EffectGraphBlock {
     start_address: u64,
     end_address_exclusive: u64,
     instruction_count: usize,
-    outgoing_edges: Vec<EffectGraphEdge>,
+    outgoing_edges: EffectGraphInstructionEdges,
     has_memory_effect: bool,
     first_memory_effect_address: Option<u64>,
     is_straight_line_optimizable_candidate: bool,
@@ -19,7 +19,7 @@ impl EffectGraphBlock {
         start_address: u64,
         end_address_exclusive: u64,
         instruction_count: usize,
-        outgoing_edges: Vec<EffectGraphEdge>,
+        outgoing_edges: EffectGraphInstructionEdges,
         has_memory_effect: bool,
         first_memory_effect_address: Option<u64>,
         is_straight_line_optimizable_candidate: bool,
@@ -48,7 +48,7 @@ impl EffectGraphBlock {
     }
 
     pub fn outgoing_edges(&self) -> &[EffectGraphEdge] {
-        &self.outgoing_edges
+        self.outgoing_edges.as_slice()
     }
 
     pub const fn has_memory_effect(&self) -> bool {
@@ -203,7 +203,7 @@ fn build_blocks(
         let block_start = start_instruction.address();
         let mut block_end = start_instruction.end_address();
         let mut instruction_count = 0usize;
-        let mut outgoing_edges = Vec::new();
+        let mut outgoing_edges = EffectGraphInstructionEdges::empty();
         let mut has_memory_effect = false;
         let mut first_memory_effect_address = None;
         let mut is_optimizable_candidate = true;
@@ -241,7 +241,7 @@ fn build_blocks(
             instruction_index += 1;
         }
 
-        for edge in &outgoing_edges {
+        for edge in outgoing_edges.as_slice() {
             match edge.kind() {
                 EffectGraphEdgeKind::Call => summary.increment_call_like_edge_count(),
                 EffectGraphEdgeKind::Return => summary.increment_return_like_terminal_count(),

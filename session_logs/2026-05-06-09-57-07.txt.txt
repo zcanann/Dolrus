@@ -1,0 +1,18 @@
+Session goal:
+- Remove another nested allocation from the effect-graph build report.
+
+Changes:
+- Changed `EffectGraphBlock` outgoing edges from `Vec<EffectGraphEdge>` to the inline tiny edge buffer.
+- Added inline edge-buffer extension so block building can reuse the same compact representation as instruction facts.
+
+Why:
+- Block exit edges are naturally tiny, usually zero, one, or two edges.
+- Keeping them inline prevents each block from owning a separate heap allocation and keeps the audit report closer to slab-like contiguous storage.
+
+Verification:
+- cargo test -p emulation-common-effect-graph
+- cargo test -p runtime-gba-session runtime_gba_effect_graph
+- cargo test --workspace
+
+Next:
+- Continue auditing effect summary bundle construction for unnecessary owned vectors and cold compatibility shims.

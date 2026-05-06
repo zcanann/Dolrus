@@ -171,6 +171,19 @@ impl EffectGraphInstructionEdges {
         }
     }
 
+    pub fn extend_from_slice(
+        &mut self,
+        edges: &[EffectGraphEdge],
+    ) {
+        for edge in edges {
+            if usize::from(self.len) >= self.edges.len() {
+                return;
+            }
+            self.edges[usize::from(self.len)] = *edge;
+            self.len = self.len.saturating_add(1);
+        }
+    }
+
     pub fn as_slice(&self) -> &[EffectGraphEdge] {
         &self.edges[..usize::from(self.len)]
     }
