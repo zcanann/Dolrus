@@ -1050,12 +1050,7 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
         }
     }
 
-    pub(crate) fn record_all_machine_arm7tdmi_performance_counters<I>(
-        &mut self,
-        counters: I,
-    ) where
-        I: IntoIterator<Item = GbaMachineArm7tdmiPerformanceCounters>,
-    {
+    pub(crate) fn reset_all_machine_arm7tdmi_performance_counters(&mut self) {
         self.snapshot.all_machine_arm7tdmi_decode_cache_lookup_count = 0;
         self.snapshot.all_machine_arm7tdmi_decode_cache_hit_count = 0;
         self.snapshot.all_machine_arm7tdmi_rom_decode_cache_lookup_count = 0;
@@ -1077,78 +1072,81 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             .all_machine_arm7tdmi_rom_block_compile_success_count = 0;
         self.snapshot
             .all_machine_arm7tdmi_rom_block_compile_negative_count = 0;
+    }
 
-        for counters in counters {
-            self.snapshot.all_machine_arm7tdmi_decode_cache_lookup_count = self
-                .snapshot
-                .all_machine_arm7tdmi_decode_cache_lookup_count
-                .saturating_add(counters.decode_cache_lookup_count());
-            self.snapshot.all_machine_arm7tdmi_decode_cache_hit_count = self
-                .snapshot
-                .all_machine_arm7tdmi_decode_cache_hit_count
-                .saturating_add(counters.decode_cache_hit_count());
-            self.snapshot.all_machine_arm7tdmi_rom_decode_cache_lookup_count = self
-                .snapshot
-                .all_machine_arm7tdmi_rom_decode_cache_lookup_count
-                .saturating_add(counters.rom_decode_cache_lookup_count());
-            self.snapshot.all_machine_arm7tdmi_rom_decode_cache_hit_count = self
-                .snapshot
-                .all_machine_arm7tdmi_rom_decode_cache_hit_count
-                .saturating_add(counters.rom_decode_cache_hit_count());
-            self.snapshot
-                .all_machine_arm7tdmi_shared_rom_decode_page_hit_count = self
-                .snapshot
-                .all_machine_arm7tdmi_shared_rom_decode_page_hit_count
-                .saturating_add(counters.shared_rom_decode_page_hit_count());
-            self.snapshot
-                .all_machine_arm7tdmi_shared_rom_decode_page_publish_count = self
-                .snapshot
-                .all_machine_arm7tdmi_shared_rom_decode_page_publish_count
-                .saturating_add(counters.shared_rom_decode_page_publish_count());
-            self.snapshot.all_machine_arm7tdmi_block_cache_lookup_count = self
-                .snapshot
-                .all_machine_arm7tdmi_block_cache_lookup_count
-                .saturating_add(counters.block_cache_lookup_count());
-            self.snapshot.all_machine_arm7tdmi_block_cache_hit_count = self
-                .snapshot
-                .all_machine_arm7tdmi_block_cache_hit_count
-                .saturating_add(counters.block_cache_hit_count());
-            self.snapshot.all_machine_arm7tdmi_rom_block_cache_lookup_count = self
-                .snapshot
-                .all_machine_arm7tdmi_rom_block_cache_lookup_count
-                .saturating_add(counters.rom_block_cache_lookup_count());
-            self.snapshot.all_machine_arm7tdmi_rom_block_cache_hit_count = self
-                .snapshot
-                .all_machine_arm7tdmi_rom_block_cache_hit_count
-                .saturating_add(counters.rom_block_cache_hit_count());
-            self.snapshot.all_machine_arm7tdmi_block_compile_attempt_count = self
-                .snapshot
-                .all_machine_arm7tdmi_block_compile_attempt_count
-                .saturating_add(counters.block_compile_attempt_count());
-            self.snapshot.all_machine_arm7tdmi_block_compile_success_count = self
-                .snapshot
-                .all_machine_arm7tdmi_block_compile_success_count
-                .saturating_add(counters.block_compile_success_count());
-            self.snapshot.all_machine_arm7tdmi_block_compile_negative_count = self
-                .snapshot
-                .all_machine_arm7tdmi_block_compile_negative_count
-                .saturating_add(counters.block_compile_negative_count());
-            self.snapshot
-                .all_machine_arm7tdmi_rom_block_compile_attempt_count = self
-                .snapshot
-                .all_machine_arm7tdmi_rom_block_compile_attempt_count
-                .saturating_add(counters.rom_block_compile_attempt_count());
-            self.snapshot
-                .all_machine_arm7tdmi_rom_block_compile_success_count = self
-                .snapshot
-                .all_machine_arm7tdmi_rom_block_compile_success_count
-                .saturating_add(counters.rom_block_compile_success_count());
-            self.snapshot
-                .all_machine_arm7tdmi_rom_block_compile_negative_count = self
-                .snapshot
-                .all_machine_arm7tdmi_rom_block_compile_negative_count
-                .saturating_add(counters.rom_block_compile_negative_count());
-        }
+    pub(crate) fn accumulate_all_machine_arm7tdmi_performance_counters(
+        &mut self,
+        counters: GbaMachineArm7tdmiPerformanceCounters,
+    ) {
+        self.snapshot.all_machine_arm7tdmi_decode_cache_lookup_count = self
+            .snapshot
+            .all_machine_arm7tdmi_decode_cache_lookup_count
+            .saturating_add(counters.decode_cache_lookup_count());
+        self.snapshot.all_machine_arm7tdmi_decode_cache_hit_count = self
+            .snapshot
+            .all_machine_arm7tdmi_decode_cache_hit_count
+            .saturating_add(counters.decode_cache_hit_count());
+        self.snapshot.all_machine_arm7tdmi_rom_decode_cache_lookup_count = self
+            .snapshot
+            .all_machine_arm7tdmi_rom_decode_cache_lookup_count
+            .saturating_add(counters.rom_decode_cache_lookup_count());
+        self.snapshot.all_machine_arm7tdmi_rom_decode_cache_hit_count = self
+            .snapshot
+            .all_machine_arm7tdmi_rom_decode_cache_hit_count
+            .saturating_add(counters.rom_decode_cache_hit_count());
+        self.snapshot
+            .all_machine_arm7tdmi_shared_rom_decode_page_hit_count = self
+            .snapshot
+            .all_machine_arm7tdmi_shared_rom_decode_page_hit_count
+            .saturating_add(counters.shared_rom_decode_page_hit_count());
+        self.snapshot
+            .all_machine_arm7tdmi_shared_rom_decode_page_publish_count = self
+            .snapshot
+            .all_machine_arm7tdmi_shared_rom_decode_page_publish_count
+            .saturating_add(counters.shared_rom_decode_page_publish_count());
+        self.snapshot.all_machine_arm7tdmi_block_cache_lookup_count = self
+            .snapshot
+            .all_machine_arm7tdmi_block_cache_lookup_count
+            .saturating_add(counters.block_cache_lookup_count());
+        self.snapshot.all_machine_arm7tdmi_block_cache_hit_count = self
+            .snapshot
+            .all_machine_arm7tdmi_block_cache_hit_count
+            .saturating_add(counters.block_cache_hit_count());
+        self.snapshot.all_machine_arm7tdmi_rom_block_cache_lookup_count = self
+            .snapshot
+            .all_machine_arm7tdmi_rom_block_cache_lookup_count
+            .saturating_add(counters.rom_block_cache_lookup_count());
+        self.snapshot.all_machine_arm7tdmi_rom_block_cache_hit_count = self
+            .snapshot
+            .all_machine_arm7tdmi_rom_block_cache_hit_count
+            .saturating_add(counters.rom_block_cache_hit_count());
+        self.snapshot.all_machine_arm7tdmi_block_compile_attempt_count = self
+            .snapshot
+            .all_machine_arm7tdmi_block_compile_attempt_count
+            .saturating_add(counters.block_compile_attempt_count());
+        self.snapshot.all_machine_arm7tdmi_block_compile_success_count = self
+            .snapshot
+            .all_machine_arm7tdmi_block_compile_success_count
+            .saturating_add(counters.block_compile_success_count());
+        self.snapshot.all_machine_arm7tdmi_block_compile_negative_count = self
+            .snapshot
+            .all_machine_arm7tdmi_block_compile_negative_count
+            .saturating_add(counters.block_compile_negative_count());
+        self.snapshot
+            .all_machine_arm7tdmi_rom_block_compile_attempt_count = self
+            .snapshot
+            .all_machine_arm7tdmi_rom_block_compile_attempt_count
+            .saturating_add(counters.rom_block_compile_attempt_count());
+        self.snapshot
+            .all_machine_arm7tdmi_rom_block_compile_success_count = self
+            .snapshot
+            .all_machine_arm7tdmi_rom_block_compile_success_count
+            .saturating_add(counters.rom_block_compile_success_count());
+        self.snapshot
+            .all_machine_arm7tdmi_rom_block_compile_negative_count = self
+            .snapshot
+            .all_machine_arm7tdmi_rom_block_compile_negative_count
+            .saturating_add(counters.rom_block_compile_negative_count());
     }
 
     pub(crate) fn record_primary_machine_arm7tdmi_performance_counters(

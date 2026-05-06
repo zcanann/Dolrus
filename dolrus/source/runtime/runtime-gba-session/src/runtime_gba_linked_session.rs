@@ -498,7 +498,7 @@ fn run_linked_session_worker(
                 diagnostics_accumulator.record_effect_graph_runtime_sample(machine);
             }
             if collect_arm7tdmi_performance_counters {
-                let mut all_machine_arm7tdmi_performance_counters = Vec::with_capacity(console_count);
+                diagnostics_accumulator.reset_all_machine_arm7tdmi_performance_counters();
                 for machine_index in 0..console_count {
                     let machine = linked_session
                         .machine(machine_index)
@@ -507,9 +507,8 @@ fn run_linked_session_worker(
                     if machine_index == 0 {
                         diagnostics_accumulator.record_primary_machine_arm7tdmi_performance_counters(arm7tdmi_performance_counters);
                     }
-                    all_machine_arm7tdmi_performance_counters.push(arm7tdmi_performance_counters);
+                    diagnostics_accumulator.accumulate_all_machine_arm7tdmi_performance_counters(arm7tdmi_performance_counters);
                 }
-                diagnostics_accumulator.record_all_machine_arm7tdmi_performance_counters(all_machine_arm7tdmi_performance_counters);
             }
             publish_mixed_audio_samples(audio_callback, &step_outcome, &mut mixed_audio_samples);
 

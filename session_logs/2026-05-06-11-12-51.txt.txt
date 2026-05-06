@@ -1,0 +1,17 @@
+Goal:
+- Continue cutting runtime complexity that does not serve the effect-proving/effect-execution model.
+
+Changes:
+- Removed the diagnostics-only per-sample Vec allocation for all-machine ARM7TDMI performance counters in the linked session worker.
+- Split the diagnostics accumulator path into reset and accumulate operations so the live worker streams each machine's counters directly into existing snapshot storage.
+
+Why:
+- Performance diagnostics are part of the loop we use to judge this bet, but they should not allocate transient owned storage on every sample.
+- This keeps the live runtime path closer to the desired ZII/scratch discipline: state lives in the owning accumulator, and temporary per-machine facts are consumed immediately.
+
+Verification:
+- cargo test -p runtime-gba-session
+- cargo test --workspace
+
+Next:
+- Keep scanning runtime graph publication/prewarm and old step/test surfaces for nested owned scratch, redundant compatibility shims, and complexity that does not move us toward proven effects executed as blocks.
