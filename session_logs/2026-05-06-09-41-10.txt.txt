@@ -1,0 +1,19 @@
+Session goal:
+- Delete backend-specific effect-table count helpers.
+
+Changes:
+- Removed `static_direct_memory_plan_run_op_count`.
+- Removed `static_register_tape_run_op_count`.
+- Updated table tests to assert typed `static_run` results directly.
+
+Why:
+- Effect-block consumers should ask for typed effect runs, not one-off backend count shims.
+- This keeps the table API small and aligned with the effect execution model.
+
+Verification:
+- cargo test -p emulation-gba-machine executable_effect_block
+- cargo test --workspace
+
+Next:
+- Continue killing backend count APIs where callers can use typed runs.
+- Keep checking hot/transient paths for reusable scratch or compact slabs.

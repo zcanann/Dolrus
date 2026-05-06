@@ -230,30 +230,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .ok()
             .and_then(|block_index| self.backends.get(block_index).and_then(|backend| backend.run()))
     }
-
-    pub(super) fn static_direct_memory_plan_run_op_count(
-        &self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-    ) -> u16 {
-        self.static_run(
-            instruction_address,
-            execution_mode,
-            GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan,
-        )
-        .map(GbaMachineArm7tdmiExecutableEffectBlockRun::op_count)
-        .unwrap_or_default()
-    }
-
-    pub(super) fn static_register_tape_run_op_count(
-        &self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-    ) -> u16 {
-        self.static_run(instruction_address, execution_mode, GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape)
-            .map(GbaMachineArm7tdmiExecutableEffectBlockRun::op_count)
-            .unwrap_or_default()
-    }
 }
 
 const fn execution_mode_key(execution_mode: ArmExecutionMode) -> u8 {
@@ -317,8 +293,6 @@ mod tests {
         table.record_static_register_tape_run(0x0800_0000, ArmExecutionMode::Thumb, 5);
         table.record_static_register_tape_run(0x0800_0000, ArmExecutionMode::Thumb, 2);
 
-        assert_eq!(table.static_direct_memory_plan_run_op_count(0x0800_0000, ArmExecutionMode::Thumb), 4);
-        assert_eq!(table.static_register_tape_run_op_count(0x0800_0000, ArmExecutionMode::Thumb), 5);
         assert_eq!(table.keys.len(), table.backends.len());
         assert_eq!(
             table.static_run(
@@ -332,7 +306,17 @@ mod tests {
             table.static_run(0x0800_0000, ArmExecutionMode::Thumb, GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape,),
             GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(5)
         );
-        assert_eq!(table.static_direct_memory_plan_run_op_count(0x0800_0002, ArmExecutionMode::Thumb), 0);
-        assert_eq!(table.static_register_tape_run_op_count(0x0800_0002, ArmExecutionMode::Thumb), 0);
+        assert_eq!(
+            table.static_run(
+                0x0800_0002,
+                ArmExecutionMode::Thumb,
+                GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan,
+            ),
+            None
+        );
+        assert_eq!(
+            table.static_run(0x0800_0002, ArmExecutionMode::Thumb, GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape),
+            None
+        );
     }
 }
