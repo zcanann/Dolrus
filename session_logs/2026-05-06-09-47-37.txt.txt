@@ -1,0 +1,21 @@
+Session goal:
+- Keep collapsing executable-effect APIs toward one typed effect-run model.
+
+Changes:
+- Replaced backend-specific executable-effect recording helpers with one typed `record_executable_effect_block_run` path.
+- Removed effect-table direct-memory/register-tape recording helpers that only wrapped typed runs.
+- Updated effect-table tests to use typed runs directly.
+
+Why:
+- The runtime path should record and execute effect blocks, not maintain a growing family of backend count shims.
+- Keeping the effect table API typed makes it easier to swap counts for compact effect-block payloads later without touching every caller again.
+
+Verification:
+- cargo test -p emulation-gba-machine executable_effect_block
+- cargo test -p emulation-gba-machine warmup
+- cargo test -p emulation-gba-machine register_only_active_tail
+- cargo test --workspace
+
+Next:
+- Continue turning the active-tail executor into effect-run dispatch over compact payloads.
+- Audit scratch/arena use on the effect graph and runtime step path for avoidable transient allocations.

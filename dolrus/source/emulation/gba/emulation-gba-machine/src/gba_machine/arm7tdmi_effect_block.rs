@@ -196,28 +196,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         }
     }
 
-    pub(super) fn record_static_direct_memory_plan_run(
-        &mut self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-        op_count: u16,
-    ) {
-        if let Some(run) = GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(op_count) {
-            self.record_static_run(instruction_address, execution_mode, run);
-        }
-    }
-
-    pub(super) fn record_static_register_tape_run(
-        &mut self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-        op_count: u16,
-    ) {
-        if let Some(run) = GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(op_count) {
-            self.record_static_run(instruction_address, execution_mode, run);
-        }
-    }
-
     pub(super) fn static_run(
         &self,
         instruction_address: u32,
@@ -286,12 +264,36 @@ mod tests {
     fn executable_effect_block_table_keeps_largest_static_runs_by_backend() {
         let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
 
-        table.record_static_direct_memory_plan_run(0x0800_0000, ArmExecutionMode::Thumb, 2);
-        table.record_static_direct_memory_plan_run(0x0800_0000, ArmExecutionMode::Thumb, 4);
-        table.record_static_direct_memory_plan_run(0x0800_0000, ArmExecutionMode::Thumb, 3);
-        table.record_static_register_tape_run(0x0800_0000, ArmExecutionMode::Thumb, 1);
-        table.record_static_register_tape_run(0x0800_0000, ArmExecutionMode::Thumb, 5);
-        table.record_static_register_tape_run(0x0800_0000, ArmExecutionMode::Thumb, 2);
+        table.record_static_run(
+            0x0800_0000,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(2).unwrap(),
+        );
+        table.record_static_run(
+            0x0800_0000,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(4).unwrap(),
+        );
+        table.record_static_run(
+            0x0800_0000,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(3).unwrap(),
+        );
+        table.record_static_run(
+            0x0800_0000,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(1).unwrap(),
+        );
+        table.record_static_run(
+            0x0800_0000,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(5).unwrap(),
+        );
+        table.record_static_run(
+            0x0800_0000,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(2).unwrap(),
+        );
 
         assert_eq!(table.keys.len(), table.backends.len());
         assert_eq!(

@@ -1244,7 +1244,11 @@ impl GbaMachineArm7tdmiBlockStore {
                 continue;
             }
             let instruction_address = self.ops.instruction_address(block_op_index)?;
-            self.record_executable_direct_memory_plan_run_op_count(instruction_address, header.execution_mode, preproved_memory_tail_direct_safe_run_op_count);
+            self.record_executable_effect_block_run(
+                instruction_address,
+                header.execution_mode,
+                GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(preproved_memory_tail_direct_safe_run_op_count),
+            );
         }
 
         Some(())
@@ -1275,7 +1279,11 @@ impl GbaMachineArm7tdmiBlockStore {
             let register_tape_run_op_count = preproved_runtime_safe_run_op_count.min(*self.ops.register_only_run_op_counts.get(block_op_index)?);
             if register_tape_run_op_count != 0 {
                 let instruction_address = self.ops.instruction_address(block_op_index)?;
-                self.record_executable_register_tape_run_op_count(instruction_address, header.execution_mode, register_tape_run_op_count);
+                self.record_executable_effect_block_run(
+                    instruction_address,
+                    header.execution_mode,
+                    GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(register_tape_run_op_count),
+                );
             }
         }
 
@@ -1502,10 +1510,10 @@ impl GbaMachineArm7tdmiBlockStore {
                 .preproved_memory_tail_direct_safe_run_op_counts
                 .iter(),
         ) {
-            self.record_executable_direct_memory_plan_run_op_count(
+            self.record_executable_effect_block_run(
                 block_op.instruction_address,
                 metadata.execution_mode,
-                preproved_memory_tail_direct_safe_run_op_count,
+                GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(preproved_memory_tail_direct_safe_run_op_count),
             );
         }
         for ((block_op, &preproved_runtime_safe_run_op_count), &register_only_run_op_count) in metadata
@@ -1519,10 +1527,10 @@ impl GbaMachineArm7tdmiBlockStore {
             )
             .zip(metadata.prepared_metadata.register_only_run_op_counts.iter())
         {
-            self.record_executable_register_tape_run_op_count(
+            self.record_executable_effect_block_run(
                 block_op.instruction_address,
                 metadata.execution_mode,
-                preproved_runtime_safe_run_op_count.min(register_only_run_op_count),
+                GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(preproved_runtime_safe_run_op_count.min(register_only_run_op_count)),
             );
         }
         self.cached_block_count = self.cached_block_count.saturating_add(1);
@@ -1557,13 +1565,13 @@ impl GbaMachineArm7tdmiBlockStore {
         shared_rom_block_lane.mark_preproved_memory_tail_direct_safe_run_op_count(start_address, direct_safe_memory_plan_run_op_count)
     }
 
-    fn record_executable_direct_memory_plan_run_op_count(
+    fn record_executable_effect_block_run(
         &mut self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
-        direct_safe_memory_plan_run_op_count: u16,
+        run: Option<GbaMachineArm7tdmiExecutableEffectBlockRun>,
     ) {
-        if let Some(run) = GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(direct_safe_memory_plan_run_op_count) {
+        if let Some(run) = run {
             self.executable_effect_blocks
                 .record_static_run(instruction_address, execution_mode, run);
         }
@@ -1577,18 +1585,6 @@ impl GbaMachineArm7tdmiBlockStore {
     ) -> Option<GbaMachineArm7tdmiExecutableEffectBlockRun> {
         self.executable_effect_blocks
             .static_run(instruction_address, execution_mode, kind)
-    }
-
-    fn record_executable_register_tape_run_op_count(
-        &mut self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-        register_tape_run_op_count: u16,
-    ) {
-        if let Some(run) = GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(register_tape_run_op_count) {
-            self.executable_effect_blocks
-                .record_static_run(instruction_address, execution_mode, run);
-        }
     }
 
     fn execution_region_proof_is_current(
@@ -2414,8 +2410,11 @@ impl GbaMachine {
                     instruction_address,
                     direct_safe_memory_plan_run_op_count,
                 );
-            self.arm7tdmi_block_store
-                .record_executable_direct_memory_plan_run_op_count(instruction_address, candidate.execution_mode(), direct_safe_memory_plan_run_op_count);
+            self.arm7tdmi_block_store.record_executable_effect_block_run(
+                instruction_address,
+                candidate.execution_mode(),
+                GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(direct_safe_memory_plan_run_op_count),
+            );
             self.arm7tdmi_block_store
                 .record_cached_block_preproved_memory_tail_direct_safe_run_op_counts(block_handle);
             direct_safe_memory_plan_run_op_count
