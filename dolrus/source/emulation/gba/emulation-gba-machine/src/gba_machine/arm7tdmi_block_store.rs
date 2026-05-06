@@ -2450,13 +2450,14 @@ impl GbaMachine {
         }
     }
 
-    pub(super) fn executable_direct_memory_plan_run_op_count_for_execution_address(
+    pub(super) fn executable_effect_block_run_for_execution_address(
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
-    ) -> u16 {
+        kind: GbaMachineArm7tdmiExecutableEffectBlockKind,
+    ) -> Option<GbaMachineArm7tdmiExecutableEffectBlockRun> {
         self.arm7tdmi_block_store
-            .executable_direct_memory_plan_run_op_count(instruction_address, execution_mode)
+            .executable_effect_block_run(instruction_address, execution_mode, kind)
     }
 
     pub(super) fn executable_effect_block_runs_for_active_tail_cursor(

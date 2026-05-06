@@ -1,0 +1,19 @@
+Session goal:
+- Remove the remaining standard direct-memory op-count lookup shim.
+
+Changes:
+- Replaced `executable_direct_memory_plan_run_op_count_for_execution_address` with generic typed `executable_effect_block_run_for_execution_address`.
+- Updated standard direct-safe execution to request the direct-memory effect run and derive the perf count from the typed run.
+
+Why:
+- Both active-tail and standard paths should talk to executable effect blocks through the same typed shape.
+- Backend-specific op-count helper surfaces make it easier to drift back into side-table execution.
+
+Verification:
+- cargo test -p emulation-gba-machine direct_safe_executable
+- cargo test -p emulation-gba-machine executable_effect_block
+- cargo test --workspace
+
+Next:
+- Continue moving standard execution toward typed effect runs rather than backend count helpers.
+- Keep the active-tail dispatch boundary small while effect records grow enough data to execute without old cursor-side assumptions.
