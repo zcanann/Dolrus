@@ -22,6 +22,7 @@ use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionStepOutco
 use emulation_session_types::SessionId;
 use std::{
     backtrace::Backtrace,
+    cmp::Ordering as CompareOrdering,
     env,
     panic::{self, AssertUnwindSafe},
     path::{Path, PathBuf},
@@ -780,34 +781,35 @@ const fn arm_execution_mode_dedup_key(execution_mode: ArmExecutionMode) -> u8 {
 }
 
 fn sort_effect_graph_prewarm_candidates(candidates: &mut [RuntimeGbaEffectGraphPrewarmCandidate]) {
-    candidates.sort_by(|left, right| {
-        right
-            .has_memory_effect
-            .cmp(&left.has_memory_effect)
-            .then_with(|| right.starts_at_memory_effect.cmp(&left.starts_at_memory_effect))
-            .then_with(|| right.instruction_count.cmp(&left.instruction_count))
-            .then_with(|| left.instruction_address.cmp(&right.instruction_address))
-            .then_with(|| {
-                left.execution_mode
-                    .instruction_width_bytes()
-                    .cmp(&right.execution_mode.instruction_width_bytes())
-            })
-    });
+    candidates.sort_by(compare_effect_graph_prewarm_candidate_priority);
 }
 
 fn dedup_effect_graph_prewarm_candidates_by_key(candidates: &mut Vec<RuntimeGbaEffectGraphPrewarmCandidate>) {
-    let mut ranked_candidates = candidates.iter().copied().enumerate().collect::<Vec<_>>();
-    ranked_candidates.sort_by(|(left_rank, left_candidate), (right_rank, right_candidate)| {
+    candidates.sort_by(|left_candidate, right_candidate| {
         left_candidate
             .dedup_key()
             .cmp(&right_candidate.dedup_key())
-            .then_with(|| left_rank.cmp(right_rank))
+            .then_with(|| compare_effect_graph_prewarm_candidate_priority(left_candidate, right_candidate))
     });
-    ranked_candidates.dedup_by_key(|(_, candidate)| candidate.dedup_key());
-    ranked_candidates.sort_by_key(|(rank, _)| *rank);
+    candidates.dedup_by_key(|candidate| candidate.dedup_key());
+    sort_effect_graph_prewarm_candidates(candidates);
+}
 
-    candidates.clear();
-    candidates.extend(ranked_candidates.into_iter().map(|(_, candidate)| candidate));
+fn compare_effect_graph_prewarm_candidate_priority(
+    left: &RuntimeGbaEffectGraphPrewarmCandidate,
+    right: &RuntimeGbaEffectGraphPrewarmCandidate,
+) -> CompareOrdering {
+    right
+        .has_memory_effect
+        .cmp(&left.has_memory_effect)
+        .then_with(|| right.starts_at_memory_effect.cmp(&left.starts_at_memory_effect))
+        .then_with(|| right.instruction_count.cmp(&left.instruction_count))
+        .then_with(|| left.instruction_address.cmp(&right.instruction_address))
+        .then_with(|| {
+            left.execution_mode
+                .instruction_width_bytes()
+                .cmp(&right.execution_mode.instruction_width_bytes())
+        })
 }
 
 fn collect_effect_graph_refinement_prewarm_candidates(

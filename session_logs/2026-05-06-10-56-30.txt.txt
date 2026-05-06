@@ -1,0 +1,18 @@
+Goal: Continue cutting avoidable transient allocation from the effect-graph-to-runtime bridge.
+
+Changes:
+- Removed the temporary ranked Vec allocation from effect graph prewarm candidate deduplication.
+- Reused in-place candidate storage by sorting by dedup key with the same priority comparator, deduping in place, then restoring priority order.
+- Kept the existing ranking behavior, including preservation of the best non-adjacent duplicate candidate.
+
+Why:
+- Prewarm candidate finalization is part of the graph publication consumption path. It should not allocate side vectors for small bookkeeping when the same result can be expressed in-place.
+- This keeps the bridge closer to the desired arena/scratch/handle discipline while we build toward executable effect blocks.
+
+Verification:
+- cargo test -p runtime-gba-session
+- cargo test --workspace
+
+Next:
+- Continue cutting production-visible old step/convenience paths and transient allocation in graph publication/refinement.
+- Keep future effect payloads as arena/range/handle records rather than nested owned containers.
