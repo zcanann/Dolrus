@@ -76,7 +76,7 @@ pub struct EffectGraphSummaryRecord {
     instruction_set: EffectInstructionSet,
     instruction_count: u32,
     has_memory_effect: bool,
-    first_memory_effect_address: Option<u64>,
+    first_memory_effect_address_plus_one: u64,
     is_straight_line_optimizable_candidate: bool,
     generation: u64,
     status: EffectGraphSummaryStatus,
@@ -102,7 +102,7 @@ impl EffectGraphSummaryRecord {
             instruction_set,
             instruction_count,
             has_memory_effect,
-            first_memory_effect_address,
+            first_memory_effect_address_plus_one: pack_optional_address(first_memory_effect_address),
             is_straight_line_optimizable_candidate,
             generation,
             status,
@@ -131,7 +131,7 @@ impl EffectGraphSummaryRecord {
     }
 
     pub const fn first_memory_effect_address(self) -> Option<u64> {
-        self.first_memory_effect_address
+        unpack_optional_address(self.first_memory_effect_address_plus_one)
     }
 
     pub const fn is_straight_line_optimizable_candidate(self) -> bool {
@@ -166,7 +166,7 @@ pub struct EffectGraphExecutableSpanRecord {
     instruction_set: EffectInstructionSet,
     instruction_count: u32,
     has_memory_effect: bool,
-    first_memory_effect_address: Option<u64>,
+    first_memory_effect_address_plus_one: u64,
 }
 
 impl EffectGraphExecutableSpanRecord {
@@ -182,7 +182,7 @@ impl EffectGraphExecutableSpanRecord {
             instruction_set: summary.instruction_set(),
             instruction_count: summary.instruction_count(),
             has_memory_effect: summary.has_memory_effect(),
-            first_memory_effect_address: summary.first_memory_effect_address(),
+            first_memory_effect_address_plus_one: pack_optional_address(summary.first_memory_effect_address()),
         }
     }
 
@@ -211,7 +211,7 @@ impl EffectGraphExecutableSpanRecord {
             instruction_set: summary.instruction_set(),
             instruction_count,
             has_memory_effect: summary.has_memory_effect(),
-            first_memory_effect_address: Some(first_memory_effect_address),
+            first_memory_effect_address_plus_one: pack_optional_address(Some(first_memory_effect_address)),
         })
     }
 
@@ -244,7 +244,7 @@ impl EffectGraphExecutableSpanRecord {
     }
 
     pub const fn first_memory_effect_address(self) -> Option<u64> {
-        self.first_memory_effect_address
+        unpack_optional_address(self.first_memory_effect_address_plus_one)
     }
 }
 
@@ -411,6 +411,21 @@ const fn effect_instruction_width_bytes(instruction_set: EffectInstructionSet) -
         2 => Some(2),
         3 => Some(4),
         _ => None,
+    }
+}
+
+const fn pack_optional_address(address: Option<u64>) -> u64 {
+    match address {
+        Some(address) => address.wrapping_add(1),
+        None => 0,
+    }
+}
+
+const fn unpack_optional_address(address_plus_one: u64) -> Option<u64> {
+    if address_plus_one == 0 {
+        None
+    } else {
+        Some(address_plus_one.wrapping_sub(1))
     }
 }
 

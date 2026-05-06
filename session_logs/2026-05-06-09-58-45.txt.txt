@@ -1,0 +1,18 @@
+Session goal:
+- Keep dense effect summary records compact.
+
+Changes:
+- Bias-encoded optional first-memory-effect addresses inside summary records and executable span records.
+- Preserved public `Option<u64>` accessors.
+
+Why:
+- These records are stored in dense vectors and are part of the effect-graph lookup product.
+- Internal `Option<u64>` fields add avoidable bulk; compact address storage keeps the bundle closer to a slab of plain records.
+
+Verification:
+- cargo test -p emulation-common-effect-graph
+- cargo test -p runtime-gba-session runtime_gba_effect_graph
+- cargo test --workspace
+
+Next:
+- Continue scanning summary bundle construction and active-tail effect dispatch for old-model shims and allocation churn.
