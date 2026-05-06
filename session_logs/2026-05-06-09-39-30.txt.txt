@@ -1,0 +1,22 @@
+Session goal:
+- Make the executable effect block table follow the compact slab shape.
+
+Changes:
+- Replaced the per-entry effect block wrapper with parallel `keys` and `backends` slabs.
+- Kept `clear()` capacity-preserving for cheap table recycling after invalidation.
+- Updated the table test to assert key/backend slab length parity while preserving max-run behavior.
+
+Why:
+- Effect execution should be backed by compact lookup structures, not scattered wrapper objects.
+- Lookups search keys first, so storing keys contiguously avoids dragging backend payloads through the binary search path.
+- This keeps the runtime model closer to `lookup compact effect record -> dispatch backend`.
+
+Verification:
+- cargo test -p emulation-gba-machine executable_effect_block
+- cargo test -p emulation-gba-machine register_only_active_tail
+- cargo test -p emulation-gba-machine direct_safe_executable
+- cargo test --workspace
+
+Next:
+- Keep moving effect data into dense slabs and reusable scratch.
+- Cut remaining helper surfaces that expose backend-specific counts instead of typed effect runs.
