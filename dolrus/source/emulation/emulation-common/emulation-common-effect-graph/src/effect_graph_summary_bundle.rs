@@ -91,6 +91,7 @@ pub struct EffectGraphSummaryRecord {
     instruction_count: u32,
     has_memory_effect: bool,
     memory_effect_kind_mask: u8,
+    memory_effect_register_mask: u16,
     memory_effect_pattern: EffectGraphMemoryEffectPattern,
     first_memory_effect_address_plus_one: u64,
     is_straight_line_optimizable_candidate: bool,
@@ -123,6 +124,7 @@ impl EffectGraphSummaryRecord {
             } else {
                 0
             },
+            0,
             if has_memory_effect {
                 EffectGraphMemoryEffectPattern::GenericMemoryEffect
             } else {
@@ -143,6 +145,7 @@ impl EffectGraphSummaryRecord {
         instruction_count: u32,
         has_memory_effect: bool,
         memory_effect_kind_mask: u8,
+        memory_effect_register_mask: u16,
         memory_effect_pattern: EffectGraphMemoryEffectPattern,
         first_memory_effect_address: Option<u64>,
         is_straight_line_optimizable_candidate: bool,
@@ -157,6 +160,7 @@ impl EffectGraphSummaryRecord {
             instruction_count,
             has_memory_effect,
             memory_effect_kind_mask,
+            memory_effect_register_mask,
             memory_effect_pattern,
             first_memory_effect_address_plus_one: pack_optional_address(first_memory_effect_address),
             is_straight_line_optimizable_candidate,
@@ -188,6 +192,10 @@ impl EffectGraphSummaryRecord {
 
     pub const fn memory_effect_kind_mask(self) -> u8 {
         self.memory_effect_kind_mask
+    }
+
+    pub const fn memory_effect_register_mask(self) -> u16 {
+        self.memory_effect_register_mask
     }
 
     pub const fn memory_effect_pattern(self) -> EffectGraphMemoryEffectPattern {
@@ -267,6 +275,7 @@ pub struct EffectGraphExecutableEffectBlockRecord {
     summary_handle: EffectGraphSummaryHandle,
     span_entry_kind: EffectGraphExecutableSpanEntryKind,
     memory_effect_pattern: EffectGraphMemoryEffectPattern,
+    required_register_invariant_mask: u16,
     entry_address: u64,
     end_address_exclusive: u64,
     instruction_set: EffectInstructionSet,
@@ -279,6 +288,7 @@ impl EffectGraphExecutableEffectBlockRecord {
             summary_handle: span.summary_handle(),
             span_entry_kind: span.entry_kind(),
             memory_effect_pattern: span.memory_effect_pattern(),
+            required_register_invariant_mask: span.memory_effect_register_mask(),
             entry_address: span.entry_address(),
             end_address_exclusive: span.end_address_exclusive(),
             instruction_set: span.instruction_set(),
@@ -296,6 +306,10 @@ impl EffectGraphExecutableEffectBlockRecord {
 
     pub const fn memory_effect_pattern(self) -> EffectGraphMemoryEffectPattern {
         self.memory_effect_pattern
+    }
+
+    pub const fn required_register_invariant_mask(self) -> u16 {
+        self.required_register_invariant_mask
     }
 
     pub const fn entry_address(self) -> u64 {
@@ -327,6 +341,7 @@ pub struct EffectGraphExecutableSpanRecord {
     instruction_count: u32,
     has_memory_effect: bool,
     memory_effect_kind_mask: u8,
+    memory_effect_register_mask: u16,
     memory_effect_pattern: EffectGraphMemoryEffectPattern,
     first_memory_effect_address_plus_one: u64,
 }
@@ -350,6 +365,7 @@ impl EffectGraphExecutableSpanRecord {
             instruction_count: summary.instruction_count(),
             has_memory_effect: summary.has_memory_effect(),
             memory_effect_kind_mask: summary.memory_effect_kind_mask(),
+            memory_effect_register_mask: summary.memory_effect_register_mask(),
             memory_effect_pattern: summary.memory_effect_pattern(),
             first_memory_effect_address_plus_one: pack_optional_address(summary.first_memory_effect_address()),
         }
@@ -383,6 +399,7 @@ impl EffectGraphExecutableSpanRecord {
             instruction_count,
             has_memory_effect: summary.has_memory_effect(),
             memory_effect_kind_mask: summary.memory_effect_kind_mask(),
+            memory_effect_register_mask: summary.memory_effect_register_mask(),
             memory_effect_pattern: summary.memory_effect_pattern(),
             first_memory_effect_address_plus_one: pack_optional_address(Some(first_memory_effect_address)),
         })
@@ -438,6 +455,10 @@ impl EffectGraphExecutableSpanRecord {
 
     pub const fn memory_effect_kind_mask(self) -> u8 {
         self.memory_effect_kind_mask
+    }
+
+    pub const fn memory_effect_register_mask(self) -> u16 {
+        self.memory_effect_register_mask
     }
 
     pub const fn memory_effect_pattern(self) -> EffectGraphMemoryEffectPattern {
@@ -737,6 +758,7 @@ pub fn build_effect_graph_summary_bundle_from_blocks(
             block.instruction_count().min(u32::MAX as usize) as u32,
             block.has_memory_effect(),
             block.memory_effect_kind_mask(),
+            block.memory_effect_register_mask(),
             block.memory_effect_pattern(),
             block.first_memory_effect_address(),
             block.is_straight_line_optimizable_candidate(),
@@ -1081,6 +1103,7 @@ mod tests {
             .expect("fill candidate effect block");
 
         assert_eq!(effect_block.memory_effect_pattern(), EffectGraphMemoryEffectPattern::FillCandidate);
+        assert_eq!(effect_block.required_register_invariant_mask(), (1u16 << 1) | (1u16 << 2));
         assert_eq!(effect_block.entry_address(), 0x0800_0000);
         assert_eq!(effect_block.end_address_exclusive(), 0x0800_0004);
         assert_eq!(effect_block.instruction_count(), 2);

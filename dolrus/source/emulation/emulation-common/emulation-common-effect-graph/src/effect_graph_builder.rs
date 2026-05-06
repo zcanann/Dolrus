@@ -14,6 +14,7 @@ pub struct EffectGraphBlock {
     outgoing_edges: EffectGraphInstructionEdges,
     has_memory_effect: bool,
     memory_effect_kind_mask: u8,
+    memory_effect_register_mask: u16,
     memory_effect_pattern: EffectGraphMemoryEffectPattern,
     first_memory_effect_address_plus_one: u64,
     is_straight_line_optimizable_candidate: bool,
@@ -27,6 +28,7 @@ impl EffectGraphBlock {
         outgoing_edges: EffectGraphInstructionEdges,
         has_memory_effect: bool,
         memory_effect_kind_mask: u8,
+        memory_effect_register_mask: u16,
         memory_effect_pattern: EffectGraphMemoryEffectPattern,
         first_memory_effect_address: Option<u64>,
         is_straight_line_optimizable_candidate: bool,
@@ -38,6 +40,7 @@ impl EffectGraphBlock {
             outgoing_edges,
             has_memory_effect,
             memory_effect_kind_mask,
+            memory_effect_register_mask,
             memory_effect_pattern,
             first_memory_effect_address_plus_one: pack_optional_address(first_memory_effect_address),
             is_straight_line_optimizable_candidate,
@@ -66,6 +69,10 @@ impl EffectGraphBlock {
 
     pub const fn memory_effect_kind_mask(&self) -> u8 {
         self.memory_effect_kind_mask
+    }
+
+    pub const fn memory_effect_register_mask(&self) -> u16 {
+        self.memory_effect_register_mask
     }
 
     pub const fn memory_effect_pattern(&self) -> EffectGraphMemoryEffectPattern {
@@ -247,6 +254,7 @@ fn build_blocks(
         let mut outgoing_edges = EffectGraphInstructionEdges::empty();
         let mut has_memory_effect = false;
         let mut memory_effect_kind_mask = 0u8;
+        let mut memory_effect_register_mask = 0u16;
         let mut first_memory_effect_address = None;
         let mut is_optimizable_candidate = true;
         let mut block_end_instruction_slot_exclusive = instruction_index;
@@ -263,6 +271,7 @@ fn build_blocks(
             if instruction.class().is_memory_effect() {
                 has_memory_effect = true;
                 memory_effect_kind_mask |= instruction.memory_effect_kind().effect_mask();
+                memory_effect_register_mask |= instruction.memory_operand_shape().register_mask();
                 first_memory_effect_address.get_or_insert(instruction.address());
             }
             is_optimizable_candidate &= instruction.class().is_optimizable_candidate();
@@ -323,6 +332,7 @@ fn build_blocks(
             outgoing_edges,
             has_memory_effect,
             memory_effect_kind_mask,
+            memory_effect_register_mask,
             memory_effect_pattern,
             first_memory_effect_address,
             instruction_count > 1 && is_optimizable_candidate,
@@ -636,6 +646,7 @@ mod tests {
         ]);
 
         assert_eq!(report.blocks()[0].memory_effect_pattern(), EffectGraphMemoryEffectPattern::FillCandidate);
+        assert_eq!(report.blocks()[0].memory_effect_register_mask(), (1u16 << 1) | (1u16 << 2));
     }
 
     #[test]

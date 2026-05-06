@@ -1,0 +1,24 @@
+Session: 2026-05-06 14:30:40
+
+Goal
+- Add the next proof input needed before executing semantic memory-effect blocks.
+
+Changes
+- Added `EffectGraphMemoryOperandShape::register_mask()`.
+- Aggregated memory operand register masks into `EffectGraphBlock`.
+- Carried the mask through summary records and executable span records.
+- Exposed the mask on executable effect-block records as `required_register_invariant_mask`.
+- Added focused assertions that fill candidates carry the expected base/data register invariant mask.
+
+Why
+- Fill/copy/table/block labels alone are not enough to execute semantic effects. The executor needs a compact contract for which architectural registers must either remain stable, be modeled explicitly, or be proven irrelevant.
+- This keeps the proof data packed inline with the existing graph records instead of adding per-instruction owned allocations or runtime borrow indirection.
+
+Verification
+- `cargo fmt`
+- `cargo test -p emulation-common-effect-graph`
+- `cargo test --workspace`
+
+Next
+- Turn the register mask into an actual invariant-lifetime proof for candidate spans.
+- Then define the first fill/copy executor contract against the handle-backed effect-block records.

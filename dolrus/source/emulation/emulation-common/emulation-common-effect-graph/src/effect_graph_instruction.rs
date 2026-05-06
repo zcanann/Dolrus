@@ -212,6 +212,12 @@ impl EffectGraphMemoryOperandShape {
     pub const fn is_known(self) -> bool {
         self.base_register_plus_one != 0 && self.access_byte_width != 0 && self.access_count != 0
     }
+
+    pub const fn register_mask(self) -> u16 {
+        optional_register_mask(self.base_register_plus_one)
+            | optional_register_mask(self.data_register_plus_one)
+            | optional_register_mask(self.index_register_plus_one)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -494,4 +500,12 @@ const fn unpack_optional_address(address_plus_one: u64) -> Option<u64> {
 
 const fn unpack_optional_u8(value_plus_one: u8) -> Option<u8> {
     if value_plus_one == 0 { None } else { Some(value_plus_one - 1) }
+}
+
+const fn optional_register_mask(register_plus_one: u8) -> u16 {
+    if register_plus_one == 0 || register_plus_one > 16 {
+        0
+    } else {
+        1u16 << (register_plus_one - 1)
+    }
 }
