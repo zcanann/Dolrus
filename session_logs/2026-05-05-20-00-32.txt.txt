@@ -1,0 +1,27 @@
+Checkpoint: Prepare a two-item direct-safe successor
+
+Context:
+- Continuing the GBA effect-emulation performance loop after bounding graph direct-safe counts and carrying two-step cursor lookahead.
+- The goal for this lap was to turn the single prepared direct-safe item into the first real short effect tape.
+
+Changes:
+- Direct-safe spans now carry an optional preproved successor for the item after the current item.
+- When preproving the next direct-safe item, the prepare path also tries to preprove the following item from the chained trusted cursor.
+- The following item is only retained if both intervening effects preserve its address dependencies; proof trust is only retained if both effects preserve its proof dependencies.
+- When the preproved next item is consumed, its successor becomes the span's next prepared item, so the following prepare can use it without immediately reproving from the cursor.
+
+Why this matters:
+- This is the first concrete tiny effect tape for direct-safe memory spans.
+- The runtime can now carry `current -> next -> following` prepared effect knowledge conservatively across the hot span loop, instead of always stopping at one lookahead item.
+- The checks stay conservative around register-address dependencies, work-RAM code invalidation, runtime flushes, DMA service, and dynamic safe-IO plans.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe_executable_span_consumes_first_plan_proof_trust_once -- --nocapture`
+- `cargo test -p emulation-gba-machine graph_memory_tail_warmup_reports_entry_direct_safe_memory_run_count -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- No ROM smoke/profile run was possible because `..\game_library` is absent in this checkout.
+- Next lab target: add direct counters for successor hits/misses or extend the tape depth only where counters prove this path pays for itself.
