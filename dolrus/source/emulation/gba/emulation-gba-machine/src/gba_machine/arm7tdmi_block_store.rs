@@ -1266,8 +1266,14 @@ impl GbaMachineArm7tdmiBlockStore {
                 continue;
             }
             let remaining_preproved_effect_op_count = u16::try_from(end_op_index.checked_sub(block_op_index)?).ok()?;
+            let preproved_runtime_safe_run_op_count = runtime_safe_op_count.min(remaining_preproved_effect_op_count);
             self.ops
-                .mark_preproved_runtime_safe_run_op_count(block_op_index, runtime_safe_op_count.min(remaining_preproved_effect_op_count))?;
+                .mark_preproved_runtime_safe_run_op_count(block_op_index, preproved_runtime_safe_run_op_count)?;
+            let register_tape_run_op_count = preproved_runtime_safe_run_op_count.min(*self.ops.register_only_run_op_counts.get(block_op_index)?);
+            if register_tape_run_op_count != 0 {
+                let instruction_address = self.ops.instruction_address(block_op_index)?;
+                self.record_executable_register_tape_run_op_count(instruction_address, header.execution_mode, register_tape_run_op_count);
+            }
         }
 
         Some(())
@@ -1499,6 +1505,23 @@ impl GbaMachineArm7tdmiBlockStore {
                 preproved_memory_tail_direct_safe_run_op_count,
             );
         }
+        for ((block_op, &preproved_runtime_safe_run_op_count), &register_only_run_op_count) in metadata
+            .ops
+            .iter()
+            .zip(
+                metadata
+                    .prepared_metadata
+                    .preproved_runtime_safe_run_op_counts
+                    .iter(),
+            )
+            .zip(metadata.prepared_metadata.register_only_run_op_counts.iter())
+        {
+            self.record_executable_register_tape_run_op_count(
+                block_op.instruction_address,
+                metadata.execution_mode,
+                preproved_runtime_safe_run_op_count.min(register_only_run_op_count),
+            );
+        }
         self.cached_block_count = self.cached_block_count.saturating_add(1);
 
         Ok(self.headers.insert(DecodedBlockHeader {
@@ -1548,6 +1571,25 @@ impl GbaMachineArm7tdmiBlockStore {
     ) -> u16 {
         self.executable_effect_blocks
             .static_direct_memory_plan_run_op_count(instruction_address, execution_mode)
+    }
+
+    fn record_executable_register_tape_run_op_count(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        register_tape_run_op_count: u16,
+    ) {
+        self.executable_effect_blocks
+            .record_static_register_tape_run(instruction_address, execution_mode, register_tape_run_op_count);
+    }
+
+    fn executable_register_tape_run_op_count(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> u16 {
+        self.executable_effect_blocks
+            .static_register_tape_run_op_count(instruction_address, execution_mode)
     }
 
     fn execution_region_proof_is_current(
@@ -2419,9 +2461,35 @@ impl GbaMachine {
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> u16 {
-        active_block_tail_cursor
+        self.executable_register_tape_run_op_count_for_active_tail_cursor(active_block_tail_cursor)
+            .max(
+                active_block_tail_cursor
+                    .preproved_runtime_safe_run_op_count()
+                    .min(active_block_tail_cursor.remaining_runtime_safe_op_count()),
+            )
+    }
+
+    pub(super) fn executable_register_tape_run_op_count_for_active_tail_cursor(
+        &self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> u16 {
+        let local_run_limit = active_block_tail_cursor
+            .remaining_register_only_run_op_count()
+            .min(active_block_tail_cursor.remaining_runtime_safe_op_count());
+        if local_run_limit == 0 {
+            return 0;
+        }
+
+        let carried_run_op_count = active_block_tail_cursor
             .preproved_runtime_safe_run_op_count()
-            .min(active_block_tail_cursor.remaining_runtime_safe_op_count())
+            .min(local_run_limit);
+        if carried_run_op_count != 0 {
+            return carried_run_op_count;
+        }
+
+        self.arm7tdmi_block_store
+            .executable_register_tape_run_op_count(active_block_tail_cursor.instruction_address(), active_block_tail_cursor.execution_mode())
+            .min(local_run_limit)
     }
 
     #[cfg(test)]

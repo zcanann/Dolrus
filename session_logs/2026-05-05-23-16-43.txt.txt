@@ -1,0 +1,22 @@
+Session goal:
+- Publish register-tape executable-effect blocks beside direct-memory-plan blocks.
+
+Changes:
+- Extended executable-effect-block keys with a backend kind so one instruction address can publish multiple executable backends.
+- Added a RegisterTape backend next to DirectMemoryPlan in the effect-block table.
+- Recorded register-tape runs during ROM warmup for proven register-only runtime-safe spans.
+- Restored register-tape run lookup from the executable-effect-block table when cursor-carried proof metadata is absent.
+- Added tests for same-address backend coexistence and register-tape table fallback.
+
+Why:
+- The execution graph bet needs published executable effects, not only side proof counts attached to decoded block cursors.
+- This makes register-only/effect-tape work a first-class table entry without disturbing the existing active-tail executor yet.
+
+Verification:
+- cargo test -p emulation-gba-machine executable_effect_block
+- cargo test -p emulation-gba-machine warmup
+- cargo test --workspace
+
+Next:
+- Route register-only active-tail execution through an explicit executable register-tape observation/execution path.
+- Continue collapsing side proof terminology once the table is the source of truth for both direct memory and register tape.

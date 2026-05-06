@@ -244,6 +244,29 @@ fn rom_block_warmup_candidate_marks_existing_aliased_block_from_candidate_addres
             .preproved_runtime_safe_run_op_counts[0..3],
         [0, 2, 1]
     );
+    assert_eq!(
+        machine
+            .arm7tdmi_block_store
+            .executable_register_tape_run_op_count(0x0800_0002, ArmExecutionMode::Thumb),
+        2
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_block_store
+            .executable_register_tape_run_op_count(0x0800_0004, ArmExecutionMode::Thumb),
+        1
+    );
+    machine
+        .arm7tdmi_block_store
+        .ops
+        .preproved_runtime_safe_run_op_counts[1] = 0;
+    let register_tape_tail_cursor = machine
+        .active_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, 0x0800_0002)
+        .unwrap();
+    assert_eq!(
+        machine.executable_register_tape_run_op_count_for_active_tail_cursor(register_tape_tail_cursor),
+        2
+    );
 }
 
 #[test]
@@ -340,7 +363,6 @@ fn preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
             .preproved_runtime_safe_run_op_counts[0..3],
         [2, 1, 0]
     );
-
     second_machine
         .arm7tdmi_block_store
         .ops
