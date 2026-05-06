@@ -40,7 +40,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         let runtime_safe_run_cycle_budget = instruction_runtime_window.cycle_budget(*available_cycles);
         let runtime_safe_tail_run_step = if direct_safe_executable_span_is_active {
             let (direct_safe_run_step, direct_safe_stop_reason) = active_executable_span_candidate
-                .execute_direct_safe_cursor_span_run(machine, active_block_tail_cursor, runtime_safe_run_cycle_budget, u16::MAX)?
+                .execute_direct_safe_cursor_span_run(machine, active_block_tail_cursor, runtime_safe_run_cycle_budget, remaining_op_count)?
                 .into_parts();
             match direct_safe_run_step {
                 Some(direct_safe_run_step) => Some(direct_safe_run_step),

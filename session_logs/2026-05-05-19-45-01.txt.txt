@@ -1,0 +1,24 @@
+Session: 2026-05-05 19:45:01
+
+Focus
+- Continued the GBA effect-graph/performance loop after commit `25d990ce`.
+- Looked at the handoff between runtime-safe active-tail proof windows and direct-safe executable spans.
+
+Changes
+- Bounded `execute_direct_safe_cursor_span_run` by the current runtime-safe op budget instead of passing `u16::MAX`.
+- This lets graph/runtime proof limits shape direct-safe span execution up front, including graph-capped windows, rather than letting a direct-safe span run wider and relying on later loop bookkeeping.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine graph_memory_tail_warmup_reports_entry_direct_safe_memory_run_count -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_executable_span_consumes_first_plan_proof_trust_once -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes
+- `git diff --check` passed with only Git CRLF warnings for the edited Rust file.
+- No ROM smoke/profile run was possible because `..\game_library` is not present in this workspace.
+
+Next Lab
+- Build a short fixed-size direct-safe effect tape from graph memory-tail facts so the foreground span loop can execute a prepared sequence, not repeatedly prove and stitch one next plan at a time.
+- Keep proof lifetimes explicit: runtime-safe op budget, direct-safe plan run count, WorkRAM page generation, register address masks, and runtime/DMA boundaries should all bound the tape.
