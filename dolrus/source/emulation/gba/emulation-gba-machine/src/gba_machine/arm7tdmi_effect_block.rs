@@ -1,3 +1,4 @@
+use common_types::{Arena, ArenaHandle};
 use emulation_arm_core::ArmExecutionMode;
 
 pub(super) const GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION: u32 = 0;
@@ -124,6 +125,12 @@ pub(super) enum GbaMachineArm7tdmiExecutableEffectBlockBackend {
     RegisterTape { op_count: u16 },
 }
 
+impl Default for GbaMachineArm7tdmiExecutableEffectBlockBackend {
+    fn default() -> Self {
+        Self::DirectMemoryPlan { op_count: 0 }
+    }
+}
+
 impl GbaMachineArm7tdmiExecutableEffectBlockBackend {
     const fn kind(self) -> GbaMachineArm7tdmiExecutableEffectBlockKind {
         match self {
@@ -161,13 +168,15 @@ impl GbaMachineArm7tdmiExecutableEffectBlockBackend {
 #[derive(Debug, Default)]
 pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockTable {
     keys: Vec<GbaMachineArm7tdmiExecutableEffectBlockKey>,
-    backends: Vec<GbaMachineArm7tdmiExecutableEffectBlockBackend>,
+    backend_handles: Vec<ArenaHandle>,
+    backend_arena: Arena<GbaMachineArm7tdmiExecutableEffectBlockBackend>,
 }
 
 impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     pub(super) fn clear(&mut self) {
         self.keys.clear();
-        self.backends.clear();
+        self.backend_handles.clear();
+        self.backend_arena.reset();
     }
 
     pub(super) fn record_static_run(
@@ -187,11 +196,13 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         };
         match self.keys.binary_search(&key) {
             Ok(block_index) => {
-                self.backends[block_index] = self.backends[block_index].with_max_op_count(run.op_count());
+                let backend = self.backend_arena.get_mut(self.backend_handles[block_index]);
+                *backend = backend.with_max_op_count(run.op_count());
             }
             Err(block_index) => {
+                let backend_handle = self.backend_arena.insert(backend);
                 self.keys.insert(block_index, key);
-                self.backends.insert(block_index, backend);
+                self.backend_handles.insert(block_index, backend_handle);
             }
         }
     }
@@ -206,7 +217,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.keys
             .binary_search(&key)
             .ok()
-            .and_then(|block_index| self.backends.get(block_index).and_then(|backend| backend.run()))
+            .and_then(|block_index| self.backend_handles.get(block_index))
+            .and_then(|backend_handle| self.backend_arena.get(*backend_handle).run())
     }
 }
 
@@ -295,7 +307,7 @@ mod tests {
             GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(2).unwrap(),
         );
 
-        assert_eq!(table.keys.len(), table.backends.len());
+        assert_eq!(table.keys.len(), table.backend_handles.len());
         assert_eq!(
             table.static_run(
                 0x0800_0000,
@@ -319,6 +331,35 @@ mod tests {
         assert_eq!(
             table.static_run(0x0800_0002, ArmExecutionMode::Thumb, GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape),
             None
+        );
+    }
+
+    #[test]
+    fn executable_effect_block_table_recycles_backend_storage_on_clear() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+
+        table.record_static_run(
+            0x0800_0000,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(2).unwrap(),
+        );
+        let backend_capacity = table.backend_arena.capacity();
+
+        table.clear();
+        table.record_static_run(
+            0x0800_0000,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(3).unwrap(),
+        );
+
+        assert_eq!(table.backend_arena.capacity(), backend_capacity);
+        assert_eq!(
+            table.static_run(
+                0x0800_0000,
+                ArmExecutionMode::Thumb,
+                GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan,
+            ),
+            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(3)
         );
     }
 }

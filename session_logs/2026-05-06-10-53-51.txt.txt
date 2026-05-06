@@ -1,0 +1,18 @@
+Goal: Continue aligning the executable effect-block runtime shape with ZII/handle-based storage before the table grows real effect op ranges.
+
+Changes:
+- Moved GBA executable effect-block backend payloads out of a parallel owned Vec and into a common_types Arena.
+- Kept sorted keys for lookup, but the sorted side table now stores ArenaHandle values instead of shuffling backend payloads on insert.
+- Added coverage proving clear() recycles backend arena capacity and still returns the current run after reuse.
+
+Why:
+- The effect execution architecture wants lookup records, handles, arena ranges, and recyclable storage. Backend payloads are the first payload side of the effect-block table, so they should not establish a nested-owned Vec pattern before effect op arenas arrive.
+- This keeps future ExecutableEffectBlock payloads pointed at stable handle/range storage instead of growing more parallel owned containers.
+
+Verification:
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Next:
+- Continue replacing production-visible old step/convenience surfaces with caller-owned step_into storage.
+- Grow effect-block payloads as arena/range records, not nested owned Vecs.
