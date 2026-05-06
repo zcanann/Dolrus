@@ -1,0 +1,31 @@
+Checkpoint: direct-safe successor profiling
+
+Context:
+- Continuing the effect-graph/runtime-safe active-tail performance loop.
+- The current bet is still to prove ARM/GBA effects ahead of time and then execute prepared effects instead of paying line-by-line ARM emulator costs in hot tails.
+
+Changes:
+- Added ARM7TDMI performance counters for the prepared direct-safe successor path:
+  - runtime_safe_active_block_tail_direct_safe_successor_prepared_count
+  - runtime_safe_active_block_tail_direct_safe_successor_hit_count
+  - runtime_safe_active_block_tail_direct_safe_successor_miss_count
+- Instrumented direct-safe span preparation so we can see whether the carried successor is reused or whether the runtime path still has to prove the next direct-safe item immediately.
+- Exposed the new counters in app-headless boot-smoke JSON/reporting as:
+  - direct_safe_successors=prepared:<n>,hit:<n>,miss:<n>
+- Extended the runtime-safe active-tail performance counter unit test to cover the new counters and reset behavior.
+
+Validation:
+- cargo test -p emulation-gba-machine direct_safe -- --nocapture
+- cargo test -p app-headless top_named_counter_summary_reports_largest_nonzero_counters -- --nocapture
+- cargo test -p emulation-gba-machine runtime_safe_active_tail_stitch_counters_reset_while_preserving_enabled_flag -- --nocapture
+- cargo test --workspace
+- git diff --check
+
+ROM smoke:
+- ..\game_library exists in this environment.
+- Attempted: cargo run -p app-headless -- gba-boot-smoke --rom-dir ..\game_library --sample-count 1 --duration-seconds 1 --step-collection performance-counters --allow-visual-failures
+- The sampled debug run failed before reporting counters with STATUS_STACK_OVERFLOW. Treat this as a follow-up runtime issue; no counter sample was produced for this checkpoint.
+
+Next task:
+- Use the successor prepared/hit/miss counters on a successful smoke sample to decide whether the next payoff is deeper prepared successor carry, broader proof lifetime rules, or removing redundant runtime-window/deadline checks.
+- If stack overflow repeats across samples, isolate whether startup effect graph analysis or recursive reporting is exhausting the debug thread stack before continuing profiler runs.

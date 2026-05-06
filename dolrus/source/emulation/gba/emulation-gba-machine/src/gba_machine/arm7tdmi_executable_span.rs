@@ -419,10 +419,16 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanOp {
             && !direct_safe_item.requires_post_instruction_dma_service()
         {
             if let Some(preproved_next_direct_safe_plan) = preproved_next_direct_safe_plan {
+                machine
+                    .arm7tdmi_performance_counters
+                    .record_runtime_safe_active_block_tail_direct_safe_successor_hit();
                 Some(GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanPlan::from_successor(
                     preproved_next_direct_safe_plan,
                 ))
             } else {
+                machine
+                    .arm7tdmi_performance_counters
+                    .record_runtime_safe_active_block_tail_direct_safe_successor_miss();
                 preprove_next_direct_safe_plan_before_effect(
                     machine,
                     active_block_tail_cursor.trusted_next_tail_cursor_after_one_op(),
@@ -1133,6 +1139,11 @@ fn preprove_next_direct_safe_plan_before_effect(
     } else {
         None
     };
+    if successor.is_some() {
+        machine
+            .arm7tdmi_performance_counters
+            .record_runtime_safe_active_block_tail_direct_safe_successor_prepared();
+    }
 
     Ok(Some(GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanPlan::new(
         next_item,
