@@ -175,7 +175,7 @@ fn shared_common_visible_rom_block_cache_reuses_conservative_block_metadata_acro
 }
 
 #[test]
-fn graph_warmup_candidate_can_upgrade_existing_shared_rom_block_past_default_compile_limit() {
+fn rom_block_warmup_candidate_can_upgrade_existing_shared_rom_block_past_default_compile_limit() {
     let shared_rom_block_cache = Arc::new(GbaMachineArm7tdmiSharedRomBlockCache::new());
     let mut rom_bytes = build_test_cartridge_rom();
     for instruction_offset in (0..96).step_by(2) {
@@ -224,7 +224,7 @@ fn committed_rom_block_cache_aliases_can_enter_at_interior_instruction_addresses
 }
 
 #[test]
-fn graph_warmup_candidate_marks_existing_aliased_block_from_candidate_address() {
+fn rom_block_warmup_candidate_marks_existing_aliased_block_from_candidate_address() {
     let mut rom_bytes = build_test_cartridge_rom();
     for instruction_offset in (0..16).step_by(2) {
         rom_bytes[instruction_offset..instruction_offset + 2].copy_from_slice(&0x1C00u16.to_le_bytes());

@@ -1,7 +1,7 @@
 use emulation_arm_core::ArmExecutionMode;
 
 pub(super) const GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT: usize = 16;
-const GBA_ARM7TDMI_MAX_GRAPH_WARMUP_BLOCK_OP_COUNT: usize = 64;
+const GBA_ARM7TDMI_MAX_ROM_BLOCK_WARMUP_OP_COUNT: usize = 64;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GbaMachineArm7tdmiRomBlockWarmupCandidate {
@@ -43,15 +43,15 @@ impl GbaMachineArm7tdmiRomBlockWarmupCandidate {
     ) -> Self {
         let effect_instruction_count = if max_instruction_count == 0 {
             1
-        } else if max_instruction_count > GBA_ARM7TDMI_MAX_GRAPH_WARMUP_BLOCK_OP_COUNT as u16 {
-            GBA_ARM7TDMI_MAX_GRAPH_WARMUP_BLOCK_OP_COUNT as u16
+        } else if max_instruction_count > GBA_ARM7TDMI_MAX_ROM_BLOCK_WARMUP_OP_COUNT as u16 {
+            GBA_ARM7TDMI_MAX_ROM_BLOCK_WARMUP_OP_COUNT as u16
         } else {
             max_instruction_count
         };
         let max_instruction_count = if max_instruction_count < GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT as u16 {
             GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT as u16
-        } else if max_instruction_count > GBA_ARM7TDMI_MAX_GRAPH_WARMUP_BLOCK_OP_COUNT as u16 {
-            GBA_ARM7TDMI_MAX_GRAPH_WARMUP_BLOCK_OP_COUNT as u16
+        } else if max_instruction_count > GBA_ARM7TDMI_MAX_ROM_BLOCK_WARMUP_OP_COUNT as u16 {
+            GBA_ARM7TDMI_MAX_ROM_BLOCK_WARMUP_OP_COUNT as u16
         } else {
             max_instruction_count
         };

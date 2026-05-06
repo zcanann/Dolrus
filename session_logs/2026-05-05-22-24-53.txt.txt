@@ -1,0 +1,17 @@
+Session: 2026-05-05 22:24:53
+
+Goal
+- Keep cutting stale complexity around the effect/emulated-effects direction.
+
+Changes
+- Renamed the remaining ARM7TDMI graph warmup module to ROM block warmup after deleting the runtime graph probe path in the prior checkpoint.
+- Renamed the warmup cap constant from `GBA_ARM7TDMI_MAX_GRAPH_WARMUP_BLOCK_OP_COUNT` to `GBA_ARM7TDMI_MAX_ROM_BLOCK_WARMUP_OP_COUNT`.
+- Renamed the two block-store tests that still described graph warmup behavior.
+
+Why
+- The remaining code is not building or probing an execution graph. It is a ROM block cache warmup helper.
+- Keeping stale graph names makes the future effect-block work harder to reason about because it hides which paths are real architecture and which paths are old bridge code.
+
+Verification
+- `cargo test -p emulation-gba-machine rom_block_warmup`
+- `cargo test --workspace`
