@@ -1,0 +1,19 @@
+Session goal:
+- Continue the controlled burn toward the proven-effects execution model.
+
+Changes:
+- Introduced Arm7tdmiPreprovedMemoryTailDirectSafeRunTable.
+- Moved sorted preproved memory-tail direct-safe run record and lookup mechanics out of the block store.
+- Left the block store as a delegating owner of preproved run metadata instead of the place where lookup behavior lives.
+
+Why:
+- This is the first explicit lookup-shaped object for preproved execution runs keyed by execution mode and instruction address.
+- It moves the runtime path toward "find proven run, execute effect/run" instead of spreading side-table logic through the old ARM stepping machinery.
+
+Verification:
+- cargo test -p emulation-gba-machine preproved
+- cargo test --workspace
+
+Next:
+- Keep cutting block-store/stepper complexity that only supports old PC-by-PC execution control.
+- Build the next lookup/run object around proven effect blocks rather than adding more ad-hoc fast paths.

@@ -30,8 +30,7 @@ use super::arm7tdmi_decode_cache::{
     DecodedThumbBlockDataTransferOpcode, DecodedTimingKind, GbaMachineArm7tdmiDecodeCache,
 };
 use super::arm7tdmi_preproved_run::{
-    Arm7tdmiPreprovedMemoryTailDirectSafeRun, mark_preproved_memory_tail_direct_safe_run_op_counts, mark_preproved_runtime_safe_run_op_counts,
-    preproved_memory_tail_direct_safe_run_key,
+    Arm7tdmiPreprovedMemoryTailDirectSafeRunTable, mark_preproved_memory_tail_direct_safe_run_op_counts, mark_preproved_runtime_safe_run_op_counts,
 };
 use super::arm7tdmi_rom_block_warmup::{
     GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT, GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiRomBlockWarmupOutcome,
@@ -1299,7 +1298,7 @@ pub(super) struct GbaMachineArm7tdmiBlockStore {
     ops: DecodedBlockOpSlab,
     builder_ops: ScratchVec<DecodedBlockOp>,
     shared_rom: Option<Arc<GbaMachineArm7tdmiSharedRomBlockCache>>,
-    preproved_memory_tail_direct_safe_runs: Vec<Arm7tdmiPreprovedMemoryTailDirectSafeRun>,
+    preproved_memory_tail_direct_safe_runs: Arm7tdmiPreprovedMemoryTailDirectSafeRunTable,
     thumb_rom: Arm7tdmiBlockLookupLane,
     thumb_iwram: Arm7tdmiBlockLookupLane,
     thumb_ewram: Arm7tdmiBlockLookupLane,
@@ -1316,7 +1315,7 @@ impl GbaMachineArm7tdmiBlockStore {
             ops: DecodedBlockOpSlab::default(),
             builder_ops: ScratchVec::new(),
             shared_rom: None,
-            preproved_memory_tail_direct_safe_runs: Vec::new(),
+            preproved_memory_tail_direct_safe_runs: Arm7tdmiPreprovedMemoryTailDirectSafeRunTable::default(),
             thumb_rom: Arm7tdmiBlockLookupLane::new(
                 GBA_ROM_LOCAL_BASE_ADDRESS,
                 GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT as u32,
@@ -1760,24 +1759,8 @@ impl GbaMachineArm7tdmiBlockStore {
         execution_mode: ArmExecutionMode,
         direct_safe_memory_plan_run_op_count: u16,
     ) {
-        if direct_safe_memory_plan_run_op_count == 0 {
-            return;
-        }
-        let key = preproved_memory_tail_direct_safe_run_key(execution_mode, instruction_address);
-        match self
-            .preproved_memory_tail_direct_safe_runs
-            .binary_search_by(|run| run.key().cmp(&key))
-        {
-            Ok(index) => {
-                self.preproved_memory_tail_direct_safe_runs[index].direct_safe_memory_plan_run_op_count = self.preproved_memory_tail_direct_safe_runs[index]
-                    .direct_safe_memory_plan_run_op_count
-                    .max(direct_safe_memory_plan_run_op_count);
-            }
-            Err(index) => self.preproved_memory_tail_direct_safe_runs.insert(
-                index,
-                Arm7tdmiPreprovedMemoryTailDirectSafeRun::new(instruction_address, execution_mode, direct_safe_memory_plan_run_op_count),
-            ),
-        }
+        self.preproved_memory_tail_direct_safe_runs
+            .record(instruction_address, execution_mode, direct_safe_memory_plan_run_op_count);
     }
 
     fn preproved_memory_tail_direct_safe_run_op_count(
@@ -1785,12 +1768,8 @@ impl GbaMachineArm7tdmiBlockStore {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) -> u16 {
-        let key = preproved_memory_tail_direct_safe_run_key(execution_mode, instruction_address);
         self.preproved_memory_tail_direct_safe_runs
-            .binary_search_by(|run| run.key().cmp(&key))
-            .ok()
-            .map(|index| self.preproved_memory_tail_direct_safe_runs[index].direct_safe_memory_plan_run_op_count)
-            .unwrap_or_default()
+            .direct_safe_run_op_count(instruction_address, execution_mode)
     }
 
     fn execution_region_proof_is_current(

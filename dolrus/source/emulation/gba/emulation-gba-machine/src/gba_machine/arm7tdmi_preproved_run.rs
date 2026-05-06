@@ -1,14 +1,14 @@
 use emulation_arm_core::ArmExecutionMode;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct Arm7tdmiPreprovedMemoryTailDirectSafeRun {
-    pub(super) instruction_address: u32,
-    pub(super) execution_mode: ArmExecutionMode,
-    pub(super) direct_safe_memory_plan_run_op_count: u16,
+struct Arm7tdmiPreprovedMemoryTailDirectSafeRun {
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    direct_safe_memory_plan_run_op_count: u16,
 }
 
 impl Arm7tdmiPreprovedMemoryTailDirectSafeRun {
-    pub(super) const fn new(
+    const fn new(
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
         direct_safe_memory_plan_run_op_count: u16,
@@ -25,7 +25,54 @@ impl Arm7tdmiPreprovedMemoryTailDirectSafeRun {
     }
 }
 
-pub(super) const fn preproved_memory_tail_direct_safe_run_key(
+#[derive(Debug, Default)]
+pub(super) struct Arm7tdmiPreprovedMemoryTailDirectSafeRunTable {
+    runs: Vec<Arm7tdmiPreprovedMemoryTailDirectSafeRun>,
+}
+
+impl Arm7tdmiPreprovedMemoryTailDirectSafeRunTable {
+    pub(super) fn clear(&mut self) {
+        self.runs.clear();
+    }
+
+    pub(super) fn record(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        direct_safe_memory_plan_run_op_count: u16,
+    ) {
+        if direct_safe_memory_plan_run_op_count == 0 {
+            return;
+        }
+        let key = preproved_memory_tail_direct_safe_run_key(execution_mode, instruction_address);
+        match self.runs.binary_search_by(|run| run.key().cmp(&key)) {
+            Ok(run_index) => {
+                self.runs[run_index].direct_safe_memory_plan_run_op_count = self.runs[run_index]
+                    .direct_safe_memory_plan_run_op_count
+                    .max(direct_safe_memory_plan_run_op_count);
+            }
+            Err(run_index) => self.runs.insert(
+                run_index,
+                Arm7tdmiPreprovedMemoryTailDirectSafeRun::new(instruction_address, execution_mode, direct_safe_memory_plan_run_op_count),
+            ),
+        }
+    }
+
+    pub(super) fn direct_safe_run_op_count(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> u16 {
+        let key = preproved_memory_tail_direct_safe_run_key(execution_mode, instruction_address);
+        self.runs
+            .binary_search_by(|run| run.key().cmp(&key))
+            .ok()
+            .map(|run_index| self.runs[run_index].direct_safe_memory_plan_run_op_count)
+            .unwrap_or_default()
+    }
+}
+
+const fn preproved_memory_tail_direct_safe_run_key(
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
 ) -> (u8, u32) {
