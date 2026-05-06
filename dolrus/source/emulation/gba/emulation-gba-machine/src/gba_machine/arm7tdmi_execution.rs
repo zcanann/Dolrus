@@ -40,7 +40,6 @@ use super::arm7tdmi_block_store::{
     GbaMachineArm7tdmiThumbRegisterOnlyEffect,
 };
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind, DecodedMemoryKind};
-use super::arm7tdmi_effect_block::{GbaMachineArm7tdmiExecutableEffectBlockKind, GbaMachineArm7tdmiExecutableEffectBlockRun};
 use super::arm7tdmi_execution_region_facts::GbaMachineDirectSafeLoadProof;
 use super::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefetchedOpcodeState;
 use super::arm7tdmi_timing::{
@@ -1822,12 +1821,9 @@ impl GbaMachine {
             return Ok(None);
         }
         let executable_direct_memory_plan_run_op_count = self
-            .executable_effect_block_run_for_execution_address(
-                instruction_address,
-                execution_mode,
-                GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan,
-            )
-            .map(GbaMachineArm7tdmiExecutableEffectBlockRun::op_count)
+            .executable_effect_block_runs_for_execution_address(instruction_address, execution_mode)
+            .direct_memory_plan()
+            .map(|run| run.op_count())
             .unwrap_or_default();
         self.arm7tdmi_performance_counters
             .record_standard_direct_safe_preproved_memory_tail_hit(executable_direct_memory_plan_run_op_count);

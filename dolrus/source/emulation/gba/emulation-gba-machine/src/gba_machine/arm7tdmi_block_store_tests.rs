@@ -6,9 +6,8 @@ use super::{
     CachedDecodedInstruction, DecodedArmBlockDataTransferOpcode, DecodedBlockOp, DecodedHandlerKind, DecodedInstructionFlags, DecodedMemoryKind,
     DecodedThumbBlockDataTransferOpcode, DecodedTimingKind, GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT, GBA_EWRAM_BYTE_COUNT, GBA_IWRAM_BYTE_COUNT,
     GbaMachine, GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiBlockMemoryPlanKind, GbaMachineArm7tdmiBlockStore,
-    GbaMachineArm7tdmiExecutableEffectBlockKind, GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiInstructionFetchTimingPlan,
-    GbaMachineArm7tdmiRegisterOnlyInternalWaitKind, GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiSharedRomBlockCache,
-    arm7tdmi_block_lane_selector_for_execution_address,
+    GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+    GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiSharedRomBlockCache, arm7tdmi_block_lane_selector_for_execution_address,
 };
 
 fn build_test_cartridge_rom() -> Vec<u8> {
@@ -361,19 +360,17 @@ fn rom_block_warmup_candidate_marks_existing_aliased_block_from_candidate_addres
         [0, 2, 1]
     );
     assert_eq!(
-        machine.arm7tdmi_block_store.executable_effect_block_run(
-            0x0800_0002,
-            ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape
-        ),
+        machine
+            .arm7tdmi_block_store
+            .executable_effect_block_runs(0x0800_0002, ArmExecutionMode::Thumb)
+            .register_tape(),
         GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(2)
     );
     assert_eq!(
-        machine.arm7tdmi_block_store.executable_effect_block_run(
-            0x0800_0004,
-            ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape
-        ),
+        machine
+            .arm7tdmi_block_store
+            .executable_effect_block_runs(0x0800_0004, ArmExecutionMode::Thumb)
+            .register_tape(),
         GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(1)
     );
     machine
@@ -417,19 +414,17 @@ fn preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
         2
     );
     assert_eq!(
-        machine.arm7tdmi_block_store.executable_effect_block_run(
-            0x0800_0000,
-            ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan
-        ),
+        machine
+            .arm7tdmi_block_store
+            .executable_effect_block_runs(0x0800_0000, ArmExecutionMode::Thumb)
+            .direct_memory_plan(),
         GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(2)
     );
     assert_eq!(
-        machine.arm7tdmi_block_store.executable_effect_block_run(
-            0x0800_0002,
-            ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan
-        ),
+        machine
+            .arm7tdmi_block_store
+            .executable_effect_block_runs(0x0800_0002, ArmExecutionMode::Thumb)
+            .direct_memory_plan(),
         GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(1)
     );
     assert_eq!(
@@ -469,19 +464,17 @@ fn preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
         2
     );
     assert_eq!(
-        second_machine.arm7tdmi_block_store.executable_effect_block_run(
-            0x0800_0000,
-            ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan
-        ),
+        second_machine
+            .arm7tdmi_block_store
+            .executable_effect_block_runs(0x0800_0000, ArmExecutionMode::Thumb)
+            .direct_memory_plan(),
         GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(2)
     );
     assert_eq!(
-        second_machine.arm7tdmi_block_store.executable_effect_block_run(
-            0x0800_0002,
-            ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan
-        ),
+        second_machine
+            .arm7tdmi_block_store
+            .executable_effect_block_runs(0x0800_0002, ArmExecutionMode::Thumb)
+            .direct_memory_plan(),
         GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(1)
     );
     assert_eq!(

@@ -121,15 +121,12 @@ impl GbaMachineArm7tdmiExecutableEffectBlockBackend {
         }
     }
 
-    pub(super) const fn run(
-        self,
-        kind: GbaMachineArm7tdmiExecutableEffectBlockKind,
-    ) -> Option<GbaMachineArm7tdmiExecutableEffectBlockRun> {
-        let op_count = match kind {
-            GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan => self.direct_memory_plan_op_count,
-            GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape => self.register_tape_op_count,
-        };
-        GbaMachineArm7tdmiExecutableEffectBlockRun::new(kind, op_count)
+    pub(super) const fn direct_memory_plan(self) -> Option<GbaMachineArm7tdmiExecutableEffectBlockRun> {
+        GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(self.direct_memory_plan_op_count)
+    }
+
+    pub(super) const fn register_tape(self) -> Option<GbaMachineArm7tdmiExecutableEffectBlockRun> {
+        GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(self.register_tape_op_count)
     }
 
     fn record_run(
@@ -196,20 +193,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                 self.backend_handles.insert(block_index, backend_handle);
             }
         }
-    }
-
-    pub(super) fn static_run(
-        &self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-        kind: GbaMachineArm7tdmiExecutableEffectBlockKind,
-    ) -> Option<GbaMachineArm7tdmiExecutableEffectBlockRun> {
-        let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode);
-        self.keys
-            .binary_search(&key)
-            .ok()
-            .and_then(|block_index| self.backend_handles.get(block_index))
-            .and_then(|backend_handle| self.backend_arena.get(*backend_handle).run(kind))
     }
 
     pub(super) fn static_runs(
@@ -289,35 +272,20 @@ mod tests {
         assert_eq!(table.keys.len(), 1);
         let stored_runs = table.static_runs(0x0800_0000, ArmExecutionMode::Thumb);
         assert_eq!(
-            stored_runs.run(GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan),
+            stored_runs.direct_memory_plan(),
             GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(4)
         );
+        assert_eq!(stored_runs.register_tape(), GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(5));
         assert_eq!(
-            stored_runs.run(GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape),
-            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(5)
-        );
-        assert_eq!(
-            table.static_run(
-                0x0800_0000,
-                ArmExecutionMode::Thumb,
-                GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan,
-            ),
-            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(4)
-        );
-        assert_eq!(
-            table.static_run(0x0800_0000, ArmExecutionMode::Thumb, GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape,),
-            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(5)
-        );
-        assert_eq!(
-            table.static_run(
-                0x0800_0002,
-                ArmExecutionMode::Thumb,
-                GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan,
-            ),
+            table
+                .static_runs(0x0800_0002, ArmExecutionMode::Thumb)
+                .direct_memory_plan(),
             None
         );
         assert_eq!(
-            table.static_run(0x0800_0002, ArmExecutionMode::Thumb, GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape),
+            table
+                .static_runs(0x0800_0002, ArmExecutionMode::Thumb)
+                .register_tape(),
             None
         );
     }
@@ -342,11 +310,9 @@ mod tests {
 
         assert_eq!(table.backend_arena.capacity(), backend_capacity);
         assert_eq!(
-            table.static_run(
-                0x0800_0000,
-                ArmExecutionMode::Thumb,
-                GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan,
-            ),
+            table
+                .static_runs(0x0800_0000, ArmExecutionMode::Thumb)
+                .direct_memory_plan(),
             GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(3)
         );
     }

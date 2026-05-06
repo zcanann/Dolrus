@@ -1,0 +1,21 @@
+Goal:
+- Continue cutting old lookup complexity from the GBA effect-block execution path.
+
+Changes:
+- Removed the per-backend executable-effect-block lookup API.
+- Replaced single-kind lookups with whole-record fetches followed by direct `direct_memory_plan()` / `register_tape()` field access.
+- Split active-tail effect-run selection into direct-memory-plan and register-tape helpers instead of passing backend-kind tags through a generic helper.
+- Updated tests to assert against the fetched per-instruction effect record.
+
+Why:
+- The table now stores one arena-backed effect record per instruction. Keeping a single-backend lookup surface preserved the old side-table mental model and invited extra binary-search-shaped callers back in.
+- The runtime path is now closer to the desired model: fetch the effect facts for this instruction/block once, then execute the appropriate prepared backend.
+
+Verification:
+- `cargo test -p emulation-gba-machine executable_effect_block_table`
+- `cargo test -p emulation-gba-machine arm7tdmi_block_store`
+- `cargo test --workspace`
+
+Next:
+- Keep collapsing runtime consumption around whole effect records.
+- Look for places where direct-safe execution still reproves per-instruction plans after an effect record has already told us a contiguous memory-plan run exists.
