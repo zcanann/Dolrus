@@ -1,0 +1,23 @@
+Goal:
+- Continue cutting overhead that blocks the effect-graph/effect-block execution model.
+
+Changes:
+- Split shared ROM prepared metadata into immutable prepared analysis and compact mutable preproof metadata.
+- Removed preproved run counts from `Arm7tdmiSharedRomBlockPreparedOp`.
+- Added `Arm7tdmiSharedRomBlockPreproofMetadata` with separate boxed `u16` slices for runtime-safe and memory-tail direct-safe proof counts.
+- Shared ROM metadata replacements now `Arc`-share immutable prepared metadata and clone only the compact preproof counts.
+- Updated shared ROM commit into the machine-local block slab to merge immutable prepared facts with the compact preproof overlay.
+- Added a regression test proving preproof upgrades reuse the same prepared metadata allocation.
+
+Why:
+- Proof publication should not clone decoded/prepared instruction facts. Those facts are immutable block analysis.
+- This moves us closer to the intended model: prove effects up front, store immutable facts once, and mutate only compact proof/effect-run overlays.
+
+Verification:
+- `cargo test -p emulation-gba-machine shared_rom_preproof_upgrade_reuses_prepared_metadata`
+- `cargo test -p emulation-gba-machine arm7tdmi_block_store`
+- `cargo test --workspace`
+
+Next:
+- Keep moving mutable proof/effect state toward arena/handle-backed overlays.
+- Look for opportunities to update shared ROM preproof records in place under the lane write lock instead of publishing replacement metadata records.
