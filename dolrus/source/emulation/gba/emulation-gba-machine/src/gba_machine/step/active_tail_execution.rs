@@ -38,6 +38,9 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         machine
             .arm7tdmi_performance_counters
             .record_runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit(effect_block_runs.runtime_safe_op_count());
+        machine
+            .arm7tdmi_performance_counters
+            .record_runtime_safe_active_block_tail_bulk_memory_plan_probe(effect_block_runs.bulk_memory_plan());
         let executable_direct_memory_plan_observation = active_executable_span_candidate.observe_executable_direct_memory_plan_before_register_only_probe(
             machine,
             active_block_tail_cursor,

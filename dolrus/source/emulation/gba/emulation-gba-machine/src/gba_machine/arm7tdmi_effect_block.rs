@@ -1,5 +1,6 @@
 use common_types::{Arena, ArenaHandle};
 use emulation_arm_core::ArmExecutionMode;
+use emulation_common_effect_graph::EffectGraphBulkMemoryPlan;
 
 pub(super) const GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION: u32 = 0;
 
@@ -72,6 +73,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockRun {
 pub(super) struct GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns {
     direct_memory_plan: Option<GbaMachineArm7tdmiExecutableEffectBlockRun>,
     register_tape: Option<GbaMachineArm7tdmiExecutableEffectBlockRun>,
+    bulk_memory_plan: EffectGraphBulkMemoryPlan,
     runtime_safe_op_count: u16,
 }
 
@@ -79,11 +81,13 @@ impl GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns {
     pub(super) const fn new(
         direct_memory_plan: Option<GbaMachineArm7tdmiExecutableEffectBlockRun>,
         register_tape: Option<GbaMachineArm7tdmiExecutableEffectBlockRun>,
+        bulk_memory_plan: EffectGraphBulkMemoryPlan,
         runtime_safe_op_count: u16,
     ) -> Self {
         Self {
             direct_memory_plan,
             register_tape,
+            bulk_memory_plan,
             runtime_safe_op_count,
         }
     }
@@ -94,6 +98,10 @@ impl GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns {
 
     pub(super) const fn register_tape(self) -> Option<GbaMachineArm7tdmiExecutableEffectBlockRun> {
         self.register_tape
+    }
+
+    pub(super) const fn bulk_memory_plan(self) -> EffectGraphBulkMemoryPlan {
+        self.bulk_memory_plan
     }
 
     pub(super) const fn runtime_safe_op_count(self) -> u16 {

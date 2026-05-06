@@ -1,0 +1,25 @@
+Bulk memory active-tail probe checkpoint.
+
+Context:
+- Continued the GBA performance-next plan after importing prepared bulk memory plans into GBA machines.
+- Goal remains executable effect blocks from analyzed ARM code, with ZII/default no-op handles and no stale architecture.
+
+Changes:
+- Threaded `EffectGraphBulkMemoryPlan` into `GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns`.
+- Active-tail effect-block run lookup now carries the static imported bulk-memory plan for the cursor instruction address/mode, defaulting to no-op when missing.
+- Runtime-safe active-tail execution now records a bulk-memory-plan probe before the existing direct-memory/register-only probes, without changing execution behavior.
+- Added performance counters for active-tail bulk plan probes, hits, fill hits, copy hits, total transfer bytes, and max transfer bytes.
+- Exposed those counters through boot-smoke runtime diagnostics and the printed perf line.
+- Added coverage that active-tail runs default to a no-op bulk plan and carry imported static plans when present.
+- Extended active-tail counter reset coverage for the new no-op probe counter path.
+
+Verification:
+- `cargo test -p emulation-gba-machine active_tail_effect_block_runs_carry_static_bulk_memory_plan_or_noop`
+- `cargo test -p emulation-gba-machine runtime_safe_active_tail_stitch_counters_reset_while_preserving_enabled_flag`
+- `cargo test -p app-headless parse_boot_smoke_options_accepts_performance_counter_step_collection`
+- `cargo test --workspace`
+
+Next:
+- Add guard evaluation for non-noop bulk-memory plans in active-tail execution, still falling back to existing direct-safe/register/generic execution on any guard miss.
+- Track guard pass/fail/fallback reasons separately from probe/hit counters before executing fill/copy.
+- Once guard accounting is visible, implement the first conservative fill/copy executor for directly mapped RAM regions and keep no-op/default behavior for every unsupported case.

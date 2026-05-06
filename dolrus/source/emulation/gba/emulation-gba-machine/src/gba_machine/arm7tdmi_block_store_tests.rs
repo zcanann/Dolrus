@@ -1,11 +1,16 @@
 use emulation_arm_core::ArmExecutionMode;
+use emulation_common_effect_graph::{
+    EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlans, EffectGraphDenseMemoryExecutorContracts, EffectGraphExecutableRegion,
+    EffectGraphExecutableRegionMutability, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind,
+    EffectGraphMemoryOperandShape, EffectGraphNormalizedRegion, EffectInstructionSet, build_effect_graph_audit, build_effect_graph_summary_bundle_from_blocks,
+};
 use std::sync::Arc;
 
 use super::{
     Arm7tdmiBlockExitKind, Arm7tdmiBlockLaneSelector, Arm7tdmiSharedRomBlockEntry, Arm7tdmiSharedRomBlockLane, Arm7tdmiSharedRomBlockMetadata,
     CachedDecodedInstruction, DecodedArmBlockDataTransferOpcode, DecodedBlockOp, DecodedHandlerKind, DecodedInstructionFlags, DecodedMemoryKind,
     DecodedThumbBlockDataTransferOpcode, DecodedTimingKind, GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT, GBA_EWRAM_BYTE_COUNT, GBA_IWRAM_BYTE_COUNT,
-    GbaMachine, GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiBlockMemoryPlanKind, GbaMachineArm7tdmiBlockStore,
+    GbaMachine, GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiBlockMemoryPlanKind, GbaMachineArm7tdmiBlockStore, GbaMachineArm7tdmiBulkMemoryPlanImport,
     GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
     GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiSharedRomBlockCache, arm7tdmi_block_lane_selector_for_execution_address,
 };
@@ -29,6 +34,48 @@ fn build_test_cartridge_rom_with_entry_word(entry_word: u32) -> Vec<u8> {
     let mut rom_bytes = build_test_cartridge_rom();
     rom_bytes[0x0000..0x0004].copy_from_slice(&entry_word.to_le_bytes());
     rom_bytes
+}
+
+fn build_test_bulk_fill_plan() -> EffectGraphBulkMemoryPlan {
+    let bytes = [0u8; 16];
+    let snapshot = emulation_common_effect_graph::EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
+        EffectGraphNormalizedRegion::new(0x0800_0000, bytes.len() as u64),
+        &bytes,
+        EffectGraphExecutableRegionMutability::Immutable,
+        0,
+    )]);
+    let report = build_effect_graph_audit(vec![
+        build_test_memory_write(0x0800_0000, Some(0x0800_0002), 1, 2, 4, 0),
+        build_test_memory_write(0x0800_0002, None, 1, 2, 4, 4),
+    ]);
+    let bundle = build_effect_graph_summary_bundle_from_blocks(&snapshot, &report, EffectInstructionSet::ARM7TDMI_THUMB, 1);
+    let contracts = EffectGraphDenseMemoryExecutorContracts::from_bundle(&bundle);
+    let plans = EffectGraphBulkMemoryPlans::from_bundle_and_contracts(&bundle, &contracts);
+    let effect_block_handle = bundle.executable_spans()[0]
+        .executable_effect_block_handle()
+        .expect("fill effect block");
+
+    *plans.plan(plans.plan_handle_for_effect_block(effect_block_handle))
+}
+
+fn build_test_memory_write(
+    address: u64,
+    next_address: Option<u64>,
+    base_register_index: u8,
+    data_register_index: u8,
+    access_byte_width: u8,
+    immediate_offset: u32,
+) -> EffectGraphInstructionFacts {
+    EffectGraphInstructionFacts::new_with_memory_effect_operand_and_edges(
+        address,
+        2,
+        EffectInstructionSet::ARM7TDMI_THUMB,
+        EffectGraphInstructionClass::MemoryWrite,
+        EffectGraphMemoryEffectKind::Write,
+        EffectGraphMemoryOperandShape::with_immediate_offset(base_register_index, data_register_index, access_byte_width, immediate_offset),
+        next_address,
+        EffectGraphInstructionEdges::empty(),
+    )
 }
 
 fn cached_rom_block_op_count(
@@ -502,6 +549,47 @@ fn preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
             .map(GbaMachineArm7tdmiExecutableEffectBlockRun::op_count)
             .unwrap_or_default(),
         1
+    );
+}
+
+#[test]
+fn active_tail_effect_block_runs_carry_static_bulk_memory_plan_or_noop() {
+    let mut rom_bytes = build_test_cartridge_rom();
+    rom_bytes[0..2].copy_from_slice(&0x6800u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x6001u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0x1C49u16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine
+        .warm_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0000, ArmExecutionMode::Thumb, 2).with_memory_effect_start(),
+        )
+        .unwrap();
+    machine.clear_active_arm7tdmi_block_cursor();
+    let active_tail_cursor = machine
+        .activate_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, 0x0800_0000)
+        .unwrap()
+        .unwrap();
+
+    assert!(
+        machine
+            .executable_effect_block_runs_for_active_tail_cursor(active_tail_cursor)
+            .bulk_memory_plan()
+            .is_noop()
+    );
+
+    let plan = build_test_bulk_fill_plan();
+    machine.import_static_arm7tdmi_bulk_memory_plans(&[GbaMachineArm7tdmiBulkMemoryPlanImport::new(
+        0x0800_0000,
+        ArmExecutionMode::Thumb,
+        plan,
+    )]);
+
+    assert_eq!(
+        machine
+            .executable_effect_block_runs_for_active_tail_cursor(active_tail_cursor)
+            .bulk_memory_plan(),
+        plan
     );
 }
 

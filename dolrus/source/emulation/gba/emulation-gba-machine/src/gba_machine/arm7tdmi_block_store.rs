@@ -2582,12 +2582,16 @@ impl GbaMachine {
             .executable_effect_block_runs(active_block_tail_cursor.instruction_address(), active_block_tail_cursor.execution_mode());
         let direct_memory_plan = self.direct_memory_plan_effect_block_run_for_active_tail_cursor(active_block_tail_cursor, stored_runs.direct_memory_plan());
         let register_tape = self.register_tape_effect_block_run_for_active_tail_cursor(active_block_tail_cursor, stored_runs.register_tape());
+        let bulk_memory_plan = self
+            .arm7tdmi_block_store
+            .static_bulk_memory_plan(active_block_tail_cursor.instruction_address(), active_block_tail_cursor.execution_mode());
         let carried_runtime_safe_op_count = active_block_tail_cursor
             .preproved_runtime_safe_run_op_count()
             .min(active_block_tail_cursor.remaining_runtime_safe_op_count());
         GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns::new(
             direct_memory_plan,
             register_tape,
+            bulk_memory_plan,
             register_tape
                 .map(GbaMachineArm7tdmiExecutableEffectBlockRun::op_count)
                 .unwrap_or_default()
