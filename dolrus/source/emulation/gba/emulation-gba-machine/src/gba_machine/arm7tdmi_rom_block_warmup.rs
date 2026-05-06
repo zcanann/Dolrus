@@ -9,6 +9,7 @@ pub struct GbaMachineArm7tdmiRomBlockWarmupCandidate {
     execution_mode: ArmExecutionMode,
     max_instruction_count: u16,
     effect_instruction_count: u16,
+    has_memory_effect: bool,
     starts_at_memory_effect: bool,
 }
 
@@ -60,11 +61,18 @@ impl GbaMachineArm7tdmiRomBlockWarmupCandidate {
             execution_mode,
             max_instruction_count,
             effect_instruction_count,
+            has_memory_effect: false,
             starts_at_memory_effect: false,
         }
     }
 
+    pub const fn with_memory_effect(mut self) -> Self {
+        self.has_memory_effect = true;
+        self
+    }
+
     pub const fn with_memory_effect_start(mut self) -> Self {
+        self.has_memory_effect = true;
         self.starts_at_memory_effect = true;
         self
     }
@@ -83,6 +91,10 @@ impl GbaMachineArm7tdmiRomBlockWarmupCandidate {
 
     pub const fn effect_instruction_count(self) -> u16 {
         self.effect_instruction_count
+    }
+
+    pub const fn has_memory_effect(self) -> bool {
+        self.has_memory_effect
     }
 
     pub const fn starts_at_memory_effect(self) -> bool {

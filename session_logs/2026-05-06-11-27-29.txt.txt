@@ -1,0 +1,19 @@
+Goal:
+- Continue collapsing runtime graph prewarm plumbing into the real effect/block execution data model.
+
+Changes:
+- Added a memory-effect ranking bit to `GbaMachineArm7tdmiRomBlockWarmupCandidate`.
+- Removed the runtime-only `RuntimeGbaEffectGraphPrewarmCandidate` mirror type.
+- Changed effect graph prewarm collection, sorting, deduplication, truncation, and tests to operate directly on machine ROM block warmup candidates.
+
+Why:
+- The graph prewarm bridge was building one candidate type only to translate it into the candidate the machine actually consumes.
+- The real warmup candidate now carries the effect facts it needs for prioritization, which keeps the path closer to "graph proves effect facts, machine executes/warmups effect blocks" without runtime shadow structs.
+
+Verification:
+- cargo test -p runtime-gba-session
+- cargo test --workspace
+
+Next:
+- Continue cutting runtime-owned scratch in linked session setup and diagnostics.
+- Revisit shared ROM preproof publication cloning; it likely wants a smaller overlay or in-place lane record instead of cloning whole metadata records.
