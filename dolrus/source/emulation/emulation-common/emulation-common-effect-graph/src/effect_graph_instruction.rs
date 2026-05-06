@@ -70,7 +70,7 @@ impl EffectGraphEdgeKind {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct EffectGraphEdge {
     kind: EffectGraphEdgeKind,
-    target_address: Option<u64>,
+    target_address_plus_one: u64,
 }
 
 impl EffectGraphEdge {
@@ -78,7 +78,13 @@ impl EffectGraphEdge {
         kind: EffectGraphEdgeKind,
         target_address: Option<u64>,
     ) -> Self {
-        Self { kind, target_address }
+        Self {
+            kind,
+            target_address_plus_one: match target_address {
+                Some(target_address) => target_address.wrapping_add(1),
+                None => 0,
+            },
+        }
     }
 
     pub const fn fallthrough(target_address: u64) -> Self {
@@ -118,7 +124,11 @@ impl EffectGraphEdge {
     }
 
     pub const fn target_address(self) -> Option<u64> {
-        self.target_address
+        if self.target_address_plus_one == 0 {
+            None
+        } else {
+            Some(self.target_address_plus_one.wrapping_sub(1))
+        }
     }
 }
 

@@ -1,0 +1,18 @@
+Session goal:
+- Further compact effect-graph edge storage after moving instruction edges inline.
+
+Changes:
+- Replaced `EffectGraphEdge`'s internal `Option<u64>` target storage with zero-biased `u64` storage.
+- Preserved the public `target_address() -> Option<u64>` API.
+
+Why:
+- Inline edge sets remove tiny allocations, but each inline edge still needs to stay compact.
+- Bias-encoding the optional target keeps edge records dense inside the contiguous instruction-facts allocation.
+
+Verification:
+- cargo test -p emulation-common-effect-graph
+- cargo test -p runtime-gba-session runtime_gba_effect_graph
+- cargo test --workspace
+
+Next:
+- Continue profiling the startup audit and active-tail effect execution path for heap churn and fallback PC-step work.
