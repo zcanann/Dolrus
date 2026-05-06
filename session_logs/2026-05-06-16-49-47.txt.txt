@@ -1,0 +1,20 @@
+Prepared fill execution shape checkpoint.
+
+Context:
+- Continued the guarded bulk-fill executor work after exposing prepared-fill fallback counters.
+- The executor needed to carry a reusable prepared execution shape rather than just reporting that a surface existed.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedBulkFillExecution`.
+- The prepared fill result now carries the direct-safe RAM fill surface, access width, transfer count, transfer byte count, and data value.
+- Changed `PreparedFillFallback` to carry the prepared fill shape so the next active-tail consumption work can avoid recomputing it.
+- Extended tests to assert the prepared EWRAM surface and fill metadata.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine bulk_memory_plan_execution
+- cargo test --workspace
+
+Next:
+- Teach active-tail execution to consume a prepared fill result only when it can account timing and advance the cursor for the covered ops.
+- Enable mutation through `fill_direct_safe_bulk_value` once that consume/skip path is proven.
