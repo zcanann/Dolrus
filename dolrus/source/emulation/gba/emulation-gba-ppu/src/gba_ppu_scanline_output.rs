@@ -81,6 +81,7 @@ fn copy_scanline_colors(
 }
 
 impl GbaPpuScanlinePreparation {
+    #[cfg(test)]
     pub fn resolve_scanline_output(
         self,
         memory_map: &GbaMemoryMap,

@@ -9,6 +9,7 @@ mod gba_ppu_bitmap_scanline_output;
 mod gba_ppu_color;
 mod gba_ppu_controller;
 mod gba_ppu_display_status;
+#[cfg(test)]
 mod gba_ppu_mode_0_render_context;
 mod gba_ppu_mode_0_scanline_output;
 mod gba_ppu_mode_1_scanline_output;

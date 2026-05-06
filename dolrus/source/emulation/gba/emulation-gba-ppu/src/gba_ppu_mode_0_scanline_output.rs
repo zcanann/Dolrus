@@ -288,6 +288,7 @@ impl GbaPpuMode0SpanCompositionContext {
 }
 
 impl GbaPpuScanlinePreparation {
+    #[cfg(test)]
     pub fn resolve_mode_0_scanline_output(
         self,
         memory_map: &GbaMemoryMap,

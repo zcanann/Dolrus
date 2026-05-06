@@ -128,6 +128,7 @@ struct GbaPpuObjectAttributes {
 }
 
 impl GbaPpuObjectAttributes {
+    #[cfg(test)]
     fn load(
         memory_map: &GbaMemoryMap,
         object_index: u8,
@@ -141,6 +142,7 @@ impl GbaPpuObjectAttributes {
         })
     }
 
+    #[cfg(test)]
     const fn y_position(self) -> u16 {
         self.attribute_0 & GBA_PPU_OBJECT_ATTRIBUTE_0_Y_MASK
     }
@@ -149,10 +151,12 @@ impl GbaPpuObjectAttributes {
         (self.attribute_0 & GBA_PPU_OBJECT_ATTRIBUTE_0_TRANSFORMED_MASK) != 0
     }
 
+    #[cfg(test)]
     const fn disabled(self) -> bool {
         !self.transformed() && (self.attribute_0 & GBA_PPU_OBJECT_ATTRIBUTE_0_DOUBLE_SIZE_OR_DISABLE_MASK) != 0
     }
 
+    #[cfg(test)]
     const fn mode(self) -> GbaPpuObjectMode {
         match (self.attribute_0 & GBA_PPU_OBJECT_ATTRIBUTE_0_MODE_MASK) >> 10 {
             0 => GbaPpuObjectMode::Normal,
@@ -166,18 +170,22 @@ impl GbaPpuObjectAttributes {
         (self.attribute_0 & GBA_PPU_OBJECT_ATTRIBUTE_0_MOSAIC_MASK) != 0
     }
 
+    #[cfg(test)]
     const fn uses_256_color_tiles(self) -> bool {
         (self.attribute_0 & GBA_PPU_OBJECT_ATTRIBUTE_0_256_COLOR_MASK) != 0
     }
 
+    #[cfg(test)]
     const fn shape(self) -> usize {
         ((self.attribute_0 & GBA_PPU_OBJECT_ATTRIBUTE_0_SHAPE_MASK) >> 14) as usize
     }
 
+    #[cfg(test)]
     const fn x_position(self) -> i16 {
         (((self.attribute_1 & GBA_PPU_OBJECT_ATTRIBUTE_1_X_MASK) as i16) << 7) >> 7
     }
 
+    #[cfg(test)]
     const fn horizontal_flip(self) -> bool {
         !self.transformed() && (self.attribute_1 & GBA_PPU_OBJECT_ATTRIBUTE_1_HORIZONTAL_FLIP_MASK) != 0
     }
@@ -186,6 +194,7 @@ impl GbaPpuObjectAttributes {
         !self.transformed() && (self.attribute_1 & GBA_PPU_OBJECT_ATTRIBUTE_1_VERTICAL_FLIP_MASK) != 0
     }
 
+    #[cfg(test)]
     const fn size(self) -> usize {
         ((self.attribute_1 & GBA_PPU_OBJECT_ATTRIBUTE_1_SIZE_MASK) >> 14) as usize
     }
@@ -202,6 +211,7 @@ impl GbaPpuObjectAttributes {
         ((self.attribute_2 & GBA_PPU_OBJECT_ATTRIBUTE_2_PALETTE_BANK_MASK) >> 12) as u8
     }
 
+    #[cfg(test)]
     const fn dimensions(self) -> (u16, u16) {
         GBA_PPU_OBJECT_SIZE_DIMENSIONS[self.shape() * 4 + self.size()]
     }
@@ -623,6 +633,7 @@ impl GbaPpuScanlinePreparation {
         self.resolve_object_pixel_from_visibility_with_row_cache(memory_map, visibility, &object_cache, &mut object_row_cache, pixel)
     }
 
+    #[cfg(test)]
     pub(crate) fn resolve_object_pixel_from_visibility_with_cache(
         self,
         memory_map: &GbaMemoryMap,
@@ -775,6 +786,7 @@ impl GbaPpuScanlinePreparation {
     }
 }
 
+#[cfg(test)]
 fn cache_object_for_scanline(
     scanline_preparation: GbaPpuScanlinePreparation,
     object_attributes: GbaPpuObjectAttributes,

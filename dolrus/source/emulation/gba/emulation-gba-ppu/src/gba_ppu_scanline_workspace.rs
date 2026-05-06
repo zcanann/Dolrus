@@ -1,9 +1,11 @@
 use emulation_gba_io::{GBA_BACKGROUND_COUNT, GbaBackgroundId};
 use emulation_gba_memory::GbaMemoryMap;
 
+#[cfg(test)]
+use crate::GbaPpuMode0ScanlineOutputPixel;
 use crate::{
-    GbaPpuColor, GbaPpuMode0ScanlineOutputPixel, GbaPpuObjectMode, GbaPpuObjectPixel, GbaPpuResolvedObjectTileRow, GbaPpuResolvedTextTileRow,
-    GbaPpuScanlineObjectCache, GbaPpuScanlineObjectRowCache, GbaPpuTextBackgroundPixel, GbaPpuTextBackgroundPixelCache,
+    GbaPpuColor, GbaPpuObjectMode, GbaPpuObjectPixel, GbaPpuResolvedObjectTileRow, GbaPpuResolvedTextTileRow, GbaPpuScanlineObjectCache,
+    GbaPpuScanlineObjectRowCache, GbaPpuTextBackgroundPixel, GbaPpuTextBackgroundPixelCache,
 };
 
 const GBA_PPU_VISIBLE_HORIZONTAL_PIXEL_COUNT: usize = 240;
@@ -535,6 +537,7 @@ impl GbaPpuScanlineWorkspace {
         self.mode_0_composition_kinds[pixel as usize]
     }
 
+    #[cfg(test)]
     pub(crate) fn record_mode_0_pixel(
         &mut self,
         pixel: u16,

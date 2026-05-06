@@ -1,0 +1,19 @@
+Session goal:
+- Keep cutting dead production surfaces exposed by the current workspace warning signal.
+
+Changes:
+- Gated the standalone mode 0 PPU render context module to tests.
+- Gated standalone scanline-preparation output helpers that only tests call directly.
+- Gated the slow full-object-attribute OAM cache oracle and its uncached attribute helpers to tests.
+- Gated the mode 0 workspace pixel recorder used only by workspace tests.
+
+Why:
+- Runtime PPU scanline work now flows through controller-owned workspace paths and direct scanline writers.
+- The gated paths are useful validation probes, but carrying them in release code made the production surface look broader than the path we actually intend to optimize.
+
+Verification:
+- cargo test -p emulation-gba-ppu
+- cargo test --workspace
+
+Next:
+- Remaining warning surface is in GBA machine timing/service helpers; cut or gate those next if they are not part of the effect-block execution path.
