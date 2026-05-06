@@ -13,21 +13,21 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
     mut remaining_op_count: u16,
 ) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
     let mut batched_active_cycle_count = 0u32;
-    let initial_graph_runtime_safe_run_op_count = machine.graph_runtime_safe_run_op_count_for_active_tail_cursor(active_block_tail_cursor);
-    let mut register_only_run_setup_is_trusted = initial_graph_runtime_safe_run_op_count != 0;
-    if initial_graph_runtime_safe_run_op_count != 0 {
-        remaining_op_count = remaining_op_count.min(initial_graph_runtime_safe_run_op_count);
+    let initial_preproved_runtime_safe_run_op_count = machine.preproved_runtime_safe_run_op_count_for_active_tail_cursor(active_block_tail_cursor);
+    let mut register_only_run_setup_is_trusted = initial_preproved_runtime_safe_run_op_count != 0;
+    if initial_preproved_runtime_safe_run_op_count != 0 {
+        remaining_op_count = remaining_op_count.min(initial_preproved_runtime_safe_run_op_count);
     }
     let mut active_executable_span_candidate = GbaMachineArm7tdmiActiveTailExecutableSpanCandidate::default();
     loop {
-        let graph_runtime_safe_run_op_count = machine.graph_runtime_safe_run_op_count_for_active_tail_cursor(active_block_tail_cursor);
+        let preproved_runtime_safe_run_op_count = machine.preproved_runtime_safe_run_op_count_for_active_tail_cursor(active_block_tail_cursor);
         machine
             .arm7tdmi_performance_counters
-            .record_runtime_safe_active_block_tail_graph_runtime_safe_cursor_hit(graph_runtime_safe_run_op_count);
-        let graph_direct_safe_observation =
-            active_executable_span_candidate.observe_graph_memory_tail_direct_safe_cursor_before_register_only_probe(machine, active_block_tail_cursor)?;
-        let pre_register_direct_safe_observation = if graph_direct_safe_observation.should_skip_register_only_probe() {
-            graph_direct_safe_observation
+            .record_runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit(preproved_runtime_safe_run_op_count);
+        let preproved_direct_safe_observation =
+            active_executable_span_candidate.observe_preproved_memory_tail_direct_safe_cursor_before_register_only_probe(machine, active_block_tail_cursor)?;
+        let pre_register_direct_safe_observation = if preproved_direct_safe_observation.should_skip_register_only_probe() {
+            preproved_direct_safe_observation
         } else {
             active_executable_span_candidate.observe_direct_safe_cursor_before_register_only_probe(machine, active_block_tail_cursor)?
         };
@@ -78,10 +78,10 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         if let Some(runtime_safe_tail_run_step) = runtime_safe_tail_run_step {
             machine
                 .arm7tdmi_performance_counters
-                .record_runtime_safe_active_block_tail_graph_runtime_safe_run(
+                .record_runtime_safe_active_block_tail_preproved_runtime_safe_run(
                     runtime_safe_tail_run_step
                         .executed_instruction_count()
-                        .min(u32::from(graph_runtime_safe_run_op_count)),
+                        .min(u32::from(preproved_runtime_safe_run_op_count)),
                 );
             if !direct_safe_executable_span_is_active {
                 active_executable_span_candidate.clear();
@@ -331,7 +331,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         };
         machine
             .arm7tdmi_performance_counters
-            .record_runtime_safe_active_block_tail_graph_runtime_safe_run(u32::from(graph_runtime_safe_run_op_count.min(1)));
+            .record_runtime_safe_active_block_tail_preproved_runtime_safe_run(u32::from(preproved_runtime_safe_run_op_count.min(1)));
         let instruction_requires_runtime_flush_after_read = runtime_safe_tail_step.requires_runtime_flush_after_read();
         let (instruction_step, mut next_tail_cursor) = runtime_safe_tail_step.into_parts();
         #[cfg(test)]

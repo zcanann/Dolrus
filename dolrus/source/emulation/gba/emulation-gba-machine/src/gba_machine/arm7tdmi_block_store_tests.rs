@@ -47,7 +47,7 @@ fn cached_rom_block_op_count(
     machine.arm7tdmi_block_store.headers.get(block_handle).op_count
 }
 
-fn cached_rom_block_graph_memory_tail_direct_safe_run_count(
+fn cached_rom_block_preproved_memory_tail_direct_safe_run_count(
     machine: &GbaMachine,
     instruction_address: u32,
     execution_mode: ArmExecutionMode,
@@ -70,7 +70,7 @@ fn cached_rom_block_graph_memory_tail_direct_safe_run_count(
     machine
         .arm7tdmi_block_store
         .ops
-        .graph_memory_tail_direct_safe_run_op_count(first_op_index)
+        .preproved_memory_tail_direct_safe_run_op_count(first_op_index)
         .unwrap()
 }
 
@@ -247,13 +247,13 @@ fn rom_block_warmup_candidate_marks_existing_aliased_block_from_candidate_addres
         machine
             .arm7tdmi_block_store
             .ops
-            .graph_runtime_safe_run_op_counts[0..3],
+            .preproved_runtime_safe_run_op_counts[0..3],
         [0, 2, 1]
     );
 }
 
 #[test]
-fn graph_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
+fn preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
     let shared_rom_block_cache = Arc::new(GbaMachineArm7tdmiSharedRomBlockCache::new());
     let mut rom_bytes = build_test_cartridge_rom();
     rom_bytes[0..2].copy_from_slice(&0x6800u16.to_le_bytes());
@@ -272,26 +272,26 @@ fn graph_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
     assert!(outcome.warmed());
     assert_eq!(outcome.direct_safe_memory_plan_run_op_count(), 2);
     assert_eq!(
-        cached_rom_block_graph_memory_tail_direct_safe_run_count(&machine, 0x0800_0000, ArmExecutionMode::Thumb, 0),
+        cached_rom_block_preproved_memory_tail_direct_safe_run_count(&machine, 0x0800_0000, ArmExecutionMode::Thumb, 0),
         2
     );
     assert_eq!(
         machine
             .arm7tdmi_block_store
-            .graph_memory_tail_direct_safe_run_op_count(0x0800_0000, ArmExecutionMode::Thumb),
+            .preproved_memory_tail_direct_safe_run_op_count(0x0800_0000, ArmExecutionMode::Thumb),
         2
     );
     assert_eq!(
         machine
             .arm7tdmi_block_store
-            .graph_memory_tail_direct_safe_run_op_count(0x0800_0002, ArmExecutionMode::Thumb),
+            .preproved_memory_tail_direct_safe_run_op_count(0x0800_0002, ArmExecutionMode::Thumb),
         1
     );
     assert_eq!(
         machine
             .arm7tdmi_block_store
             .ops
-            .graph_runtime_safe_run_op_counts[0..3],
+            .preproved_runtime_safe_run_op_counts[0..3],
         [2, 1, 0]
     );
     machine.clear_active_arm7tdmi_block_cursor();
@@ -301,14 +301,14 @@ fn graph_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
         .unwrap();
     assert_eq!(activated_tail_cursor.instruction_address(), 0x0800_0000);
     assert_eq!(activated_tail_cursor.remaining_runtime_safe_op_count(), 3);
-    assert_eq!(activated_tail_cursor.graph_runtime_safe_run_op_count(), 2);
-    assert_eq!(activated_tail_cursor.graph_memory_tail_direct_safe_run_op_count(), 2);
+    assert_eq!(activated_tail_cursor.preproved_runtime_safe_run_op_count(), 2);
+    assert_eq!(activated_tail_cursor.preproved_memory_tail_direct_safe_run_op_count(), 2);
     assert_eq!(
-        cached_rom_block_graph_memory_tail_direct_safe_run_count(&machine, 0x0800_0000, ArmExecutionMode::Thumb, 1),
+        cached_rom_block_preproved_memory_tail_direct_safe_run_count(&machine, 0x0800_0000, ArmExecutionMode::Thumb, 1),
         1
     );
     assert_eq!(
-        cached_rom_block_graph_memory_tail_direct_safe_run_count(&machine, 0x0800_0000, ArmExecutionMode::Thumb, 2),
+        cached_rom_block_preproved_memory_tail_direct_safe_run_count(&machine, 0x0800_0000, ArmExecutionMode::Thumb, 2),
         0
     );
 
@@ -320,42 +320,42 @@ fn graph_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
         .unwrap();
 
     assert_eq!(
-        cached_rom_block_graph_memory_tail_direct_safe_run_count(&second_machine, 0x0800_0000, ArmExecutionMode::Thumb, 0),
+        cached_rom_block_preproved_memory_tail_direct_safe_run_count(&second_machine, 0x0800_0000, ArmExecutionMode::Thumb, 0),
         2
     );
     assert_eq!(
         second_machine
             .arm7tdmi_block_store
-            .graph_memory_tail_direct_safe_run_op_count(0x0800_0000, ArmExecutionMode::Thumb),
+            .preproved_memory_tail_direct_safe_run_op_count(0x0800_0000, ArmExecutionMode::Thumb),
         2
     );
     assert_eq!(
         second_machine
             .arm7tdmi_block_store
-            .graph_memory_tail_direct_safe_run_op_count(0x0800_0002, ArmExecutionMode::Thumb),
+            .preproved_memory_tail_direct_safe_run_op_count(0x0800_0002, ArmExecutionMode::Thumb),
         1
     );
     assert_eq!(
-        cached_rom_block_graph_memory_tail_direct_safe_run_count(&second_machine, 0x0800_0000, ArmExecutionMode::Thumb, 1),
+        cached_rom_block_preproved_memory_tail_direct_safe_run_count(&second_machine, 0x0800_0000, ArmExecutionMode::Thumb, 1),
         1
     );
     assert_eq!(
         second_machine
             .arm7tdmi_block_store
             .ops
-            .graph_runtime_safe_run_op_counts[0..3],
+            .preproved_runtime_safe_run_op_counts[0..3],
         [2, 1, 0]
     );
 
     second_machine
         .arm7tdmi_block_store
         .ops
-        .graph_memory_tail_direct_safe_run_op_counts[1] = 99;
+        .preproved_memory_tail_direct_safe_run_op_counts[1] = 99;
     let active_tail_cursor = second_machine
         .active_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, 0x0800_0002)
         .unwrap();
     assert_eq!(
-        second_machine.graph_memory_tail_direct_safe_run_op_count_for_active_tail_cursor(active_tail_cursor),
+        second_machine.preproved_memory_tail_direct_safe_run_op_count_for_active_tail_cursor(active_tail_cursor),
         1
     );
 }
@@ -416,7 +416,7 @@ fn committed_block_ops_live_in_parallel_slabs() {
     assert_eq!(block_store.ops.runtime_safe_active_tail_op_counts.len(), 2);
     assert_eq!(block_store.ops.register_only_run_op_counts.len(), 2);
     assert_eq!(block_store.ops.direct_safe_memory_plan_run_op_counts.len(), 2);
-    assert_eq!(block_store.ops.graph_runtime_safe_run_op_counts.len(), 2);
+    assert_eq!(block_store.ops.preproved_runtime_safe_run_op_counts.len(), 2);
     assert_eq!(block_store.ops.instruction_addresses[0], 0x0200_0000);
     assert_eq!(block_store.ops.instruction_addresses[1], 0x0200_0004);
     assert_eq!(block_store.ops.raw_opcode_bits[0], 0xE280_0001);

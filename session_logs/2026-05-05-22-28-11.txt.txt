@@ -1,0 +1,21 @@
+Session: 2026-05-05 22:28:11
+
+Goal
+- Keep cutting stale bridge language from the effect/emulated-effects runtime path.
+
+Changes
+- Renamed live `graph_*` runtime-safe and direct-safe run metadata to `preproved_*`.
+- Renamed the graph-memory-tail executable span source to `PreprovedMemoryTail`.
+- Renamed matching performance counters and boot-smoke diagnostic fields/labels.
+- Renamed the remaining block-store tests around preproved memory-tail warmup.
+
+Why
+- This path is not a runtime graph subsystem. It carries ahead-of-time proof facts into runtime execution.
+- The future model is "prove effects, then execute the proven effect run or fall back." The names now say that directly.
+- No behavior change intended.
+
+Verification
+- `cargo test -p emulation-gba-machine preproved`
+- `cargo test -p app-headless boot_smoke_command::tests::top_named_counter_summary_reports_largest_nonzero_counters`
+- `cargo test -p emulation-gba-machine -p app-headless`
+- `cargo test --workspace`
