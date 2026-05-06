@@ -1,0 +1,23 @@
+Direct-safe RAM bulk fill primitive checkpoint.
+
+Context:
+- Continued the executable effect block path after adding guarded active-tail bulk memory execution candidates.
+- The next real executor case needs a memory-map-owned contract for safe direct RAM fills before the active-tail loop can skip covered instructions.
+
+Changes:
+- Added `GbaMemoryMapDirectSafeBulkFillSurface` for contiguous EWRAM/IWRAM fill regions.
+- Added `GbaMemoryMap::direct_safe_bulk_fill_surface` to accept only non-empty, contiguous RAM ranges and reject mirrored local wraparound.
+- Added `GbaMemoryMap::fill_direct_safe_bulk_value` for repeated byte/halfword/word fills through the direct-safe surface.
+- Added a `GbaMemoryRegion::fill_local_pattern` helper so the backing storage can fill repeated scalar patterns without going through per-byte bus dispatch.
+- Exported the new direct-safe bulk fill surface.
+- Covered contiguous EWRAM fill, mirrored wrap rejection, and repeated local pattern fill behavior.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-memory direct_safe_bulk_fill
+- cargo test -p emulation-gba-memory fills_repeated_local_patterns
+- cargo test --workspace
+
+Next:
+- Wire guarded active-tail fill plans to prepare this direct-safe bulk fill surface.
+- Add an active-tail consumption result that can skip exactly the covered ops before enabling mutation from the runtime probe site.

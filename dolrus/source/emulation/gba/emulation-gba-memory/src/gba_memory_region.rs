@@ -141,6 +141,46 @@ impl GbaMemoryRegion {
         word_bytes.copy_from_slice(&value.to_le_bytes());
         Ok(())
     }
+
+    pub(crate) fn fill_local_pattern(
+        &mut self,
+        local_address: u32,
+        pattern: &[u8],
+        repeat_count: usize,
+    ) -> Result<(), DolrusError> {
+        if self.write_policy == GbaMemoryWritePolicy::ReadOnly {
+            return Err(DolrusError::new(format!(
+                "{} is read-only at local address 0x{local_address:08X}",
+                self.region_name
+            )));
+        }
+        if repeat_count == 0 {
+            return Ok(());
+        }
+        if pattern.is_empty() {
+            return Err(DolrusError::new(format!(
+                "{} fill pattern is empty at local address 0x{local_address:08X}",
+                self.region_name
+            )));
+        }
+
+        let local_index = local_address as usize;
+        let byte_count = pattern
+            .len()
+            .checked_mul(repeat_count)
+            .ok_or_else(|| DolrusError::new(format!("{} fill byte count overflowed", self.region_name)))?;
+        let local_end_index = local_index
+            .checked_add(byte_count)
+            .ok_or_else(|| DolrusError::new(format!("{} fill end address overflowed", self.region_name)))?;
+        let destination = self
+            .bytes
+            .get_mut(local_index..local_end_index)
+            .ok_or_else(|| out_of_range_error(self.region_name, local_address))?;
+        for chunk in destination.chunks_exact_mut(pattern.len()) {
+            chunk.copy_from_slice(pattern);
+        }
+        Ok(())
+    }
 }
 
 impl BusDevice for GbaMemoryRegion {
@@ -189,5 +229,17 @@ mod tests {
         let read_error = region.read_u8(2).unwrap_err();
 
         assert_eq!(read_error.message(), "ewram local address 0x00000002 is out of range");
+    }
+
+    #[test]
+    fn fills_repeated_local_patterns() {
+        let mut region = GbaMemoryRegion::new("ewram", 8, GbaMemoryWritePolicy::Writable);
+
+        region.fill_local_pattern(2, &[0x34, 0x12], 3).unwrap();
+
+        assert_eq!(region.read_local_halfword_aligned(0).unwrap(), 0x0000);
+        assert_eq!(region.read_local_halfword_aligned(2).unwrap(), 0x1234);
+        assert_eq!(region.read_local_halfword_aligned(4).unwrap(), 0x1234);
+        assert_eq!(region.read_local_halfword_aligned(6).unwrap(), 0x1234);
     }
 }

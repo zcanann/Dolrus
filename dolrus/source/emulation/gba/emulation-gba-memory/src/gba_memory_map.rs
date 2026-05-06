@@ -53,6 +53,12 @@ pub enum GbaMemoryMapDirectSafeStoreSurface {
     Iwram { local_address: u32 },
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMemoryMapDirectSafeBulkFillSurface {
+    Ewram { local_address: u32 },
+    Iwram { local_address: u32 },
+}
+
 const GBA_BIOS_START_ADDRESS: u32 = 0x0000_0000;
 const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
 
@@ -569,6 +575,35 @@ impl GbaMemoryMap {
         }
     }
 
+    pub fn direct_safe_bulk_fill_surface(
+        &self,
+        address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        transfer_count: u32,
+    ) -> Option<GbaMemoryMapDirectSafeBulkFillSurface> {
+        let transfer_byte_count = transfer_byte_count(access_width, transfer_count)?;
+        let aligned_address = access_width.aligned_address(normalize_bus_address(address));
+        match aligned_address >> 24 {
+            0x02 => direct_safe_bulk_fill_local_address(
+                aligned_address,
+                GBA_EWRAM_START_ADDRESS,
+                GBA_EWRAM_LOCAL_MASK,
+                GBA_EWRAM_BYTE_COUNT,
+                transfer_byte_count,
+            )
+            .map(|local_address| GbaMemoryMapDirectSafeBulkFillSurface::Ewram { local_address }),
+            0x03 => direct_safe_bulk_fill_local_address(
+                aligned_address,
+                GBA_IWRAM_START_ADDRESS,
+                GBA_IWRAM_LOCAL_MASK,
+                GBA_IWRAM_BYTE_COUNT,
+                transfer_byte_count,
+            )
+            .map(|local_address| GbaMemoryMapDirectSafeBulkFillSurface::Iwram { local_address }),
+            _ => None,
+        }
+    }
+
     pub fn load_direct_safe_word(
         &self,
         surface: GbaMemoryMapDirectSafeLoadSurface,
@@ -750,6 +785,31 @@ impl GbaMemoryMap {
                     .write_local_halfword_aligned(local_address, value as u16),
                 Arm7tdmiMemoryAccessWidth::Byte => self.iwram_mut()?.write_u8(local_address, value as u8),
             },
+        }
+    }
+
+    pub fn fill_direct_safe_bulk_value(
+        &mut self,
+        surface: GbaMemoryMapDirectSafeBulkFillSurface,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        transfer_count: u32,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        let repeat_count =
+            usize::try_from(transfer_count).map_err(|_| DolrusError::new("GBA memory map direct-safe bulk fill transfer count exceeded host usize"))?;
+        let value_bytes = value.to_le_bytes();
+        let pattern = match access_width {
+            Arm7tdmiMemoryAccessWidth::Byte => &value_bytes[..1],
+            Arm7tdmiMemoryAccessWidth::Halfword => &value_bytes[..2],
+            Arm7tdmiMemoryAccessWidth::Word => &value_bytes[..4],
+        };
+        match surface {
+            GbaMemoryMapDirectSafeBulkFillSurface::Ewram { local_address } => self
+                .ewram_mut()?
+                .fill_local_pattern(local_address, pattern, repeat_count),
+            GbaMemoryMapDirectSafeBulkFillSurface::Iwram { local_address } => self
+                .iwram_mut()?
+                .fill_local_pattern(local_address, pattern, repeat_count),
         }
     }
 
@@ -2147,6 +2207,39 @@ const fn mirrored_local_address_with_mask(
     local_mask: u32,
 ) -> u32 {
     address.wrapping_sub(start_address) & local_mask
+}
+
+fn transfer_byte_count(
+    access_width: Arm7tdmiMemoryAccessWidth,
+    transfer_count: u32,
+) -> Option<u32> {
+    let access_byte_width = match access_width {
+        Arm7tdmiMemoryAccessWidth::Byte => 1,
+        Arm7tdmiMemoryAccessWidth::Halfword => 2,
+        Arm7tdmiMemoryAccessWidth::Word => 4,
+    };
+
+    transfer_count.checked_mul(access_byte_width)
+}
+
+fn direct_safe_bulk_fill_local_address(
+    aligned_address: u32,
+    start_address: u32,
+    local_mask: u32,
+    region_byte_count: usize,
+    transfer_byte_count: u32,
+) -> Option<u32> {
+    if transfer_byte_count == 0 {
+        return None;
+    }
+
+    let local_address = mirrored_local_address_with_mask(aligned_address, start_address, local_mask);
+    let end_local_address = local_address.checked_add(transfer_byte_count.checked_sub(1)?)?;
+    if u64::from(end_local_address) >= region_byte_count as u64 {
+        return None;
+    }
+
+    Some(local_address)
 }
 
 fn direct_safe_dma_register_halfword_local_address(aligned_address: u32) -> Option<u16> {
