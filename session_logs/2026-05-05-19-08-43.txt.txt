@@ -1,0 +1,24 @@
+Session: 2026-05-05 19:08:43
+
+Focus
+- Continued the GBA effect-graph performance loop toward the simple model: prove effects up front, then spend less foreground CPU validating line-by-line ARM execution.
+
+Changes
+- Taught `execute_runtime_safe_active_block_tail_loop` to use the graph-proven runtime-safe active-tail count as a bounded trust seed for the initial register-only run setup.
+- Capped the first active-tail run budget to the graph-proven op count before trusting the setup metadata, so graph facts remove redundant validation without widening the safety envelope.
+- Left later loop iterations on the existing carried-cursor trust path; the graph seed only gets us into the proven window cleanly.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine trusted_register_only_run_uses_carried_tail_cursor_metadata -- --nocapture`
+- `cargo test -p emulation-gba-machine graph_memory_tail_warmup_reports_entry_direct_safe_memory_run_count -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes
+- `git diff --check` passed with only the existing Git CRLF warning for the edited Rust file.
+- No ROM smoke/profile run was possible because `..\game_library` is not present in this workspace.
+
+Next Lab
+- Lower graph facts into executable effect spans/tapes directly, rather than using them only to seed trust inside the active-tail machinery.
+- Keep moving direct-safe memory/register plans toward reusable pre-proven effects with explicit invalidation lifetimes for the few registers/memory regions that can invalidate them.

@@ -13,7 +13,11 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
     mut remaining_op_count: u16,
 ) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
     let mut batched_active_cycle_count = 0u32;
-    let mut register_only_run_setup_is_trusted = false;
+    let initial_graph_runtime_safe_run_op_count = machine.graph_runtime_safe_run_op_count_for_active_tail_cursor(active_block_tail_cursor);
+    let mut register_only_run_setup_is_trusted = initial_graph_runtime_safe_run_op_count != 0;
+    if initial_graph_runtime_safe_run_op_count != 0 {
+        remaining_op_count = remaining_op_count.min(initial_graph_runtime_safe_run_op_count);
+    }
     let mut active_executable_span_candidate = GbaMachineArm7tdmiActiveTailExecutableSpanCandidate::default();
     loop {
         let graph_runtime_safe_run_op_count = machine.graph_runtime_safe_run_op_count_for_active_tail_cursor(active_block_tail_cursor);
