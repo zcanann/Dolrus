@@ -8,7 +8,6 @@ pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockKey {
     execution_mode_key: u8,
     instruction_address: u32,
     executable_region_generation: u32,
-    backend_kind_key: u8,
 }
 
 impl GbaMachineArm7tdmiExecutableEffectBlockKey {
@@ -16,27 +15,19 @@ impl GbaMachineArm7tdmiExecutableEffectBlockKey {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
         executable_region_generation: u32,
-        backend_kind: GbaMachineArm7tdmiExecutableEffectBlockKind,
     ) -> Self {
         Self {
             execution_mode_key: execution_mode_key(execution_mode),
             instruction_address,
             executable_region_generation,
-            backend_kind_key: backend_kind.key(),
         }
     }
 
     pub(super) const fn for_static_region(
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
-        backend_kind: GbaMachineArm7tdmiExecutableEffectBlockKind,
     ) -> Self {
-        Self::new(
-            instruction_address,
-            execution_mode,
-            GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION,
-            backend_kind,
-        )
+        Self::new(instruction_address, execution_mode, GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION)
     }
 }
 
@@ -44,15 +35,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockKey {
 pub(super) enum GbaMachineArm7tdmiExecutableEffectBlockKind {
     DirectMemoryPlan,
     RegisterTape,
-}
-
-impl GbaMachineArm7tdmiExecutableEffectBlockKind {
-    const fn key(self) -> u8 {
-        match self {
-            Self::DirectMemoryPlan => 0,
-            Self::RegisterTape => 1,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -119,48 +101,48 @@ impl GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum GbaMachineArm7tdmiExecutableEffectBlockBackend {
-    DirectMemoryPlan { op_count: u16 },
-    RegisterTape { op_count: u16 },
-}
-
-impl Default for GbaMachineArm7tdmiExecutableEffectBlockBackend {
-    fn default() -> Self {
-        Self::DirectMemoryPlan { op_count: 0 }
-    }
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockBackend {
+    direct_memory_plan_op_count: u16,
+    register_tape_op_count: u16,
 }
 
 impl GbaMachineArm7tdmiExecutableEffectBlockBackend {
-    const fn kind(self) -> GbaMachineArm7tdmiExecutableEffectBlockKind {
-        match self {
-            Self::DirectMemoryPlan { .. } => GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan,
-            Self::RegisterTape { .. } => GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape,
+    const fn from_run(run: GbaMachineArm7tdmiExecutableEffectBlockRun) -> Self {
+        match run.kind() {
+            GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan => Self {
+                direct_memory_plan_op_count: run.op_count(),
+                register_tape_op_count: 0,
+            },
+            GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape => Self {
+                direct_memory_plan_op_count: 0,
+                register_tape_op_count: run.op_count(),
+            },
         }
     }
 
-    const fn op_count(self) -> u16 {
-        match self {
-            Self::DirectMemoryPlan { op_count } => op_count,
-            Self::RegisterTape { op_count } => op_count,
-        }
-    }
-
-    const fn run(self) -> Option<GbaMachineArm7tdmiExecutableEffectBlockRun> {
-        GbaMachineArm7tdmiExecutableEffectBlockRun::new(self.kind(), self.op_count())
-    }
-
-    fn with_max_op_count(
+    const fn run(
         self,
-        op_count: u16,
-    ) -> Self {
-        match self {
-            Self::DirectMemoryPlan { op_count: existing_op_count } => Self::DirectMemoryPlan {
-                op_count: existing_op_count.max(op_count),
-            },
-            Self::RegisterTape { op_count: existing_op_count } => Self::RegisterTape {
-                op_count: existing_op_count.max(op_count),
-            },
+        kind: GbaMachineArm7tdmiExecutableEffectBlockKind,
+    ) -> Option<GbaMachineArm7tdmiExecutableEffectBlockRun> {
+        let op_count = match kind {
+            GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan => self.direct_memory_plan_op_count,
+            GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape => self.register_tape_op_count,
+        };
+        GbaMachineArm7tdmiExecutableEffectBlockRun::new(kind, op_count)
+    }
+
+    fn record_run(
+        &mut self,
+        run: GbaMachineArm7tdmiExecutableEffectBlockRun,
+    ) {
+        match run.kind() {
+            GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan => {
+                self.direct_memory_plan_op_count = self.direct_memory_plan_op_count.max(run.op_count());
+            }
+            GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape => {
+                self.register_tape_op_count = self.register_tape_op_count.max(run.op_count());
+            }
         }
     }
 }
@@ -199,22 +181,17 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         execution_mode: ArmExecutionMode,
         run: GbaMachineArm7tdmiExecutableEffectBlockRun,
     ) {
-        let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode, run.kind());
-        let backend = match run.kind() {
-            GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan => {
-                GbaMachineArm7tdmiExecutableEffectBlockBackend::DirectMemoryPlan { op_count: run.op_count() }
-            }
-            GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape => {
-                GbaMachineArm7tdmiExecutableEffectBlockBackend::RegisterTape { op_count: run.op_count() }
-            }
-        };
+        let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode);
         match self.keys.binary_search(&key) {
             Ok(block_index) => {
-                let backend = self.backend_arena.get_mut(self.backend_handles[block_index]);
-                *backend = backend.with_max_op_count(run.op_count());
+                self.backend_arena
+                    .get_mut(self.backend_handles[block_index])
+                    .record_run(run);
             }
             Err(block_index) => {
-                let backend_handle = self.backend_arena.insert(backend);
+                let backend_handle = self
+                    .backend_arena
+                    .insert(GbaMachineArm7tdmiExecutableEffectBlockBackend::from_run(run));
                 self.keys.insert(block_index, key);
                 self.backend_handles.insert(block_index, backend_handle);
             }
@@ -227,12 +204,12 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         execution_mode: ArmExecutionMode,
         kind: GbaMachineArm7tdmiExecutableEffectBlockKind,
     ) -> Option<GbaMachineArm7tdmiExecutableEffectBlockRun> {
-        let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode, kind);
+        let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode);
         self.keys
             .binary_search(&key)
             .ok()
             .and_then(|block_index| self.backend_handles.get(block_index))
-            .and_then(|backend_handle| self.backend_arena.get(*backend_handle).run())
+            .and_then(|backend_handle| self.backend_arena.get(*backend_handle).run(kind))
     }
 }
 
@@ -249,41 +226,14 @@ mod tests {
 
     #[test]
     fn executable_effect_block_key_orders_by_mode_address_and_generation() {
-        let older_thumb_key = GbaMachineArm7tdmiExecutableEffectBlockKey::new(
-            0x0200_0000,
-            ArmExecutionMode::Thumb,
-            1,
-            GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan,
-        );
-        let newer_thumb_key = GbaMachineArm7tdmiExecutableEffectBlockKey::new(
-            0x0200_0000,
-            ArmExecutionMode::Thumb,
-            2,
-            GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan,
-        );
-        let later_thumb_key = GbaMachineArm7tdmiExecutableEffectBlockKey::new(
-            0x0200_0002,
-            ArmExecutionMode::Thumb,
-            1,
-            GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan,
-        );
-        let register_thumb_key = GbaMachineArm7tdmiExecutableEffectBlockKey::new(
-            0x0200_0000,
-            ArmExecutionMode::Thumb,
-            1,
-            GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape,
-        );
-        let arm_key = GbaMachineArm7tdmiExecutableEffectBlockKey::new(
-            0x0200_0000,
-            ArmExecutionMode::Arm,
-            1,
-            GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan,
-        );
+        let older_thumb_key = GbaMachineArm7tdmiExecutableEffectBlockKey::new(0x0200_0000, ArmExecutionMode::Thumb, 1);
+        let newer_thumb_key = GbaMachineArm7tdmiExecutableEffectBlockKey::new(0x0200_0000, ArmExecutionMode::Thumb, 2);
+        let later_thumb_key = GbaMachineArm7tdmiExecutableEffectBlockKey::new(0x0200_0002, ArmExecutionMode::Thumb, 1);
+        let arm_key = GbaMachineArm7tdmiExecutableEffectBlockKey::new(0x0200_0000, ArmExecutionMode::Arm, 1);
 
         assert!(arm_key < older_thumb_key);
         assert!(older_thumb_key < later_thumb_key);
         assert!(older_thumb_key < newer_thumb_key);
-        assert!(older_thumb_key < register_thumb_key);
     }
 
     #[test]

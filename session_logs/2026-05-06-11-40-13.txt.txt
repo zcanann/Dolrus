@@ -1,0 +1,20 @@
+Goal:
+- Compact executable effect-block lookup storage around the actual effect execution query.
+
+Changes:
+- Collapsed executable effect-block table keys from `(mode, address, generation, backend)` to `(mode, address, generation)`.
+- Replaced per-backend arena entries with one arena-backed record per instruction that carries both direct-memory-plan and register-tape run counts.
+- Updated shared ROM metadata commit reservation to reserve one table record per instruction instead of one per backend per instruction.
+
+Why:
+- Active-tail execution asks for effect runs by instruction and backend kind. Storing each backend as a separate key doubled key/handle records and required separate binary searches for facts that naturally live together.
+- This keeps the ZII/handle model but makes the table a simpler effect-fact lookup: one instruction key, one arena record, multiple backend facts.
+
+Verification:
+- `cargo test -p emulation-gba-machine arm7tdmi_effect_block`
+- `cargo test -p emulation-gba-machine arm7tdmi_block_store`
+- `cargo test --workspace`
+
+Next:
+- Continue collapsing proof/effect facts toward compact per-instruction records.
+- Look at whether active-tail callers can fetch both backend facts with one lookup instead of separate direct-memory and register-tape table queries.

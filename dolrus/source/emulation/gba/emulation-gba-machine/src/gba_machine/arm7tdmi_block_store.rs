@@ -1542,7 +1542,7 @@ impl GbaMachineArm7tdmiBlockStore {
         self.ops
             .extend_from_prepared_slice(&metadata.ops, &metadata.prepared_metadata);
         self.executable_effect_blocks
-            .reserve_static_run_capacity(metadata.ops.len().saturating_mul(2));
+            .reserve_static_run_capacity(metadata.ops.len());
         for (block_op, prepared_op) in metadata.ops.iter().zip(metadata.prepared_metadata.ops.iter()) {
             self.record_executable_effect_block_run(
                 block_op.instruction_address,
