@@ -1,0 +1,31 @@
+Session checkpoint: ROM block aliases for effect prewarm spans
+
+Goal
+- Continue the effect-graph/runtime payoff loop after direct-safe IO byte loads.
+- Investigate why startup effect summaries report hits and prewarm success, while `graph_runtime_safe_cursors` and `graph_direct_safe_cursors` still stay at zero.
+
+Changes
+- Made committed ROM blocks cache aliases for each interior instruction address in the block.
+- Added cursor entry by requested instruction address, so a cache hit for a suffix starts at the matching op rather than always starting at the block entry.
+- Made graph warmup marking address-aware. If a warmup candidate points into an existing aliased block, graph runtime-safe and graph memory-tail direct-safe marks now start at that candidate address instead of the original block entry.
+- Tightened compile-request satisfaction for aliased blocks so the remaining suffix length, not the full block length, decides whether an existing cached block satisfies a larger warmup request.
+- Added tests proving interior alias execution and suffix graph warmup marking.
+
+Profiling readout
+- One-second Virtua Tennis smoke still removed the previous display IO byte-load miss from the prior checkpoint.
+- ROM block compile churn dropped in the one-second sampled run compared with the prior direct-safe-IO checkpoint, suggesting alias reuse is working.
+- Three-second smoke still did not light graph runtime/direct-safe cursor counters. The remaining gap is therefore not only block suffix cache aliasing.
+
+Interpretation
+- The graph model is still mostly annotating/prewarming existing block machinery rather than executing a prepared effect tape.
+- The next useful task is likely one of:
+  - add diagnostics for hot-summary prewarm attempts/results, because today startup/refinement prewarm is visible but hot prewarm is almost invisible;
+  - publish/runtime-warm hot suffix candidates earlier and measure whether graph cursor counts light up;
+  - begin carrying executable effect-tape facts instead of only summary spans and memory-tail hints.
+
+Verification
+- `cargo test -p emulation-gba-machine aliased`
+- `cargo test -p emulation-gba-machine committed_rom_block_cache_aliases_can_enter_at_interior_instruction_addresses`
+- `cargo run -p app-headless -- gba-boot-smoke --rom-dir ..\game_library --sample-count 1 --sample-offset 10 --duration-seconds 1 --step-collection performance-counters --allow-visual-failures`
+- `cargo run -p app-headless -- gba-boot-smoke --rom-dir ..\game_library --sample-count 1 --sample-offset 10 --duration-seconds 3 --step-collection performance-counters --allow-visual-failures`
+- `cargo test --workspace`

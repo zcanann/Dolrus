@@ -2018,53 +2018,59 @@ impl GbaMachineArm7tdmiBlockStore {
             .store_cached_block_handle(local_address, cached_handle)
     }
 
+    fn cache_committed_block_handle_aliases(
+        &mut self,
+        lane_selector: Arm7tdmiBlockLaneSelector,
+        local_start_address: u32,
+        block_handle: ArenaHandle,
+    ) -> Result<(), DolrusError> {
+        if !self.headers.is_valid_handle(block_handle) {
+            return Ok(());
+        }
+
+        let header = *self.headers.get(block_handle);
+        let instruction_width_bytes = header.execution_mode.instruction_width_bytes();
+        for op_offset in 0..header.op_count {
+            let Some(local_address) = local_start_address.checked_add(u32::from(op_offset).saturating_mul(instruction_width_bytes)) else {
+                break;
+            };
+            self.cache_block_handle(lane_selector, local_address, Some(block_handle))?;
+        }
+
+        Ok(())
+    }
+
     fn cached_block_satisfies_compile_request(
         &self,
         block_handle: ArenaHandle,
+        instruction_address: u32,
         requested_max_op_count: usize,
     ) -> bool {
-        if !self.headers.is_valid_handle(block_handle) {
+        let Some((header, op_offset)) = self.block_header_and_op_offset_for_instruction_address(block_handle, instruction_address) else {
             return false;
-        }
-
-        let header = self.headers.get(block_handle);
-        usize::from(header.op_count) >= requested_max_op_count || header.exit_kind != Arm7tdmiBlockExitKind::MaxOpCount
+        };
+        let remaining_op_count = usize::from(header.op_count.saturating_sub(op_offset));
+        remaining_op_count >= requested_max_op_count || header.exit_kind != Arm7tdmiBlockExitKind::MaxOpCount
     }
 
-    fn cached_block_entry_direct_safe_memory_plan_run_op_count(
+    fn cached_block_direct_safe_memory_plan_run_op_count(
         &self,
         block_handle: ArenaHandle,
+        instruction_address: u32,
     ) -> Option<u16> {
-        if !self.headers.is_valid_handle(block_handle) {
-            return None;
-        }
-
-        let header = self.headers.get(block_handle);
-        if header.op_count == 0 || !self.execution_region_proof_is_current(header.execution_region_proof) {
-            return None;
-        }
-
-        let first_op_index = usize::try_from(header.first_op_index).ok()?;
-        self.ops.direct_safe_memory_plan_run_op_count(first_op_index)
+        let (_, block_op_index, _) = self.block_op_index_for_instruction_address(block_handle, instruction_address)?;
+        self.ops.direct_safe_memory_plan_run_op_count(block_op_index)
     }
 
-    fn mark_cached_block_entry_graph_memory_tail_direct_safe_run_op_count(
+    fn mark_cached_block_graph_memory_tail_direct_safe_run_op_count(
         &mut self,
         block_handle: ArenaHandle,
+        instruction_address: u32,
     ) -> Option<u16> {
-        if !self.headers.is_valid_handle(block_handle) {
-            return None;
-        }
-
-        let header = self.headers.get(block_handle);
-        if header.op_count == 0 || !self.execution_region_proof_is_current(header.execution_region_proof) {
-            return None;
-        }
-
-        let first_op_index = usize::try_from(header.first_op_index).ok()?;
-        let direct_safe_memory_plan_run_op_count = self.ops.direct_safe_memory_plan_run_op_count(first_op_index)?;
+        let (_, block_op_index, _) = self.block_op_index_for_instruction_address(block_handle, instruction_address)?;
+        let direct_safe_memory_plan_run_op_count = self.ops.direct_safe_memory_plan_run_op_count(block_op_index)?;
         self.ops
-            .mark_graph_memory_tail_direct_safe_run_op_count(first_op_index, direct_safe_memory_plan_run_op_count)
+            .mark_graph_memory_tail_direct_safe_run_op_count(block_op_index, direct_safe_memory_plan_run_op_count)
     }
 
     fn record_cached_block_graph_memory_tail_direct_safe_run_op_counts(
@@ -2099,24 +2105,17 @@ impl GbaMachineArm7tdmiBlockStore {
     fn mark_cached_block_graph_runtime_safe_run_op_counts(
         &mut self,
         block_handle: ArenaHandle,
+        instruction_address: u32,
         max_effect_op_count: u16,
     ) -> Option<()> {
         if max_effect_op_count == 0 {
             return None;
         }
-        if !self.headers.is_valid_handle(block_handle) {
-            return None;
-        }
-
-        let header = *self.headers.get(block_handle);
-        if header.op_count == 0 || !self.execution_region_proof_is_current(header.execution_region_proof) {
-            return None;
-        }
-
-        let first_op_index = usize::try_from(header.first_op_index).ok()?;
-        let graph_effect_op_count = usize::from(max_effect_op_count).min(usize::from(header.op_count));
-        let end_op_index = first_op_index.checked_add(graph_effect_op_count)?;
-        for block_op_index in first_op_index..end_op_index {
+        let (header, first_effect_op_index, op_offset) = self.block_op_index_for_instruction_address(block_handle, instruction_address)?;
+        let remaining_block_op_count = header.op_count.saturating_sub(op_offset);
+        let graph_effect_op_count = usize::from(max_effect_op_count).min(usize::from(remaining_block_op_count));
+        let end_op_index = first_effect_op_index.checked_add(graph_effect_op_count)?;
+        for block_op_index in first_effect_op_index..end_op_index {
             let runtime_safe_op_count = self.ops.runtime_safe_active_tail_op_count(block_op_index)?;
             if runtime_safe_op_count == 0 {
                 continue;
@@ -2127,6 +2126,50 @@ impl GbaMachineArm7tdmiBlockStore {
         }
 
         Some(())
+    }
+
+    fn block_header_and_op_offset_for_instruction_address(
+        &self,
+        block_handle: ArenaHandle,
+        instruction_address: u32,
+    ) -> Option<(DecodedBlockHeader, u16)> {
+        if !self.headers.is_valid_handle(block_handle) {
+            return None;
+        }
+
+        let header = *self.headers.get(block_handle);
+        if header.op_count == 0 || !self.execution_region_proof_is_current(header.execution_region_proof) {
+            return None;
+        }
+
+        let address_delta = instruction_address.checked_sub(header.start_address)?;
+        let instruction_width_bytes = header.execution_mode.instruction_width_bytes();
+        if address_delta % instruction_width_bytes != 0 {
+            return None;
+        }
+
+        let op_offset = u16::try_from(address_delta / instruction_width_bytes).ok()?;
+        if op_offset >= header.op_count {
+            return None;
+        }
+
+        Some((header, op_offset))
+    }
+
+    fn block_op_index_for_instruction_address(
+        &self,
+        block_handle: ArenaHandle,
+        instruction_address: u32,
+    ) -> Option<(DecodedBlockHeader, usize, u16)> {
+        let (header, op_offset) = self.block_header_and_op_offset_for_instruction_address(block_handle, instruction_address)?;
+        let block_op_index = usize::try_from(header.first_op_index)
+            .ok()?
+            .checked_add(usize::from(op_offset))?;
+        if self.ops.instruction_address(block_op_index)? != instruction_address {
+            return None;
+        }
+
+        Some((header, block_op_index, op_offset))
     }
 
     fn page_generation(
@@ -2389,6 +2432,7 @@ impl GbaMachineArm7tdmiBlockStore {
         active_block_cursor.next_op_offset < header.op_count && self.execution_region_proof_is_current(header.execution_region_proof)
     }
 
+    #[cfg(test)]
     fn begin_block_cursor(
         &self,
         active_block_cursor: &mut GbaMachineArm7tdmiActiveBlockCursor,
@@ -2417,6 +2461,31 @@ impl GbaMachineArm7tdmiBlockStore {
         }
 
         Some(first_block_op)
+    }
+
+    fn begin_block_cursor_for_instruction_address(
+        &self,
+        active_block_cursor: &mut GbaMachineArm7tdmiActiveBlockCursor,
+        block_handle: ArenaHandle,
+        instruction_address: u32,
+    ) -> Option<DecodedBlockOp> {
+        let Some((header, block_op_index, op_offset)) = self.block_op_index_for_instruction_address(block_handle, instruction_address) else {
+            *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
+            return None;
+        };
+
+        let block_op = self.ops.block_op(block_op_index)?;
+        let next_op_offset = op_offset.saturating_add(1);
+        if next_op_offset < header.op_count {
+            *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor {
+                header_handle: block_handle,
+                next_op_offset,
+            };
+        } else {
+            *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
+        }
+
+        Some(block_op)
     }
 
     fn consume_active_block_op(
@@ -2977,7 +3046,7 @@ impl GbaMachine {
             Some(Some(block_handle)) => {
                 let Some(first_block_op) = self
                     .arm7tdmi_block_store
-                    .begin_block_cursor(&mut self.arm7tdmi_active_block_cursor, block_handle)
+                    .begin_block_cursor_for_instruction_address(&mut self.arm7tdmi_active_block_cursor, block_handle, instruction_address)
                 else {
                     return Ok(None);
                 };
@@ -3009,7 +3078,7 @@ impl GbaMachine {
 
         let first_block_op = self
             .arm7tdmi_block_store
-            .begin_block_cursor(&mut self.arm7tdmi_active_block_cursor, compiled_block_handle);
+            .begin_block_cursor_for_instruction_address(&mut self.arm7tdmi_active_block_cursor, compiled_block_handle, instruction_address);
         Ok(first_block_op.map(DecodedBlockOp::decoded_instruction))
     }
 
@@ -3044,7 +3113,7 @@ impl GbaMachine {
                 Some(block_handle)
                     if self
                         .arm7tdmi_block_store
-                        .cached_block_satisfies_compile_request(block_handle, compile_op_limit) =>
+                        .cached_block_satisfies_compile_request(block_handle, instruction_address, compile_op_limit) =>
                 {
                     let direct_safe_memory_plan_run_op_count =
                         self.warmup_candidate_direct_safe_memory_plan_run_op_count(candidate, lane_selector, block_handle);
@@ -3079,31 +3148,28 @@ impl GbaMachine {
         lane_selector: Arm7tdmiBlockLaneSelector,
         block_handle: ArenaHandle,
     ) -> u16 {
+        let instruction_address = candidate.instruction_address();
         self.arm7tdmi_block_store
-            .mark_cached_block_graph_runtime_safe_run_op_counts(block_handle, candidate.effect_instruction_count());
+            .mark_cached_block_graph_runtime_safe_run_op_counts(block_handle, instruction_address, candidate.effect_instruction_count());
         if candidate.starts_at_memory_effect() {
             let direct_safe_memory_plan_run_op_count = self
                 .arm7tdmi_block_store
-                .mark_cached_block_entry_graph_memory_tail_direct_safe_run_op_count(block_handle)
+                .mark_cached_block_graph_memory_tail_direct_safe_run_op_count(block_handle, instruction_address)
                 .unwrap_or_default();
             self.arm7tdmi_block_store
                 .mark_shared_rom_block_entry_graph_memory_tail_direct_safe_run_op_count(
                     lane_selector,
-                    candidate.instruction_address(),
+                    instruction_address,
                     direct_safe_memory_plan_run_op_count,
                 );
             self.arm7tdmi_block_store
-                .record_graph_memory_tail_direct_safe_run_op_count(
-                    candidate.instruction_address(),
-                    candidate.execution_mode(),
-                    direct_safe_memory_plan_run_op_count,
-                );
+                .record_graph_memory_tail_direct_safe_run_op_count(instruction_address, candidate.execution_mode(), direct_safe_memory_plan_run_op_count);
             self.arm7tdmi_block_store
                 .record_cached_block_graph_memory_tail_direct_safe_run_op_counts(block_handle);
             direct_safe_memory_plan_run_op_count
         } else {
             self.arm7tdmi_block_store
-                .cached_block_entry_direct_safe_memory_plan_run_op_count(block_handle)
+                .cached_block_direct_safe_memory_plan_run_op_count(block_handle, instruction_address)
                 .unwrap_or_default()
         }
     }
@@ -3234,7 +3300,7 @@ fn compile_conservative_block_for_execution_address(
             | Arm7tdmiSharedRomBlockAccess::Published(Some(metadata))
             | Arm7tdmiSharedRomBlockAccess::Replaced(metadata) => {
                 let block_handle = block_store.commit_shared_rom_block_metadata(&metadata, lane_selector, start_local_address, page_generation)?;
-                block_store.cache_block_handle(lane_selector, start_local_address, Some(block_handle))?;
+                block_store.cache_committed_block_handle_aliases(lane_selector, start_local_address, block_handle)?;
                 Ok(Arm7tdmiBlockCompileLookup {
                     block_handle: Some(block_handle),
                     attempted_compile,
@@ -3303,6 +3369,7 @@ fn compile_conservative_block_for_execution_address(
         block_exit_kind,
     )?;
     block_store.cache_block_handle(lane_selector, start_local_address, Some(block_handle))?;
+    block_store.cache_committed_block_handle_aliases(lane_selector, start_local_address, block_handle)?;
     Ok(Arm7tdmiBlockCompileLookup {
         block_handle: Some(block_handle),
         attempted_compile: true,
@@ -4098,6 +4165,56 @@ mod tests {
         assert!(warmed);
         assert_eq!(cached_rom_block_op_count(&machine, 0x0800_0000, ArmExecutionMode::Thumb), 32);
         assert_eq!(shared_rom_block_cache.thumb_rom.cached_entry_count(), 1);
+    }
+
+    #[test]
+    fn committed_rom_block_cache_aliases_can_enter_at_interior_instruction_addresses() {
+        let mut rom_bytes = build_test_cartridge_rom();
+        rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
+        rom_bytes[2..4].copy_from_slice(&0x1C49u16.to_le_bytes());
+        rom_bytes[4..6].copy_from_slice(&0x1C92u16.to_le_bytes());
+        let mut machine = GbaMachine::new().unwrap();
+        machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+        machine
+            .cached_arm7tdmi_block_decoded_instruction_for_execution(None, ArmExecutionMode::Thumb, 0x0800_0000)
+            .unwrap();
+        machine.arm7tdmi_active_block_cursor = Default::default();
+        let interior_instruction = machine
+            .cached_arm7tdmi_block_decoded_instruction_for_execution(None, ArmExecutionMode::Thumb, 0x0800_0004)
+            .unwrap();
+
+        assert_eq!(interior_instruction.map(|instruction| instruction.raw_opcode_bits), Some(0x0000_1C92));
+        assert_eq!(machine.cached_arm7tdmi_block_count(), 1);
+    }
+
+    #[test]
+    fn graph_warmup_candidate_marks_existing_aliased_block_from_candidate_address() {
+        let mut rom_bytes = build_test_cartridge_rom();
+        for instruction_offset in (0..16).step_by(2) {
+            rom_bytes[instruction_offset..instruction_offset + 2].copy_from_slice(&0x1C00u16.to_le_bytes());
+        }
+        let mut machine = GbaMachine::new().unwrap();
+        machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+        machine
+            .cached_arm7tdmi_block_decoded_instruction_for_execution(None, ArmExecutionMode::Thumb, 0x0800_0000)
+            .unwrap();
+        assert_eq!(machine.cached_arm7tdmi_block_count(), 1);
+
+        let warmed = machine
+            .warm_arm7tdmi_rom_block_cache_for_execution_candidate(GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0002, ArmExecutionMode::Thumb, 2))
+            .unwrap();
+
+        assert!(warmed);
+        assert_eq!(machine.cached_arm7tdmi_block_count(), 1);
+        assert_eq!(
+            machine
+                .arm7tdmi_block_store
+                .ops
+                .graph_runtime_safe_run_op_counts[0..3],
+            [0, 2, 1]
+        );
     }
 
     #[test]
