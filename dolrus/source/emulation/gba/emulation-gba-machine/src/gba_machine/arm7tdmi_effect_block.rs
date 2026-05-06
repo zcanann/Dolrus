@@ -179,6 +179,20 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.backend_arena.reset();
     }
 
+    pub(super) fn reserve_static_run_capacity(
+        &mut self,
+        additional_run_count: usize,
+    ) {
+        self.keys.reserve(additional_run_count);
+        self.backend_handles.reserve(additional_run_count);
+        self.backend_arena.ensure_min_capacity(
+            self.backend_handles
+                .len()
+                .saturating_add(additional_run_count)
+                .saturating_add(1),
+        );
+    }
+
     pub(super) fn record_static_run(
         &mut self,
         instruction_address: u32,
@@ -361,5 +375,16 @@ mod tests {
             ),
             GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(3)
         );
+    }
+
+    #[test]
+    fn executable_effect_block_table_reserves_key_handle_and_backend_storage_together() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+
+        table.reserve_static_run_capacity(4);
+
+        assert!(table.keys.capacity() >= 4);
+        assert!(table.backend_handles.capacity() >= 4);
+        assert!(table.backend_arena.capacity() >= 5);
     }
 }

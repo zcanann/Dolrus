@@ -1,0 +1,20 @@
+Goal:
+- Continue simplifying the path toward preproved effect-block execution with recycled, contiguous storage.
+
+Changes:
+- Shared ROM metadata commits now publish direct-memory and register-tape executable effect runs per instruction instead of in two full backend passes.
+- Added `GbaMachineArm7tdmiExecutableEffectBlockTable::reserve_static_run_capacity` so key storage, handle storage, and backend arena capacity can be reserved together before batch publication.
+- Shared ROM metadata commits reserve enough static-run capacity for both backend facts before recording runs.
+
+Why:
+- Effect-block keys sort by execution mode, instruction address, region generation, and backend kind. Recording all direct-memory runs first and then all register-tape runs made the second pass insert back into the middle of the vectors.
+- Recording both backends per instruction keeps fresh shared-block publication naturally append-shaped and avoids needless tiny growth while preserving the existing handle/arena model.
+
+Verification:
+- `cargo test -p emulation-gba-machine arm7tdmi_effect_block`
+- `cargo test -p emulation-gba-machine arm7tdmi_block_store`
+- `cargo test --workspace`
+
+Next:
+- Keep separating immutable decoded block facts from mutable proof/effect-run facts.
+- Look for the next hot proof-publication path where a simple table/arena layout can replace repeated local rebuilding.
