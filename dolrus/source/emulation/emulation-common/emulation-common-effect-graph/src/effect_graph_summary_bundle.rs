@@ -89,6 +89,7 @@ pub struct EffectGraphSummaryRecord {
     end_address_exclusive: u64,
     instruction_set: EffectInstructionSet,
     instruction_count: u32,
+    memory_effect_instruction_count: u32,
     has_memory_effect: bool,
     memory_effect_kind_mask: u8,
     memory_effect_register_mask: u16,
@@ -118,6 +119,7 @@ impl EffectGraphSummaryRecord {
             end_address_exclusive,
             instruction_set,
             instruction_count,
+            if has_memory_effect { instruction_count } else { 0 },
             has_memory_effect,
             if has_memory_effect {
                 EffectGraphMemoryEffectKind::BlockReadWrite.effect_mask()
@@ -143,6 +145,7 @@ impl EffectGraphSummaryRecord {
         end_address_exclusive: u64,
         instruction_set: EffectInstructionSet,
         instruction_count: u32,
+        memory_effect_instruction_count: u32,
         has_memory_effect: bool,
         memory_effect_kind_mask: u8,
         memory_effect_register_mask: u16,
@@ -158,6 +161,7 @@ impl EffectGraphSummaryRecord {
             end_address_exclusive,
             instruction_set,
             instruction_count,
+            memory_effect_instruction_count,
             has_memory_effect,
             memory_effect_kind_mask,
             memory_effect_register_mask,
@@ -184,6 +188,10 @@ impl EffectGraphSummaryRecord {
 
     pub const fn instruction_count(self) -> u32 {
         self.instruction_count
+    }
+
+    pub const fn memory_effect_instruction_count(self) -> u32 {
+        self.memory_effect_instruction_count
     }
 
     pub const fn has_memory_effect(self) -> bool {
@@ -280,6 +288,7 @@ pub struct EffectGraphExecutableEffectBlockRecord {
     end_address_exclusive: u64,
     instruction_set: EffectInstructionSet,
     instruction_count: u32,
+    memory_effect_instruction_count: u32,
 }
 
 impl EffectGraphExecutableEffectBlockRecord {
@@ -293,6 +302,7 @@ impl EffectGraphExecutableEffectBlockRecord {
             end_address_exclusive: span.end_address_exclusive(),
             instruction_set: span.instruction_set(),
             instruction_count: span.instruction_count(),
+            memory_effect_instruction_count: span.memory_effect_instruction_count(),
         }
     }
 
@@ -327,6 +337,14 @@ impl EffectGraphExecutableEffectBlockRecord {
     pub const fn instruction_count(self) -> u32 {
         self.instruction_count
     }
+
+    pub const fn memory_effect_instruction_count(self) -> u32 {
+        self.memory_effect_instruction_count
+    }
+
+    pub const fn memory_payload_is_dense(self) -> bool {
+        self.instruction_count == self.memory_effect_instruction_count
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -339,6 +357,7 @@ pub struct EffectGraphExecutableSpanRecord {
     end_address_exclusive: u64,
     instruction_set: EffectInstructionSet,
     instruction_count: u32,
+    memory_effect_instruction_count: u32,
     has_memory_effect: bool,
     memory_effect_kind_mask: u8,
     memory_effect_register_mask: u16,
@@ -363,6 +382,7 @@ impl EffectGraphExecutableSpanRecord {
             end_address_exclusive: summary.end_address_exclusive(),
             instruction_set: summary.instruction_set(),
             instruction_count: summary.instruction_count(),
+            memory_effect_instruction_count: summary.memory_effect_instruction_count(),
             has_memory_effect: summary.has_memory_effect(),
             memory_effect_kind_mask: summary.memory_effect_kind_mask(),
             memory_effect_register_mask: summary.memory_effect_register_mask(),
@@ -397,6 +417,7 @@ impl EffectGraphExecutableSpanRecord {
             end_address_exclusive: summary.end_address_exclusive(),
             instruction_set: summary.instruction_set(),
             instruction_count,
+            memory_effect_instruction_count: summary.memory_effect_instruction_count().min(instruction_count),
             has_memory_effect: summary.has_memory_effect(),
             memory_effect_kind_mask: summary.memory_effect_kind_mask(),
             memory_effect_register_mask: summary.memory_effect_register_mask(),
@@ -447,6 +468,10 @@ impl EffectGraphExecutableSpanRecord {
 
     pub const fn instruction_count(self) -> u32 {
         self.instruction_count
+    }
+
+    pub const fn memory_effect_instruction_count(self) -> u32 {
+        self.memory_effect_instruction_count
     }
 
     pub const fn has_memory_effect(self) -> bool {
@@ -756,6 +781,7 @@ pub fn build_effect_graph_summary_bundle_from_blocks(
             block.end_address_exclusive(),
             instruction_set,
             block.instruction_count().min(u32::MAX as usize) as u32,
+            block.memory_effect_instruction_count().min(u32::MAX as usize) as u32,
             block.has_memory_effect(),
             block.memory_effect_kind_mask(),
             block.memory_effect_register_mask(),
@@ -1104,9 +1130,11 @@ mod tests {
 
         assert_eq!(effect_block.memory_effect_pattern(), EffectGraphMemoryEffectPattern::FillCandidate);
         assert_eq!(effect_block.required_register_invariant_mask(), (1u16 << 1) | (1u16 << 2));
+        assert!(effect_block.memory_payload_is_dense());
         assert_eq!(effect_block.entry_address(), 0x0800_0000);
         assert_eq!(effect_block.end_address_exclusive(), 0x0800_0004);
         assert_eq!(effect_block.instruction_count(), 2);
+        assert_eq!(effect_block.memory_effect_instruction_count(), 2);
         assert_eq!(effect_block.summary_handle(), EffectGraphSummaryHandle::new(0));
     }
 
@@ -1143,6 +1171,7 @@ mod tests {
         assert_eq!(effect_block.entry_address(), 0x0800_0002);
         assert_eq!(effect_block.span_entry_kind(), EffectGraphExecutableSpanEntryKind::FirstMemoryEffect);
         assert_eq!(effect_block.memory_effect_pattern(), EffectGraphMemoryEffectPattern::FillCandidate);
+        assert!(effect_block.memory_payload_is_dense());
     }
 
     fn instruction(

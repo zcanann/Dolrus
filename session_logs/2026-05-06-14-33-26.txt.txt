@@ -1,0 +1,23 @@
+Session: 2026-05-06 14:33:26
+
+Goal
+- Separate semantic effect-block candidates from effect-block payloads that are dense enough to execute first.
+
+Changes
+- Added `memory_effect_instruction_count` to effect graph blocks, summary records, executable spans, and executable effect-block records.
+- Added `EffectGraphExecutableEffectBlockRecord::memory_payload_is_dense()`.
+- Preserved the first-memory-tail behavior: leading setup code does not block a dense memory-tail effect block when the tail itself is all memory effects.
+
+Why
+- Candidate shape is not the same thing as executor readiness.
+- Dense memory payloads give the first safe execution target for fill/copy/table/block lowerings.
+- Mixed payloads can remain in the graph as candidates while we add the real register-lifetime proof.
+
+Verification
+- `cargo fmt`
+- `cargo test -p emulation-common-effect-graph`
+- `cargo test --workspace`
+
+Next
+- Thread dense effect-block counts into profiling output.
+- Define the first fill/copy executor contract against dense effect blocks.

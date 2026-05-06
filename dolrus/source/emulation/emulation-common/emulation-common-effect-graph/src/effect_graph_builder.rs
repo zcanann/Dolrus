@@ -11,6 +11,7 @@ pub struct EffectGraphBlock {
     start_address: u64,
     end_address_exclusive: u64,
     instruction_count: usize,
+    memory_effect_instruction_count: usize,
     outgoing_edges: EffectGraphInstructionEdges,
     has_memory_effect: bool,
     memory_effect_kind_mask: u8,
@@ -25,6 +26,7 @@ impl EffectGraphBlock {
         start_address: u64,
         end_address_exclusive: u64,
         instruction_count: usize,
+        memory_effect_instruction_count: usize,
         outgoing_edges: EffectGraphInstructionEdges,
         has_memory_effect: bool,
         memory_effect_kind_mask: u8,
@@ -37,6 +39,7 @@ impl EffectGraphBlock {
             start_address,
             end_address_exclusive,
             instruction_count,
+            memory_effect_instruction_count,
             outgoing_edges,
             has_memory_effect,
             memory_effect_kind_mask,
@@ -57,6 +60,10 @@ impl EffectGraphBlock {
 
     pub const fn instruction_count(&self) -> usize {
         self.instruction_count
+    }
+
+    pub const fn memory_effect_instruction_count(&self) -> usize {
+        self.memory_effect_instruction_count
     }
 
     pub fn outgoing_edges(&self) -> &[EffectGraphEdge] {
@@ -251,6 +258,7 @@ fn build_blocks(
         let block_start = start_instruction.address();
         let mut block_end = start_instruction.end_address();
         let mut instruction_count = 0usize;
+        let mut memory_effect_instruction_count = 0usize;
         let mut outgoing_edges = EffectGraphInstructionEdges::empty();
         let mut has_memory_effect = false;
         let mut memory_effect_kind_mask = 0u8;
@@ -270,6 +278,7 @@ fn build_blocks(
             block_end = instruction.end_address();
             if instruction.class().is_memory_effect() {
                 has_memory_effect = true;
+                memory_effect_instruction_count = memory_effect_instruction_count.saturating_add(1);
                 memory_effect_kind_mask |= instruction.memory_effect_kind().effect_mask();
                 memory_effect_register_mask |= instruction.memory_operand_shape().register_mask();
                 first_memory_effect_address.get_or_insert(instruction.address());
@@ -329,6 +338,7 @@ fn build_blocks(
             block_start,
             block_end,
             instruction_count,
+            memory_effect_instruction_count,
             outgoing_edges,
             has_memory_effect,
             memory_effect_kind_mask,
@@ -647,6 +657,7 @@ mod tests {
 
         assert_eq!(report.blocks()[0].memory_effect_pattern(), EffectGraphMemoryEffectPattern::FillCandidate);
         assert_eq!(report.blocks()[0].memory_effect_register_mask(), (1u16 << 1) | (1u16 << 2));
+        assert_eq!(report.blocks()[0].memory_effect_instruction_count(), 2);
     }
 
     #[test]
