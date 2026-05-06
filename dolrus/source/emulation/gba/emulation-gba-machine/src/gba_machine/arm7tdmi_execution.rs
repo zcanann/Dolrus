@@ -27,14 +27,17 @@ use emulation_gba_firmware::{GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD, GBA_FIR
 use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET};
 
 use super::GbaMachine;
+use super::arm7tdmi_active_block_tail::{
+    GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailRun, GbaMachineArm7tdmiActiveBlockTailRunOp,
+    GbaMachineArm7tdmiConsumedActiveBlockTailCursor,
+};
 use super::arm7tdmi_block_memory_plan::{
     GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies, GbaMachineArm7tdmiDirectSafeBlockMemoryEffect, GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind,
     GbaMachineArm7tdmiDirectSafeBlockMemoryPlan,
 };
 use super::arm7tdmi_block_store::{
-    GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailRun, GbaMachineArm7tdmiActiveBlockTailRunOp,
-    GbaMachineArm7tdmiArmRegisterOnlyEffect, GbaMachineArm7tdmiBlockMemoryPlanKind, GbaMachineArm7tdmiConsumedActiveBlockTailCursor,
-    GbaMachineArm7tdmiRegisterOnlyInternalWaitKind, GbaMachineArm7tdmiThumbRegisterOnlyEffect,
+    GbaMachineArm7tdmiArmRegisterOnlyEffect, GbaMachineArm7tdmiBlockMemoryPlanKind, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+    GbaMachineArm7tdmiThumbRegisterOnlyEffect,
 };
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind, DecodedMemoryKind};
 use super::arm7tdmi_execution_region_facts::GbaMachineDirectSafeLoadProof;
@@ -4281,7 +4284,7 @@ impl GbaMachine {
 
     fn execute_register_only_cached_active_block_tail_arm_run_core(
         &mut self,
-        run: super::arm7tdmi_block_store::GbaMachineArm7tdmiActiveBlockTailRun,
+        run: GbaMachineArm7tdmiActiveBlockTailRun,
         max_cycle_count: u32,
         fetch_kind: GbaMachineArm7tdmiFetchKind,
         game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
@@ -4427,7 +4430,7 @@ impl GbaMachine {
 
     fn execute_register_only_cached_active_block_tail_thumb_run_core(
         &mut self,
-        run: super::arm7tdmi_block_store::GbaMachineArm7tdmiActiveBlockTailRun,
+        run: GbaMachineArm7tdmiActiveBlockTailRun,
         max_cycle_count: u32,
         fetch_kind: GbaMachineArm7tdmiFetchKind,
         game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,

@@ -1,0 +1,367 @@
+use common_types::ArenaHandle;
+use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
+use emulation_arm_core::ArmExecutionMode;
+
+use super::arm7tdmi_block_store::{
+    GbaMachineArm7tdmiArmRegisterOnlyEffect, GbaMachineArm7tdmiBlockMemoryPlanKind, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+    GbaMachineArm7tdmiThumbRegisterOnlyEffect,
+};
+use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind};
+use super::arm7tdmi_timing::{GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiInstructionFetchTimingPlan};
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiActiveBlockCursor {
+    pub(super) header_handle: ArenaHandle,
+    pub(super) next_op_offset: u16,
+}
+
+impl GbaMachineArm7tdmiActiveBlockCursor {
+    pub(super) const fn is_active(self) -> bool {
+        !self.header_handle.is_dummy()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiActiveBlockTailCursor {
+    pub(super) active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor,
+    pub(super) block_op_index: usize,
+    pub(super) decoded_instruction: CachedDecodedInstruction,
+    pub(super) instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+    pub(super) execution_mode: ArmExecutionMode,
+    pub(super) instruction_address: u32,
+    pub(super) memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
+    pub(super) register_only_internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+    pub(super) arm_register_only_effect: Option<GbaMachineArm7tdmiArmRegisterOnlyEffect>,
+    pub(super) thumb_register_only_effect: Option<GbaMachineArm7tdmiThumbRegisterOnlyEffect>,
+    pub(super) second_register_only_run_op: Option<GbaMachineArm7tdmiActiveBlockTailRunOp>,
+    pub(super) remaining_runtime_safe_op_count: u16,
+    pub(super) remaining_register_only_run_op_count: u16,
+    pub(super) remaining_direct_safe_memory_plan_run_op_count: u16,
+    pub(super) graph_runtime_safe_run_op_count: u16,
+    pub(super) graph_memory_tail_direct_safe_run_op_count: u16,
+    pub(super) next_tail_cursor_after_one_op: Option<GbaMachineArm7tdmiActiveBlockTailCursorContinuation>,
+    pub(super) next_tail_cursor_after_two_ops: Option<GbaMachineArm7tdmiActiveBlockTailCursorContinuation>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiActiveBlockTailCursorContinuation {
+    pub(super) block_op_index: usize,
+    pub(super) decoded_instruction: CachedDecodedInstruction,
+    pub(super) instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+    pub(super) execution_mode: ArmExecutionMode,
+    pub(super) instruction_address: u32,
+    pub(super) memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
+    pub(super) register_only_internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+    pub(super) arm_register_only_effect: Option<GbaMachineArm7tdmiArmRegisterOnlyEffect>,
+    pub(super) thumb_register_only_effect: Option<GbaMachineArm7tdmiThumbRegisterOnlyEffect>,
+    pub(super) second_register_only_run_op: Option<GbaMachineArm7tdmiActiveBlockTailRunOp>,
+    pub(super) remaining_runtime_safe_op_count: u16,
+    pub(super) remaining_register_only_run_op_count: u16,
+    pub(super) remaining_direct_safe_memory_plan_run_op_count: u16,
+    pub(super) graph_runtime_safe_run_op_count: u16,
+    pub(super) graph_memory_tail_direct_safe_run_op_count: u16,
+}
+
+impl GbaMachineArm7tdmiActiveBlockTailCursorContinuation {
+    pub(super) const fn into_cursor_with_next(
+        self,
+        active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor,
+        next_tail_cursor_after_one_op: Option<Self>,
+        next_tail_cursor_after_two_ops: Option<Self>,
+    ) -> GbaMachineArm7tdmiActiveBlockTailCursor {
+        GbaMachineArm7tdmiActiveBlockTailCursor {
+            active_block_cursor,
+            block_op_index: self.block_op_index,
+            decoded_instruction: self.decoded_instruction,
+            instruction_fetch_timing_plan: self.instruction_fetch_timing_plan,
+            execution_mode: self.execution_mode,
+            instruction_address: self.instruction_address,
+            memory_plan_kind: self.memory_plan_kind,
+            register_only_internal_wait_kind: self.register_only_internal_wait_kind,
+            arm_register_only_effect: self.arm_register_only_effect,
+            thumb_register_only_effect: self.thumb_register_only_effect,
+            second_register_only_run_op: self.second_register_only_run_op,
+            remaining_runtime_safe_op_count: self.remaining_runtime_safe_op_count,
+            remaining_register_only_run_op_count: self.remaining_register_only_run_op_count,
+            remaining_direct_safe_memory_plan_run_op_count: self.remaining_direct_safe_memory_plan_run_op_count,
+            graph_runtime_safe_run_op_count: self.graph_runtime_safe_run_op_count,
+            graph_memory_tail_direct_safe_run_op_count: self.graph_memory_tail_direct_safe_run_op_count,
+            next_tail_cursor_after_one_op,
+            next_tail_cursor_after_two_ops,
+        }
+    }
+}
+
+impl GbaMachineArm7tdmiActiveBlockTailCursor {
+    pub(super) const fn decoded_instruction(self) -> CachedDecodedInstruction {
+        self.decoded_instruction
+    }
+
+    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
+        self.execution_mode
+    }
+
+    pub(super) const fn instruction_address(self) -> u32 {
+        self.instruction_address
+    }
+
+    pub(super) const fn memory_plan_kind(self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
+        self.memory_plan_kind
+    }
+
+    pub(super) const fn register_only_run_op(self) -> GbaMachineArm7tdmiActiveBlockTailRunOp {
+        GbaMachineArm7tdmiActiveBlockTailRunOp::from_slab_parts(
+            self.decoded_instruction.raw_opcode_bits,
+            self.register_only_internal_wait_kind,
+            self.arm_register_only_effect,
+            self.thumb_register_only_effect,
+            self.instruction_fetch_timing_plan,
+            self.instruction_address,
+        )
+    }
+
+    #[cfg(test)]
+    pub(super) const fn instruction_access_region(self) -> GbaMachineArm7tdmiAccessRegion {
+        self.instruction_fetch_timing_plan.access_region()
+    }
+
+    #[cfg(test)]
+    pub(super) const fn instruction_access_width(self) -> Arm7tdmiMemoryAccessWidth {
+        self.instruction_fetch_timing_plan.access_width()
+    }
+
+    pub(super) const fn remaining_runtime_safe_op_count(self) -> u16 {
+        self.remaining_runtime_safe_op_count
+    }
+
+    pub(super) const fn remaining_register_only_run_op_count(self) -> u16 {
+        self.remaining_register_only_run_op_count
+    }
+
+    pub(super) const fn remaining_direct_safe_memory_plan_run_op_count(self) -> u16 {
+        self.remaining_direct_safe_memory_plan_run_op_count
+    }
+
+    pub(super) const fn graph_runtime_safe_run_op_count(self) -> u16 {
+        self.graph_runtime_safe_run_op_count
+    }
+
+    pub(super) const fn graph_memory_tail_direct_safe_run_op_count(self) -> u16 {
+        self.graph_memory_tail_direct_safe_run_op_count
+    }
+
+    pub(super) fn trusted_next_tail_cursor_after_one_op(self) -> Option<Self> {
+        let next_op_offset = self.active_block_cursor.next_op_offset.checked_add(1)?;
+        self.next_tail_cursor_after_one_op.map(|continuation| {
+            continuation.into_cursor_with_next(
+                GbaMachineArm7tdmiActiveBlockCursor {
+                    header_handle: self.active_block_cursor.header_handle,
+                    next_op_offset,
+                },
+                self.next_tail_cursor_after_two_ops,
+                None,
+            )
+        })
+    }
+
+    #[cfg(debug_assertions)]
+    pub(super) fn debug_execution_equivalent_to(
+        self,
+        other: Self,
+    ) -> bool {
+        self.active_block_cursor == other.active_block_cursor
+            && self.block_op_index == other.block_op_index
+            && self.decoded_instruction == other.decoded_instruction
+            && self.instruction_fetch_timing_plan == other.instruction_fetch_timing_plan
+            && self.execution_mode == other.execution_mode
+            && self.instruction_address == other.instruction_address
+            && self.memory_plan_kind == other.memory_plan_kind
+            && self.register_only_internal_wait_kind == other.register_only_internal_wait_kind
+            && self.second_register_only_run_op == other.second_register_only_run_op
+            && self.remaining_runtime_safe_op_count == other.remaining_runtime_safe_op_count
+            && self.remaining_register_only_run_op_count == other.remaining_register_only_run_op_count
+            && self.remaining_direct_safe_memory_plan_run_op_count == other.remaining_direct_safe_memory_plan_run_op_count
+            && self.graph_runtime_safe_run_op_count == other.graph_runtime_safe_run_op_count
+            && self.graph_memory_tail_direct_safe_run_op_count == other.graph_memory_tail_direct_safe_run_op_count
+    }
+
+    pub(super) fn trusted_register_only_run(
+        self,
+        max_op_count: u16,
+    ) -> Option<GbaMachineArm7tdmiActiveBlockTailRun> {
+        let max_run_op_count = usize::from(max_op_count).min(usize::from(self.remaining_register_only_run_op_count));
+        if max_run_op_count == 0 {
+            return None;
+        }
+
+        Some(GbaMachineArm7tdmiActiveBlockTailRun {
+            first_block_op_index: self.block_op_index,
+            first_run_op: self.register_only_run_op(),
+            second_run_op: if max_run_op_count > 1 {
+                Some(self.second_register_only_run_op?)
+            } else {
+                None
+            },
+            trusted_next_tail_cursor_after_full_run: false,
+            next_tail_cursor_after_full_run: None,
+            op_count: max_run_op_count,
+            execution_mode: self.execution_mode,
+            handler_kind: self.decoded_instruction.handler_kind,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
+    pub(super) decoded_instruction: CachedDecodedInstruction,
+    pub(super) instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+    pub(super) execution_mode: ArmExecutionMode,
+    pub(super) instruction_address: u32,
+    pub(super) next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiActiveBlockTailRunOp {
+    raw_opcode_bits: u32,
+    register_only_internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+    arm_register_only_effect: Option<GbaMachineArm7tdmiArmRegisterOnlyEffect>,
+    thumb_register_only_effect: Option<GbaMachineArm7tdmiThumbRegisterOnlyEffect>,
+    instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+    instruction_address: u32,
+}
+
+impl GbaMachineArm7tdmiActiveBlockTailRunOp {
+    pub(super) const fn from_slab_parts(
+        raw_opcode_bits: u32,
+        register_only_internal_wait_kind: GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
+        arm_register_only_effect: Option<GbaMachineArm7tdmiArmRegisterOnlyEffect>,
+        thumb_register_only_effect: Option<GbaMachineArm7tdmiThumbRegisterOnlyEffect>,
+        instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+        instruction_address: u32,
+    ) -> Self {
+        Self {
+            raw_opcode_bits,
+            register_only_internal_wait_kind,
+            arm_register_only_effect,
+            thumb_register_only_effect,
+            instruction_fetch_timing_plan,
+            instruction_address,
+        }
+    }
+
+    pub(super) const fn raw_opcode_bits(self) -> u32 {
+        self.raw_opcode_bits
+    }
+
+    pub(super) const fn register_only_internal_wait_kind(self) -> GbaMachineArm7tdmiRegisterOnlyInternalWaitKind {
+        self.register_only_internal_wait_kind
+    }
+
+    pub(super) const fn arm_register_only_effect(self) -> Option<GbaMachineArm7tdmiArmRegisterOnlyEffect> {
+        self.arm_register_only_effect
+    }
+
+    pub(super) const fn thumb_register_only_effect(self) -> Option<GbaMachineArm7tdmiThumbRegisterOnlyEffect> {
+        self.thumb_register_only_effect
+    }
+
+    pub(super) const fn instruction_fetch_timing_plan(self) -> GbaMachineArm7tdmiInstructionFetchTimingPlan {
+        self.instruction_fetch_timing_plan
+    }
+
+    pub(super) const fn instruction_address(self) -> u32 {
+        self.instruction_address
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiActiveBlockTailRun {
+    pub(super) first_block_op_index: usize,
+    pub(super) first_run_op: GbaMachineArm7tdmiActiveBlockTailRunOp,
+    pub(super) second_run_op: Option<GbaMachineArm7tdmiActiveBlockTailRunOp>,
+    pub(super) trusted_next_tail_cursor_after_full_run: bool,
+    pub(super) next_tail_cursor_after_full_run: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    pub(super) op_count: usize,
+    pub(super) execution_mode: ArmExecutionMode,
+    pub(super) handler_kind: DecodedHandlerKind,
+}
+
+impl GbaMachineArm7tdmiActiveBlockTailRun {
+    pub(super) const fn first_block_op_index(self) -> usize {
+        self.first_block_op_index
+    }
+
+    pub(super) const fn run_op(
+        self,
+        run_op_offset: usize,
+    ) -> Option<GbaMachineArm7tdmiActiveBlockTailRunOp> {
+        match run_op_offset {
+            0 => Some(self.first_run_op),
+            1 => self.second_run_op,
+            _ => None,
+        }
+    }
+
+    pub(super) const fn trusted_next_tail_cursor_after_full_run(self) -> Option<Option<GbaMachineArm7tdmiActiveBlockTailCursor>> {
+        if self.trusted_next_tail_cursor_after_full_run {
+            Some(self.next_tail_cursor_after_full_run)
+        } else {
+            None
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    pub(super) fn debug_execution_equivalent_to(
+        self,
+        other: Self,
+    ) -> bool {
+        self.first_block_op_index == other.first_block_op_index
+            && self.first_run_op == other.first_run_op
+            && self.second_run_op == other.second_run_op
+            && self.op_count == other.op_count
+            && self.execution_mode == other.execution_mode
+            && self.handler_kind == other.handler_kind
+    }
+
+    pub(super) const fn op_count(self) -> usize {
+        self.op_count
+    }
+
+    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
+        self.execution_mode
+    }
+
+    pub(super) const fn handler_kind(self) -> DecodedHandlerKind {
+        self.handler_kind
+    }
+}
+
+impl GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
+    pub(super) const fn decoded_instruction(self) -> CachedDecodedInstruction {
+        self.decoded_instruction
+    }
+
+    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
+        self.execution_mode
+    }
+
+    pub(super) const fn instruction_address(self) -> u32 {
+        self.instruction_address
+    }
+
+    pub(super) const fn instruction_access_region(self) -> GbaMachineArm7tdmiAccessRegion {
+        self.instruction_fetch_timing_plan.access_region()
+    }
+
+    pub(super) const fn instruction_access_width(self) -> Arm7tdmiMemoryAccessWidth {
+        self.instruction_fetch_timing_plan.access_width()
+    }
+
+    pub(super) const fn instruction_fetch_timing_plan(self) -> GbaMachineArm7tdmiInstructionFetchTimingPlan {
+        self.instruction_fetch_timing_plan
+    }
+
+    pub(super) const fn next_tail_cursor(self) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
+        self.next_tail_cursor
+    }
+}

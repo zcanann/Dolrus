@@ -1,0 +1,24 @@
+Session: 2026-05-05 22:07:07
+
+Goal
+- Keep cutting complexity that is not aligned with the effect-block execution objective.
+- Stop treating active-tail execution state as block-store ownership.
+
+Changes
+- Added `arm7tdmi_active_block_tail.rs` for active block cursors, active tail cursors, consumed cursor state, and register-only tail run state.
+- Removed the active-tail state block from `arm7tdmi_block_store.rs`.
+- Updated callers to import active-tail types from the active-tail module instead of through block-store.
+
+Result
+- `arm7tdmi_block_store.rs` dropped from 3,936 lines to 3,583 lines.
+- Active-tail execution is now a named execution surface that can be targeted by the future executable-effect-block layer.
+- Block-store still owns too much: decoded op classification, shared ROM block metadata, block lookup lanes, and compile helpers are still mixed together.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next
+- Extract decoded block op classification and memory-plan classification out of block-store.
+- Then extract shared ROM block metadata/cache lanes, leaving block-store as the machine-local coordinator rather than the storage/classification/execution junk drawer.

@@ -14,7 +14,8 @@ use emulation_gba_io::{GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_VCOUNT_O
 use emulation_gba_memory::{GbaMemoryMapDirectSafeLoadSurface, GbaMemoryMapDirectSafeStoreSurface};
 
 use super::GbaMachine;
-use super::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiBlockMemoryPlanKind};
+use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailCursor;
+use super::arm7tdmi_block_store::GbaMachineArm7tdmiBlockMemoryPlanKind;
 use super::arm7tdmi_decode_cache::CachedDecodedInstruction;
 #[cfg(test)]
 use super::arm7tdmi_execution_region_facts::GbaMachineDirectSafeRegionFacts;

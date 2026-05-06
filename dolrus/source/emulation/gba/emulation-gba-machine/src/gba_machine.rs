@@ -1,3 +1,4 @@
+mod arm7tdmi_active_block_tail;
 mod arm7tdmi_block_execution_region;
 mod arm7tdmi_block_memory_plan;
 mod arm7tdmi_block_store;
@@ -62,8 +63,9 @@ use emulation_gba_ppu::GbaPpuController;
 use emulation_gba_serial::GbaSerialController;
 use emulation_gba_timers::GbaTimerController;
 
+use self::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockCursor;
+use self::arm7tdmi_block_store::GbaMachineArm7tdmiBlockStore;
 pub use self::arm7tdmi_block_store::GbaMachineArm7tdmiSharedRomBlockCache;
-use self::arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockCursor, GbaMachineArm7tdmiBlockStore};
 use self::arm7tdmi_decode_cache::GbaMachineArm7tdmiDecodeCache;
 pub use self::arm7tdmi_decode_cache::GbaMachineArm7tdmiSharedRomDecodeCache;
 use self::arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiExecutionDiagnostics;

@@ -13,7 +13,8 @@ use emulation_gba_timers::GbaTimerController;
 
 use super::{
     GbaMachine,
-    arm7tdmi_block_store::{GbaMachineArm7tdmiActiveBlockCursor, GbaMachineArm7tdmiBlockStore},
+    arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockCursor,
+    arm7tdmi_block_store::GbaMachineArm7tdmiBlockStore,
     arm7tdmi_decode_cache::GbaMachineArm7tdmiDecodeCache,
     arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiMemoryDiagnosticsView,
     arm7tdmi_irq_delivery::{request_game_pak_interrupt_from_register_bank, synchronize_arm7tdmi_irq_entry_delay_from_register_bank},
