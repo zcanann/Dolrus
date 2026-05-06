@@ -33,6 +33,7 @@ pub enum GbaMemoryMapDirectSafeLoadSurface {
     Ewram { local_address: u32 },
     GamePakEepromStatusHalfword,
     GamePakSave { cartridge_local_address: u32 },
+    IoByte { local_address: u16 },
     IoDispstatHalfword,
     IoDmaHalfword { local_address: u16 },
     IoDmaWord { local_address: u16 },
@@ -464,6 +465,8 @@ impl GbaMemoryMap {
                 local_address: mirrored_local_address_with_mask(aligned_address, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_LOCAL_MASK),
             })),
             0x04 => match access_width {
+                Arm7tdmiMemoryAccessWidth::Byte => Ok(direct_safe_io_register_byte_local_address(aligned_address)
+                    .map(|local_address| GbaMemoryMapDirectSafeLoadSurface::IoByte { local_address })),
                 Arm7tdmiMemoryAccessWidth::Halfword => Ok(direct_safe_dma_register_halfword_local_address(aligned_address)
                     .map(|local_address| GbaMemoryMapDirectSafeLoadSurface::IoDmaHalfword { local_address })
                     .or_else(|| {
@@ -487,7 +490,6 @@ impl GbaMemoryMap {
                     })),
                 Arm7tdmiMemoryAccessWidth::Word => Ok(direct_safe_dma_register_word_local_address(aligned_address)
                     .map(|local_address| GbaMemoryMapDirectSafeLoadSurface::IoDmaWord { local_address })),
-                Arm7tdmiMemoryAccessWidth::Byte => Ok(None),
             },
             0x08..=0x0C => {
                 let Some(cartridge_local_address) = self.common_visible_rom_local_address(aligned_address) else {
@@ -608,6 +610,12 @@ impl GbaMemoryMap {
                 Arm7tdmiMemoryAccessWidth::Word => self.iwram()?.read_local_word_aligned(local_address),
                 Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(self.iwram()?.read_local_halfword_aligned(local_address)?)),
                 Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(self.iwram()?.read_u8(local_address)?)),
+            },
+            GbaMemoryMapDirectSafeLoadSurface::IoByte { local_address } => match access_width {
+                Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(self.io_register_bank()?.read_local_byte_fast(local_address))),
+                Arm7tdmiMemoryAccessWidth::Halfword | Arm7tdmiMemoryAccessWidth::Word => {
+                    Err(DolrusError::new("GBA memory map direct-safe IO byte surface only supports byte loads"))
+                }
             },
             GbaMemoryMapDirectSafeLoadSurface::IoDispstatHalfword => match access_width {
                 Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(
@@ -2156,6 +2164,23 @@ fn direct_safe_dma_register_word_local_address(aligned_address: u32) -> Option<u
     let upper_halfword_address = aligned_address.checked_add(2)?;
     direct_safe_dma_register_halfword_local_address(upper_halfword_address)?;
     Some(local_address)
+}
+
+fn direct_safe_io_register_byte_local_address(address: u32) -> Option<u16> {
+    let aligned_halfword_address = Arm7tdmiMemoryAccessWidth::Halfword.aligned_address(address);
+    if direct_safe_dma_register_halfword_local_address(aligned_halfword_address).is_some()
+        || aligned_halfword_address == GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_DISPSTAT_OFFSET)
+        || aligned_halfword_address == GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_VCOUNT_OFFSET)
+        || aligned_halfword_address == GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET)
+        || aligned_halfword_address == GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IE_OFFSET)
+        || aligned_halfword_address == GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IF_OFFSET)
+        || aligned_halfword_address == GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IME_OFFSET)
+        || aligned_halfword_address == GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_KEYINPUT_OFFSET)
+    {
+        Some((address - GBA_IO_START_ADDRESS) as u16)
+    } else {
+        None
+    }
 }
 
 fn io_local_address_in_addressable_window(

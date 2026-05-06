@@ -363,7 +363,8 @@ const fn direct_safe_load_surface_region_kind(surface: GbaMemoryMapDirectSafeLoa
         GbaMemoryMapDirectSafeLoadSurface::Ewram { .. } => GbaMachineExecutionRegionKind::Ewram,
         GbaMemoryMapDirectSafeLoadSurface::GamePakEepromStatusHalfword => GbaMachineExecutionRegionKind::GamePakEeprom,
         GbaMemoryMapDirectSafeLoadSurface::GamePakSave { .. } => GbaMachineExecutionRegionKind::GamePakSave,
-        GbaMemoryMapDirectSafeLoadSurface::IoDispstatHalfword
+        GbaMemoryMapDirectSafeLoadSurface::IoByte { .. }
+        | GbaMemoryMapDirectSafeLoadSurface::IoDispstatHalfword
         | GbaMemoryMapDirectSafeLoadSurface::IoDmaHalfword { .. }
         | GbaMemoryMapDirectSafeLoadSurface::IoDmaWord { .. }
         | GbaMemoryMapDirectSafeLoadSurface::IoIeHalfword

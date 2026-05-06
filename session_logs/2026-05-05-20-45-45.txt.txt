@@ -1,0 +1,29 @@
+Session checkpoint: direct-safe IO byte load surfaces
+
+Goal
+- Continue the effect-proof/runtime-performance loop without caring about pre-T=0 startup cost.
+- Target the sampled direct-safe miss profile that still showed Thumb byte loads from display IO registers falling back to generic execution.
+
+Changes
+- Added `GbaMemoryMapDirectSafeLoadSurface::IoByte { local_address }` for narrow, side-effect-free IO byte reads.
+- Allowed byte direct-safe loads for the same stable IO halfword families already trusted for narrow reads: DMA registers, DISPSTAT, VCOUNT, WAITCNT, IE/IF/IME, and KEYINPUT.
+- Kept DISPCNT byte reads rejected to avoid widening the surface into effectful display-control state.
+- Taught machine execution-region facts that IO byte direct-safe loads are IO region proofs.
+- Made IO byte reads from DISPSTAT/VCOUNT require the same runtime flush-after-read fence as their halfword forms, because these values move with runtime hardware.
+- Added memory-map and block-memory-plan tests covering VCOUNT byte proof/load behavior.
+
+Profiling readout
+- One-second `gba-boot-smoke` sample offset 10 still reaches visible progress on Virtua Tennis.
+- The previous sampled display `immediate_load_byte` direct-safe miss disappeared.
+- Remaining sampled byte direct-safe misses are sound IO offset `0x088`, which is a different and more timing/audio-sensitive target.
+- Idle smoke readout after the patch: `direct_safe=32391`, `direct_safe_missing_handlers=[thumb_load_store=54,thumb_block_data_transfer=2]`, `direct_safe_miss_io_offsets_load=[0x088=6]`.
+- Tap-a-start smoke readout after the patch: `direct_safe=18450`, `direct_safe_missing_handlers=[thumb_load_store=47,thumb_block_data_transfer=2]`, `direct_safe_miss_io_offsets_load=[0x088=6]`.
+
+Verification
+- `cargo test -p emulation-gba-memory exposes_only_narrow_side_effect_free_mmio_load_surfaces`
+- `cargo test -p emulation-gba-machine thumb_immediate_byte_load_memory_plan_proves_direct_safe_vcount_byte_surface`
+- `cargo test --workspace`
+- `cargo run -p app-headless -- gba-boot-smoke --rom-dir ..\game_library --sample-count 1 --sample-offset 10 --duration-seconds 1 --step-collection performance-counters --allow-visual-failures`
+
+Next lab target
+- Do not blindly direct-safe the remaining sound IO byte reads. Inspect whether SOUNDBIAS/SOUNDCNT byte reads can be represented as proven side-effect-free snapshots with the correct audio replay/deadline fence, or whether the better next step is prepared effect execution for already proven one-op graph cursors.

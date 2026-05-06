@@ -186,6 +186,12 @@ fn exposes_only_narrow_side_effect_free_mmio_load_surfaces() {
     let vcount_surface = memory_map
         .direct_safe_load_surface(0x0400_0000 + u32::from(GBA_IO_REGISTER_VCOUNT_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword)
         .unwrap();
+    let vcount_byte_surface = memory_map
+        .direct_safe_load_surface(0x0400_0000 + u32::from(GBA_IO_REGISTER_VCOUNT_OFFSET), Arm7tdmiMemoryAccessWidth::Byte)
+        .unwrap();
+    let vcount_high_byte_surface = memory_map
+        .direct_safe_load_surface(0x0400_0001 + u32::from(GBA_IO_REGISTER_VCOUNT_OFFSET), Arm7tdmiMemoryAccessWidth::Byte)
+        .unwrap();
     let dispstat_surface = memory_map
         .direct_safe_load_surface(0x0400_0000 + u32::from(GBA_IO_REGISTER_DISPSTAT_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword)
         .unwrap();
@@ -217,6 +223,30 @@ fn exposes_only_narrow_side_effect_free_mmio_load_surfaces() {
             .load_direct_safe_value(vcount_surface.unwrap(), Arm7tdmiMemoryAccessWidth::Halfword)
             .unwrap(),
         0x00A5
+    );
+    assert_eq!(
+        vcount_byte_surface,
+        Some(GbaMemoryMapDirectSafeLoadSurface::IoByte {
+            local_address: GBA_IO_REGISTER_VCOUNT_OFFSET,
+        })
+    );
+    assert_eq!(
+        memory_map
+            .load_direct_safe_value(vcount_byte_surface.unwrap(), Arm7tdmiMemoryAccessWidth::Byte)
+            .unwrap(),
+        0xA5
+    );
+    assert_eq!(
+        vcount_high_byte_surface,
+        Some(GbaMemoryMapDirectSafeLoadSurface::IoByte {
+            local_address: GBA_IO_REGISTER_VCOUNT_OFFSET + 1,
+        })
+    );
+    assert_eq!(
+        memory_map
+            .load_direct_safe_value(vcount_high_byte_surface.unwrap(), Arm7tdmiMemoryAccessWidth::Byte)
+            .unwrap(),
+        0x00
     );
     assert_eq!(dispstat_surface, Some(GbaMemoryMapDirectSafeLoadSurface::IoDispstatHalfword));
     assert_eq!(
@@ -329,6 +359,12 @@ fn exposes_only_narrow_side_effect_free_mmio_load_surfaces() {
     assert!(
         memory_map
             .direct_safe_load_surface(0x0400_0000 + u32::from(GBA_IO_REGISTER_DISPCNT_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        memory_map
+            .direct_safe_load_surface(0x0400_0000 + u32::from(GBA_IO_REGISTER_DISPCNT_OFFSET), Arm7tdmiMemoryAccessWidth::Byte)
             .unwrap()
             .is_none()
     );

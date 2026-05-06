@@ -566,6 +566,34 @@ fn thumb_immediate_halfword_load_memory_plan_proves_direct_safe_vcount_halfword_
 }
 
 #[test]
+fn thumb_immediate_byte_load_memory_plan_proves_direct_safe_vcount_byte_surface() {
+    let mut machine = build_thumb_register_then_immediate_vcount_byte_load_block_test_machine();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), THUMB_FIRST_INSTRUCTION_ADDRESS);
+    let direct_safe_plan = machine
+        .prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution()
+        .unwrap()
+        .expect("expected the Thumb immediate-offset byte load to prove a direct-safe VCOUNT byte surface");
+
+    assert_eq!(
+        direct_safe_plan.memory_plan_kind(),
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
+    );
+    assert_eq!(direct_safe_plan.access_width(), Arm7tdmiMemoryAccessWidth::Byte);
+    assert_eq!(direct_safe_plan.address(), VCOUNT_ADDRESS);
+    assert_eq!(direct_safe_plan.destination_register_index(), 1);
+    assert_eq!(
+        direct_safe_plan.load_surface(),
+        Some(GbaMemoryMapDirectSafeLoadSurface::IoByte {
+            local_address: GBA_IO_REGISTER_VCOUNT_OFFSET,
+        })
+    );
+    assert!(direct_safe_plan.requires_runtime_flush_after_read());
+}
+
+#[test]
 fn thumb_immediate_halfword_load_memory_plan_proves_direct_safe_waitcnt_halfword_surface() {
     let mut machine = build_thumb_register_then_immediate_waitcnt_load_block_test_machine();
 
@@ -5978,6 +6006,34 @@ fn build_thumb_register_then_immediate_vcount_load_block_test_machine() -> GbaMa
             register_file.apply_cpsr(program_status_register)?;
             register_file.write_register(1, 0)?;
             register_file.write_register(2, VCOUNT_ADDRESS - 14)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+
+    machine
+}
+
+fn build_thumb_register_then_immediate_vcount_byte_load_block_test_machine() -> GbaMachine {
+    let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, THUMB_FIRST_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    write_halfword(&mut machine, THUMB_SECOND_INSTRUCTION_ADDRESS, THUMB_LDRB_R1_R2_IMMEDIATE_OPCODE);
+    write_halfword(&mut machine, THUMB_THIRD_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    write_halfword(&mut machine, THUMB_BRANCH_INSTRUCTION_ADDRESS, THUMB_BRANCH_TO_BLOCK_START_OPCODE);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            register_bank.write_visible_readback_halfword(GBA_IO_REGISTER_VCOUNT_OFFSET, VCOUNT_TEST_VALUE);
+            Ok(())
+        })
+        .unwrap();
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(1, 0)?;
+            register_file.write_register(2, VCOUNT_ADDRESS - 7)?;
             register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
         })
         .unwrap();

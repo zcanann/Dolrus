@@ -10,6 +10,7 @@ use emulation_arm_core::ArmExecutionMode;
 use emulation_arm_interpreter::{
     ArmShiftAmount, ArmShiftType, ArmShiftedRegisterOperandSpec, evaluate_arm_shifted_register_operand, should_execute_arm_opcode,
 };
+use emulation_gba_io::{GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET};
 use emulation_gba_memory::{GbaMemoryMapDirectSafeLoadSurface, GbaMemoryMapDirectSafeStoreSurface};
 
 use super::GbaMachine;
@@ -310,6 +311,10 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
         matches!(
             self.load_surface(),
             Some(GbaMemoryMapDirectSafeLoadSurface::IoDispstatHalfword | GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword)
+        ) || matches!(
+            self.load_surface(),
+            Some(GbaMemoryMapDirectSafeLoadSurface::IoByte { local_address })
+                if direct_safe_io_byte_read_requires_runtime_flush_after_read(local_address)
         )
     }
 
@@ -345,6 +350,11 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
             GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(proof) => Some(proof.facts()),
         }
     }
+}
+
+const fn direct_safe_io_byte_read_requires_runtime_flush_after_read(local_address: u16) -> bool {
+    let aligned_local_address = local_address & !1;
+    aligned_local_address == GBA_IO_REGISTER_DISPSTAT_OFFSET || aligned_local_address == GBA_IO_REGISTER_VCOUNT_OFFSET
 }
 
 impl GbaMachine {
