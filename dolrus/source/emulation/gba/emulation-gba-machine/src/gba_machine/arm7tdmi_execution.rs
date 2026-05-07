@@ -39,6 +39,7 @@ use super::arm7tdmi_block_store::{
     GbaMachineArm7tdmiArmRegisterOnlyEffect, GbaMachineArm7tdmiBlockMemoryPlanKind, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
     GbaMachineArm7tdmiThumbRegisterOnlyEffect,
 };
+use super::arm7tdmi_bulk_memory_plan_execution::GbaMachineArm7tdmiPreparedBulkFillRunContract;
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind, DecodedMemoryKind};
 use super::arm7tdmi_execution_region_facts::GbaMachineDirectSafeLoadProof;
 use super::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefetchedOpcodeState;
@@ -4283,6 +4284,127 @@ impl GbaMachine {
         Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
             run_outcome.total_cycle_count,
             run_outcome.executed_instruction_count,
+            next_tail_cursor,
+        )))
+    }
+
+    pub(super) fn try_execute_prepared_bulk_fill_active_block_tail_run(
+        &mut self,
+        run_contract: GbaMachineArm7tdmiPreparedBulkFillRunContract,
+        max_cycle_count: u32,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        if max_cycle_count == 0 || self.execution_diagnostics_enabled() {
+            return Ok(None);
+        }
+
+        let first_tail_cursor = run_contract.first_tail_cursor();
+        if !self.direct_safe_active_tail_cursor_matches_current_execution(first_tail_cursor)? {
+            self.clear_active_arm7tdmi_block_cursor();
+            self.arm7tdmi_performance_counters
+                .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::ActiveCursorMismatch);
+            return Ok(None);
+        }
+
+        let prepared_fill = run_contract.prepared_fill();
+        let executed_instruction_count = run_contract.executed_instruction_count();
+        if executed_instruction_count == 0 {
+            return Ok(None);
+        }
+
+        if !self.arm7tdmi_instruction_runtime_state.is_idle() {
+            self.arm7tdmi_instruction_runtime_state.reset();
+        }
+        self.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
+        let timing_surface = self.arm7tdmi_timing_surface;
+        let mut fetch_kind = if self.arm7tdmi_next_instruction_fetch_is_sequential {
+            GbaMachineArm7tdmiFetchKind::Sequential
+        } else {
+            GbaMachineArm7tdmiFetchKind::NonSequential
+        };
+        let mut game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
+        let mut total_cycle_count = 0u32;
+        let mut last_instruction_address = None;
+        let mut tail_cursor = first_tail_cursor;
+        let access_byte_width = prepared_fill.access_width().byte_count();
+
+        for transfer_index in 0..executed_instruction_count {
+            let data_address = prepared_fill
+                .destination_start_address()
+                .checked_add(transfer_index.saturating_mul(access_byte_width))
+                .ok_or_else(|| DolrusError::new("gba machine prepared bulk fill data address overflowed during timing"))?;
+            let instruction_fetch_timing_plan = tail_cursor.instruction_fetch_timing_plan;
+            let timing_outcome = direct_safe_store_materialized_instruction_timing_outcome(
+                fetch_kind,
+                tail_cursor.instruction_address(),
+                instruction_fetch_timing_plan,
+                instruction_fetch_timing_plan.access_width(),
+                data_address,
+                prepared_fill.access_width(),
+                game_pak_prefetch_state,
+                timing_surface,
+            )?;
+            if timing_outcome.total_cycle_count() == 0 {
+                return Err(DolrusError::new(
+                    "gba machine ARM7TDMI timing recorded a zero-cycle prepared bulk fill instruction",
+                ));
+            }
+            total_cycle_count = total_cycle_count
+                .checked_add(timing_outcome.total_cycle_count())
+                .ok_or_else(|| DolrusError::new("gba machine prepared bulk fill run cycle count overflowed"))?;
+            if total_cycle_count > max_cycle_count {
+                return Ok(None);
+            }
+            game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
+            last_instruction_address = Some(tail_cursor.instruction_address());
+            fetch_kind = GbaMachineArm7tdmiFetchKind::Sequential;
+            if transfer_index + 1 < executed_instruction_count {
+                let Some(next_tail_cursor) = tail_cursor.trusted_next_tail_cursor_after_one_op() else {
+                    return Ok(None);
+                };
+                tail_cursor = next_tail_cursor;
+            }
+        }
+
+        let Some(last_instruction_address) = last_instruction_address else {
+            return Ok(None);
+        };
+
+        self.memory_map.fill_direct_safe_bulk_value(
+            prepared_fill.surface(),
+            prepared_fill.access_width(),
+            prepared_fill.transfer_count(),
+            prepared_fill.data_value(),
+        )?;
+        for transfer_index in 0..executed_instruction_count {
+            let data_address = prepared_fill
+                .destination_start_address()
+                .checked_add(transfer_index.saturating_mul(access_byte_width))
+                .ok_or_else(|| DolrusError::new("gba machine prepared bulk fill data address overflowed during invalidation"))?;
+            self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(data_address, prepared_fill.access_width());
+            advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, first_tail_cursor.execution_mode())?;
+        }
+        self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
+        self.arm7tdmi_next_instruction_fetch_is_sequential = true;
+        self.arm7tdmi_sequential_fetch_queue
+            .prime_prefetched_future_window(&mut self.memory_map, first_tail_cursor.execution_mode(), last_instruction_address);
+
+        let executed_instruction_count_usize = usize::try_from(executed_instruction_count)
+            .map_err(|_| DolrusError::new("gba machine prepared bulk fill executed instruction count exceeded host usize"))?;
+        let Some(next_tail_cursor) = self.advance_active_arm7tdmi_block_tail_cursor_after_trusted_run(first_tail_cursor, executed_instruction_count_usize)
+        else {
+            return Err(DolrusError::new(
+                "gba machine prepared bulk fill could not advance active cursor after execution",
+            ));
+        };
+        let next_tail_cursor = if self.active_arm7tdmi_block_cursor_is_active() {
+            next_tail_cursor
+        } else {
+            None
+        };
+
+        Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
+            total_cycle_count,
+            executed_instruction_count,
             next_tail_cursor,
         )))
     }

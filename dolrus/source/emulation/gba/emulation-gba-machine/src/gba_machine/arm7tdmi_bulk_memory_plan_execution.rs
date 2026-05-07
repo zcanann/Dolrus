@@ -10,14 +10,31 @@ use super::arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuar
 pub(super) struct GbaMachineArm7tdmiPreparedBulkFillExecution {
     surface: GbaMemoryMapDirectSafeBulkFillSurface,
     access_width: Arm7tdmiMemoryAccessWidth,
+    destination_start_address: u32,
     transfer_count: u32,
     transfer_byte_count: u64,
     data_value: u32,
 }
 
 impl GbaMachineArm7tdmiPreparedBulkFillExecution {
+    pub(super) const fn surface(self) -> GbaMemoryMapDirectSafeBulkFillSurface {
+        self.surface
+    }
+
+    pub(super) const fn access_width(self) -> Arm7tdmiMemoryAccessWidth {
+        self.access_width
+    }
+
+    pub(super) const fn destination_start_address(self) -> u32 {
+        self.destination_start_address
+    }
+
     pub(super) const fn transfer_count(self) -> u32 {
         self.transfer_count
+    }
+
+    pub(super) const fn data_value(self) -> u32 {
+        self.data_value
     }
 
     pub(super) fn try_build_run_contract(
@@ -27,6 +44,7 @@ impl GbaMachineArm7tdmiPreparedBulkFillExecution {
         let consumed_op_count = u16::try_from(self.transfer_count).ok()?;
         let next_tail_cursor = active_block_tail_cursor.trusted_next_tail_cursor_after_op_count(consumed_op_count)?;
         Some(GbaMachineArm7tdmiPreparedBulkFillRunContract {
+            first_tail_cursor: active_block_tail_cursor,
             prepared_fill: self,
             next_tail_cursor,
         })
@@ -35,11 +53,16 @@ impl GbaMachineArm7tdmiPreparedBulkFillExecution {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedBulkFillRunContract {
+    first_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     prepared_fill: GbaMachineArm7tdmiPreparedBulkFillExecution,
     next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
 }
 
 impl GbaMachineArm7tdmiPreparedBulkFillRunContract {
+    pub(super) const fn first_tail_cursor(self) -> GbaMachineArm7tdmiActiveBlockTailCursor {
+        self.first_tail_cursor
+    }
+
     pub(super) const fn prepared_fill(self) -> GbaMachineArm7tdmiPreparedBulkFillExecution {
         self.prepared_fill
     }
@@ -56,7 +79,7 @@ impl GbaMachineArm7tdmiPreparedBulkFillRunContract {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum GbaMachineArm7tdmiBulkMemoryPlanExecutionResult {
     Fallback,
-    PreparedFillFallback(GbaMachineArm7tdmiPreparedBulkFillExecution),
+    PreparedFill(GbaMachineArm7tdmiPreparedBulkFillExecution),
 }
 
 impl GbaMachine {
@@ -71,12 +94,12 @@ impl GbaMachine {
         let result = if let Some(prepared_fill) = self.prepare_guarded_active_tail_bulk_fill_plan(plan, guard_snapshot) {
             self.arm7tdmi_performance_counters
                 .record_runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_fill();
-            GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedFillFallback(prepared_fill)
+            GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedFill(prepared_fill)
         } else {
+            self.arm7tdmi_performance_counters
+                .record_runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback();
             GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::Fallback
         };
-        self.arm7tdmi_performance_counters
-            .record_runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback();
 
         result
     }
@@ -102,6 +125,7 @@ impl GbaMachine {
         Some(GbaMachineArm7tdmiPreparedBulkFillExecution {
             surface,
             access_width,
+            destination_start_address,
             transfer_count: plan.transfer_count(),
             transfer_byte_count: plan.transfer_byte_count(),
             data_value,
@@ -128,7 +152,7 @@ mod tests {
     };
 
     #[test]
-    fn guarded_bulk_plan_execution_records_candidate_then_fallback() {
+    fn guarded_bulk_plan_execution_records_candidate_then_prepared_fill() {
         let plan = bulk_fill_plan();
         let mut machine = GbaMachine::new().unwrap();
         machine.set_arm7tdmi_performance_counters_enabled(true);
@@ -145,10 +169,10 @@ mod tests {
             panic!("expected fill guard pass");
         };
 
-        let GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedFillFallback(prepared_fill) =
+        let GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedFill(prepared_fill) =
             machine.try_execute_guarded_active_tail_bulk_memory_plan(plan, guard_snapshot)
         else {
-            panic!("expected prepared fill fallback");
+            panic!("expected prepared fill");
         };
         assert_eq!(prepared_fill.surface, GbaMemoryMapDirectSafeBulkFillSurface::Ewram { local_address: 0x40 });
         assert_eq!(prepared_fill.access_width, Arm7tdmiMemoryAccessWidth::Word);
@@ -166,7 +190,7 @@ mod tests {
             8
         );
         assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_fill_count(), 1);
-        assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count(), 1);
+        assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count(), 0);
     }
 
     #[test]

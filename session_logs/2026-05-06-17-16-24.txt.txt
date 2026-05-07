@@ -1,0 +1,29 @@
+Continued the bulk-memory effect-block execution path after commit c61405f2.
+
+Checkpoint:
+- Promoted prepared direct-safe bulk fills from a fallback-only contract into an active-tail executable run.
+- The new run path:
+  - verifies the active-tail cursor still matches current ARM7TDMI execution,
+  - materializes per-instruction store timing before mutating,
+  - declines execution if the whole fill does not fit the current runtime-safe cycle budget,
+  - performs the WRAM fill through the direct-safe bulk-fill memory primitive,
+  - invalidates decode cache entries for the written work-RAM addresses,
+  - advances the ARM7TDMI program counter once per consumed instruction,
+  - updates prefetch state and the sequential fetch queue,
+  - advances the machine active-block cursor through the existing trusted cursor path,
+  - returns a normal active-tail run step so the existing runtime-window/DMA/stitch accounting remains single-source.
+- Kept the first executable shape conservative: only the already-prepared direct-safe fill surface is eligible, and it falls back without mutation if budget/cursor proof is not good enough.
+- Cleaned up counter semantics so prepared fill no longer automatically records an execution fallback; fallback is recorded when a prepared fill cannot become an executed dispatch.
+
+Correction during the slice:
+- I briefly wired execution by duplicating the active-tail run-step continuation logic. That was wrong for this architecture cleanup effort, so I rewired it through `GbaMachineArm7tdmiActiveTailEffectRunDispatch::Run` and kept continuation handling in the existing path.
+
+Verification:
+- cargo test -p emulation-gba-machine bulk_memory_plan_execution
+- cargo test -p emulation-gba-machine trusted_run_advance_carries_validated_active_tail_cursor
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Add an execution-focused regression that proves a graph-imported bulk fill mutates WRAM once and skips the original store instructions.
+- Broaden the contract beyond the current cursor carry limit, or lower larger fill/copy spans into a representation that does not depend on only one/two carried tail continuations.
