@@ -1309,8 +1309,14 @@ const fn arm_block_transfer_loads_program_counter(raw_opcode_bits: u32) -> bool 
 }
 
 const fn thumb_block_transfer_loads_program_counter(raw_opcode_bits: u16) -> bool {
-    let register_list = ((raw_opcode_bits >> 8) & 0x1) << 15 | (raw_opcode_bits & 0x00FF);
-    thumb_block_transfer_opcode_is_load(raw_opcode_bits) && (register_list == 0 || register_list & (1 << 15) != 0)
+    if !thumb_block_transfer_opcode_is_load(raw_opcode_bits) {
+        return false;
+    }
+    if raw_opcode_bits & 0xFE00 == 0xBC00 {
+        return raw_opcode_bits & 0x0100 != 0;
+    }
+
+    raw_opcode_bits & 0x00FF == 0
 }
 
 const fn thumb_register_operation_writes_program_counter(raw_opcode_bits: u16) -> bool {

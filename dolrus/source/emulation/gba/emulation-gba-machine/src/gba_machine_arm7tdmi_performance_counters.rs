@@ -15,6 +15,7 @@ pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT: usize = 8;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_STORE_FENCE_CLASS_COUNT: usize = 13;
 pub const GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT: usize = 18;
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT: usize = 5;
 pub const GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_REASON_COUNT: usize = 6;
 pub const GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_SOURCE_COUNT: usize = 8;
 pub const GBA_MACHINE_ARM7TDMI_RUNTIME_BOUNDARY_LIVE_RECONCILE_SOURCE_COUNT: usize = 4;
@@ -56,6 +57,27 @@ pub enum GbaMachineArm7tdmiPerformanceHandlerKind {
     ThumbBlockDataTransfer,
     ThumbBranch,
     ThumbException,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiPreparedEffectBlockFallbackReason {
+    EmptyRun,
+    PendingDma,
+    SourceMismatch,
+    DecodeMiss,
+    UnsupportedInstruction,
+}
+
+impl GbaMachineArm7tdmiPreparedEffectBlockFallbackReason {
+    const fn counter_index(self) -> usize {
+        match self {
+            Self::EmptyRun => 0,
+            Self::PendingDma => 1,
+            Self::SourceMismatch => 2,
+            Self::DecodeMiss => 3,
+            Self::UnsupportedInstruction => 4,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1202,6 +1224,7 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     prepared_effect_block_entry_execution_instruction_count: u64,
     prepared_effect_block_entry_execution_max_instruction_count: u64,
     prepared_effect_block_entry_fallback_count: u64,
+    prepared_effect_block_entry_fallback_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT],
     active_block_tail_generic_instruction_count: u64,
     runtime_safe_active_block_tail_generic_instruction_count: u64,
     runtime_safe_active_block_tail_stitch_count: u64,
@@ -1396,6 +1419,12 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn prepared_effect_block_entry_fallback_count(self) -> u64 {
         self.prepared_effect_block_entry_fallback_count
+    }
+
+    pub const fn prepared_effect_block_entry_fallback_reason_counts(
+        &self
+    ) -> &[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT] {
+        &self.prepared_effect_block_entry_fallback_reason_counts
     }
 
     pub const fn runtime_safe_active_block_tail_direct_safe_instruction_stitch_count(self) -> u64 {
@@ -2189,6 +2218,18 @@ impl GbaMachineArm7tdmiPerformanceCounters {
             self.prepared_effect_block_entry_fallback_count = self
                 .prepared_effect_block_entry_fallback_count
                 .saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_prepared_effect_block_entry_fallback_reason(
+        &mut self,
+        reason: GbaMachineArm7tdmiPreparedEffectBlockFallbackReason,
+    ) {
+        if self.enabled {
+            self.record_prepared_effect_block_entry_fallback();
+            let counter = &mut self.prepared_effect_block_entry_fallback_reason_counts[reason.counter_index()];
+            *counter = counter.saturating_add(1);
         }
     }
 

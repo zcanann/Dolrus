@@ -1012,15 +1012,9 @@ fn execute_arm7tdmi_instruction_budget(
                     instruction_step
                 }
                 GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. } => {
-                    machine
-                        .arm7tdmi_performance_counters
-                        .record_prepared_effect_block_entry_fallback();
                     machine.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_hint(cached_decoded_instruction_hint)?
                 }
                 GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. } => {
-                    machine
-                        .arm7tdmi_performance_counters
-                        .record_prepared_effect_block_entry_fallback();
                     machine.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_hint(cached_decoded_instruction_hint)?
                 }
                 GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, .. } => {

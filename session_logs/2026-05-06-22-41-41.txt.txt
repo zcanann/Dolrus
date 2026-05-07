@@ -1,0 +1,36 @@
+Session focus:
+- Continued immediately after the PC-keyed prepared block-memory import checkpoint.
+- Goal was to turn Brother Bear prepared block-memory hits into actual prepared execution instead of fallbacks.
+
+Changes:
+- Added prepared effect block fallback reason counters and printed them in boot smoke performance output.
+- Removed double-counting of prepared fallback totals from the generic step fallback path.
+- Fixed Thumb block data transfer PC-write classification:
+  - LDMIA/STMIA bit 8 is part of the base register, not the PC list bit.
+  - POP is the Thumb block-transfer form where bit 8 means PC.
+- Added tests for hot Thumb store-multiple (`0xC101`) and load-multiple (`0xCB01`) prepared block-memory shapes.
+
+Validation:
+- `cargo test --workspace` passed.
+- Brother Bear / Lion King 8s performance-counter smoke stayed VisibleProgress:
+  `captures/gba-boot-smoke-2-games-brother-bear-lion-king-prepared-thumb-load-fix-2026-05-07.json`
+
+Measurement:
+- Previous checkpoint:
+  `prepared_entries=lookups:17735396,hits:804263`
+  `prepared_exec=4745/14275/max5`
+  `prepared_fallbacks=1599036`
+- Diagnostic run before the decode fix proved all prepared block fallbacks were `unsupported_instruction`.
+- After the Thumb PC-write flag fix:
+  `prepared_entries=lookups:7934428,hits:895104`
+  `prepared_exec=895104/7136287/max8`
+  `prepared_fallbacks=0`
+  `prepared_fallback_reasons=[none]`
+- Hot Thumb block-transfer direct-safe misses collapsed from the million range to a few thousand:
+  `direct_safe_tbdt_missing_shapes=[store_multiple_no_pc=4446]`
+- Generic runtime dropped sharply:
+  `generic_runtime=219628`
+
+Next:
+- The prepared block-memory body is still delegating to generic Thumb block-transfer execution.
+- Next big-payoff move is replacing the hot prepared body with an actual direct VRAM effect executor for the 087FFA9A-087FFAB0 smoke loop shape.

@@ -56,7 +56,7 @@ use super::mmio_ownership::{GbaMachineOwnedMmioHalfwordKind, machine_owned_mmio_
 use crate::gba_machine_arm7tdmi_instruction_step::{GbaMachineArm7tdmiInstructionExecutionOutcome, GbaMachineArm7tdmiInstructionStep};
 use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason,
-    GbaMachineArm7tdmiPerformanceHandlerKind,
+    GbaMachineArm7tdmiPerformanceHandlerKind, GbaMachineArm7tdmiPreparedEffectBlockFallbackReason,
 };
 
 const ARM_BLOCK_DATA_TRANSFER_CLASS_MASK: u32 = 0x0E00_0000;
@@ -4403,9 +4403,14 @@ impl GbaMachine {
         prepared_block_memory_op_count: u16,
         static_exit_program_counter: u32,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        if max_cycle_count == 0 || prepared_block_memory_op_count == 0 || self.dma_controller.pending_channel().is_some() {
+        if max_cycle_count == 0 || prepared_block_memory_op_count == 0 {
             self.arm7tdmi_performance_counters
-                .record_prepared_effect_block_entry_fallback();
+                .record_prepared_effect_block_entry_fallback_reason(GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::EmptyRun);
+            return Ok(None);
+        }
+        if self.dma_controller.pending_channel().is_some() {
+            self.arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_fallback_reason(GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::PendingDma);
             return Ok(None);
         }
 
@@ -4417,7 +4422,7 @@ impl GbaMachine {
             if standard_execution_source.instruction_address() != expected_instruction_address || standard_execution_source.execution_mode() != execution_mode {
                 if executed_instruction_count == 0 {
                     self.arm7tdmi_performance_counters
-                        .record_prepared_effect_block_entry_fallback();
+                        .record_prepared_effect_block_entry_fallback_reason(GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::SourceMismatch);
                     return Ok(None);
                 }
                 self.arm7tdmi_performance_counters
@@ -4430,10 +4435,24 @@ impl GbaMachine {
             }
 
             let cached_decoded_instruction = self.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(standard_execution_source)?;
-            if !cached_decoded_instruction.is_some_and(prepared_static_block_memory_decoded_instruction_is_supported) {
+            let Some(cached_decoded_instruction) = cached_decoded_instruction else {
                 if executed_instruction_count == 0 {
                     self.arm7tdmi_performance_counters
-                        .record_prepared_effect_block_entry_fallback();
+                        .record_prepared_effect_block_entry_fallback_reason(GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::DecodeMiss);
+                    return Ok(None);
+                }
+                self.arm7tdmi_performance_counters
+                    .record_prepared_effect_block_entry_execution(executed_instruction_count);
+                return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
+                    total_cycle_count,
+                    executed_instruction_count,
+                    None,
+                )));
+            };
+            if !prepared_static_block_memory_decoded_instruction_is_supported(cached_decoded_instruction) {
+                if executed_instruction_count == 0 {
+                    self.arm7tdmi_performance_counters
+                        .record_prepared_effect_block_entry_fallback_reason(GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::UnsupportedInstruction);
                     return Ok(None);
                 }
                 self.arm7tdmi_performance_counters
@@ -4448,7 +4467,7 @@ impl GbaMachine {
             let instruction_step =
                 self.execute_next_arm7tdmi_instruction_with_standard_execution_source_and_cached_decoded_instruction_hint(
                     standard_execution_source,
-                    cached_decoded_instruction,
+                    Some(cached_decoded_instruction),
                 )?;
             if instruction_step.writes_program_counter() {
                 self.arm7tdmi_performance_counters
