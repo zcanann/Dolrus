@@ -440,6 +440,7 @@ fn classify_write_only_memory_effect_pattern(block_instructions: &[EffectGraphIn
     let mut access_byte_width = 0u8;
     let mut first_offset = 0u32;
     let mut data_register_mask = 0u16;
+    let mut ordered_data_register_slots = 0u64;
     let mut saw_varying_data_register = false;
 
     for instruction in block_instructions {
@@ -451,9 +452,15 @@ fn classify_write_only_memory_effect_pattern(block_instructions: &[EffectGraphIn
         if !shape.is_known() || shape.index_register_index().is_some() || shape.access_count() != 1 {
             return EffectGraphMemoryEffectClassification::generic();
         }
+        let Some(current_data_register_index) = shape.data_register_index() else {
+            return EffectGraphMemoryEffectClassification::generic();
+        };
+        if write_count >= 16 {
+            return EffectGraphMemoryEffectClassification::generic();
+        }
         if write_count == 0 {
             base_register_index = shape.base_register_index();
-            data_register_index = shape.data_register_index();
+            data_register_index = Some(current_data_register_index);
             access_byte_width = shape.access_byte_width();
             expected_offset = shape.immediate_offset();
             first_offset = shape.immediate_offset();
@@ -461,12 +468,11 @@ fn classify_write_only_memory_effect_pattern(block_instructions: &[EffectGraphIn
         if shape.base_register_index() != base_register_index || shape.access_byte_width() != access_byte_width || shape.immediate_offset() != expected_offset {
             return EffectGraphMemoryEffectClassification::generic();
         }
-        if shape.data_register_index() != data_register_index {
+        if Some(current_data_register_index) != data_register_index {
             saw_varying_data_register = true;
         }
-        if let Some(data_register_index) = shape.data_register_index() {
-            data_register_mask |= 1u16 << data_register_index;
-        }
+        data_register_mask |= 1u16 << current_data_register_index;
+        ordered_data_register_slots |= u64::from(current_data_register_index) << (write_count * 4);
 
         write_count = write_count.saturating_add(1);
         expected_offset = expected_offset.saturating_add(u32::from(access_byte_width));
@@ -480,7 +486,14 @@ fn classify_write_only_memory_effect_pattern(block_instructions: &[EffectGraphIn
         };
         EffectGraphMemoryEffectClassification::new(
             EffectGraphMemoryEffectPattern::TableInitCandidate,
-            EffectGraphMemoryEffectLayout::table_init(base_register_index, data_register_mask, access_byte_width, write_count as u32, first_offset),
+            EffectGraphMemoryEffectLayout::table_init(
+                base_register_index,
+                data_register_mask,
+                ordered_data_register_slots,
+                access_byte_width,
+                write_count as u32,
+                first_offset,
+            ),
         )
     } else {
         let (Some(base_register_index), Some(data_register_index)) = (base_register_index, data_register_index) else {
@@ -764,6 +777,10 @@ mod tests {
         ]);
 
         assert_eq!(report.blocks()[0].memory_effect_pattern(), EffectGraphMemoryEffectPattern::TableInitCandidate);
+        let layout = report.blocks()[0].memory_effect_layout();
+        assert_eq!(layout.ordered_data_register_index(0), Some(1));
+        assert_eq!(layout.ordered_data_register_index(1), Some(3));
+        assert_eq!(layout.ordered_data_register_index(2), None);
     }
 
     #[test]

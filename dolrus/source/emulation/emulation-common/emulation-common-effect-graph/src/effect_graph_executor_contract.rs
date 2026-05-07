@@ -93,6 +93,18 @@ impl EffectGraphDenseMemoryExecutorContract {
         self.memory_effect_layout.data_register_mask()
     }
 
+    pub const fn ordered_data_register_slots(self) -> u64 {
+        self.memory_effect_layout.ordered_data_register_slots()
+    }
+
+    pub const fn ordered_data_register_index(
+        self,
+        transfer_index: u32,
+    ) -> Option<u8> {
+        self.memory_effect_layout
+            .ordered_data_register_index(transfer_index)
+    }
+
     pub const fn access_byte_width(self) -> u8 {
         self.memory_effect_layout.access_byte_width()
     }
@@ -261,6 +273,32 @@ mod tests {
         assert_eq!(contract.access_byte_width(), 4);
         assert_eq!(contract.transfer_count(), 2);
         assert_eq!(contract.source_start_offset(), 0);
+        assert_eq!(contract.destination_start_offset(), 0);
+    }
+
+    #[test]
+    fn dense_table_init_effect_block_keeps_ordered_data_register_slots() {
+        let bundle = bundle_from_instructions(vec![
+            memory_write(0x0800_0000, Some(0x0800_0002), 1, 2, 4, 0),
+            memory_write(0x0800_0002, Some(0x0800_0004), 1, 4, 4, 4),
+            memory_write(0x0800_0004, None, 1, 3, 4, 8),
+        ]);
+        let effect_block_handle = bundle.executable_spans()[0]
+            .executable_effect_block_handle()
+            .expect("table-init candidate effect block");
+        let contracts = EffectGraphDenseMemoryExecutorContracts::from_bundle(&bundle);
+
+        let contract = *contracts.contract(contracts.contract_handle_for_effect_block(effect_block_handle));
+
+        assert_eq!(contract.kind(), EffectGraphDenseMemoryExecutorKind::TableInit);
+        assert_eq!(contract.destination_base_register_index(), Some(1));
+        assert_eq!(contract.data_register_mask(), (1u16 << 2) | (1u16 << 3) | (1u16 << 4));
+        assert_eq!(contract.ordered_data_register_index(0), Some(2));
+        assert_eq!(contract.ordered_data_register_index(1), Some(4));
+        assert_eq!(contract.ordered_data_register_index(2), Some(3));
+        assert_eq!(contract.ordered_data_register_index(3), None);
+        assert_eq!(contract.access_byte_width(), 4);
+        assert_eq!(contract.transfer_count(), 3);
         assert_eq!(contract.destination_start_offset(), 0);
     }
 

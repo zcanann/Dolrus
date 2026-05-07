@@ -1,0 +1,21 @@
+Session focus:
+- Continued from the ROM-source bulk-copy checkpoint into the next upstream dense-memory blocker.
+- The smoke evidence showed fill/copy bulk plans are not the current live shape, and inspection showed table-init contracts only retained a data register mask, not ordered register slots.
+
+Changes:
+- Extended `EffectGraphMemoryEffectLayout` with `ordered_data_register_slots`, a compact 16-slot nibble-packed register order for dense table-init stores.
+- Added `ordered_data_register_index` accessors on both the memory-effect layout and dense executor contract.
+- Updated write-only effect classification so `TableInitCandidate` records the data registers in store order and rejects over-wide table-init sequences that cannot fit in the compact contract.
+- Added tests proving:
+  - table-init classification preserves ordered registers.
+  - dense table-init executor contracts expose the ordered slots.
+  - table-init still does not become a bulk memory plan yet, because the machine executor has not been added.
+- Documented the enabling contract in the active architecture wins log.
+
+Verification:
+- `cargo test -p emulation-common-effect-graph table_init`
+- `cargo test --workspace`
+
+Result:
+- Shared effect-graph table-init contracts now carry enough ordered data-register information for a future executable table-init span.
+- This deliberately avoids pretending table-init is executable before the GBA machine side can perform the contiguous stores and preserve timing/PC/cache invalidation semantics.

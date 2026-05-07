@@ -132,6 +132,7 @@ pub struct EffectGraphMemoryEffectLayout {
     destination_base_register_plus_one: u8,
     data_register_plus_one: u8,
     data_register_mask: u16,
+    ordered_data_register_slots: u64,
     access_byte_width: u8,
     transfer_count: u32,
     source_start_offset: u32,
@@ -145,6 +146,7 @@ impl EffectGraphMemoryEffectLayout {
             destination_base_register_plus_one: 0,
             data_register_plus_one: 0,
             data_register_mask: 0,
+            ordered_data_register_slots: 0,
             access_byte_width: 0,
             transfer_count: 0,
             source_start_offset: 0,
@@ -164,6 +166,7 @@ impl EffectGraphMemoryEffectLayout {
             destination_base_register_plus_one: destination_base_register_index.saturating_add(1),
             data_register_plus_one: data_register_index.saturating_add(1),
             data_register_mask: optional_register_mask(data_register_index.saturating_add(1)),
+            ordered_data_register_slots: 0,
             access_byte_width,
             transfer_count,
             source_start_offset: 0,
@@ -174,6 +177,7 @@ impl EffectGraphMemoryEffectLayout {
     pub const fn table_init(
         destination_base_register_index: u8,
         data_register_mask: u16,
+        ordered_data_register_slots: u64,
         access_byte_width: u8,
         transfer_count: u32,
         destination_start_offset: u32,
@@ -183,6 +187,7 @@ impl EffectGraphMemoryEffectLayout {
             destination_base_register_plus_one: destination_base_register_index.saturating_add(1),
             data_register_plus_one: 0,
             data_register_mask,
+            ordered_data_register_slots,
             access_byte_width,
             transfer_count,
             source_start_offset: 0,
@@ -204,6 +209,7 @@ impl EffectGraphMemoryEffectLayout {
             destination_base_register_plus_one: destination_base_register_index.saturating_add(1),
             data_register_plus_one: data_register_index.saturating_add(1),
             data_register_mask: optional_register_mask(data_register_index.saturating_add(1)),
+            ordered_data_register_slots: 0,
             access_byte_width,
             transfer_count,
             source_start_offset,
@@ -221,6 +227,7 @@ impl EffectGraphMemoryEffectLayout {
             destination_base_register_plus_one: base_register_index.saturating_add(1),
             data_register_plus_one: 0,
             data_register_mask: 0,
+            ordered_data_register_slots: 0,
             access_byte_width,
             transfer_count,
             source_start_offset: 0,
@@ -242,6 +249,21 @@ impl EffectGraphMemoryEffectLayout {
 
     pub const fn data_register_mask(self) -> u16 {
         self.data_register_mask
+    }
+
+    pub const fn ordered_data_register_slots(self) -> u64 {
+        self.ordered_data_register_slots
+    }
+
+    pub const fn ordered_data_register_index(
+        self,
+        transfer_index: u32,
+    ) -> Option<u8> {
+        if transfer_index >= self.transfer_count || transfer_index >= 16 {
+            None
+        } else {
+            Some(((self.ordered_data_register_slots >> (transfer_index * 4)) & 0xF) as u8)
+        }
     }
 
     pub const fn access_byte_width(self) -> u8 {
