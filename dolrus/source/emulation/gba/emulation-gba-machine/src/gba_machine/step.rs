@@ -856,7 +856,9 @@ fn execute_arm7tdmi_instruction_budget(
                 if let Some(prepared_run_step) = prepared_run_step {
                     let run_cycle_count = prepared_run_step.cycle_count();
                     if run_cycle_count == 0 {
-                        return Err(DolrusError::new("gba machine ARM7TDMI timing recorded a zero-cycle prepared static effect block run"));
+                        return Err(DolrusError::new(
+                            "gba machine ARM7TDMI timing recorded a zero-cycle prepared static effect block run",
+                        ));
                     }
                     arm7tdmi_step_summary.executed_instruction_count = arm7tdmi_step_summary
                         .executed_instruction_count

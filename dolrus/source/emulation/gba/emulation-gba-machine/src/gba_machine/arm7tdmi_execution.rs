@@ -689,9 +689,13 @@ impl CachedDecodedInstructionExecutionSource {
 
 fn prepared_static_register_only_decoded_instruction_is_supported(cached_decoded_instruction: CachedDecodedInstruction) -> bool {
     cached_decoded_instruction.memory_kind == DecodedMemoryKind::RegisterOnly
-        && !cached_decoded_instruction.flags.writes_program_counter_candidate()
+        && !cached_decoded_instruction
+            .flags
+            .writes_program_counter_candidate()
         && !cached_decoded_instruction.flags.control_transfer_candidate()
-        && !cached_decoded_instruction.flags.hle_software_interrupt_candidate()
+        && !cached_decoded_instruction
+            .flags
+            .hle_software_interrupt_candidate()
         && !cached_decoded_instruction.flags.slow_path_required()
 }
 
@@ -699,9 +703,13 @@ fn prepared_static_block_memory_decoded_instruction_is_supported(cached_decoded_
     matches!(
         cached_decoded_instruction.handler_kind,
         DecodedHandlerKind::ArmBlockDataTransfer | DecodedHandlerKind::ThumbBlockDataTransfer
-    ) && !cached_decoded_instruction.flags.writes_program_counter_candidate()
+    ) && !cached_decoded_instruction
+        .flags
+        .writes_program_counter_candidate()
         && !cached_decoded_instruction.flags.control_transfer_candidate()
-        && !cached_decoded_instruction.flags.hle_software_interrupt_candidate()
+        && !cached_decoded_instruction
+            .flags
+            .hle_software_interrupt_candidate()
 }
 
 const fn standard_execution_source_from_consumed_active_block_tail_cursor(
@@ -4355,11 +4363,10 @@ impl GbaMachine {
                 )));
             }
 
-            let instruction_step =
-                self.execute_next_arm7tdmi_instruction_with_standard_execution_source_and_cached_decoded_instruction_hint(
-                    standard_execution_source,
-                    cached_decoded_instruction,
-                )?;
+            let instruction_step = self.execute_next_arm7tdmi_instruction_with_standard_execution_source_and_cached_decoded_instruction_hint(
+                standard_execution_source,
+                cached_decoded_instruction,
+            )?;
             if instruction_step.writes_program_counter() {
                 self.arm7tdmi_performance_counters
                     .record_prepared_effect_block_entry_execution(executed_instruction_count.saturating_add(1));
@@ -4464,11 +4471,10 @@ impl GbaMachine {
                 )));
             }
 
-            let instruction_step =
-                self.execute_next_arm7tdmi_instruction_with_standard_execution_source_and_cached_decoded_instruction_hint(
-                    standard_execution_source,
-                    Some(cached_decoded_instruction),
-                )?;
+            let instruction_step = self.execute_next_arm7tdmi_instruction_with_standard_execution_source_and_cached_decoded_instruction_hint(
+                standard_execution_source,
+                Some(cached_decoded_instruction),
+            )?;
             if instruction_step.writes_program_counter() {
                 self.arm7tdmi_performance_counters
                     .record_prepared_effect_block_entry_execution(executed_instruction_count.saturating_add(1));

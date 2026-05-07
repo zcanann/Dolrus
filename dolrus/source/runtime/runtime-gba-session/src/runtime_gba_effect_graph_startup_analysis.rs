@@ -462,7 +462,13 @@ fn collect_static_prepared_block_memory_entry_imports(
         }
         let instruction_address = u32::try_from(block.first_block_memory_effect_address()?).ok()?;
         let instruction_width = execution_mode.instruction_width_bytes() as u64;
-        let op_count = u16::try_from(block.end_address_exclusive().saturating_sub(u64::from(instruction_address)) / instruction_width).ok()?;
+        let op_count = u16::try_from(
+            block
+                .end_address_exclusive()
+                .saturating_sub(u64::from(instruction_address))
+                / instruction_width,
+        )
+        .ok()?;
         Some(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(
             instruction_address,
             execution_mode,

@@ -519,14 +519,8 @@ mod tests {
             GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(3).unwrap(),
         );
 
-        assert_eq!(
-            table.prepared_register_entry_op_count(0x0800_0000, ArmExecutionMode::Thumb),
-            0
-        );
-        assert_eq!(
-            table.prepared_register_entry_op_count(0x0800_0002, ArmExecutionMode::Thumb),
-            3
-        );
+        assert_eq!(table.prepared_register_entry_op_count(0x0800_0000, ArmExecutionMode::Thumb), 0);
+        assert_eq!(table.prepared_register_entry_op_count(0x0800_0002, ArmExecutionMode::Thumb), 3);
     }
 
     #[test]

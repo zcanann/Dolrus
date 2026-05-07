@@ -43,11 +43,13 @@ fn prepared_static_instruction_execution_source_for_standard_execution_source(
             execution_mode: standard_execution_source.execution_mode(),
             remaining_op_count: prepared_entry_op_count,
             static_exit_program_counter: standard_execution_source.instruction_address().wrapping_add(
-                u32::from(prepared_entry_op_count).saturating_add(2).saturating_mul(
-                    standard_execution_source
-                        .execution_mode()
-                        .instruction_width_bytes(),
-                ),
+                u32::from(prepared_entry_op_count)
+                    .saturating_add(2)
+                    .saturating_mul(
+                        standard_execution_source
+                            .execution_mode()
+                            .instruction_width_bytes(),
+                    ),
             ),
         });
     }
@@ -64,11 +66,13 @@ fn prepared_static_instruction_execution_source_for_standard_execution_source(
             execution_mode: standard_execution_source.execution_mode(),
             remaining_op_count: prepared_block_memory_op_count,
             static_exit_program_counter: standard_execution_source.instruction_address().wrapping_add(
-                u32::from(prepared_block_memory_op_count).saturating_add(2).saturating_mul(
-                    standard_execution_source
-                        .execution_mode()
-                        .instruction_width_bytes(),
-                ),
+                u32::from(prepared_block_memory_op_count)
+                    .saturating_add(2)
+                    .saturating_mul(
+                        standard_execution_source
+                            .execution_mode()
+                            .instruction_width_bytes(),
+                    ),
             ),
         });
     }

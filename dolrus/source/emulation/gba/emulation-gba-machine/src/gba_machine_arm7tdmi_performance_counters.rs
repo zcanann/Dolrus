@@ -16,6 +16,7 @@ pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT: usize 
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_STORE_FENCE_CLASS_COUNT: usize = 13;
 pub const GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT: usize = 18;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT: usize = 5;
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_RUN_LENGTH_BUCKET_COUNT: usize = 6;
 pub const GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_REASON_COUNT: usize = 6;
 pub const GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_SOURCE_COUNT: usize = 8;
 pub const GBA_MACHINE_ARM7TDMI_RUNTIME_BOUNDARY_LIVE_RECONCILE_SOURCE_COUNT: usize = 4;
@@ -76,6 +77,40 @@ impl GbaMachineArm7tdmiPreparedEffectBlockFallbackReason {
             Self::SourceMismatch => 2,
             Self::DecodeMiss => 3,
             Self::UnsupportedInstruction => 4,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiPreparedEffectBlockRunLengthBucket {
+    One,
+    Two,
+    ThreeToFour,
+    FiveToEight,
+    NineToSixteen,
+    SeventeenPlus,
+}
+
+impl GbaMachineArm7tdmiPreparedEffectBlockRunLengthBucket {
+    const fn index(self) -> usize {
+        match self {
+            Self::One => 0,
+            Self::Two => 1,
+            Self::ThreeToFour => 2,
+            Self::FiveToEight => 3,
+            Self::NineToSixteen => 4,
+            Self::SeventeenPlus => 5,
+        }
+    }
+
+    const fn from_instruction_count(instruction_count: u64) -> Self {
+        match instruction_count {
+            0 | 1 => Self::One,
+            2 => Self::Two,
+            3 | 4 => Self::ThreeToFour,
+            5..=8 => Self::FiveToEight,
+            9..=16 => Self::NineToSixteen,
+            _ => Self::SeventeenPlus,
         }
     }
 }
@@ -1223,6 +1258,7 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     prepared_effect_block_entry_execution_count: u64,
     prepared_effect_block_entry_execution_instruction_count: u64,
     prepared_effect_block_entry_execution_max_instruction_count: u64,
+    prepared_effect_block_entry_execution_instruction_bucket_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_RUN_LENGTH_BUCKET_COUNT],
     prepared_effect_block_entry_fallback_count: u64,
     prepared_effect_block_entry_fallback_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT],
     active_block_tail_generic_instruction_count: u64,
@@ -1417,13 +1453,17 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         self.prepared_effect_block_entry_execution_max_instruction_count
     }
 
+    pub const fn prepared_effect_block_entry_execution_instruction_bucket_counts(
+        &self
+    ) -> &[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_RUN_LENGTH_BUCKET_COUNT] {
+        &self.prepared_effect_block_entry_execution_instruction_bucket_counts
+    }
+
     pub const fn prepared_effect_block_entry_fallback_count(self) -> u64 {
         self.prepared_effect_block_entry_fallback_count
     }
 
-    pub const fn prepared_effect_block_entry_fallback_reason_counts(
-        &self
-    ) -> &[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT] {
+    pub const fn prepared_effect_block_entry_fallback_reason_counts(&self) -> &[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT] {
         &self.prepared_effect_block_entry_fallback_reason_counts
     }
 
@@ -2209,6 +2249,9 @@ impl GbaMachineArm7tdmiPerformanceCounters {
             self.prepared_effect_block_entry_execution_max_instruction_count = self
                 .prepared_effect_block_entry_execution_max_instruction_count
                 .max(instruction_count);
+            let bucket = GbaMachineArm7tdmiPreparedEffectBlockRunLengthBucket::from_instruction_count(instruction_count).index();
+            self.prepared_effect_block_entry_execution_instruction_bucket_counts[bucket] =
+                self.prepared_effect_block_entry_execution_instruction_bucket_counts[bucket].saturating_add(1);
         }
     }
 

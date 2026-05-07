@@ -1,0 +1,37 @@
+Session: 2026-05-06 22:52:09
+
+Goal
+- Answer whether prepared-effect-block compression is a metric we can drive, and make the slow path clearer while continuing the executable-effect-block plan.
+
+Changes
+- Added prepared effect block run-length buckets to ARM7TDMI performance counters: 1, 2, 3-4, 5-8, 9-16, 17+ instructions per prepared run.
+- Added headless boot-smoke JSON diagnostics for the prepared run-length histogram.
+- Added a concise `prepared_compression` perf line with:
+  - average instructions per prepared run,
+  - useful runs vs total prepared runs,
+  - one-to-one prepared runs,
+  - saved dispatches,
+  - run-length bucket summary.
+- Added fixed-point ratio formatting coverage for the headless metric.
+- Ran `cargo fmt`; this also cleaned formatting in recently touched prepared-block files.
+
+Measurement
+- Brother Bear / Lion King idle 8s smoke:
+  - visible progress, first nonblank at 32 ms, 425 frames, 50 nonblank unique frames.
+  - prepared entries: lookups 7,888,783, hits 887,903, activation misses 0.
+  - prepared executions: 887,903 runs, 7,078,717 instructions, max 8.
+  - prepared fallbacks: 0.
+  - prepared compression: avg 7.97 instructions/run, useful runs 887,147/887,903, one-to-one runs 756, saved dispatches 6,190,814.
+  - run lengths: 5-8=883,035, 3-4=2,870, 2=1,242, 1=756.
+
+Interpretation
+- Compression is not the current blocker in this smoke. The prepared path is hitting and compressing well.
+- The slow target is now the body cost of hot prepared block-memory effects: generic cached dispatch still reports `thumb_block_data_transfer=3,533,236`, dominated by `store_multiple_no_pc=3,532,800`.
+- Direct-safe still misses `store_multiple_no_pc` in VRAM (`direct_safe_tbdt_missing_shapes=[store_multiple_no_pc=4407]`), which points at the next high-payoff task: lower the hot Thumb store-multiple VRAM prepared block into a direct prepared effect body instead of replaying generic per-instruction transfer logic.
+
+Verification
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_thumb`
+- `cargo test -p app-headless top_named_counter_summary_reports_largest_nonzero_counters`
+- `cargo test -p app-headless format_decimal_ratio_reports_two_places_without_floating_point`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 8 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-2-games-brother-bear-lion-king-prepared-compression-2026-05-07.json"`
+- `cargo test --workspace`

@@ -381,10 +381,7 @@ fn run_linked_session_worker(
     let collect_effect_graph_refinement_samples = step_collection.collect_effect_graph_refinement_samples();
     let collect_arm7tdmi_performance_counters = step_collection.collect_arm7tdmi_performance_counters();
     let mut effect_graph_refinement_worker = None;
-    record_effect_graph_startup_static_imports(
-        linked_session,
-        startup_effect_graph_publication.current_analysis(),
-    )?;
+    record_effect_graph_startup_static_imports(linked_session, startup_effect_graph_publication.current_analysis())?;
 
     while !stop_requested.load(Ordering::Relaxed) {
         let next_pressed_keys_mask = pressed_keys_mask.load(Ordering::Relaxed);
@@ -642,10 +639,20 @@ fn record_effect_graph_refinement_static_imports(
         .map_err(|error| format!("Live linked GBA session effect graph bulk memory plan import failed: {}", error.message()))?;
     linked_session
         .import_static_arm7tdmi_prepared_register_entries_for_all_machines(&outcome.prepared_register_entry_imports)
-        .map_err(|error| format!("Live linked GBA session effect graph prepared register entry import failed: {}", error.message()))?;
+        .map_err(|error| {
+            format!(
+                "Live linked GBA session effect graph prepared register entry import failed: {}",
+                error.message()
+            )
+        })?;
     linked_session
         .import_static_arm7tdmi_prepared_block_memory_entries_for_all_machines(&outcome.prepared_block_memory_entry_imports)
-        .map_err(|error| format!("Live linked GBA session effect graph prepared block-memory entry import failed: {}", error.message()))?;
+        .map_err(|error| {
+            format!(
+                "Live linked GBA session effect graph prepared block-memory entry import failed: {}",
+                error.message()
+            )
+        })?;
 
     Ok(())
 }
