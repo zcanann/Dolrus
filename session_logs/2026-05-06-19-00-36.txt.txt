@@ -1,0 +1,23 @@
+Checkpoint: prepared copy diagnostics.
+
+Context:
+- Prepared bulk copy execution now works, but diagnostics only distinguished prepared fills from fallbacks.
+- Without a copy-specific counter, boot-smoke captures cannot show whether real ROM traffic is using the new memcpy-style execution path.
+
+Changes:
+- Added `runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_copy_count` to ARM7TDMI performance counters.
+- Recorded prepared-copy preparation in guarded bulk memory plan execution.
+- Extended the prepared-copy regression to assert that the copy counter increments and fallback stays at zero.
+- Exported the counter through `BootSmokeRuntimeDiagnostics`.
+- Added `exec_prepared_copy` to the headless performance-counter summary line next to `exec_prepared_fill`.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_bulk_copy_run_copies_once_and_advances_over_original_load_store_pairs`
+- `cargo test -p emulation-gba-machine performance_counters`
+- `cargo test -p app-headless top_named_counter_summary_reports_largest_nonzero_counters`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next useful bite:
+- Run a performance-counter boot smoke if local ROM media is available, then use `exec_prepared_copy` and bulk-plan copy hit counts to decide whether to prioritize real-ROM WRAM copy traffic or add a conservative ROM-source bulk copy surface.

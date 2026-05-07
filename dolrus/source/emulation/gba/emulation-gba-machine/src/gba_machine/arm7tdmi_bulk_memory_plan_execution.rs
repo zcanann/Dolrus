@@ -177,6 +177,8 @@ impl GbaMachine {
                 .record_runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_fill();
             GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedFill(prepared_fill)
         } else if let Some(prepared_copy) = self.prepare_guarded_active_tail_bulk_copy_plan(plan, guard_snapshot) {
+            self.arm7tdmi_performance_counters
+                .record_runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_copy();
             GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedCopy(prepared_copy)
         } else {
             self.arm7tdmi_performance_counters
@@ -445,6 +447,12 @@ mod tests {
                 .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
                 .unwrap(),
             ENTRY_ADDRESS + 12
+        );
+        assert_eq!(
+            machine
+                .arm7tdmi_performance_counters()
+                .runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_copy_count(),
+            1
         );
         assert_eq!(
             machine
