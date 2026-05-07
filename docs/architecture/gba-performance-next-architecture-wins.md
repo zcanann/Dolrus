@@ -19,6 +19,18 @@ The profile is still dominated by live GBA CPU execution:
 
 Do not celebrate counters that do not remove these buckets or improve four-GBA wall-clock behavior.
 
+## Current Architecture Failure
+
+The current implementation is not yet the architecture described here. It still spends foreground time in an old execution shape:
+
+```text
+current PC -> decoded block / active-tail cursor -> optional plan metadata -> old direct-safe or interpreter-shaped execution
+```
+
+The `bulk_plan_probes=256248/0` result from the 2026-05-06 Mario & Luigi smoke is the clearest failure signal: the runtime asked a cursor-side optional plan path 256,248 times and found zero executable bulk plans. That is not a prepared-effect-block entry path. It is a metadata side door.
+
+The next work must correct the entry shape, not add more side-door probes.
+
 ## The Four Things That Matter
 
 ### 1. Shared Effect Graphs / Routine Summaries
@@ -50,26 +62,34 @@ Runtime summaries should not own copies of ROM/RAM bytes. They should point at c
 
 Done when we can audit Mario & Luigi and other ROMs for a credible upper-bound estimate: how many blocks, loops, routine candidates, block-memory spans, copy/fill/poll shapes, and unknown exits are even worth optimizing.
 
-### 2. Effect Tapes / Executable Spans
+### 2. Prepared Effect Blocks
 
-Hot execution must become "enter prepared effect tape, run until proof breaks" instead of "decode/dispatch/service one instruction at a time."
+Hot execution must become "look up prepared effect block by `{pc, mode}`, run it, commit exit PC" instead of "decode/dispatch/service one instruction at a time."
 
-An effect tape is the GBA equivalent of Squalr's compact scan filter: one executable representation that covers a range by describing state effects under proof. It is not where we should do most global reasoning. It should be emitted from graph summaries and contain:
+A prepared effect block is the executable representation for a ROM code range. It is not the reasoning layer. It is emitted from graph summaries and contains:
 
 - compact effect ops.
-- fetch/timing facts.
+- fetch/timing/cycle facts.
+- a static exit PC, dynamic exit descriptor, or interpreter fallback.
+- PC read/write contract.
 - memory-region proof requirements.
 - stop reasons: event boundary, cycle budget, DMA, IRQ, low-power, PC load, stale proof, self-modifying write, unsupported side effect.
 
-The first useful lowering can still be direct-safe memory-plan spans/effect tapes. A 2026-05-03 Mario & Luigi diagnostics probe saw `direct_safe_run_candidates=67713/186370/max15`, so there is real runway. The missing conceptual win is pushing those local facts up into graph/routine/loop summaries instead of repeatedly discovering one instruction at a time.
-
-Executable lowering may be partial:
+The first useful lowering should be a boring straight-line ROM block:
 
 ```text
-basic instruction IR -> basic instruction IR -> fat memcpy/fill/poll IR -> basic instruction IR -> exit
+entry {pc, mode} -> cheap guards -> apply summarized effects -> pc = static_exit_pc
 ```
 
-Fat IR ops must be worth their dynamic guards. Tiny loops should stay interpreted or use boring basic-instruction IR.
+It can contain only register effects at first. It does not need memcpy, SIMD, or a heroic decompiler to prove the architecture. The first success condition is that foreground execution enters a prepared effect block before active-tail/interpreter fallback.
+
+Later lowerings may add fat memory ops:
+
+```text
+register effects -> direct-safe memory effects -> memcpy/fill/table-init/block-transfer -> exit
+```
+
+Fat IR ops must be worth their dynamic guards. Tiny or eventful blocks should stay interpreted.
 
 Done when `execute_next_arm7tdmi_instruction_with_*` and the cached-dispatch closure shrink materially.
 
@@ -109,8 +129,8 @@ Done when repeated-ROM four-GBA sessions show real wall-clock/profile movement f
 The foreground emulator must remain simple:
 
 ```text
-summary ready + not poisoned + cheap dynamic guards pass -> fast path
-anything else -> interpreter
+{pc, mode} lookup -> prepared effect block -> cheap guards pass -> execute effect block
+anything else -> interpreter fallback
 ```
 
 No foreground path should perform expensive proof construction. The expensive work has two places to live:
@@ -120,6 +140,8 @@ No foreground path should perform expensive proof construction. The expensive wo
 
 Publication should be lock-free for readers: foreground machines see no bundle, an old bundle, or a new bundle. They do not wait. Same-ROM sharing is the first sharing target. Cross-ROM/global sharing is deferred until measurements prove it pays for its complexity.
 
+Hotness and prewarm are cache policy only. They are not semantic eligibility. A cold PC with a valid prepared effect entry may run it. A hot PC with only side metadata has not been lowered.
+
 ## Simplicity Plan
 
 Refactor around the four shapes above. Delete or isolate machinery that only exists because execution is still per-instruction.
@@ -127,53 +149,51 @@ Refactor around the four shapes above. Delete or isolate machinery that only exi
 ### Keep
 
 - `EffectGraph`: the shared fact/block/routine/loop reasoning layer.
-- `ExecutableSpan`: the prepared range of decoded CPU work.
+- `PreparedEffectBlock`: the executable entry reached from `{pc, mode}`.
+- `ExecutableSpan`: a lowering detail inside or below prepared effect blocks, not the foreground entry model.
 - `RuntimeWindow`: the proven range of safe runtime cycles.
 - `SharedRomFacts`: immutable same-ROM metadata reused across machines.
 - `SummaryBundle`: immutable startup/background publication unit consumed without blocking foreground emulation.
 
 ### Collapse
 
-- Active-tail, register-only tail, direct-safe instruction, cached decoded instruction, and runtime-safe stitch paths should become entry/fallback details for spans, not separate architectural layers.
-- Effect tapes should be lowerings from graph/routine summaries, not the place where routine-level optimization is invented.
+- Active-tail, register-only tail, direct-safe instruction, cached decoded instruction, and runtime-safe stitch paths should become fallback helpers or backends for prepared effect blocks, not separate architectural layers.
+- Effect tapes/spans should be lowerings from graph/routine summaries, not the place where routine-level optimization is invented.
 - Static proof should become poisonable generations/dependencies. Runtime proof should be tiny dynamic guards only.
 - Runtime-boundary service helpers should converge on "open window, consume window, close/service boundary" instead of being called from every local fast path.
-- Diagnostics should measure span/window/shared-fact wins, not spawn another permanent counter family for every failed idea.
+- Diagnostics should measure prepared-effect entry wins, window consumption, and shared-fact reuse, not spawn another permanent counter family for every failed side path.
 
 ### Delete Or Quarantine
 
 - Micro-fast-paths that only shave one predicate or one failed probe.
-- Duplicate cursor/proof carry paths that do not feed span execution.
+- Duplicate cursor/proof carry paths that do not feed prepared effect-block execution.
 - Long-lived diagnostics for experiments that already answered their question.
-- Any new branch/control-flow batching attempt that cannot be expressed as a graph summary lowered to an executable span with conservative stop reasons.
+- Any new branch/control-flow batching attempt that cannot be expressed as a graph summary lowered to a prepared effect block with conservative stop reasons.
+- Any foreground metadata probe whose only result is "maybe later" rather than an executable entry or a cheap fallback.
 
 ### Refactor Order
 
-1. Carve the current giant step logic into clear files by responsibility:
-   - instruction budget and machine stepping.
-   - runtime window/open/consume/close.
-   - active-tail/span execution.
-   - runtime-boundary service.
-   - diagnostics/counters.
-2. Preserve behavior while carving. The first refactor win is readability and removing duplicate decision paths, not speed.
-3. Introduce the shared effect graph audit layer in `emulation-common` and feed it from a GBA ROM scanner.
-4. Add a region-view execution snapshot model over canonical ROM/RAM bytes; do not copy runtime memory into graph storage.
-5. Add startup/background summary publication.
-6. Use graph counts and hot PC/mode samples to choose the next lowering target: straight block spans, direct-safe block-memory spans, or loop/routine summaries.
-7. Move the active-tail loop toward "try published summary, otherwise one instruction fallback."
-8. Only then broaden shared ROM fact publication/import.
+1. Add `PreparedEffectBlock` storage and a `{pc, mode, executable_region_generation}` entry key in `emulation-gba-machine`.
+2. Make the foreground CPU stepper try prepared effect-block lookup before active-tail/interpreter execution.
+3. Lower the smallest legal straight-line ROM block: no PC read/write, no branch, no event-sensitive hardware. Commit a static exit PC.
+4. Add counters for entry lookup, non-dummy entry hit, guard pass, effect execution, guard fallback, and interpreter fallback.
+5. Move existing register-only/direct-safe helpers behind prepared effect blocks only after the front door exists.
+6. Delete or demote active-tail metadata probes that are no longer needed.
+7. Broaden prepared blocks to direct-safe memory, table-init, copy/fill, block-transfer, and then loop/routine summaries.
+8. Collapse runtime-boundary service around effect-block runtime windows.
+9. Only then broaden shared ROM fact publication/import.
 
 If a refactor does not make one of the four shapes easier to express, do not do it.
 
 ## Near-Term Execution Order
 
-1. Build the reusable effect graph/audit crate under `emulation-common`.
-2. Add a GBA static ROM adapter and audit command for Mario & Luigi style estimates.
-3. Add ROM-select startup analysis that can publish same-ROM summary bundles before `T=0`.
-4. Add execution-seeded graph facts so static code/data noise can be filtered by real hot PCs.
-5. Add background workers that refine and publish bundles without blocking foreground emulation.
-6. Lower the first graph-selected target into executable spans/IR blocks: likely counted loops, direct-safe block memory, or straight register/memory blocks.
-7. Collapse runtime-boundary service around spans.
+1. Stop treating active-tail optional bulk/direct probes as the architecture.
+2. Build the prepared-effect-block entry path keyed by `{pc, mode}`.
+3. Lower one straight-line ROM block with static PC advance and no memory side effects.
+4. Prove foreground counters show actual prepared-effect executions, not dummy/noop probes.
+5. Add direct-safe memory effects to prepared blocks.
+6. Add table-init/copy/fill/block-transfer effects only through the prepared-effect entry path.
+7. Collapse runtime-boundary service around effect-block runtime windows.
 8. Attribute CRT/copy buckets after the execution shape is no longer dominated by per-instruction dispatch.
 9. Optimize PPU only after CPU-shape work lands or stalls.
 
@@ -183,7 +203,7 @@ If a refactor does not make one of the four shapes easier to express, do not do 
 - Use `app-headless gba-boot-smoke --gba-count 4 --step-collection live` for desktop-like wall-clock probes.
 - Use diagnostics collection only when counters are needed.
 - Compare wall-clock first: load time, first-frame time, visible progress/frame count, and desktop CPU profile movement.
-- For graph/span/window/shared-fact work, track instruction facts, basic blocks, routine candidates, loops/backedges/SCCs, indirect exits, unknown/system exits, memory-effect blocks, optimizable block/routine estimates, startup analysis wall time, background queue lag, summary bundle hit/miss, poisoned-summary fallback, dynamic guard failure, span hit/miss, span length, fallback reasons, runtime-window cycles consumed, boundary service count, shared fact publish/import, and foreground wait.
+- For graph/effect/window/shared-fact work, track instruction facts, basic blocks, routine candidates, loops/backedges/SCCs, indirect exits, unknown/system exits, memory-effect blocks, optimizable block/routine estimates, startup analysis wall time, background queue lag, prepared-effect entry lookup, non-dummy entry hit, guard pass, effect execution, guard fallback, interpreter fallback, effect length, static/dynamic exit type, runtime-window cycles consumed, boundary service count, shared fact publish/import, and foreground wait.
 - Do not reprofile after every cleanup. Reprofile after a complete refactor/shape slice.
 
 ## Guardrails
@@ -192,11 +212,11 @@ If a refactor does not make one of the four shapes easier to express, do not do 
 - Shared background/off-CPU work may prepare immutable ROM metadata only. Machine-local RAM summaries are allowed only behind local epochs and must never be published as shared facts.
 - Startup analysis may spend real CPU before `T=0`; foreground emulation may not block on background proof work after launch.
 - Keep BIOS, MMIO, save/GPIO/RTC/EEPROM, palette, VRAM, OAM, PC loads, DMA, IRQ, serial/link, audio, low-power wake, and uncertain cartridge behavior conservative.
-- Do not add more narrow direct-safe opcode variants unless they directly feed span execution.
-- Do not spend another session on active-tail/cursor/decode micro-trims unless the change collapses into `EffectGraph`, `ExecutableSpan`, `RuntimeWindow`, or `SharedRomFacts`.
+- Do not add more narrow direct-safe opcode variants unless they directly feed prepared effect-block execution.
+- Do not spend another session on active-tail/cursor/decode micro-trims unless the change creates or consumes a prepared effect-block entry.
 - Do not put shared graph infrastructure in GBA. GBA and GC/Wii should provide adapters into the same common graph/audit model.
 - Do not add per-node owned dependency vectors or runtime byte copies to graph summaries. Use region views, arena ranges, and poisonable generations.
-- If interpreter spans cannot move the profile, revisit dynarec/JIT explicitly instead of spending another hundred commits on interpreter trivia.
+- If prepared effect blocks cannot move the profile, revisit dynarec/JIT explicitly instead of spending another hundred commits on interpreter trivia.
 
 ## Recent Checkpoints
 

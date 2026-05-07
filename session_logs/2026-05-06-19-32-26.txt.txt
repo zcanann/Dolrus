@@ -1,0 +1,29 @@
+Session focus:
+- Rewrote the GBA effect execution docs after reviewing the owner feedback that the current active-tail/probe work is not the intended architecture.
+- The key correction is that foreground execution must enter prepared effect blocks by real guest `{pc, mode}` first, not ask active-tail cursors whether optional metadata exists.
+
+Changes:
+- Replaced `docs/architecture/gba-effect-execution-architecture.md` with a stricter contract:
+  - real guest PC stays real.
+  - a fake/internal execution token may mean "run prepared effect block N".
+  - straight-line blocks should apply summarized effects and commit a static exit PC.
+  - active-tail cursor probing is explicitly forbidden as the primary architecture.
+  - `bulk_plan_probes=256248/0` is documented as a failed side-door shape, not a success signal.
+  - success counters must show non-dummy prepared entries, guard passes, and effect executions.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md`:
+  - added a "Current Architecture Failure" section.
+  - replaced "effect tapes / executable spans" as the primary target with prepared effect blocks.
+  - made active-tail/direct-safe helpers fallback backends, not the front door.
+  - rewrote near-term order around prepared effect entry lookup, one straight-line ROM block, static PC advance, and actual effect execution counters.
+- Updated `docs/architecture/gba-porting-order.md` so immediate CPU work starts with the prepared-effect-block entry path and forbids active-tail metadata probes as a substitute.
+
+Verification:
+- Documentation-only change; no Rust verification needed.
+- `git diff --check` should still be run before commit.
+
+Next task:
+- Implement the smallest prepared-effect-block entry path in `emulation-gba-machine`:
+  - key by `{pc, mode}`.
+  - admit one immutable straight-line ROM block with no PC read/write and no side-effect memory.
+  - execute it before active-tail/interpreter fallback.
+  - add counters for entry lookup, non-dummy entry hit, guard pass, effect execution, guard fallback, and interpreter fallback.

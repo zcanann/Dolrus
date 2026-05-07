@@ -46,13 +46,16 @@ This document gives agents a concrete bring-up sequence for GBA work so that por
 The active GBA CPU task is no longer "make the ARM interpreter increment PC faster." It is:
 
 ```text
-prove effects -> publish executable effect blocks -> run those blocks from {pc, mode}
+prove effects -> publish prepared effect entries -> run those entries from {pc, mode}
 ```
 
 Immediate work:
 
 - Cut monolithic ARM7TDMI machine files apart.
-- Move register-only and direct-safe memory runs behind an effect-block lookup.
+- Add the prepared-effect-block entry path keyed by real guest `{pc, mode}`.
+- Lower one straight-line ROM block that commits a static exit PC.
+- Move register-only and direct-safe memory runs behind that effect-block lookup only after the entry path exists.
 - Treat hotness/prewarm as cache fill only.
-- Delete sidecar graph machinery when it does not lead to an executable effect block.
+- Delete sidecar graph machinery when it does not lead to a prepared effect entry.
+- Do not add foreground active-tail metadata probes as a substitute for prepared effect execution.
 - Keep interpreter execution as the exact fallback effect, not the primary architecture.
