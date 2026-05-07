@@ -1,0 +1,31 @@
+Continued after commit aabaa5a7.
+
+Win:
+- Answered the Mario & Luigi prepared-entry measurement question with exported counters.
+- Existing capture before the prewarm fix: `captures/gba-boot-smoke-mario-luigi-prepared-entry-counters-2026-05-06.json`.
+  - `prepared_entries=599567/0`
+  - `prepared_exec=0/0/max0`
+  - `prepared_fallbacks=0`
+- Shifted effect-graph prewarm priority from first-memory-effect tail candidates to summary-entry PCs so the PC-keyed prepared-entry table receives addresses the foreground stepper actually starts from.
+- Limited the prepared-entry selector to register-tape runs until direct-memory prepared entries have a dedicated runner.
+- New capture after the fix: `captures/gba-boot-smoke-mario-luigi-prepared-entry-summary-prewarm-2026-05-06.json`.
+  - `prepared_entries=596842/363`
+  - `prepared_exec=363/371/max5`
+  - `prepared_fallbacks=0`
+  - `VisibleProgress`
+
+Why:
+- The new front door was hot but empty. Startup prewarm had filled all 64 candidates with memory-tail addresses, which helped the stale active-tail/direct-safe path but starved the `{pc, mode}` prepared-entry lookup.
+- Direct-memory plan entries should not be treated as register-entry executable blocks until the entry source carries backend kind and can run the direct-memory executor directly.
+
+Verification:
+- `cargo test -p app-headless`
+- `cargo test -p runtime-gba-session effect_graph_prewarm --no-default-features`
+- `cargo test -p emulation-gba-machine prepared_effect_block --no-default-features`
+- `cargo test -p emulation-gba-machine prepared_entry_op_count --no-default-features`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-prepared-entry-summary-prewarm-2026-05-06.json"`
+
+Next:
+- Increase meaningful prepared-entry hit share by publishing hot sampled in-summary PCs into the PC-keyed entry table, not only static summary entries.
+- Then give `PreparedEffectBlockEntry` an explicit backend kind and lower direct-memory/table-init candidates through a prepared-owned runner instead of the current register-only backend.

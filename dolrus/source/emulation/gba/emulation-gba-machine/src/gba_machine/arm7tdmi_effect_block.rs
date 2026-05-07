@@ -138,11 +138,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockBackend {
     }
 
     pub(super) const fn prepared_entry_op_count(self) -> u16 {
-        if self.direct_memory_plan_op_count > self.register_tape_op_count {
-            self.direct_memory_plan_op_count
-        } else {
-            self.register_tape_op_count
-        }
+        self.register_tape_op_count
     }
 
     fn record_run(
@@ -303,6 +299,40 @@ mod tests {
                 .static_runs(0x0800_0002, ArmExecutionMode::Thumb)
                 .register_tape(),
             None
+        );
+    }
+
+    #[test]
+    fn prepared_entry_op_count_uses_register_tape_until_direct_memory_entries_have_a_runner() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+
+        table.record_static_run(
+            0x0800_0000,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(8).unwrap(),
+        );
+        table.record_static_run(
+            0x0800_0002,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(8).unwrap(),
+        );
+        table.record_static_run(
+            0x0800_0002,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(3).unwrap(),
+        );
+
+        assert_eq!(
+            table
+                .static_runs(0x0800_0000, ArmExecutionMode::Thumb)
+                .prepared_entry_op_count(),
+            0
+        );
+        assert_eq!(
+            table
+                .static_runs(0x0800_0002, ArmExecutionMode::Thumb)
+                .prepared_entry_op_count(),
+            3
         );
     }
 

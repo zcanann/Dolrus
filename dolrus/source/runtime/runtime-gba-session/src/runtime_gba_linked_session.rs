@@ -823,9 +823,8 @@ fn compare_effect_graph_prewarm_candidate_priority(
         .has_memory_effect()
         .cmp(&left.has_memory_effect())
         .then_with(|| {
-            right
-                .starts_at_memory_effect()
-                .cmp(&left.starts_at_memory_effect())
+            left.starts_at_memory_effect()
+                .cmp(&right.starts_at_memory_effect())
         })
         .then_with(|| {
             right
@@ -1047,7 +1046,7 @@ mod tests {
     }
 
     #[test]
-    fn effect_graph_prewarm_sort_prefers_memory_tail_candidates() {
+    fn effect_graph_prewarm_sort_prefers_summary_entries_before_memory_tails() {
         let mut candidates = [
             GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0000, ArmExecutionMode::Thumb, 64).with_memory_effect(),
             GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0040, ArmExecutionMode::Thumb, 8).with_memory_effect_start(),
@@ -1056,8 +1055,8 @@ mod tests {
 
         sort_effect_graph_prewarm_candidates(&mut candidates);
 
-        assert_eq!(candidates[0].instruction_address(), 0x0800_0040);
-        assert_eq!(candidates[1].instruction_address(), 0x0800_0000);
+        assert_eq!(candidates[0].instruction_address(), 0x0800_0000);
+        assert_eq!(candidates[1].instruction_address(), 0x0800_0040);
         assert_eq!(candidates[2].instruction_address(), 0x0800_0080);
     }
 
@@ -1083,7 +1082,7 @@ mod tests {
 
         assert_eq!(candidates.len(), 3);
         assert_eq!(candidates[0].instruction_address(), 0x0800_0000);
-        assert!(candidates[0].starts_at_memory_effect());
+        assert!(!candidates[0].starts_at_memory_effect());
         assert_eq!(candidates[1].instruction_address(), 0x0800_0040);
         assert_eq!(candidates[2].execution_mode(), ArmExecutionMode::Arm);
     }
