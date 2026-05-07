@@ -4321,7 +4321,13 @@ impl GbaMachine {
                         .record_prepared_effect_block_entry_fallback();
                     return Ok(None);
                 }
-                return Err(DolrusError::new("gba machine prepared static register-only effect block lost sequential execution"));
+                self.arm7tdmi_performance_counters
+                    .record_prepared_effect_block_entry_execution(executed_instruction_count);
+                return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
+                    total_cycle_count,
+                    executed_instruction_count,
+                    None,
+                )));
             }
 
             let cached_decoded_instruction = self.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(standard_execution_source)?;
@@ -4331,7 +4337,13 @@ impl GbaMachine {
                         .record_prepared_effect_block_entry_fallback();
                     return Ok(None);
                 }
-                return Err(DolrusError::new("gba machine prepared static register-only effect block reached unsupported instruction"));
+                self.arm7tdmi_performance_counters
+                    .record_prepared_effect_block_entry_execution(executed_instruction_count);
+                return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
+                    total_cycle_count,
+                    executed_instruction_count,
+                    None,
+                )));
             }
 
             let instruction_step =
@@ -4340,7 +4352,13 @@ impl GbaMachine {
                     cached_decoded_instruction,
                 )?;
             if instruction_step.writes_program_counter() {
-                return Err(DolrusError::new("gba machine prepared static register-only effect block wrote the program counter"));
+                self.arm7tdmi_performance_counters
+                    .record_prepared_effect_block_entry_execution(executed_instruction_count.saturating_add(1));
+                return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
+                    total_cycle_count.saturating_add(instruction_step.cycle_count()),
+                    executed_instruction_count.saturating_add(1),
+                    None,
+                )));
             }
             total_cycle_count = total_cycle_count
                 .checked_add(instruction_step.cycle_count())

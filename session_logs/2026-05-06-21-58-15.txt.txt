@@ -1,0 +1,27 @@
+Session: prepared register partial fallback and Brother Bear smoke
+
+User context:
+- 2 Games in 1 - Brother Bear & The Lion King hard-crashed after startup.
+- Latest profile showed app-desktop dominated by active-tail/direct-safe execution and static prepared block lookup rather than meaningful prepared effect execution.
+
+Changes:
+- Changed the PC-keyed prepared static register-only runner so a mid-block unsupported instruction, sequential mismatch, or unexpected PC write returns the executed prefix as a partial run instead of failing the live session.
+- Added a regression test that imports an over-wide prepared ARM register block, executes the supported first opcode, stops before an unsupported SWI, leaves PC advanced, and records one prepared execution.
+
+Measurements:
+- Focused prepared-effect-block tests pass.
+- cargo test --workspace passes from dolrus/.
+- Brother Bear & The Lion King 8s boot smoke no longer crashes and reports visible-progress.
+- Smoke capture: captures/gba-boot-smoke-2-games-brother-bear-lion-king-partial-prepared-2026-05-07.json
+- Original failure log: session_logs/runtime_failures/gba-session-failure-1778129503596.txt
+
+Performance read from Brother Bear smoke:
+- prepared_entries=lookups:9320790,hits:1624
+- prepared_exec=1624/3848/max5
+- generic_runtime=5732246
+- dominant old-path pressure is Thumb block-data-transfer stores and unsupported direct-safe regions (mostly VRAM), not register-only prepared blocks.
+
+Next target:
+- Stop spending runtime in old active-tail/direct-safe memory machinery for ROM memory-effect blocks.
+- Build static PC-keyed prepared memory/block-memory execution for the hot Thumb store-multiple VRAM loops, with PC miss falling back to normal execution.
+- Also replace repeated binary-search prepared lookups with a PC-shaped lookup once prepared memory entries grow.
