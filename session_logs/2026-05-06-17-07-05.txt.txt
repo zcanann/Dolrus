@@ -1,0 +1,29 @@
+Continued the GBA performance architecture run toward executable effect blocks from analyzed ARM code.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-performance-next-architecture-wins.md
+- recent session logs and recent commits around guarded bulk-memory plan preparation.
+
+Checkpoint:
+- Added an explicit machine-local prepared bulk-fill run contract.
+- A guarded direct-safe bulk fill can now combine its prepared fill shape with the active-tail cursor and produce:
+  - the prepared fill execution payload,
+  - the consumed instruction count,
+  - the trusted next active-tail cursor after those consumed ARM ops.
+- Replaced the prior active-tail dry-run cursor calculation with this contract object. Behavior still deliberately falls back after preparation, so this is a stable bridge toward the next slice where the contract can be promoted into a real executed tail step.
+
+Why:
+- The shared effect-graph dense-memory executor contract already exists; the missing contract was the machine-local execution boundary that connects a prepared bulk fill to active-tail consumption.
+- This avoids duplicating more cursor plumbing and gives the next implementation step a concrete object to turn into mutation/timing/skip behavior.
+
+Verification:
+- cargo test -p emulation-gba-machine bulk_memory_plan_execution
+- cargo test -p emulation-gba-machine trusted_run_advance_carries_validated_active_tail_cursor
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Promote the prepared bulk-fill run contract into an executed result carrying timing, mutation, and next cursor.
+- Keep the first executable form conservative: direct-safe WRAM fill only, exact active-tail op consumption only, and no fallback double-application.

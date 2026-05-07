@@ -51,9 +51,11 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                     .record_runtime_safe_active_block_tail_bulk_memory_plan_guard_pass();
                 if let GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedFillFallback(prepared_fill) =
                     machine.try_execute_guarded_active_tail_bulk_memory_plan(effect_block_runs.bulk_memory_plan(), snapshot)
-                    && let Ok(prepared_op_count) = u16::try_from(prepared_fill.transfer_count())
+                    && let Some(prepared_fill_run_contract) = prepared_fill.try_build_run_contract(active_block_tail_cursor)
                 {
-                    let _prepared_fill_next_tail_cursor = active_block_tail_cursor.trusted_next_tail_cursor_after_op_count(prepared_op_count);
+                    let _prepared_fill_execution = prepared_fill_run_contract.prepared_fill();
+                    let _prepared_fill_executed_instruction_count = prepared_fill_run_contract.executed_instruction_count();
+                    let _prepared_fill_next_tail_cursor = prepared_fill_run_contract.next_tail_cursor();
                 }
             }
             GbaMachineArm7tdmiBulkMemoryPlanGuardResult::Fail(reason) => {

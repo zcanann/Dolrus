@@ -3,6 +3,7 @@ use emulation_common_effect_graph::{EffectGraphBulkMemoryPlan, EffectGraphBulkMe
 use emulation_gba_memory::GbaMemoryMapDirectSafeBulkFillSurface;
 
 use super::GbaMachine;
+use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailCursor;
 use super::arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardSnapshot;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -17,6 +18,38 @@ pub(super) struct GbaMachineArm7tdmiPreparedBulkFillExecution {
 impl GbaMachineArm7tdmiPreparedBulkFillExecution {
     pub(super) const fn transfer_count(self) -> u32 {
         self.transfer_count
+    }
+
+    pub(super) fn try_build_run_contract(
+        self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Option<GbaMachineArm7tdmiPreparedBulkFillRunContract> {
+        let consumed_op_count = u16::try_from(self.transfer_count).ok()?;
+        let next_tail_cursor = active_block_tail_cursor.trusted_next_tail_cursor_after_op_count(consumed_op_count)?;
+        Some(GbaMachineArm7tdmiPreparedBulkFillRunContract {
+            prepared_fill: self,
+            next_tail_cursor,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiPreparedBulkFillRunContract {
+    prepared_fill: GbaMachineArm7tdmiPreparedBulkFillExecution,
+    next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+}
+
+impl GbaMachineArm7tdmiPreparedBulkFillRunContract {
+    pub(super) const fn prepared_fill(self) -> GbaMachineArm7tdmiPreparedBulkFillExecution {
+        self.prepared_fill
+    }
+
+    pub(super) const fn executed_instruction_count(self) -> u32 {
+        self.prepared_fill.transfer_count()
+    }
+
+    pub(super) const fn next_tail_cursor(self) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
+        self.next_tail_cursor
     }
 }
 
