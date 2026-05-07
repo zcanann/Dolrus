@@ -1,0 +1,27 @@
+Continued after commit bcacad4d.
+
+Win:
+- Fed runtime effect-graph hit samples back into ROM block prewarm as hot in-summary `{pc, mode}` prepared-entry candidates.
+- The first PC-entry smoke after summary-entry prewarm had `prepared_entries=596842/363` and `prepared_exec=363/371/max5`.
+- New capture: `captures/gba-boot-smoke-mario-luigi-prepared-entry-hot-hit-prewarm-2026-05-06.json`.
+  - `prepared_entries=597873/63845`
+  - `prepared_exec=63845/71266/max5`
+  - `prepared_fallbacks=0`
+  - `VisibleProgress`
+
+Why:
+- Static summary-entry prewarm only warms block starts. Mario & Luigi spends a lot of time inside already-known straight-line summaries, so the PC-keyed prepared-entry lookup needs sampled in-summary PCs as durable entry keys.
+- This keeps the architecture direction honest: PC hit executes a prepared block, PC miss executes normally.
+
+Risk / next observation:
+- Generic runtime flushes rose in the hot-hit capture, so the next win should not just chase more hits. The prepared-entry runner needs a cleaner prepared-owned runtime-window contract, or these register-tape entries will move work from dispatch into runtime proof churn.
+
+Verification:
+- `cargo test -p runtime-gba-session effect_graph_hot_hit_prewarm --no-default-features`
+- `cargo test -p runtime-gba-session effect_graph_prewarm --no-default-features`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-prepared-entry-hot-hit-prewarm-2026-05-06.json"`
+
+Next:
+- Give `PreparedEffectBlockEntry` an explicit runtime-window/proof contract so hot prepared register entries do not inflate generic runtime flushing.
+- After that, carry backend kind through the entry source and lower direct-memory/table-init candidates through a prepared-owned executor.
