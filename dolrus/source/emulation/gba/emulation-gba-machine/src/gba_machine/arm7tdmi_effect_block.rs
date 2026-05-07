@@ -137,6 +137,14 @@ impl GbaMachineArm7tdmiExecutableEffectBlockBackend {
         GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(self.register_tape_op_count)
     }
 
+    pub(super) const fn prepared_entry_op_count(self) -> u16 {
+        if self.direct_memory_plan_op_count > self.register_tape_op_count {
+            self.direct_memory_plan_op_count
+        } else {
+            self.register_tape_op_count
+        }
+    }
+
     fn record_run(
         &mut self,
         run: GbaMachineArm7tdmiExecutableEffectBlockRun,

@@ -718,11 +718,11 @@ impl GbaMachineArm7tdmiStandardExecutionSource {
         }
     }
 
-    const fn instruction_address(self) -> u32 {
+    pub(super) const fn instruction_address(self) -> u32 {
         self.instruction_address
     }
 
-    const fn execution_mode(self) -> ArmExecutionMode {
+    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
         self.execution_mode
     }
 }

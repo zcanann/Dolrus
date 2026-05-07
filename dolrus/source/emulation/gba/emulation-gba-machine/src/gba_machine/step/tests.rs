@@ -14,13 +14,14 @@ use emulation_gba_serial::{GbaSerialStepOutcome, GbaSerialTransferRequest};
 use emulation_gba_timers::GbaTimerId;
 
 use super::super::{
-    GbaMachine, arm7tdmi_decode_cache::DecodedHandlerKind, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState, dma_service::GbaMachineDmaServiceSummary,
+    GbaMachine, GbaMachineArm7tdmiRomBlockWarmupCandidate, arm7tdmi_decode_cache::DecodedHandlerKind,
+    arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState, dma_service::GbaMachineDmaServiceSummary,
 };
 use super::{
     GbaMachineArm7tdmiInstructionExecutionSource, GbaMachineInstructionRuntimeWindow, GbaMachineLocalQuietWindowProof, GbaMachineRuntimeBoundary,
     GbaMachineRuntimeBoundaryAccumulator, GbaMachineRuntimeBoundaryReason, GbaMachineRuntimeBoundaryReasonSet, GbaMachineRuntimeDeadlineSource,
-    consume_cycles_until_irq_entry_deadline_if_due, consume_machine_active_cycles, exact_eventless_runtime_boundary_is_due,
-    instruction_audio_mmio_replay_is_allowed, instruction_source_can_carry_runtime_quiet_window,
+    arm7tdmi_instruction_execution_source_for_current_execution, consume_cycles_until_irq_entry_deadline_if_due, consume_machine_active_cycles,
+    exact_eventless_runtime_boundary_is_due, instruction_audio_mmio_replay_is_allowed, instruction_source_can_carry_runtime_quiet_window,
     instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store, instruction_source_can_carry_runtime_quiet_window_with_safe_io_store,
     instruction_source_is_dma_quiet, instruction_source_is_runtime_prebatchable, low_power_wake_cycles_until_next_runtime_boundary,
     machine_local_runtime_quiet_window, next_eventless_runtime_boundary, next_scheduler_runtime_boundary, overrun_runtime_quiet_window_without_audio_replay,
@@ -36,6 +37,35 @@ use crate::{
 const AUDIO_CONTROL_HALFWORD_STORE_OPCODE: u32 = 0xE1C0_10B0;
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 const GBA_RTC_SECOND_CYCLE_COUNT: u32 = 16_777_216;
+
+#[test]
+fn prepared_effect_block_source_is_selected_by_current_pc() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x1C00u16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine
+        .warm_arm7tdmi_rom_block_cache_for_execution_candidate(GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 2))
+        .unwrap();
+    machine.clear_active_arm7tdmi_block_cursor();
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
+
+    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail { cursor, remaining_op_count } = instruction_source else {
+        panic!("expected PC-keyed prepared effect block source");
+    };
+    assert_eq!(cursor.instruction_address(), ENTRY_ADDRESS);
+    assert_eq!(remaining_op_count, 2);
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_activation_miss_count(), 0);
+}
 
 #[test]
 fn non_prebatchable_instruction_source_skips_runtime_quiet_window_query() {

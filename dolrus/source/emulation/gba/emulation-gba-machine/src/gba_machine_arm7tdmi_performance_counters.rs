@@ -1195,6 +1195,13 @@ impl GbaMachineArm7tdmiBlockFallbackReason {
 pub struct GbaMachineArm7tdmiPerformanceCounters {
     enabled: bool,
     generic_cached_dispatch_instruction_count: u64,
+    prepared_effect_block_entry_lookup_count: u64,
+    prepared_effect_block_entry_hit_count: u64,
+    prepared_effect_block_entry_activation_miss_count: u64,
+    prepared_effect_block_entry_execution_count: u64,
+    prepared_effect_block_entry_execution_instruction_count: u64,
+    prepared_effect_block_entry_execution_max_instruction_count: u64,
+    prepared_effect_block_entry_fallback_count: u64,
     active_block_tail_generic_instruction_count: u64,
     runtime_safe_active_block_tail_generic_instruction_count: u64,
     runtime_safe_active_block_tail_stitch_count: u64,
@@ -1361,6 +1368,34 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn runtime_safe_active_block_tail_instruction_stitch_count(self) -> u64 {
         self.runtime_safe_active_block_tail_instruction_stitch_count
+    }
+
+    pub const fn prepared_effect_block_entry_lookup_count(self) -> u64 {
+        self.prepared_effect_block_entry_lookup_count
+    }
+
+    pub const fn prepared_effect_block_entry_hit_count(self) -> u64 {
+        self.prepared_effect_block_entry_hit_count
+    }
+
+    pub const fn prepared_effect_block_entry_activation_miss_count(self) -> u64 {
+        self.prepared_effect_block_entry_activation_miss_count
+    }
+
+    pub const fn prepared_effect_block_entry_execution_count(self) -> u64 {
+        self.prepared_effect_block_entry_execution_count
+    }
+
+    pub const fn prepared_effect_block_entry_execution_instruction_count(self) -> u64 {
+        self.prepared_effect_block_entry_execution_instruction_count
+    }
+
+    pub const fn prepared_effect_block_entry_execution_max_instruction_count(self) -> u64 {
+        self.prepared_effect_block_entry_execution_max_instruction_count
+    }
+
+    pub const fn prepared_effect_block_entry_fallback_count(self) -> u64 {
+        self.prepared_effect_block_entry_fallback_count
     }
 
     pub const fn runtime_safe_active_block_tail_direct_safe_instruction_stitch_count(self) -> u64 {
@@ -2113,6 +2148,56 @@ impl GbaMachineArm7tdmiPerformanceCounters {
             self.runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_max_instruction_count = self
                 .runtime_safe_active_block_tail_direct_safe_memory_plan_run_candidate_max_instruction_count
                 .max(instruction_count);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_prepared_effect_block_entry_lookup(
+        &mut self,
+        hit_op_count: u16,
+    ) {
+        if self.enabled {
+            self.prepared_effect_block_entry_lookup_count = self.prepared_effect_block_entry_lookup_count.saturating_add(1);
+            if hit_op_count != 0 {
+                self.prepared_effect_block_entry_hit_count = self.prepared_effect_block_entry_hit_count.saturating_add(1);
+            }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_prepared_effect_block_entry_activation_miss(&mut self) {
+        if self.enabled {
+            self.prepared_effect_block_entry_activation_miss_count = self
+                .prepared_effect_block_entry_activation_miss_count
+                .saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_prepared_effect_block_entry_execution(
+        &mut self,
+        instruction_count: u32,
+    ) {
+        if self.enabled && instruction_count != 0 {
+            let instruction_count = u64::from(instruction_count);
+            self.prepared_effect_block_entry_execution_count = self
+                .prepared_effect_block_entry_execution_count
+                .saturating_add(1);
+            self.prepared_effect_block_entry_execution_instruction_count = self
+                .prepared_effect_block_entry_execution_instruction_count
+                .saturating_add(instruction_count);
+            self.prepared_effect_block_entry_execution_max_instruction_count = self
+                .prepared_effect_block_entry_execution_max_instruction_count
+                .max(instruction_count);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_prepared_effect_block_entry_fallback(&mut self) {
+        if self.enabled {
+            self.prepared_effect_block_entry_fallback_count = self
+                .prepared_effect_block_entry_fallback_count
+                .saturating_add(1);
         }
     }
 

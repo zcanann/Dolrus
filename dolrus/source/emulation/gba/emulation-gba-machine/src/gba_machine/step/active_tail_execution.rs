@@ -24,6 +24,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
     step_collection: GbaMachineStepCollection,
     mut active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     mut remaining_op_count: u16,
+    prepared_effect_block_entry: bool,
 ) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
     let mut batched_active_cycle_count = 0u32;
     let initial_effect_block_runs = machine.executable_effect_block_runs_for_active_tail_cursor(active_block_tail_cursor);
@@ -174,6 +175,11 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                         .executed_instruction_count()
                         .min(u32::from(effect_block_runs.runtime_safe_op_count())),
                 );
+            if prepared_effect_block_entry {
+                machine
+                    .arm7tdmi_performance_counters
+                    .record_prepared_effect_block_entry_execution(runtime_safe_tail_run_step.executed_instruction_count());
+            }
             if !direct_safe_executable_span_is_active {
                 active_executable_span_candidate.clear();
             }

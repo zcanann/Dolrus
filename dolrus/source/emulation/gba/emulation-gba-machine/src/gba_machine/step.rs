@@ -402,6 +402,10 @@ enum GbaMachineArm7tdmiInstructionExecutionSource {
     StandardWithPosition(GbaMachineArm7tdmiStandardExecutionSource),
     ActiveBlockTail(GbaMachineArm7tdmiActiveBlockTailCursor),
     TrustedActiveBlockTail(GbaMachineArm7tdmiActiveBlockTailCursor),
+    PreparedEffectBlockTail {
+        cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        remaining_op_count: u16,
+    },
     RuntimeSafeActiveBlockTail {
         cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         remaining_op_count: u16,
@@ -815,6 +819,7 @@ fn execute_arm7tdmi_instruction_budget(
                 }
                 GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(cursor)
                 | GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(cursor)
+                | GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail { cursor, .. }
                 | GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, .. } => Some(cursor.decoded_instruction()),
             };
             let mut cached_decoded_instruction_hint = cached_decoded_instruction;
@@ -854,11 +859,20 @@ fn execute_arm7tdmi_instruction_budget(
                 )?;
             }
 
-            if let GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, remaining_op_count } = current_instruction_source
-                && current_runtime_quiet_window.is_some()
-                && prebatchable_instruction
-                && remaining_op_count != 0
-            {
+            let prepared_effect_block_entry = matches!(
+                current_instruction_source,
+                GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail { .. }
+            );
+            let runtime_safe_tail_entry = match current_instruction_source {
+                GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail { cursor, remaining_op_count }
+                | GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, remaining_op_count }
+                    if current_runtime_quiet_window.is_some() && prebatchable_instruction && remaining_op_count != 0 =>
+                {
+                    Some((cursor, remaining_op_count))
+                }
+                _ => None,
+            };
+            if let Some((cursor, remaining_op_count)) = runtime_safe_tail_entry {
                 let Some(next_instruction_source) = execute_runtime_safe_active_block_tail_loop(
                     machine,
                     machine_step_outcome,
@@ -869,6 +883,7 @@ fn execute_arm7tdmi_instruction_budget(
                     step_collection,
                     cursor,
                     remaining_op_count,
+                    prepared_effect_block_entry,
                 )?
                 else {
                     break;
@@ -907,6 +922,29 @@ fn execute_arm7tdmi_instruction_budget(
                 }
                 GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(cursor) => {
                     let Some(active_block_tail_step) = try_execute_next_trusted_active_block_tail_instruction(machine, cursor)? else {
+                        instruction_runtime_window.flush_with_proven_quiet_window(
+                            machine,
+                            machine_step_outcome,
+                            &mut arm7tdmi_step_summary,
+                            &mut runtime_boundary_accumulator,
+                            step_collection,
+                        )?;
+                        break;
+                    };
+                    let (instruction_step, next_tail_cursor) = active_block_tail_step.into_parts();
+                    carried_next_tail_cursor = Some(next_tail_cursor);
+                    instruction_step
+                }
+                GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail { cursor, .. } => {
+                    machine
+                        .arm7tdmi_performance_counters
+                        .record_prepared_effect_block_entry_fallback();
+                    let active_block_tail_step = if prebatchable_instruction {
+                        execute_next_runtime_safe_active_block_tail_instruction(machine, cursor)?
+                    } else {
+                        try_execute_next_active_block_tail_instruction(machine, cursor)?
+                    };
+                    let Some(active_block_tail_step) = active_block_tail_step else {
                         instruction_runtime_window.flush_with_proven_quiet_window(
                             machine,
                             machine_step_outcome,

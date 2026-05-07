@@ -1,0 +1,25 @@
+Session focus:
+- Corrected the GBA prepared-effect execution entry shape toward the current architecture plan.
+- The immediate target was the owner-flagged issue: prepared work must be selected by the real current PC/mode first, with misses falling back to normal instruction execution.
+
+Changes:
+- Added a PC-keyed `PreparedEffectBlockTail` instruction source in `emulation-gba-machine`.
+- `arm7tdmi_instruction_execution_source_for_current_execution` now:
+  - reads the current `{pc, mode}`.
+  - looks up the prepared effect-block table before ordinary active-tail source discovery.
+  - returns a prepared source on hit.
+  - falls back to normal standard/active-tail execution when there is no prepared block, no activatable backend block, or no runtime-safe run.
+- The first backend still uses the trusted active-tail register/direct-safe executors, but the entry decision is now keyed by PC rather than discovered from cursor-side optional metadata.
+- Added prepared-effect entry counters for lookup, hit, activation miss, execution, executed instructions, max executed instructions, and fallback.
+- Added `prepared_effect_block_source_is_selected_by_current_pc`, proving a warmed Thumb ROM run is selected from the current PC before normal execution-source discovery.
+- Added a checkpoint to `docs/architecture/gba-performance-next-architecture-wins.md`.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_is_selected_by_current_pc --no-default-features`
+- `cargo test -p emulation-gba-machine --no-default-features`
+- `cargo fmt --all`
+- `cargo test --workspace`
+
+Result:
+- Workspace is green.
+- This is a real front-door shape correction, not the final effect IR executor. The next task should make the prepared source execute a minimal straight-line register-effect block directly from the PC-keyed entry without relying on active-tail as the execution driver, then broaden to direct-safe memory/table-init.
