@@ -39,6 +39,39 @@ pub(super) enum GbaMachineArm7tdmiExecutableEffectBlockKind {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct GbaMachineArm7tdmiPreparedRegisterEntryImport {
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    op_count: u16,
+}
+
+impl GbaMachineArm7tdmiPreparedRegisterEntryImport {
+    pub const fn new(
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        op_count: u16,
+    ) -> Self {
+        Self {
+            instruction_address,
+            execution_mode,
+            op_count,
+        }
+    }
+
+    pub const fn instruction_address(self) -> u32 {
+        self.instruction_address
+    }
+
+    pub const fn execution_mode(self) -> ArmExecutionMode {
+        self.execution_mode
+    }
+
+    pub const fn op_count(self) -> u16 {
+        self.op_count
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockRun {
     kind: GbaMachineArm7tdmiExecutableEffectBlockKind,
     op_count: u16,

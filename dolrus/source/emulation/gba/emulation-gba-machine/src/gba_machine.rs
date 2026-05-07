@@ -75,6 +75,7 @@ pub use self::arm7tdmi_block_store::GbaMachineArm7tdmiSharedRomBlockCache;
 pub use self::arm7tdmi_bulk_memory_plan::GbaMachineArm7tdmiBulkMemoryPlanImport;
 use self::arm7tdmi_decode_cache::GbaMachineArm7tdmiDecodeCache;
 pub use self::arm7tdmi_decode_cache::GbaMachineArm7tdmiSharedRomDecodeCache;
+pub use self::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedRegisterEntryImport;
 use self::arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiExecutionDiagnostics;
 use self::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState;
 use self::arm7tdmi_memory::GbaMachineArm7tdmiInstructionRuntimeState;

@@ -57,15 +57,17 @@ fn prepared_effect_block_source_is_selected_by_current_pc() {
 
     let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
 
-    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockEntry {
-        cursor,
+    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
+        instruction_address,
+        execution_mode,
         remaining_op_count,
         static_exit_program_counter,
     } = instruction_source
     else {
         panic!("expected PC-keyed prepared effect block source");
     };
-    assert_eq!(cursor.instruction_address(), ENTRY_ADDRESS);
+    assert_eq!(instruction_address, ENTRY_ADDRESS);
+    assert_eq!(execution_mode, ArmExecutionMode::Thumb);
     assert_eq!(remaining_op_count, 2);
     assert_eq!(static_exit_program_counter, ENTRY_ADDRESS + 8);
     let counters = machine.arm7tdmi_performance_counters();
@@ -92,8 +94,9 @@ fn prepared_effect_block_source_executes_and_advances_pc() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockEntry {
-        cursor,
+    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
+        instruction_address,
+        execution_mode,
         remaining_op_count,
         static_exit_program_counter,
     } = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap()
@@ -102,7 +105,13 @@ fn prepared_effect_block_source_executes_and_advances_pc() {
     };
     assert_eq!(static_exit_program_counter, ENTRY_ADDRESS + 8);
     let prepared_run_step = machine
-        .execute_prepared_register_only_effect_block_entry_run(cursor, 64, remaining_op_count, static_exit_program_counter)
+        .execute_prepared_static_register_only_effect_block_entry_run(
+            instruction_address,
+            execution_mode,
+            64,
+            remaining_op_count,
+            static_exit_program_counter,
+        )
         .unwrap()
         .expect("expected prepared register-only run to execute");
 

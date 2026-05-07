@@ -34,7 +34,7 @@ use super::arm7tdmi_decode_cache::{
 };
 use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns, GbaMachineArm7tdmiExecutableEffectBlockBackend, GbaMachineArm7tdmiExecutableEffectBlockRun,
-    GbaMachineArm7tdmiExecutableEffectBlockTable,
+    GbaMachineArm7tdmiExecutableEffectBlockTable, GbaMachineArm7tdmiPreparedRegisterEntryImport,
 };
 use super::arm7tdmi_preproved_run::mark_preproved_memory_tail_direct_safe_run_op_counts;
 use super::arm7tdmi_rom_block_warmup::{
@@ -2561,6 +2561,22 @@ impl GbaMachine {
         for plan_import in plan_imports.iter().copied() {
             self.arm7tdmi_block_store
                 .record_static_bulk_memory_plan(plan_import.instruction_address(), plan_import.execution_mode(), plan_import.plan());
+        }
+    }
+
+    pub fn import_static_arm7tdmi_prepared_register_entries(
+        &mut self,
+        entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
+    ) {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .reserve_static_run_capacity(entry_imports.len());
+        for entry_import in entry_imports.iter().copied() {
+            self.arm7tdmi_block_store.record_executable_effect_block_run(
+                entry_import.instruction_address(),
+                entry_import.execution_mode(),
+                GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(entry_import.op_count()),
+            );
         }
     }
 

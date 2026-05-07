@@ -1,0 +1,21 @@
+Static prepared register entries now execute without active-tail entry activation.
+
+What changed:
+- Added `GbaMachineArm7tdmiPreparedRegisterEntryImport` and static import plumbing through `RuntimeGbaEffectGraphStartupAnalysis`, `GbaLinkedSession`, and `GbaMachine`.
+- Startup/refined static analysis now imports every straight-line no-memory/no-edge register-only ROM block as a cheap `{pc, mode, op_count}` prepared row.
+- `arm7tdmi_instruction_execution_source_for_current_execution` now selects a prepared static register entry directly from the current PC and mode. It no longer activates an active-tail block-cache cursor for prepared register entries.
+- Removed the stale active-tail `PreparedEffectBlockEntry` execution-source variant and its old runner.
+- Added a direct static register run executor. It executes from the current PC, rejects unsupported decoded instructions before mutation, validates the static pipeline exit PC, and carries one local quiet-window proof across the whole run for cycle service.
+
+Measurements:
+- `captures/gba-boot-smoke-mario-luigi-static-register-prepared-2026-05-07.json`: first static import run reached `VisibleProgress` with `prepared_exec=6343/14538/max4`, but `generic_runtime=9628` because prepared static runs serviced cycles through the generic runtime path.
+- `captures/gba-boot-smoke-mario-luigi-static-register-prepared-quiet-2026-05-07.json`: after carrying a quiet-window proof across each static register run, the same smoke reached `VisibleProgress` with `prepared_entries=597393/6369`, `prepared_exec=6369/14569/max5`, `prepared_fallbacks=0`, and `generic_runtime=3249`.
+- This is materially better than the no-runtime-hot-prewarm checkpoint (`prepared_exec=360/360/max1`, `generic_runtime=3643`) and avoids entry-time block-cache activation.
+
+Verification:
+- `cargo test -p emulation-gba-machine -p runtime-gba-session prepared --no-default-features`
+- `cargo test -p runtime-gba-session startup_analysis_builds_lookupable_arm_and_thumb_bundles --no-default-features`
+
+Next:
+- Remove the remaining startup/refinement block-cache prewarm once memory-effect prepared execution no longer depends on old active-tail metadata.
+- Build prepared-owned memory-effect op execution from the static dense memory contracts/bulk plans so memory summaries can execute as effects instead of relying on active-tail direct-safe probes.

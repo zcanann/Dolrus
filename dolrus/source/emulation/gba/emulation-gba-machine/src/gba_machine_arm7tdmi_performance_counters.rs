@@ -2165,15 +2165,6 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     }
 
     #[inline]
-    pub(crate) fn record_prepared_effect_block_entry_activation_miss(&mut self) {
-        if self.enabled {
-            self.prepared_effect_block_entry_activation_miss_count = self
-                .prepared_effect_block_entry_activation_miss_count
-                .saturating_add(1);
-        }
-    }
-
-    #[inline]
     pub(crate) fn record_prepared_effect_block_entry_execution(
         &mut self,
         instruction_count: u32,
