@@ -2027,6 +2027,43 @@ impl GbaMachineArm7tdmiBlockStore {
             .map(Some)
     }
 
+    fn trusted_active_block_tail_cursor_after_op_count(
+        &self,
+        active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        trusted_op_count: u16,
+    ) -> Option<Option<GbaMachineArm7tdmiActiveBlockTailCursor>> {
+        if active_block_cursor != active_block_tail_cursor.active_block_cursor {
+            return None;
+        }
+        if !active_block_cursor.is_active() || !self.headers.is_valid_handle(active_block_cursor.header_handle) {
+            return None;
+        }
+
+        let header = self.headers.get(active_block_cursor.header_handle);
+        debug_assert!(self.execution_region_proof_is_current(header.execution_region_proof));
+        if header.execution_mode != active_block_tail_cursor.execution_mode || active_block_cursor.next_op_offset >= header.op_count {
+            return None;
+        }
+
+        let next_op_offset = active_block_cursor
+            .next_op_offset
+            .checked_add(trusted_op_count)?;
+        if next_op_offset >= header.op_count {
+            return Some(None);
+        }
+        if trusted_op_count == 0 {
+            return Some(Some(active_block_tail_cursor));
+        }
+
+        let next_block_op_index = active_block_tail_cursor
+            .block_op_index
+            .checked_add(usize::from(trusted_op_count))?;
+        self.ops
+            .active_block_tail_cursor(active_block_cursor, next_block_op_index, next_op_offset, header)
+            .map(Some)
+    }
+
     fn advance_active_block_tail_cursor_after_trusted_full_run(
         &self,
         active_block_cursor: &mut GbaMachineArm7tdmiActiveBlockCursor,
@@ -2251,6 +2288,15 @@ impl GbaMachine {
         }
 
         active_block_tail_cursor.trusted_register_only_run(max_op_count)
+    }
+
+    pub(super) fn trusted_active_arm7tdmi_block_tail_cursor_after_op_count(
+        &self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        trusted_op_count: u16,
+    ) -> Option<Option<GbaMachineArm7tdmiActiveBlockTailCursor>> {
+        self.arm7tdmi_block_store
+            .trusted_active_block_tail_cursor_after_op_count(self.arm7tdmi_active_block_cursor, active_block_tail_cursor, trusted_op_count)
     }
 
     pub(super) fn active_arm7tdmi_block_tail_run_op(

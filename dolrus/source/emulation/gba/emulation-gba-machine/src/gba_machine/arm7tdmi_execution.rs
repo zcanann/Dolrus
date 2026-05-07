@@ -4306,7 +4306,8 @@ impl GbaMachine {
         }
 
         let prepared_fill = run_contract.prepared_fill();
-        let executed_instruction_count = run_contract.executed_instruction_count();
+        let consumed_op_count = run_contract.consumed_op_count();
+        let executed_instruction_count = u32::from(consumed_op_count);
         if executed_instruction_count == 0 {
             return Ok(None);
         }
@@ -4324,10 +4325,16 @@ impl GbaMachine {
         let mut game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
         let mut total_cycle_count = 0u32;
         let mut last_instruction_address = None;
-        let mut tail_cursor = first_tail_cursor;
         let access_byte_width = prepared_fill.access_width().byte_count();
 
-        for transfer_index in 0..executed_instruction_count {
+        for transfer_index in 0..consumed_op_count {
+            let Some(tail_cursor) = self
+                .trusted_active_arm7tdmi_block_tail_cursor_after_op_count(first_tail_cursor, transfer_index)
+                .and_then(|cursor| cursor)
+            else {
+                return Ok(None);
+            };
+            let transfer_index = u32::from(transfer_index);
             let data_address = prepared_fill
                 .destination_start_address()
                 .checked_add(transfer_index.saturating_mul(access_byte_width))
@@ -4357,12 +4364,6 @@ impl GbaMachine {
             game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
             last_instruction_address = Some(tail_cursor.instruction_address());
             fetch_kind = GbaMachineArm7tdmiFetchKind::Sequential;
-            if transfer_index + 1 < executed_instruction_count {
-                let Some(next_tail_cursor) = tail_cursor.trusted_next_tail_cursor_after_one_op() else {
-                    return Ok(None);
-                };
-                tail_cursor = next_tail_cursor;
-            }
         }
 
         let Some(last_instruction_address) = last_instruction_address else {

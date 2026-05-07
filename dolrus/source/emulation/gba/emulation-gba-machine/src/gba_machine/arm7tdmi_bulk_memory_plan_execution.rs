@@ -42,11 +42,13 @@ impl GbaMachineArm7tdmiPreparedBulkFillExecution {
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Option<GbaMachineArm7tdmiPreparedBulkFillRunContract> {
         let consumed_op_count = u16::try_from(self.transfer_count).ok()?;
-        let next_tail_cursor = active_block_tail_cursor.trusted_next_tail_cursor_after_op_count(consumed_op_count)?;
+        if consumed_op_count == 0 || consumed_op_count > active_block_tail_cursor.remaining_runtime_safe_op_count() {
+            return None;
+        }
         Some(GbaMachineArm7tdmiPreparedBulkFillRunContract {
             first_tail_cursor: active_block_tail_cursor,
             prepared_fill: self,
-            next_tail_cursor,
+            consumed_op_count,
         })
     }
 }
@@ -55,7 +57,7 @@ impl GbaMachineArm7tdmiPreparedBulkFillExecution {
 pub(super) struct GbaMachineArm7tdmiPreparedBulkFillRunContract {
     first_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     prepared_fill: GbaMachineArm7tdmiPreparedBulkFillExecution,
-    next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    consumed_op_count: u16,
 }
 
 impl GbaMachineArm7tdmiPreparedBulkFillRunContract {
@@ -68,11 +70,11 @@ impl GbaMachineArm7tdmiPreparedBulkFillRunContract {
     }
 
     pub(super) const fn executed_instruction_count(self) -> u32 {
-        self.prepared_fill.transfer_count()
+        self.consumed_op_count as u32
     }
 
-    pub(super) const fn next_tail_cursor(self) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
-        self.next_tail_cursor
+    pub(super) const fn consumed_op_count(self) -> u16 {
+        self.consumed_op_count
     }
 }
 
@@ -234,18 +236,27 @@ mod tests {
 
     #[test]
     fn prepared_bulk_fill_run_writes_once_and_advances_over_original_store_ops() {
+        assert_prepared_bulk_fill_run_writes_once_and_advances_over_original_store_ops(2);
+    }
+
+    #[test]
+    fn prepared_bulk_fill_run_uses_block_store_cursor_for_longer_fill_spans() {
+        assert_prepared_bulk_fill_run_writes_once_and_advances_over_original_store_ops(4);
+    }
+
+    fn assert_prepared_bulk_fill_run_writes_once_and_advances_over_original_store_ops(transfer_count: u16) {
         const ENTRY_ADDRESS: u32 = 0x0800_0000;
         const DESTINATION_ADDRESS: u32 = 0x0200_0040;
         const DATA_VALUE: u32 = 0x1122_3344;
 
-        let plan = bulk_fill_plan();
+        let plan = bulk_fill_plan_with_transfer_count(transfer_count);
         let mut machine = GbaMachine::new().unwrap();
         machine
-            .load_cartridge_rom_bytes(&thumb_bulk_fill_test_rom())
+            .load_cartridge_rom_bytes(&thumb_bulk_fill_test_rom(transfer_count))
             .unwrap();
         machine
             .warm_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
-                GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 2).with_memory_effect_start(),
+                GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, transfer_count).with_memory_effect_start(),
             )
             .unwrap();
         machine.import_static_arm7tdmi_bulk_memory_plans(&[GbaMachineArm7tdmiBulkMemoryPlanImport::new(
@@ -291,23 +302,31 @@ mod tests {
         };
         let run_contract = prepared_fill
             .try_build_run_contract(active_tail_cursor)
-            .expect("expected two-op fill contract to carry the trusted tail cursor");
+            .expect("expected fill contract to carry the trusted operation count");
+        assert_eq!(run_contract.consumed_op_count(), transfer_count);
 
         let run_step = machine
             .try_execute_prepared_bulk_fill_active_block_tail_run(run_contract, 64)
             .unwrap()
             .expect("expected prepared fill to execute inside the runtime budget");
 
-        assert_eq!(run_step.executed_instruction_count(), 2);
+        assert_eq!(run_step.executed_instruction_count(), u32::from(transfer_count));
         assert_eq!(run_step.next_tail_cursor(), None);
-        assert_eq!(machine.memory_map.read_word(DESTINATION_ADDRESS).unwrap(), DATA_VALUE);
-        assert_eq!(machine.memory_map.read_word(DESTINATION_ADDRESS + 4).unwrap(), DATA_VALUE);
+        for transfer_index in 0..u32::from(transfer_count) {
+            assert_eq!(
+                machine
+                    .memory_map
+                    .read_word(DESTINATION_ADDRESS + transfer_index.saturating_mul(4))
+                    .unwrap(),
+                DATA_VALUE
+            );
+        }
         assert_eq!(
             machine
                 .arm7tdmi_register_file()
                 .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
                 .unwrap(),
-            ENTRY_ADDRESS + 8
+            ENTRY_ADDRESS + 4 + u32::from(transfer_count).saturating_mul(2)
         );
         assert_eq!(
             machine
@@ -324,17 +343,35 @@ mod tests {
     }
 
     fn bulk_fill_plan() -> EffectGraphBulkMemoryPlan {
-        let rom_bytes = [0u8; 16];
+        bulk_fill_plan_with_transfer_count(2)
+    }
+
+    fn bulk_fill_plan_with_transfer_count(transfer_count: u16) -> EffectGraphBulkMemoryPlan {
+        let rom_bytes = vec![0u8; usize::from(transfer_count).saturating_mul(2)];
         let execution_snapshot = emulation_common_effect_graph::EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
             EffectGraphNormalizedRegion::new(0x0800_0000, rom_bytes.len() as u64),
             &rom_bytes,
             EffectGraphExecutableRegionMutability::Immutable,
             0,
         )]);
-        let report = build_effect_graph_audit(vec![
-            memory_write(0x0800_0000, Some(0x0800_0002), 1, 2, 4, 0),
-            memory_write(0x0800_0002, None, 1, 2, 4, 4),
-        ]);
+        let mut instruction_facts = Vec::with_capacity(usize::from(transfer_count));
+        for transfer_index in 0..u64::from(transfer_count) {
+            let instruction_address = 0x0800_0000 + transfer_index.saturating_mul(2);
+            let next_address = if transfer_index + 1 < u64::from(transfer_count) {
+                Some(instruction_address + 2)
+            } else {
+                None
+            };
+            instruction_facts.push(memory_write(
+                instruction_address,
+                next_address,
+                1,
+                2,
+                4,
+                u32::try_from(transfer_index.saturating_mul(4)).unwrap(),
+            ));
+        }
+        let report = build_effect_graph_audit(instruction_facts);
         let bundle = build_effect_graph_summary_bundle_from_blocks(&execution_snapshot, &report, EffectInstructionSet::ARM7TDMI_THUMB, 1);
         let contracts = EffectGraphDenseMemoryExecutorContracts::from_bundle(&bundle);
         let plans = EffectGraphBulkMemoryPlans::from_bundle_and_contracts(&bundle, &contracts);
@@ -365,10 +402,15 @@ mod tests {
         )
     }
 
-    fn thumb_bulk_fill_test_rom() -> Vec<u8> {
+    fn thumb_bulk_fill_test_rom(transfer_count: u16) -> Vec<u8> {
+        const THUMB_STR_R2_R1_WORD_OFFSET_OPCODES: [u16; 4] = [0x600A, 0x604A, 0x608A, 0x60CA];
+
         let mut rom_bytes = vec![0xFF; 0x200];
-        rom_bytes[0x0000..0x0002].copy_from_slice(&0x600A_u16.to_le_bytes());
-        rom_bytes[0x0002..0x0004].copy_from_slice(&0x604A_u16.to_le_bytes());
+        for transfer_index in 0..usize::from(transfer_count) {
+            let opcode = THUMB_STR_R2_R1_WORD_OFFSET_OPCODES[transfer_index];
+            let rom_offset = transfer_index.saturating_mul(2);
+            rom_bytes[rom_offset..rom_offset + 2].copy_from_slice(&opcode.to_le_bytes());
+        }
         rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
         rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
         rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");

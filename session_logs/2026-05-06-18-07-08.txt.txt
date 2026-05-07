@@ -1,0 +1,24 @@
+Checkpoint: prepared bulk fills can run beyond the carried cursor pair.
+
+Context:
+- After adding the first prepared-fill execution regression, the next blocker was the run contract itself.
+- The prepared fill path could only build a contract when the active-tail cursor already carried the next cursor after one or two ops, which kept executable bulk-fill effects artificially tiny.
+
+Changes:
+- Added a block-store helper that can materialize the trusted active-tail cursor after an arbitrary validated op count from slab metadata without mutating the active cursor.
+- Exposed that helper through the machine active-block cursor facade for prepared effect execution.
+- Changed prepared bulk-fill run contracts to carry a validated consumed-op count instead of a pre-carried next cursor.
+- Updated prepared fill execution to use the block store cursor helper for each original instruction's timing cursor, then perform one bulk memory fill mutation and advance the active cursor over the whole consumed run.
+- Marked the old active-tail `trusted_next_tail_cursor_after_op_count` helper as test-only now that production prepared fills use the block-store path.
+- Added a four-Thumb-store prepared-fill regression that proves spans longer than the old carried cursor pair execute as one prepared fill and advance over all original stores.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_bulk_fill_run`
+- `cargo test -p emulation-gba-machine trusted_run_advance_carries_validated_active_tail_cursor`
+- `cargo test -p emulation-gba-machine bulk_memory_plan_execution`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next useful bite:
+- Add the copy-side prepared execution contract so dense graph-selected memcpy-style spans can execute the same way as fill spans instead of falling back after guard pass.

@@ -58,7 +58,6 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                     if let Some(prepared_fill_run_contract) = prepared_fill.try_build_run_contract(active_block_tail_cursor) {
                         let _prepared_fill_execution = prepared_fill_run_contract.prepared_fill();
                         let _prepared_fill_executed_instruction_count = prepared_fill_run_contract.executed_instruction_count();
-                        let _prepared_fill_next_tail_cursor = prepared_fill_run_contract.next_tail_cursor();
                         prepared_bulk_fill_run_contract = Some(prepared_fill_run_contract);
                     }
                 }
