@@ -1,0 +1,27 @@
+Checkpoint: prepared bulk fill execution regression.
+
+Context:
+- Continued the GBA executable effect-block path from the recent prepared bulk fill commits.
+- Previous work had added the run contract and direct-safe prepared fill executor.
+- The missing contract was a regression that proves the executor mutates memory once and skips over the original ARM/Thumb store instructions instead of falling back into per-op emulation.
+
+Changes:
+- Added `prepared_bulk_fill_run_writes_once_and_advances_over_original_store_ops` in `arm7tdmi_bulk_memory_plan_execution.rs`.
+- The test builds a valid tiny GBA ROM containing two Thumb STR instructions, warms the ROM block cache as a memory-effect tail, imports the static bulk fill plan, prepares the guarded fill, and executes the prepared active-tail run.
+- The regression verifies:
+  - the prepared run reports two executed instructions,
+  - the tail cursor is consumed,
+  - both destination WRAM words are written with the fill value,
+  - PC advances to the end of the original two-op block,
+  - prepared-fill performance counter increments once,
+  - fallback counter remains zero.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_bulk_fill_run_writes_once_and_advances_over_original_store_ops`
+- `cargo test -p emulation-gba-machine bulk_memory_plan_execution`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next useful bite:
+- Lift the prepared fill run contract beyond the current short cursor-carry shape so larger dense fill/copy spans can execute as one effect block without being limited to one or two original store operations.

@@ -145,11 +145,14 @@ const fn bulk_memory_plan_access_width(access_byte_width: u8) -> Option<Arm7tdmi
 #[cfg(test)]
 mod tests {
     use super::*;
+    use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
     use emulation_common_effect_graph::{
         EffectGraphBulkMemoryPlans, EffectGraphDenseMemoryExecutorContracts, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability,
         EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind, EffectGraphMemoryOperandShape,
         EffectGraphNormalizedRegion, EffectInstructionSet, build_effect_graph_audit, build_effect_graph_summary_bundle_from_blocks,
     };
+
+    use super::super::{GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiRomBlockWarmupCandidate};
 
     #[test]
     fn guarded_bulk_plan_execution_records_candidate_then_prepared_fill() {
@@ -229,6 +232,97 @@ mod tests {
         );
     }
 
+    #[test]
+    fn prepared_bulk_fill_run_writes_once_and_advances_over_original_store_ops() {
+        const ENTRY_ADDRESS: u32 = 0x0800_0000;
+        const DESTINATION_ADDRESS: u32 = 0x0200_0040;
+        const DATA_VALUE: u32 = 0x1122_3344;
+
+        let plan = bulk_fill_plan();
+        let mut machine = GbaMachine::new().unwrap();
+        machine
+            .load_cartridge_rom_bytes(&thumb_bulk_fill_test_rom())
+            .unwrap();
+        machine
+            .warm_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+                GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 2).with_memory_effect_start(),
+            )
+            .unwrap();
+        machine.import_static_arm7tdmi_bulk_memory_plans(&[GbaMachineArm7tdmiBulkMemoryPlanImport::new(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            plan,
+        )]);
+        machine.clear_active_arm7tdmi_block_cursor();
+        machine.set_execution_diagnostics_enabled(false);
+        machine.set_arm7tdmi_performance_counters_enabled(true);
+        machine.reset_arm7tdmi_performance_counters();
+        machine
+            .with_arm7tdmi_register_file_mut(|register_file| {
+                let mut program_status_register = register_file.program_status_register();
+                program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+                register_file.apply_cpsr(program_status_register)?;
+                register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, ENTRY_ADDRESS + 4)?;
+                register_file.write_register(1, DESTINATION_ADDRESS)?;
+                register_file.write_register(2, DATA_VALUE)
+            })
+            .unwrap();
+
+        let active_tail_cursor = machine
+            .activate_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, ENTRY_ADDRESS)
+            .unwrap()
+            .expect("expected active-tail cursor for warmed ROM bulk fill block");
+        assert_eq!(
+            machine
+                .executable_effect_block_runs_for_active_tail_cursor(active_tail_cursor)
+                .bulk_memory_plan(),
+            plan
+        );
+
+        let super::super::arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardResult::Pass(guard_snapshot) =
+            machine.guard_active_tail_bulk_memory_plan(plan)
+        else {
+            panic!("expected fill guard pass");
+        };
+        let GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedFill(prepared_fill) =
+            machine.try_execute_guarded_active_tail_bulk_memory_plan(plan, guard_snapshot)
+        else {
+            panic!("expected prepared fill");
+        };
+        let run_contract = prepared_fill
+            .try_build_run_contract(active_tail_cursor)
+            .expect("expected two-op fill contract to carry the trusted tail cursor");
+
+        let run_step = machine
+            .try_execute_prepared_bulk_fill_active_block_tail_run(run_contract, 64)
+            .unwrap()
+            .expect("expected prepared fill to execute inside the runtime budget");
+
+        assert_eq!(run_step.executed_instruction_count(), 2);
+        assert_eq!(run_step.next_tail_cursor(), None);
+        assert_eq!(machine.memory_map.read_word(DESTINATION_ADDRESS).unwrap(), DATA_VALUE);
+        assert_eq!(machine.memory_map.read_word(DESTINATION_ADDRESS + 4).unwrap(), DATA_VALUE);
+        assert_eq!(
+            machine
+                .arm7tdmi_register_file()
+                .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+                .unwrap(),
+            ENTRY_ADDRESS + 8
+        );
+        assert_eq!(
+            machine
+                .arm7tdmi_performance_counters()
+                .runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_fill_count(),
+            1
+        );
+        assert_eq!(
+            machine
+                .arm7tdmi_performance_counters()
+                .runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count(),
+            0
+        );
+    }
+
     fn bulk_fill_plan() -> EffectGraphBulkMemoryPlan {
         let rom_bytes = [0u8; 16];
         let execution_snapshot = emulation_common_effect_graph::EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
@@ -269,5 +363,21 @@ mod tests {
             next_address,
             EffectGraphInstructionEdges::empty(),
         )
+    }
+
+    fn thumb_bulk_fill_test_rom() -> Vec<u8> {
+        let mut rom_bytes = vec![0xFF; 0x200];
+        rom_bytes[0x0000..0x0002].copy_from_slice(&0x600A_u16.to_le_bytes());
+        rom_bytes[0x0002..0x0004].copy_from_slice(&0x604A_u16.to_le_bytes());
+        rom_bytes[0x00A0..0x00AC].copy_from_slice(b"TEST GAME\0\0\0");
+        rom_bytes[0x00AC..0x00B0].copy_from_slice(b"ABCE");
+        rom_bytes[0x00B0..0x00B2].copy_from_slice(b"01");
+        rom_bytes[0x00B2] = 0x96;
+        rom_bytes[0x00BC] = 3;
+        let header_sum = rom_bytes[0x00A0..=0x00BC]
+            .iter()
+            .fold(0u8, |running_sum, header_byte| running_sum.wrapping_add(*header_byte));
+        rom_bytes[0x00BD] = 0u8.wrapping_sub(header_sum).wrapping_sub(0x19);
+        rom_bytes
     }
 }
