@@ -12,21 +12,17 @@ use crate::{
 };
 use common_errors::DolrusError;
 use emulation_arm_core::ArmExecutionMode;
-use emulation_common_effect_graph::{
-    EffectGraphExecutableEffectBlockHandle, EffectGraphExecutableSpanEntryKind, EffectGraphExecutableSpanRecord, EffectGraphPreparedSummaryBundle,
-    EffectInstructionSet,
-};
+use emulation_common_effect_graph::{EffectGraphExecutableEffectBlockHandle, EffectGraphPreparedSummaryBundle, EffectInstructionSet};
 use emulation_gba_audio::GbaAudioStereoSample;
 use emulation_gba_cartridge::GbaCartridgeRomLoadPlan;
 use emulation_gba_machine::{
-    GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiRomBlockWarmupCandidate,
-    GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache, GbaMachineStepCollection,
+    GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiSharedRomBlockCache,
+    GbaMachineArm7tdmiSharedRomDecodeCache, GbaMachineStepCollection,
 };
 use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionStepOutcome};
 use emulation_session_types::SessionId;
 use std::{
     backtrace::Backtrace,
-    cmp::Ordering as CompareOrdering,
     env,
     panic::{self, AssertUnwindSafe},
     path::{Path, PathBuf},
@@ -49,8 +45,6 @@ const FRAME_BUFFER_SLOT_COUNT: usize = 3;
 const EFFECT_GRAPH_REFINEMENT_MIN_MISS_SAMPLE_COUNT: u64 = 1_024;
 const EFFECT_GRAPH_REFINEMENT_MIN_UNIQUE_MISS_SAMPLE_COUNT: usize = 8;
 const EFFECT_GRAPH_REFINEMENT_MIN_SEEDED_MISS_SAMPLE_COUNT: u64 = 64;
-const EFFECT_GRAPH_REFINEMENT_MAX_PREWARM_CANDIDATE_COUNT: usize = 64;
-const EFFECT_GRAPH_STARTUP_MAX_PREWARM_CANDIDATE_COUNT: usize = 64;
 
 pub type RuntimeGbaLinkedSessionAudioCallback = Arc<dyn Fn(&[GbaAudioStereoSample]) + Send + Sync>;
 
@@ -92,7 +86,6 @@ struct RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
     seeded_sample_count: u64,
     ignored_sample_count: u64,
     build_elapsed_nanoseconds: u64,
-    prewarm_candidates: Vec<GbaMachineArm7tdmiRomBlockWarmupCandidate>,
     bulk_memory_plan_imports: Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>,
     prepared_register_entry_imports: Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
     published: bool,
@@ -387,10 +380,9 @@ fn run_linked_session_worker(
     let collect_effect_graph_refinement_samples = step_collection.collect_effect_graph_refinement_samples();
     let collect_arm7tdmi_performance_counters = step_collection.collect_arm7tdmi_performance_counters();
     let mut effect_graph_refinement_worker = None;
-    record_effect_graph_startup_candidate_prewarm(
+    record_effect_graph_startup_static_imports(
         linked_session,
         startup_effect_graph_publication.current_analysis(),
-        &mut diagnostics_accumulator,
     )?;
 
     while !stop_requested.load(Ordering::Relaxed) {
@@ -507,7 +499,7 @@ fn run_linked_session_worker(
             if let Some(outcome) =
                 record_completed_effect_graph_refinement_publication_worker(&mut effect_graph_refinement_worker, &mut diagnostics_accumulator)
             {
-                record_effect_graph_refinement_candidate_prewarm(linked_session, outcome, &mut diagnostics_accumulator)?;
+                record_effect_graph_refinement_static_imports(linked_session, outcome)?;
             }
             diagnostics_accumulator.refresh_effect_graph_refinement_publication_state(effect_graph_refinement_worker.is_some());
             let diagnostics_snapshot = diagnostics_accumulator.snapshot();
@@ -558,7 +550,7 @@ fn run_linked_session_worker(
         if let Some(outcome) =
             record_effect_graph_refinement_publication_worker_join_result(effect_graph_refinement_worker.join(), &mut diagnostics_accumulator)
         {
-            record_effect_graph_refinement_candidate_prewarm(linked_session, outcome, &mut diagnostics_accumulator)?;
+            record_effect_graph_refinement_static_imports(linked_session, outcome)?;
         }
         diagnostics_accumulator.refresh_effect_graph_refinement_publication_state(false);
         write_diagnostics_snapshot(frame_state, diagnostics_accumulator.snapshot());
@@ -567,10 +559,9 @@ fn run_linked_session_worker(
     Ok(())
 }
 
-fn record_effect_graph_startup_candidate_prewarm(
+fn record_effect_graph_startup_static_imports(
     linked_session: &mut GbaLinkedSession,
     analysis: &RuntimeGbaEffectGraphStartupAnalysis,
-    diagnostics_accumulator: &mut RuntimeGbaLinkedSessionDiagnosticsAccumulator,
 ) -> Result<(), String> {
     let bulk_memory_plan_imports = effect_graph_bulk_memory_plan_imports(analysis);
     linked_session
@@ -589,30 +580,6 @@ fn record_effect_graph_startup_candidate_prewarm(
                 error.message()
             )
         })?;
-
-    let prewarm_candidates = effect_graph_prewarm_candidates(analysis, EFFECT_GRAPH_STARTUP_MAX_PREWARM_CANDIDATE_COUNT);
-    if prewarm_candidates.is_empty() {
-        return Ok(());
-    }
-
-    let warmup_outcome = linked_session
-        .warm_arm7tdmi_rom_block_cache_for_all_machines_with_outcome(&prewarm_candidates)
-        .map_err(|error| format!("Live linked GBA session startup effect graph ROM block prewarm failed: {}", error.message()))?;
-    let prewarm_candidate_instruction_count = prewarm_candidates
-        .iter()
-        .map(|candidate| u64::from(candidate.effect_instruction_count()))
-        .sum();
-    let memory_tail_candidate_count = memory_tail_prewarm_candidate_count(&prewarm_candidates);
-    diagnostics_accumulator.record_effect_graph_startup_prewarm(
-        prewarm_candidates.len(),
-        prewarm_candidate_instruction_count,
-        memory_tail_candidate_count,
-        warmup_outcome.success_count(),
-        warmup_outcome.memory_tail_success_count(),
-        warmup_outcome.memory_tail_direct_safe_success_count(),
-        warmup_outcome.memory_tail_direct_safe_instruction_count(),
-        warmup_outcome.memory_tail_direct_safe_max_instruction_count(),
-    );
 
     Ok(())
 }
@@ -654,10 +621,9 @@ fn record_effect_graph_refinement_publication_worker_join_result(
     Some(outcome)
 }
 
-fn record_effect_graph_refinement_candidate_prewarm(
+fn record_effect_graph_refinement_static_imports(
     linked_session: &mut GbaLinkedSession,
     outcome: RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome,
-    diagnostics_accumulator: &mut RuntimeGbaLinkedSessionDiagnosticsAccumulator,
 ) -> Result<(), String> {
     if !outcome.published {
         return Ok(());
@@ -668,38 +634,8 @@ fn record_effect_graph_refinement_candidate_prewarm(
     linked_session
         .import_static_arm7tdmi_prepared_register_entries_for_all_machines(&outcome.prepared_register_entry_imports)
         .map_err(|error| format!("Live linked GBA session effect graph prepared register entry import failed: {}", error.message()))?;
-    if outcome.prewarm_candidates.is_empty() {
-        return Ok(());
-    }
-
-    let warmup_outcome = linked_session
-        .warm_arm7tdmi_rom_block_cache_for_all_machines_with_outcome(&outcome.prewarm_candidates)
-        .map_err(|error| format!("Live linked GBA session effect graph ROM block prewarm failed: {}", error.message()))?;
-    let prewarm_candidate_instruction_count = outcome
-        .prewarm_candidates
-        .iter()
-        .map(|candidate| u64::from(candidate.effect_instruction_count()))
-        .sum();
-    let memory_tail_candidate_count = memory_tail_prewarm_candidate_count(&outcome.prewarm_candidates);
-    diagnostics_accumulator.record_effect_graph_refinement_publication_prewarm(
-        outcome.prewarm_candidates.len(),
-        prewarm_candidate_instruction_count,
-        memory_tail_candidate_count,
-        warmup_outcome.success_count(),
-        warmup_outcome.memory_tail_success_count(),
-        warmup_outcome.memory_tail_direct_safe_success_count(),
-        warmup_outcome.memory_tail_direct_safe_instruction_count(),
-        warmup_outcome.memory_tail_direct_safe_max_instruction_count(),
-    );
 
     Ok(())
-}
-
-fn memory_tail_prewarm_candidate_count(candidates: &[GbaMachineArm7tdmiRomBlockWarmupCandidate]) -> usize {
-    candidates
-        .iter()
-        .filter(|candidate| candidate.starts_at_memory_effect())
-        .count()
 }
 
 fn spawn_effect_graph_refinement_publication_worker(
@@ -721,7 +657,6 @@ fn spawn_effect_graph_refinement_publication_worker(
             build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_seed_addresses(rom_load_plan.visible_rom_bytes(), None, seed_addresses);
         let build_elapsed_nanoseconds = saturating_nanoseconds(build_started_at.elapsed());
         let seed_addresses = refined_analysis.seed_addresses();
-        let prewarm_candidates = effect_graph_prewarm_candidates(refined_analysis.startup_analysis(), EFFECT_GRAPH_REFINEMENT_MAX_PREWARM_CANDIDATE_COUNT);
         let bulk_memory_plan_imports = effect_graph_bulk_memory_plan_imports(refined_analysis.startup_analysis());
         let prepared_register_entry_imports = refined_analysis
             .startup_analysis()
@@ -732,7 +667,6 @@ fn spawn_effect_graph_refinement_publication_worker(
             seeded_sample_count: seed_addresses.seeded_sample_count(),
             ignored_sample_count: seed_addresses.ignored_sample_count(),
             build_elapsed_nanoseconds,
-            prewarm_candidates,
             bulk_memory_plan_imports,
             prepared_register_entry_imports,
             published: startup_effect_graph_publication.publish_refined_analysis(refined_analysis.into_startup_analysis()),
@@ -779,103 +713,12 @@ fn collect_effect_graph_bulk_memory_plan_imports(
     );
 }
 
-fn effect_graph_prewarm_candidates(
-    analysis: &RuntimeGbaEffectGraphStartupAnalysis,
-    max_candidate_count: usize,
-) -> Vec<GbaMachineArm7tdmiRomBlockWarmupCandidate> {
-    let mut candidates = Vec::new();
-    collect_effect_graph_refinement_prewarm_candidates(analysis.arm_linear_bundle().executable_spans(), &mut candidates);
-    collect_effect_graph_refinement_prewarm_candidates(analysis.thumb_linear_bundle().executable_spans(), &mut candidates);
-    finalize_effect_graph_prewarm_candidates(candidates, max_candidate_count)
-}
-
 fn effect_instruction_set_execution_mode(instruction_set: EffectInstructionSet) -> Option<ArmExecutionMode> {
     match instruction_set {
         EffectInstructionSet::ARM7TDMI_ARM => Some(ArmExecutionMode::Arm),
         EffectInstructionSet::ARM7TDMI_THUMB => Some(ArmExecutionMode::Thumb),
         _ => None,
     }
-}
-
-fn finalize_effect_graph_prewarm_candidates(
-    mut candidates: Vec<GbaMachineArm7tdmiRomBlockWarmupCandidate>,
-    max_candidate_count: usize,
-) -> Vec<GbaMachineArm7tdmiRomBlockWarmupCandidate> {
-    sort_effect_graph_prewarm_candidates(&mut candidates);
-    dedup_effect_graph_prewarm_candidates_by_key(&mut candidates);
-    candidates.truncate(max_candidate_count);
-    candidates
-}
-
-const fn arm_execution_mode_dedup_key(execution_mode: ArmExecutionMode) -> u8 {
-    match execution_mode {
-        ArmExecutionMode::Arm => 0,
-        ArmExecutionMode::Thumb => 1,
-    }
-}
-
-fn effect_graph_prewarm_candidate_dedup_key(candidate: GbaMachineArm7tdmiRomBlockWarmupCandidate) -> (u32, u8) {
-    (candidate.instruction_address(), arm_execution_mode_dedup_key(candidate.execution_mode()))
-}
-
-fn sort_effect_graph_prewarm_candidates(candidates: &mut [GbaMachineArm7tdmiRomBlockWarmupCandidate]) {
-    candidates.sort_by(compare_effect_graph_prewarm_candidate_priority);
-}
-
-fn dedup_effect_graph_prewarm_candidates_by_key(candidates: &mut Vec<GbaMachineArm7tdmiRomBlockWarmupCandidate>) {
-    candidates.sort_by(|left_candidate, right_candidate| {
-        effect_graph_prewarm_candidate_dedup_key(*left_candidate)
-            .cmp(&effect_graph_prewarm_candidate_dedup_key(*right_candidate))
-            .then_with(|| compare_effect_graph_prewarm_candidate_priority(left_candidate, right_candidate))
-    });
-    candidates.dedup_by_key(|candidate| effect_graph_prewarm_candidate_dedup_key(*candidate));
-    sort_effect_graph_prewarm_candidates(candidates);
-}
-
-fn compare_effect_graph_prewarm_candidate_priority(
-    left: &GbaMachineArm7tdmiRomBlockWarmupCandidate,
-    right: &GbaMachineArm7tdmiRomBlockWarmupCandidate,
-) -> CompareOrdering {
-    right
-        .has_memory_effect()
-        .cmp(&left.has_memory_effect())
-        .then_with(|| {
-            left.starts_at_memory_effect()
-                .cmp(&right.starts_at_memory_effect())
-        })
-        .then_with(|| {
-            right
-                .effect_instruction_count()
-                .cmp(&left.effect_instruction_count())
-        })
-        .then_with(|| left.instruction_address().cmp(&right.instruction_address()))
-        .then_with(|| {
-            left.execution_mode()
-                .instruction_width_bytes()
-                .cmp(&right.execution_mode().instruction_width_bytes())
-        })
-}
-
-fn collect_effect_graph_refinement_prewarm_candidates(
-    executable_spans: &[EffectGraphExecutableSpanRecord],
-    candidates: &mut Vec<GbaMachineArm7tdmiRomBlockWarmupCandidate>,
-) {
-    candidates.extend(executable_spans.iter().copied().filter_map(|executable_span| {
-        let execution_mode = effect_instruction_set_execution_mode(executable_span.instruction_set())?;
-        let instruction_address = u32::try_from(executable_span.entry_address()).ok()?;
-        let candidate = GbaMachineArm7tdmiRomBlockWarmupCandidate::new(
-            instruction_address,
-            execution_mode,
-            u16::try_from(executable_span.instruction_count()).unwrap_or(u16::MAX),
-        );
-        if executable_span.entry_kind() == EffectGraphExecutableSpanEntryKind::FirstMemoryEffect {
-            Some(candidate.with_memory_effect_start())
-        } else if executable_span.has_memory_effect() {
-            Some(candidate.with_memory_effect())
-        } else {
-            Some(candidate)
-        }
-    }));
 }
 
 fn saturating_nanoseconds(duration: Duration) -> u64 {
@@ -1032,14 +875,10 @@ fn find_writable_published_frame_slot_index<Frame>(
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        dedup_effect_graph_prewarm_candidates_by_key, effect_graph_bulk_memory_plan_imports, find_writable_published_frame_slot_index,
-        sort_effect_graph_prewarm_candidates,
-    };
+    use super::{effect_graph_bulk_memory_plan_imports, find_writable_published_frame_slot_index};
     use crate::build_runtime_gba_effect_graph_startup_analysis;
     use emulation_arm_core::ArmExecutionMode;
     use emulation_common_effect_graph::EffectGraphBulkMemoryPlanKind;
-    use emulation_gba_machine::GbaMachineArm7tdmiRomBlockWarmupCandidate;
     use std::sync::Arc;
 
     #[test]
@@ -1060,48 +899,6 @@ mod tests {
         let writable_slot_index = find_writable_published_frame_slot_index(&published_frames, 0);
 
         assert_eq!(writable_slot_index, None);
-    }
-
-    #[test]
-    fn effect_graph_prewarm_sort_prefers_summary_entries_before_memory_tails() {
-        let mut candidates = [
-            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0000, ArmExecutionMode::Thumb, 64).with_memory_effect(),
-            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0040, ArmExecutionMode::Thumb, 8).with_memory_effect_start(),
-            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0080, ArmExecutionMode::Thumb, 64),
-        ];
-
-        sort_effect_graph_prewarm_candidates(&mut candidates);
-
-        assert_eq!(candidates[0].instruction_address(), 0x0800_0000);
-        assert_eq!(candidates[1].instruction_address(), 0x0800_0040);
-        assert_eq!(candidates[2].instruction_address(), 0x0800_0080);
-    }
-
-    #[test]
-    fn effect_graph_prewarm_candidate_marks_memory_tail_warmup() {
-        let candidate = GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0040, ArmExecutionMode::Thumb, 8).with_memory_effect_start();
-
-        assert!(candidate.starts_at_memory_effect());
-        assert!(candidate.has_memory_effect());
-        assert_eq!(candidate.instruction_address(), 0x0800_0040);
-    }
-
-    #[test]
-    fn effect_graph_prewarm_dedup_preserves_ranked_candidate_when_duplicates_are_not_adjacent() {
-        let mut candidates = vec![
-            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0000, ArmExecutionMode::Thumb, 64).with_memory_effect_start(),
-            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0040, ArmExecutionMode::Thumb, 32).with_memory_effect_start(),
-            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0000, ArmExecutionMode::Thumb, 128).with_memory_effect(),
-            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0040, ArmExecutionMode::Arm, 16).with_memory_effect_start(),
-        ];
-
-        dedup_effect_graph_prewarm_candidates_by_key(&mut candidates);
-
-        assert_eq!(candidates.len(), 3);
-        assert_eq!(candidates[0].instruction_address(), 0x0800_0000);
-        assert!(!candidates[0].starts_at_memory_effect());
-        assert_eq!(candidates[1].instruction_address(), 0x0800_0040);
-        assert_eq!(candidates[2].execution_mode(), ArmExecutionMode::Arm);
     }
 
     #[test]

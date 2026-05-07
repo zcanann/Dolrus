@@ -1,0 +1,26 @@
+Removed live effect-graph block-cache prewarm.
+
+What changed:
+- Removed startup/refinement calls that warmed old ARM7TDMI ROM block-cache candidates from effect graph spans.
+- Removed the now-stale prewarm helper tests/functions from `runtime-gba-session`.
+- Kept static register prepared-entry imports and static bulk memory plan imports.
+- Kept the public smoke fields for prewarm counters so captures show `0/0` instead of losing longitudinal visibility.
+
+Measurement:
+- `captures/gba-boot-smoke-mario-luigi-static-register-no-block-prewarm-2026-05-07.json`
+- Status: `VisibleProgress`
+- `startup_prewarm=0/0`, refinement `prewarm=0/0`
+- `prepared_entries=612536/6144`
+- `prepared_exec=6144/14336/max4`
+- `prepared_fallbacks=0`
+- `generic_runtime=3373`
+- `first_nonblank_ms=16`
+
+Interpretation:
+- The static PC-keyed register prepared path remains meaningful without startup/refinement active-tail block-cache prewarm.
+- Preproved active-tail/direct-safe counters dropped as expected because the old prewarm proof path is no longer feeding them.
+- The next old dependency is memory-effect execution still flowing through active-tail/direct-safe probes rather than prepared-owned memory ops built from the static dense memory contracts and bulk plans.
+
+Verification so far:
+- `cargo test -p runtime-gba-session --no-default-features`
+- Mario & Luigi three-second performance-counter smoke above.

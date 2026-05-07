@@ -1328,33 +1328,6 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             .saturating_add(1);
     }
 
-    pub(crate) fn record_effect_graph_startup_prewarm(
-        &mut self,
-        candidate_count: usize,
-        candidate_instruction_count: u64,
-        memory_tail_candidate_count: usize,
-        success_count: usize,
-        memory_tail_success_count: usize,
-        memory_tail_direct_safe_success_count: usize,
-        memory_tail_direct_safe_instruction_count: u64,
-        memory_tail_direct_safe_max_instruction_count: u16,
-    ) {
-        self.snapshot.effect_graph_startup_prewarm_candidate_count = candidate_count;
-        self.snapshot
-            .effect_graph_startup_prewarm_candidate_instruction_count = candidate_instruction_count;
-        self.snapshot
-            .effect_graph_startup_prewarm_memory_tail_candidate_count = memory_tail_candidate_count;
-        self.snapshot.effect_graph_startup_prewarm_success_count = success_count;
-        self.snapshot
-            .effect_graph_startup_prewarm_memory_tail_success_count = memory_tail_success_count;
-        self.snapshot
-            .effect_graph_startup_prewarm_memory_tail_direct_safe_success_count = memory_tail_direct_safe_success_count;
-        self.snapshot
-            .effect_graph_startup_prewarm_memory_tail_direct_safe_instruction_count = memory_tail_direct_safe_instruction_count;
-        self.snapshot
-            .effect_graph_startup_prewarm_memory_tail_direct_safe_max_instruction_count = memory_tail_direct_safe_max_instruction_count;
-    }
-
     pub(crate) fn refresh_effect_graph_refinement_publication_state(
         &mut self,
         pending: bool,
@@ -1385,35 +1358,6 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             .effect_graph_refinement_publication_seeded_sample_count = seeded_sample_count;
         self.snapshot
             .effect_graph_refinement_publication_ignored_sample_count = ignored_sample_count;
-    }
-
-    pub(crate) fn record_effect_graph_refinement_publication_prewarm(
-        &mut self,
-        candidate_count: usize,
-        candidate_instruction_count: u64,
-        memory_tail_candidate_count: usize,
-        success_count: usize,
-        memory_tail_success_count: usize,
-        memory_tail_direct_safe_success_count: usize,
-        memory_tail_direct_safe_instruction_count: u64,
-        memory_tail_direct_safe_max_instruction_count: u16,
-    ) {
-        self.snapshot
-            .effect_graph_refinement_publication_prewarm_candidate_count = candidate_count;
-        self.snapshot
-            .effect_graph_refinement_publication_prewarm_candidate_instruction_count = candidate_instruction_count;
-        self.snapshot
-            .effect_graph_refinement_publication_prewarm_memory_tail_candidate_count = memory_tail_candidate_count;
-        self.snapshot
-            .effect_graph_refinement_publication_prewarm_success_count = success_count;
-        self.snapshot
-            .effect_graph_refinement_publication_prewarm_memory_tail_success_count = memory_tail_success_count;
-        self.snapshot
-            .effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_success_count = memory_tail_direct_safe_success_count;
-        self.snapshot
-            .effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_instruction_count = memory_tail_direct_safe_instruction_count;
-        self.snapshot
-            .effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_max_instruction_count = memory_tail_direct_safe_max_instruction_count;
     }
 
     fn record_runtime_state(
