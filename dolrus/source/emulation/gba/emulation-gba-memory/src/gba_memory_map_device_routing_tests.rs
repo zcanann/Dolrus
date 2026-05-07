@@ -184,6 +184,45 @@ fn direct_safe_bulk_copy_copies_contiguous_work_ram_words() {
 }
 
 #[test]
+fn direct_safe_bulk_copy_copies_common_case_rom_to_work_ram_words() {
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    rom_bytes[0x1234..0x123C].copy_from_slice(&[0x44, 0x33, 0x22, 0x11, 0x88, 0x77, 0x66, 0x55]);
+    memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+    let surface = memory_map
+        .direct_safe_bulk_copy_surface(0x0800_1234, 0x0200_0040, Arm7tdmiMemoryAccessWidth::Word, 2)
+        .unwrap();
+
+    assert_eq!(
+        surface,
+        GbaMemoryMapDirectSafeBulkCopySurface::new(
+            GbaMemoryMapDirectSafeBulkCopySourceSurface::Rom {
+                cartridge_local_address: 0x1234,
+            },
+            GbaMemoryMapDirectSafeBulkCopyDestinationSurface::Ewram { local_address: 0x40 },
+        )
+    );
+
+    memory_map
+        .copy_direct_safe_bulk_value(surface, Arm7tdmiMemoryAccessWidth::Word, 2)
+        .unwrap();
+
+    assert_eq!(
+        memory_map
+            .load(0x0200_0040, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x1122_3344
+    );
+    assert_eq!(
+        memory_map
+            .load(0x0200_0044, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x5566_7788
+    );
+}
+
+#[test]
 fn direct_safe_bulk_copy_rejects_mirrored_wraps_and_partial_overlaps() {
     let memory_map = GbaMemoryMap::new().unwrap();
 
@@ -199,6 +238,22 @@ fn direct_safe_bulk_copy_rejects_mirrored_wraps_and_partial_overlaps() {
         memory_map
             .direct_safe_bulk_copy_surface(0x0200_0010, 0x0200_0010, Arm7tdmiMemoryAccessWidth::Word, 3)
             .is_some()
+    );
+}
+
+#[test]
+fn direct_safe_bulk_copy_rejects_rom_open_bus_and_hardware_fallback_ranges() {
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+    let rom_bytes = build_test_cartridge_rom_with_rtc_signature(0x0002_0000);
+    memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+    assert_eq!(
+        memory_map.direct_safe_bulk_copy_surface(0x0801_FFFC, 0x0200_0040, Arm7tdmiMemoryAccessWidth::Word, 2),
+        None
+    );
+    assert_eq!(
+        memory_map.direct_safe_bulk_copy_surface(0x0800_00C4, 0x0200_0040, Arm7tdmiMemoryAccessWidth::Word, 1),
+        None
     );
 }
 

@@ -928,7 +928,15 @@ impl GbaCartridge {
         local_address: u32,
         byte_count: u32,
     ) -> bool {
-        let end_local_address = local_address + byte_count - 1;
+        if byte_count == 0 {
+            return false;
+        }
+        let Some(end_local_address) = local_address
+            .checked_add(byte_count)
+            .and_then(|end_exclusive| end_exclusive.checked_sub(1))
+        else {
+            return true;
+        };
         if self.provisioned_e_reader() && end_local_address >= GBA_CARTRIDGE_E_READER_ROM_REGISTER_LOCAL_START_ADDRESS {
             return true;
         }
@@ -952,6 +960,21 @@ impl GbaCartridge {
         }
 
         false
+    }
+
+    pub fn read_common_case_rom_bytes(
+        &self,
+        local_address: u32,
+        byte_count: usize,
+    ) -> Option<&[u8]> {
+        let byte_count_u32 = u32::try_from(byte_count).ok()?;
+        let local_address_index = usize::try_from(local_address).ok()?;
+        let end_local_address_index = local_address_index.checked_add(byte_count)?;
+        if end_local_address_index > self.visible_rom_byte_count || self.rom_read_requires_byte_fallback(local_address, byte_count_u32) {
+            return None;
+        }
+
+        self.rom_bytes.get(local_address_index..end_local_address_index)
     }
 
     pub fn read_common_case_rom_halfword_aligned(

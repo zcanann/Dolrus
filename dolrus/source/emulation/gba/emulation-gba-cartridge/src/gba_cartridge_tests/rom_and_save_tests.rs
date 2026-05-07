@@ -158,6 +158,18 @@ fn reads_aligned_halfwords_and_words_directly_from_rom_bytes() {
 }
 
 #[test]
+fn exposes_common_case_visible_rom_byte_ranges() {
+    let mut cartridge = GbaCartridge::new();
+    let mut rom_bytes = build_test_rom(0x0002_0000);
+    rom_bytes[0x1234..0x1238].copy_from_slice(&[0x5A, 0xC3, 0x17, 0xE4]);
+
+    cartridge.load_rom_bytes(&rom_bytes).unwrap();
+
+    assert_eq!(cartridge.read_common_case_rom_bytes(0x0000_1234, 4).unwrap(), &[0x5A, 0xC3, 0x17, 0xE4]);
+    assert_eq!(cartridge.read_common_case_rom_bytes(0x0001_FFFE, 4), None);
+}
+
+#[test]
 fn composes_open_bus_bytes_for_aligned_reads_past_visible_rom_size() {
     let mut cartridge = GbaCartridge::new();
     let rom_bytes = build_test_rom(0x0002_0000);

@@ -1,0 +1,26 @@
+Session focus:
+- Continued the executable effect-block / dense memory execution push from `docs/architecture/gba-performance-next-architecture-wins.md`.
+- Rechecked the previous session direction and the prepared bulk-copy diagnostics before adding more executor code, because the short Mario & Luigi counter smoke showed `bulk_plan_probes=245693/0` and `exec_prepared_copy=0`.
+
+Changes:
+- Added `GbaCartridge::read_common_case_rom_bytes`, a contiguous visible-ROM byte-range contract that reuses the same conservative fallback gates as direct common-case ROM byte/halfword/word reads.
+- Hardened `rom_read_requires_byte_fallback` against zero/overflow byte counts so range-oriented callers can fail closed.
+- Extended `GbaMemoryMapDirectSafeBulkCopySourceSurface` with a `Rom { cartridge_local_address }` source and allowed direct-safe bulk copy from common-case ROM into EWRAM/IWRAM.
+- Added regressions proving:
+  - common-case ROM byte ranges are exposed only inside visible ROM.
+  - ROM-to-WRAM direct-safe bulk copy copies the expected words.
+  - ROM open-bus edges and RTC/GPIO fallback ranges are rejected.
+- Captured `captures/gba-boot-smoke-mario-luigi-prepared-copy-diagnostics-2026-05-06.json` before the contract and `captures/gba-boot-smoke-mario-luigi-rom-source-bulk-copy-contract-2026-05-06.json` after the contract.
+- Updated the architecture wins log with the ROM-source bulk-copy contract checkpoint.
+
+Verification:
+- `cargo test -p emulation-gba-cartridge exposes_common_case_visible_rom_byte_ranges`
+- `cargo test -p emulation-gba-memory direct_safe_bulk_copy`
+- `cargo test -p emulation-gba-machine prepared_bulk_copy_run_copies_once_and_advances_over_original_load_store_pairs`
+- `cargo test --workspace`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 1 --step-collection performance-counters --scenario tap-a-start --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-rom-source-bulk-copy-contract-2026-05-06.json"`
+
+Result:
+- The ROM-source contract is in place and tested.
+- The short debug Mario & Luigi smoke still reports `bulk_plan_probes=256248/0`, `fill:0`, `copy:0`, `exec_prepared_copy=0`.
+- That confirms the next dense-memory work is upstream of prepared-copy execution: current live hot shapes include block-memory candidates, but `EffectGraphBulkMemoryPlans` only emits fill/copy plans. The next promising slice is to either lower profitable block-memory/table-init contracts into executable dense effects or add explicit attribution showing why those dense candidates do not become executable effect blocks.

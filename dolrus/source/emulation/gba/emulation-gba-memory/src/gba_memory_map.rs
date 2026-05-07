@@ -63,6 +63,7 @@ pub enum GbaMemoryMapDirectSafeBulkFillSurface {
 pub enum GbaMemoryMapDirectSafeBulkCopySourceSurface {
     Ewram { local_address: u32 },
     Iwram { local_address: u32 },
+    Rom { cartridge_local_address: u32 },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -647,6 +648,7 @@ impl GbaMemoryMap {
         transfer_count: u32,
     ) -> Option<GbaMemoryMapDirectSafeBulkCopySurface> {
         let transfer_byte_count = transfer_byte_count(access_width, transfer_count)?;
+        let transfer_byte_count_usize = usize::try_from(transfer_byte_count).ok()?;
         let aligned_source_address = access_width.aligned_address(normalize_bus_address(source_address));
         let source = match aligned_source_address >> 24 {
             0x02 => direct_safe_bulk_copy_local_address(
@@ -665,6 +667,13 @@ impl GbaMemoryMap {
                 transfer_byte_count,
             )
             .map(|local_address| GbaMemoryMapDirectSafeBulkCopySourceSurface::Iwram { local_address }),
+            0x08..=0x0C => {
+                let cartridge_local_address = self.common_visible_rom_local_address(aligned_source_address)?;
+                self.cartridge()
+                    .ok()?
+                    .read_common_case_rom_bytes(cartridge_local_address, transfer_byte_count_usize)?;
+                Some(GbaMemoryMapDirectSafeBulkCopySourceSurface::Rom { cartridge_local_address })
+            }
             _ => None,
         }?;
         let aligned_destination_address = access_width.aligned_address(normalize_bus_address(destination_address));
@@ -920,6 +929,11 @@ impl GbaMemoryMap {
             GbaMemoryMapDirectSafeBulkCopySourceSurface::Iwram { local_address } => self
                 .iwram()?
                 .read_local_bytes_to_vec(local_address, byte_count)?,
+            GbaMemoryMapDirectSafeBulkCopySourceSurface::Rom { cartridge_local_address } => self
+                .cartridge()?
+                .read_common_case_rom_bytes(cartridge_local_address, byte_count)
+                .ok_or_else(|| DolrusError::new("GBA memory map direct-safe bulk copy ROM source is no longer common-case visible ROM"))?
+                .to_vec(),
         };
         match surface.destination() {
             GbaMemoryMapDirectSafeBulkCopyDestinationSurface::Ewram { local_address } => self.ewram_mut()?.write_local_bytes(local_address, &bytes),
