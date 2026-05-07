@@ -1,0 +1,28 @@
+Continued after commit f551b59c.
+
+Correction:
+- Removed the runtime hot-hit prepared-entry prewarm loop.
+- It was the wrong architecture: it used foreground samples to patch missing prepared-entry coverage and caused generic runtime flushes to jump in the prior capture.
+- Tried an unbounded startup prewarm over every analyzed executable span as a direct "cover the ASM range" experiment, but it timed out after ten minutes because it still uses old block-cache compilation for every candidate.
+
+Current capture:
+- `captures/gba-boot-smoke-mario-luigi-no-runtime-hot-prewarm-2026-05-07.json`
+  - `VisibleProgress`
+  - `prepared_entries=596838/360`
+  - `prepared_exec=360/360/max1`
+  - `prepared_fallbacks=0`
+  - `generic_runtime=3643`
+
+Why:
+- Covering static ROM code is right, but the implementation must not mean compiling/warming active-tail blocks for the entire ROM at startup.
+- The next architecture move is a cheap static import of prepared-owned effect ops keyed by `{pc, mode}`, with unsupported/dynamic/RAM PCs falling back to normal instruction execution.
+
+Verification:
+- `cargo test -p runtime-gba-session effect_graph_prewarm --no-default-features`
+- `cargo test -p runtime-gba-session effect_graph_bulk_memory_plan_imports --no-default-features`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-no-runtime-hot-prewarm-2026-05-07.json"`
+
+Next:
+- Build prepared-owned op storage/import from `EffectGraphPreparedSummaryBundle` or a slimmer static lowering table.
+- Make `PreparedEffectBlockEntry` execute those imported ops directly without activating an active-tail cursor.
+- Keep normal instruction execution as the fallback for RAM, BIOS, dynamic, unsupported, or stale PCs.
