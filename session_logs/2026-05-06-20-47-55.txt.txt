@@ -1,0 +1,16 @@
+Continued after commit 56212794.
+
+Win:
+- Renamed the prepared CPU step source from PreparedEffectBlockTail to PreparedEffectBlockEntry.
+- Updated prepared-entry source selection, runtime-proof predicates, tests, and the architecture wins doc to use entry terminology.
+
+Why:
+- The prepared front door is now PC-keyed and carries an execution contract. Naming it as a tail kept the stale active-tail architecture in the foreground model. Active-tail remains a backend/fallback implementation detail for now, but the step source now says "entry".
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_effect_block --no-default-features
+- cargo fmt --all
+- cargo test --workspace
+
+Next:
+- Add prepared-owned op/effect storage or a prepared-owned op view so the register-only prepared entry no longer has to construct an active-tail run to execute.

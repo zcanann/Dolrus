@@ -402,7 +402,7 @@ enum GbaMachineArm7tdmiInstructionExecutionSource {
     StandardWithPosition(GbaMachineArm7tdmiStandardExecutionSource),
     ActiveBlockTail(GbaMachineArm7tdmiActiveBlockTailCursor),
     TrustedActiveBlockTail(GbaMachineArm7tdmiActiveBlockTailCursor),
-    PreparedEffectBlockTail {
+    PreparedEffectBlockEntry {
         cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         remaining_op_count: u16,
         static_exit_program_counter: u32,
@@ -813,7 +813,7 @@ fn execute_arm7tdmi_instruction_budget(
         let mut batched_instruction_runtime_cycle_count = 0;
         let mut batched_instruction_runtime_quiet_window = GbaMachineLocalQuietWindowProof::default();
         loop {
-            if let GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail {
+            if let GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockEntry {
                 cursor,
                 remaining_op_count,
                 static_exit_program_counter,
@@ -865,7 +865,7 @@ fn execute_arm7tdmi_instruction_budget(
                 }
                 GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(cursor)
                 | GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(cursor)
-                | GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail { cursor, .. }
+                | GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockEntry { cursor, .. }
                 | GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, .. } => Some(cursor.decoded_instruction()),
             };
             let mut cached_decoded_instruction_hint = cached_decoded_instruction;
@@ -907,10 +907,10 @@ fn execute_arm7tdmi_instruction_budget(
 
             let prepared_effect_block_entry = matches!(
                 current_instruction_source,
-                GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail { .. }
+                GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockEntry { .. }
             );
             let runtime_safe_tail_entry = match current_instruction_source {
-                GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail {
+                GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockEntry {
                     cursor, remaining_op_count, ..
                 }
                 | GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, remaining_op_count }
@@ -983,7 +983,7 @@ fn execute_arm7tdmi_instruction_budget(
                     carried_next_tail_cursor = Some(next_tail_cursor);
                     instruction_step
                 }
-                GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail { cursor, .. } => {
+                GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockEntry { cursor, .. } => {
                     machine
                         .arm7tdmi_performance_counters
                         .record_prepared_effect_block_entry_fallback();

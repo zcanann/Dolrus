@@ -26,7 +26,7 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
                 .record_prepared_effect_block_entry_fallback();
             return Ok(active_block_tail_execution_source_from_cursor(prepared_tail_cursor));
         }
-        return Ok(GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail {
+        return Ok(GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockEntry {
             cursor: prepared_tail_cursor,
             remaining_op_count,
             static_exit_program_counter: standard_execution_source.instruction_address().wrapping_add(
@@ -67,7 +67,7 @@ pub(super) fn instruction_source_is_runtime_prebatchable(
 ) -> bool {
     match instruction_source {
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
-        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail { .. } => true,
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockEntry { .. } => true,
         GbaMachineArm7tdmiInstructionExecutionSource::Standard
         | GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
         | GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(_)
@@ -81,7 +81,7 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window(
 ) -> bool {
     match instruction_source {
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
-        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail { .. } => true,
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockEntry { .. } => true,
         GbaMachineArm7tdmiInstructionExecutionSource::Standard
         | GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
         | GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(_)
@@ -102,7 +102,7 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window_with_direct_safe
     if matches!(
         instruction_source,
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
-            | GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail { .. }
+            | GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockEntry { .. }
     ) {
         return Ok(false);
     }
@@ -252,7 +252,7 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window_with_safe_io_sto
     if matches!(
         instruction_source,
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
-            | GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail { .. }
+            | GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockEntry { .. }
     ) {
         return Ok(false);
     }
@@ -643,7 +643,7 @@ pub(super) fn instruction_source_is_dma_quiet(
 ) -> bool {
     match instruction_source {
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
-        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail { .. } => true,
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockEntry { .. } => true,
         GbaMachineArm7tdmiInstructionExecutionSource::Standard
         | GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
         | GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(_)

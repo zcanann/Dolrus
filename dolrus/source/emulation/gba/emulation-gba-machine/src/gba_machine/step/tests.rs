@@ -57,7 +57,7 @@ fn prepared_effect_block_source_is_selected_by_current_pc() {
 
     let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
 
-    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail {
+    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockEntry {
         cursor,
         remaining_op_count,
         static_exit_program_counter,
@@ -92,7 +92,7 @@ fn prepared_effect_block_source_executes_and_advances_pc() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail {
+    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockEntry {
         cursor,
         remaining_op_count,
         static_exit_program_counter,
