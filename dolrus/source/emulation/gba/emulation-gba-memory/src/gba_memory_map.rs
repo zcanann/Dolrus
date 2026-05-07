@@ -59,6 +59,41 @@ pub enum GbaMemoryMapDirectSafeBulkFillSurface {
     Iwram { local_address: u32 },
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMemoryMapDirectSafeBulkCopySourceSurface {
+    Ewram { local_address: u32 },
+    Iwram { local_address: u32 },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMemoryMapDirectSafeBulkCopyDestinationSurface {
+    Ewram { local_address: u32 },
+    Iwram { local_address: u32 },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct GbaMemoryMapDirectSafeBulkCopySurface {
+    source: GbaMemoryMapDirectSafeBulkCopySourceSurface,
+    destination: GbaMemoryMapDirectSafeBulkCopyDestinationSurface,
+}
+
+impl GbaMemoryMapDirectSafeBulkCopySurface {
+    pub const fn new(
+        source: GbaMemoryMapDirectSafeBulkCopySourceSurface,
+        destination: GbaMemoryMapDirectSafeBulkCopyDestinationSurface,
+    ) -> Self {
+        Self { source, destination }
+    }
+
+    pub const fn source(self) -> GbaMemoryMapDirectSafeBulkCopySourceSurface {
+        self.source
+    }
+
+    pub const fn destination(self) -> GbaMemoryMapDirectSafeBulkCopyDestinationSurface {
+        self.destination
+    }
+}
+
 const GBA_BIOS_START_ADDRESS: u32 = 0x0000_0000;
 const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
 
@@ -604,6 +639,61 @@ impl GbaMemoryMap {
         }
     }
 
+    pub fn direct_safe_bulk_copy_surface(
+        &self,
+        source_address: u32,
+        destination_address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        transfer_count: u32,
+    ) -> Option<GbaMemoryMapDirectSafeBulkCopySurface> {
+        let transfer_byte_count = transfer_byte_count(access_width, transfer_count)?;
+        let aligned_source_address = access_width.aligned_address(normalize_bus_address(source_address));
+        let source = match aligned_source_address >> 24 {
+            0x02 => direct_safe_bulk_copy_local_address(
+                aligned_source_address,
+                GBA_EWRAM_START_ADDRESS,
+                GBA_EWRAM_LOCAL_MASK,
+                GBA_EWRAM_BYTE_COUNT,
+                transfer_byte_count,
+            )
+            .map(|local_address| GbaMemoryMapDirectSafeBulkCopySourceSurface::Ewram { local_address }),
+            0x03 => direct_safe_bulk_copy_local_address(
+                aligned_source_address,
+                GBA_IWRAM_START_ADDRESS,
+                GBA_IWRAM_LOCAL_MASK,
+                GBA_IWRAM_BYTE_COUNT,
+                transfer_byte_count,
+            )
+            .map(|local_address| GbaMemoryMapDirectSafeBulkCopySourceSurface::Iwram { local_address }),
+            _ => None,
+        }?;
+        let aligned_destination_address = access_width.aligned_address(normalize_bus_address(destination_address));
+        let destination = match aligned_destination_address >> 24 {
+            0x02 => direct_safe_bulk_copy_local_address(
+                aligned_destination_address,
+                GBA_EWRAM_START_ADDRESS,
+                GBA_EWRAM_LOCAL_MASK,
+                GBA_EWRAM_BYTE_COUNT,
+                transfer_byte_count,
+            )
+            .map(|local_address| GbaMemoryMapDirectSafeBulkCopyDestinationSurface::Ewram { local_address }),
+            0x03 => direct_safe_bulk_copy_local_address(
+                aligned_destination_address,
+                GBA_IWRAM_START_ADDRESS,
+                GBA_IWRAM_LOCAL_MASK,
+                GBA_IWRAM_BYTE_COUNT,
+                transfer_byte_count,
+            )
+            .map(|local_address| GbaMemoryMapDirectSafeBulkCopyDestinationSurface::Iwram { local_address }),
+            _ => None,
+        }?;
+        if direct_safe_bulk_copy_surface_has_partial_overlap(source, destination, transfer_byte_count) {
+            return None;
+        }
+
+        Some(GbaMemoryMapDirectSafeBulkCopySurface::new(source, destination))
+    }
+
     pub fn load_direct_safe_word(
         &self,
         surface: GbaMemoryMapDirectSafeLoadSurface,
@@ -810,6 +900,30 @@ impl GbaMemoryMap {
             GbaMemoryMapDirectSafeBulkFillSurface::Iwram { local_address } => self
                 .iwram_mut()?
                 .fill_local_pattern(local_address, pattern, repeat_count),
+        }
+    }
+
+    pub fn copy_direct_safe_bulk_value(
+        &mut self,
+        surface: GbaMemoryMapDirectSafeBulkCopySurface,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        transfer_count: u32,
+    ) -> Result<(), DolrusError> {
+        let transfer_byte_count =
+            transfer_byte_count(access_width, transfer_count).ok_or_else(|| DolrusError::new("GBA memory map direct-safe bulk copy byte count overflowed"))?;
+        let byte_count =
+            usize::try_from(transfer_byte_count).map_err(|_| DolrusError::new("GBA memory map direct-safe bulk copy byte count exceeded host usize"))?;
+        let bytes = match surface.source() {
+            GbaMemoryMapDirectSafeBulkCopySourceSurface::Ewram { local_address } => self
+                .ewram()?
+                .read_local_bytes_to_vec(local_address, byte_count)?,
+            GbaMemoryMapDirectSafeBulkCopySourceSurface::Iwram { local_address } => self
+                .iwram()?
+                .read_local_bytes_to_vec(local_address, byte_count)?,
+        };
+        match surface.destination() {
+            GbaMemoryMapDirectSafeBulkCopyDestinationSurface::Ewram { local_address } => self.ewram_mut()?.write_local_bytes(local_address, &bytes),
+            GbaMemoryMapDirectSafeBulkCopyDestinationSurface::Iwram { local_address } => self.iwram_mut()?.write_local_bytes(local_address, &bytes),
         }
     }
 
@@ -2240,6 +2354,56 @@ fn direct_safe_bulk_fill_local_address(
     }
 
     Some(local_address)
+}
+
+fn direct_safe_bulk_copy_local_address(
+    aligned_address: u32,
+    start_address: u32,
+    local_mask: u32,
+    region_byte_count: usize,
+    transfer_byte_count: u32,
+) -> Option<u32> {
+    direct_safe_bulk_fill_local_address(aligned_address, start_address, local_mask, region_byte_count, transfer_byte_count)
+}
+
+fn direct_safe_bulk_copy_surface_has_partial_overlap(
+    source: GbaMemoryMapDirectSafeBulkCopySourceSurface,
+    destination: GbaMemoryMapDirectSafeBulkCopyDestinationSurface,
+    transfer_byte_count: u32,
+) -> bool {
+    match (source, destination) {
+        (
+            GbaMemoryMapDirectSafeBulkCopySourceSurface::Ewram {
+                local_address: source_local_address,
+            },
+            GbaMemoryMapDirectSafeBulkCopyDestinationSurface::Ewram {
+                local_address: destination_local_address,
+            },
+        )
+        | (
+            GbaMemoryMapDirectSafeBulkCopySourceSurface::Iwram {
+                local_address: source_local_address,
+            },
+            GbaMemoryMapDirectSafeBulkCopyDestinationSurface::Iwram {
+                local_address: destination_local_address,
+            },
+        ) => source_local_address != destination_local_address && local_ranges_overlap(source_local_address, destination_local_address, transfer_byte_count),
+        _ => false,
+    }
+}
+
+fn local_ranges_overlap(
+    first_start: u32,
+    second_start: u32,
+    byte_count: u32,
+) -> bool {
+    let Some(first_end_exclusive) = first_start.checked_add(byte_count) else {
+        return true;
+    };
+    let Some(second_end_exclusive) = second_start.checked_add(byte_count) else {
+        return true;
+    };
+    first_start < second_end_exclusive && second_start < first_end_exclusive
 }
 
 fn direct_safe_dma_register_halfword_local_address(aligned_address: u32) -> Option<u16> {

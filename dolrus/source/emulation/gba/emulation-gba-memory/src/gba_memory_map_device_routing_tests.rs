@@ -10,7 +10,10 @@ use crate::gba_memory_map_test_support::{
     begin_dma_eeprom_read, build_test_cartridge_rom, build_test_cartridge_rom_with_rtc_signature, build_test_cartridge_rom_with_save_signature,
     expected_open_bus_byte, read_dma_eeprom_block, write_dma_eeprom_block,
 };
-use crate::{GbaMemoryMap, GbaMemoryMapDirectSafeBulkFillSurface, GbaMemoryMapDirectSafeLoadSurface};
+use crate::{
+    GbaMemoryMap, GbaMemoryMapDirectSafeBulkCopyDestinationSurface, GbaMemoryMapDirectSafeBulkCopySourceSurface, GbaMemoryMapDirectSafeBulkCopySurface,
+    GbaMemoryMapDirectSafeBulkFillSurface, GbaMemoryMapDirectSafeLoadSurface,
+};
 
 const GBA_OAM_BYTE_COUNT: u32 = 0x0000_0400;
 
@@ -128,6 +131,74 @@ fn direct_safe_bulk_fill_rejects_mirrored_work_ram_wraps() {
     assert_eq!(
         memory_map.direct_safe_bulk_fill_surface(0x0300_7FFE, Arm7tdmiMemoryAccessWidth::Halfword, 2),
         None
+    );
+}
+
+#[test]
+fn direct_safe_bulk_copy_copies_contiguous_work_ram_words() {
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+    memory_map
+        .store(0x0200_0010, Arm7tdmiMemoryAccessWidth::Word, 0x1122_3344)
+        .unwrap();
+    memory_map
+        .store(0x0200_0014, Arm7tdmiMemoryAccessWidth::Word, 0x5566_7788)
+        .unwrap();
+    memory_map
+        .store(0x0200_0018, Arm7tdmiMemoryAccessWidth::Word, 0x99AA_BBCC)
+        .unwrap();
+
+    let surface = memory_map
+        .direct_safe_bulk_copy_surface(0x0200_0010, 0x0300_0020, Arm7tdmiMemoryAccessWidth::Word, 3)
+        .unwrap();
+
+    assert_eq!(
+        surface,
+        GbaMemoryMapDirectSafeBulkCopySurface::new(
+            GbaMemoryMapDirectSafeBulkCopySourceSurface::Ewram { local_address: 0x10 },
+            GbaMemoryMapDirectSafeBulkCopyDestinationSurface::Iwram { local_address: 0x20 },
+        )
+    );
+
+    memory_map
+        .copy_direct_safe_bulk_value(surface, Arm7tdmiMemoryAccessWidth::Word, 3)
+        .unwrap();
+
+    assert_eq!(
+        memory_map
+            .load(0x0300_0020, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x1122_3344
+    );
+    assert_eq!(
+        memory_map
+            .load(0x0300_0024, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x5566_7788
+    );
+    assert_eq!(
+        memory_map
+            .load(0x0300_0028, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x99AA_BBCC
+    );
+}
+
+#[test]
+fn direct_safe_bulk_copy_rejects_mirrored_wraps_and_partial_overlaps() {
+    let memory_map = GbaMemoryMap::new().unwrap();
+
+    assert_eq!(
+        memory_map.direct_safe_bulk_copy_surface(0x0203_FFFC, 0x0300_0020, Arm7tdmiMemoryAccessWidth::Word, 2),
+        None
+    );
+    assert_eq!(
+        memory_map.direct_safe_bulk_copy_surface(0x0200_0010, 0x0200_0014, Arm7tdmiMemoryAccessWidth::Word, 3),
+        None
+    );
+    assert!(
+        memory_map
+            .direct_safe_bulk_copy_surface(0x0200_0010, 0x0200_0010, Arm7tdmiMemoryAccessWidth::Word, 3)
+            .is_some()
     );
 }
 

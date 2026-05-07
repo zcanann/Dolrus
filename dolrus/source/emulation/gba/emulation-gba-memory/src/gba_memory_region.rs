@@ -100,6 +100,45 @@ impl GbaMemoryRegion {
         Ok(())
     }
 
+    pub(crate) fn read_local_bytes_to_vec(
+        &self,
+        local_address: u32,
+        byte_count: usize,
+    ) -> Result<Vec<u8>, DolrusError> {
+        let local_index = local_address as usize;
+        let local_end_index = local_index
+            .checked_add(byte_count)
+            .ok_or_else(|| DolrusError::new(format!("{} read byte count overflowed", self.region_name)))?;
+        Ok(self
+            .bytes
+            .get(local_index..local_end_index)
+            .ok_or_else(|| out_of_range_error(self.region_name, local_address))?
+            .to_vec())
+    }
+
+    pub(crate) fn write_local_bytes(
+        &mut self,
+        local_address: u32,
+        bytes: &[u8],
+    ) -> Result<(), DolrusError> {
+        if self.write_policy == GbaMemoryWritePolicy::ReadOnly {
+            return Err(DolrusError::new(format!(
+                "{} is read-only at local address 0x{local_address:08X}",
+                self.region_name
+            )));
+        }
+
+        let local_index = local_address as usize;
+        let local_end_index = local_index
+            .checked_add(bytes.len())
+            .ok_or_else(|| DolrusError::new(format!("{} write byte count overflowed", self.region_name)))?;
+        self.bytes
+            .get_mut(local_index..local_end_index)
+            .ok_or_else(|| out_of_range_error(self.region_name, local_address))?
+            .copy_from_slice(bytes);
+        Ok(())
+    }
+
     pub(crate) fn write_local_halfword_aligned(
         &mut self,
         local_address: u32,

@@ -1,0 +1,27 @@
+Checkpoint: direct-safe WRAM bulk copy surfaces.
+
+Context:
+- Prepared fill execution can now consume longer dense memory-effect spans.
+- The copy side still needs a direct memory-map primitive before the machine executor can lower copy plans into memcpy-style effects.
+
+Changes:
+- Added `GbaMemoryMapDirectSafeBulkCopySurface` with explicit source and destination surfaces for EWRAM/IWRAM.
+- Added `direct_safe_bulk_copy_surface` to prove contiguous non-wrapping WRAM copy ranges.
+- Added `copy_direct_safe_bulk_value` to copy a proven range as one memory-map operation.
+- Added byte-slice helpers on `GbaMemoryRegion` for direct bulk reads/writes.
+- Rejected mirrored WRAM wraps and partial same-region overlaps. Exact same source/destination is allowed as a no-op-equivalent copy.
+- Exported the new copy surface types from `emulation-gba-memory`.
+- Added routing tests for EWRAM-to-IWRAM word copies and conservative rejection cases.
+
+Deliberate limit:
+- ROM-to-WRAM copy is not included yet. It needs a cartridge common-case ROM slice contract that excludes GPIO, e-reader, tilt, and open-bus fallback windows before it can be trusted as a bulk memcpy source.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-memory direct_safe_bulk_copy`
+- `cargo test -p emulation-gba-memory`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next useful bite:
+- Wire these direct-safe copy surfaces into `arm7tdmi_bulk_memory_plan_execution.rs` as prepared copy executions, then add an active-tail regression proving a graph copy plan mutates once and advances over the original load/store pairs.
