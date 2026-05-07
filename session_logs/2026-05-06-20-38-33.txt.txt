@@ -1,0 +1,28 @@
+Continued the prepared-effect-block architecture slice from the PC-keyed front door checkpoint.
+
+Context read:
+- README.md and docs/architecture/dependency-rules.md per runbook.
+- docs/architecture/gba-performance-next-architecture-wins.md.
+- Recent logs 2026-05-06-19-53-43 and 2026-05-06-19-32-26.
+- Recent commits around the prepared-effect entry correction.
+
+Win:
+- Added a dedicated prepared-entry register-only runner in emulation-gba-machine.
+- PreparedEffectBlockTail now executes through the normal ARM7TDMI step loop instead of only being selected as a source marker.
+- The runner clamps execution to the prepared register-tape op count and records prepared-entry execution/fallback counters.
+- The step loop consumes the prepared run cycles through the normal runtime service path, handles overrun, and continues from the returned active-tail cursor.
+- Added focused regressions proving:
+  - the current PC selects the prepared entry,
+  - the prepared helper executes a warmed two-op Thumb ROM block and advances PC,
+  - machine.step enters that prepared block from the current PC and records one prepared execution.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md with the checkpoint.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_effect_block --no-default-features
+- cargo test -p emulation-gba-machine --no-default-features
+- cargo fmt --all
+- cargo test --workspace
+- git diff --check only reported the repository's normal CRLF warnings.
+
+Next:
+- The front door is now both PC-keyed and executable for minimal register-only blocks. Continue by replacing the reused active-tail backend with a real straight-line prepared effect block shape that owns static PC advance, then broaden into direct-safe memory/table-init/copy/fill only through this entry path.

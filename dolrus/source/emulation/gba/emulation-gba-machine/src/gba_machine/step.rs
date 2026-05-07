@@ -812,6 +812,44 @@ fn execute_arm7tdmi_instruction_budget(
         let mut batched_instruction_runtime_cycle_count = 0;
         let mut batched_instruction_runtime_quiet_window = GbaMachineLocalQuietWindowProof::default();
         loop {
+            if let GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail { cursor, remaining_op_count } = current_instruction_source {
+                if let Some(prepared_run_step) = machine.execute_prepared_register_only_effect_block_entry_run(cursor, available_cycles, remaining_op_count)? {
+                    let run_cycle_count = prepared_run_step.cycle_count();
+                    if run_cycle_count == 0 {
+                        return Err(DolrusError::new("gba machine ARM7TDMI timing recorded a zero-cycle prepared effect block run"));
+                    }
+                    arm7tdmi_step_summary.executed_instruction_count = arm7tdmi_step_summary
+                        .executed_instruction_count
+                        .checked_add(prepared_run_step.executed_instruction_count())
+                        .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI instruction count overflowed during prepared effect block run"))?;
+                    let consumed_run_cycle_count = run_cycle_count.min(available_cycles);
+                    consume_machine_active_cycles(machine, &mut arm7tdmi_step_summary, consumed_run_cycle_count)?;
+                    service_runtime_step_cycles(
+                        machine,
+                        machine_step_outcome,
+                        &mut arm7tdmi_step_summary,
+                        &mut runtime_boundary_accumulator,
+                        consumed_run_cycle_count,
+                        step_collection,
+                    )?;
+                    if run_cycle_count > available_cycles {
+                        machine.arm7tdmi_cycle_overrun = run_cycle_count - available_cycles;
+                        available_cycles = 0;
+                        break;
+                    }
+
+                    available_cycles -= run_cycle_count;
+                    if available_cycles == 0 {
+                        break;
+                    }
+                    let Some(next_tail_cursor) = prepared_run_step.next_tail_cursor() else {
+                        break;
+                    };
+                    current_instruction_source = active_block_tail_execution_source_from_cursor(next_tail_cursor);
+                    continue;
+                }
+            }
+
             let cached_decoded_instruction = match current_instruction_source {
                 GbaMachineArm7tdmiInstructionExecutionSource::Standard => machine.peek_cached_arm7tdmi_decoded_instruction_for_current_execution()?,
                 GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source) => {

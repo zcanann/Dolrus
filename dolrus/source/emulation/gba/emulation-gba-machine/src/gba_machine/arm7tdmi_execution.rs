@@ -4288,6 +4288,37 @@ impl GbaMachine {
         )))
     }
 
+    pub(super) fn execute_prepared_register_only_effect_block_entry_run(
+        &mut self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        max_cycle_count: u32,
+        max_op_count: u16,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        let prepared_register_run_op_count = self
+            .executable_effect_block_runs_for_active_tail_cursor(active_block_tail_cursor)
+            .register_tape()
+            .map(|run| run.op_count())
+            .unwrap_or_default()
+            .min(max_op_count);
+        if prepared_register_run_op_count == 0 {
+            self.arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_fallback();
+            return Ok(None);
+        }
+
+        let run_step =
+            self.execute_register_only_cached_arm7tdmi_active_block_tail_run(active_block_tail_cursor, max_cycle_count, prepared_register_run_op_count, true)?;
+        if let Some(run_step) = &run_step {
+            self.arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_execution(run_step.executed_instruction_count());
+        } else {
+            self.arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_fallback();
+        }
+
+        Ok(run_step)
+    }
+
     pub(super) fn try_execute_prepared_bulk_fill_active_block_tail_run(
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedBulkFillRunContract,
