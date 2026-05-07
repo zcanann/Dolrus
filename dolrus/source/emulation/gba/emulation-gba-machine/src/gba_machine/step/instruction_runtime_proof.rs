@@ -5,8 +5,7 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
 ) -> Result<GbaMachineArm7tdmiInstructionExecutionSource, DolrusError> {
     let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
     let prepared_entry_op_count = machine
-        .executable_effect_block_runs_for_execution_address(standard_execution_source.instruction_address(), standard_execution_source.execution_mode())
-        .prepared_entry_op_count();
+        .prepared_register_entry_op_count_for_execution_address(standard_execution_source.instruction_address(), standard_execution_source.execution_mode());
     machine
         .arm7tdmi_performance_counters
         .record_prepared_effect_block_entry_lookup(prepared_entry_op_count);

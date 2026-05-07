@@ -3,6 +3,11 @@ use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph::EffectGraphBulkMemoryPlan;
 
 pub(super) const GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION: u32 = 0;
+const GBA_ARM7TDMI_STATIC_ROM_BASE_ADDRESS: u32 = 0x0800_0000;
+const GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_BYTE_COUNT: usize = 4096;
+const GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT: usize = GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_BYTE_COUNT / 2;
+
+type GbaMachineArm7tdmiPreparedRegisterEntryPage = Box<[u16; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockKey {
@@ -170,10 +175,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockBackend {
         GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(self.register_tape_op_count)
     }
 
-    pub(super) const fn prepared_entry_op_count(self) -> u16 {
-        self.register_tape_op_count
-    }
-
     fn record_run(
         &mut self,
         run: GbaMachineArm7tdmiExecutableEffectBlockRun,
@@ -194,6 +195,8 @@ pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockTable {
     keys: Vec<GbaMachineArm7tdmiExecutableEffectBlockKey>,
     backend_handles: Vec<ArenaHandle>,
     backend_arena: Arena<GbaMachineArm7tdmiExecutableEffectBlockBackend>,
+    arm_prepared_register_entry_pages: Vec<Option<GbaMachineArm7tdmiPreparedRegisterEntryPage>>,
+    thumb_prepared_register_entry_pages: Vec<Option<GbaMachineArm7tdmiPreparedRegisterEntryPage>>,
 }
 
 impl GbaMachineArm7tdmiExecutableEffectBlockTable {
@@ -201,6 +204,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.keys.clear();
         self.backend_handles.clear();
         self.backend_arena.reset();
+        self.arm_prepared_register_entry_pages.clear();
+        self.thumb_prepared_register_entry_pages.clear();
     }
 
     pub(super) fn reserve_static_run_capacity(
@@ -223,6 +228,10 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         execution_mode: ArmExecutionMode,
         run: GbaMachineArm7tdmiExecutableEffectBlockRun,
     ) {
+        if run.kind() == GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape {
+            self.record_static_prepared_register_entry(instruction_address, execution_mode, run.op_count());
+        }
+
         let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode);
         match self.keys.binary_search(&key) {
             Ok(block_index) => {
@@ -253,6 +262,58 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .map(|backend_handle| *self.backend_arena.get(*backend_handle))
             .unwrap_or_default()
     }
+
+    pub(super) fn prepared_register_entry_op_count(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> u16 {
+        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
+            return 0;
+        };
+        self.prepared_register_entry_pages(execution_mode)
+            .get(page_index)
+            .and_then(Option::as_ref)
+            .map(|page| page[slot_index])
+            .unwrap_or_default()
+    }
+
+    fn record_static_prepared_register_entry(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        op_count: u16,
+    ) {
+        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
+            return;
+        };
+        let pages = self.prepared_register_entry_pages_mut(execution_mode);
+        if pages.len() <= page_index {
+            pages.resize_with(page_index.saturating_add(1), || None);
+        }
+        let page = pages[page_index].get_or_insert_with(|| Box::new([0; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]));
+        page[slot_index] = page[slot_index].max(op_count);
+    }
+
+    fn prepared_register_entry_pages(
+        &self,
+        execution_mode: ArmExecutionMode,
+    ) -> &[Option<GbaMachineArm7tdmiPreparedRegisterEntryPage>] {
+        match execution_mode {
+            ArmExecutionMode::Arm => &self.arm_prepared_register_entry_pages,
+            ArmExecutionMode::Thumb => &self.thumb_prepared_register_entry_pages,
+        }
+    }
+
+    fn prepared_register_entry_pages_mut(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+    ) -> &mut Vec<Option<GbaMachineArm7tdmiPreparedRegisterEntryPage>> {
+        match execution_mode {
+            ArmExecutionMode::Arm => &mut self.arm_prepared_register_entry_pages,
+            ArmExecutionMode::Thumb => &mut self.thumb_prepared_register_entry_pages,
+        }
+    }
 }
 
 const fn execution_mode_key(execution_mode: ArmExecutionMode) -> u8 {
@@ -260,6 +321,20 @@ const fn execution_mode_key(execution_mode: ArmExecutionMode) -> u8 {
         ArmExecutionMode::Arm => 0,
         ArmExecutionMode::Thumb => 1,
     }
+}
+
+fn prepared_register_entry_page_slot(
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+) -> Option<(usize, usize)> {
+    let local_offset = instruction_address.checked_sub(GBA_ARM7TDMI_STATIC_ROM_BASE_ADDRESS)? as usize;
+    let instruction_width = execution_mode.instruction_width_bytes() as usize;
+    if local_offset % instruction_width != 0 {
+        return None;
+    }
+    let page_index = local_offset / GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_BYTE_COUNT;
+    let page_byte_offset = local_offset % GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_BYTE_COUNT;
+    Some((page_index, page_byte_offset / instruction_width))
 }
 
 #[cfg(test)]
@@ -356,15 +431,11 @@ mod tests {
         );
 
         assert_eq!(
-            table
-                .static_runs(0x0800_0000, ArmExecutionMode::Thumb)
-                .prepared_entry_op_count(),
+            table.prepared_register_entry_op_count(0x0800_0000, ArmExecutionMode::Thumb),
             0
         );
         assert_eq!(
-            table
-                .static_runs(0x0800_0002, ArmExecutionMode::Thumb)
-                .prepared_entry_op_count(),
+            table.prepared_register_entry_op_count(0x0800_0002, ArmExecutionMode::Thumb),
             3
         );
     }

@@ -1,0 +1,19 @@
+Session: sparse PC table for prepared register entries
+
+Changes:
+- Added sparse ROM-page prepared register-entry tables to GbaMachineArm7tdmiExecutableEffectBlockTable.
+- Prepared register entry lookup now keys directly by PC and ARM/Thumb mode and returns zero for no entry.
+- The per-instruction prepared-entry source path now uses this sparse PC table instead of the mixed executable-effect-block binary search.
+- The old static run table remains for legacy active-tail direct-memory metadata until prepared memory/block-memory runners replace that path.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_effect_block passed.
+- cargo test -p emulation-gba-machine arm7tdmi_effect_block passed.
+- cargo test --workspace passed from dolrus/.
+- Brother Bear & The Lion King 8s smoke stayed visible-progress.
+- Smoke capture: captures/gba-boot-smoke-2-games-brother-bear-lion-king-sparse-prepared-pc-table-2026-05-07.json
+
+Measurement notes:
+- Prepared-register hits remain tiny for this title: roughly 1.6k hits over 10.3M lookups in the 8s smoke.
+- Hot effect-graph shape is still thumb:087FFA9A-087FFAB0, 11 instructions, straight_line_block_memory_effect, block_memory_candidate.
+- Runtime pressure remains Thumb block data transfer to VRAM via old active-tail/direct-safe fallback, so the next real speed target is a prepared block-memory runner keyed by PC.

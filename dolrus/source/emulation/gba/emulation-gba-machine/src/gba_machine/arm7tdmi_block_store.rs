@@ -1705,6 +1705,15 @@ impl GbaMachineArm7tdmiBlockStore {
             .static_runs(instruction_address, execution_mode)
     }
 
+    fn prepared_register_entry_op_count(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> u16 {
+        self.executable_effect_blocks
+            .prepared_register_entry_op_count(instruction_address, execution_mode)
+    }
+
     fn execution_region_proof_is_current(
         &self,
         proof: Arm7tdmiBlockExecutionRegionProof,
@@ -2633,6 +2642,15 @@ impl GbaMachine {
     ) -> GbaMachineArm7tdmiExecutableEffectBlockBackend {
         self.arm7tdmi_block_store
             .executable_effect_block_runs(instruction_address, execution_mode)
+    }
+
+    pub(super) fn prepared_register_entry_op_count_for_execution_address(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> u16 {
+        self.arm7tdmi_block_store
+            .prepared_register_entry_op_count(instruction_address, execution_mode)
     }
 
     pub(super) fn executable_effect_block_runs_for_active_tail_cursor(
