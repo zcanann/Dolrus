@@ -4293,6 +4293,7 @@ impl GbaMachine {
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         max_cycle_count: u32,
         max_op_count: u16,
+        static_exit_program_counter: u32,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         let prepared_register_run_op_count = self
             .executable_effect_block_runs_for_active_tail_cursor(active_block_tail_cursor)
@@ -4309,6 +4310,16 @@ impl GbaMachine {
         let run_step =
             self.execute_register_only_cached_arm7tdmi_active_block_tail_run(active_block_tail_cursor, max_cycle_count, prepared_register_run_op_count, true)?;
         if let Some(run_step) = &run_step {
+            if run_step.executed_instruction_count() == u32::from(prepared_register_run_op_count) {
+                let actual_exit_address = self
+                    .arm7tdmi_register_file
+                    .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
+                if actual_exit_address != static_exit_program_counter {
+                    return Err(DolrusError::new(format!(
+                        "gba machine prepared register-only effect block exited at {actual_exit_address:08X} instead of static exit {static_exit_program_counter:08X}"
+                    )));
+                }
+            }
             self.arm7tdmi_performance_counters
                 .record_prepared_effect_block_entry_execution(run_step.executed_instruction_count());
         } else {

@@ -29,6 +29,13 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
         return Ok(GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail {
             cursor: prepared_tail_cursor,
             remaining_op_count,
+            static_exit_program_counter: standard_execution_source.instruction_address().wrapping_add(
+                u32::from(remaining_op_count).saturating_add(2).saturating_mul(
+                    standard_execution_source
+                        .execution_mode()
+                        .instruction_width_bytes(),
+                ),
+            ),
         });
     }
 

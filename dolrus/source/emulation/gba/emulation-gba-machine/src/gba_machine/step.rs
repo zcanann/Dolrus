@@ -405,6 +405,7 @@ enum GbaMachineArm7tdmiInstructionExecutionSource {
     PreparedEffectBlockTail {
         cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         remaining_op_count: u16,
+        static_exit_program_counter: u32,
     },
     RuntimeSafeActiveBlockTail {
         cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
@@ -812,8 +813,15 @@ fn execute_arm7tdmi_instruction_budget(
         let mut batched_instruction_runtime_cycle_count = 0;
         let mut batched_instruction_runtime_quiet_window = GbaMachineLocalQuietWindowProof::default();
         loop {
-            if let GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail { cursor, remaining_op_count } = current_instruction_source {
-                if let Some(prepared_run_step) = machine.execute_prepared_register_only_effect_block_entry_run(cursor, available_cycles, remaining_op_count)? {
+            if let GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail {
+                cursor,
+                remaining_op_count,
+                static_exit_program_counter,
+            } = current_instruction_source
+            {
+                if let Some(prepared_run_step) =
+                    machine.execute_prepared_register_only_effect_block_entry_run(cursor, available_cycles, remaining_op_count, static_exit_program_counter)?
+                {
                     let run_cycle_count = prepared_run_step.cycle_count();
                     if run_cycle_count == 0 {
                         return Err(DolrusError::new("gba machine ARM7TDMI timing recorded a zero-cycle prepared effect block run"));
@@ -902,7 +910,9 @@ fn execute_arm7tdmi_instruction_budget(
                 GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail { .. }
             );
             let runtime_safe_tail_entry = match current_instruction_source {
-                GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail { cursor, remaining_op_count }
+                GbaMachineArm7tdmiInstructionExecutionSource::PreparedEffectBlockTail {
+                    cursor, remaining_op_count, ..
+                }
                 | GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, remaining_op_count }
                     if current_runtime_quiet_window.is_some() && prebatchable_instruction && remaining_op_count != 0 =>
                 {

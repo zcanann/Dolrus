@@ -1,0 +1,21 @@
+Continued immediately after commit 8482231a.
+
+Win:
+- PreparedEffectBlockTail now carries an explicit static exit program-counter contract for full register-only prepared entries.
+- The exit PC is computed from the current instruction address, execution mode width, prepared op count, and ARM7TDMI pipeline bias.
+- The prepared register-entry runner validates that a full prepared execution lands on that static PC before recording prepared-entry execution counters.
+- Focused tests now assert the expected static exit PC for the warmed two-op Thumb entry.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md with the checkpoint.
+
+Why:
+- The previous checkpoint proved PC-keyed prepared entries execute. This one starts moving the representation toward "entry PC -> summarized effects -> committed exit PC" instead of treating PC advance as only an active-tail side effect.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_effect_block --no-default-features
+- cargo test -p emulation-gba-machine --no-default-features
+- cargo fmt --all
+- cargo test --workspace
+- git diff --check only reported normal CRLF warnings.
+
+Next:
+- Replace the cursor-backed register tape with prepared-owned effect storage or a prepared-owned op view, then broaden through direct-safe memory only behind the same PC-keyed prepared entry.
