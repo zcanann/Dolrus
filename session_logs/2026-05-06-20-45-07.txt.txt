@@ -1,0 +1,18 @@
+Continued after commit 4da6c47a.
+
+Win:
+- Removed the prepared register-entry runner's second executable-effect metadata query from the active cursor.
+- The PC-keyed prepared source is now the single place that decides the prepared op count and static exit PC for this path.
+- The runner treats that selected op count as its contract, executes it through the current register-effect backend, validates the static exit on full runs, and records prepared-entry execution/fallback counters.
+- Updated docs/architecture/gba-performance-next-architecture-wins.md with the checkpoint.
+
+Why:
+- This deletes another piece of the stale cursor-side "maybe prepared" architecture. A prepared entry miss now falls back before execution-source selection, and a hit proceeds as a selected prepared block.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_effect_block --no-default-features
+- cargo fmt --all
+- cargo test --workspace
+
+Next:
+- Introduce prepared-owned op/effect storage for register-only blocks so execution no longer depends on active-tail run construction, then wire direct-safe memory through the same PC-keyed prepared entry.

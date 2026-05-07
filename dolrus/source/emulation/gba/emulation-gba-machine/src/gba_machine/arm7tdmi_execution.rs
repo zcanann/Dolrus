@@ -4292,15 +4292,9 @@ impl GbaMachine {
         &mut self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         max_cycle_count: u32,
-        max_op_count: u16,
+        prepared_register_run_op_count: u16,
         static_exit_program_counter: u32,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        let prepared_register_run_op_count = self
-            .executable_effect_block_runs_for_active_tail_cursor(active_block_tail_cursor)
-            .register_tape()
-            .map(|run| run.op_count())
-            .unwrap_or_default()
-            .min(max_op_count);
         if prepared_register_run_op_count == 0 {
             self.arm7tdmi_performance_counters
                 .record_prepared_effect_block_entry_fallback();
