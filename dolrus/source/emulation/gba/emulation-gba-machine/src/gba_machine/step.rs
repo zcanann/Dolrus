@@ -408,6 +408,12 @@ enum GbaMachineArm7tdmiInstructionExecutionSource {
         remaining_op_count: u16,
         static_exit_program_counter: u32,
     },
+    PreparedStaticBlockMemoryEntry {
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        remaining_op_count: u16,
+        static_exit_program_counter: u32,
+    },
     RuntimeSafeActiveBlockTail {
         cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         remaining_op_count: u16,
@@ -814,21 +820,40 @@ fn execute_arm7tdmi_instruction_budget(
         let mut batched_instruction_runtime_cycle_count = 0;
         let mut batched_instruction_runtime_quiet_window = GbaMachineLocalQuietWindowProof::default();
         loop {
-            if let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
-                instruction_address,
-                execution_mode,
-                remaining_op_count,
-                static_exit_program_counter,
-            } = current_instruction_source
-            {
+            if matches!(
+                current_instruction_source,
+                GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. }
+                    | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
+            ) {
                 let mut prepared_runtime_quiet_window = machine_local_runtime_quiet_window(machine, available_cycles)?;
-                if let Some(prepared_run_step) = machine.execute_prepared_static_register_only_effect_block_entry_run(
-                    instruction_address,
-                    execution_mode,
-                    available_cycles,
-                    remaining_op_count,
-                    static_exit_program_counter,
-                )? {
+                let prepared_run_step = match current_instruction_source {
+                    GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
+                        instruction_address,
+                        execution_mode,
+                        remaining_op_count,
+                        static_exit_program_counter,
+                    } => machine.execute_prepared_static_register_only_effect_block_entry_run(
+                        instruction_address,
+                        execution_mode,
+                        available_cycles,
+                        remaining_op_count,
+                        static_exit_program_counter,
+                    )?,
+                    GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
+                        instruction_address,
+                        execution_mode,
+                        remaining_op_count,
+                        static_exit_program_counter,
+                    } => machine.execute_prepared_static_block_memory_effect_block_entry_run(
+                        instruction_address,
+                        execution_mode,
+                        available_cycles,
+                        remaining_op_count,
+                        static_exit_program_counter,
+                    )?,
+                    _ => None,
+                };
+                if let Some(prepared_run_step) = prepared_run_step {
                     let run_cycle_count = prepared_run_step.cycle_count();
                     if run_cycle_count == 0 {
                         return Err(DolrusError::new("gba machine ARM7TDMI timing recorded a zero-cycle prepared static effect block run"));
@@ -864,6 +889,9 @@ fn execute_arm7tdmi_instruction_budget(
                     machine.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(standard_execution_source)?
                 }
                 GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. } => {
+                    machine.peek_cached_arm7tdmi_decoded_instruction_for_current_execution()?
+                }
+                GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. } => {
                     machine.peek_cached_arm7tdmi_decoded_instruction_for_current_execution()?
                 }
                 GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(cursor)
@@ -910,6 +938,7 @@ fn execute_arm7tdmi_instruction_budget(
             let prepared_effect_block_entry = matches!(
                 current_instruction_source,
                 GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. }
+                    | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
             );
             let runtime_safe_tail_entry = match current_instruction_source {
                 GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, remaining_op_count }
@@ -983,6 +1012,12 @@ fn execute_arm7tdmi_instruction_budget(
                     instruction_step
                 }
                 GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. } => {
+                    machine
+                        .arm7tdmi_performance_counters
+                        .record_prepared_effect_block_entry_fallback();
+                    machine.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_hint(cached_decoded_instruction_hint)?
+                }
+                GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. } => {
                     machine
                         .arm7tdmi_performance_counters
                         .record_prepared_effect_block_entry_fallback();
@@ -1154,6 +1189,11 @@ fn execute_arm7tdmi_instruction_budget(
                     };
                     continue;
                 }
+            }
+
+            if let Some(prepared_instruction_source) = prepared_static_instruction_execution_source_for_current_execution(machine)? {
+                current_instruction_source = prepared_instruction_source;
+                continue;
             }
 
             let Some(active_block_tail_cursor) = machine.active_arm7tdmi_block_tail_cursor_for_sequential_fallthrough(&instruction_step) else {

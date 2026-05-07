@@ -16,8 +16,8 @@ use emulation_common_effect_graph::{EffectGraphExecutableEffectBlockHandle, Effe
 use emulation_gba_audio::GbaAudioStereoSample;
 use emulation_gba_cartridge::GbaCartridgeRomLoadPlan;
 use emulation_gba_machine::{
-    GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiSharedRomBlockCache,
-    GbaMachineArm7tdmiSharedRomDecodeCache, GbaMachineStepCollection,
+    GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport,
+    GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache, GbaMachineStepCollection,
 };
 use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionStepOutcome};
 use emulation_session_types::SessionId;
@@ -87,6 +87,7 @@ struct RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
     ignored_sample_count: u64,
     build_elapsed_nanoseconds: u64,
     bulk_memory_plan_imports: Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>,
+    prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
     prepared_register_entry_imports: Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
     published: bool,
     skipped: bool,
@@ -580,6 +581,14 @@ fn record_effect_graph_startup_static_imports(
                 error.message()
             )
         })?;
+    linked_session
+        .import_static_arm7tdmi_prepared_block_memory_entries_for_all_machines(analysis.static_prepared_block_memory_entry_imports())
+        .map_err(|error| {
+            format!(
+                "Live linked GBA session startup effect graph prepared block-memory entry import failed: {}",
+                error.message()
+            )
+        })?;
 
     Ok(())
 }
@@ -634,6 +643,9 @@ fn record_effect_graph_refinement_static_imports(
     linked_session
         .import_static_arm7tdmi_prepared_register_entries_for_all_machines(&outcome.prepared_register_entry_imports)
         .map_err(|error| format!("Live linked GBA session effect graph prepared register entry import failed: {}", error.message()))?;
+    linked_session
+        .import_static_arm7tdmi_prepared_block_memory_entries_for_all_machines(&outcome.prepared_block_memory_entry_imports)
+        .map_err(|error| format!("Live linked GBA session effect graph prepared block-memory entry import failed: {}", error.message()))?;
 
     Ok(())
 }
@@ -662,12 +674,17 @@ fn spawn_effect_graph_refinement_publication_worker(
             .startup_analysis()
             .static_prepared_register_entry_imports()
             .to_vec();
+        let prepared_block_memory_entry_imports = refined_analysis
+            .startup_analysis()
+            .static_prepared_block_memory_entry_imports()
+            .to_vec();
         let outcome = RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
             seed_address_count: seed_addresses.unique_seed_address_count(),
             seeded_sample_count: seed_addresses.seeded_sample_count(),
             ignored_sample_count: seed_addresses.ignored_sample_count(),
             build_elapsed_nanoseconds,
             bulk_memory_plan_imports,
+            prepared_block_memory_entry_imports,
             prepared_register_entry_imports,
             published: startup_effect_graph_publication.publish_refined_analysis(refined_analysis.into_startup_analysis()),
             skipped: false,

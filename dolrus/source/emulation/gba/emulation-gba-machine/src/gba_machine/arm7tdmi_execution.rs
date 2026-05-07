@@ -695,6 +695,15 @@ fn prepared_static_register_only_decoded_instruction_is_supported(cached_decoded
         && !cached_decoded_instruction.flags.slow_path_required()
 }
 
+fn prepared_static_block_memory_decoded_instruction_is_supported(cached_decoded_instruction: CachedDecodedInstruction) -> bool {
+    matches!(
+        cached_decoded_instruction.handler_kind,
+        DecodedHandlerKind::ArmBlockDataTransfer | DecodedHandlerKind::ThumbBlockDataTransfer
+    ) && !cached_decoded_instruction.flags.writes_program_counter_candidate()
+        && !cached_decoded_instruction.flags.control_transfer_candidate()
+        && !cached_decoded_instruction.flags.hle_software_interrupt_candidate()
+}
+
 const fn standard_execution_source_from_consumed_active_block_tail_cursor(
     consumed_tail_cursor: GbaMachineArm7tdmiConsumedActiveBlockTailCursor
 ) -> GbaMachineArm7tdmiStandardExecutionSource {
@@ -4373,6 +4382,96 @@ impl GbaMachine {
             if actual_exit_address != static_exit_program_counter {
                 return Err(DolrusError::new(format!(
                     "gba machine prepared static register-only effect block exited at {actual_exit_address:08X} instead of static exit {static_exit_program_counter:08X}"
+                )));
+            }
+        }
+
+        self.arm7tdmi_performance_counters
+            .record_prepared_effect_block_entry_execution(executed_instruction_count);
+        Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
+            total_cycle_count,
+            executed_instruction_count,
+            None,
+        )))
+    }
+
+    pub(super) fn execute_prepared_static_block_memory_effect_block_entry_run(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        max_cycle_count: u32,
+        prepared_block_memory_op_count: u16,
+        static_exit_program_counter: u32,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        if max_cycle_count == 0 || prepared_block_memory_op_count == 0 || self.dma_controller.pending_channel().is_some() {
+            self.arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_fallback();
+            return Ok(None);
+        }
+
+        let mut total_cycle_count = 0u32;
+        let mut executed_instruction_count = 0u32;
+        for op_index in 0..prepared_block_memory_op_count {
+            let standard_execution_source = self.standard_arm7tdmi_execution_source_for_current_execution()?;
+            let expected_instruction_address = instruction_address.wrapping_add(u32::from(op_index).saturating_mul(execution_mode.instruction_width_bytes()));
+            if standard_execution_source.instruction_address() != expected_instruction_address || standard_execution_source.execution_mode() != execution_mode {
+                if executed_instruction_count == 0 {
+                    self.arm7tdmi_performance_counters
+                        .record_prepared_effect_block_entry_fallback();
+                    return Ok(None);
+                }
+                self.arm7tdmi_performance_counters
+                    .record_prepared_effect_block_entry_execution(executed_instruction_count);
+                return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
+                    total_cycle_count,
+                    executed_instruction_count,
+                    None,
+                )));
+            }
+
+            let cached_decoded_instruction = self.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(standard_execution_source)?;
+            if !cached_decoded_instruction.is_some_and(prepared_static_block_memory_decoded_instruction_is_supported) {
+                if executed_instruction_count == 0 {
+                    self.arm7tdmi_performance_counters
+                        .record_prepared_effect_block_entry_fallback();
+                    return Ok(None);
+                }
+                self.arm7tdmi_performance_counters
+                    .record_prepared_effect_block_entry_execution(executed_instruction_count);
+                return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
+                    total_cycle_count,
+                    executed_instruction_count,
+                    None,
+                )));
+            }
+
+            let instruction_step =
+                self.execute_next_arm7tdmi_instruction_with_standard_execution_source_and_cached_decoded_instruction_hint(
+                    standard_execution_source,
+                    cached_decoded_instruction,
+                )?;
+            if instruction_step.writes_program_counter() {
+                self.arm7tdmi_performance_counters
+                    .record_prepared_effect_block_entry_execution(executed_instruction_count.saturating_add(1));
+                return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
+                    total_cycle_count.saturating_add(instruction_step.cycle_count()),
+                    executed_instruction_count.saturating_add(1),
+                    None,
+                )));
+            }
+            total_cycle_count = total_cycle_count
+                .checked_add(instruction_step.cycle_count())
+                .ok_or_else(|| DolrusError::new("gba machine prepared static block-memory effect block cycle count overflowed"))?;
+            executed_instruction_count = executed_instruction_count.saturating_add(1);
+        }
+
+        if executed_instruction_count == u32::from(prepared_block_memory_op_count) {
+            let actual_exit_address = self
+                .arm7tdmi_register_file
+                .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
+            if actual_exit_address != static_exit_program_counter {
+                return Err(DolrusError::new(format!(
+                    "gba machine prepared static block-memory effect block exited at {actual_exit_address:08X} instead of static exit {static_exit_program_counter:08X}"
                 )));
             }
         }

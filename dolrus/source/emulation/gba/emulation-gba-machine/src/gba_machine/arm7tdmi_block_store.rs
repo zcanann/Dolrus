@@ -34,7 +34,7 @@ use super::arm7tdmi_decode_cache::{
 };
 use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns, GbaMachineArm7tdmiExecutableEffectBlockBackend, GbaMachineArm7tdmiExecutableEffectBlockRun,
-    GbaMachineArm7tdmiExecutableEffectBlockTable, GbaMachineArm7tdmiPreparedRegisterEntryImport,
+    GbaMachineArm7tdmiExecutableEffectBlockTable, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport,
 };
 use super::arm7tdmi_preproved_run::mark_preproved_memory_tail_direct_safe_run_op_counts;
 use super::arm7tdmi_rom_block_warmup::{
@@ -1714,6 +1714,15 @@ impl GbaMachineArm7tdmiBlockStore {
             .prepared_register_entry_op_count(instruction_address, execution_mode)
     }
 
+    fn prepared_block_memory_entry_op_count(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> u16 {
+        self.executable_effect_blocks
+            .prepared_block_memory_entry_op_count(instruction_address, execution_mode)
+    }
+
     fn execution_region_proof_is_current(
         &self,
         proof: Arm7tdmiBlockExecutionRegionProof,
@@ -2589,6 +2598,17 @@ impl GbaMachine {
         }
     }
 
+    pub fn import_static_arm7tdmi_prepared_block_memory_entries(
+        &mut self,
+        entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    ) {
+        for entry_import in entry_imports.iter().copied() {
+            self.arm7tdmi_block_store
+                .executable_effect_blocks
+                .record_static_prepared_block_memory_entry(entry_import.instruction_address(), entry_import.execution_mode(), entry_import.op_count());
+        }
+    }
+
     pub fn static_arm7tdmi_bulk_memory_plan_for_execution_address(
         &self,
         instruction_address: u32,
@@ -2651,6 +2671,15 @@ impl GbaMachine {
     ) -> u16 {
         self.arm7tdmi_block_store
             .prepared_register_entry_op_count(instruction_address, execution_mode)
+    }
+
+    pub(super) fn prepared_block_memory_entry_op_count_for_execution_address(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> u16 {
+        self.arm7tdmi_block_store
+            .prepared_block_memory_entry_op_count(instruction_address, execution_mode)
     }
 
     pub(super) fn executable_effect_block_runs_for_active_tail_cursor(

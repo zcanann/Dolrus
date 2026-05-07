@@ -1,0 +1,31 @@
+Session focus:
+- Continued the GBA performance plan toward dead-simple PC-keyed prepared effect blocks.
+- Target was the Brother Bear / Lion King startup smoke where the hot shape is the Thumb block-memory VRAM store loop around 087FFA9A-087FFAB0.
+
+Changes:
+- Added static prepared block-memory entry imports alongside prepared register entries.
+- Added sparse PC-keyed block-memory prepared entry pages to the ARM7TDMI effect block table.
+- Wired startup/refinement analysis imports through runtime-gba-session and GbaLinkedSession into every machine.
+- Added a PreparedStaticBlockMemoryEntry instruction source and first conservative runner.
+- Added a post-fallthrough PC table reprobe so normal setup instructions can fall into a prepared entry.
+- Taught EffectGraphBlock to expose first_block_memory_effect_address and keyed block-memory imports there, not necessarily at the containing block start.
+- Relaxed prepared block-memory support so the runner can delegate normal slow-path block-transfer execution instead of rejecting it up front.
+
+Validation:
+- `cargo test --workspace` passed.
+- Brother Bear / Lion King 8s performance-counter smoke stayed VisibleProgress:
+  `captures/gba-boot-smoke-2-games-brother-bear-lion-king-static-block-memory-slowpath-2026-05-07.json`
+
+Measurement:
+- Before this lane, prepared entry hits were effectively noise: about 1.6k hits over about 10M lookups.
+- This lane reached the hot PC-key table materially: final Brother Bear smoke showed
+  `prepared_entries=lookups:17735396,hits:804263`.
+- The remaining problem is also now very clear:
+  `prepared_exec=4745/14275/max5` but `prepared_fallbacks=1599036`.
+- The hot block-memory shape is still dominated by generic Thumb block transfers:
+  `generic_handlers=[thumb_block_data_transfer=3197201,...]`.
+
+Next:
+- Diagnose why `execute_prepared_static_block_memory_effect_block_entry_run` returns `None` on the hot prepared block-memory PCs.
+- Add explicit fallback reason counters for prepared static block-memory entries if needed; current counters prove selection but not the rejection reason.
+- Once the hot prepared entries actually execute, replace the delegated generic block-transfer body with a direct VRAM effect body.

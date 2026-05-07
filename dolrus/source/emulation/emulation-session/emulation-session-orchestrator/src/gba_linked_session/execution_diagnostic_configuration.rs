@@ -2,8 +2,8 @@ use common_errors::DolrusError;
 
 use super::GbaLinkedSession;
 use emulation_gba_machine::{
-    GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiRomBlockWarmupCandidate,
-    GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache,
+    GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport,
+    GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache,
 };
 use std::sync::Arc;
 
@@ -153,6 +153,18 @@ impl GbaLinkedSession {
         for machine_index in 0..self.machines.len() {
             self.machine_mut(machine_index)?
                 .import_static_arm7tdmi_prepared_register_entries(entry_imports);
+        }
+
+        Ok(())
+    }
+
+    pub fn import_static_arm7tdmi_prepared_block_memory_entries_for_all_machines(
+        &mut self,
+        entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    ) -> Result<(), DolrusError> {
+        for machine_index in 0..self.machines.len() {
+            self.machine_mut(machine_index)?
+                .import_static_arm7tdmi_prepared_block_memory_entries(entry_imports);
         }
 
         Ok(())

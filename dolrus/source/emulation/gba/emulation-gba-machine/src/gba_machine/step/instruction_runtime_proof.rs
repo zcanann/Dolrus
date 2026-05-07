@@ -4,13 +4,41 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
     machine: &mut GbaMachine
 ) -> Result<GbaMachineArm7tdmiInstructionExecutionSource, DolrusError> {
     let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+    if let Some(prepared_source) = prepared_static_instruction_execution_source_for_standard_execution_source(machine, standard_execution_source, true) {
+        return Ok(prepared_source);
+    }
+
+    let Some(active_block_tail_cursor) = machine.active_or_activated_arm7tdmi_block_tail_cursor_for_standard_execution_source(standard_execution_source)?
+    else {
+        return Ok(GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source));
+    };
+
+    Ok(active_block_tail_execution_source_from_cursor(active_block_tail_cursor))
+}
+
+pub(super) fn prepared_static_instruction_execution_source_for_current_execution(
+    machine: &mut GbaMachine
+) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
+    let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+    Ok(prepared_static_instruction_execution_source_for_standard_execution_source(
+        machine,
+        standard_execution_source,
+        true,
+    ))
+}
+
+fn prepared_static_instruction_execution_source_for_standard_execution_source(
+    machine: &mut GbaMachine,
+    standard_execution_source: GbaMachineArm7tdmiStandardExecutionSource,
+    record_miss: bool,
+) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
     let prepared_entry_op_count = machine
         .prepared_register_entry_op_count_for_execution_address(standard_execution_source.instruction_address(), standard_execution_source.execution_mode());
-    machine
-        .arm7tdmi_performance_counters
-        .record_prepared_effect_block_entry_lookup(prepared_entry_op_count);
     if prepared_entry_op_count != 0 {
-        return Ok(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
+        machine
+            .arm7tdmi_performance_counters
+            .record_prepared_effect_block_entry_lookup(prepared_entry_op_count);
+        return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
             instruction_address: standard_execution_source.instruction_address(),
             execution_mode: standard_execution_source.execution_mode(),
             remaining_op_count: prepared_entry_op_count,
@@ -23,13 +51,33 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
             ),
         });
     }
-
-    let Some(active_block_tail_cursor) = machine.active_or_activated_arm7tdmi_block_tail_cursor_for_standard_execution_source(standard_execution_source)?
-    else {
-        return Ok(GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source));
-    };
-
-    Ok(active_block_tail_execution_source_from_cursor(active_block_tail_cursor))
+    let prepared_block_memory_op_count = machine.prepared_block_memory_entry_op_count_for_execution_address(
+        standard_execution_source.instruction_address(),
+        standard_execution_source.execution_mode(),
+    );
+    if prepared_block_memory_op_count != 0 {
+        machine
+            .arm7tdmi_performance_counters
+            .record_prepared_effect_block_entry_lookup(prepared_block_memory_op_count);
+        return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
+            instruction_address: standard_execution_source.instruction_address(),
+            execution_mode: standard_execution_source.execution_mode(),
+            remaining_op_count: prepared_block_memory_op_count,
+            static_exit_program_counter: standard_execution_source.instruction_address().wrapping_add(
+                u32::from(prepared_block_memory_op_count).saturating_add(2).saturating_mul(
+                    standard_execution_source
+                        .execution_mode()
+                        .instruction_width_bytes(),
+                ),
+            ),
+        });
+    }
+    if record_miss {
+        machine
+            .arm7tdmi_performance_counters
+            .record_prepared_effect_block_entry_lookup(0);
+    }
+    None
 }
 
 pub(super) fn active_block_tail_execution_source_from_cursor(
@@ -52,7 +100,8 @@ pub(super) fn instruction_source_is_runtime_prebatchable(
 ) -> bool {
     match instruction_source {
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
-        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. } => true,
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. }
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. } => true,
         GbaMachineArm7tdmiInstructionExecutionSource::Standard
         | GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
         | GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(_)
@@ -66,7 +115,8 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window(
 ) -> bool {
     match instruction_source {
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
-        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. } => true,
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. }
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. } => true,
         GbaMachineArm7tdmiInstructionExecutionSource::Standard
         | GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
         | GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(_)
@@ -88,6 +138,7 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window_with_direct_safe
         instruction_source,
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
             | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. }
+            | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
     ) {
         return Ok(false);
     }
@@ -238,6 +289,7 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window_with_safe_io_sto
         instruction_source,
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
             | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. }
+            | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
     ) {
         return Ok(false);
     }
@@ -629,6 +681,7 @@ pub(super) fn instruction_source_is_dma_quiet(
     match instruction_source {
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
         | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. } => true,
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. } => true,
         GbaMachineArm7tdmiInstructionExecutionSource::Standard
         | GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
         | GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(_)

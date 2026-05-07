@@ -14,7 +14,8 @@ use emulation_gba_serial::{GbaSerialStepOutcome, GbaSerialTransferRequest};
 use emulation_gba_timers::GbaTimerId;
 
 use super::super::{
-    GbaMachine, GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiRomBlockWarmupCandidate, arm7tdmi_decode_cache::DecodedHandlerKind,
+    GbaMachine, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport,
+    GbaMachineArm7tdmiRomBlockWarmupCandidate, arm7tdmi_decode_cache::DecodedHandlerKind,
     arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState, dma_service::GbaMachineDmaServiceSummary,
 };
 use super::{
@@ -166,6 +167,77 @@ fn prepared_effect_block_entry_returns_partial_run_on_mid_block_unsupported_inst
         ENTRY_ADDRESS + 12
     );
     let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
+fn prepared_block_memory_entry_source_executes_and_advances_pc() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const STORE_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0xC306u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(
+        ENTRY_ADDRESS,
+        ArmExecutionMode::Thumb,
+        1,
+    )]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(1, 0x1122_3344)?;
+            register_file.write_register(2, 0x5566_7788)?;
+            register_file.write_register(3, STORE_ADDRESS)
+        })
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
+        instruction_address,
+        execution_mode,
+        remaining_op_count,
+        static_exit_program_counter,
+    } = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap()
+    else {
+        panic!("expected PC-keyed prepared block-memory source");
+    };
+    let prepared_run_step = machine
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            instruction_address,
+            execution_mode,
+            64,
+            remaining_op_count,
+            static_exit_program_counter,
+        )
+        .unwrap()
+        .expect("expected prepared block-memory run to execute");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 1);
+    assert_eq!(read_word(&machine, STORE_ADDRESS), 0x1122_3344);
+    assert_eq!(read_word(&machine, STORE_ADDRESS + 4), 0x5566_7788);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(3)
+            .unwrap(),
+        STORE_ADDRESS + 8
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 6
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
@@ -2696,6 +2768,17 @@ fn read_halfword(
     let byte_0 = machine.memory_map.read_u8(address).unwrap();
     let byte_1 = machine.memory_map.read_u8(address + 1).unwrap();
     u16::from_le_bytes([byte_0, byte_1])
+}
+
+fn read_word(
+    machine: &GbaMachine,
+    address: u32,
+) -> u32 {
+    let byte_0 = machine.memory_map.read_u8(address).unwrap();
+    let byte_1 = machine.memory_map.read_u8(address + 1).unwrap();
+    let byte_2 = machine.memory_map.read_u8(address + 2).unwrap();
+    let byte_3 = machine.memory_map.read_u8(address + 3).unwrap();
+    u32::from_le_bytes([byte_0, byte_1, byte_2, byte_3])
 }
 
 fn write_halfword(

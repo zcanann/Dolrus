@@ -50,6 +50,39 @@ pub struct GbaMachineArm7tdmiPreparedRegisterEntryImport {
     op_count: u16,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct GbaMachineArm7tdmiPreparedBlockMemoryEntryImport {
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    op_count: u16,
+}
+
+impl GbaMachineArm7tdmiPreparedBlockMemoryEntryImport {
+    pub const fn new(
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        op_count: u16,
+    ) -> Self {
+        Self {
+            instruction_address,
+            execution_mode,
+            op_count,
+        }
+    }
+
+    pub const fn instruction_address(self) -> u32 {
+        self.instruction_address
+    }
+
+    pub const fn execution_mode(self) -> ArmExecutionMode {
+        self.execution_mode
+    }
+
+    pub const fn op_count(self) -> u16 {
+        self.op_count
+    }
+}
+
 impl GbaMachineArm7tdmiPreparedRegisterEntryImport {
     pub const fn new(
         instruction_address: u32,
@@ -197,6 +230,8 @@ pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockTable {
     backend_arena: Arena<GbaMachineArm7tdmiExecutableEffectBlockBackend>,
     arm_prepared_register_entry_pages: Vec<Option<GbaMachineArm7tdmiPreparedRegisterEntryPage>>,
     thumb_prepared_register_entry_pages: Vec<Option<GbaMachineArm7tdmiPreparedRegisterEntryPage>>,
+    arm_prepared_block_memory_entry_pages: Vec<Option<GbaMachineArm7tdmiPreparedRegisterEntryPage>>,
+    thumb_prepared_block_memory_entry_pages: Vec<Option<GbaMachineArm7tdmiPreparedRegisterEntryPage>>,
 }
 
 impl GbaMachineArm7tdmiExecutableEffectBlockTable {
@@ -206,6 +241,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.backend_arena.reset();
         self.arm_prepared_register_entry_pages.clear();
         self.thumb_prepared_register_entry_pages.clear();
+        self.arm_prepared_block_memory_entry_pages.clear();
+        self.thumb_prepared_block_memory_entry_pages.clear();
     }
 
     pub(super) fn reserve_static_run_capacity(
@@ -278,6 +315,38 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .unwrap_or_default()
     }
 
+    pub(super) fn prepared_block_memory_entry_op_count(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> u16 {
+        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
+            return 0;
+        };
+        self.prepared_block_memory_entry_pages(execution_mode)
+            .get(page_index)
+            .and_then(Option::as_ref)
+            .map(|page| page[slot_index])
+            .unwrap_or_default()
+    }
+
+    pub(super) fn record_static_prepared_block_memory_entry(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        op_count: u16,
+    ) {
+        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
+            return;
+        };
+        let pages = self.prepared_block_memory_entry_pages_mut(execution_mode);
+        if pages.len() <= page_index {
+            pages.resize_with(page_index.saturating_add(1), || None);
+        }
+        let page = pages[page_index].get_or_insert_with(|| Box::new([0; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]));
+        page[slot_index] = page[slot_index].max(op_count);
+    }
+
     fn record_static_prepared_register_entry(
         &mut self,
         instruction_address: u32,
@@ -312,6 +381,26 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         match execution_mode {
             ArmExecutionMode::Arm => &mut self.arm_prepared_register_entry_pages,
             ArmExecutionMode::Thumb => &mut self.thumb_prepared_register_entry_pages,
+        }
+    }
+
+    fn prepared_block_memory_entry_pages(
+        &self,
+        execution_mode: ArmExecutionMode,
+    ) -> &[Option<GbaMachineArm7tdmiPreparedRegisterEntryPage>] {
+        match execution_mode {
+            ArmExecutionMode::Arm => &self.arm_prepared_block_memory_entry_pages,
+            ArmExecutionMode::Thumb => &self.thumb_prepared_block_memory_entry_pages,
+        }
+    }
+
+    fn prepared_block_memory_entry_pages_mut(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+    ) -> &mut Vec<Option<GbaMachineArm7tdmiPreparedRegisterEntryPage>> {
+        match execution_mode {
+            ArmExecutionMode::Arm => &mut self.arm_prepared_block_memory_entry_pages,
+            ArmExecutionMode::Thumb => &mut self.thumb_prepared_block_memory_entry_pages,
         }
     }
 }
