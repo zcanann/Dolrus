@@ -1,0 +1,29 @@
+Checkpoint: prepared bulk copy execution.
+
+Context:
+- The memory layer now exposes direct-safe WRAM bulk copy surfaces.
+- Copy bulk memory plans still needed to be consumed by the machine active-tail effect path instead of falling back after guard pass.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedBulkCopyExecution` and a run contract that consumes two original Thumb/ARM memory ops per transfer: load then store.
+- Extended guarded bulk memory plan execution to prepare copy plans when source/destination direct-safe WRAM copy surfaces are available.
+- Added active-tail dispatch for prepared copy runs alongside prepared fill runs.
+- Implemented `try_execute_prepared_bulk_copy_active_block_tail_run`.
+  - Computes timing for the original load/store instructions.
+  - Uses block-store trusted cursor materialization for each original op.
+  - Performs one direct-safe bulk copy mutation.
+  - Invalidates destination work-RAM decode-cache ranges.
+  - Updates the data register to the final loaded value.
+  - Advances PC and the active-tail cursor over the consumed load/store pair span.
+- Added a regression that imports a graph copy plan over two Thumb `LDR/STR` pairs, executes the prepared copy, verifies destination words, final data register, PC advance, and no fallback.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_bulk_copy_run_copies_once_and_advances_over_original_load_store_pairs`
+- `cargo test -p emulation-gba-machine bulk_memory_plan_execution`
+- `cargo test -p emulation-gba-memory direct_safe_bulk_copy`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next useful bite:
+- Add a prepared-copy counter/export so diagnostics can distinguish prepared copies from fill preparation and fallbacks, then run a performance-counter boot smoke to see whether real ROMs are producing WRAM-to-WRAM copy plans yet or whether ROM-source copy is the immediate next unlock.

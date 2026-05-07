@@ -44,21 +44,31 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             .arm7tdmi_performance_counters
             .record_runtime_safe_active_block_tail_bulk_memory_plan_probe(effect_block_runs.bulk_memory_plan());
         let mut prepared_bulk_fill_run_contract = None;
-        let mut prepared_bulk_fill_execution_was_prepared = false;
+        let mut prepared_bulk_copy_run_contract = None;
+        let mut prepared_bulk_execution_was_prepared = false;
         match machine.guard_active_tail_bulk_memory_plan(effect_block_runs.bulk_memory_plan()) {
             GbaMachineArm7tdmiBulkMemoryPlanGuardResult::NoPlan => {}
             GbaMachineArm7tdmiBulkMemoryPlanGuardResult::Pass(snapshot) => {
                 machine
                     .arm7tdmi_performance_counters
                     .record_runtime_safe_active_block_tail_bulk_memory_plan_guard_pass();
-                if let GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedFill(prepared_fill) =
-                    machine.try_execute_guarded_active_tail_bulk_memory_plan(effect_block_runs.bulk_memory_plan(), snapshot)
-                {
-                    prepared_bulk_fill_execution_was_prepared = true;
-                    if let Some(prepared_fill_run_contract) = prepared_fill.try_build_run_contract(active_block_tail_cursor) {
-                        let _prepared_fill_execution = prepared_fill_run_contract.prepared_fill();
-                        let _prepared_fill_executed_instruction_count = prepared_fill_run_contract.executed_instruction_count();
-                        prepared_bulk_fill_run_contract = Some(prepared_fill_run_contract);
+                match machine.try_execute_guarded_active_tail_bulk_memory_plan(effect_block_runs.bulk_memory_plan(), snapshot) {
+                    GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::Fallback => {}
+                    GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedFill(prepared_fill) => {
+                        prepared_bulk_execution_was_prepared = true;
+                        if let Some(prepared_fill_run_contract) = prepared_fill.try_build_run_contract(active_block_tail_cursor) {
+                            let _prepared_fill_execution = prepared_fill_run_contract.prepared_fill();
+                            let _prepared_fill_executed_instruction_count = prepared_fill_run_contract.executed_instruction_count();
+                            prepared_bulk_fill_run_contract = Some(prepared_fill_run_contract);
+                        }
+                    }
+                    GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedCopy(prepared_copy) => {
+                        prepared_bulk_execution_was_prepared = true;
+                        if let Some(prepared_copy_run_contract) = prepared_copy.try_build_run_contract(active_block_tail_cursor) {
+                            let _prepared_copy_execution = prepared_copy_run_contract.prepared_copy();
+                            let _prepared_copy_executed_instruction_count = prepared_copy_run_contract.executed_instruction_count();
+                            prepared_bulk_copy_run_contract = Some(prepared_copy_run_contract);
+                        }
                     }
                 }
             }
@@ -79,13 +89,29 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         } else {
             None
         };
-        if prepared_bulk_fill_execution_was_prepared && prepared_bulk_fill_effect_run_dispatch.is_none() {
+        let prepared_bulk_copy_effect_run_dispatch = if prepared_bulk_fill_effect_run_dispatch.is_none() {
+            if let Some(prepared_bulk_copy_run_contract) = prepared_bulk_copy_run_contract {
+                machine
+                    .try_execute_prepared_bulk_copy_active_block_tail_run(prepared_bulk_copy_run_contract, runtime_safe_run_cycle_budget)?
+                    .map(|prepared_bulk_copy_run_step| GbaMachineArm7tdmiActiveTailEffectRunDispatch::Run {
+                        step: Some(prepared_bulk_copy_run_step),
+                        direct_memory_plan_was_active: false,
+                    })
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if prepared_bulk_execution_was_prepared && prepared_bulk_fill_effect_run_dispatch.is_none() && prepared_bulk_copy_effect_run_dispatch.is_none() {
             machine
                 .arm7tdmi_performance_counters
                 .record_runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback();
         }
         let effect_run_dispatch = if let Some(prepared_bulk_fill_effect_run_dispatch) = prepared_bulk_fill_effect_run_dispatch {
             prepared_bulk_fill_effect_run_dispatch
+        } else if let Some(prepared_bulk_copy_effect_run_dispatch) = prepared_bulk_copy_effect_run_dispatch {
+            prepared_bulk_copy_effect_run_dispatch
         } else {
             let executable_direct_memory_plan_observation = active_executable_span_candidate.observe_executable_direct_memory_plan_before_register_only_probe(
                 machine,
