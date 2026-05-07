@@ -51,6 +51,7 @@ pub enum GbaMemoryMapDirectSafeLoadSurface {
 pub enum GbaMemoryMapDirectSafeStoreSurface {
     Ewram { local_address: u32 },
     Iwram { local_address: u32 },
+    Vram { address: u32 },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -607,6 +608,7 @@ impl GbaMemoryMap {
             0x03 => Some(GbaMemoryMapDirectSafeStoreSurface::Iwram {
                 local_address: mirrored_local_address_with_mask(aligned_address, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_LOCAL_MASK),
             }),
+            0x06 if access_width != Arm7tdmiMemoryAccessWidth::Byte => Some(GbaMemoryMapDirectSafeStoreSurface::Vram { address: aligned_address }),
             _ => None,
         }
     }
@@ -883,6 +885,30 @@ impl GbaMemoryMap {
                     .iwram_mut()?
                     .write_local_halfword_aligned(local_address, value as u16),
                 Arm7tdmiMemoryAccessWidth::Byte => self.iwram_mut()?.write_u8(local_address, value as u8),
+            },
+            GbaMemoryMapDirectSafeStoreSurface::Vram { address } => match access_width {
+                Arm7tdmiMemoryAccessWidth::Word => {
+                    if !self.vram_aligned_store_is_writable(address)? {
+                        return Ok(());
+                    }
+                    self.video_ram_mut()?
+                        .write_local_word_aligned(mirrored_local_address(address, GBA_VRAM_START_ADDRESS, GBA_VRAM_LOCAL_WINDOW_MASK + 1), value)
+                }
+                Arm7tdmiMemoryAccessWidth::Halfword => {
+                    if !self.vram_aligned_store_is_writable(address)? {
+                        return Ok(());
+                    }
+                    self.video_ram_mut()?.write_local_halfword_aligned(
+                        mirrored_local_address(address, GBA_VRAM_START_ADDRESS, GBA_VRAM_LOCAL_WINDOW_MASK + 1),
+                        value as u16,
+                    )
+                }
+                Arm7tdmiMemoryAccessWidth::Byte => {
+                    if !self.vram_byte_store_is_writable(address)? {
+                        return Ok(());
+                    }
+                    self.write_repeated_byte_to_aligned_halfword(address, value as u8)
+                }
             },
         }
     }

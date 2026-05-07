@@ -13,6 +13,7 @@ pub(super) enum GbaMachineExecutionRegionKind {
     Io,
     Iwram,
     Rom,
+    Vram,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -382,5 +383,6 @@ const fn direct_safe_store_surface_region_kind(surface: GbaMemoryMapDirectSafeSt
     match surface {
         GbaMemoryMapDirectSafeStoreSurface::Ewram { .. } => GbaMachineExecutionRegionKind::Ewram,
         GbaMemoryMapDirectSafeStoreSurface::Iwram { .. } => GbaMachineExecutionRegionKind::Iwram,
+        GbaMemoryMapDirectSafeStoreSurface::Vram { .. } => GbaMachineExecutionRegionKind::Vram,
     }
 }

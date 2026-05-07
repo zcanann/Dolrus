@@ -34,6 +34,7 @@ const ARM_HALFWORD_DATA_ADDRESS: u32 = 0x0200_2800;
 const ARM_PC_LITERAL_DATA_ADDRESS: u32 = FIRST_INSTRUCTION_ADDRESS + 16;
 const ARM_PC_LITERAL_DATA_VALUE: u32 = 0x2468_ACE0;
 const THUMB_DATA_ADDRESS: u32 = 0x0200_2404;
+const THUMB_VRAM_DATA_ADDRESS: u32 = 0x0600_4000;
 const ARM_ADD_R0_OPCODE: u32 = 0xE280_0001;
 const ARM_ADD_R1_OPCODE: u32 = 0xE281_1001;
 const ARM_ADD_R2_OPCODE: u32 = 0xE282_2001;
@@ -1032,6 +1033,42 @@ fn thumb_immediate_store_memory_plan_proves_direct_safe_ewram_word_surface() {
     assert_eq!(code_generation_stamp.arm_generation(), 1);
     assert_eq!(code_generation_stamp.thumb_generation(), 1);
     assert_eq!(region_facts.timing_generation(), 0);
+}
+
+#[test]
+fn thumb_immediate_store_memory_plan_proves_direct_safe_vram_word_surface() {
+    let mut machine = build_thumb_register_then_immediate_ewram_store_block_test_machine(THUMB_VRAM_DATA_ADDRESS - 4);
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), THUMB_FIRST_INSTRUCTION_ADDRESS);
+    let direct_safe_plan = machine
+        .prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution()
+        .unwrap()
+        .expect("expected the Thumb immediate-offset store to prove a direct-safe VRAM word surface");
+
+    assert_eq!(
+        direct_safe_plan.memory_plan_kind(),
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset
+    );
+    assert_eq!(direct_safe_plan.access_width(), Arm7tdmiMemoryAccessWidth::Word);
+    assert_eq!(direct_safe_plan.address(), THUMB_VRAM_DATA_ADDRESS);
+    assert_eq!(direct_safe_plan.destination_register_index(), 1);
+    assert_eq!(
+        direct_safe_plan.store_surface(),
+        Some(GbaMemoryMapDirectSafeStoreSurface::Vram {
+            address: THUMB_VRAM_DATA_ADDRESS,
+        })
+    );
+
+    let region_facts = direct_safe_plan
+        .store_region_facts()
+        .expect("expected VRAM immediate store proof to carry region facts");
+    let region_flags = region_facts.flags();
+    assert!(region_flags.direct_write());
+    assert!(region_flags.side_effect_free_write());
+    assert!(!region_flags.invalidates_code_on_write());
+    assert!(!region_flags.timing_sensitive());
 }
 
 #[test]
@@ -3940,6 +3977,58 @@ fn direct_safe_thumb_store_multiple_no_program_counter_tail_matches_generic_entr
         direct_machine
             .memory_map
             .read_word(THUMB_DATA_ADDRESS + 4)
+            .unwrap(),
+        THUMB_STACK_SECOND_VALUE
+    );
+    assert_eq!(
+        generic_step_outcome.executed_arm7tdmi_instruction_count(),
+        direct_step_outcome.executed_arm7tdmi_instruction_count()
+    );
+    assert_runtime_visible_machine_state_matches(&generic_machine, &direct_machine);
+}
+
+#[test]
+fn direct_safe_thumb_store_multiple_no_program_counter_vram_tail_matches_generic_entry_runtime_state() {
+    let mut generic_machine = build_thumb_register_then_store_multiple_no_program_counter_block_test_machine(THUMB_VRAM_DATA_ADDRESS);
+    let mut direct_machine = build_thumb_register_then_store_multiple_no_program_counter_block_test_machine(THUMB_VRAM_DATA_ADDRESS);
+    direct_machine.set_execution_diagnostics_enabled(false);
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
+
+    let mut generic_step_outcome = GbaMachineStepOutcome::default();
+    let mut direct_step_outcome = GbaMachineStepOutcome::default();
+    generic_machine.step_into(8, &mut generic_step_outcome).unwrap();
+    direct_machine.step_into(8, &mut direct_step_outcome).unwrap();
+
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert!(
+        direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count() >= 1,
+        "expected the direct-safe machine to execute the Thumb VRAM store-multiple without PC through the direct path"
+    );
+    assert_eq!(
+        direct_machine
+            .arm7tdmi_register_file()
+            .read_register(2)
+            .unwrap(),
+        THUMB_VRAM_DATA_ADDRESS + 8
+    );
+    assert_eq!(
+        direct_machine
+            .memory_map
+            .read_word(THUMB_VRAM_DATA_ADDRESS)
+            .unwrap(),
+        THUMB_STACK_FIRST_VALUE
+    );
+    assert_eq!(
+        direct_machine
+            .memory_map
+            .read_word(THUMB_VRAM_DATA_ADDRESS + 4)
             .unwrap(),
         THUMB_STACK_SECOND_VALUE
     );
