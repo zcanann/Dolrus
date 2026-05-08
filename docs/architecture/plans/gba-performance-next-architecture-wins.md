@@ -154,6 +154,7 @@ Refactor around the four shapes above. Delete or isolate machinery that only exi
 - `PreparedEffectBlock`: the executable entry reached from `{pc, mode}`.
 - `ExecutableSpan`: a lowering detail inside or below prepared effect blocks, not the foreground entry model.
 - `RuntimeWindow`: the proven range of safe runtime cycles.
+- `EffectFootprint`: the future shared read/write/barrier proof for each lowered effect op.
 - `SharedRomFacts`: immutable same-ROM metadata reused across machines.
 - `SummaryBundle`: immutable startup/background publication unit consumed without blocking foreground emulation.
 
@@ -183,7 +184,8 @@ Refactor around the four shapes above. Delete or isolate machinery that only exi
 6. Delete or demote active-tail metadata probes that are no longer needed.
 7. Broaden prepared blocks to direct-safe memory, table-init, copy/fill, block-transfer, and then loop/routine summaries.
 8. Collapse runtime-boundary service around effect-block runtime windows.
-9. Only then broaden shared ROM fact publication/import.
+9. Add footprint/barrier records to prepared ops before attempting host-parallel execution.
+10. Only then broaden shared ROM fact publication/import.
 
 If a refactor does not make one of the four shapes easier to express, do not do it.
 
@@ -196,8 +198,9 @@ If a refactor does not make one of the four shapes easier to express, do not do 
 5. Add direct-safe memory effects to prepared blocks.
 6. Add table-init/copy/fill/block-transfer effects only through the prepared-effect entry path.
 7. Collapse runtime-boundary service around effect-block runtime windows.
-8. Attribute CRT/copy buckets after the execution shape is no longer dominated by per-instruction dispatch.
-9. Optimize PPU only after CPU-shape work lands or stalls.
+8. Preserve per-op footprints so future executors can choose scalar, `memcpy`, SIMD, or thread-pool parallel regions from the same proof.
+9. Attribute CRT/copy buckets after the execution shape is no longer dominated by per-instruction dispatch.
+10. Optimize PPU only after CPU-shape work lands or stalls.
 
 ## Measurement Rules
 
@@ -213,6 +216,8 @@ If a refactor does not make one of the four shapes easier to express, do not do 
 ## Guardrails
 
 - Do not parallelize mutable emulated hardware ordering.
+- Do not use SIMD for pure copies just because a lane shape exists. Prefer bulk copy/`memcpy` for movement, and reserve SIMD for dense transforms that actually compute per lane.
+- Host thread-pool execution is allowed only as a future prepared-block backend with explicit footprints, disjointness proof, barrier proof, deterministic commit order, and enough work to amortize dispatch.
 - Shared background/off-CPU work may prepare immutable ROM metadata only. Machine-local RAM summaries are allowed only behind local epochs and must never be published as shared facts.
 - Startup analysis may spend real CPU before `T=0`; foreground emulation may not block on background proof work after launch.
 - Keep BIOS, MMIO, save/GPIO/RTC/EEPROM, palette, VRAM, OAM, PC loads, DMA, IRQ, serial/link, audio, low-power wake, and uncertain cartridge behavior conservative.

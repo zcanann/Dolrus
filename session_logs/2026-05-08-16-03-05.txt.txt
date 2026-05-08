@@ -1,0 +1,30 @@
+Session timestamp: 2026-05-08 16:03:05 America/Los_Angeles.
+
+Focus:
+- Made the long-term parallelizable-effect-block direction explicit in the architecture docs.
+- Started consuming imported vector lane plans in the GBA prepared bulk-memory executor.
+
+Changes:
+- Updated `docs/architecture/gba-effect-execution-architecture.md`.
+  - Prepared blocks now explicitly require effect footprints and ordering barriers.
+  - Added the future `EffectFootprint` concept as the shared read/write/barrier vocabulary needed for inlining, memcpy, SIMD, and eventual thread-pool scheduling.
+  - Added a `Parallel Effect Regions` section documenting the long-term model: prove disjoint footprints and barriers first, keep initial execution serial, and only later choose a thread-pool backend when deterministic commit order is preserved.
+- Updated `docs/architecture/plans/gba-performance-next-architecture-wins.md`.
+  - Added footprint/barrier records to the refactor order.
+  - Documented that SIMD is for dense lane-wise transforms, while pure movement should prefer bulk copy/memcpy.
+  - Documented that host-parallel execution is future prepared-block backend work, not a foreground shortcut.
+- `GbaMachineArm7tdmiPreparedBulkFillExecution` and `GbaMachineArm7tdmiPreparedBulkCopyExecution` now carry the imported `EffectGraphPreparedVectorLanePlan`.
+- GBA prepared bulk memory commits now route through lane-plan-aware commit helpers.
+  - If the lane plan is absent or inconsistent with the prepared transfer, execution uses the existing whole-surface bulk fill/copy.
+  - If usable, the executor prevalidates every direct-safe lane chunk before mutating memory, then executes scalar lane-sized fill/copy chunks through the existing memory surfaces.
+  - This is intentionally scalar-first; it gives SIMD/memcpy/thread-pool work a real chunking contract without changing timing or PC/register commit semantics.
+- Added GBA tests proving prepared fill/copy executions retain vector lane plans for 16-byte prepared transfers.
+
+Verification:
+- `cargo test -p emulation-gba-machine bulk_plan`
+- `cargo test -p emulation-gba-machine prepared_bulk`
+- `cargo test --workspace`
+
+Next:
+- Add KPI counters for lane-plan usable/hit/fallback so performance output can distinguish lane-shaped prepared payloads from ordinary bulk paths.
+- Start stubbing shared footprint/barrier contracts in `emulation-common-effect-graph` so future memcpy/SIMD/parallel-region decisions have a common home instead of staying as architecture prose.

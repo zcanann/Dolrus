@@ -1,5 +1,8 @@
+use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
-use emulation_common_effect_graph::{EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind};
+use emulation_common_effect_graph::{
+    EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind, EffectGraphPreparedVectorLaneKind, EffectGraphPreparedVectorLanePlan,
+};
 use emulation_gba_memory::{GbaMemoryMapDirectSafeBulkCopySurface, GbaMemoryMapDirectSafeBulkFillSurface};
 
 use super::GbaMachine;
@@ -14,6 +17,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedBulkFillExecution {
     transfer_count: u32,
     transfer_byte_count: u64,
     data_value: u32,
+    vector_lane_plan: EffectGraphPreparedVectorLanePlan,
 }
 
 impl GbaMachineArm7tdmiPreparedBulkFillExecution {
@@ -39,6 +43,10 @@ impl GbaMachineArm7tdmiPreparedBulkFillExecution {
 
     pub(super) const fn data_value(self) -> u32 {
         self.data_value
+    }
+
+    pub(super) const fn vector_lane_plan(self) -> EffectGraphPreparedVectorLanePlan {
+        self.vector_lane_plan
     }
 
     pub(super) fn try_build_run_contract(
@@ -91,6 +99,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedBulkCopyExecution {
     transfer_count: u32,
     transfer_byte_count: u64,
     data_register_index: u8,
+    vector_lane_plan: EffectGraphPreparedVectorLanePlan,
 }
 
 impl GbaMachineArm7tdmiPreparedBulkCopyExecution {
@@ -120,6 +129,10 @@ impl GbaMachineArm7tdmiPreparedBulkCopyExecution {
 
     pub(super) const fn data_register_index(self) -> u8 {
         self.data_register_index
+    }
+
+    pub(super) const fn vector_lane_plan(self) -> EffectGraphPreparedVectorLanePlan {
+        self.vector_lane_plan
     }
 
     pub(super) fn try_build_run_contract(
@@ -222,6 +235,7 @@ impl GbaMachine {
             transfer_count: plan.transfer_count(),
             transfer_byte_count: plan.transfer_byte_count(),
             data_value,
+            vector_lane_plan: plan.vector_lane_plan(),
         })
     }
 
@@ -252,7 +266,143 @@ impl GbaMachine {
             transfer_count: plan.transfer_count(),
             transfer_byte_count: plan.transfer_byte_count(),
             data_register_index,
+            vector_lane_plan: plan.vector_lane_plan(),
         })
+    }
+
+    pub(super) fn execute_prepared_bulk_fill_memory_commit(
+        &mut self,
+        prepared_fill: GbaMachineArm7tdmiPreparedBulkFillExecution,
+    ) -> Result<(), DolrusError> {
+        if !prepared_bulk_fill_vector_lane_plan_is_usable(prepared_fill) || !self.prepared_bulk_fill_lane_chunks_are_direct_safe(prepared_fill) {
+            return self.memory_map.fill_direct_safe_bulk_value(
+                prepared_fill.surface(),
+                prepared_fill.access_width(),
+                prepared_fill.transfer_count(),
+                prepared_fill.data_value(),
+            );
+        }
+
+        self.execute_prepared_bulk_fill_lane_chunks(prepared_fill)
+    }
+
+    pub(super) fn execute_prepared_bulk_copy_memory_commit(
+        &mut self,
+        prepared_copy: GbaMachineArm7tdmiPreparedBulkCopyExecution,
+    ) -> Result<(), DolrusError> {
+        if !prepared_bulk_copy_vector_lane_plan_is_usable(prepared_copy) || !self.prepared_bulk_copy_lane_chunks_are_direct_safe(prepared_copy) {
+            return self
+                .memory_map
+                .copy_direct_safe_bulk_value(prepared_copy.surface(), prepared_copy.access_width(), prepared_copy.transfer_count());
+        }
+
+        self.execute_prepared_bulk_copy_lane_chunks(prepared_copy)
+    }
+
+    fn prepared_bulk_fill_lane_chunks_are_direct_safe(
+        &self,
+        prepared_fill: GbaMachineArm7tdmiPreparedBulkFillExecution,
+    ) -> bool {
+        for chunk in PreparedBulkVectorLaneChunks::new(prepared_fill.vector_lane_plan()) {
+            let Some(chunk_transfer_count) = vector_lane_chunk_transfer_count(chunk.byte_count, prepared_fill.access_width()) else {
+                return false;
+            };
+            let Some(destination_address) = prepared_fill
+                .destination_start_address()
+                .checked_add(chunk.byte_offset)
+            else {
+                return false;
+            };
+            if self
+                .memory_map
+                .direct_safe_bulk_fill_surface(destination_address, prepared_fill.access_width(), chunk_transfer_count)
+                .is_none()
+            {
+                return false;
+            }
+        }
+
+        true
+    }
+
+    fn prepared_bulk_copy_lane_chunks_are_direct_safe(
+        &self,
+        prepared_copy: GbaMachineArm7tdmiPreparedBulkCopyExecution,
+    ) -> bool {
+        for chunk in PreparedBulkVectorLaneChunks::new(prepared_copy.vector_lane_plan()) {
+            let Some(chunk_transfer_count) = vector_lane_chunk_transfer_count(chunk.byte_count, prepared_copy.access_width()) else {
+                return false;
+            };
+            let Some(source_address) = prepared_copy
+                .source_start_address()
+                .checked_add(chunk.byte_offset)
+            else {
+                return false;
+            };
+            let Some(destination_address) = prepared_copy
+                .destination_start_address()
+                .checked_add(chunk.byte_offset)
+            else {
+                return false;
+            };
+            if self
+                .memory_map
+                .direct_safe_bulk_copy_surface(source_address, destination_address, prepared_copy.access_width(), chunk_transfer_count)
+                .is_none()
+            {
+                return false;
+            }
+        }
+
+        true
+    }
+
+    fn execute_prepared_bulk_fill_lane_chunks(
+        &mut self,
+        prepared_fill: GbaMachineArm7tdmiPreparedBulkFillExecution,
+    ) -> Result<(), DolrusError> {
+        for chunk in PreparedBulkVectorLaneChunks::new(prepared_fill.vector_lane_plan()) {
+            let chunk_transfer_count = vector_lane_chunk_transfer_count(chunk.byte_count, prepared_fill.access_width())
+                .ok_or_else(|| DolrusError::new("gba machine prepared bulk fill vector lane chunk is not access-width aligned"))?;
+            let destination_address = prepared_fill
+                .destination_start_address()
+                .checked_add(chunk.byte_offset)
+                .ok_or_else(|| DolrusError::new("gba machine prepared bulk fill vector lane destination address overflowed"))?;
+            let surface = self
+                .memory_map
+                .direct_safe_bulk_fill_surface(destination_address, prepared_fill.access_width(), chunk_transfer_count)
+                .ok_or_else(|| DolrusError::new("gba machine prepared bulk fill vector lane surface became unavailable"))?;
+            self.memory_map
+                .fill_direct_safe_bulk_value(surface, prepared_fill.access_width(), chunk_transfer_count, prepared_fill.data_value())?;
+        }
+
+        Ok(())
+    }
+
+    fn execute_prepared_bulk_copy_lane_chunks(
+        &mut self,
+        prepared_copy: GbaMachineArm7tdmiPreparedBulkCopyExecution,
+    ) -> Result<(), DolrusError> {
+        for chunk in PreparedBulkVectorLaneChunks::new(prepared_copy.vector_lane_plan()) {
+            let chunk_transfer_count = vector_lane_chunk_transfer_count(chunk.byte_count, prepared_copy.access_width())
+                .ok_or_else(|| DolrusError::new("gba machine prepared bulk copy vector lane chunk is not access-width aligned"))?;
+            let source_address = prepared_copy
+                .source_start_address()
+                .checked_add(chunk.byte_offset)
+                .ok_or_else(|| DolrusError::new("gba machine prepared bulk copy vector lane source address overflowed"))?;
+            let destination_address = prepared_copy
+                .destination_start_address()
+                .checked_add(chunk.byte_offset)
+                .ok_or_else(|| DolrusError::new("gba machine prepared bulk copy vector lane destination address overflowed"))?;
+            let surface = self
+                .memory_map
+                .direct_safe_bulk_copy_surface(source_address, destination_address, prepared_copy.access_width(), chunk_transfer_count)
+                .ok_or_else(|| DolrusError::new("gba machine prepared bulk copy vector lane surface became unavailable"))?;
+            self.memory_map
+                .copy_direct_safe_bulk_value(surface, prepared_copy.access_width(), chunk_transfer_count)?;
+        }
+
+        Ok(())
     }
 }
 
@@ -265,6 +415,106 @@ const fn bulk_memory_plan_access_width(access_byte_width: u8) -> Option<Arm7tdmi
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct PreparedBulkVectorLaneChunk {
+    byte_offset: u32,
+    byte_count: u32,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct PreparedBulkVectorLaneChunks {
+    vector_lane_plan: EffectGraphPreparedVectorLanePlan,
+    lane_index: u32,
+    emitted_tail: bool,
+}
+
+impl PreparedBulkVectorLaneChunks {
+    const fn new(vector_lane_plan: EffectGraphPreparedVectorLanePlan) -> Self {
+        Self {
+            vector_lane_plan,
+            lane_index: 0,
+            emitted_tail: false,
+        }
+    }
+}
+
+impl Iterator for PreparedBulkVectorLaneChunks {
+    type Item = PreparedBulkVectorLaneChunk;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.lane_index < self.vector_lane_plan.full_lane_count() {
+            let byte_offset = self
+                .lane_index
+                .checked_mul(u32::from(self.vector_lane_plan.lane_byte_width()))?;
+            self.lane_index = self.lane_index.saturating_add(1);
+            return Some(PreparedBulkVectorLaneChunk {
+                byte_offset,
+                byte_count: u32::from(self.vector_lane_plan.lane_byte_width()),
+            });
+        }
+        if self.emitted_tail || self.vector_lane_plan.tail_byte_count() == 0 {
+            return None;
+        }
+        self.emitted_tail = true;
+        let byte_offset = self
+            .vector_lane_plan
+            .full_lane_count()
+            .checked_mul(u32::from(self.vector_lane_plan.lane_byte_width()))?;
+        Some(PreparedBulkVectorLaneChunk {
+            byte_offset,
+            byte_count: u32::from(self.vector_lane_plan.tail_byte_count()),
+        })
+    }
+}
+
+fn prepared_bulk_fill_vector_lane_plan_is_usable(prepared_fill: GbaMachineArm7tdmiPreparedBulkFillExecution) -> bool {
+    prepared_bulk_vector_lane_plan_is_usable(
+        prepared_fill.vector_lane_plan(),
+        EffectGraphPreparedVectorLaneKind::Fill,
+        prepared_fill.access_width(),
+        prepared_fill.transfer_byte_count(),
+    )
+}
+
+fn prepared_bulk_copy_vector_lane_plan_is_usable(prepared_copy: GbaMachineArm7tdmiPreparedBulkCopyExecution) -> bool {
+    prepared_bulk_vector_lane_plan_is_usable(
+        prepared_copy.vector_lane_plan(),
+        EffectGraphPreparedVectorLaneKind::Copy,
+        prepared_copy.access_width(),
+        prepared_copy.transfer_byte_count(),
+    )
+}
+
+fn prepared_bulk_vector_lane_plan_is_usable(
+    vector_lane_plan: EffectGraphPreparedVectorLanePlan,
+    expected_kind: EffectGraphPreparedVectorLaneKind,
+    access_width: Arm7tdmiMemoryAccessWidth,
+    transfer_byte_count: u64,
+) -> bool {
+    if vector_lane_plan.is_noop() || vector_lane_plan.kind() != expected_kind || vector_lane_plan.transfer_byte_count() != transfer_byte_count {
+        return false;
+    }
+    let expected_transfer_byte_count = u64::from(vector_lane_plan.full_lane_count())
+        .saturating_mul(u64::from(vector_lane_plan.lane_byte_width()))
+        .saturating_add(u64::from(vector_lane_plan.tail_byte_count()));
+    if expected_transfer_byte_count != transfer_byte_count {
+        return false;
+    }
+    let access_byte_width = access_width.byte_count();
+    u32::from(vector_lane_plan.lane_byte_width()) % access_byte_width == 0 && u32::from(vector_lane_plan.tail_byte_count()) % access_byte_width == 0
+}
+
+const fn vector_lane_chunk_transfer_count(
+    chunk_byte_count: u32,
+    access_width: Arm7tdmiMemoryAccessWidth,
+) -> Option<u32> {
+    let access_byte_width = access_width.byte_count();
+    if chunk_byte_count == 0 || chunk_byte_count % access_byte_width != 0 {
+        return None;
+    }
+    Some(chunk_byte_count / access_byte_width)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -273,7 +523,8 @@ mod tests {
     use emulation_common_effect_graph::{
         EffectGraphBulkMemoryPlans, EffectGraphDenseMemoryExecutorContracts, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability,
         EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind, EffectGraphMemoryOperandShape,
-        EffectGraphNormalizedRegion, EffectInstructionSet, build_effect_graph_audit, build_effect_graph_summary_bundle_from_blocks,
+        EffectGraphNormalizedRegion, EffectGraphPreparedVectorLaneKind, EffectInstructionSet, build_effect_graph_audit,
+        build_effect_graph_summary_bundle_from_blocks,
     };
 
     use super::super::{GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiRomBlockWarmupCandidate};
@@ -306,6 +557,7 @@ mod tests {
         assert_eq!(prepared_fill.transfer_count, 2);
         assert_eq!(prepared_fill.transfer_byte_count, 8);
         assert_eq!(prepared_fill.data_value, 0x1122_3344);
+        assert!(prepared_fill.vector_lane_plan().is_noop());
         let counters = machine.arm7tdmi_performance_counters();
         assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_count(), 1);
         assert_eq!(
@@ -476,6 +728,37 @@ mod tests {
         );
     }
 
+    #[test]
+    fn guarded_bulk_plan_execution_carries_vector_lane_plan_into_prepared_copy() {
+        let plan = bulk_copy_plan_with_transfer_count(4);
+        let mut machine = GbaMachine::new().unwrap();
+        machine
+            .with_arm7tdmi_register_file_mut(|register_file| {
+                register_file.write_register(1, 0x0200_0080)?;
+                register_file.write_register(2, 0x0300_0040)?;
+                register_file.write_register(3, 0)
+            })
+            .unwrap();
+
+        let super::super::arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardResult::Pass(guard_snapshot) =
+            machine.guard_active_tail_bulk_memory_plan(plan)
+        else {
+            panic!("expected copy guard pass");
+        };
+
+        let GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedCopy(prepared_copy) =
+            machine.try_execute_guarded_active_tail_bulk_memory_plan(plan, guard_snapshot)
+        else {
+            panic!("expected prepared copy");
+        };
+        let vector_lane_plan = prepared_copy.vector_lane_plan();
+        assert_eq!(vector_lane_plan.kind(), EffectGraphPreparedVectorLaneKind::Copy);
+        assert_eq!(vector_lane_plan.lane_byte_width(), 16);
+        assert_eq!(vector_lane_plan.transfer_byte_count(), 16);
+        assert_eq!(vector_lane_plan.full_lane_count(), 1);
+        assert_eq!(vector_lane_plan.tail_byte_count(), 0);
+    }
+
     fn assert_prepared_bulk_fill_run_writes_once_and_advances_over_original_store_ops(transfer_count: u16) {
         const ENTRY_ADDRESS: u32 = 0x0800_0000;
         const DESTINATION_ADDRESS: u32 = 0x0200_0040;
@@ -532,6 +815,14 @@ mod tests {
         else {
             panic!("expected prepared fill");
         };
+        if transfer_count == 4 {
+            let vector_lane_plan = prepared_fill.vector_lane_plan();
+            assert_eq!(vector_lane_plan.kind(), EffectGraphPreparedVectorLaneKind::Fill);
+            assert_eq!(vector_lane_plan.lane_byte_width(), 16);
+            assert_eq!(vector_lane_plan.transfer_byte_count(), 16);
+            assert_eq!(vector_lane_plan.full_lane_count(), 1);
+            assert_eq!(vector_lane_plan.tail_byte_count(), 0);
+        }
         let run_contract = prepared_fill
             .try_build_run_contract(active_tail_cursor)
             .expect("expected fill contract to carry the trusted operation count");

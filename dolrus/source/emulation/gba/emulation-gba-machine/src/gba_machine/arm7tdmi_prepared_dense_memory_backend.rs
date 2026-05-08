@@ -301,12 +301,7 @@ impl GbaMachine {
             return Ok(None);
         };
 
-        self.memory_map.fill_direct_safe_bulk_value(
-            prepared_fill.surface(),
-            prepared_fill.access_width(),
-            prepared_fill.transfer_count(),
-            prepared_fill.data_value(),
-        )?;
+        self.execute_prepared_bulk_fill_memory_commit(prepared_fill)?;
         for transfer_index in 0..executed_instruction_count {
             let data_address = prepared_fill
                 .destination_start_address()
@@ -451,8 +446,7 @@ impl GbaMachine {
             .memory_map
             .load(final_source_address, prepared_copy.access_width())?;
 
-        self.memory_map
-            .copy_direct_safe_bulk_value(prepared_copy.surface(), prepared_copy.access_width(), prepared_copy.transfer_count())?;
+        self.execute_prepared_bulk_copy_memory_commit(prepared_copy)?;
         for transfer_index in 0..prepared_copy.transfer_count() {
             let destination_address = prepared_copy
                 .destination_start_address()
@@ -572,12 +566,7 @@ impl GbaMachine {
             return Ok(None);
         };
 
-        self.memory_map.fill_direct_safe_bulk_value(
-            prepared_fill.surface(),
-            prepared_fill.access_width(),
-            prepared_fill.transfer_count(),
-            prepared_fill.data_value(),
-        )?;
+        self.execute_prepared_bulk_fill_memory_commit(prepared_fill)?;
         for transfer_index in 0..executed_instruction_count {
             let data_address = prepared_fill
                 .destination_start_address()
@@ -747,8 +736,7 @@ impl GbaMachine {
             .memory_map
             .load(final_source_address, prepared_copy.access_width())?;
 
-        self.memory_map
-            .copy_direct_safe_bulk_value(prepared_copy.surface(), prepared_copy.access_width(), prepared_copy.transfer_count())?;
+        self.execute_prepared_bulk_copy_memory_commit(prepared_copy)?;
         for transfer_index in 0..prepared_copy.transfer_count() {
             let destination_address = prepared_copy
                 .destination_start_address()

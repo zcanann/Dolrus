@@ -134,6 +134,8 @@ Prepared blocks must state:
 - PC read/write contract.
 - register read/write masks.
 - memory read/write dependency requirements.
+- effect footprints: register reads/writes, memory ranges, IO domains, and any host-visible scratch/output buffers touched by each lowered op.
+- ordering barriers: MMIO, DMA-visible memory, IRQ/timer/audio/serial boundaries, low-power transitions, uncertain cartridge behavior, self-modifying writes, and any unresolved alias proof.
 - runtime-window/cycle requirement.
 - stop reasons: event boundary, DMA, IRQ, low-power, PC load, stale proof, self-modifying write, unsupported side effect.
 
@@ -161,6 +163,7 @@ The 1% prepared-instruction problem is mostly blocked by missing proof vocabular
 - `EffectGraphPreparedInlineRejectionReason`: stable stop reasons for failed inlining attempts such as unknown target, mutable region, dynamic return, event boundary, unsupported instruction, missing memory proof, call-depth cap, and instruction-budget cap.
 - `EffectGraphPreparedVectorLanePlan`: a common lane-fit contract for dense prepared effects. It records copy/fill kind, 16/32/64-byte lane width, full-lane count, tail bytes, alignment requirements, and overlap safety. Console backends choose the actual scalar/SIMD/memcpy implementation later.
 - `EffectGraphBulkMemoryPlan` now carries the vector lane plan for dense copy/fill blocks, so startup/runtime imports preserve lane-fit proof alongside the existing bulk semantics.
+- Future `EffectFootprint` records should describe every lowered op's read/write sets and barriers. This is the common dependency vocabulary needed for memcpy/SIMD selection, inlining, and eventual thread-pool scheduling.
 
 These are contracts, not permission to JIT arbitrary ARM. The intended progression is:
 
@@ -169,7 +172,8 @@ per-callsite facts
   -> inline/reject decision
   -> flattened effect block candidate
   -> alias/region proof
-  -> vector lane plan or scalar prepared op tape
+  -> effect footprints and barrier records
+  -> memcpy, vector lane plan, scalar prepared op tape, or parallel region plan
   -> console-specific prepared payload
 ```
 
@@ -177,7 +181,22 @@ Use them to unblock high-payoff shapes:
 
 - Inline through immutable ROM leaf calls when the callsite proves target, return address, event boundaries, and memory effects.
 - Turn repeated read/write chains into copy/fill/table-init/block-memory contracts when alias and region proofs are good enough.
+- Prefer `memcpy`/bulk copy for pure movement once a whole range is proven direct-safe and non-overlapping.
+- Prefer SIMD only for dense lane-wise transforms such as arithmetic/color/sample/vector math where the op is not merely a copy.
+- Treat parallel execution as a long-term prepared-block backend: independent effect ops may run on a host thread pool only after their footprints prove disjointness and their barriers prove that emulated hardware ordering remains deterministic. Commit order must remain architecturally correct.
 - Keep rejected candidates visible by reason so the KPI story says what proof is missing instead of just reporting a tiny prepared share.
+
+## Parallel Effect Regions
+
+Parallelizable effect blocks are a future executor mode, not a foreground shortcut. The foreground machine should never launch speculative work because a block "looks independent." It may only execute a pre-lowered parallel region whose shared proof says:
+
+- every op's read/write footprint is known.
+- write/write and read/write conflicts are absent or explicitly ordered.
+- no op crosses an MMIO, DMA, IRQ, timer, serial, audio, low-power, cartridge, or self-modifying-code barrier.
+- the total byte/op count is large enough to beat thread-pool dispatch overhead.
+- result publication can be committed in deterministic ARM-visible order.
+
+The initial implementation should keep these regions serial while preserving the dependency metadata. Once serial correctness is boring, the same `PreparedEffectBlock` payload can choose between scalar, `memcpy`, SIMD, or thread-pool execution without changing the analysis contract.
 
 ## Next Work
 
