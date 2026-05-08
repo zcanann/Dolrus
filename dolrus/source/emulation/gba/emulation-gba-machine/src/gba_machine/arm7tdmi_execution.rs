@@ -702,7 +702,11 @@ fn prepared_static_register_only_decoded_instruction_is_supported(cached_decoded
 fn prepared_static_block_memory_decoded_instruction_is_supported(cached_decoded_instruction: CachedDecodedInstruction) -> bool {
     matches!(
         cached_decoded_instruction.handler_kind,
-        DecodedHandlerKind::ArmBlockDataTransfer | DecodedHandlerKind::ThumbBlockDataTransfer
+        DecodedHandlerKind::ArmBlockDataTransfer
+            | DecodedHandlerKind::ArmHalfwordSignedDataTransfer
+            | DecodedHandlerKind::ArmSingleDataTransfer
+            | DecodedHandlerKind::ThumbBlockDataTransfer
+            | DecodedHandlerKind::ThumbLoadStore
     ) && !cached_decoded_instruction
         .flags
         .writes_program_counter_candidate()

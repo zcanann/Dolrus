@@ -1,0 +1,33 @@
+Session: 2026-05-07 18:58:26
+
+Goal
+- Continue the GBA prepared-effect execution architecture plan toward executable effect blocks built from analyzed ARM/Thumb code.
+- Move beyond true block-transfer-only prepared entries so dense memory-effect spans can enter the prepared execution front door.
+
+Changes
+- Broadened prepared static memory-entry execution support from only ARM/Thumb block data transfers to include ARM single data transfers, ARM halfword/signed transfers, and Thumb load/store instructions.
+- Extended startup analysis prepared memory imports to include dense fill/table-init/copy candidates when the memory effects form a contiguous suffix from the first memory-effect instruction.
+- Preserved the old block-memory import behavior so hot static block-transfer candidates still import through the existing first-block-memory-effect address and full suffix op count.
+- Added focused machine coverage proving a prepared entry can execute a Thumb single-memory store run.
+- Added startup-analysis coverage proving dense ARM table-init style stores produce a prepared memory-entry import.
+
+Measurement
+- Brother Bear / Lion King idle 8s smoke after the final fixed import rule:
+  - visible progress, first nonblank at 32 ms, 431 frames, 50 nonblank unique frames.
+  - prepared entries: `886799` executions, `7069874` prepared instructions, max run length `8`.
+  - prepared compression stayed at the prior strong profile: average `7.97` instructions/run, `6,183,075` saved dispatches, and `0` prepared fallbacks.
+  - generic cached dispatch was `8,924`, slightly below the prior checkpoint's `8,957`.
+  - remaining direct-safe misses are still the known unaligned EWRAM halfword accesses: `direct_safe_miss_regions=[ewram=5912]`.
+- An intermediate smoke caught a regression where I accidentally applied the dense contiguity rule to true block-memory imports. That dropped prepared compression to about `2.01` instructions/run. The final patch splits block-memory and dense-memory import rules, restoring the long-run block-memory profile while keeping dense imports conservative.
+
+Interpretation
+- Prepared static memory entries are no longer tied to only decoded block-transfer instructions. This is a small but important front-door widening toward executable memory-effect blocks: analyzed dense memory spans can now be represented as prepared entries and executed through the existing direct-safe/generic instruction body while later work replaces that body with memcpy/SIMD/table-init implementations.
+- The dense import rule intentionally starts conservative. It only imports fill/table-init/copy spans when the memory effects are contiguous from the first memory operation, avoiding partial prepared runs over trailing register-only instructions.
+- The next likely slice is to give these prepared dense memory entries their own kind/contract instead of overloading the old block-memory import name, then route table-init/copy/fill bodies to prepared-owned execution rather than per-op standard dispatch.
+
+Verification
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_single_memory_effects`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_dense_memory_entries`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_block_memory_entries`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 8 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-2-games-brother-bear-lion-king-prepared-dense-memory-imports-fixed-2026-05-08.json"`
+- `cargo test --workspace`
