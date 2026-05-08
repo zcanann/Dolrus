@@ -1,5 +1,10 @@
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
+use emulation_common_effect_graph::{
+    EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind, EffectGraphBulkMemoryPlans, EffectGraphDenseMemoryExecutorContracts, EffectGraphExecutableRegion,
+    EffectGraphExecutableRegionMutability, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind,
+    EffectGraphMemoryOperandShape, EffectGraphNormalizedRegion, EffectInstructionSet, build_effect_graph_audit, build_effect_graph_summary_bundle_from_blocks,
+};
 use emulation_gba_audio::GbaAudioStereoSample;
 use emulation_gba_cartridge::GbaCartridgeHeader;
 use emulation_gba_dma::GbaDmaChannelId;
@@ -14,8 +19,10 @@ use emulation_gba_serial::{GbaSerialStepOutcome, GbaSerialTransferRequest};
 use emulation_gba_timers::GbaTimerId;
 
 use super::super::{
-    GbaMachine, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiRomBlockWarmupCandidate,
-    arm7tdmi_decode_cache::DecodedHandlerKind, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState, dma_service::GbaMachineDmaServiceSummary,
+    GbaMachine, GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedMemoryEntryKind,
+    GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiRomBlockWarmupCandidate,
+    arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardResult, arm7tdmi_decode_cache::DecodedHandlerKind,
+    arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState, dma_service::GbaMachineDmaServiceSummary,
 };
 use super::{
     GbaMachineArm7tdmiInstructionExecutionSource, GbaMachineInstructionRuntimeWindow, GbaMachineLocalQuietWindowProof, GbaMachineRuntimeBoundary,
@@ -194,7 +201,7 @@ fn prepared_block_memory_entry_source_executes_and_advances_pc() {
     let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
         instruction_address,
         execution_mode,
-        memory_entry_kind: _,
+        memory_entry_kind,
         remaining_op_count,
         static_exit_program_counter,
     } = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap()
@@ -202,7 +209,14 @@ fn prepared_block_memory_entry_source_executes_and_advances_pc() {
         panic!("expected PC-keyed prepared block-memory source");
     };
     let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(instruction_address, execution_mode, 64, remaining_op_count, static_exit_program_counter)
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            instruction_address,
+            execution_mode,
+            64,
+            memory_entry_kind,
+            remaining_op_count,
+            static_exit_program_counter,
+        )
         .unwrap()
         .expect("expected prepared block-memory run to execute");
 
@@ -252,7 +266,14 @@ fn prepared_block_memory_entry_accepts_single_memory_effects() {
     machine.reset_arm7tdmi_performance_counters();
 
     let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 64, 2, ENTRY_ADDRESS + 8)
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            64,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            2,
+            ENTRY_ADDRESS + 8,
+        )
         .unwrap()
         .expect("expected prepared memory-effect run to execute");
 
@@ -264,6 +285,77 @@ fn prepared_block_memory_entry_accepts_single_memory_effects() {
             .arm7tdmi_performance_counters()
             .prepared_effect_block_entry_fallback_count(),
         0
+    );
+}
+
+#[test]
+fn prepared_dense_memory_entry_executes_imported_bulk_fill_plan() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const STORE_BASE_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x6011u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x6051u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_dense_memory(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 2),
+    ]);
+    let bulk_plan = build_test_thumb_bulk_fill_plan(ENTRY_ADDRESS);
+    assert_eq!(bulk_plan.kind(), EffectGraphBulkMemoryPlanKind::Fill);
+    machine.import_static_arm7tdmi_bulk_memory_plans(&[GbaMachineArm7tdmiBulkMemoryPlanImport::new(
+        ENTRY_ADDRESS,
+        ArmExecutionMode::Thumb,
+        bulk_plan,
+    )]);
+    assert_eq!(
+        machine.static_arm7tdmi_bulk_memory_plan_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
+        bulk_plan
+    );
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(1, 0x1122_3344)?;
+            register_file.write_register(2, STORE_BASE_ADDRESS)
+        })
+        .unwrap();
+    assert!(matches!(
+        machine.guard_active_tail_bulk_memory_plan(bulk_plan),
+        GbaMachineArm7tdmiBulkMemoryPlanGuardResult::Pass(_)
+    ));
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = machine
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            64,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory,
+            2,
+            ENTRY_ADDRESS + 8,
+        )
+        .unwrap()
+        .expect("expected prepared dense memory run to execute through the bulk plan");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 2);
+    assert_eq!(read_word(&machine, STORE_BASE_ADDRESS), 0x1122_3344);
+    assert_eq!(read_word(&machine, STORE_BASE_ADDRESS + 4), 0x1122_3344);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 8
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 2);
+    assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_fill_count(), 1);
+    assert_eq!(
+        counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_transfer_byte_count(),
+        8
     );
 }
 
@@ -292,7 +384,14 @@ fn prepared_block_memory_entry_accepts_hot_thumb_store_multiple_shape() {
     machine.reset_arm7tdmi_performance_counters();
 
     let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 64, 1, ENTRY_ADDRESS + 6)
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            64,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            ENTRY_ADDRESS + 6,
+        )
         .unwrap()
         .expect("expected prepared hot store-multiple shape to execute");
 
@@ -324,7 +423,14 @@ fn prepared_block_memory_entry_accepts_hot_thumb_load_multiple_shape() {
     machine.reset_arm7tdmi_performance_counters();
 
     let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 64, 1, ENTRY_ADDRESS + 6)
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            64,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            ENTRY_ADDRESS + 6,
+        )
         .unwrap()
         .expect("expected prepared hot load-multiple shape to execute");
 
@@ -2896,6 +3002,48 @@ fn write_word(
     machine.memory_map.write_u8(address + 1, byte_1).unwrap();
     machine.memory_map.write_u8(address + 2, byte_2).unwrap();
     machine.memory_map.write_u8(address + 3, byte_3).unwrap();
+}
+
+fn build_test_thumb_bulk_fill_plan(entry_address: u32) -> EffectGraphBulkMemoryPlan {
+    let bytes = [0u8; 4];
+    let snapshot = emulation_common_effect_graph::EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
+        EffectGraphNormalizedRegion::new(u64::from(entry_address), bytes.len() as u64),
+        &bytes,
+        EffectGraphExecutableRegionMutability::Immutable,
+        0,
+    )]);
+    let report = build_effect_graph_audit(vec![
+        build_test_thumb_memory_write(entry_address, Some(entry_address + 2), 2, 1, 4, 0),
+        build_test_thumb_memory_write(entry_address + 2, None, 2, 1, 4, 4),
+    ]);
+    let bundle = build_effect_graph_summary_bundle_from_blocks(&snapshot, &report, EffectInstructionSet::ARM7TDMI_THUMB, 1);
+    let contracts = EffectGraphDenseMemoryExecutorContracts::from_bundle(&bundle);
+    let plans = EffectGraphBulkMemoryPlans::from_bundle_and_contracts(&bundle, &contracts);
+    let effect_block_handle = bundle.executable_spans()[0]
+        .executable_effect_block_handle()
+        .expect("fill effect block");
+
+    *plans.plan(plans.plan_handle_for_effect_block(effect_block_handle))
+}
+
+fn build_test_thumb_memory_write(
+    address: u32,
+    next_address: Option<u32>,
+    base_register_index: u8,
+    data_register_index: u8,
+    access_byte_width: u8,
+    immediate_offset: u32,
+) -> EffectGraphInstructionFacts {
+    EffectGraphInstructionFacts::new_with_memory_effect_operand_and_edges(
+        u64::from(address),
+        2,
+        EffectInstructionSet::ARM7TDMI_THUMB,
+        EffectGraphInstructionClass::MemoryWrite,
+        EffectGraphMemoryEffectKind::Write,
+        EffectGraphMemoryOperandShape::with_immediate_offset(base_register_index, data_register_index, access_byte_width, immediate_offset),
+        next_address.map(u64::from),
+        EffectGraphInstructionEdges::empty(),
+    )
 }
 
 fn build_test_rtc_cartridge_rom(rom_byte_count: usize) -> Vec<u8> {

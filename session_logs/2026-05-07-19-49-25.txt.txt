@@ -1,0 +1,31 @@
+Session: 2026-05-07 19:49:25
+
+Goal
+- Continue the prepared effect-block path toward executable memory effects.
+- Move imported bulk fill/copy plans through the PC-keyed prepared memory entry front door instead of leaving them behind the active-tail metadata side path.
+
+Changes
+- Threaded prepared memory entry kind into the static block-memory prepared runner.
+- Added a prepared static bulk-memory executor attempt for prepared memory entries with imported bulk plans.
+- The static executor:
+  - checks current `{pc, mode}` against the prepared entry.
+  - reads the static bulk plan by `{pc, mode}`.
+  - validates fill/copy op counts before recording execution candidates.
+  - runs existing bulk guard and direct-safe surface preparation.
+  - computes instruction/data timing against the current timing surface and cycle budget before mutating memory.
+  - executes direct bulk fill/copy, invalidates written work-RAM decode cache addresses, updates final copy data register, advances PC, and primes the sequential fetch queue.
+  - falls back to scalar prepared replay when no plan/guard/surface/budget path is available.
+- Added a focused test proving a prepared dense Thumb fill entry executes through the imported bulk fill plan and records bulk executor bytes.
+
+Measurement
+- Unit fixture now proves a PC-keyed prepared memory entry can execute an imported bulk fill plan without scalar instruction replay.
+- Brother Bear / Lion King 8s performance-counter smoke remains effectively unchanged for real ROM bulk execution:
+  - headline `bulk_executor_bytes=4`.
+  - active bulk path still reports the existing single 4-byte copy candidate/fallback.
+- Interpretation: the executable front-door path now exists and is covered, but startup lowering / prepared entry selection still is not producing profitable real-ROM fill/copy bulk plans for this smoke. The next useful work is to inspect why hot straight-line block-memory candidates are not lowering into direct bulk executor plans, rather than adding more metrics.
+
+Verification
+- `cargo test -p emulation-gba-machine prepared_dense_memory_entry_executes_imported_bulk_fill_plan`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_single_memory_effects`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 8 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-2-games-brother-bear-lion-king-static-bulk-any-prepared-2026-05-08.json"`

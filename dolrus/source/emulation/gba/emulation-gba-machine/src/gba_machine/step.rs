@@ -844,13 +844,14 @@ fn execute_arm7tdmi_instruction_budget(
                     GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
                         instruction_address,
                         execution_mode,
-                        memory_entry_kind: _,
+                        memory_entry_kind,
                         remaining_op_count,
                         static_exit_program_counter,
                     } => machine.execute_prepared_static_block_memory_effect_block_entry_run(
                         instruction_address,
                         execution_mode,
                         available_cycles,
+                        memory_entry_kind,
                         remaining_op_count,
                         static_exit_program_counter,
                     )?,
