@@ -1,0 +1,22 @@
+Session: 2026-05-08 10:44:16
+
+Focus
+- Continued the effect execution migration because prepared executors were still embedded in the old ARM7TDMI execution monolith.
+- Kept the work intentionally structural: no behavior rewrite, just moving prepared execution code into backend homes that match the desired Analysis/IR/Optimization/Inlining/Execution direction.
+
+Changes
+- Moved prepared active-tail bulk fill/copy execution into `arm7tdmi_prepared_dense_memory_backend.rs`.
+- Added `arm7tdmi_prepared_block_memory_backend.rs` for static prepared ARM block-transfer and Thumb load/store multiple layout execution.
+- Moved the legacy prepared static direct-memory fallback executor into `arm7tdmi_prepared_direct_memory_backend.rs`, beside the newer layout-aware direct-memory path.
+- Left bridge visibility on direct-safe helper routines in `arm7tdmi_execution.rs` so the migration can continue incrementally without rewriting the old direct-safe execution core in the same pass.
+- Removed the now-unused prepared execution bodies from `arm7tdmi_execution.rs`, reducing that file by about a thousand lines.
+
+Verification
+- `cargo check -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next
+- Continue shrinking `arm7tdmi_execution.rs` by extracting the direct-safe proof/execution core behind backend-oriented modules.
+- Move reusable effect-block contracts and memory execution primitives toward common crates once the GBA-specific shapes are clearer.
+- Keep tracking prepared instruction share after structural migration, then target the analyzer gaps that keep coverage near 1%.

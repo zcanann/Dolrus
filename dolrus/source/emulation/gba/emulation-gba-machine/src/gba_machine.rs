@@ -15,6 +15,7 @@ mod arm7tdmi_execution_region_facts;
 mod arm7tdmi_irq_delivery;
 mod arm7tdmi_low_power_state;
 mod arm7tdmi_memory;
+mod arm7tdmi_prepared_block_memory_backend;
 mod arm7tdmi_prepared_dense_memory_backend;
 mod arm7tdmi_prepared_direct_memory_backend;
 mod arm7tdmi_preproved_run;
