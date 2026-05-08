@@ -3,6 +3,8 @@ use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, A
 
 use super::arm7tdmi_timing::{GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiInstructionFetchTimingPlan};
 
+const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
+
 pub(in crate::gba_machine) fn advance_program_counter_for_sequential_execution(
     register_file: &mut ArmRegisterFile,
     execution_mode: ArmExecutionMode,
@@ -39,4 +41,8 @@ pub(in crate::gba_machine) fn static_instruction_fetch_timing_plan(
     execution_mode: ArmExecutionMode,
 ) -> GbaMachineArm7tdmiInstructionFetchTimingPlan {
     GbaMachineArm7tdmiInstructionFetchTimingPlan::new(GbaMachineArm7tdmiAccessRegion::from_address(instruction_address), execution_mode)
+}
+
+pub(in crate::gba_machine) const fn is_bios_address(address: u32) -> bool {
+    address <= GBA_BIOS_END_ADDRESS
 }

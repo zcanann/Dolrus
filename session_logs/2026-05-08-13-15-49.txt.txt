@@ -1,0 +1,24 @@
+Session: 2026-05-08 13:15:49
+
+Focus:
+- Continue reducing arm7tdmi_execution.rs by moving execution-source and active-tail cursor lookup helpers.
+
+Changes:
+- Moved standard execution source lookup helpers into arm7tdmi_standard_execution_source.rs.
+- Moved cached decoded instruction peek helpers for standard execution sources into the same module.
+- Moved active-tail cursor lookup/activation helpers into the same module.
+- Moved BIOS address classification into arm7tdmi_instruction_addressing.rs.
+
+Result:
+- Source lookup and active-tail cursor acquisition now live with the standard execution source type.
+- BIOS instruction address classification is no longer buried inside arm7tdmi_execution.rs.
+- arm7tdmi_execution.rs dropped to roughly 3,418 lines.
+
+Verification:
+- cargo fmt
+- cargo check -p emulation-gba-machine
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Split direct-safe block-transfer execution or register-only cached/effect-tape execution out of arm7tdmi_execution.rs.

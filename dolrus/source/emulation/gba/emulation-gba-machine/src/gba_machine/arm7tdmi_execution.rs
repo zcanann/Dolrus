@@ -39,7 +39,7 @@ use super::arm7tdmi_block_transfer_execution_plan::{
 };
 use super::arm7tdmi_block_transfer_load_proof_set::{empty_direct_safe_arm_block_transfer_load_proofs, empty_direct_safe_thumb_block_transfer_load_proofs};
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind, DecodedMemoryKind};
-use super::arm7tdmi_instruction_addressing::{advance_program_counter_for_sequential_execution, instruction_address_for_execution};
+use super::arm7tdmi_instruction_addressing::{advance_program_counter_for_sequential_execution, instruction_address_for_execution, is_bios_address};
 use super::arm7tdmi_performance_handler_kind::performance_handler_kind;
 use super::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefetchedOpcodeState;
 use super::arm7tdmi_standard_execution_source::{GbaMachineArm7tdmiStandardExecutionSource, standard_execution_source_from_consumed_active_block_tail_cursor};
@@ -57,7 +57,6 @@ use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiBlockFal
 
 const ARM_BLOCK_DATA_TRANSFER_CLASS_MASK: u32 = 0x0E00_0000;
 const ARM_BLOCK_DATA_TRANSFER_CLASS_BITS: u32 = 0x0800_0000;
-const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
 const GBA_HLE_BIOS_NOP_CALL_ENTRY_ADDRESS: u32 = 0x0000_0000;
 const GBA_HLE_BIOS_SOFTWARE_INTERRUPT_RETURN_ADDRESS: u32 = 0x0000_01A0;
 const GBA_HLE_IRQ_DISPATCH_INSTRUCTION_ADDRESS: u32 = 0x0000_0190;
@@ -2019,84 +2018,6 @@ impl GbaMachine {
         )
     }
 
-    pub(super) fn standard_arm7tdmi_execution_source_for_current_execution(&self) -> Result<GbaMachineArm7tdmiStandardExecutionSource, DolrusError> {
-        let execution_mode = self
-            .arm7tdmi_register_file
-            .program_status_register()
-            .execution_mode();
-        let instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, execution_mode)?;
-
-        Ok(GbaMachineArm7tdmiStandardExecutionSource::new(instruction_address, execution_mode))
-    }
-
-    pub(super) fn peek_cached_arm7tdmi_decoded_instruction_for_current_execution(&mut self) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
-        let standard_execution_source = self.standard_arm7tdmi_execution_source_for_current_execution()?;
-        self.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(standard_execution_source)
-    }
-
-    pub(super) fn peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(
-        &mut self,
-        standard_execution_source: GbaMachineArm7tdmiStandardExecutionSource,
-    ) -> Result<Option<CachedDecodedInstruction>, DolrusError> {
-        let execution_mode = standard_execution_source.execution_mode();
-        let instruction_address = standard_execution_source.instruction_address();
-        if is_bios_address(instruction_address) {
-            return Ok(None);
-        }
-
-        self.cached_arm7tdmi_decoded_instruction_for_execution_address(instruction_address, execution_mode)
-    }
-
-    pub(super) fn active_arm7tdmi_block_tail_cursor_for_current_execution(&mut self) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailCursor>, DolrusError> {
-        let standard_execution_source = self.standard_arm7tdmi_execution_source_for_current_execution()?;
-        Ok(self.active_arm7tdmi_block_tail_cursor_for_standard_execution_source(standard_execution_source))
-    }
-
-    pub(super) fn active_arm7tdmi_block_tail_cursor_for_standard_execution_source(
-        &mut self,
-        standard_execution_source: GbaMachineArm7tdmiStandardExecutionSource,
-    ) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
-        let execution_mode = standard_execution_source.execution_mode();
-        let instruction_address = standard_execution_source.instruction_address();
-        let active_block_tail_cursor = self.active_arm7tdmi_block_tail_cursor_for_execution(execution_mode, instruction_address);
-        self.arm7tdmi_performance_counters
-            .record_active_block_tail_cursor_lookup(active_block_tail_cursor.is_some());
-        active_block_tail_cursor
-    }
-
-    pub(super) fn active_or_activated_arm7tdmi_block_tail_cursor_for_standard_execution_source(
-        &mut self,
-        standard_execution_source: GbaMachineArm7tdmiStandardExecutionSource,
-    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailCursor>, DolrusError> {
-        let execution_mode = standard_execution_source.execution_mode();
-        let instruction_address = standard_execution_source.instruction_address();
-        let active_block_tail_cursor = match self.active_arm7tdmi_block_tail_cursor_for_execution(execution_mode, instruction_address) {
-            Some(active_block_tail_cursor) => Some(active_block_tail_cursor),
-            None => self.activate_arm7tdmi_block_tail_cursor_for_execution(execution_mode, instruction_address)?,
-        };
-        self.arm7tdmi_performance_counters
-            .record_active_block_tail_cursor_lookup(active_block_tail_cursor.is_some());
-        Ok(active_block_tail_cursor)
-    }
-
-    pub(super) fn active_arm7tdmi_block_tail_cursor_for_sequential_fallthrough(
-        &mut self,
-        instruction_step: &GbaMachineArm7tdmiInstructionStep,
-    ) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
-        if instruction_step.writes_program_counter() {
-            return None;
-        }
-
-        let execution_mode = instruction_step.execution_mode();
-        let instruction_address = instruction_step
-            .instruction_address()
-            .wrapping_add(execution_mode.instruction_width_bytes());
-        let active_block_tail_cursor = self.active_arm7tdmi_block_tail_cursor_for_execution(execution_mode, instruction_address);
-        self.arm7tdmi_performance_counters
-            .record_active_block_tail_cursor_lookup(active_block_tail_cursor.is_some());
-        active_block_tail_cursor
-    }
-
     fn execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(
         &mut self,
         cached_decoded_instruction_source: Option<CachedDecodedInstructionExecutionSource>,
@@ -3386,10 +3307,6 @@ const fn access_width_for_execution_mode(execution_mode: ArmExecutionMode) -> Ar
 const fn thumb_opcode_is_block_data_transfer(opcode_bits: u16) -> bool {
     opcode_bits & THUMB_BLOCK_DATA_TRANSFER_CLASS_MASK == THUMB_BLOCK_DATA_TRANSFER_CLASS_BITS
         || opcode_bits & THUMB_PUSH_POP_CLASS_MASK == THUMB_PUSH_POP_CLASS_BITS
-}
-
-const fn is_bios_address(address: u32) -> bool {
-    address <= GBA_BIOS_END_ADDRESS
 }
 
 const fn hle_irq_prefetch_word_for_control_transfer(instruction_address: u32) -> Option<u32> {
