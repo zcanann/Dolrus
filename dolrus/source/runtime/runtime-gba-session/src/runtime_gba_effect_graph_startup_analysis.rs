@@ -1013,8 +1013,7 @@ fn arm_single_transfer_operand_shape(opcode: u32) -> EffectGraphMemoryOperandSha
 
 fn arm_block_memory_operand_shape(opcode: u32) -> EffectGraphMemoryOperandShape {
     let register_list = (opcode & 0xFFFF) as u16;
-    let access_count = register_list.count_ones().max(1).min(u32::from(u8::MAX)) as u8;
-    EffectGraphMemoryOperandShape::sequential_block(((opcode >> 16) & 0xF) as u8, 4, access_count)
+    EffectGraphMemoryOperandShape::sequential_register_block(((opcode >> 16) & 0xF) as u8, 4, register_list)
 }
 
 fn thumb_block_memory_effect_kind(opcode: u16) -> EffectGraphMemoryEffectKind {
@@ -1027,8 +1026,7 @@ fn thumb_block_memory_effect_kind(opcode: u16) -> EffectGraphMemoryEffectKind {
 
 fn thumb_block_memory_operand_shape(opcode: u16) -> EffectGraphMemoryOperandShape {
     let base_register_index = if opcode & 0xF000 == 0xC000 { ((opcode >> 8) & 0x7) as u8 } else { 13 };
-    let access_count = (opcode & 0x00FF).count_ones().max(1).min(u32::from(u8::MAX)) as u8;
-    EffectGraphMemoryOperandShape::sequential_block(base_register_index, 4, access_count)
+    EffectGraphMemoryOperandShape::sequential_register_block(base_register_index, 4, opcode & 0x00FF)
 }
 
 fn thumb_load_store_operand_shape(opcode: u16) -> EffectGraphMemoryOperandShape {
@@ -1116,6 +1114,19 @@ mod tests {
         assert_eq!(store_multiple.memory_operand_shape().base_register_index(), Some(0));
         assert_eq!(store_multiple.memory_operand_shape().access_byte_width(), 4);
         assert_eq!(store_multiple.memory_operand_shape().access_count(), 2);
+        assert_eq!(store_multiple.memory_operand_shape().data_register_mask(), 0x0003);
+        assert_eq!(
+            store_multiple
+                .memory_operand_shape()
+                .ordered_data_register_index(0),
+            Some(0)
+        );
+        assert_eq!(
+            store_multiple
+                .memory_operand_shape()
+                .ordered_data_register_index(1),
+            Some(1)
+        );
         assert_eq!(load_multiple.class(), EffectGraphInstructionClass::BlockMemory);
         assert_eq!(load_multiple.memory_effect_kind(), EffectGraphMemoryEffectKind::BlockRead);
     }
@@ -1130,6 +1141,19 @@ mod tests {
         assert_eq!(store_multiple.memory_effect_kind(), EffectGraphMemoryEffectKind::BlockWrite);
         assert_eq!(store_multiple.memory_operand_shape().base_register_index(), Some(0));
         assert_eq!(store_multiple.memory_operand_shape().access_count(), 2);
+        assert_eq!(store_multiple.memory_operand_shape().data_register_mask(), 0x0003);
+        assert_eq!(
+            store_multiple
+                .memory_operand_shape()
+                .ordered_data_register_index(0),
+            Some(0)
+        );
+        assert_eq!(
+            store_multiple
+                .memory_operand_shape()
+                .ordered_data_register_index(1),
+            Some(1)
+        );
         assert_eq!(load_multiple.memory_effect_kind(), EffectGraphMemoryEffectKind::BlockRead);
         assert_eq!(push.memory_effect_kind(), EffectGraphMemoryEffectKind::BlockWrite);
         assert_eq!(push.memory_operand_shape().base_register_index(), Some(13));

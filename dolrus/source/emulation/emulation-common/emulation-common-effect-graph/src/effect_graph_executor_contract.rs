@@ -303,6 +303,32 @@ mod tests {
     }
 
     #[test]
+    fn dense_block_memory_effect_block_keeps_ordered_data_register_slots() {
+        let bundle = bundle_from_instructions(vec![
+            block_memory(0x0800_0000, Some(0x0800_0002), 7, 0b0000_0000_1010_0101),
+            block_memory(0x0800_0002, None, 7, 0b0000_0000_1010_0101),
+        ]);
+        let effect_block_handle = bundle.executable_spans()[0]
+            .executable_effect_block_handle()
+            .expect("block-memory candidate effect block");
+        let contracts = EffectGraphDenseMemoryExecutorContracts::from_bundle(&bundle);
+
+        let contract = *contracts.contract(contracts.contract_handle_for_effect_block(effect_block_handle));
+
+        assert_eq!(contract.kind(), EffectGraphDenseMemoryExecutorKind::BlockMemory);
+        assert_eq!(contract.source_base_register_index(), Some(7));
+        assert_eq!(contract.destination_base_register_index(), Some(7));
+        assert_eq!(contract.data_register_mask(), (1u16 << 0) | (1u16 << 2) | (1u16 << 5) | (1u16 << 7));
+        assert_eq!(contract.ordered_data_register_index(0), Some(0));
+        assert_eq!(contract.ordered_data_register_index(1), Some(2));
+        assert_eq!(contract.ordered_data_register_index(2), Some(5));
+        assert_eq!(contract.ordered_data_register_index(3), Some(7));
+        assert_eq!(contract.ordered_data_register_index(4), None);
+        assert_eq!(contract.access_byte_width(), 4);
+        assert_eq!(contract.transfer_count(), 4);
+    }
+
+    #[test]
     fn mixed_fill_effect_block_gets_noop_executor_contract() {
         let bundle = bundle_from_instructions(vec![
             memory_write(0x0800_0000, Some(0x0800_0002), 1, 2, 4, 0),
@@ -392,6 +418,24 @@ mod tests {
             class,
             memory_effect_kind,
             EffectGraphMemoryOperandShape::with_immediate_offset(base_register_index, data_register_index, access_byte_width, immediate_offset),
+            fallthrough_address,
+            EffectGraphInstructionEdges::empty(),
+        )
+    }
+
+    fn block_memory(
+        address: u64,
+        fallthrough_address: Option<u64>,
+        base_register_index: u8,
+        register_list: u16,
+    ) -> EffectGraphInstructionFacts {
+        EffectGraphInstructionFacts::new_with_memory_effect_operand_and_edges(
+            address,
+            2,
+            EffectInstructionSet::ARM7TDMI_THUMB,
+            EffectGraphInstructionClass::BlockMemory,
+            EffectGraphMemoryEffectKind::BlockWrite,
+            EffectGraphMemoryOperandShape::sequential_register_block(base_register_index, 4, register_list),
             fallthrough_address,
             EffectGraphInstructionEdges::empty(),
         )

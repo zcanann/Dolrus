@@ -1,0 +1,28 @@
+Session: 2026-05-07 20:05:59
+
+Goal
+- Continue toward executable effect blocks from analyzed ARM/Thumb code.
+- Address the gap found after the prepared static bulk executor: real-ROM hot block-memory candidates were not carrying enough structured payload to become true block-transfer effects.
+
+Changes
+- Extended `EffectGraphMemoryOperandShape` so block-memory instruction facts can carry:
+  - data register mask.
+  - ordered data register slots.
+- Extended `EffectGraphMemoryEffectLayout::block_memory` to preserve the same ordered register payload in shared block summaries.
+- Updated the shared graph builder so `BlockMemoryCandidate` layouts retain base register, access width, transfer count, register mask, and register order.
+- Updated GBA startup analysis adapters:
+  - ARM block data transfer facts now preserve the opcode register list.
+  - Thumb block data transfer facts now preserve the opcode register list.
+- Added tests at three layers:
+  - graph builder keeps ordered block-memory register layout.
+  - dense executor contracts expose ordered block-memory slots.
+  - GBA ARM/Thumb startup classification records register mask/order.
+
+Interpretation
+- This does not yet execute block-memory candidates as a bulk block-transfer effect.
+- It removes the main data-model blocker for that lowering: future prepared block-transfer execution no longer has to re-decode the ARM/Thumb opcode to know which registers participate or in what order.
+
+Verification
+- `cargo test -p emulation-common-effect-graph`
+- `cargo test -p runtime-gba-session`
+- `cargo test --workspace`

@@ -110,6 +110,8 @@ pub struct EffectGraphMemoryOperandShape {
     base_register_plus_one: u8,
     data_register_plus_one: u8,
     index_register_plus_one: u8,
+    data_register_mask: u16,
+    ordered_data_register_slots: u64,
     access_byte_width: u8,
     access_count: u8,
     immediate_offset: u32,
@@ -219,6 +221,8 @@ impl EffectGraphMemoryEffectLayout {
 
     pub const fn block_memory(
         base_register_index: u8,
+        data_register_mask: u16,
+        ordered_data_register_slots: u64,
         access_byte_width: u8,
         transfer_count: u32,
     ) -> Self {
@@ -226,8 +230,8 @@ impl EffectGraphMemoryEffectLayout {
             source_base_register_plus_one: base_register_index.saturating_add(1),
             destination_base_register_plus_one: base_register_index.saturating_add(1),
             data_register_plus_one: 0,
-            data_register_mask: 0,
-            ordered_data_register_slots: 0,
+            data_register_mask,
+            ordered_data_register_slots,
             access_byte_width,
             transfer_count,
             source_start_offset: 0,
@@ -297,6 +301,8 @@ impl EffectGraphMemoryOperandShape {
             base_register_plus_one: 0,
             data_register_plus_one: 0,
             index_register_plus_one: 0,
+            data_register_mask: 0,
+            ordered_data_register_slots: 0,
             access_byte_width: 0,
             access_count: 0,
             immediate_offset: 0,
@@ -313,6 +319,8 @@ impl EffectGraphMemoryOperandShape {
             base_register_plus_one: base_register_index.saturating_add(1),
             data_register_plus_one: data_register_index.saturating_add(1),
             index_register_plus_one: 0,
+            data_register_mask: optional_register_mask(data_register_index.saturating_add(1)),
+            ordered_data_register_slots: 0,
             access_byte_width,
             access_count: 1,
             immediate_offset,
@@ -329,6 +337,8 @@ impl EffectGraphMemoryOperandShape {
             base_register_plus_one: base_register_index.saturating_add(1),
             data_register_plus_one: data_register_index.saturating_add(1),
             index_register_plus_one: index_register_index.saturating_add(1),
+            data_register_mask: optional_register_mask(data_register_index.saturating_add(1)),
+            ordered_data_register_slots: 0,
             access_byte_width,
             access_count: 1,
             immediate_offset: 0,
@@ -344,6 +354,35 @@ impl EffectGraphMemoryOperandShape {
             base_register_plus_one: base_register_index.saturating_add(1),
             data_register_plus_one: 0,
             index_register_plus_one: 0,
+            data_register_mask: 0,
+            ordered_data_register_slots: 0,
+            access_byte_width,
+            access_count,
+            immediate_offset: 0,
+        }
+    }
+
+    pub fn sequential_register_block(
+        base_register_index: u8,
+        access_byte_width: u8,
+        register_list: u16,
+    ) -> Self {
+        let access_count = register_list.count_ones().max(1).min(u32::from(u8::MAX)) as u8;
+        let mut ordered_data_register_slots = 0u64;
+        let mut slot_index = 0u32;
+        for register_index in 0..16 {
+            if register_list & (1u16 << register_index) == 0 {
+                continue;
+            }
+            ordered_data_register_slots |= (register_index as u64) << (slot_index * 4);
+            slot_index += 1;
+        }
+        Self {
+            base_register_plus_one: base_register_index.saturating_add(1),
+            data_register_plus_one: 0,
+            index_register_plus_one: 0,
+            data_register_mask: register_list,
+            ordered_data_register_slots,
             access_byte_width,
             access_count,
             immediate_offset: 0,
@@ -370,6 +409,25 @@ impl EffectGraphMemoryOperandShape {
         self.access_count
     }
 
+    pub const fn data_register_mask(self) -> u16 {
+        self.data_register_mask
+    }
+
+    pub const fn ordered_data_register_slots(self) -> u64 {
+        self.ordered_data_register_slots
+    }
+
+    pub const fn ordered_data_register_index(
+        self,
+        transfer_index: u32,
+    ) -> Option<u8> {
+        if transfer_index >= self.access_count as u32 || transfer_index >= 16 {
+            None
+        } else {
+            Some(((self.ordered_data_register_slots >> (transfer_index * 4)) & 0xF) as u8)
+        }
+    }
+
     pub const fn immediate_offset(self) -> u32 {
         self.immediate_offset
     }
@@ -382,6 +440,7 @@ impl EffectGraphMemoryOperandShape {
         optional_register_mask(self.base_register_plus_one)
             | optional_register_mask(self.data_register_plus_one)
             | optional_register_mask(self.index_register_plus_one)
+            | self.data_register_mask
     }
 }
 

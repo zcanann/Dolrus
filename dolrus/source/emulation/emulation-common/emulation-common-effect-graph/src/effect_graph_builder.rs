@@ -437,7 +437,13 @@ fn classify_block_memory_effect_pattern(block_instructions: &[EffectGraphInstruc
 
         return EffectGraphMemoryEffectClassification::new(
             EffectGraphMemoryEffectPattern::BlockMemoryCandidate,
-            EffectGraphMemoryEffectLayout::block_memory(base_register_index, shape.access_byte_width(), u32::from(shape.access_count())),
+            EffectGraphMemoryEffectLayout::block_memory(
+                base_register_index,
+                shape.data_register_mask(),
+                shape.ordered_data_register_slots(),
+                shape.access_byte_width(),
+                u32::from(shape.access_count()),
+            ),
         );
     }
 
@@ -768,6 +774,25 @@ mod tests {
     }
 
     #[test]
+    fn block_memory_layout_preserves_ordered_register_list() {
+        let report = build_effect_graph_audit(vec![
+            block_memory(0x2700, Some(0x2702), EffectGraphMemoryEffectKind::BlockWrite, 4, 0b0000_0000_0010_1010),
+            register_only(0x2702, None, EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge())),
+        ]);
+
+        let block = &report.blocks()[0];
+        assert_eq!(block.memory_effect_pattern(), EffectGraphMemoryEffectPattern::BlockMemoryCandidate);
+        assert_eq!(block.memory_effect_register_mask(), (1u16 << 1) | (1u16 << 3) | (1u16 << 4) | (1u16 << 5));
+        let layout = block.memory_effect_layout();
+        assert_eq!(layout.destination_base_register_index(), Some(4));
+        assert_eq!(layout.data_register_mask(), (1u16 << 1) | (1u16 << 3) | (1u16 << 5));
+        assert_eq!(layout.ordered_data_register_index(0), Some(1));
+        assert_eq!(layout.ordered_data_register_index(1), Some(3));
+        assert_eq!(layout.ordered_data_register_index(2), Some(5));
+        assert_eq!(layout.ordered_data_register_index(3), None);
+    }
+
+    #[test]
     fn sequential_stores_from_one_register_become_fill_candidate() {
         let report = build_effect_graph_audit(vec![
             memory_write(0x2800, Some(0x2802), 2, 1, 4, 0),
@@ -919,6 +944,25 @@ mod tests {
             class,
             memory_effect_kind,
             EffectGraphMemoryOperandShape::with_immediate_offset(base_register_index, data_register_index, access_byte_width, immediate_offset),
+            fallthrough_address,
+            EffectGraphInstructionEdges::empty(),
+        )
+    }
+
+    fn block_memory(
+        address: u64,
+        fallthrough_address: Option<u64>,
+        memory_effect_kind: EffectGraphMemoryEffectKind,
+        base_register_index: u8,
+        register_list: u16,
+    ) -> EffectGraphInstructionFacts {
+        EffectGraphInstructionFacts::new_with_memory_effect_operand_and_edges(
+            address,
+            2,
+            EffectInstructionSet::ARM7TDMI_THUMB,
+            EffectGraphInstructionClass::BlockMemory,
+            memory_effect_kind,
+            EffectGraphMemoryOperandShape::sequential_register_block(base_register_index, 4, register_list),
             fallthrough_address,
             EffectGraphInstructionEdges::empty(),
         )
