@@ -1,0 +1,25 @@
+Effect execution plumbing checkpoint.
+
+Context:
+- The 1% prepared instruction share looks structural after many iterations, not a tuning miss.
+- The current work should unblock prepared-owned execution and shared IR/lowering, not keep polishing active-tail helpers.
+
+Changes:
+- Added `EffectGraphPreparedMemoryEntryKind` to `emulation-common-effect-graph`.
+- Reused that shared prepared-memory classification from GBA while preserving the existing `GbaMachineArm7tdmiPreparedMemoryEntryKind` public name as a compatibility alias.
+- Updated `runtime-gba-session` startup analysis to classify `BlockMemory`, `DenseMemory`, and `DirectMemory` entries through common effect graph vocabulary instead of a GBA-local enum.
+- Documented the shared prepared-memory entry classification in `docs/architecture/gba-effect-execution-architecture.md`.
+
+Why:
+- Prepared backend classification is not inherently GBA-specific; future GBA/GC/Wii effect execution should share this vocabulary.
+- Runtime analysis should speak common IR/contracts and let machine crates consume/lower those records.
+- This removes one small coupling before building prepared-owned effect ops that execute without cached per-instruction replay.
+
+Verification:
+- `cargo test -p emulation-common-effect-graph`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Continue moving prepared entry key/block contract concepts into `emulation-common-effect-graph`.
+- Then add the first GBA prepared-owned direct-memory/register op payload and execute it from the prepared entry front door without active-tail cursor replay.

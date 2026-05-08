@@ -1,6 +1,6 @@
 use common_types::{Arena, ArenaHandle};
 use emulation_arm_core::ArmExecutionMode;
-use emulation_common_effect_graph::{EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectLayout};
+use emulation_common_effect_graph::{EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectLayout, EffectGraphPreparedMemoryEntryKind};
 
 pub(super) const GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION: u32 = 0;
 const GBA_ARM7TDMI_STATIC_ROM_BASE_ADDRESS: u32 = 0x0800_0000;
@@ -135,34 +135,7 @@ impl GbaMachineArm7tdmiPreparedBlockMemoryEntryImport {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum GbaMachineArm7tdmiPreparedMemoryEntryKind {
-    #[default]
-    None,
-    BlockMemory,
-    DenseMemory,
-    DirectMemory,
-}
-
-impl GbaMachineArm7tdmiPreparedMemoryEntryKind {
-    const fn from_packed_key(key: u16) -> Self {
-        match key {
-            1 => Self::BlockMemory,
-            2 => Self::DenseMemory,
-            3 => Self::DirectMemory,
-            _ => Self::None,
-        }
-    }
-
-    const fn packed_key(self) -> u16 {
-        match self {
-            Self::None => 0,
-            Self::BlockMemory => 1,
-            Self::DenseMemory => 2,
-            Self::DirectMemory => 3,
-        }
-    }
-}
+pub type GbaMachineArm7tdmiPreparedMemoryEntryKind = EffectGraphPreparedMemoryEntryKind;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedMemoryEntry {
