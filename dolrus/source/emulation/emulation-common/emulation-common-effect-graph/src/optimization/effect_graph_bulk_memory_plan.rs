@@ -255,6 +255,15 @@ impl EffectGraphBulkMemoryPlanFootprints {
     pub const fn has_barrier(self) -> bool {
         self.barrier_footprint.is_barrier()
     }
+
+    pub const fn footprints(self) -> [EffectGraphEffectFootprint; 4] {
+        [
+            self.register_guard_footprint,
+            self.source_footprint,
+            self.destination_footprint,
+            self.barrier_footprint,
+        ]
+    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -388,7 +397,8 @@ fn copy_contract_has_static_overlap_safety(contract: EffectGraphDenseMemoryExecu
 mod tests {
     use super::{EffectGraphBulkMemoryPlanKind, EffectGraphBulkMemoryPlans};
     use crate::{
-        EffectGraphDenseMemoryExecutorContracts, EffectGraphEdge, EffectGraphEffectFootprintDomain, EffectGraphExecutableRegion,
+        EffectGraphDenseMemoryExecutorContracts, EffectGraphEdge, EffectGraphEffectFootprintCompositionDecision,
+        EffectGraphEffectFootprintCompositionDecisionKind, EffectGraphEffectFootprintDomain, EffectGraphExecutableRegion,
         EffectGraphExecutableRegionMutability, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts,
         EffectGraphMemoryEffectKind, EffectGraphMemoryOperandShape, EffectGraphNormalizedRegion, EffectGraphPreparedVectorLaneKind, EffectInstructionSet,
         build_effect_graph_audit, build_effect_graph_summary_bundle_from_blocks,
@@ -506,6 +516,36 @@ mod tests {
             overlapping_footprints
                 .source_footprint()
                 .conflicts_with(overlapping_footprints.destination_footprint())
+        );
+    }
+
+    #[test]
+    fn dense_copy_runtime_footprints_feed_common_composition_decisions() {
+        let bundle = bundle_from_instructions(vec![
+            memory_read(0x0800_0000, Some(0x0800_0002), 1, 3, 4, 0),
+            memory_write(0x0800_0002, Some(0x0800_0004), 2, 3, 4, 0),
+            memory_read(0x0800_0004, Some(0x0800_0006), 1, 3, 4, 4),
+            memory_write(0x0800_0006, None, 2, 3, 4, 4),
+        ]);
+        let effect_block_handle = bundle.executable_spans()[0]
+            .executable_effect_block_handle()
+            .expect("copy effect block");
+        let contracts = EffectGraphDenseMemoryExecutorContracts::from_bundle(&bundle);
+        let plans = EffectGraphBulkMemoryPlans::from_bundle_and_contracts(&bundle, &contracts);
+        let plan = *plans.plan(plans.plan_handle_for_effect_block(effect_block_handle));
+        let disjoint_left_footprints = plan.runtime_footprints(Some(0x0200_0000), Some(0x0300_0000));
+        let disjoint_right_footprints = plan.runtime_footprints(Some(0x0200_0100), Some(0x0300_0100));
+        let overlapping_right_footprints = plan.runtime_footprints(Some(0x0200_0100), Some(0x0300_0004));
+
+        let disjoint_decision =
+            EffectGraphEffectFootprintCompositionDecision::between(&disjoint_left_footprints.footprints(), &disjoint_right_footprints.footprints());
+        let overlapping_decision =
+            EffectGraphEffectFootprintCompositionDecision::between(&disjoint_left_footprints.footprints(), &overlapping_right_footprints.footprints());
+
+        assert_eq!(disjoint_decision.kind(), EffectGraphEffectFootprintCompositionDecisionKind::ParallelCandidate);
+        assert_eq!(
+            overlapping_decision.kind(),
+            EffectGraphEffectFootprintCompositionDecisionKind::OrderedDependency
         );
     }
 

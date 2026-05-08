@@ -1,0 +1,24 @@
+Session timestamp: 2026-05-08 16:24:42 America/Los_Angeles.
+
+Focus:
+- Added common footprint composition decisions for prepared effect dependency planning.
+
+Changes:
+- Added `EffectGraphEffectFootprintCompositionDecisionKind`.
+  - Classifies footprint-pair composition as no-op, parallel-candidate, ordered dependency, or barrier dependency.
+- Added `EffectGraphEffectFootprintCompositionDecision::between(left, right)`.
+  - Ignores no-op footprints.
+  - Reports barriers before generic dependency conflicts.
+  - Preserves the first conflicting footprint indexes with plus-one ZII packing.
+  - Leaves disjoint non-empty footprint sets as a future parallel-region candidate instead of encoding console-local alias decisions.
+- Exported the composition decision types from `emulation-common-effect-graph`.
+- Added `EffectGraphBulkMemoryPlanFootprints::footprints()` so existing runtime bulk copy/fill footprint bundles can be fed directly into common composition decisions.
+- Updated `docs/architecture/gba-effect-execution-architecture.md` to show footprint composition decisions in the long-term lowering pipeline.
+
+Verification:
+- `cargo test -p emulation-common-effect-graph composition_decision`
+- `cargo test -p emulation-common-effect-graph dense_copy_runtime_footprints_feed_common_composition_decisions`
+- `cargo test --workspace`
+
+Next:
+- Start carrying composition outcomes into GBA prepared payload grouping/import metadata so adjacent prepared effects can be classified as serial-fusible, barriered, or future parallel candidates before execution.

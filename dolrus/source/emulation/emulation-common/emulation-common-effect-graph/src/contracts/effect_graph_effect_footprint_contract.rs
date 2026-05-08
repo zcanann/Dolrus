@@ -62,6 +62,101 @@ impl EffectGraphEffectBarrierKind {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum EffectGraphEffectFootprintCompositionDecisionKind {
+    #[default]
+    Noop,
+    ParallelCandidate,
+    OrderedDependency,
+    BarrierDependency,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct EffectGraphEffectFootprintCompositionDecision {
+    kind: EffectGraphEffectFootprintCompositionDecisionKind,
+    left_footprint_index_plus_one: u32,
+    right_footprint_index_plus_one: u32,
+}
+
+impl EffectGraphEffectFootprintCompositionDecision {
+    pub fn between(
+        left_footprints: &[EffectGraphEffectFootprint],
+        right_footprints: &[EffectGraphEffectFootprint],
+    ) -> Self {
+        let mut saw_left_work = false;
+        let mut saw_right_work = false;
+
+        for (left_footprint_index, left_footprint) in left_footprints.iter().copied().enumerate() {
+            if left_footprint.is_noop() {
+                continue;
+            }
+            saw_left_work = true;
+            for (right_footprint_index, right_footprint) in right_footprints.iter().copied().enumerate() {
+                if right_footprint.is_noop() {
+                    continue;
+                }
+                saw_right_work = true;
+                if left_footprint.is_barrier() || right_footprint.is_barrier() {
+                    return Self::new(
+                        EffectGraphEffectFootprintCompositionDecisionKind::BarrierDependency,
+                        left_footprint_index,
+                        right_footprint_index,
+                    );
+                }
+                if left_footprint.conflicts_with(right_footprint) {
+                    return Self::new(
+                        EffectGraphEffectFootprintCompositionDecisionKind::OrderedDependency,
+                        left_footprint_index,
+                        right_footprint_index,
+                    );
+                }
+            }
+        }
+
+        if !saw_left_work || !saw_right_work {
+            return Self::default();
+        }
+
+        Self {
+            kind: EffectGraphEffectFootprintCompositionDecisionKind::ParallelCandidate,
+            left_footprint_index_plus_one: 0,
+            right_footprint_index_plus_one: 0,
+        }
+    }
+
+    const fn new(
+        kind: EffectGraphEffectFootprintCompositionDecisionKind,
+        left_footprint_index: usize,
+        right_footprint_index: usize,
+    ) -> Self {
+        Self {
+            kind,
+            left_footprint_index_plus_one: pack_footprint_index_plus_one(left_footprint_index),
+            right_footprint_index_plus_one: pack_footprint_index_plus_one(right_footprint_index),
+        }
+    }
+
+    pub const fn kind(self) -> EffectGraphEffectFootprintCompositionDecisionKind {
+        self.kind
+    }
+
+    pub const fn is_noop(self) -> bool {
+        matches!(self.kind, EffectGraphEffectFootprintCompositionDecisionKind::Noop)
+    }
+
+    pub const fn is_parallel_candidate(self) -> bool {
+        matches!(self.kind, EffectGraphEffectFootprintCompositionDecisionKind::ParallelCandidate)
+    }
+
+    pub const fn left_footprint_index(self) -> Option<usize> {
+        unpack_footprint_index_plus_one(self.left_footprint_index_plus_one)
+    }
+
+    pub const fn right_footprint_index(self) -> Option<usize> {
+        unpack_footprint_index_plus_one(self.right_footprint_index_plus_one)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct EffectGraphEffectFootprint {
     domain: EffectGraphEffectFootprintDomain,
     access: EffectGraphEffectFootprintAccess,
@@ -340,9 +435,28 @@ fn ranges_overlap(
     left_start < right_end && right_start < left_end
 }
 
+const fn pack_footprint_index_plus_one(footprint_index: usize) -> u32 {
+    if footprint_index >= u32::MAX as usize {
+        u32::MAX
+    } else {
+        footprint_index as u32 + 1
+    }
+}
+
+const fn unpack_footprint_index_plus_one(footprint_index_plus_one: u32) -> Option<usize> {
+    if footprint_index_plus_one == 0 {
+        None
+    } else {
+        Some((footprint_index_plus_one - 1) as usize)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{EffectGraphEffectBarrierKind, EffectGraphEffectFootprint, EffectGraphEffectFootprintDomain};
+    use super::{
+        EffectGraphEffectBarrierKind, EffectGraphEffectFootprint, EffectGraphEffectFootprintCompositionDecision,
+        EffectGraphEffectFootprintCompositionDecisionKind, EffectGraphEffectFootprintDomain,
+    };
 
     #[test]
     fn zero_footprint_is_noop_and_conflicts_with_nothing() {
@@ -395,5 +509,68 @@ mod tests {
         assert_eq!(barrier.domain(), EffectGraphEffectFootprintDomain::Barrier);
         assert!(barrier.conflicts_with(write));
         assert!(write.conflicts_with(barrier));
+    }
+
+    #[test]
+    fn composition_decision_treats_disjoint_writes_as_parallel_candidate() {
+        let left_footprints = [EffectGraphEffectFootprint::memory_write(0x0200_0000, 16)];
+        let right_footprints = [EffectGraphEffectFootprint::memory_write(0x0200_0020, 16)];
+        let decision = EffectGraphEffectFootprintCompositionDecision::between(&left_footprints, &right_footprints);
+
+        assert_eq!(decision.kind(), EffectGraphEffectFootprintCompositionDecisionKind::ParallelCandidate);
+        assert!(decision.is_parallel_candidate());
+        assert_eq!(decision.left_footprint_index(), None);
+        assert_eq!(decision.right_footprint_index(), None);
+    }
+
+    #[test]
+    fn composition_decision_orders_overlapping_memory_read_write() {
+        let left_footprints = [EffectGraphEffectFootprint::memory_read(0x0200_0000, 16)];
+        let right_footprints = [EffectGraphEffectFootprint::memory_write(0x0200_0008, 16)];
+        let decision = EffectGraphEffectFootprintCompositionDecision::between(&left_footprints, &right_footprints);
+
+        assert_eq!(decision.kind(), EffectGraphEffectFootprintCompositionDecisionKind::OrderedDependency);
+        assert_eq!(decision.left_footprint_index(), Some(0));
+        assert_eq!(decision.right_footprint_index(), Some(0));
+    }
+
+    #[test]
+    fn composition_decision_reports_barriers_before_parallel_candidate() {
+        let left_footprints = [
+            EffectGraphEffectFootprint::memory_write(0x0200_0000, 16),
+            EffectGraphEffectFootprint::barrier(EffectGraphEffectBarrierKind::UnknownAlias),
+        ];
+        let right_footprints = [EffectGraphEffectFootprint::memory_write(0x0300_0000, 16)];
+        let decision = EffectGraphEffectFootprintCompositionDecision::between(&left_footprints, &right_footprints);
+
+        assert_eq!(decision.kind(), EffectGraphEffectFootprintCompositionDecisionKind::BarrierDependency);
+        assert_eq!(decision.left_footprint_index(), Some(1));
+        assert_eq!(decision.right_footprint_index(), Some(0));
+    }
+
+    #[test]
+    fn composition_decision_ignores_noop_footprints() {
+        let left_footprints = [
+            EffectGraphEffectFootprint::noop(),
+            EffectGraphEffectFootprint::memory_read(0x0200_0000, 16),
+        ];
+        let right_footprints = [
+            EffectGraphEffectFootprint::noop(),
+            EffectGraphEffectFootprint::memory_write(0x0200_0008, 16),
+        ];
+        let decision = EffectGraphEffectFootprintCompositionDecision::between(&left_footprints, &right_footprints);
+
+        assert_eq!(decision.kind(), EffectGraphEffectFootprintCompositionDecisionKind::OrderedDependency);
+        assert_eq!(decision.left_footprint_index(), Some(1));
+        assert_eq!(decision.right_footprint_index(), Some(1));
+    }
+
+    #[test]
+    fn composition_decision_is_noop_without_work_on_both_sides() {
+        let left_footprints = [EffectGraphEffectFootprint::memory_write(0x0200_0000, 16)];
+        let right_footprints = [EffectGraphEffectFootprint::noop()];
+        let decision = EffectGraphEffectFootprintCompositionDecision::between(&left_footprints, &right_footprints);
+
+        assert!(decision.is_noop());
     }
 }

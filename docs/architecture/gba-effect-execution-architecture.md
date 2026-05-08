@@ -164,6 +164,7 @@ The 1% prepared-instruction problem is mostly blocked by missing proof vocabular
 - `EffectGraphPreparedVectorLanePlan`: a common lane-fit contract for dense prepared effects. It records copy/fill kind, 16/32/64-byte lane width, full-lane count, tail bytes, alignment requirements, and overlap safety. Console backends choose the actual scalar/SIMD/memcpy implementation later.
 - `EffectGraphBulkMemoryPlan` now carries the vector lane plan for dense copy/fill blocks, so startup/runtime imports preserve lane-fit proof alongside the existing bulk semantics.
 - `EffectGraphEffectFootprint` records describe each lowered op's read/write domain, range, identity, and barrier mask. This is the common dependency vocabulary needed for memcpy/SIMD selection, inlining, and eventual thread-pool scheduling.
+- `EffectGraphEffectFootprintCompositionDecision` compares two footprint sets and classifies them as no-op, parallel-candidate, ordered dependency, or barrier dependency. Keep this decision common so serial fusion, memcpy/SIMD lowering, and future parallel regions do not grow console-local alias logic.
 
 These are contracts, not permission to JIT arbitrary ARM. The intended progression is:
 
@@ -173,6 +174,7 @@ per-callsite facts
   -> flattened effect block candidate
   -> alias/region proof
   -> effect footprints and barrier records
+  -> footprint composition decisions
   -> memcpy, vector lane plan, scalar prepared op tape, or parallel region plan
   -> console-specific prepared payload
 ```
