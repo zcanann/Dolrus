@@ -1,6 +1,6 @@
 use crate::{
-    EffectGraphDenseMemoryExecutorContract, EffectGraphDenseMemoryExecutorContracts, EffectGraphDenseMemoryExecutorKind,
-    EffectGraphExecutableEffectBlockHandle, EffectGraphPreparedVectorLanePlan, EffectGraphSummaryBundle,
+    EffectGraphDenseMemoryExecutorContract, EffectGraphDenseMemoryExecutorContracts, EffectGraphDenseMemoryExecutorKind, EffectGraphEffectBarrierKind,
+    EffectGraphEffectFootprint, EffectGraphExecutableEffectBlockHandle, EffectGraphPreparedVectorLanePlan, EffectGraphSummaryBundle,
 };
 use common_types::{Arena, ArenaHandle};
 
@@ -160,6 +160,101 @@ impl EffectGraphBulkMemoryPlan {
     pub const fn vector_lane_plan(self) -> EffectGraphPreparedVectorLanePlan {
         self.vector_lane_plan
     }
+
+    pub fn runtime_footprints(
+        self,
+        source_start_address: Option<u64>,
+        destination_start_address: Option<u64>,
+    ) -> EffectGraphBulkMemoryPlanFootprints {
+        if self.is_noop() {
+            return EffectGraphBulkMemoryPlanFootprints::default();
+        }
+        let register_guard_footprint = EffectGraphEffectFootprint::register_read(u64::from(self.guard_plan.dynamic_register_mask()));
+        match self.kind {
+            EffectGraphBulkMemoryPlanKind::Fill => {
+                let Some(destination_start_address) = destination_start_address else {
+                    return EffectGraphBulkMemoryPlanFootprints::with_barrier(register_guard_footprint, EffectGraphEffectBarrierKind::UnknownAlias);
+                };
+                EffectGraphBulkMemoryPlanFootprints::new(
+                    register_guard_footprint,
+                    EffectGraphEffectFootprint::default(),
+                    EffectGraphEffectFootprint::memory_write(destination_start_address, self.transfer_byte_count),
+                    EffectGraphEffectFootprint::default(),
+                )
+            }
+            EffectGraphBulkMemoryPlanKind::Copy => {
+                let Some(source_start_address) = source_start_address else {
+                    return EffectGraphBulkMemoryPlanFootprints::with_barrier(register_guard_footprint, EffectGraphEffectBarrierKind::UnknownAlias);
+                };
+                let Some(destination_start_address) = destination_start_address else {
+                    return EffectGraphBulkMemoryPlanFootprints::with_barrier(register_guard_footprint, EffectGraphEffectBarrierKind::UnknownAlias);
+                };
+                EffectGraphBulkMemoryPlanFootprints::new(
+                    register_guard_footprint,
+                    EffectGraphEffectFootprint::memory_read(source_start_address, self.transfer_byte_count),
+                    EffectGraphEffectFootprint::memory_write(destination_start_address, self.transfer_byte_count),
+                    EffectGraphEffectFootprint::default(),
+                )
+            }
+            EffectGraphBulkMemoryPlanKind::Noop => EffectGraphBulkMemoryPlanFootprints::default(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct EffectGraphBulkMemoryPlanFootprints {
+    register_guard_footprint: EffectGraphEffectFootprint,
+    source_footprint: EffectGraphEffectFootprint,
+    destination_footprint: EffectGraphEffectFootprint,
+    barrier_footprint: EffectGraphEffectFootprint,
+}
+
+impl EffectGraphBulkMemoryPlanFootprints {
+    const fn new(
+        register_guard_footprint: EffectGraphEffectFootprint,
+        source_footprint: EffectGraphEffectFootprint,
+        destination_footprint: EffectGraphEffectFootprint,
+        barrier_footprint: EffectGraphEffectFootprint,
+    ) -> Self {
+        Self {
+            register_guard_footprint,
+            source_footprint,
+            destination_footprint,
+            barrier_footprint,
+        }
+    }
+
+    const fn with_barrier(
+        register_guard_footprint: EffectGraphEffectFootprint,
+        barrier_kind: EffectGraphEffectBarrierKind,
+    ) -> Self {
+        Self {
+            register_guard_footprint,
+            source_footprint: EffectGraphEffectFootprint::noop(),
+            destination_footprint: EffectGraphEffectFootprint::noop(),
+            barrier_footprint: EffectGraphEffectFootprint::barrier(barrier_kind),
+        }
+    }
+
+    pub const fn register_guard_footprint(self) -> EffectGraphEffectFootprint {
+        self.register_guard_footprint
+    }
+
+    pub const fn source_footprint(self) -> EffectGraphEffectFootprint {
+        self.source_footprint
+    }
+
+    pub const fn destination_footprint(self) -> EffectGraphEffectFootprint {
+        self.destination_footprint
+    }
+
+    pub const fn barrier_footprint(self) -> EffectGraphEffectFootprint {
+        self.barrier_footprint
+    }
+
+    pub const fn has_barrier(self) -> bool {
+        self.barrier_footprint.is_barrier()
+    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -293,10 +388,10 @@ fn copy_contract_has_static_overlap_safety(contract: EffectGraphDenseMemoryExecu
 mod tests {
     use super::{EffectGraphBulkMemoryPlanKind, EffectGraphBulkMemoryPlans};
     use crate::{
-        EffectGraphDenseMemoryExecutorContracts, EffectGraphEdge, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability,
-        EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind, EffectGraphMemoryOperandShape,
-        EffectGraphNormalizedRegion, EffectGraphPreparedVectorLaneKind, EffectInstructionSet, build_effect_graph_audit,
-        build_effect_graph_summary_bundle_from_blocks,
+        EffectGraphDenseMemoryExecutorContracts, EffectGraphEdge, EffectGraphEffectFootprintDomain, EffectGraphExecutableRegion,
+        EffectGraphExecutableRegionMutability, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts,
+        EffectGraphMemoryEffectKind, EffectGraphMemoryOperandShape, EffectGraphNormalizedRegion, EffectGraphPreparedVectorLaneKind, EffectInstructionSet,
+        build_effect_graph_audit, build_effect_graph_summary_bundle_from_blocks,
     };
     use common_types::ArenaHandle;
 
@@ -337,6 +432,29 @@ mod tests {
     }
 
     #[test]
+    fn dense_fill_runtime_footprints_record_register_reads_and_destination_write() {
+        let bundle = bundle_from_instructions(vec![
+            memory_write(0x0800_0000, Some(0x0800_0002), 1, 2, 4, 0),
+            memory_write(0x0800_0002, None, 1, 2, 4, 4),
+        ]);
+        let effect_block_handle = bundle.executable_spans()[0]
+            .executable_effect_block_handle()
+            .expect("fill effect block");
+        let contracts = EffectGraphDenseMemoryExecutorContracts::from_bundle(&bundle);
+        let plans = EffectGraphBulkMemoryPlans::from_bundle_and_contracts(&bundle, &contracts);
+        let plan = *plans.plan(plans.plan_handle_for_effect_block(effect_block_handle));
+        let footprints = plan.runtime_footprints(None, Some(0x0200_0040));
+
+        assert_eq!(footprints.register_guard_footprint().domain(), EffectGraphEffectFootprintDomain::CpuRegister);
+        assert_eq!(footprints.register_guard_footprint().identity(), (1u64 << 1) | (1u64 << 2));
+        assert!(footprints.source_footprint().is_noop());
+        assert_eq!(footprints.destination_footprint().domain(), EffectGraphEffectFootprintDomain::Memory);
+        assert_eq!(footprints.destination_footprint().start(), 0x0200_0040);
+        assert_eq!(footprints.destination_footprint().byte_count(), 8);
+        assert!(!footprints.has_barrier());
+    }
+
+    #[test]
     fn dense_copy_contract_builds_bulk_copy_plan() {
         let bundle = bundle_from_instructions(vec![
             memory_read(0x0800_0000, Some(0x0800_0002), 1, 3, 4, 0),
@@ -360,6 +478,35 @@ mod tests {
         assert!(plan.vector_lane_plan().is_noop());
         assert_eq!(plan.guard_plan().address_register_mask(), (1u16 << 1) | (1u16 << 2));
         assert_eq!(plan.guard_plan().data_register_mask(), 1u16 << 3);
+    }
+
+    #[test]
+    fn dense_copy_runtime_footprints_expose_memory_read_write_conflicts() {
+        let bundle = bundle_from_instructions(vec![
+            memory_read(0x0800_0000, Some(0x0800_0002), 1, 3, 4, 0),
+            memory_write(0x0800_0002, Some(0x0800_0004), 2, 3, 4, 0),
+            memory_read(0x0800_0004, Some(0x0800_0006), 1, 3, 4, 4),
+            memory_write(0x0800_0006, None, 2, 3, 4, 4),
+        ]);
+        let effect_block_handle = bundle.executable_spans()[0]
+            .executable_effect_block_handle()
+            .expect("copy effect block");
+        let contracts = EffectGraphDenseMemoryExecutorContracts::from_bundle(&bundle);
+        let plans = EffectGraphBulkMemoryPlans::from_bundle_and_contracts(&bundle, &contracts);
+        let plan = *plans.plan(plans.plan_handle_for_effect_block(effect_block_handle));
+        let disjoint_footprints = plan.runtime_footprints(Some(0x0200_0040), Some(0x0300_0040));
+        let overlapping_footprints = plan.runtime_footprints(Some(0x0200_0040), Some(0x0200_0044));
+
+        assert!(
+            !disjoint_footprints
+                .source_footprint()
+                .conflicts_with(disjoint_footprints.destination_footprint())
+        );
+        assert!(
+            overlapping_footprints
+                .source_footprint()
+                .conflicts_with(overlapping_footprints.destination_footprint())
+        );
     }
 
     #[test]

@@ -32,5 +32,5 @@ pub use ir::effect_graph_summary_bundle::{
     EffectGraphSummaryStatus, build_effect_graph_summary_bundle_from_blocks,
 };
 pub use optimization::effect_graph_bulk_memory_plan::{
-    EffectGraphBulkMemoryGuardPlan, EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind, EffectGraphBulkMemoryPlans,
+    EffectGraphBulkMemoryGuardPlan, EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanFootprints, EffectGraphBulkMemoryPlanKind, EffectGraphBulkMemoryPlans,
 };

@@ -1,0 +1,23 @@
+Session timestamp: 2026-05-08 16:14:22 America/Los_Angeles.
+
+Focus:
+- Attached the new common footprint vocabulary to existing bulk-memory plans.
+
+Changes:
+- Added `EffectGraphBulkMemoryPlanFootprints`.
+  - Carries register-guard, source, destination, and barrier footprints for a bulk memory plan after runtime addresses are known.
+  - Keeps zero/default as the dummy no-op footprint bundle.
+- Added `EffectGraphBulkMemoryPlan::runtime_footprints(source_start_address, destination_start_address)`.
+  - Fill plans produce a register-read footprint plus a destination memory-write footprint.
+  - Copy plans produce a register-read footprint plus source memory-read and destination memory-write footprints.
+  - Missing runtime addresses produce an unknown-alias barrier footprint instead of pretending disjointness is known.
+- Exported the footprint bundle from `emulation-common-effect-graph`.
+- Added tests proving fill footprints preserve register/destination facts and copy footprints expose disjoint vs overlapping memory conflicts.
+
+Verification:
+- `cargo test -p emulation-common-effect-graph runtime_footprints`
+- `cargo test --workspace`
+
+Next:
+- Let the GBA guarded bulk preparation ask the common plan for runtime footprints and eventually record/report conflict outcomes.
+- Start threading footprints into prepared effect-block payloads beyond bulk copy/fill so composition can reason about adjacent ops.
