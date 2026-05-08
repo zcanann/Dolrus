@@ -26,7 +26,6 @@ use emulation_common_effect_graph::EffectGraphBulkMemoryPlanKind;
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaControl, GbaDmaTransferTiming};
 use emulation_gba_firmware::{GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD, GBA_FIRMWARE_HLE_IRQ_RETURN_PREFETCH_WORD};
 use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET};
-use emulation_gba_memory::GbaMemoryMapDirectSafeLoadSurface;
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::{
@@ -982,22 +981,6 @@ impl RegisterOnlyCachedArm7tdmiInstructionOutcome {
             None,
         )
     }
-}
-
-const fn prepared_direct_memory_load_surface_is_runtime_quiet(load_surface: GbaMemoryMapDirectSafeLoadSurface) -> bool {
-    !matches!(
-        load_surface,
-        GbaMemoryMapDirectSafeLoadSurface::IoByte { .. }
-            | GbaMemoryMapDirectSafeLoadSurface::IoDispstatHalfword
-            | GbaMemoryMapDirectSafeLoadSurface::IoDmaHalfword { .. }
-            | GbaMemoryMapDirectSafeLoadSurface::IoDmaWord { .. }
-            | GbaMemoryMapDirectSafeLoadSurface::IoIeHalfword
-            | GbaMemoryMapDirectSafeLoadSurface::IoIfHalfword
-            | GbaMemoryMapDirectSafeLoadSurface::IoImeHalfword
-            | GbaMemoryMapDirectSafeLoadSurface::IoKeyinputHalfword
-            | GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword
-            | GbaMemoryMapDirectSafeLoadSurface::IoWaitcntHalfword
-    )
 }
 
 impl GbaMachine {
@@ -5301,161 +5284,6 @@ impl GbaMachine {
         Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(total_cycle_count, 1, None)))
     }
 
-    fn try_execute_prepared_static_direct_memory_layout_effect_block_entry_run(
-        &mut self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-        max_cycle_count: u32,
-        prepared_block_memory_op_count: u16,
-        static_exit_program_counter: u32,
-        memory_effect_layout: emulation_common_effect_graph::EffectGraphMemoryEffectLayout,
-    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        if self.execution_diagnostics_enabled()
-            || execution_mode != ArmExecutionMode::Thumb
-            || max_cycle_count == 0
-            || prepared_block_memory_op_count != 1
-            || !memory_effect_layout.is_known()
-            || memory_effect_layout.is_block_effect()
-            || memory_effect_layout.transfer_count() != 1
-            || memory_effect_layout.is_read_effect() == memory_effect_layout.is_write_effect()
-        {
-            return Ok(None);
-        }
-        let Some(data_register_index) = memory_effect_layout.data_register_index() else {
-            return Ok(None);
-        };
-        if data_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX as u8 {
-            return Ok(None);
-        }
-        let access_width = match memory_effect_layout.access_byte_width() {
-            1 => Arm7tdmiMemoryAccessWidth::Byte,
-            2 => Arm7tdmiMemoryAccessWidth::Halfword,
-            4 => Arm7tdmiMemoryAccessWidth::Word,
-            _ => return Ok(None),
-        };
-        let standard_execution_source = self.standard_arm7tdmi_execution_source_for_current_execution()?;
-        if standard_execution_source.instruction_address() != instruction_address || standard_execution_source.execution_mode() != execution_mode {
-            return Ok(None);
-        }
-
-        let data_address = if memory_effect_layout.is_read_effect() {
-            let Some(source_base_register_index) = memory_effect_layout.source_base_register_index() else {
-                return Ok(None);
-            };
-            let source_base_address = self
-                .arm7tdmi_register_file
-                .read_register(usize::from(source_base_register_index))?;
-            source_base_address.wrapping_add(memory_effect_layout.source_start_offset())
-        } else {
-            let Some(destination_base_register_index) = memory_effect_layout.destination_base_register_index() else {
-                return Ok(None);
-            };
-            if destination_base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX as u8 {
-                return Ok(None);
-            }
-            let destination_base_address = self
-                .arm7tdmi_register_file
-                .read_register(usize::from(destination_base_register_index))?;
-            destination_base_address.wrapping_add(memory_effect_layout.destination_start_offset())
-        };
-        if data_address != access_width.aligned_address(data_address) {
-            return Ok(None);
-        }
-
-        let instruction_fetch_timing_plan = static_instruction_fetch_timing_plan(instruction_address, execution_mode);
-        let instruction_access_width = instruction_fetch_timing_plan.access_width();
-        self.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
-        let timing_surface = self.arm7tdmi_timing_surface;
-        let fetch_kind = if self.arm7tdmi_next_instruction_fetch_is_sequential {
-            GbaMachineArm7tdmiFetchKind::Sequential
-        } else {
-            GbaMachineArm7tdmiFetchKind::NonSequential
-        };
-        let game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
-        let timing_outcome = if memory_effect_layout.is_read_effect() {
-            direct_safe_load_materialized_instruction_timing_outcome(
-                fetch_kind,
-                instruction_address,
-                instruction_fetch_timing_plan,
-                instruction_access_width,
-                data_address,
-                access_width,
-                game_pak_prefetch_state,
-                timing_surface,
-            )?
-        } else {
-            direct_safe_store_materialized_instruction_timing_outcome(
-                fetch_kind,
-                instruction_address,
-                instruction_fetch_timing_plan,
-                instruction_access_width,
-                data_address,
-                access_width,
-                game_pak_prefetch_state,
-                timing_surface,
-            )?
-        };
-        if timing_outcome.total_cycle_count() == 0 || timing_outcome.total_cycle_count() > max_cycle_count {
-            return Ok(None);
-        }
-
-        if !self.arm7tdmi_instruction_runtime_state.is_idle() {
-            self.arm7tdmi_instruction_runtime_state.reset();
-        }
-        if fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential || self.arm7tdmi_sequential_fetch_queue.is_empty() {
-            self.arm7tdmi_sequential_fetch_queue
-                .prime_prefetched_future_window(&mut self.memory_map, execution_mode, instruction_address);
-        }
-
-        if memory_effect_layout.is_read_effect() {
-            let Some(load_surface) = self
-                .memory_map
-                .direct_safe_load_surface(data_address, access_width)?
-            else {
-                return Ok(None);
-            };
-            if !prepared_direct_memory_load_surface_is_runtime_quiet(load_surface) {
-                return Ok(None);
-            }
-            let loaded_value = self
-                .memory_map
-                .load_direct_safe_value(load_surface, access_width)?;
-            self.arm7tdmi_register_file
-                .write_register(usize::from(data_register_index), loaded_value)?;
-        } else {
-            let Some(store_surface) = self
-                .memory_map
-                .direct_safe_store_surface(data_address, access_width)
-            else {
-                return Ok(None);
-            };
-            let stored_value = self
-                .arm7tdmi_register_file
-                .read_register(usize::from(data_register_index))?;
-            self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(data_address, access_width);
-            self.memory_map
-                .store_direct_safe_value(store_surface, access_width, stored_value)?;
-        }
-        advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
-        self.arm7tdmi_game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
-        self.arm7tdmi_next_instruction_fetch_is_sequential = true;
-        self.arm7tdmi_sequential_fetch_queue
-            .advance_after_sequential_execution(&mut self.memory_map, execution_mode, instruction_address);
-
-        let actual_exit_address = self
-            .arm7tdmi_register_file
-            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
-        if actual_exit_address != static_exit_program_counter {
-            return Err(DolrusError::new(format!(
-                "gba machine prepared direct-memory exited at {actual_exit_address:08X} instead of static exit {static_exit_program_counter:08X}"
-            )));
-        }
-
-        self.arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_execution(1);
-        Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(timing_outcome.total_cycle_count(), 1, None)))
-    }
-
     fn try_execute_prepared_static_table_init_effect_block_entry_run(
         &mut self,
         instruction_address: u32,
@@ -7370,7 +7198,7 @@ impl GbaMachine {
         )
     }
 
-    fn refresh_arm7tdmi_timing_surface_from_register_bank_if_needed(&mut self) -> Result<(), DolrusError> {
+    pub(in crate::gba_machine) fn refresh_arm7tdmi_timing_surface_from_register_bank_if_needed(&mut self) -> Result<(), DolrusError> {
         let register_bank = self.memory_map.io_register_bank()?;
         let waitstate_timing_generation = register_bank.waitstate_timing_generation();
         if self.arm7tdmi_timing_surface_generation == waitstate_timing_generation {
@@ -7888,7 +7716,7 @@ fn hle_software_interrupt_enters_no_bios_interrupt_wait(
         )
 }
 
-fn advance_program_counter_for_sequential_execution(
+pub(in crate::gba_machine) fn advance_program_counter_for_sequential_execution(
     register_file: &mut ArmRegisterFile,
     execution_mode: ArmExecutionMode,
 ) -> Result<(), DolrusError> {
@@ -7908,7 +7736,7 @@ fn static_instruction_address_for_op(
         .ok_or_else(|| DolrusError::new("gba machine prepared static bulk instruction address overflowed"))
 }
 
-fn static_instruction_fetch_timing_plan(
+pub(in crate::gba_machine) fn static_instruction_fetch_timing_plan(
     instruction_address: u32,
     execution_mode: ArmExecutionMode,
 ) -> GbaMachineArm7tdmiInstructionFetchTimingPlan {

@@ -193,6 +193,24 @@ Operational note:
 - `docs/decisions/` stores ADRs when architecture decisions need to be locked in.
 - `session_logs/` is the default handoff surface between autonomous sessions; lane-scoped worktrees may instead use `session_logs/<lane>/` so concurrent agents do not trample each other's handoff logs.
 
+Effect execution pipeline note:
+- Shared analysis, IR, optimization, and executor contract concepts belong in `emulation-common-effect-graph`.
+- Console-specific lowering imports, guard evaluation, hardware timing, and effect backends belong in that console's machine crate.
+- Runtime crates may orchestrate analysis publication and imports, but should not become the permanent home for common effect IR or backend semantics.
+- The intended pipeline shape is:
+
+```text
+decoded instruction facts
+  -> shared effect analysis
+  -> shared effect IR and dependency records
+  -> shared optimization/classification contracts
+  -> console-specific lowering/import
+  -> console-specific prepared effect backend
+  -> committed registers, memory, cycles, and guest PC
+```
+
+The current GBA work is the proving path for this structure, but the common stages should stay reusable by future GC/Wii effect execution work instead of becoming GBA-only vocabulary.
+
 Legend:
 - `[CRATE]` = should be a standalone Cargo crate/workspace package.
 - Unprefixed folders = grouping directories or internal module boundaries inside a crate.
@@ -226,6 +244,11 @@ dolrus/
 |   |   |   |-- [CRATE] emulation-common-serialization/                # Prost-facing helpers for core/device state, version tags, migration glue.
 |   |   |   |-- [CRATE] emulation-common-loader/                       # Shared boot image / metadata abstractions, not console-specific parsing.
 |   |   |   |-- [CRATE] emulation-common-disc/                         # Shared disc optical media containers, blob formats, partition/block readers, and common filesystem views.
+|   |   |   |-- [CRATE] emulation-common-effect-graph/                 # Shared effect execution pipeline: analysis, IR, optimization, dependency records, and executor contracts.
+|   |   |   |   |-- analysis/                                         # Instruction facts to effect blocks and audit summaries.
+|   |   |   |   |-- ir/                                               # Effect instructions, regions, snapshots, dependencies, summaries, and handles.
+|   |   |   |   |-- optimization/                                     # Shared effect classification and bulk/dense memory planning.
+|   |   |   |   `-- contracts/                                      # Console-neutral executor contracts consumed by machine-specific backends.
 |   |   |   |-- emulation-common-peripherals/                          # Generic abstraction of peripherals for standardized use in higher layers.
 |   |   |   |   |-- [CRATE] emulation-peripherals-traits/              # Shared traits for device attachment, detachment, power states, and hot-swap events.
 |   |   |   |   |-- [CRATE] emulation-peripherals-cartridge/           # GBA cartridge models, save data hooks.

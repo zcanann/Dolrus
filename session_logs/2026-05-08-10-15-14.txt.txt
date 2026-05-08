@@ -1,0 +1,36 @@
+Effect execution architecture refactor checkpoint.
+
+Context:
+- Followed the owner's direction that 1% prepared coverage means the current shape should not be treated as precious.
+- The goal for this checkpoint was to give common effect execution concepts a real home and split the first GBA-specific prepared backend out of the monolithic ARM7TDMI execution file.
+
+Work completed:
+- Updated README.md to document the intended effect execution pipeline:
+  decoded instruction facts -> shared analysis -> shared IR/dependencies -> shared optimization/contracts -> console-specific lowering/import -> console-specific prepared backend -> committed registers, memory, cycles, and guest PC.
+- Added README folder structure for `emulation-common-effect-graph`:
+  - `analysis/`
+  - `ir/`
+  - `optimization/`
+  - `contracts/`
+- Physically moved the common effect graph source files into those folders while preserving the existing crate-level module names and public exports through `#[path = "..."]` module declarations. This keeps downstream code stable while making the intended homes visible in the filesystem.
+- Split the prepared Thumb direct-memory executor from `arm7tdmi_execution.rs` into `gba_machine/arm7tdmi_prepared_direct_memory_backend.rs`.
+- Opened only the helper visibility needed for that backend split:
+  - `advance_program_counter_for_sequential_execution`
+  - `static_instruction_fetch_timing_plan`
+  - `refresh_arm7tdmi_timing_surface_from_register_bank_if_needed`
+
+Why this matters:
+- Shared analysis/IR/optimization/contracts are no longer represented as a flat pile of `effect_graph_*` files.
+- GBA-specific backend work now has a named place to grow instead of adding more methods to the already oversized `arm7tdmi_execution.rs`.
+- The public API stayed stable, so this checkpoint is a structural move rather than a behavior change.
+
+Verification:
+- `cargo check -p emulation-common-effect-graph -p emulation-gba-machine`
+- `cargo fmt`
+- `cargo test --workspace`
+- `git diff --check` passed with only line-ending warnings.
+
+Next useful work:
+- Continue extracting GBA prepared effect backends from `arm7tdmi_execution.rs`, starting with dense/table-init/copy/block-memory prepared executors.
+- Replace compatibility `#[path]` shims with nested module names once call sites are ready to speak in pipeline terms.
+- Move shared direct-memory executor contracts into `emulation-common-effect-graph/contracts` so GBA imports can consume a common contract instead of ad hoc layout checks.
