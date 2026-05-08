@@ -4441,6 +4441,15 @@ impl GbaMachine {
             )? {
                 return Ok(Some(prepared_run_step));
             }
+            if let Some(prepared_run_step) = self.try_execute_prepared_static_direct_memory_effect_block_entry_run(
+                instruction_address,
+                execution_mode,
+                max_cycle_count,
+                prepared_block_memory_op_count,
+                static_exit_program_counter,
+            )? {
+                return Ok(Some(prepared_run_step));
+            }
         }
 
         let mut total_cycle_count = 0u32;
@@ -4530,6 +4539,126 @@ impl GbaMachine {
             executed_instruction_count,
             None,
         )))
+    }
+
+    fn try_execute_prepared_static_direct_memory_effect_block_entry_run(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        _max_cycle_count: u32,
+        prepared_block_memory_op_count: u16,
+        static_exit_program_counter: u32,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        if self.execution_diagnostics_enabled() {
+            return Ok(None);
+        }
+        let standard_execution_source = self.standard_arm7tdmi_execution_source_for_current_execution()?;
+        if standard_execution_source.instruction_address() != instruction_address || standard_execution_source.execution_mode() != execution_mode {
+            return Ok(None);
+        }
+
+        let mut total_cycle_count = 0u32;
+        let mut executed_instruction_count = 0u32;
+        for op_index in 0..prepared_block_memory_op_count {
+            let expected_instruction_address = static_instruction_address_for_op(instruction_address, execution_mode, u32::from(op_index))?;
+            let standard_execution_source = GbaMachineArm7tdmiStandardExecutionSource::new(expected_instruction_address, execution_mode);
+            let Some(cached_decoded_instruction) = self.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(standard_execution_source)?
+            else {
+                break;
+            };
+            if !prepared_static_block_memory_decoded_instruction_is_supported(cached_decoded_instruction) {
+                break;
+            }
+
+            let instruction_fetch_timing_plan = static_instruction_fetch_timing_plan(expected_instruction_address, execution_mode);
+            let Some(instruction_step) = self.try_execute_prepared_static_direct_memory_instruction(
+                cached_decoded_instruction,
+                expected_instruction_address,
+                instruction_fetch_timing_plan,
+                execution_mode,
+            )?
+            else {
+                break;
+            };
+            if instruction_step.writes_program_counter() {
+                executed_instruction_count = executed_instruction_count.saturating_add(1);
+                total_cycle_count = total_cycle_count.saturating_add(instruction_step.cycle_count());
+                self.arm7tdmi_performance_counters
+                    .record_prepared_effect_block_entry_execution(executed_instruction_count);
+                return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
+                    total_cycle_count,
+                    executed_instruction_count,
+                    None,
+                )));
+            }
+            total_cycle_count = total_cycle_count
+                .checked_add(instruction_step.cycle_count())
+                .ok_or_else(|| DolrusError::new("gba machine prepared static direct-memory effect block cycle count overflowed"))?;
+            executed_instruction_count = executed_instruction_count.saturating_add(1);
+        }
+
+        if executed_instruction_count == 0 {
+            return Ok(None);
+        }
+        if executed_instruction_count == u32::from(prepared_block_memory_op_count) {
+            let actual_exit_address = self
+                .arm7tdmi_register_file
+                .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
+            if actual_exit_address != static_exit_program_counter {
+                return Err(DolrusError::new(format!(
+                    "gba machine prepared static direct-memory effect block exited at {actual_exit_address:08X} instead of static exit {static_exit_program_counter:08X}"
+                )));
+            }
+        }
+
+        self.arm7tdmi_performance_counters
+            .record_prepared_effect_block_entry_execution(executed_instruction_count);
+        Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
+            total_cycle_count,
+            executed_instruction_count,
+            None,
+        )))
+    }
+
+    fn try_execute_prepared_static_direct_memory_instruction(
+        &mut self,
+        cached_decoded_instruction: CachedDecodedInstruction,
+        instruction_address: u32,
+        instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+        execution_mode: ArmExecutionMode,
+    ) -> Result<Option<GbaMachineArm7tdmiInstructionStep>, DolrusError> {
+        if let Some(instruction_step) = self.execute_condition_failed_arm_memory_plan_from_cached_instruction(
+            cached_decoded_instruction,
+            instruction_address,
+            instruction_fetch_timing_plan,
+            execution_mode,
+        )? {
+            self.arm7tdmi_performance_counters
+                .record_direct_safe_memory_plan_instruction();
+            return Ok(Some(instruction_step));
+        }
+        if let Some(instruction_step) = self.execute_direct_safe_arm7tdmi_memory_plan_from_standard_cached_instruction(
+            cached_decoded_instruction,
+            instruction_address,
+            instruction_fetch_timing_plan,
+            execution_mode,
+        )? {
+            return Ok(Some(instruction_step));
+        }
+        if let Some(instruction_step) = self.execute_direct_safe_arm_block_transfer_from_standard_cached_instruction(
+            cached_decoded_instruction,
+            instruction_address,
+            instruction_fetch_timing_plan,
+            execution_mode,
+        )? {
+            return Ok(Some(instruction_step));
+        }
+        self.execute_direct_safe_thumb_block_transfer_from_standard_cached_instruction(
+            cached_decoded_instruction,
+            instruction_address,
+            instruction_fetch_timing_plan,
+            execution_mode,
+        )
     }
 
     fn try_execute_prepared_static_bulk_memory_effect_block_entry_run(

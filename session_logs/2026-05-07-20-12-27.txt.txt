@@ -1,0 +1,23 @@
+Goal:
+- Continue moving prepared GBA effect execution away from instruction-by-instruction dispatch, focused on static memory-effect entries after the ordered block-memory register payload checkpoint.
+
+Changes:
+- Added a prepared-owned static direct-memory subrunner in `emulation-gba-machine`.
+- After a PC-keyed prepared memory entry is selected, the runner now first tries imported bulk fill/copy plans as before, then walks the static prepared memory op range by address and calls the existing direct-safe single-memory and ARM/Thumb block-transfer executors directly.
+- The fallback scalar replay path remains intact for diagnostics mode, unsupported memory shapes, decode misses, source mismatches, and partial runs.
+- Full runs still validate the prepared static exit PC before recording execution.
+
+Why:
+- The old prepared memory path still selected a `{pc, mode}` entry but then re-entered the broad standard "execute next instruction" dispatcher for every memory op unless a bulk fill/copy plan handled the whole run.
+- This keeps the architectural front door while making prepared memory entries own a small execution loop over direct-safe memory effects.
+- It is not yet a decoded effect-op arena or SIMD/memcpy block-transfer executor, but it removes one scalar-dispatch layer from prepared memory entries without widening the supported hardware surface.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry -- --nocapture`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next:
+- Add a richer prepared memory payload table keyed by `{pc, mode}` so static analysis can import effect-op/layout contracts, not only kind/op-count rows.
+- Use that payload to execute block-transfer/table-init/copy/fill from analyzed layout data instead of cached opcode decoding.
+- Keep the headline KPI focused on real prepared work avoided and demote timing-only machine-dependent probes.
