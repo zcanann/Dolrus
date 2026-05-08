@@ -1,0 +1,23 @@
+Session: 2026-05-08 12:59:45
+
+Focus:
+- Continue reducing arm7tdmi_execution.rs by moving condition-failed memory-plan execution to its existing domain module.
+
+Changes:
+- Moved active-tail condition-failed ARM memory-plan execution into arm7tdmi_condition_failed_memory_plan.rs.
+- Moved standard cached condition-failed ARM memory-plan execution into the same module.
+- Removed the now-unused condition-failed predicate import from arm7tdmi_execution.rs.
+
+Result:
+- The condition-failed ARM memory-plan predicate and executors now live together.
+- arm7tdmi_execution.rs dropped to roughly 4,006 lines.
+- The main execution file now has less direct-safe special-case ownership.
+
+Verification:
+- cargo fmt
+- cargo check -p emulation-gba-machine
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Keep extracting direct-safe memory execution or split register-only cached/effect-tape execution into dedicated modules.
