@@ -1,0 +1,24 @@
+Debt payment checkpoint.
+
+Context:
+- Continued the execution-architecture cleanup pass after the source-helper extraction.
+- Current priority is keeping the GBA ARM7TDMI effect execution path organized around analyzable/provable blocks instead of one large execution file.
+
+Changes:
+- Extracted direct-safe Thumb block-transfer proof and execution logic from `arm7tdmi_execution.rs` into `arm7tdmi_direct_safe_thumb_block_transfer.rs`.
+- Registered the new module in `gba_machine.rs`.
+- Pruned the moved Thumb block-transfer imports from `arm7tdmi_execution.rs`.
+
+Why:
+- `arm7tdmi_execution.rs` was still carrying too many distinct proof/execution responsibilities.
+- Thumb block transfer is a coherent effect-block-adjacent unit with its own proof shapes, load/store direct-safe execution, and current-proof validation.
+- This keeps future block preparation and effect execution work closer to named homes instead of adding more material to the monolith.
+
+Verification:
+- `cargo check -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Continue splitting the remaining direct-safe ARM block transfer and/or prepared execution paths into named modules.
+- Keep checkpointing after each green structural win.
