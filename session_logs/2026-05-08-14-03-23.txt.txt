@@ -1,0 +1,24 @@
+Debt payment checkpoint.
+
+Context:
+- Continued cutting non-orchestration responsibilities out of `arm7tdmi_execution.rs`.
+- Previous checkpoint moved single-instruction register-only cached execution into a named module.
+
+Changes:
+- Extracted HLE/no-BIOS synthesis helpers into `arm7tdmi_bios_synthesis.rs`.
+- Moved synthetic no-BIOS IRQ handler opcode generation, HLE software-interrupt exception state synthesis, no-BIOS direct IRQ return repair, and BIOS-prefetch latching support into the new module.
+- Registered the module in `gba_machine.rs`.
+
+Why:
+- BIOS compatibility shims are not core instruction stepping and should not be embedded in the main execution path.
+- Keeping them named makes the central execution loop easier to audit while preserving the compatibility behavior.
+- `arm7tdmi_execution.rs` is now roughly 1,276 lines.
+
+Verification:
+- `cargo check -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Consider extracting cached fetch/source helpers or generic cached opcode dispatch helpers.
+- Keep checkpointing after each green structural win.
