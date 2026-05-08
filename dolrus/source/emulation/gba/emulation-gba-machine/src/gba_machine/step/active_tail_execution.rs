@@ -212,14 +212,15 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                 prepared_bulk_memory_group_plan.reset();
             } else {
                 let append_outcome = prepared_bulk_memory_group_plan.append_serial(&executed_prepared_bulk_memory_plan_footprints.footprints());
-                if !append_outcome.composition_decision().is_noop() {
-                    machine
-                        .arm7tdmi_performance_counters
-                        .record_runtime_safe_active_block_tail_bulk_memory_plan_composition_decision(append_outcome.composition_decision().kind());
-                }
+                machine
+                    .arm7tdmi_performance_counters
+                    .record_runtime_safe_active_block_tail_bulk_memory_plan_group_append_outcome(append_outcome);
                 if append_outcome.is_rejected() {
                     prepared_bulk_memory_group_plan.reset();
-                    prepared_bulk_memory_group_plan.append_serial(&executed_prepared_bulk_memory_plan_footprints.footprints());
+                    let restart_outcome = prepared_bulk_memory_group_plan.append_serial(&executed_prepared_bulk_memory_plan_footprints.footprints());
+                    machine
+                        .arm7tdmi_performance_counters
+                        .record_runtime_safe_active_block_tail_bulk_memory_plan_group_append_outcome(restart_outcome);
                 }
             }
             machine

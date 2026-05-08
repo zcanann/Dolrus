@@ -1,0 +1,27 @@
+Session timestamp: 2026-05-08 16:53:19 America/Los_Angeles.
+
+Focus:
+- Made prepared-effect grouping outcomes a common, reusable diagnostic contract instead of a GBA-local side observation.
+
+Changes:
+- Added `EffectGraphPreparedEffectGroupAppendSummary` in `emulation-common-effect-graph`.
+  - Records no-op, group start, parallel append, ordered append, barrier rejection, and footprint-capacity rejection counts.
+  - Exposes CPU-neutral labels, count indexes, merge support, total append attempts, appended count, and rejected count.
+  - Keeps ZII behavior: the default summary is an all-zero inert summary.
+- Exported the append summary and append-outcome count constant from `emulation-common-effect-graph`.
+- Updated GBA runtime-safe active-tail bulk grouping counters to consume common append outcomes.
+  - Composition decisions are now recorded via the append-outcome path.
+  - Rejected append attempts are counted, then the restarted group start is counted too.
+- Added `bulk_group=[...]` to the `app-headless` performance output.
+  - This reports whether prepared bulk effects are starting groups, appending as parallel candidates, appending with ordered dependencies, or being blocked by barriers/capacity.
+- Updated `docs/architecture/gba-effect-execution-architecture.md` to document the common append-summary contract and its relevance to future PowerPC/GC effect lowering.
+
+Verification:
+- `cargo test -p emulation-common-effect-graph append_summary`
+- `cargo test -p emulation-gba-machine bulk_memory_group_append_outcomes_update_common_summary_and_composition_counts`
+- `cargo test -p app-headless performance_relevance_kpis_call_out_noise_payload`
+- `cargo test --workspace`
+
+Next:
+- Promote grouped prepared-effect metadata from diagnostics into an actual common grouping payload, so import/lowering can preserve serial groups before foreground execution.
+- Keep the grouping payload CPU-neutral: ARM/GBA and future PowerPC/GC should share dependency/group semantics, while each console owns timing, MMIO, and backend execution.

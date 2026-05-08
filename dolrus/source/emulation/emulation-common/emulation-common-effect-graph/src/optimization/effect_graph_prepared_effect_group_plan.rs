@@ -1,6 +1,7 @@
 use crate::{EffectGraphEffectFootprint, EffectGraphEffectFootprintCompositionDecision, EffectGraphEffectFootprintCompositionDecisionKind};
 
 pub const EFFECT_GRAPH_PREPARED_EFFECT_GROUP_FOOTPRINT_CAPACITY: usize = 8;
+pub const EFFECT_GRAPH_PREPARED_EFFECT_GROUP_APPEND_OUTCOME_KIND_COUNT: usize = 6;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum EffectGraphPreparedEffectGroupAppendOutcomeKind {
@@ -11,6 +12,39 @@ pub enum EffectGraphPreparedEffectGroupAppendOutcomeKind {
     AppendedOrderedDependency,
     RejectedBarrierDependency,
     RejectedFootprintCapacity,
+}
+
+impl EffectGraphPreparedEffectGroupAppendOutcomeKind {
+    pub const ALL: [Self; EFFECT_GRAPH_PREPARED_EFFECT_GROUP_APPEND_OUTCOME_KIND_COUNT] = [
+        Self::Noop,
+        Self::Started,
+        Self::AppendedParallelCandidate,
+        Self::AppendedOrderedDependency,
+        Self::RejectedBarrierDependency,
+        Self::RejectedFootprintCapacity,
+    ];
+
+    pub const fn count_index(self) -> usize {
+        match self {
+            Self::Noop => 0,
+            Self::Started => 1,
+            Self::AppendedParallelCandidate => 2,
+            Self::AppendedOrderedDependency => 3,
+            Self::RejectedBarrierDependency => 4,
+            Self::RejectedFootprintCapacity => 5,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Noop => "noop",
+            Self::Started => "started",
+            Self::AppendedParallelCandidate => "appended_parallel_candidate",
+            Self::AppendedOrderedDependency => "appended_ordered_dependency",
+            Self::RejectedBarrierDependency => "rejected_barrier_dependency",
+            Self::RejectedFootprintCapacity => "rejected_footprint_capacity",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -49,6 +83,68 @@ impl EffectGraphPreparedEffectGroupAppendOutcome {
             EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedBarrierDependency
                 | EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedFootprintCapacity
         )
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct EffectGraphPreparedEffectGroupAppendSummary {
+    outcome_counts: [u64; EFFECT_GRAPH_PREPARED_EFFECT_GROUP_APPEND_OUTCOME_KIND_COUNT],
+}
+
+impl EffectGraphPreparedEffectGroupAppendSummary {
+    pub fn record_append_outcome(
+        &mut self,
+        outcome: EffectGraphPreparedEffectGroupAppendOutcome,
+    ) {
+        self.record_append_outcome_kind(outcome.kind());
+    }
+
+    pub fn record_append_outcome_kind(
+        &mut self,
+        outcome_kind: EffectGraphPreparedEffectGroupAppendOutcomeKind,
+    ) {
+        let outcome_kind_index = outcome_kind.count_index();
+        self.outcome_counts[outcome_kind_index] = self.outcome_counts[outcome_kind_index].saturating_add(1);
+    }
+
+    pub fn merge(
+        &mut self,
+        other: Self,
+    ) {
+        for outcome_kind in EffectGraphPreparedEffectGroupAppendOutcomeKind::ALL {
+            let outcome_kind_index = outcome_kind.count_index();
+            self.outcome_counts[outcome_kind_index] = self.outcome_counts[outcome_kind_index].saturating_add(other.outcome_counts[outcome_kind_index]);
+        }
+    }
+
+    pub const fn outcome_counts(self) -> [u64; EFFECT_GRAPH_PREPARED_EFFECT_GROUP_APPEND_OUTCOME_KIND_COUNT] {
+        self.outcome_counts
+    }
+
+    pub const fn outcome_count(
+        self,
+        outcome_kind: EffectGraphPreparedEffectGroupAppendOutcomeKind,
+    ) -> u64 {
+        self.outcome_counts[outcome_kind.count_index()]
+    }
+
+    pub const fn append_attempt_count(self) -> u64 {
+        self.outcome_counts[EffectGraphPreparedEffectGroupAppendOutcomeKind::Noop.count_index()]
+            .saturating_add(self.outcome_counts[EffectGraphPreparedEffectGroupAppendOutcomeKind::Started.count_index()])
+            .saturating_add(self.outcome_counts[EffectGraphPreparedEffectGroupAppendOutcomeKind::AppendedParallelCandidate.count_index()])
+            .saturating_add(self.outcome_counts[EffectGraphPreparedEffectGroupAppendOutcomeKind::AppendedOrderedDependency.count_index()])
+            .saturating_add(self.outcome_counts[EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedBarrierDependency.count_index()])
+            .saturating_add(self.outcome_counts[EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedFootprintCapacity.count_index()])
+    }
+
+    pub const fn appended_count(self) -> u64 {
+        self.outcome_counts[EffectGraphPreparedEffectGroupAppendOutcomeKind::AppendedParallelCandidate.count_index()]
+            .saturating_add(self.outcome_counts[EffectGraphPreparedEffectGroupAppendOutcomeKind::AppendedOrderedDependency.count_index()])
+    }
+
+    pub const fn rejected_count(self) -> u64 {
+        self.outcome_counts[EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedBarrierDependency.count_index()]
+            .saturating_add(self.outcome_counts[EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedFootprintCapacity.count_index()])
     }
 }
 
@@ -221,7 +317,7 @@ enum PreparedEffectGroupFootprintSetBuildResult {
 
 #[cfg(test)]
 mod tests {
-    use super::{EffectGraphPreparedEffectGroupAppendOutcomeKind, EffectGraphPreparedEffectGroupPlan};
+    use super::{EffectGraphPreparedEffectGroupAppendOutcomeKind, EffectGraphPreparedEffectGroupAppendSummary, EffectGraphPreparedEffectGroupPlan};
     use crate::{EffectGraphEffectBarrierKind, EffectGraphEffectFootprint, EffectGraphEffectFootprintCompositionDecisionKind};
 
     #[test]
@@ -316,5 +412,58 @@ mod tests {
 
         assert_eq!(outcome.kind(), EffectGraphPreparedEffectGroupAppendOutcomeKind::Noop);
         assert!(group.is_noop());
+    }
+
+    #[test]
+    fn append_summary_records_group_outcomes() {
+        let mut group = EffectGraphPreparedEffectGroupPlan::default();
+        let mut summary = EffectGraphPreparedEffectGroupAppendSummary::default();
+        let first_footprints = [EffectGraphEffectFootprint::memory_write(0x0200_0000, 16)];
+        let disjoint_footprints = [EffectGraphEffectFootprint::memory_write(0x0200_0020, 16)];
+        let conflicting_footprints = [EffectGraphEffectFootprint::memory_read(0x0200_0020, 16)];
+        let barrier_footprints = [EffectGraphEffectFootprint::barrier(
+            EffectGraphEffectBarrierKind::UnknownAlias,
+        )];
+
+        summary.record_append_outcome(group.append_serial(&[EffectGraphEffectFootprint::noop()]));
+        summary.record_append_outcome(group.append_serial(&first_footprints));
+        summary.record_append_outcome(group.append_serial(&disjoint_footprints));
+        summary.record_append_outcome(group.append_serial(&conflicting_footprints));
+        summary.record_append_outcome(group.append_serial(&barrier_footprints));
+
+        assert_eq!(summary.outcome_count(EffectGraphPreparedEffectGroupAppendOutcomeKind::Noop), 1);
+        assert_eq!(summary.outcome_count(EffectGraphPreparedEffectGroupAppendOutcomeKind::Started), 1);
+        assert_eq!(
+            summary.outcome_count(EffectGraphPreparedEffectGroupAppendOutcomeKind::AppendedParallelCandidate),
+            1
+        );
+        assert_eq!(
+            summary.outcome_count(EffectGraphPreparedEffectGroupAppendOutcomeKind::AppendedOrderedDependency),
+            1
+        );
+        assert_eq!(
+            summary.outcome_count(EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedBarrierDependency),
+            1
+        );
+        assert_eq!(summary.append_attempt_count(), 5);
+        assert_eq!(summary.appended_count(), 2);
+        assert_eq!(summary.rejected_count(), 1);
+    }
+
+    #[test]
+    fn append_summary_merges_counts() {
+        let mut summary = EffectGraphPreparedEffectGroupAppendSummary::default();
+        let mut other_summary = EffectGraphPreparedEffectGroupAppendSummary::default();
+
+        summary.record_append_outcome_kind(EffectGraphPreparedEffectGroupAppendOutcomeKind::Started);
+        other_summary.record_append_outcome_kind(EffectGraphPreparedEffectGroupAppendOutcomeKind::Started);
+        other_summary.record_append_outcome_kind(EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedFootprintCapacity);
+        summary.merge(other_summary);
+
+        assert_eq!(summary.outcome_count(EffectGraphPreparedEffectGroupAppendOutcomeKind::Started), 2);
+        assert_eq!(
+            summary.outcome_count(EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedFootprintCapacity),
+            1
+        );
     }
 }
