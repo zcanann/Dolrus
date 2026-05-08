@@ -33,9 +33,10 @@ use super::arm7tdmi_decode_cache::{
     DecodedThumbBlockDataTransferOpcode, DecodedTimingKind, GbaMachineArm7tdmiDecodeCache,
 };
 use super::arm7tdmi_effect_block::{
-    GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns, GbaMachineArm7tdmiExecutableEffectBlockBackend, GbaMachineArm7tdmiExecutableEffectBlockRun,
-    GbaMachineArm7tdmiExecutableEffectBlockTable, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedMemoryEffectPayload,
-    GbaMachineArm7tdmiPreparedMemoryEntry, GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedRegisterEntryImport,
+    GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT, GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns, GbaMachineArm7tdmiExecutableEffectBlockBackend,
+    GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiExecutableEffectBlockTable, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
+    GbaMachineArm7tdmiPreparedMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEntry, GbaMachineArm7tdmiPreparedRegisterEffectOp,
+    GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedRegisterEntryImport,
 };
 use super::arm7tdmi_preproved_run::mark_preproved_memory_tail_direct_safe_run_op_counts;
 use super::arm7tdmi_rom_block_warmup::{
@@ -2609,22 +2610,32 @@ impl GbaMachine {
         &self,
         entry_import: GbaMachineArm7tdmiPreparedRegisterEntryImport,
     ) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
-        if entry_import.execution_mode() != ArmExecutionMode::Thumb || entry_import.op_count() != 1 {
+        if entry_import.execution_mode() != ArmExecutionMode::Thumb
+            || entry_import.op_count() == 0
+            || usize::from(entry_import.op_count()) > GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT
+        {
             return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
         }
-        let Ok(opcode_bits) = self
-            .memory_map
-            .load_common_visible_rom_opcode_bits(entry_import.instruction_address(), Arm7tdmiMemoryAccessWidth::Halfword)
-        else {
-            return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
-        };
-        if let Some(effect) = ThumbAddressOperationEffect::from_opcode_bits(opcode_bits as u16) {
-            return GbaMachineArm7tdmiPreparedRegisterEffectPayload::single_thumb_address_operation(effect);
+        let mut ops = [GbaMachineArm7tdmiPreparedRegisterEffectOp::None; GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT];
+        for op_offset in 0..usize::from(entry_import.op_count()) {
+            let instruction_address = entry_import
+                .instruction_address()
+                .wrapping_add((op_offset as u32).saturating_mul(ArmExecutionMode::Thumb.instruction_width_bytes()));
+            let Ok(opcode_bits) = self
+                .memory_map
+                .load_common_visible_rom_opcode_bits(instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)
+            else {
+                return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
+            };
+            if let Some(effect) = ThumbAddressOperationEffect::from_opcode_bits(opcode_bits as u16) {
+                ops[op_offset] = GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(effect);
+            } else if let Some(effect) = ThumbDataProcessingEffect::from_opcode_bits(opcode_bits as u16) {
+                ops[op_offset] = GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbDataProcessing(effect);
+            } else {
+                return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
+            }
         }
-        if let Some(effect) = ThumbDataProcessingEffect::from_opcode_bits(opcode_bits as u16) {
-            return GbaMachineArm7tdmiPreparedRegisterEffectPayload::single_thumb_data_processing(effect);
-        }
-        GbaMachineArm7tdmiPreparedRegisterEffectPayload::default()
+        GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_ops(&ops[..usize::from(entry_import.op_count())])
     }
 
     pub fn import_static_arm7tdmi_prepared_block_memory_entries(

@@ -22,14 +22,10 @@ impl GbaMachine {
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         if max_cycle_count == 0
             || execution_mode != ArmExecutionMode::Thumb
-            || prepared_register_run_op_count != 1
+            || payload.op_count() == 0
             || payload.op_count() != prepared_register_run_op_count
             || self.execution_diagnostics_enabled()
         {
-            return Ok(None);
-        }
-        let op = payload.op();
-        if matches!(op, GbaMachineArm7tdmiPreparedRegisterEffectOp::None) {
             return Ok(None);
         }
 
@@ -48,33 +44,52 @@ impl GbaMachine {
         } else {
             GbaMachineArm7tdmiFetchKind::NonSequential
         };
-        let game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
-        match op {
-            GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(effect) => {
-                effect.apply(&mut self.arm7tdmi_register_file)?;
-            }
-            GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbDataProcessing(effect) => {
-                effect.apply(&mut self.arm7tdmi_register_file)?;
-            }
-            GbaMachineArm7tdmiPreparedRegisterEffectOp::None => return Ok(None),
-        }
-        advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
+        let mut game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
+        let mut total_cycle_count = 0u32;
+        let mut last_instruction_address = instruction_address;
 
-        let instruction_fetch_timing_plan =
-            GbaMachineArm7tdmiInstructionFetchTimingPlan::new(GbaMachineArm7tdmiAccessRegion::from_address(instruction_address), execution_mode);
-        let timing_outcome = register_only_materialized_instruction_timing_outcome(
-            fetch_kind,
-            instruction_address,
-            instruction_fetch_timing_plan,
-            game_pak_prefetch_state,
-            timing_surface,
-            0,
-        )?;
-        let total_cycle_count = timing_outcome.total_cycle_count();
-        if total_cycle_count == 0 {
-            return Err(DolrusError::new(
-                "gba machine prepared static Thumb register payload recorded a zero-cycle instruction",
-            ));
+        for op_offset in 0..usize::from(payload.op_count()) {
+            let op = payload.op(op_offset);
+            if matches!(op, GbaMachineArm7tdmiPreparedRegisterEffectOp::None) {
+                return Ok(None);
+            }
+            let current_instruction_address = instruction_address.wrapping_add((op_offset as u32).saturating_mul(execution_mode.instruction_width_bytes()));
+            match op {
+                GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(effect) => {
+                    effect.apply(&mut self.arm7tdmi_register_file)?;
+                }
+                GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbDataProcessing(effect) => {
+                    effect.apply(&mut self.arm7tdmi_register_file)?;
+                }
+                GbaMachineArm7tdmiPreparedRegisterEffectOp::None => return Ok(None),
+            }
+            advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
+
+            let instruction_fetch_timing_plan =
+                GbaMachineArm7tdmiInstructionFetchTimingPlan::new(GbaMachineArm7tdmiAccessRegion::from_address(current_instruction_address), execution_mode);
+            let timing_outcome = register_only_materialized_instruction_timing_outcome(
+                if op_offset == 0 {
+                    fetch_kind
+                } else {
+                    GbaMachineArm7tdmiFetchKind::Sequential
+                },
+                current_instruction_address,
+                instruction_fetch_timing_plan,
+                game_pak_prefetch_state,
+                timing_surface,
+                0,
+            )?;
+            let instruction_cycle_count = timing_outcome.total_cycle_count();
+            if instruction_cycle_count == 0 {
+                return Err(DolrusError::new(
+                    "gba machine prepared static Thumb register payload recorded a zero-cycle instruction",
+                ));
+            }
+            total_cycle_count = total_cycle_count
+                .checked_add(instruction_cycle_count)
+                .ok_or_else(|| DolrusError::new("gba machine prepared static Thumb register payload cycle count overflowed"))?;
+            game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
+            last_instruction_address = current_instruction_address;
         }
 
         let actual_exit_address = self
@@ -86,10 +101,10 @@ impl GbaMachine {
             )));
         }
 
-        self.arm7tdmi_game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
+        self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
         self.arm7tdmi_sequential_fetch_queue
-            .prime_prefetched_future_window(&mut self.memory_map, execution_mode, instruction_address);
+            .prime_prefetched_future_window(&mut self.memory_map, execution_mode, last_instruction_address);
         #[cfg(test)]
         {
             self.arm7tdmi_prepared_register_payload_execution_count = self
@@ -97,8 +112,12 @@ impl GbaMachine {
                 .saturating_add(1);
         }
         self.arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_execution(1);
+            .record_prepared_effect_block_entry_execution(u32::from(payload.op_count()));
 
-        Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(total_cycle_count, 1, None)))
+        Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
+            total_cycle_count,
+            u32::from(payload.op_count()),
+            None,
+        )))
     }
 }

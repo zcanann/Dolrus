@@ -1,0 +1,29 @@
+Prepared register multi-op tape checkpoint.
+
+Context:
+- Prepared register payloads could execute one Thumb address or data-processing op.
+- The next architectural blocker was proving a prepared register entry can own more than one op without falling back to cached decoded replay.
+
+Changes:
+- Converted prepared register payloads into a small inline op tape capped at four ops.
+- Static prepared register import now lowers up to four contiguous supported Thumb address/data-processing ops from immutable visible ROM.
+- The prepared register backend now loops over the payload tape, applies each op directly, accounts per-instruction register-only timing, advances the pipeline-biased PC, and records one prepared execution for the whole tape.
+- Added a regression test for a two-op Thumb MOV+ADD prepared register payload.
+- Updated the architecture doc wording from one-op slices to small op tapes.
+
+Why:
+- This is the first prepared-owned multi-instruction register block path.
+- It chips directly at the 1% ceiling problem: prepared register entries can now represent and execute compact straight-line effects rather than just selecting old per-instruction dispatch.
+- The cap keeps the table payload ZII/copy-friendly while we learn the right shape for larger slabs.
+
+Verification:
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_register_payload_executes`
+- `cargo test -p emulation-gba-machine`
+- `git diff --check`
+- `cargo test --workspace`
+
+Next:
+- Add explicit fallback/stop reason tracking for unsupported static register payload import misses.
+- Raise coverage with more safe Thumb register op families only after timing hazards are modeled, especially register shifts/multiply internal waits.
+- Consider replacing the inline four-op cap with a slab once real ROM profiles show longer hot register-only prepared runs.

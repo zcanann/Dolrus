@@ -56,7 +56,7 @@ Useful infrastructure already exists:
 - Shared prepared-memory entry classification in `emulation-common-effect-graph` via `EffectGraphPreparedMemoryEntryKind`; runtime analysis should use this common vocabulary rather than GBA-local backend enums.
 - Shared prepared-memory entry contracts in `emulation-common-effect-graph` via `EffectGraphPreparedMemoryEntryContract`; GBA import wrappers can preserve console-specific ergonomics while carrying common contract payloads.
 - PC-keyed static prepared register entries.
-- GBA-owned prepared register payload storage for the first executable one-op Thumb address/data-processing slices.
+- GBA-owned prepared register payload storage for the first executable small Thumb address/data-processing op tapes.
 - PC-keyed static prepared block-memory/dense-memory entries.
 - Prepared backend modules for direct memory, dense/bulk memory, and several ARM/Thumb block transfer shapes.
 - Prepared payload/relevance metrics in `app-headless gba-boot-smoke --step-collection performance-counters`.

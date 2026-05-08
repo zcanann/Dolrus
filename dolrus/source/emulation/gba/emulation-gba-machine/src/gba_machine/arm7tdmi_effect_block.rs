@@ -12,6 +12,7 @@ const GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_BYTE_COUNT: usize = 4096;
 const GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT: usize = GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_BYTE_COUNT / 2;
 const GBA_ARM7TDMI_PREPARED_MEMORY_ENTRY_KIND_SHIFT: u16 = 14;
 const GBA_ARM7TDMI_PREPARED_MEMORY_ENTRY_OP_COUNT_MASK: u16 = 0x3FFF;
+pub(super) const GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT: usize = 4;
 
 type GbaMachineArm7tdmiPreparedRegisterEntryPage = Box<[u16; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
 type GbaMachineArm7tdmiPreparedMemoryEntryPage = Box<[u16; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
@@ -187,7 +188,7 @@ impl GbaMachineArm7tdmiPreparedMemoryEffectPayload {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedRegisterEffectPayload {
     op_count: u16,
-    op: GbaMachineArm7tdmiPreparedRegisterEffectOp,
+    ops: [GbaMachineArm7tdmiPreparedRegisterEffectOp; GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT],
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -199,17 +200,20 @@ pub(super) enum GbaMachineArm7tdmiPreparedRegisterEffectOp {
 }
 
 impl GbaMachineArm7tdmiPreparedRegisterEffectPayload {
-    pub(super) const fn single_thumb_address_operation(effect: ThumbAddressOperationEffect) -> Self {
-        Self {
-            op_count: 1,
-            op: GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(effect),
+    pub(super) fn from_ops(ops: &[GbaMachineArm7tdmiPreparedRegisterEffectOp]) -> Self {
+        if ops.is_empty() || ops.len() > GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT {
+            return Self::default();
         }
-    }
-
-    pub(super) const fn single_thumb_data_processing(effect: ThumbDataProcessingEffect) -> Self {
+        let mut payload_ops = [GbaMachineArm7tdmiPreparedRegisterEffectOp::None; GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT];
+        for (op_index, op) in ops.iter().copied().enumerate() {
+            if matches!(op, GbaMachineArm7tdmiPreparedRegisterEffectOp::None) {
+                return Self::default();
+            }
+            payload_ops[op_index] = op;
+        }
         Self {
-            op_count: 1,
-            op: GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbDataProcessing(effect),
+            op_count: ops.len() as u16,
+            ops: payload_ops,
         }
     }
 
@@ -217,8 +221,14 @@ impl GbaMachineArm7tdmiPreparedRegisterEffectPayload {
         self.op_count
     }
 
-    pub(super) const fn op(self) -> GbaMachineArm7tdmiPreparedRegisterEffectOp {
-        self.op
+    pub(super) fn op(
+        self,
+        op_offset: usize,
+    ) -> GbaMachineArm7tdmiPreparedRegisterEffectOp {
+        if op_offset >= usize::from(self.op_count) {
+            return GbaMachineArm7tdmiPreparedRegisterEffectOp::None;
+        }
+        self.ops[op_offset]
     }
 }
 
