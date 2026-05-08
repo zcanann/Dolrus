@@ -1,0 +1,24 @@
+Session: 2026-05-08 12:44:17
+
+Focus:
+- Continue paying down `arm7tdmi_execution.rs` debt inside the safe-IO store cluster.
+
+Changes:
+- Moved Thumb safe-IO active-tail executability checks into `arm7tdmi_safe_io_store.rs`.
+- Moved DMA active-tail store acceptability checks into `arm7tdmi_safe_io_store.rs`.
+- Moved DMA channel control helpers used by safe-IO active-tail checks into the same module.
+- Removed now-unused DMA imports from `arm7tdmi_execution.rs`.
+
+Result:
+- Safe-IO store predicate and runtime acceptability logic now share one named module.
+- `arm7tdmi_execution.rs` no longer owns the DMA-specific store acceptability helper layer.
+- The remaining safe-IO debt in the executor is mostly the actual plan construction and execution methods.
+
+Verification:
+- `cargo check -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Move safe-IO store plan construction and execution methods into `arm7tdmi_safe_io_store.rs`.
+- Then continue with register-only cached/effect-tape execution.
