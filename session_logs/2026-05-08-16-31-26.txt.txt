@@ -1,0 +1,23 @@
+Session timestamp: 2026-05-08 16:31:26 America/Los_Angeles.
+
+Focus:
+- Started consuming common footprint composition decisions on the GBA prepared bulk execution path.
+
+Changes:
+- Added `EffectGraphBulkMemoryPlanFootprints::is_noop()`.
+- The GBA runtime-safe active-tail loop now carries the previous executed prepared bulk footprint bundle.
+  - Consecutive prepared bulk runs are classified with `EffectGraphEffectFootprintCompositionDecision::between`.
+  - Any non-bulk/direct/generic/scalar tail work resets the carried footprint bundle so composition counts represent adjacent prepared bulk runs only.
+  - Execution remains serial; this is dependency visibility and future grouping plumbing, not parallel execution.
+- Added GBA performance counters for bulk footprint composition decisions.
+  - Counts no-op, parallel-candidate, ordered dependency, and barrier dependency outcomes.
+- Exposed the composition summary in `app-headless` performance output as `bulk_composition=[...]`.
+
+Verification:
+- `cargo test -p emulation-gba-machine runtime_safe_active_tail_stitch_counters_reset_while_preserving_enabled_flag`
+- `cargo test -p app-headless performance_relevance_kpis_call_out_noise_payload`
+- `cargo test --workspace`
+
+Next:
+- Use the recorded composition outcomes to drive a small serial grouping object for adjacent prepared bulk payloads.
+- Keep the grouping serial initially, then let it become the handoff point for deterministic memcpy/SIMD/parallel-region backend choices.

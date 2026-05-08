@@ -256,6 +256,10 @@ impl EffectGraphBulkMemoryPlanFootprints {
         self.barrier_footprint.is_barrier()
     }
 
+    pub const fn is_noop(self) -> bool {
+        self.register_guard_footprint.is_noop() && self.source_footprint.is_noop() && self.destination_footprint.is_noop() && self.barrier_footprint.is_noop()
+    }
+
     pub const fn footprints(self) -> [EffectGraphEffectFootprint; 4] {
         [
             self.register_guard_footprint,
@@ -462,6 +466,7 @@ mod tests {
         assert_eq!(footprints.destination_footprint().start(), 0x0200_0040);
         assert_eq!(footprints.destination_footprint().byte_count(), 8);
         assert!(!footprints.has_barrier());
+        assert!(!footprints.is_noop());
     }
 
     #[test]

@@ -3,11 +3,12 @@ use emulation_arm_arm7tdmi::{
     decode_arm7tdmi_thumb_block_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
 use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX};
-use emulation_common_effect_graph::{EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind};
+use emulation_common_effect_graph::{EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind, EffectGraphEffectFootprintCompositionDecisionKind};
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaControl, GbaDmaTransferTiming};
 
 pub const GBA_MACHINE_ARM7TDMI_BLOCK_FALLBACK_REASON_COUNT: usize = 10;
 pub const GBA_MACHINE_ARM7TDMI_BULK_MEMORY_PLAN_GUARD_FAIL_REASON_COUNT: usize = 5;
+pub const GBA_MACHINE_ARM7TDMI_EFFECT_FOOTPRINT_COMPOSITION_DECISION_KIND_COUNT: usize = 4;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_SPAN_RUN_STOP_REASON_COUNT: usize = 8;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ACCESS_WIDTH_COUNT: usize = 4;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT: usize = 16;
@@ -1303,6 +1304,7 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_fill_count: u64,
     runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_copy_count: u64,
     runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count: u64,
+    runtime_safe_active_block_tail_bulk_memory_plan_composition_decision_counts: [u64; GBA_MACHINE_ARM7TDMI_EFFECT_FOOTPRINT_COMPOSITION_DECISION_KIND_COUNT],
     runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit_count: u64,
     runtime_safe_active_block_tail_preproved_runtime_safe_cursor_instruction_count: u64,
     runtime_safe_active_block_tail_preproved_runtime_safe_cursor_max_instruction_count: u64,
@@ -1632,6 +1634,12 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count(self) -> u64 {
         self.runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_bulk_memory_plan_composition_decision_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_EFFECT_FOOTPRINT_COMPOSITION_DECISION_KIND_COUNT] {
+        self.runtime_safe_active_block_tail_bulk_memory_plan_composition_decision_counts
     }
 
     pub const fn runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit_count(self) -> u64 {
@@ -2601,6 +2609,18 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     }
 
     #[inline]
+    pub(crate) fn record_runtime_safe_active_block_tail_bulk_memory_plan_composition_decision(
+        &mut self,
+        decision_kind: EffectGraphEffectFootprintCompositionDecisionKind,
+    ) {
+        if self.enabled {
+            let decision_kind_index = effect_footprint_composition_decision_kind_index(decision_kind);
+            self.runtime_safe_active_block_tail_bulk_memory_plan_composition_decision_counts[decision_kind_index] =
+                self.runtime_safe_active_block_tail_bulk_memory_plan_composition_decision_counts[decision_kind_index].saturating_add(1);
+        }
+    }
+
+    #[inline]
     pub(crate) fn record_runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit(
         &mut self,
         instruction_count: u16,
@@ -3457,6 +3477,15 @@ fn thumb_load_store_dma_channel_register_kind(offset: u16) -> Option<(GbaDmaChan
     None
 }
 
+const fn effect_footprint_composition_decision_kind_index(decision_kind: EffectGraphEffectFootprintCompositionDecisionKind) -> usize {
+    match decision_kind {
+        EffectGraphEffectFootprintCompositionDecisionKind::Noop => 0,
+        EffectGraphEffectFootprintCompositionDecisionKind::ParallelCandidate => 1,
+        EffectGraphEffectFootprintCompositionDecisionKind::OrderedDependency => 2,
+        EffectGraphEffectFootprintCompositionDecisionKind::BarrierDependency => 3,
+    }
+}
+
 fn thumb_load_store_dma_alignment_bucket(
     address: Option<u32>,
     access_width: Option<Arm7tdmiMemoryAccessWidth>,
@@ -3565,16 +3594,16 @@ fn thumb_load_store_address_is_dma_io(address: u32) -> bool {
 mod tests {
     use super::{
         GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT, GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT,
-        GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT, GBA_MACHINE_ARM7TDMI_GENERIC_RUNTIME_FLUSH_NO_PROOF_THUMB_BLOCK_PC_SAMPLE_COUNT,
-        GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT, GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason,
-        GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth, GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind,
-        GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiDirectSafeSpanRunStopReason, GbaMachineArm7tdmiPerformanceCounters,
-        GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket,
-        GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket, GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket,
-        GbaMachineArm7tdmiThumbLoadStoreShape,
+        GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT, GBA_MACHINE_ARM7TDMI_EFFECT_FOOTPRINT_COMPOSITION_DECISION_KIND_COUNT,
+        GBA_MACHINE_ARM7TDMI_GENERIC_RUNTIME_FLUSH_NO_PROOF_THUMB_BLOCK_PC_SAMPLE_COUNT, GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT,
+        GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth,
+        GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiDirectSafeSpanRunStopReason,
+        GbaMachineArm7tdmiPerformanceCounters, GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket,
+        GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket, GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket, GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket,
+        GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape, effect_footprint_composition_decision_kind_index,
     };
     use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
-    use emulation_common_effect_graph::EffectGraphBulkMemoryPlan;
+    use emulation_common_effect_graph::{EffectGraphBulkMemoryPlan, EffectGraphEffectFootprintCompositionDecisionKind};
 
     #[test]
     fn thumb_load_store_shape_classifies_load_store_opcode_shapes() {
@@ -3980,6 +4009,10 @@ mod tests {
         counters.record_runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_fill();
         counters.record_runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_copy();
         counters.record_runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback();
+        counters
+            .record_runtime_safe_active_block_tail_bulk_memory_plan_composition_decision(EffectGraphEffectFootprintCompositionDecisionKind::ParallelCandidate);
+        counters
+            .record_runtime_safe_active_block_tail_bulk_memory_plan_composition_decision(EffectGraphEffectFootprintCompositionDecisionKind::OrderedDependency);
         counters.record_runtime_safe_active_block_tail_preproved_direct_safe_cursor_hit(5);
         counters.record_runtime_safe_active_block_tail_preproved_direct_safe_cursor_proof_miss();
         counters.record_runtime_safe_active_block_tail_preproved_direct_safe_span_candidate(4);
@@ -4030,6 +4063,16 @@ mod tests {
         assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_fill_count(), 1);
         assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_copy_count(), 1);
         assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count(), 1);
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_composition_decision_counts()
+                [effect_footprint_composition_decision_kind_index(EffectGraphEffectFootprintCompositionDecisionKind::ParallelCandidate)],
+            1
+        );
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_composition_decision_counts()
+                [effect_footprint_composition_decision_kind_index(EffectGraphEffectFootprintCompositionDecisionKind::OrderedDependency)],
+            1
+        );
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_hit_count(), 1);
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_instruction_count(), 5);
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_max_instruction_count(), 5);
@@ -4110,6 +4153,10 @@ mod tests {
         assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_fill_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_copy_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count(), 0);
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_composition_decision_counts(),
+            [0; GBA_MACHINE_ARM7TDMI_EFFECT_FOOTPRINT_COMPOSITION_DECISION_KIND_COUNT]
+        );
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_hit_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_instruction_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_max_instruction_count(), 0);
