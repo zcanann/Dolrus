@@ -1,0 +1,25 @@
+Debt payment checkpoint.
+
+Context:
+- Continued cutting responsibility chunks out of `arm7tdmi_execution.rs`.
+- Block-memory direct-safe execution was already moved into ARM and Thumb modules earlier this session.
+
+Changes:
+- Extracted register-only active-tail run execution into `arm7tdmi_register_only_cached_run.rs`.
+- Moved the run-specific tape op structs, run outcome structs, run timing finish helper, and run internal-wait calculation with it.
+- Registered the module in `gba_machine.rs`.
+- Shared `unsupported_opcode_error` with sibling execution modules using crate-in-gba-machine visibility.
+
+Why:
+- Register-only active-tail execution is a distinct prepared/effect-like path from one-at-a-time cached dispatch.
+- Keeping the burst/run tape separate makes it easier to evolve this path without growing the central instruction stepping file.
+- `arm7tdmi_execution.rs` is now roughly 1,822 lines.
+
+Verification:
+- `cargo check -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Consider moving the remaining single-instruction register-only cached dispatch into its own module.
+- Alternatively split HLE/no-BIOS synthesis out so the execution file keeps narrowing toward orchestration.
