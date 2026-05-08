@@ -34,8 +34,8 @@ use super::arm7tdmi_decode_cache::{
 };
 use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns, GbaMachineArm7tdmiExecutableEffectBlockBackend, GbaMachineArm7tdmiExecutableEffectBlockRun,
-    GbaMachineArm7tdmiExecutableEffectBlockTable, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedMemoryEntry,
-    GbaMachineArm7tdmiPreparedRegisterEntryImport,
+    GbaMachineArm7tdmiExecutableEffectBlockTable, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedMemoryEffectPayload,
+    GbaMachineArm7tdmiPreparedMemoryEntry, GbaMachineArm7tdmiPreparedRegisterEntryImport,
 };
 use super::arm7tdmi_preproved_run::mark_preproved_memory_tail_direct_safe_run_op_counts;
 use super::arm7tdmi_rom_block_warmup::{
@@ -2597,11 +2597,12 @@ impl GbaMachine {
         for entry_import in entry_imports.iter().copied() {
             self.arm7tdmi_block_store
                 .executable_effect_blocks
-                .record_static_prepared_memory_entry(
+                .record_static_prepared_memory_entry_with_layout(
                     entry_import.instruction_address(),
                     entry_import.execution_mode(),
                     entry_import.kind(),
                     entry_import.op_count(),
+                    entry_import.memory_effect_layout(),
                 );
         }
     }
@@ -2678,6 +2679,16 @@ impl GbaMachine {
         self.arm7tdmi_block_store
             .executable_effect_blocks
             .prepared_memory_entry(instruction_address, execution_mode)
+    }
+
+    pub(super) fn prepared_memory_effect_payload_for_execution_address(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> GbaMachineArm7tdmiPreparedMemoryEffectPayload {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .prepared_memory_effect_payload(instruction_address, execution_mode)
     }
 
     pub(super) fn executable_effect_block_runs_for_active_tail_cursor(

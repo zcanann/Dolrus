@@ -474,11 +474,12 @@ fn collect_static_prepared_block_memory_entry_imports(
             return None;
         }
         let op_count = u16::try_from(instruction_count_from_entry).ok()?;
-        Some(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_kind(
+        Some(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
             instruction_address,
             execution_mode,
             static_prepared_memory_effect_entry_kind(block),
             op_count,
+            block.memory_effect_layout(),
         ))
     }));
 }
@@ -1317,6 +1318,11 @@ mod tests {
         assert_eq!(imports[0].execution_mode(), ArmExecutionMode::Thumb);
         assert_eq!(imports[0].kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory);
         assert_eq!(imports[0].op_count(), 2);
+        let layout = imports[0].memory_effect_layout();
+        assert_eq!(layout.destination_base_register_index(), Some(3));
+        assert_eq!(layout.data_register_mask(), (1u16 << 1) | (1u16 << 2));
+        assert_eq!(layout.ordered_data_register_index(0), Some(1));
+        assert_eq!(layout.ordered_data_register_index(1), Some(2));
     }
 
     #[test]
@@ -1333,6 +1339,11 @@ mod tests {
         assert_eq!(imports[0].execution_mode(), ArmExecutionMode::Arm);
         assert_eq!(imports[0].kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory);
         assert_eq!(imports[0].op_count(), 2);
+        let layout = imports[0].memory_effect_layout();
+        assert_eq!(layout.destination_base_register_index(), Some(1));
+        assert_eq!(layout.data_register_mask(), (1u16 << 2) | (1u16 << 3));
+        assert_eq!(layout.ordered_data_register_index(0), Some(2));
+        assert_eq!(layout.ordered_data_register_index(1), Some(3));
     }
 
     #[test]

@@ -1,0 +1,24 @@
+Goal:
+- Continue moving prepared memory entries toward executable effect blocks by preserving analyzed memory-effect layouts at the machine import boundary.
+
+Changes:
+- Extended `GbaMachineArm7tdmiPreparedBlockMemoryEntryImport` with an `EffectGraphMemoryEffectLayout` payload.
+- Added a prepared memory-effect payload table in `GbaMachineArm7tdmiExecutableEffectBlockTable`.
+- The hot lookup path still uses the compact packed `{kind, op_count}` page, while the side payload uses `Arena<GbaMachineArm7tdmiPreparedMemoryEffectPayload>` with zero/default handles returning a dummy no-op payload.
+- Static prepared memory imports now record the analyzed layout in the machine table.
+- Prepared memory execution now sanity-checks the side payload when present, keeping stale/mismatched payloads from silently riding the packed entry.
+- Runtime startup analysis now exports block-memory and dense-memory layouts with the prepared memory imports.
+
+Why:
+- The previous prepared memory import carried only kind/op-count, forcing the executor to re-use cached decoded opcodes for the actual memory shape.
+- This keeps ZII behavior for missing payloads while creating the storage path needed for future opcode-free table-init/block-transfer/fill/copy execution.
+- This is an enabling checkpoint, not the final layout-driven executor.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_memory -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared -- --nocapture`
+- `cargo test --workspace`
+
+Next:
+- Consume `EffectGraphMemoryEffectLayout` for a first opcode-free prepared dense/table-init or block-transfer execution path.
+- Add deterministic prepared-work KPIs that distinguish scalar-dispatch avoidance from payload bytes/words actually executed by prepared memory effects.

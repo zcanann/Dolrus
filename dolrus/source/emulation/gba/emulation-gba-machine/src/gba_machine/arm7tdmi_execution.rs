@@ -4432,6 +4432,15 @@ impl GbaMachine {
             return Ok(None);
         }
         if !matches!(memory_entry_kind, GbaMachineArm7tdmiPreparedMemoryEntryKind::None) {
+            let prepared_memory_payload = self.prepared_memory_effect_payload_for_execution_address(instruction_address, execution_mode);
+            if prepared_memory_payload.op_count() != 0
+                && (prepared_memory_payload.kind() != memory_entry_kind || prepared_memory_payload.op_count() != prepared_block_memory_op_count)
+            {
+                self.arm7tdmi_performance_counters
+                    .record_prepared_effect_block_entry_fallback_reason(GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::SourceMismatch);
+                return Ok(None);
+            }
+            let _prepared_memory_effect_layout_is_known = prepared_memory_payload.memory_effect_layout().is_known();
             if let Some(prepared_run_step) = self.try_execute_prepared_static_bulk_memory_effect_block_entry_run(
                 instruction_address,
                 execution_mode,
