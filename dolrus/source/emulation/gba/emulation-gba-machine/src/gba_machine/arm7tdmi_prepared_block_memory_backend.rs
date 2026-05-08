@@ -5,11 +5,16 @@ use emulation_arm_interpreter::{prepare_program_counter_for_control_transfer, sh
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
+use super::arm7tdmi_block_transfer_address::{
+    checked_block_transfer_word_address, checked_thumb_block_transfer_word_address, direct_safe_arm_block_transfer_start_address,
+    direct_safe_arm_block_transfer_writeback_value,
+};
 use super::arm7tdmi_execution::{
-    advance_program_counter_for_sequential_execution, checked_block_transfer_word_address, checked_thumb_block_transfer_word_address,
-    direct_safe_arm_block_transfer_start_address, direct_safe_arm_block_transfer_writeback_value, direct_safe_arm_store_value,
-    empty_direct_safe_arm_block_transfer_load_proofs, prepared_arm_block_transfer_layout_matches_current_instruction,
-    prepared_thumb_block_transfer_layout_matches_current_instruction, static_instruction_fetch_timing_plan,
+    advance_program_counter_for_sequential_execution, direct_safe_arm_store_value, empty_direct_safe_arm_block_transfer_load_proofs,
+    static_instruction_fetch_timing_plan,
+};
+use super::arm7tdmi_prepared_block_memory_layout::{
+    prepared_arm_block_transfer_layout_matches_current_instruction, prepared_thumb_block_transfer_layout_matches_current_instruction,
 };
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionCycleCounter, direct_safe_load_block_transfer_materialized_instruction_timing_outcome,

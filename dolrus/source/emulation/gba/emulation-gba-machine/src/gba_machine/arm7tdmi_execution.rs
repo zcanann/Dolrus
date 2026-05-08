@@ -39,6 +39,10 @@ use super::arm7tdmi_block_store::{
     GbaMachineArm7tdmiArmRegisterOnlyEffect, GbaMachineArm7tdmiBlockMemoryPlanKind, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
     GbaMachineArm7tdmiThumbRegisterOnlyEffect,
 };
+use super::arm7tdmi_block_transfer_address::{
+    checked_block_transfer_word_address, checked_thumb_block_transfer_word_address, direct_safe_arm_block_transfer_start_address,
+    direct_safe_arm_block_transfer_writeback_value,
+};
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind, DecodedMemoryKind};
 use super::arm7tdmi_execution_region_facts::GbaMachineDirectSafeLoadProof;
 use super::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefetchedOpcodeState;
@@ -60,14 +64,6 @@ use crate::gba_machine_arm7tdmi_performance_counters::{
 
 const ARM_BLOCK_DATA_TRANSFER_CLASS_MASK: u32 = 0x0E00_0000;
 const ARM_BLOCK_DATA_TRANSFER_CLASS_BITS: u32 = 0x0800_0000;
-const ARM_BLOCK_DATA_TRANSFER_PRE_INDEX_BIT: u32 = 1 << 24;
-const ARM_BLOCK_DATA_TRANSFER_INCREMENT_ADDRESS_BIT: u32 = 1 << 23;
-const ARM_BLOCK_DATA_TRANSFER_SPECIAL_REGISTER_BANK_BIT: u32 = 1 << 22;
-const ARM_BLOCK_DATA_TRANSFER_WRITEBACK_BIT: u32 = 1 << 21;
-const ARM_BLOCK_DATA_TRANSFER_LOAD_BIT: u32 = 1 << 20;
-const ARM_BLOCK_DATA_TRANSFER_BASE_REGISTER_SHIFT: u32 = 16;
-const ARM_BLOCK_DATA_TRANSFER_BASE_REGISTER_MASK: u32 = 0x000F_0000;
-const ARM_BLOCK_DATA_TRANSFER_REGISTER_LIST_MASK: u32 = 0x0000_FFFF;
 const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
 const GBA_HLE_BIOS_NOP_CALL_ENTRY_ADDRESS: u32 = 0x0000_0000;
 const GBA_HLE_BIOS_SOFTWARE_INTERRUPT_RETURN_ADDRESS: u32 = 0x0000_01A0;
@@ -527,79 +523,6 @@ pub(in crate::gba_machine) fn direct_safe_arm_store_value(
     } else {
         register_value
     }
-}
-
-pub(in crate::gba_machine) fn prepared_arm_block_transfer_layout_matches_current_instruction(
-    cached_decoded_instruction: CachedDecodedInstruction,
-    base_register_index: u8,
-    memory_effect_layout: emulation_common_effect_graph::EffectGraphMemoryEffectLayout,
-) -> bool {
-    if cached_decoded_instruction.handler_kind != DecodedHandlerKind::ArmBlockDataTransfer {
-        return false;
-    }
-    let opcode_bits = cached_decoded_instruction.raw_opcode_bits;
-    if opcode_bits & ARM_BLOCK_DATA_TRANSFER_CLASS_MASK != ARM_BLOCK_DATA_TRANSFER_CLASS_BITS {
-        return false;
-    }
-    if opcode_bits & ARM_BLOCK_DATA_TRANSFER_SPECIAL_REGISTER_BANK_BIT != 0 {
-        return false;
-    }
-    let opcode_base_register_index = ((opcode_bits & ARM_BLOCK_DATA_TRANSFER_BASE_REGISTER_MASK) >> ARM_BLOCK_DATA_TRANSFER_BASE_REGISTER_SHIFT) as u8;
-    if opcode_base_register_index != base_register_index {
-        return false;
-    }
-    if (opcode_bits & ARM_BLOCK_DATA_TRANSFER_REGISTER_LIST_MASK) as u16 != memory_effect_layout.data_register_mask() {
-        return false;
-    }
-    let opcode_is_load = opcode_bits & ARM_BLOCK_DATA_TRANSFER_LOAD_BIT != 0;
-    if opcode_is_load != memory_effect_layout.is_read_effect() {
-        return false;
-    }
-    if (opcode_bits & ARM_BLOCK_DATA_TRANSFER_INCREMENT_ADDRESS_BIT != 0) != memory_effect_layout.block_transfer_increments_address() {
-        return false;
-    }
-    if (opcode_bits & ARM_BLOCK_DATA_TRANSFER_PRE_INDEX_BIT != 0) != memory_effect_layout.block_transfer_pre_indexes() {
-        return false;
-    }
-    (opcode_bits & ARM_BLOCK_DATA_TRANSFER_WRITEBACK_BIT != 0) == memory_effect_layout.block_transfer_writes_back()
-}
-
-pub(in crate::gba_machine) fn prepared_thumb_block_transfer_layout_matches_current_instruction(
-    cached_decoded_instruction: CachedDecodedInstruction,
-    base_register_index: u8,
-    memory_effect_layout: emulation_common_effect_graph::EffectGraphMemoryEffectLayout,
-) -> bool {
-    if cached_decoded_instruction.handler_kind != DecodedHandlerKind::ThumbBlockDataTransfer {
-        return false;
-    }
-    let Some(decoded_block_data_transfer_opcode) = cached_decoded_instruction
-        .thumb_block_data_transfer_opcode
-        .decoded_opcode()
-    else {
-        return false;
-    };
-    let (opcode_is_load, opcode_base_register_index, opcode_register_list, opcode_increments_address, opcode_pre_indexes) =
-        match decoded_block_data_transfer_opcode.opcode() {
-            Arm7tdmiThumbBlockDataTransferOpcode::Load {
-                base_register_index,
-                register_list,
-                increment_address,
-                pre_index,
-            } => (true, base_register_index, register_list, increment_address, pre_index),
-            Arm7tdmiThumbBlockDataTransferOpcode::Store {
-                base_register_index,
-                register_list,
-                increment_address,
-                pre_index,
-            } => (false, base_register_index, register_list, increment_address, pre_index),
-        };
-
-    opcode_is_load == memory_effect_layout.is_read_effect()
-        && opcode_base_register_index == usize::from(base_register_index)
-        && opcode_register_list == memory_effect_layout.data_register_mask()
-        && opcode_increments_address == memory_effect_layout.block_transfer_increments_address()
-        && opcode_pre_indexes == memory_effect_layout.block_transfer_pre_indexes()
-        && (!decoded_block_data_transfer_opcode.load_skips_base_writeback()) == memory_effect_layout.block_transfer_writes_back()
 }
 
 fn sign_extend_direct_safe_byte(value: u8) -> u32 {
@@ -5631,55 +5554,6 @@ fn dma_word_store_target(store_address: u32) -> Option<(GbaDmaChannelId, DmaRegi
     }
 
     None
-}
-
-pub(in crate::gba_machine) fn checked_thumb_block_transfer_word_address(
-    start_address: u32,
-    transfer_index: u8,
-) -> Option<u32> {
-    checked_block_transfer_word_address(start_address, transfer_index)
-}
-
-pub(in crate::gba_machine) fn checked_block_transfer_word_address(
-    start_address: u32,
-    transfer_index: u8,
-) -> Option<u32> {
-    u32::from(transfer_index)
-        .checked_mul(Arm7tdmiMemoryAccessWidth::Word.byte_count())
-        .and_then(|transfer_byte_offset| start_address.checked_add(transfer_byte_offset))
-}
-
-pub(in crate::gba_machine) fn direct_safe_arm_block_transfer_start_address(
-    base_address: u32,
-    transferred_bytes: u32,
-    increment_address: bool,
-    pre_index: bool,
-) -> Option<u32> {
-    Some(if increment_address {
-        if pre_index {
-            base_address.wrapping_add(Arm7tdmiMemoryAccessWidth::Word.byte_count())
-        } else {
-            base_address
-        }
-    } else if pre_index {
-        base_address.wrapping_sub(transferred_bytes)
-    } else {
-        base_address
-            .wrapping_sub(transferred_bytes)
-            .wrapping_add(Arm7tdmiMemoryAccessWidth::Word.byte_count())
-    })
-}
-
-pub(in crate::gba_machine) fn direct_safe_arm_block_transfer_writeback_value(
-    base_address: u32,
-    transferred_bytes: u32,
-    increment_address: bool,
-) -> u32 {
-    if increment_address {
-        base_address.wrapping_add(transferred_bytes)
-    } else {
-        base_address.wrapping_sub(transferred_bytes)
-    }
 }
 
 fn direct_safe_arm_indexed_transfer_address(

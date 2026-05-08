@@ -1,0 +1,20 @@
+Focus: continue structural prep for future GBA prepared effect execution, treating low prepared coverage as permission to organize aggressively before adding more executable shapes.
+
+Changes:
+- Added `arm7tdmi_prepared_block_memory_layout.rs` for prepared ARM/Thumb block-transfer layout guards that compare analyzed memory-effect layout against the live decoded opcode.
+- Added `arm7tdmi_block_transfer_address.rs` for shared block-transfer word-address and ARM block-transfer start/writeback helpers used by both standard direct-safe execution and prepared block-memory execution.
+- Updated `arm7tdmi_prepared_block_memory_backend.rs` and `arm7tdmi_execution.rs` imports so the executor no longer exports those prepared/block-transfer support helpers.
+- Removed stale ARM block-transfer bit constants from `arm7tdmi_execution.rs` after the layout guard moved.
+
+Verification:
+- `cargo check -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- No behavior change intended. This keeps shaving bridge code out of `arm7tdmi_execution.rs` and gives future prepared-owned block-memory tapes a cleaner module surface to grow from.
+
+Next:
+- Keep extracting execution-monolith support that prepared backends currently import.
+- Consider moving direct-safe store-value helpers and miss diagnostics next if they can be separated without dragging machine state coupling with them.
+- Start converting one hot prepared fallback from helper-shaped execution into a prepared-owned op tape once the supporting pieces are out of the executor.
