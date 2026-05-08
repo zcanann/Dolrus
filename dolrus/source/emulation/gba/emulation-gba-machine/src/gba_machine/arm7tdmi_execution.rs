@@ -59,7 +59,7 @@ use super::arm7tdmi_direct_safe_memory_plan_miss::{
     classify_direct_safe_store_plan_surface_miss_reason, direct_safe_memory_plan_missing_effect_kind,
 };
 use super::arm7tdmi_dma_store_target::{GbaMachineArm7tdmiDmaRegisterStoreTarget, dma_halfword_store_target, dma_word_store_target};
-use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
+use super::arm7tdmi_instruction_addressing::{advance_program_counter_for_sequential_execution, instruction_address_for_execution};
 use super::arm7tdmi_performance_handler_kind::performance_handler_kind;
 use super::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefetchedOpcodeState;
 use super::arm7tdmi_standard_execution_source::{GbaMachineArm7tdmiStandardExecutionSource, standard_execution_source_from_consumed_active_block_tail_cursor};
@@ -5012,17 +5012,6 @@ fn finish_register_only_cached_arm7tdmi_run_instruction_outcome(
         game_pak_prefetch_state: timing_outcome.game_pak_prefetch_state(),
         instruction_address,
     })
-}
-
-#[inline]
-fn instruction_address_for_execution(
-    register_file: &ArmRegisterFile,
-    execution_mode: ArmExecutionMode,
-) -> Result<u32, DolrusError> {
-    let biased_program_counter = register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
-    let pipeline_bias = execution_mode.instruction_width_bytes().wrapping_mul(2);
-
-    Ok(biased_program_counter.wrapping_sub(pipeline_bias))
 }
 
 fn general_register_values_for_diagnostics(register_file: &ArmRegisterFile) -> Result<[u32; ARM_GENERAL_REGISTER_COUNT], DolrusError> {

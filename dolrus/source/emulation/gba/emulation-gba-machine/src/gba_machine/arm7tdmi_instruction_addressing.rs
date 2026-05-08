@@ -13,6 +13,17 @@ pub(in crate::gba_machine) fn advance_program_counter_for_sequential_execution(
     register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, next_program_counter)
 }
 
+#[inline]
+pub(in crate::gba_machine) fn instruction_address_for_execution(
+    register_file: &ArmRegisterFile,
+    execution_mode: ArmExecutionMode,
+) -> Result<u32, DolrusError> {
+    let biased_program_counter = register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
+    let pipeline_bias = execution_mode.instruction_width_bytes().wrapping_mul(2);
+
+    Ok(biased_program_counter.wrapping_sub(pipeline_bias))
+}
+
 pub(in crate::gba_machine) fn static_instruction_address_for_op(
     instruction_address: u32,
     execution_mode: ArmExecutionMode,

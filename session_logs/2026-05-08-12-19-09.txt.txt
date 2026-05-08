@@ -1,0 +1,22 @@
+Session: 2026-05-08 12:19:09
+
+Focus:
+- Prepare the next direct-safe diagnostic extraction by moving generic instruction-address math out of the executor.
+
+Changes:
+- Moved `instruction_address_for_execution` from `arm7tdmi_execution.rs` into `arm7tdmi_instruction_addressing.rs`.
+- Updated `arm7tdmi_execution.rs` to import the helper from the addressing module.
+
+Result:
+- Addressing math now lives with the other instruction-addressing helpers.
+- The direct-safe memory-plan diagnostic code has one fewer reason to remain physically inside `arm7tdmi_execution.rs`.
+- This is an enabling cleanup for a future module split of direct-safe memory-plan miss diagnostics.
+
+Verification:
+- `cargo check -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Move direct-safe memory-plan miss diagnostic methods into a dedicated `impl GbaMachine` module.
+- Keep splitting direct-safe proof/execution routines by memory-plan family after the diagnostic split.
