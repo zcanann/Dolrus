@@ -3,7 +3,7 @@ use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
-use super::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedRegisterEffectPayload;
+use super::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload};
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionFetchTimingPlan,
@@ -28,9 +28,10 @@ impl GbaMachine {
         {
             return Ok(None);
         }
-        let Some(effect) = payload.thumb_address_operation() else {
+        let op = payload.op();
+        if matches!(op, GbaMachineArm7tdmiPreparedRegisterEffectOp::None) {
             return Ok(None);
-        };
+        }
 
         let standard_execution_source = self.standard_arm7tdmi_execution_source_for_current_execution()?;
         if standard_execution_source.instruction_address() != instruction_address || standard_execution_source.execution_mode() != execution_mode {
@@ -48,7 +49,15 @@ impl GbaMachine {
             GbaMachineArm7tdmiFetchKind::NonSequential
         };
         let game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
-        effect.apply(&mut self.arm7tdmi_register_file)?;
+        match op {
+            GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(effect) => {
+                effect.apply(&mut self.arm7tdmi_register_file)?;
+            }
+            GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbDataProcessing(effect) => {
+                effect.apply(&mut self.arm7tdmi_register_file)?;
+            }
+            GbaMachineArm7tdmiPreparedRegisterEffectOp::None => return Ok(None),
+        }
         advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
 
         let instruction_fetch_timing_plan =

@@ -1,6 +1,6 @@
 use common_types::{Arena, ArenaHandle};
 use emulation_arm_core::ArmExecutionMode;
-use emulation_arm_interpreter::ThumbAddressOperationEffect;
+use emulation_arm_interpreter::{ThumbAddressOperationEffect, ThumbDataProcessingEffect};
 use emulation_common_effect_graph::{
     EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectLayout, EffectGraphPreparedEntryKey, EffectGraphPreparedMemoryEntryContract,
     EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedRegisterEntryContract, EffectInstructionSet,
@@ -187,14 +187,29 @@ impl GbaMachineArm7tdmiPreparedMemoryEffectPayload {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedRegisterEffectPayload {
     op_count: u16,
-    thumb_address_operation: Option<ThumbAddressOperationEffect>,
+    op: GbaMachineArm7tdmiPreparedRegisterEffectOp,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum GbaMachineArm7tdmiPreparedRegisterEffectOp {
+    #[default]
+    None,
+    ThumbAddressOperation(ThumbAddressOperationEffect),
+    ThumbDataProcessing(ThumbDataProcessingEffect),
 }
 
 impl GbaMachineArm7tdmiPreparedRegisterEffectPayload {
     pub(super) const fn single_thumb_address_operation(effect: ThumbAddressOperationEffect) -> Self {
         Self {
             op_count: 1,
-            thumb_address_operation: Some(effect),
+            op: GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(effect),
+        }
+    }
+
+    pub(super) const fn single_thumb_data_processing(effect: ThumbDataProcessingEffect) -> Self {
+        Self {
+            op_count: 1,
+            op: GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbDataProcessing(effect),
         }
     }
 
@@ -202,8 +217,8 @@ impl GbaMachineArm7tdmiPreparedRegisterEffectPayload {
         self.op_count
     }
 
-    pub(super) const fn thumb_address_operation(self) -> Option<ThumbAddressOperationEffect> {
-        self.thumb_address_operation
+    pub(super) const fn op(self) -> GbaMachineArm7tdmiPreparedRegisterEffectOp {
+        self.op
     }
 }
 

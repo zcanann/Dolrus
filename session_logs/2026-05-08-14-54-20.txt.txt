@@ -1,0 +1,32 @@
+Prepared register payload broadening checkpoint.
+
+Context:
+- The previous checkpoint added the first prepared-owned register payload executor for one-op Thumb address operations.
+- The payload shape was still a one-off field, which would get awkward as more register-only op families move in.
+
+Changes:
+- Replaced the one-off Thumb address payload field with `GbaMachineArm7tdmiPreparedRegisterEffectOp`.
+- The prepared register payload op enum now supports:
+  - `ThumbAddressOperation`
+  - `ThumbDataProcessing`
+- Static prepared register import now lowers one-op Thumb data-processing instructions from immutable visible ROM.
+- The prepared register backend applies either supported op through the prepared-owned path before old replay fallback.
+- Added a regression test for a one-op Thumb immediate move payload.
+- Updated the architecture doc to describe the address/data-processing slices.
+
+Why:
+- This prevents the first payload from becoming another narrow special case.
+- Thumb data-processing immediates are common, register-only, no-memory, no-branch instructions, so they are an obvious next coverage step.
+- The backend still only accepts one-op entries, keeping static exit/timing behavior simple while establishing the op enum shape for multi-op growth.
+
+Verification:
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_register_payload_executes_single_thumb`
+- `cargo test -p emulation-gba-machine`
+- `git diff --check`
+- `cargo test --workspace`
+
+Next:
+- Move from one-op payloads to compact multi-op Thumb register blocks.
+- Start with homogeneous Thumb data-processing/address-operation sequences, then add stop reasons for unsupported ops.
+- Consider lifting the active-tail register-only effect metadata into a reusable GBA prepared-register op builder so static payload import and active-tail metadata stop duplicating decode decisions.

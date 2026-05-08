@@ -2618,10 +2618,13 @@ impl GbaMachine {
         else {
             return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
         };
-        let Some(effect) = ThumbAddressOperationEffect::from_opcode_bits(opcode_bits as u16) else {
-            return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
-        };
-        GbaMachineArm7tdmiPreparedRegisterEffectPayload::single_thumb_address_operation(effect)
+        if let Some(effect) = ThumbAddressOperationEffect::from_opcode_bits(opcode_bits as u16) {
+            return GbaMachineArm7tdmiPreparedRegisterEffectPayload::single_thumb_address_operation(effect);
+        }
+        if let Some(effect) = ThumbDataProcessingEffect::from_opcode_bits(opcode_bits as u16) {
+            return GbaMachineArm7tdmiPreparedRegisterEffectPayload::single_thumb_data_processing(effect);
+        }
+        GbaMachineArm7tdmiPreparedRegisterEffectPayload::default()
     }
 
     pub fn import_static_arm7tdmi_prepared_block_memory_entries(
