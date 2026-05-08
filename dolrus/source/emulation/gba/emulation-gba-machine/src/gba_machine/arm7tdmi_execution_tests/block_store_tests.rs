@@ -31,6 +31,8 @@ const THUMB_THIRD_INSTRUCTION_ADDRESS: u32 = THUMB_FIRST_INSTRUCTION_ADDRESS + 4
 const THUMB_BRANCH_INSTRUCTION_ADDRESS: u32 = THUMB_FIRST_INSTRUCTION_ADDRESS + 6;
 const ARM_DATA_ADDRESS: u32 = 0x0200_2000;
 const ARM_HALFWORD_DATA_ADDRESS: u32 = 0x0200_2800;
+const ARM_PALETTE_DATA_ADDRESS: u32 = 0x0500_0020;
+const ARM_OAM_DATA_ADDRESS: u32 = 0x0700_0020;
 const ARM_PC_LITERAL_DATA_ADDRESS: u32 = FIRST_INSTRUCTION_ADDRESS + 16;
 const ARM_PC_LITERAL_DATA_VALUE: u32 = 0x2468_ACE0;
 const THUMB_DATA_ADDRESS: u32 = 0x0200_2404;
@@ -1069,6 +1071,85 @@ fn thumb_immediate_store_memory_plan_proves_direct_safe_vram_word_surface() {
     assert!(region_flags.side_effect_free_write());
     assert!(!region_flags.invalidates_code_on_write());
     assert!(!region_flags.timing_sensitive());
+}
+
+#[test]
+fn arm_halfword_load_memory_plan_proves_direct_safe_vram_halfword_surface() {
+    let mut machine = build_arm_register_then_immediate_ewram_halfword_load_block_test_machine(ARM_LDRSH_R1_FROM_R0_OPCODE, THUMB_VRAM_DATA_ADDRESS);
+    write_halfword(&mut machine, THUMB_VRAM_DATA_ADDRESS, 0x70F0);
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    let direct_safe_plan = machine
+        .prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution()
+        .unwrap()
+        .expect("expected the ARM signed halfword load to prove a direct-safe VRAM halfword surface");
+
+    assert_eq!(
+        direct_safe_plan.memory_plan_kind(),
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
+    );
+    assert_eq!(direct_safe_plan.access_width(), Arm7tdmiMemoryAccessWidth::Halfword);
+    assert_eq!(direct_safe_plan.address(), THUMB_VRAM_DATA_ADDRESS);
+    assert_eq!(
+        direct_safe_plan.load_surface(),
+        Some(GbaMemoryMapDirectSafeLoadSurface::Vram {
+            address: THUMB_VRAM_DATA_ADDRESS,
+        })
+    );
+
+    let region_facts = direct_safe_plan
+        .load_region_facts()
+        .expect("expected VRAM halfword load proof to carry region facts");
+    let region_flags = region_facts.flags();
+    assert!(region_flags.direct_read());
+    assert!(region_flags.side_effect_free_read());
+    assert!(!region_flags.invalidates_code_on_write());
+    assert!(!region_flags.timing_sensitive());
+}
+
+#[test]
+fn arm_halfword_store_memory_plan_proves_direct_safe_palette_and_oam_surfaces() {
+    let mut palette_machine = build_arm_register_then_immediate_ewram_halfword_store_block_test_machine(ARM_STRH_R1_TO_R0_OPCODE, ARM_PALETTE_DATA_ADDRESS);
+    let mut oam_machine = build_arm_register_then_immediate_ewram_halfword_store_block_test_machine(ARM_STRH_R1_TO_R0_OPCODE, ARM_OAM_DATA_ADDRESS);
+
+    palette_machine.execute_next_arm7tdmi_instruction().unwrap();
+    oam_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    let palette_plan = palette_machine
+        .prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution()
+        .unwrap()
+        .expect("expected the ARM halfword store to prove a direct-safe palette surface");
+    let oam_plan = oam_machine
+        .prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution()
+        .unwrap()
+        .expect("expected the ARM halfword store to prove a direct-safe OAM surface");
+
+    assert_eq!(
+        palette_plan.store_surface(),
+        Some(GbaMemoryMapDirectSafeStoreSurface::Palette {
+            address: ARM_PALETTE_DATA_ADDRESS,
+        })
+    );
+    assert_eq!(
+        oam_plan.store_surface(),
+        Some(GbaMemoryMapDirectSafeStoreSurface::Oam { address: ARM_OAM_DATA_ADDRESS })
+    );
+    assert!(
+        !palette_plan
+            .store_region_facts()
+            .unwrap()
+            .flags()
+            .timing_sensitive()
+    );
+    assert!(
+        !oam_plan
+            .store_region_facts()
+            .unwrap()
+            .flags()
+            .timing_sensitive()
+    );
 }
 
 #[test]

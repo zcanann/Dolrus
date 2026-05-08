@@ -12,6 +12,8 @@ pub(super) enum GbaMachineExecutionRegionKind {
     GamePakSave,
     Io,
     Iwram,
+    Oam,
+    Palette,
     Rom,
     Vram,
 }
@@ -375,7 +377,10 @@ const fn direct_safe_load_surface_region_kind(surface: GbaMemoryMapDirectSafeLoa
         | GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword
         | GbaMemoryMapDirectSafeLoadSurface::IoWaitcntHalfword => GbaMachineExecutionRegionKind::Io,
         GbaMemoryMapDirectSafeLoadSurface::Iwram { .. } => GbaMachineExecutionRegionKind::Iwram,
+        GbaMemoryMapDirectSafeLoadSurface::Oam { .. } => GbaMachineExecutionRegionKind::Oam,
+        GbaMemoryMapDirectSafeLoadSurface::Palette { .. } => GbaMachineExecutionRegionKind::Palette,
         GbaMemoryMapDirectSafeLoadSurface::Rom { .. } => GbaMachineExecutionRegionKind::Rom,
+        GbaMemoryMapDirectSafeLoadSurface::Vram { .. } => GbaMachineExecutionRegionKind::Vram,
     }
 }
 
@@ -383,6 +388,8 @@ const fn direct_safe_store_surface_region_kind(surface: GbaMemoryMapDirectSafeSt
     match surface {
         GbaMemoryMapDirectSafeStoreSurface::Ewram { .. } => GbaMachineExecutionRegionKind::Ewram,
         GbaMemoryMapDirectSafeStoreSurface::Iwram { .. } => GbaMachineExecutionRegionKind::Iwram,
+        GbaMemoryMapDirectSafeStoreSurface::Oam { .. } => GbaMachineExecutionRegionKind::Oam,
+        GbaMemoryMapDirectSafeStoreSurface::Palette { .. } => GbaMachineExecutionRegionKind::Palette,
         GbaMemoryMapDirectSafeStoreSurface::Vram { .. } => GbaMachineExecutionRegionKind::Vram,
     }
 }

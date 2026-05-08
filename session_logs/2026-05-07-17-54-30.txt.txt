@@ -1,0 +1,45 @@
+Session: 2026-05-07 17:54:30
+
+Goal
+- Continue the GBA prepared-effect execution architecture plan from the prior Brother Bear / Lion King checkpoint.
+- Prefer work that removes stale per-instruction/side-door execution cost and pushes more hot ARM7TDMI memory effects through prepared/direct-safe execution.
+
+Changes
+- Added direct-safe video-memory load/store surfaces for palette RAM, VRAM, and OAM.
+- Preserved video-memory hardware behavior in the direct-safe path:
+  - palette byte stores repeat into the aligned halfword.
+  - VRAM byte/halfword/word stores honor the existing bitmap-mode writable policy.
+  - VRAM loads preserve bitmap-mode upper-mirror zero reads.
+  - OAM byte stores remain no-ops, while halfword/word stores write OAM.
+- Marked palette/OAM/VRAM direct-safe proofs as non-waitstate-sensitive and non-code-invalidating.
+- Added focused memory-map and machine proof tests for the new video-memory direct-safe surfaces.
+- Removed no-op bulk-memory plan probing from the active-tail loop. The runtime now records and guards only real bulk plans instead of asking the guard path millions of times for `Noop`.
+
+Measurement
+- Brother Bear / Lion King idle 8s smoke after video-memory direct-safe surfaces:
+  - visible progress, first nonblank at 32 ms, 430 frames, 50 nonblank unique frames.
+  - generic cached dispatch dropped from the prior `192,025` to `8,972`.
+  - `arm_halfword_signed_data_transfer` generic dispatch dropped from `178,710` to `3,700`.
+  - direct-safe instructions rose from `8,243,746` to `8,856,033`.
+  - direct-safe missing regions collapsed to only unaligned EWRAM halfword accesses: `direct_safe_miss_regions=[ewram=5912]`.
+- Brother Bear / Lion King idle 8s smoke after no-op bulk probe removal:
+  - visible progress, first nonblank at 32 ms, 425 frames, 50 nonblank unique frames.
+  - `bulk_plan_probes` dropped from `4,971,524/1` to `1/1`.
+  - generic cached dispatch remained low at `8,957`.
+  - remaining generic front is now small: `arm_halfword_signed_data_transfer=3698`, `arm_program_status_transfer=1113`, `arm_single_data_transfer=742`, `thumb_block_data_transfer=437`.
+  - prepared compression remains strong: average `7.97` instructions/run, `6,218,784` saved dispatches.
+
+Interpretation
+- The prior top generic halfword wall was mostly not a decoder/executor problem. It was missing direct-safe surfaces for side-effect-free video memories.
+- This is a meaningful prepared-effect-block enabling win because static block-memory prepared entries now have a cheap execution body for the hot video-memory halfword traffic instead of falling back to generic per-instruction dispatch.
+- The bulk-plan cleanup removes an old foreground metadata side door that was mostly answering "no plan." Real bulk plans are still guarded and attempted; dummy ZII plans simply do nothing without entering the guard path.
+- The next runtime targets are no longer obvious broad direct-safe region gaps. Remaining generic work is small and mostly unaligned EWRAM halfword behavior, program-status transfer, single transfers, and POP PC/control-flow exits. The larger architecture target should move toward prepared-owned block-memory/table-init bodies rather than more active-tail probing.
+
+Verification
+- `cargo test -p emulation-gba-memory direct_safe_video_memory_surfaces_match_mapped_palette_vram_and_oam_accesses`
+- `cargo test -p emulation-gba-memory direct_safe_vram_loads_preserve_bitmap_mode_zero_mirror_behavior`
+- `cargo test -p emulation-gba-machine arm_halfword_load_memory_plan_proves_direct_safe_vram_halfword_surface`
+- `cargo test -p emulation-gba-machine arm_halfword_store_memory_plan_proves_direct_safe_palette_and_oam_surfaces`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 8 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-2-games-brother-bear-lion-king-video-memory-direct-safe-2026-05-08.json"`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 8 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-2-games-brother-bear-lion-king-video-memory-direct-safe-no-noop-bulk-probes-2026-05-08.json"`
+- `cargo test --workspace`

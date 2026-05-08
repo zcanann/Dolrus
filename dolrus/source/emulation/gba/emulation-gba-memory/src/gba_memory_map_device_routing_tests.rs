@@ -12,7 +12,7 @@ use crate::gba_memory_map_test_support::{
 };
 use crate::{
     GbaMemoryMap, GbaMemoryMapDirectSafeBulkCopyDestinationSurface, GbaMemoryMapDirectSafeBulkCopySourceSurface, GbaMemoryMapDirectSafeBulkCopySurface,
-    GbaMemoryMapDirectSafeBulkFillSurface, GbaMemoryMapDirectSafeLoadSurface,
+    GbaMemoryMapDirectSafeBulkFillSurface, GbaMemoryMapDirectSafeLoadSurface, GbaMemoryMapDirectSafeStoreSurface,
 };
 
 const GBA_OAM_BYTE_COUNT: u32 = 0x0000_0400;
@@ -726,6 +726,107 @@ fn direct_safe_save_window_loads_preserve_byte_wide_bus_rules() {
             .load_direct_safe_value(direct_safe_surface.unwrap(), Arm7tdmiMemoryAccessWidth::Halfword)
             .unwrap(),
         0x5A5A
+    );
+}
+
+#[test]
+fn direct_safe_video_memory_surfaces_match_mapped_palette_vram_and_oam_accesses() {
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    let palette_store_surface = memory_map
+        .direct_safe_store_surface(0x0500_0001, Arm7tdmiMemoryAccessWidth::Byte)
+        .unwrap();
+    let vram_store_surface = memory_map
+        .direct_safe_store_surface(0x0600_0002, Arm7tdmiMemoryAccessWidth::Halfword)
+        .unwrap();
+    let oam_store_surface = memory_map
+        .direct_safe_store_surface(0x0700_0004, Arm7tdmiMemoryAccessWidth::Word)
+        .unwrap();
+
+    assert_eq!(palette_store_surface, GbaMemoryMapDirectSafeStoreSurface::Palette { address: 0x0500_0001 });
+    assert_eq!(vram_store_surface, GbaMemoryMapDirectSafeStoreSurface::Vram { address: 0x0600_0002 });
+    assert_eq!(oam_store_surface, GbaMemoryMapDirectSafeStoreSurface::Oam { address: 0x0700_0004 });
+
+    memory_map
+        .store_direct_safe_value(palette_store_surface, Arm7tdmiMemoryAccessWidth::Byte, 0x5A)
+        .unwrap();
+    memory_map
+        .store_direct_safe_value(vram_store_surface, Arm7tdmiMemoryAccessWidth::Halfword, 0x1234)
+        .unwrap();
+    memory_map
+        .store_direct_safe_value(oam_store_surface, Arm7tdmiMemoryAccessWidth::Word, 0x89AB_CDEF)
+        .unwrap();
+
+    assert_eq!(
+        memory_map
+            .direct_safe_load_surface(0x0500_0000, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        Some(GbaMemoryMapDirectSafeLoadSurface::Palette { local_address: 0 })
+    );
+    assert_eq!(
+        memory_map
+            .direct_safe_load_surface(0x0600_0002, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        Some(GbaMemoryMapDirectSafeLoadSurface::Vram { address: 0x0600_0002 })
+    );
+    assert_eq!(
+        memory_map
+            .direct_safe_load_surface(0x0700_0004, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        Some(GbaMemoryMapDirectSafeLoadSurface::Oam { local_address: 4 })
+    );
+    assert_eq!(
+        memory_map
+            .load_direct_safe_value(
+                GbaMemoryMapDirectSafeLoadSurface::Palette { local_address: 0 },
+                Arm7tdmiMemoryAccessWidth::Halfword,
+            )
+            .unwrap(),
+        0x5A5A
+    );
+    assert_eq!(
+        memory_map
+            .load_direct_safe_value(
+                GbaMemoryMapDirectSafeLoadSurface::Vram { address: 0x0600_0002 },
+                Arm7tdmiMemoryAccessWidth::Halfword,
+            )
+            .unwrap(),
+        0x1234
+    );
+    assert_eq!(
+        memory_map
+            .load_direct_safe_value(GbaMemoryMapDirectSafeLoadSurface::Oam { local_address: 4 }, Arm7tdmiMemoryAccessWidth::Word,)
+            .unwrap(),
+        0x89AB_CDEF
+    );
+}
+
+#[test]
+fn direct_safe_vram_loads_preserve_bitmap_mode_zero_mirror_behavior() {
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .store(0x0601_8000, Arm7tdmiMemoryAccessWidth::Halfword, 0xBEEF)
+        .unwrap();
+    memory_map
+        .store(
+            0x0400_0000 + u32::from(GBA_IO_REGISTER_DISPCNT_OFFSET),
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            0x0003,
+        )
+        .unwrap();
+
+    let direct_safe_surface = memory_map
+        .direct_safe_load_surface(0x0601_8000, Arm7tdmiMemoryAccessWidth::Halfword)
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(direct_safe_surface, GbaMemoryMapDirectSafeLoadSurface::Vram { address: 0x0601_8000 });
+    assert_eq!(
+        memory_map
+            .load_direct_safe_value(direct_safe_surface, Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        0
     );
 }
 

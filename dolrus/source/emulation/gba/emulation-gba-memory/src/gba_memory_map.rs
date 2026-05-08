@@ -44,13 +44,18 @@ pub enum GbaMemoryMapDirectSafeLoadSurface {
     IoVcountHalfword,
     IoWaitcntHalfword,
     Iwram { local_address: u32 },
+    Oam { local_address: u32 },
+    Palette { local_address: u32 },
     Rom { cartridge_local_address: u32 },
+    Vram { address: u32 },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GbaMemoryMapDirectSafeStoreSurface {
     Ewram { local_address: u32 },
     Iwram { local_address: u32 },
+    Oam { address: u32 },
+    Palette { address: u32 },
     Vram { address: u32 },
 }
 
@@ -534,6 +539,13 @@ impl GbaMemoryMap {
                 Arm7tdmiMemoryAccessWidth::Word => Ok(direct_safe_dma_register_word_local_address(aligned_address)
                     .map(|local_address| GbaMemoryMapDirectSafeLoadSurface::IoDmaWord { local_address })),
             },
+            0x05 => Ok(Some(GbaMemoryMapDirectSafeLoadSurface::Palette {
+                local_address: mirrored_local_address_with_mask(aligned_address, GBA_PALETTE_RAM_START_ADDRESS, GBA_PALETTE_RAM_LOCAL_MASK),
+            })),
+            0x06 => Ok(Some(GbaMemoryMapDirectSafeLoadSurface::Vram { address: aligned_address })),
+            0x07 => Ok(Some(GbaMemoryMapDirectSafeLoadSurface::Oam {
+                local_address: mirrored_local_address_with_mask(aligned_address, GBA_OAM_START_ADDRESS, GBA_OAM_LOCAL_MASK),
+            })),
             0x08..=0x0C => {
                 let Some(cartridge_local_address) = self.common_visible_rom_local_address(aligned_address) else {
                     return Ok(None);
@@ -608,7 +620,9 @@ impl GbaMemoryMap {
             0x03 => Some(GbaMemoryMapDirectSafeStoreSurface::Iwram {
                 local_address: mirrored_local_address_with_mask(aligned_address, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_LOCAL_MASK),
             }),
-            0x06 if access_width != Arm7tdmiMemoryAccessWidth::Byte => Some(GbaMemoryMapDirectSafeStoreSurface::Vram { address: aligned_address }),
+            0x05 => Some(GbaMemoryMapDirectSafeStoreSurface::Palette { address: aligned_address }),
+            0x06 => Some(GbaMemoryMapDirectSafeStoreSurface::Vram { address: aligned_address }),
+            0x07 => Some(GbaMemoryMapDirectSafeStoreSurface::Oam { address: aligned_address }),
             _ => None,
         }
     }
@@ -747,6 +761,21 @@ impl GbaMemoryMap {
                 Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(self.iwram()?.read_local_halfword_aligned(local_address)?)),
                 Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(self.iwram()?.read_u8(local_address)?)),
             },
+            GbaMemoryMapDirectSafeLoadSurface::Oam { local_address } => match access_width {
+                Arm7tdmiMemoryAccessWidth::Word => self
+                    .object_attribute_memory()?
+                    .read_local_word_aligned(local_address),
+                Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(
+                    self.object_attribute_memory()?
+                        .read_local_halfword_aligned(local_address)?,
+                )),
+                Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(self.object_attribute_memory()?.read_u8(local_address)?)),
+            },
+            GbaMemoryMapDirectSafeLoadSurface::Palette { local_address } => match access_width {
+                Arm7tdmiMemoryAccessWidth::Word => self.palette_ram()?.read_local_word_aligned(local_address),
+                Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(self.palette_ram()?.read_local_halfword_aligned(local_address)?)),
+                Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(self.palette_ram()?.read_u8(local_address)?)),
+            },
             GbaMemoryMapDirectSafeLoadSurface::IoByte { local_address } => match access_width {
                 Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(self.io_register_bank()?.read_local_byte_fast(local_address))),
                 Arm7tdmiMemoryAccessWidth::Halfword | Arm7tdmiMemoryAccessWidth::Word => {
@@ -854,6 +883,34 @@ impl GbaMemoryMap {
                     .map(u32::from)
                     .ok_or_else(|| DolrusError::new("GBA memory map direct-safe ROM halfword surface was no longer readable")),
             },
+            GbaMemoryMapDirectSafeLoadSurface::Vram { address } => match access_width {
+                Arm7tdmiMemoryAccessWidth::Word => {
+                    if self.vram_reads_as_zero(address)? {
+                        return Ok(0);
+                    }
+                    self.video_ram()?
+                        .read_local_word_aligned(mirrored_local_address(address, GBA_VRAM_START_ADDRESS, GBA_VRAM_LOCAL_WINDOW_MASK + 1))
+                }
+                Arm7tdmiMemoryAccessWidth::Halfword => {
+                    if self.vram_reads_as_zero(address)? {
+                        return Ok(0);
+                    }
+                    Ok(u32::from(
+                        self.video_ram()?
+                            .read_local_halfword_aligned(mirrored_local_address(address, GBA_VRAM_START_ADDRESS, GBA_VRAM_LOCAL_WINDOW_MASK + 1))?,
+                    ))
+                }
+                Arm7tdmiMemoryAccessWidth::Byte => {
+                    if self.vram_reads_as_zero(address)? {
+                        return Ok(0);
+                    }
+                    Ok(u32::from(self.video_ram()?.read_u8(mirrored_local_address(
+                        address,
+                        GBA_VRAM_START_ADDRESS,
+                        GBA_VRAM_LOCAL_WINDOW_MASK + 1,
+                    ))?))
+                }
+            },
         }
     }
 
@@ -885,6 +942,29 @@ impl GbaMemoryMap {
                     .iwram_mut()?
                     .write_local_halfword_aligned(local_address, value as u16),
                 Arm7tdmiMemoryAccessWidth::Byte => self.iwram_mut()?.write_u8(local_address, value as u8),
+            },
+            GbaMemoryMapDirectSafeStoreSurface::Oam { address } => match access_width {
+                Arm7tdmiMemoryAccessWidth::Word => self
+                    .object_attribute_memory_mut()?
+                    .write_local_word_aligned(mirrored_local_address_with_mask(address, GBA_OAM_START_ADDRESS, GBA_OAM_LOCAL_MASK), value),
+                Arm7tdmiMemoryAccessWidth::Halfword => self
+                    .object_attribute_memory_mut()?
+                    .write_local_halfword_aligned(
+                        mirrored_local_address_with_mask(address, GBA_OAM_START_ADDRESS, GBA_OAM_LOCAL_MASK),
+                        value as u16,
+                    ),
+                Arm7tdmiMemoryAccessWidth::Byte => Ok(()),
+            },
+            GbaMemoryMapDirectSafeStoreSurface::Palette { address } => match access_width {
+                Arm7tdmiMemoryAccessWidth::Word => self.palette_ram_mut()?.write_local_word_aligned(
+                    mirrored_local_address_with_mask(address, GBA_PALETTE_RAM_START_ADDRESS, GBA_PALETTE_RAM_LOCAL_MASK),
+                    value,
+                ),
+                Arm7tdmiMemoryAccessWidth::Halfword => self.palette_ram_mut()?.write_local_halfword_aligned(
+                    mirrored_local_address_with_mask(address, GBA_PALETTE_RAM_START_ADDRESS, GBA_PALETTE_RAM_LOCAL_MASK),
+                    value as u16,
+                ),
+                Arm7tdmiMemoryAccessWidth::Byte => self.write_repeated_byte_to_aligned_halfword(address, value as u8),
             },
             GbaMemoryMapDirectSafeStoreSurface::Vram { address } => match access_width {
                 Arm7tdmiMemoryAccessWidth::Word => {
