@@ -1,7 +1,8 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_common_effect_graph::{
-    EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind, EffectGraphPreparedVectorLaneKind, EffectGraphPreparedVectorLanePlan,
+    EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanFootprints, EffectGraphBulkMemoryPlanKind, EffectGraphPreparedVectorLaneKind,
+    EffectGraphPreparedVectorLanePlan,
 };
 use emulation_gba_memory::{GbaMemoryMapDirectSafeBulkCopySurface, GbaMemoryMapDirectSafeBulkFillSurface};
 
@@ -18,6 +19,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedBulkFillExecution {
     transfer_byte_count: u64,
     data_value: u32,
     vector_lane_plan: EffectGraphPreparedVectorLanePlan,
+    footprints: EffectGraphBulkMemoryPlanFootprints,
 }
 
 impl GbaMachineArm7tdmiPreparedBulkFillExecution {
@@ -47,6 +49,10 @@ impl GbaMachineArm7tdmiPreparedBulkFillExecution {
 
     pub(super) const fn vector_lane_plan(self) -> EffectGraphPreparedVectorLanePlan {
         self.vector_lane_plan
+    }
+
+    pub(super) const fn footprints(self) -> EffectGraphBulkMemoryPlanFootprints {
+        self.footprints
     }
 
     pub(super) fn try_build_run_contract(
@@ -100,6 +106,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedBulkCopyExecution {
     transfer_byte_count: u64,
     data_register_index: u8,
     vector_lane_plan: EffectGraphPreparedVectorLanePlan,
+    footprints: EffectGraphBulkMemoryPlanFootprints,
 }
 
 impl GbaMachineArm7tdmiPreparedBulkCopyExecution {
@@ -133,6 +140,10 @@ impl GbaMachineArm7tdmiPreparedBulkCopyExecution {
 
     pub(super) const fn vector_lane_plan(self) -> EffectGraphPreparedVectorLanePlan {
         self.vector_lane_plan
+    }
+
+    pub(super) const fn footprints(self) -> EffectGraphBulkMemoryPlanFootprints {
+        self.footprints
     }
 
     pub(super) fn try_build_run_contract(
@@ -236,6 +247,7 @@ impl GbaMachine {
             transfer_byte_count: plan.transfer_byte_count(),
             data_value,
             vector_lane_plan: plan.vector_lane_plan(),
+            footprints: plan.runtime_footprints(None, Some(u64::from(destination_start_address))),
         })
     }
 
@@ -267,6 +279,7 @@ impl GbaMachine {
             transfer_byte_count: plan.transfer_byte_count(),
             data_register_index,
             vector_lane_plan: plan.vector_lane_plan(),
+            footprints: plan.runtime_footprints(Some(u64::from(source_start_address)), Some(u64::from(destination_start_address))),
         })
     }
 
@@ -279,7 +292,10 @@ impl GbaMachine {
             self.arm7tdmi_performance_counters
                 .record_prepared_effect_block_payload_vector_lane_candidate();
         }
-        if !prepared_bulk_fill_vector_lane_plan_is_usable(prepared_fill) || !self.prepared_bulk_fill_lane_chunks_are_direct_safe(prepared_fill) {
+        if prepared_fill.footprints().has_barrier()
+            || !prepared_bulk_fill_vector_lane_plan_is_usable(prepared_fill)
+            || !self.prepared_bulk_fill_lane_chunks_are_direct_safe(prepared_fill)
+        {
             if vector_lane_candidate {
                 self.arm7tdmi_performance_counters
                     .record_prepared_effect_block_payload_vector_lane_fallback();
@@ -307,7 +323,10 @@ impl GbaMachine {
             self.arm7tdmi_performance_counters
                 .record_prepared_effect_block_payload_vector_lane_candidate();
         }
-        if !prepared_bulk_copy_vector_lane_plan_is_usable(prepared_copy) || !self.prepared_bulk_copy_lane_chunks_are_direct_safe(prepared_copy) {
+        if prepared_copy.footprints().has_barrier()
+            || !prepared_bulk_copy_vector_lane_plan_is_usable(prepared_copy)
+            || !self.prepared_bulk_copy_lane_chunks_are_direct_safe(prepared_copy)
+        {
             if vector_lane_candidate {
                 self.arm7tdmi_performance_counters
                     .record_prepared_effect_block_payload_vector_lane_fallback();
@@ -545,10 +564,10 @@ mod tests {
     use emulation_arm_arm7tdmi::Arm7tdmiMemory;
     use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
     use emulation_common_effect_graph::{
-        EffectGraphBulkMemoryPlans, EffectGraphDenseMemoryExecutorContracts, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability,
-        EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind, EffectGraphMemoryOperandShape,
-        EffectGraphNormalizedRegion, EffectGraphPreparedVectorLaneKind, EffectInstructionSet, build_effect_graph_audit,
-        build_effect_graph_summary_bundle_from_blocks,
+        EffectGraphBulkMemoryPlans, EffectGraphDenseMemoryExecutorContracts, EffectGraphEffectFootprintDomain, EffectGraphExecutableRegion,
+        EffectGraphExecutableRegionMutability, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts,
+        EffectGraphMemoryEffectKind, EffectGraphMemoryOperandShape, EffectGraphNormalizedRegion, EffectGraphPreparedVectorLaneKind, EffectInstructionSet,
+        build_effect_graph_audit, build_effect_graph_summary_bundle_from_blocks,
     };
 
     use super::super::{GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiRomBlockWarmupCandidate};
@@ -582,6 +601,15 @@ mod tests {
         assert_eq!(prepared_fill.transfer_byte_count, 8);
         assert_eq!(prepared_fill.data_value, 0x1122_3344);
         assert!(prepared_fill.vector_lane_plan().is_noop());
+        assert_eq!(prepared_fill.footprints().register_guard_footprint().identity(), (1u64 << 1) | (1u64 << 2));
+        assert_eq!(
+            prepared_fill.footprints().destination_footprint().domain(),
+            EffectGraphEffectFootprintDomain::Memory
+        );
+        assert_eq!(prepared_fill.footprints().destination_footprint().start(), 0x0200_0040);
+        assert_eq!(prepared_fill.footprints().destination_footprint().byte_count(), 8);
+        assert!(prepared_fill.footprints().source_footprint().is_noop());
+        assert!(!prepared_fill.footprints().has_barrier());
         let counters = machine.arm7tdmi_performance_counters();
         assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_count(), 1);
         assert_eq!(
@@ -781,6 +809,20 @@ mod tests {
         assert_eq!(vector_lane_plan.transfer_byte_count(), 16);
         assert_eq!(vector_lane_plan.full_lane_count(), 1);
         assert_eq!(vector_lane_plan.tail_byte_count(), 0);
+        assert_eq!(
+            prepared_copy.footprints().register_guard_footprint().identity(),
+            (1u64 << 1) | (1u64 << 2) | (1u64 << 3)
+        );
+        assert_eq!(prepared_copy.footprints().source_footprint().start(), 0x0200_0080);
+        assert_eq!(prepared_copy.footprints().source_footprint().byte_count(), 16);
+        assert_eq!(prepared_copy.footprints().destination_footprint().start(), 0x0300_0040);
+        assert_eq!(prepared_copy.footprints().destination_footprint().byte_count(), 16);
+        assert!(
+            !prepared_copy
+                .footprints()
+                .source_footprint()
+                .conflicts_with(prepared_copy.footprints().destination_footprint())
+        );
     }
 
     fn assert_prepared_bulk_fill_run_writes_once_and_advances_over_original_store_ops(transfer_count: u16) {

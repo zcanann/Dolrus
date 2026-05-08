@@ -1,0 +1,24 @@
+Session timestamp: 2026-05-08 16:20:15 America/Los_Angeles.
+
+Focus:
+- Threaded common bulk-memory footprints into GBA prepared bulk execution payloads.
+
+Changes:
+- `GbaMachineArm7tdmiPreparedBulkFillExecution` now carries `EffectGraphBulkMemoryPlanFootprints`.
+  - The guarded fill preparation asks the common bulk plan for runtime footprints using the proven destination address.
+  - Tests assert the prepared fill carries register-read and destination memory-write footprints with no barrier.
+- `GbaMachineArm7tdmiPreparedBulkCopyExecution` now carries `EffectGraphBulkMemoryPlanFootprints`.
+  - The guarded copy preparation asks the common bulk plan for runtime footprints using the proven source and destination addresses.
+  - Tests assert the prepared copy carries register-read, source memory-read, and destination memory-write footprints.
+  - The test also proves the carried source/destination footprints do not conflict for the disjoint copy case.
+- The scalar lane chunk executor now consults the carried footprint barrier before using a vector-lane commit path.
+  - A barriered footprint falls back to the existing whole-surface bulk commit.
+  - This keeps the footprint metadata on the real execution path instead of only in tests.
+
+Verification:
+- `cargo test -p emulation-gba-machine bulk`
+- `cargo test --workspace`
+
+Next:
+- Add tiny prepared-effect composition metadata that can hold multiple footprint bundles for adjacent ops.
+- Start using footprint conflicts to decide whether adjacent prepared payloads can remain serially fused, must stay ordered, or can eventually become a parallel region.
