@@ -2112,6 +2112,12 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             &runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_instruction_bucket_counts,
             "1",
         );
+        let prepared_saved_dispatches = runtime_diagnostics
+            .arm7tdmi_prepared_effect_block_entry_execution_instruction_count
+            .saturating_sub(runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_count);
+        let prepared_plus_generic_instruction_count = runtime_diagnostics
+            .arm7tdmi_prepared_effect_block_entry_execution_instruction_count
+            .saturating_add(runtime_diagnostics.arm7tdmi_generic_cached_dispatch_instruction_count);
         println!(
             "  perf: arm7tdmi_counters={} prepared_entries=lookups:{},hits:{},activation_misses:{} prepared_exec={}/{}/max{} prepared_fallbacks={} prepared_fallback_reasons=[{}] generic={} generic_handlers=[{}] thumb_load_store_shapes=[{}] thumb_block_shapes=[{}] active_tail_generic={} runtime_safe_generic={} runtime_safe_stitches={} (register_run={}, instruction={}, direct_safe_instruction={}, generic_instruction={}) direct_safe_run_candidates={}/{}/max{} bulk_plan_probes={}/{} fill:{} copy:{} bytes:{}/max{} guards=pass:{},fail:{} guard_fails=[{}] exec_candidates={}/{}/max{} exec_prepared_fill={} exec_prepared_copy={} exec_fallbacks={} preproved_runtime_safe_cursors={}/{}/max{} preproved_runtime_safe_runs={}/{}/max{} preproved_direct_safe_cursors={}/{}/max{} proof_miss={} preproved_direct_safe_candidates={}/{}/max{} direct_safe_successors=prepared:{},hit:{},miss:{} direct_safe_span_runs={}/{}/max{} preproved_direct_safe_span_runs={}/{}/max{} stops=[{}] register_only={} register_only_runs={}/{} register_only_miss_handlers=[{}] register_only_tls_miss_shapes=[{}] register_only_tbdt_miss_shapes=[{}] direct_safe={} standard_preproved_tail={}/{}/max{} direct_safe_missing_handlers=[{}] direct_safe_tls_missing_shapes=[{}] direct_safe_tls_shape_reasons=[{}] direct_safe_tls_shape_regions=[{}] direct_safe_tls_io=[{}] direct_safe_tbdt_missing_shapes=[{}] direct_safe_tbdt_shape_reasons=[{}] direct_safe_tbdt_shape_regions=[{}] direct_safe_miss_reasons=[{}] direct_safe_miss_regions=[{}] direct_safe_miss_io=[{}] direct_safe_miss_io_offsets=[{}] direct_safe_miss_io_offsets_load=[{}] direct_safe_miss_io_offsets_store=[{}] direct_safe_store_fences=[{}] direct_safe_miss_widths=[{}] quiet_queries={} proven_flushes={}/{} generic_runtime={} generic_sources=no_proof:{},rejected_proof:{},post_dma:{},audio_unsafe:{} post_dma_proof=with:{},without:{} post_dma_dma_effective=[{}] post_dma_dma_aligned=[{}] post_dma_dma_alignment=[{}] post_dma_dma_pending=[{}] post_dma_dma_control=[{}] no_proof_handlers=[{}] no_proof_tls_shapes=[{}] no_proof_tls_shape_regions=[{}] no_proof_tls_io=[{}] no_proof_dma_effective=[{}] no_proof_dma_aligned=[{}] no_proof_dma_alignment=[{}] no_proof_dma_pending=[{}] no_proof_dma_control=[{}] rejected_proof_handlers=[{}] rejected_proof_reasons=[{}] rejected_proof_sources=[{}] exact_runtime={} scheduler_only={} live_reconcile={} live_sources=[{}] decode_cache={}/{} rom_decode_cache={}/{} shared_rom_decode_pages=hit:{},publish:{} block_cache={}/{} rom_block_cache={}/{} block_compile={}/{}/{} rom_block_compile={}/{}/{} tail_cursor={}/{} fallbacks=[{}]",
             runtime_diagnostics.arm7tdmi_performance_counters_enabled,
@@ -2332,10 +2338,35 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
                 .saturating_sub(prepared_one_to_one_run_count),
             runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_count,
             prepared_one_to_one_run_count,
-            runtime_diagnostics
-                .arm7tdmi_prepared_effect_block_entry_execution_instruction_count
-                .saturating_sub(runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_count),
+            prepared_saved_dispatches,
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_instruction_bucket_counts, 6,),
+        );
+        println!(
+            "  perf: effect_block_kpis prepared_instr={} prepared_runs={} prepared_vs_generic_instr={} prepared_dispatch_reduction={} saved_dispatches={} saved_vs_residual_generic={} residual_generic={} direct_safe_instr={} bulk_executor_bytes={} prepared_fallback_rate={}",
+            runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_instruction_count,
+            runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_count,
+            format_percentage(
+                runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_instruction_count,
+                prepared_plus_generic_instruction_count,
+            ),
+            format_percentage(
+                prepared_saved_dispatches,
+                runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_instruction_count,
+            ),
+            prepared_saved_dispatches,
+            format_decimal_ratio(
+                prepared_saved_dispatches,
+                runtime_diagnostics.arm7tdmi_generic_cached_dispatch_instruction_count
+            ),
+            runtime_diagnostics.arm7tdmi_generic_cached_dispatch_instruction_count,
+            runtime_diagnostics.arm7tdmi_direct_safe_memory_plan_instruction_count,
+            runtime_diagnostics.arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_transfer_byte_count,
+            format_percentage(
+                runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_fallback_count,
+                runtime_diagnostics
+                    .arm7tdmi_prepared_effect_block_entry_execution_count
+                    .saturating_add(runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_fallback_count),
+            ),
         );
         println!(
             "  perf: all_machine_cache decode={}/{} rom_decode={}/{} shared_rom_decode_pages=hit:{},publish:{} block={}/{} rom_block={}/{} block_compile={}/{}/{} rom_block_compile={}/{}/{}",
@@ -2519,6 +2550,13 @@ fn format_decimal_ratio(
     format!("{}.{:02}", scaled / 100, scaled % 100)
 }
 
+fn format_percentage(
+    numerator: u64,
+    denominator: u64,
+) -> String {
+    format!("{}%", format_decimal_ratio(numerator.saturating_mul(100), denominator))
+}
+
 fn parse_u64_argument(
     raw_value: &str,
     argument_name: &str,
@@ -2585,8 +2623,8 @@ mod tests {
     use super::{
         BootSmokeNamedCounter, BootSmokeOptions, BootSmokeRuntimeDiagnostics, BootSmokeScenario, BootSmokeStatus, BootSmokeStepCollection,
         DEFAULT_BOOT_SMOKE_GBA_COUNT, DEFAULT_TAP_PRESS_MILLISECONDS, DEFAULT_TAP_RELEASE_MILLISECONDS, GBA_RAW_WHITE_COLOR, apply_boot_smoke_rom_sampling,
-        classify_boot_smoke_quiet_failure_bucket, classify_boot_smoke_status, format_decimal_ratio, named_counter_count, parse_boot_smoke_options,
-        top_named_counter_summary,
+        classify_boot_smoke_quiet_failure_bucket, classify_boot_smoke_status, format_decimal_ratio, format_percentage, named_counter_count,
+        parse_boot_smoke_options, top_named_counter_summary,
     };
     use emulation_gba_input::GbaKey;
     use std::{path::PathBuf, time::Duration};
@@ -2836,6 +2874,12 @@ mod tests {
     fn format_decimal_ratio_reports_two_places_without_floating_point() {
         assert_eq!(format_decimal_ratio(7136287, 895104), "7.97");
         assert_eq!(format_decimal_ratio(0, 0), "0.00");
+    }
+
+    #[test]
+    fn format_percentage_reports_two_decimal_places() {
+        assert_eq!(format_percentage(6183075, 8790596), "70.33%");
+        assert_eq!(format_percentage(0, 0), "0.00%");
     }
 
     #[test]

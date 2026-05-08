@@ -1,0 +1,39 @@
+Session: 2026-05-07 19:12:35
+
+Goal
+- Answer the owner concern that prepared/effect-block work needs clearer KPIs, not just raw counters.
+- Add concise performance-smoke output that distinguishes dispatch compression from real wall-clock speedup.
+
+Changes
+- Added an `effect_block_kpis` performance-smoke line derived from existing counters.
+- The KPI line reports:
+  - prepared instruction count and prepared run count.
+  - prepared-vs-generic instruction mix.
+  - dispatch reduction inside prepared blocks.
+  - saved dispatches.
+  - saved-dispatches-to-residual-generic ratio.
+  - residual generic scalar dispatch count.
+  - direct-safe instruction count.
+  - bulk executor bytes.
+  - prepared fallback rate.
+- Added `format_percentage` helper coverage.
+
+Measurement
+- Brother Bear / Lion King idle 8s smoke now reports:
+  - `prepared_instr=7068633`
+  - `prepared_runs=886645`
+  - `prepared_vs_generic_instr=99.87%`
+  - `prepared_dispatch_reduction=87.45%`
+  - `saved_dispatches=6181988`
+  - `saved_vs_residual_generic=692.73`
+  - `residual_generic=8924`
+  - `direct_safe_instr=8789348`
+  - `bulk_executor_bytes=4`
+  - `prepared_fallback_rate=0.00%`
+- Interpretation: current work is proving strong dispatch compression and low fallback rate, but it does not yet prove proportional wall-clock speedup. The next KPI gap is a true instruction-by-instruction baseline or timed A/B mode.
+
+Verification
+- `cargo test -p app-headless format_percentage_reports_two_decimal_places`
+- `cargo test -p app-headless format_decimal_ratio_reports_two_places_without_floating_point`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 8 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-2-games-brother-bear-lion-king-effect-block-kpis-fixed-2026-05-08.json"`
+- `cargo test --workspace`
