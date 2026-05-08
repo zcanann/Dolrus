@@ -1,4 +1,4 @@
-use emulation_common_effect_graph::{EffectGraphBulkMemoryPlanFootprints, EffectGraphEffectFootprintCompositionDecision};
+use emulation_common_effect_graph::{EffectGraphBulkMemoryPlanFootprints, EffectGraphPreparedEffectGroupPlan};
 
 use super::super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::super::arm7tdmi_bulk_memory_plan_execution::GbaMachineArm7tdmiBulkMemoryPlanExecutionResult;
@@ -32,7 +32,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
     let initial_effect_block_runs = machine.executable_effect_block_runs_for_active_tail_cursor(active_block_tail_cursor);
     let mut pending_effect_block_runs = Some(initial_effect_block_runs);
     let mut register_only_run_setup_is_trusted = initial_effect_block_runs.register_tape().is_some();
-    let mut previous_prepared_bulk_memory_plan_footprints = EffectGraphBulkMemoryPlanFootprints::default();
+    let mut prepared_bulk_memory_group_plan = EffectGraphPreparedEffectGroupPlan::default();
     if initial_effect_block_runs.runtime_safe_op_count() != 0 {
         remaining_op_count = remaining_op_count.min(initial_effect_block_runs.runtime_safe_op_count());
     }
@@ -209,18 +209,18 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         };
         if let Some(runtime_safe_tail_run_step) = runtime_safe_tail_run_step {
             if executed_prepared_bulk_memory_plan_footprints.is_noop() {
-                previous_prepared_bulk_memory_plan_footprints = EffectGraphBulkMemoryPlanFootprints::default();
+                prepared_bulk_memory_group_plan.reset();
             } else {
-                let composition_decision = EffectGraphEffectFootprintCompositionDecision::between(
-                    &previous_prepared_bulk_memory_plan_footprints.footprints(),
-                    &executed_prepared_bulk_memory_plan_footprints.footprints(),
-                );
-                if !previous_prepared_bulk_memory_plan_footprints.is_noop() {
+                let append_outcome = prepared_bulk_memory_group_plan.append_serial(&executed_prepared_bulk_memory_plan_footprints.footprints());
+                if !append_outcome.composition_decision().is_noop() {
                     machine
                         .arm7tdmi_performance_counters
-                        .record_runtime_safe_active_block_tail_bulk_memory_plan_composition_decision(composition_decision.kind());
+                        .record_runtime_safe_active_block_tail_bulk_memory_plan_composition_decision(append_outcome.composition_decision().kind());
                 }
-                previous_prepared_bulk_memory_plan_footprints = executed_prepared_bulk_memory_plan_footprints;
+                if append_outcome.is_rejected() {
+                    prepared_bulk_memory_group_plan.reset();
+                    prepared_bulk_memory_group_plan.append_serial(&executed_prepared_bulk_memory_plan_footprints.footprints());
+                }
             }
             machine
                 .arm7tdmi_performance_counters
@@ -443,7 +443,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             continue;
         }
 
-        previous_prepared_bulk_memory_plan_footprints = EffectGraphBulkMemoryPlanFootprints::default();
+        prepared_bulk_memory_group_plan.reset();
         let runtime_safe_tail_step_used_direct_safe_memory_plan = active_block_tail_cursor.memory_plan_kind() != GbaMachineArm7tdmiBlockMemoryPlanKind::None;
         let runtime_safe_tail_step = if runtime_safe_tail_step_used_direct_safe_memory_plan {
             active_executable_span_candidate.observe_direct_safe_cursor(machine, active_block_tail_cursor)?;

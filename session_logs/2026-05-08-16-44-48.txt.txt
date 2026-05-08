@@ -1,0 +1,25 @@
+Session timestamp: 2026-05-08 16:44:48 America/Los_Angeles.
+
+Focus:
+- Added a CPU-neutral prepared effect grouping contract and moved GBA bulk grouping onto it.
+
+Changes:
+- Added `EffectGraphPreparedEffectGroupPlan` in `emulation-common-effect-graph`.
+  - Accepts prepared-effect footprint sets without knowing whether they came from ARM, PowerPC, or another future CPU path.
+  - Starts serial groups, appends disjoint work as parallel candidates, appends conflicts as ordered dependencies, and rejects barrier crossings.
+  - Keeps a fixed ZII-friendly last-footprint set so zero/default is an inert empty group.
+- Added `EffectGraphPreparedEffectGroupAppendOutcome` and append outcome kinds.
+  - Outcomes distinguish no-op, started, appended parallel candidate, appended ordered dependency, rejected barrier dependency, and rejected footprint capacity.
+- Updated GBA runtime-safe active-tail bulk composition tracking to use `EffectGraphPreparedEffectGroupPlan`.
+  - Removed local previous-footprint composition logic from the GBA loop.
+  - GBA still executes serially; the common grouping plan now owns the dependency classification.
+- Updated `docs/architecture/gba-effect-execution-architecture.md` to call out that grouping is common and CPU-neutral while console timing/hardware semantics stay local.
+
+Verification:
+- `cargo test -p emulation-common-effect-graph serial_group`
+- `cargo test -p emulation-gba-machine runtime_safe_active_tail_stitch_counters_reset_while_preserving_enabled_flag`
+- `cargo test --workspace`
+
+Next:
+- Start carrying group append outcomes into an explicit prepared serial group payload or diagnostic summary so static import/lowering can reason about grouped effect blocks before foreground execution.
+- Keep expanding common contracts only where they plausibly serve both GBA/ARM and future GC/Wii/PowerPC effect execution.
