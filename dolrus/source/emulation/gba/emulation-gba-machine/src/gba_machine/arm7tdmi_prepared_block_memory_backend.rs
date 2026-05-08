@@ -9,13 +9,12 @@ use super::arm7tdmi_block_transfer_address::{
     checked_block_transfer_word_address, checked_thumb_block_transfer_word_address, direct_safe_arm_block_transfer_start_address,
     direct_safe_arm_block_transfer_writeback_value,
 };
-use super::arm7tdmi_execution::{
-    advance_program_counter_for_sequential_execution, direct_safe_arm_store_value, empty_direct_safe_arm_block_transfer_load_proofs,
-    static_instruction_fetch_timing_plan,
-};
+use super::arm7tdmi_block_transfer_load_proof_set::empty_direct_safe_arm_block_transfer_load_proofs;
+use super::arm7tdmi_instruction_addressing::{advance_program_counter_for_sequential_execution, static_instruction_fetch_timing_plan};
 use super::arm7tdmi_prepared_block_memory_layout::{
     prepared_arm_block_transfer_layout_matches_current_instruction, prepared_thumb_block_transfer_layout_matches_current_instruction,
 };
+use super::arm7tdmi_store_value::direct_safe_arm_store_value;
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionCycleCounter, direct_safe_load_block_transfer_materialized_instruction_timing_outcome,
     direct_safe_store_block_transfer_materialized_instruction_timing_outcome,

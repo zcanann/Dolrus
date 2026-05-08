@@ -1,0 +1,29 @@
+Focus: continue organizing for future prepared effect execution while coverage is still low enough that clean structure matters more than near-term speed deltas.
+
+Read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-08-11-25-32.txt.txt
+- session_logs/2026-05-08-11-20-54.txt.txt
+
+Changes:
+- Added `arm7tdmi_instruction_addressing.rs` for sequential PC advance, prepared static op address calculation, and static instruction fetch timing plan construction.
+- Added `arm7tdmi_store_value.rs` for ARM direct-safe store value adjustment when storing the program counter.
+- Added `arm7tdmi_block_transfer_load_proof_set.rs` for ARM/Thumb block-transfer load proof array sizes and empty proof-set constructors.
+- Added `arm7tdmi_standard_execution_source.rs` for the standard execution source value object and active-tail consumed-cursor conversion.
+- Updated prepared direct/dense/block memory backends to import those neutral support modules instead of `arm7tdmi_execution.rs`.
+- Updated execution and step modules to use the new support homes.
+
+Result:
+- Prepared backend modules no longer import `arm7tdmi_execution.rs` as a utility surface.
+- `arm7tdmi_execution.rs` lost another set of mixed support responsibilities and is closer to being an execution path instead of the shared bag of everything.
+
+Verification:
+- `cargo check -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Continue extracting active-tail instruction step/performance helper surfaces that still make non-execution modules import `arm7tdmi_execution.rs`.
+- Consider moving direct-safe block-transfer plan value types out of the executor once construction/execution accessors can be made cleanly.
+- After more support code is out, start replacing one prepared fallback path with a prepared-owned op tape.

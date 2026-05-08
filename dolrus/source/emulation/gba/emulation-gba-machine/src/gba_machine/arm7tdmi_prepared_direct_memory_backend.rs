@@ -7,11 +7,11 @@ use emulation_gba_memory::GbaMemoryMapDirectSafeLoadSurface;
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_decode_cache::CachedDecodedInstruction;
-use super::arm7tdmi_execution::{
-    GbaMachineArm7tdmiStandardExecutionSource, advance_program_counter_for_sequential_execution, static_instruction_address_for_op,
-    static_instruction_fetch_timing_plan,
+use super::arm7tdmi_instruction_addressing::{
+    advance_program_counter_for_sequential_execution, static_instruction_address_for_op, static_instruction_fetch_timing_plan,
 };
 use super::arm7tdmi_prepared_effect_instruction_filter::prepared_static_block_memory_decoded_instruction_is_supported;
+use super::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionFetchTimingPlan, direct_safe_load_materialized_instruction_timing_outcome,
     direct_safe_store_materialized_instruction_timing_outcome,

@@ -43,9 +43,16 @@ use super::arm7tdmi_block_transfer_address::{
     checked_block_transfer_word_address, checked_thumb_block_transfer_word_address, direct_safe_arm_block_transfer_start_address,
     direct_safe_arm_block_transfer_writeback_value,
 };
+use super::arm7tdmi_block_transfer_load_proof_set::{
+    ARM_BLOCK_TRANSFER_MAX_REGISTER_COUNT, THUMB_BLOCK_TRANSFER_MAX_REGISTER_COUNT, empty_direct_safe_arm_block_transfer_load_proofs,
+    empty_direct_safe_thumb_block_transfer_load_proofs,
+};
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind, DecodedMemoryKind};
 use super::arm7tdmi_execution_region_facts::GbaMachineDirectSafeLoadProof;
+use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
 use super::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefetchedOpcodeState;
+use super::arm7tdmi_standard_execution_source::{GbaMachineArm7tdmiStandardExecutionSource, standard_execution_source_from_consumed_active_block_tail_cursor};
+use super::arm7tdmi_store_value::direct_safe_arm_store_value;
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiGamePakPrefetchState, GbaMachineArm7tdmiInstructionCycleCounter,
     GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiTimingSurface, arm_instruction_multiply_wait_cycle_count,
@@ -109,9 +116,6 @@ const THUMB_REGISTER_OFFSET_LOAD_STORE_CLASS_MASK: u16 = 0xF200;
 const THUMB_REGISTER_OFFSET_HALFWORD_SIGNED_CLASS_BITS: u16 = 0x5200;
 const THUMB_REGISTER_OFFSET_SIGNED_HALFWORD_BIT: u16 = 1 << 11;
 const THUMB_REGISTER_OFFSET_SIGNED_LOAD_BIT: u16 = 1 << 10;
-const ARM_BLOCK_TRANSFER_MAX_REGISTER_COUNT: usize = 16;
-const THUMB_BLOCK_TRANSFER_MAX_REGISTER_COUNT: usize = 8;
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic {
     reason: GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason,
@@ -269,15 +273,6 @@ impl GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan {
             .flatten()
             .ok_or_else(|| DolrusError::new("gba machine direct-safe ARM block-transfer load plan was missing a cached load proof"))
     }
-}
-
-const fn empty_direct_safe_thumb_block_transfer_load_proofs() -> [Option<GbaMachineDirectSafeLoadProof>; THUMB_BLOCK_TRANSFER_MAX_REGISTER_COUNT] {
-    [None; THUMB_BLOCK_TRANSFER_MAX_REGISTER_COUNT]
-}
-
-pub(in crate::gba_machine) const fn empty_direct_safe_arm_block_transfer_load_proofs()
--> [Option<GbaMachineDirectSafeLoadProof>; ARM_BLOCK_TRANSFER_MAX_REGISTER_COUNT] {
-    [None; ARM_BLOCK_TRANSFER_MAX_REGISTER_COUNT]
 }
 
 const fn direct_safe_thumb_block_transfer_register_mask(register_index: usize) -> u16 {
@@ -514,17 +509,6 @@ impl GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan {
     }
 }
 
-pub(in crate::gba_machine) fn direct_safe_arm_store_value(
-    source_register_index: usize,
-    register_value: u32,
-) -> u32 {
-    if source_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX {
-        register_value.wrapping_add(ArmExecutionMode::Arm.instruction_width_bytes())
-    } else {
-        register_value
-    }
-}
-
 fn sign_extend_direct_safe_byte(value: u8) -> u32 {
     i32::from(value as i8) as u32
 }
@@ -691,44 +675,12 @@ impl CachedDecodedInstructionExecutionSource {
     }
 }
 
-const fn standard_execution_source_from_consumed_active_block_tail_cursor(
-    consumed_tail_cursor: GbaMachineArm7tdmiConsumedActiveBlockTailCursor
-) -> GbaMachineArm7tdmiStandardExecutionSource {
-    GbaMachineArm7tdmiStandardExecutionSource::new(consumed_tail_cursor.instruction_address(), consumed_tail_cursor.execution_mode())
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct CachedDecodedInstructionFetchFacts {
     instruction_address: u32,
     instruction_access_width: Arm7tdmiMemoryAccessWidth,
     instruction_access_region: GbaMachineArm7tdmiAccessRegion,
     execution_mode: ArmExecutionMode,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct GbaMachineArm7tdmiStandardExecutionSource {
-    instruction_address: u32,
-    execution_mode: ArmExecutionMode,
-}
-
-impl GbaMachineArm7tdmiStandardExecutionSource {
-    pub(in crate::gba_machine) const fn new(
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-    ) -> Self {
-        Self {
-            instruction_address,
-            execution_mode,
-        }
-    }
-
-    pub(super) const fn instruction_address(self) -> u32 {
-        self.instruction_address
-    }
-
-    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
-        self.execution_mode
-    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -5710,33 +5662,6 @@ fn hle_software_interrupt_enters_no_bios_interrupt_wait(
             crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt::IntrWait { .. }
                 | crate::gba_machine_hle_software_interrupt::GbaMachineHleSoftwareInterrupt::VBlankIntrWait
         )
-}
-
-pub(in crate::gba_machine) fn advance_program_counter_for_sequential_execution(
-    register_file: &mut ArmRegisterFile,
-    execution_mode: ArmExecutionMode,
-) -> Result<(), DolrusError> {
-    let next_program_counter = register_file
-        .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?
-        .wrapping_add(execution_mode.instruction_width_bytes());
-    register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, next_program_counter)
-}
-
-pub(in crate::gba_machine) fn static_instruction_address_for_op(
-    instruction_address: u32,
-    execution_mode: ArmExecutionMode,
-    op_index: u32,
-) -> Result<u32, DolrusError> {
-    instruction_address
-        .checked_add(op_index.saturating_mul(execution_mode.instruction_width_bytes()))
-        .ok_or_else(|| DolrusError::new("gba machine prepared static bulk instruction address overflowed"))
-}
-
-pub(in crate::gba_machine) fn static_instruction_fetch_timing_plan(
-    instruction_address: u32,
-    execution_mode: ArmExecutionMode,
-) -> GbaMachineArm7tdmiInstructionFetchTimingPlan {
-    GbaMachineArm7tdmiInstructionFetchTimingPlan::new(GbaMachineArm7tdmiAccessRegion::from_address(instruction_address), execution_mode)
 }
 
 fn accumulate_internal_wait_cycles(

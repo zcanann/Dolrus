@@ -10,7 +10,9 @@ use super::arm7tdmi_bulk_memory_plan_execution::{
     GbaMachineArm7tdmiPreparedBulkFillExecution, GbaMachineArm7tdmiPreparedBulkFillRunContract,
 };
 use super::arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardResult;
-use super::arm7tdmi_execution::{advance_program_counter_for_sequential_execution, static_instruction_address_for_op, static_instruction_fetch_timing_plan};
+use super::arm7tdmi_instruction_addressing::{
+    advance_program_counter_for_sequential_execution, static_instruction_address_for_op, static_instruction_fetch_timing_plan,
+};
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, direct_safe_load_materialized_instruction_timing_outcome, direct_safe_store_materialized_instruction_timing_outcome,
 };
