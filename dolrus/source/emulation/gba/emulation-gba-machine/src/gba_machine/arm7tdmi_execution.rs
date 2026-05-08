@@ -67,6 +67,14 @@ use crate::gba_machine_arm7tdmi_performance_counters::{
 
 const ARM_BLOCK_DATA_TRANSFER_CLASS_MASK: u32 = 0x0E00_0000;
 const ARM_BLOCK_DATA_TRANSFER_CLASS_BITS: u32 = 0x0800_0000;
+const ARM_BLOCK_DATA_TRANSFER_PRE_INDEX_BIT: u32 = 1 << 24;
+const ARM_BLOCK_DATA_TRANSFER_INCREMENT_ADDRESS_BIT: u32 = 1 << 23;
+const ARM_BLOCK_DATA_TRANSFER_SPECIAL_REGISTER_BANK_BIT: u32 = 1 << 22;
+const ARM_BLOCK_DATA_TRANSFER_WRITEBACK_BIT: u32 = 1 << 21;
+const ARM_BLOCK_DATA_TRANSFER_LOAD_BIT: u32 = 1 << 20;
+const ARM_BLOCK_DATA_TRANSFER_BASE_REGISTER_SHIFT: u32 = 16;
+const ARM_BLOCK_DATA_TRANSFER_BASE_REGISTER_MASK: u32 = 0x000F_0000;
+const ARM_BLOCK_DATA_TRANSFER_REGISTER_LIST_MASK: u32 = 0x0000_FFFF;
 const GBA_BIOS_END_ADDRESS: u32 = 0x0000_3FFF;
 const GBA_HLE_BIOS_NOP_CALL_ENTRY_ADDRESS: u32 = 0x0000_0000;
 const GBA_HLE_BIOS_SOFTWARE_INTERRUPT_RETURN_ADDRESS: u32 = 0x0000_01A0;
@@ -525,6 +533,41 @@ fn direct_safe_arm_store_value(
     } else {
         register_value
     }
+}
+
+fn prepared_arm_block_transfer_layout_matches_current_instruction(
+    cached_decoded_instruction: CachedDecodedInstruction,
+    base_register_index: u8,
+    memory_effect_layout: emulation_common_effect_graph::EffectGraphMemoryEffectLayout,
+) -> bool {
+    if cached_decoded_instruction.handler_kind != DecodedHandlerKind::ArmBlockDataTransfer {
+        return false;
+    }
+    let opcode_bits = cached_decoded_instruction.raw_opcode_bits;
+    if opcode_bits & ARM_BLOCK_DATA_TRANSFER_CLASS_MASK != ARM_BLOCK_DATA_TRANSFER_CLASS_BITS {
+        return false;
+    }
+    if opcode_bits & ARM_BLOCK_DATA_TRANSFER_SPECIAL_REGISTER_BANK_BIT != 0 {
+        return false;
+    }
+    let opcode_base_register_index = ((opcode_bits & ARM_BLOCK_DATA_TRANSFER_BASE_REGISTER_MASK) >> ARM_BLOCK_DATA_TRANSFER_BASE_REGISTER_SHIFT) as u8;
+    if opcode_base_register_index != base_register_index {
+        return false;
+    }
+    if (opcode_bits & ARM_BLOCK_DATA_TRANSFER_REGISTER_LIST_MASK) as u16 != memory_effect_layout.data_register_mask() {
+        return false;
+    }
+    let opcode_is_load = opcode_bits & ARM_BLOCK_DATA_TRANSFER_LOAD_BIT != 0;
+    if opcode_is_load != memory_effect_layout.is_read_effect() {
+        return false;
+    }
+    if (opcode_bits & ARM_BLOCK_DATA_TRANSFER_INCREMENT_ADDRESS_BIT != 0) != memory_effect_layout.block_transfer_increments_address() {
+        return false;
+    }
+    if (opcode_bits & ARM_BLOCK_DATA_TRANSFER_PRE_INDEX_BIT != 0) != memory_effect_layout.block_transfer_pre_indexes() {
+        return false;
+    }
+    (opcode_bits & ARM_BLOCK_DATA_TRANSFER_WRITEBACK_BIT != 0) == memory_effect_layout.block_transfer_writes_back()
 }
 
 fn sign_extend_direct_safe_byte(value: u8) -> u32 {
@@ -4441,6 +4484,16 @@ impl GbaMachine {
                 return Ok(None);
             }
             let _prepared_memory_effect_layout_is_known = prepared_memory_payload.memory_effect_layout().is_known();
+            if let Some(prepared_run_step) = self.try_execute_prepared_static_arm_block_transfer_layout_effect_block_entry_run(
+                instruction_address,
+                execution_mode,
+                max_cycle_count,
+                prepared_block_memory_op_count,
+                static_exit_program_counter,
+                prepared_memory_payload.memory_effect_layout(),
+            )? {
+                return Ok(Some(prepared_run_step));
+            }
             if let Some(prepared_run_step) = self.try_execute_prepared_static_thumb_store_multiple_layout_effect_block_entry_run(
                 instruction_address,
                 execution_mode,
@@ -4578,6 +4631,219 @@ impl GbaMachine {
             executed_instruction_count,
             None,
         )))
+    }
+
+    fn try_execute_prepared_static_arm_block_transfer_layout_effect_block_entry_run(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        max_cycle_count: u32,
+        prepared_block_memory_op_count: u16,
+        static_exit_program_counter: u32,
+        memory_effect_layout: emulation_common_effect_graph::EffectGraphMemoryEffectLayout,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        if self.execution_diagnostics_enabled()
+            || execution_mode != ArmExecutionMode::Arm
+            || max_cycle_count == 0
+            || prepared_block_memory_op_count != 1
+            || !memory_effect_layout.is_block_effect()
+            || memory_effect_layout.is_read_effect() == memory_effect_layout.is_write_effect()
+            || memory_effect_layout.access_byte_width() != 4
+            || memory_effect_layout.transfer_count() == 0
+            || memory_effect_layout.transfer_count() > u32::from(ARM_BLOCK_TRANSFER_MAX_REGISTER_COUNT as u8)
+            || memory_effect_layout.source_start_offset() != 0
+            || memory_effect_layout.destination_start_offset() != 0
+            || memory_effect_layout.data_register_mask() == 0
+            || memory_effect_layout.data_register_mask() & (1u16 << ARM_PROGRAM_COUNTER_REGISTER_INDEX) != 0
+        {
+            return Ok(None);
+        }
+        let Some(source_base_register_index) = memory_effect_layout.source_base_register_index() else {
+            return Ok(None);
+        };
+        let Some(destination_base_register_index) = memory_effect_layout.destination_base_register_index() else {
+            return Ok(None);
+        };
+        if source_base_register_index != destination_base_register_index || source_base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX as u8 {
+            return Ok(None);
+        }
+        if memory_effect_layout.is_read_effect() && memory_effect_layout.data_register_mask() & (1u16 << source_base_register_index) != 0 {
+            return Ok(None);
+        }
+
+        let transfer_word_count =
+            u8::try_from(memory_effect_layout.transfer_count()).map_err(|_| DolrusError::new("gba machine prepared ARM block-transfer count exceeded u8"))?;
+        let register_walk_plan = Arm7tdmiArmBlockDataTransferRegisterWalkPlan::new(memory_effect_layout.data_register_mask());
+        if register_walk_plan.register_count() != transfer_word_count {
+            return Ok(None);
+        }
+        for transfer_index in 0..transfer_word_count {
+            let register_index = u8::try_from(register_walk_plan.register_index_at(transfer_index))
+                .map_err(|_| DolrusError::new("gba machine prepared ARM block-transfer register index exceeded u8"))?;
+            if memory_effect_layout.ordered_data_register_index(u32::from(transfer_index)) != Some(register_index) {
+                return Ok(None);
+            }
+        }
+
+        let standard_execution_source = self.standard_arm7tdmi_execution_source_for_current_execution()?;
+        if standard_execution_source.instruction_address() != instruction_address || standard_execution_source.execution_mode() != execution_mode {
+            return Ok(None);
+        }
+        let Some(cached_decoded_instruction) = self.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(standard_execution_source)? else {
+            return Ok(None);
+        };
+        if !prepared_arm_block_transfer_layout_matches_current_instruction(cached_decoded_instruction, source_base_register_index, memory_effect_layout)
+            || !should_execute_arm_opcode(
+                cached_decoded_instruction.raw_opcode_bits,
+                self.arm7tdmi_register_file.program_status_register(),
+            )
+        {
+            return Ok(None);
+        }
+
+        let base_address = self
+            .arm7tdmi_register_file
+            .read_register(usize::from(source_base_register_index))?;
+        let transfer_byte_count = u32::try_from(memory_effect_layout.transfer_byte_count())
+            .map_err(|_| DolrusError::new("gba machine prepared ARM block-transfer byte count exceeded u32"))?;
+        let Some(start_address) = direct_safe_arm_block_transfer_start_address(
+            base_address,
+            transfer_byte_count,
+            memory_effect_layout.block_transfer_increments_address(),
+            memory_effect_layout.block_transfer_pre_indexes(),
+        ) else {
+            return Ok(None);
+        };
+        if start_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(start_address) {
+            return Ok(None);
+        }
+
+        let mut load_proofs = empty_direct_safe_arm_block_transfer_load_proofs();
+        if memory_effect_layout.is_read_effect() {
+            for transfer_index in 0..transfer_word_count {
+                let Some(transfer_address) = checked_block_transfer_word_address(start_address, transfer_index) else {
+                    return Ok(None);
+                };
+                let Some(load_proof) = self.prove_direct_safe_load_region(transfer_address, Arm7tdmiMemoryAccessWidth::Word)? else {
+                    return Ok(None);
+                };
+                load_proofs[usize::from(transfer_index)] = Some(load_proof);
+            }
+        } else {
+            for transfer_index in 0..transfer_word_count {
+                let Some(transfer_address) = checked_block_transfer_word_address(start_address, transfer_index) else {
+                    return Ok(None);
+                };
+                if self
+                    .memory_map
+                    .direct_safe_word_store_surface(transfer_address)
+                    .is_none()
+                {
+                    return Ok(None);
+                }
+            }
+        }
+
+        if !self.arm7tdmi_instruction_runtime_state.is_idle() {
+            self.arm7tdmi_instruction_runtime_state.reset();
+        }
+        let fetch_kind = if self.arm7tdmi_next_instruction_fetch_is_sequential {
+            GbaMachineArm7tdmiFetchKind::Sequential
+        } else {
+            GbaMachineArm7tdmiFetchKind::NonSequential
+        };
+        if fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential || self.arm7tdmi_sequential_fetch_queue.is_empty() {
+            self.arm7tdmi_sequential_fetch_queue
+                .prime_prefetched_future_window(&mut self.memory_map, execution_mode, instruction_address);
+        }
+        self.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
+        let instruction_fetch_timing_plan = static_instruction_fetch_timing_plan(instruction_address, execution_mode);
+        let timing_outcome = if memory_effect_layout.is_read_effect() {
+            direct_safe_load_block_transfer_materialized_instruction_timing_outcome(
+                fetch_kind,
+                instruction_address,
+                instruction_fetch_timing_plan,
+                instruction_fetch_timing_plan.access_width(),
+                start_address,
+                transfer_word_count,
+                self.arm7tdmi_game_pak_prefetch_state,
+                self.arm7tdmi_timing_surface,
+            )?
+        } else {
+            direct_safe_store_block_transfer_materialized_instruction_timing_outcome(
+                fetch_kind,
+                instruction_address,
+                instruction_fetch_timing_plan,
+                instruction_fetch_timing_plan.access_width(),
+                start_address,
+                transfer_word_count,
+                self.arm7tdmi_game_pak_prefetch_state,
+                self.arm7tdmi_timing_surface,
+            )?
+        };
+        let total_cycle_count = timing_outcome.total_cycle_count();
+        if total_cycle_count == 0 {
+            return Err(DolrusError::new(
+                "gba machine ARM7TDMI timing recorded a zero-cycle prepared ARM block-transfer instruction",
+            ));
+        }
+        if total_cycle_count > max_cycle_count {
+            return Ok(None);
+        }
+
+        if memory_effect_layout.is_read_effect() {
+            for transfer_index in 0..transfer_word_count {
+                let load_proof = load_proofs[usize::from(transfer_index)]
+                    .ok_or_else(|| DolrusError::new("gba machine prepared ARM block-transfer proof was missing during execution"))?;
+                let loaded_value = self
+                    .memory_map
+                    .load_direct_safe_word(load_proof.load_surface())?;
+                let register_index = register_walk_plan.register_index_at(transfer_index);
+                self.arm7tdmi_register_file
+                    .write_register(register_index, loaded_value)?;
+            }
+        } else {
+            for transfer_index in 0..transfer_word_count {
+                let transfer_address = checked_block_transfer_word_address(start_address, transfer_index)
+                    .ok_or_else(|| DolrusError::new("gba machine prepared ARM block-transfer address overflowed during execution"))?;
+                let store_surface = self
+                    .memory_map
+                    .direct_safe_word_store_surface(transfer_address)
+                    .ok_or_else(|| DolrusError::new("gba machine prepared ARM block-transfer store surface was no longer available"))?;
+                let register_index = register_walk_plan.register_index_at(transfer_index);
+                let stored_value = direct_safe_arm_store_value(register_index, self.arm7tdmi_register_file.read_register(register_index)?);
+                self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(transfer_address, Arm7tdmiMemoryAccessWidth::Word);
+                self.memory_map
+                    .store_direct_safe_word(store_surface, stored_value)?;
+            }
+        }
+        if memory_effect_layout.block_transfer_writes_back() {
+            let base_writeback_value =
+                direct_safe_arm_block_transfer_writeback_value(base_address, transfer_byte_count, memory_effect_layout.block_transfer_increments_address());
+            self.arm7tdmi_register_file
+                .write_register(usize::from(source_base_register_index), base_writeback_value)?;
+        }
+        advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
+
+        self.arm7tdmi_game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
+        self.arm7tdmi_next_instruction_fetch_is_sequential = true;
+        self.arm7tdmi_sequential_fetch_queue
+            .advance_after_sequential_execution(&mut self.memory_map, execution_mode, instruction_address);
+
+        let actual_exit_address = self
+            .arm7tdmi_register_file
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
+        if actual_exit_address != static_exit_program_counter {
+            return Err(DolrusError::new(format!(
+                "gba machine prepared ARM block-transfer exited at {actual_exit_address:08X} instead of static exit {static_exit_program_counter:08X}"
+            )));
+        }
+
+        self.arm7tdmi_performance_counters
+            .record_prepared_effect_block_entry_execution(1);
+        self.arm7tdmi_performance_counters
+            .record_prepared_effect_block_payload_block_transfer_execution(u64::from(transfer_byte_count));
+        Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(total_cycle_count, 1, None)))
     }
 
     fn try_execute_prepared_static_thumb_load_multiple_layout_effect_block_entry_run(

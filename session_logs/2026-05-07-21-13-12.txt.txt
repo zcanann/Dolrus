@@ -1,0 +1,35 @@
+Goal:
+- Continue the prepared-effect-block memory path by adding ARM block-transfer layout execution from analyzed effect contracts.
+
+Changes:
+- Added a prepared static ARM block-transfer layout runner in `emulation-gba-machine`.
+- The runner accepts one-op direct-safe ARM block memory layouts when:
+  - the current instruction is ARM block data transfer and its condition passes.
+  - the current opcode shape matches the analyzed layout's base register, register mask, load/store direction, increment/pre-index flags, and writeback flag.
+  - special register-bank transfers, empty lists, PC transfers, PC bases, and load-base-in-list hazards stay conservative.
+  - memory proof succeeds through existing direct-safe load/store surfaces.
+- The executor now applies layout-owned register walk order, start address, writeback, static PC exit validation, and block payload byte accounting for prepared ARM STM/LDM layouts.
+- Added focused tests for prepared ARM store-multiple and load-multiple layout execution.
+- Recorded the checkpoint in `docs/architecture/gba-performance-next-architecture-wins.md`.
+
+Why:
+- Prepared Thumb block stores/loads already ran from analyzed block-transfer layouts, but ARM block transfers still depended on old decoded/direct-safe replay paths.
+- This keeps moving memory-effect execution toward "current PC selects prepared entry, analyzed layout executes effects" instead of cursor-side probes and opcode-shaped fallbacks.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_arm_store_multiple_layout_shape -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_arm_load_multiple_layout_shape -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts -- --nocapture`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-prepared-arm-block-layouts-2026-05-08.json"`
+
+Smoke result:
+- Mario & Luigi reached `VisibleProgress`.
+- Capture: `captures/gba-boot-smoke-mario-luigi-prepared-arm-block-layouts-2026-05-08.json`.
+- Headline counters: `prepared_exec=9406/17610/max5`, `prepared_fallbacks=0`, `prepared_payload=93/186/max2`.
+- Payload breakdown was still `copy=93/186`, `block=0/0`, so this smoke proves no regression and no fallback churn, but not real Mario foreground contact for ARM block layouts yet.
+
+Next:
+- Broaden prepared-owned block-memory coverage for the hot Thumb block candidates, especially shapes currently trapped behind POP-PC or other dynamic-exit restrictions.
+- Alternatively, capture a ROM/window that actually hits ARM block layouts so `prepared_payload block` can be measured outside focused tests.
+- Keep deleting/demoting old direct-safe/active-tail block-transfer dependencies only after the prepared layout executor owns the corresponding foreground shape.
