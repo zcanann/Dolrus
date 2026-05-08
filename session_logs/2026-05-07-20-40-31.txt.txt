@@ -1,0 +1,24 @@
+Goal:
+- Extend the promoted prepared payload KPI beyond table-init to the prepared bulk executors that already move real bytes.
+
+Changes:
+- Added fill and copy breakdown counters under the prepared effect-block payload KPI.
+- Static prepared bulk fill/copy execution now records payload bytes when the direct-safe executor succeeds.
+- Active-tail prepared bulk fill/copy execution now records payload bytes when the direct-safe executor succeeds.
+- Exposed fill/copy breakdown in boot-smoke runtime diagnostics and the headline/effect-block KPI lines.
+- Added focused assertions for static prepared fill bytes, active-tail prepared copy bytes, and reset behavior across table-init/fill/copy counters.
+
+Why:
+- Table-init was only the newest opcode-free executor; prepared fill/copy already execute meaningful effects and should contribute to the top KPI.
+- The headline now reports deterministic executor payload work across table-init, fill, and copy instead of making fill/copy look invisible unless someone inspects bulk-plan side counters.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_dense_memory_entry_executes_imported_bulk_fill_plan -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_bulk_copy_run_copies_once_and_advances_over_original_load_store_pairs -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_payload_counters_reset_while_preserving_enabled_flag -- --nocapture`
+- `cargo test -p app-headless boot_smoke_command -- --nocapture`
+- `cargo test --workspace`
+
+Next:
+- Move block-transfer layouts into opcode-free prepared execution and feed their bytes into the same payload KPI.
+- Consider collapsing legacy bulk-plan KPI naming into the new payload vocabulary once all executor families report through it.

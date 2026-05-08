@@ -33,6 +33,10 @@ impl GbaMachineArm7tdmiPreparedBulkFillExecution {
         self.transfer_count
     }
 
+    pub(super) const fn transfer_byte_count(self) -> u64 {
+        self.transfer_byte_count
+    }
+
     pub(super) const fn data_value(self) -> u32 {
         self.data_value
     }
@@ -108,6 +112,10 @@ impl GbaMachineArm7tdmiPreparedBulkCopyExecution {
 
     pub(super) const fn transfer_count(self) -> u32 {
         self.transfer_count
+    }
+
+    pub(super) const fn transfer_byte_count(self) -> u64 {
+        self.transfer_byte_count
     }
 
     pub(super) const fn data_register_index(self) -> u8 {
@@ -457,6 +465,12 @@ mod tests {
         assert_eq!(
             machine
                 .arm7tdmi_performance_counters()
+                .prepared_effect_block_payload_copy_transfer_byte_count(),
+            8
+        );
+        assert_eq!(
+            machine
+                .arm7tdmi_performance_counters()
                 .runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count(),
             0
         );
@@ -551,6 +565,12 @@ mod tests {
                 .arm7tdmi_performance_counters()
                 .runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_fill_count(),
             1
+        );
+        assert_eq!(
+            machine
+                .arm7tdmi_performance_counters()
+                .prepared_effect_block_payload_fill_transfer_byte_count(),
+            u64::from(transfer_count).saturating_mul(4)
         );
         assert_eq!(
             machine

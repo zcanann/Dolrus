@@ -270,6 +270,10 @@ pub struct BootSmokeRuntimeDiagnostics {
     arm7tdmi_prepared_effect_block_payload_max_transfer_byte_count: u64,
     arm7tdmi_prepared_effect_block_payload_table_init_count: u64,
     arm7tdmi_prepared_effect_block_payload_table_init_transfer_byte_count: u64,
+    arm7tdmi_prepared_effect_block_payload_fill_count: u64,
+    arm7tdmi_prepared_effect_block_payload_fill_transfer_byte_count: u64,
+    arm7tdmi_prepared_effect_block_payload_copy_count: u64,
+    arm7tdmi_prepared_effect_block_payload_copy_transfer_byte_count: u64,
     arm7tdmi_prepared_effect_block_entry_fallback_count: u64,
     arm7tdmi_prepared_effect_block_entry_fallback_reason_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_generic_cached_dispatch_instruction_count: u64,
@@ -697,6 +701,12 @@ impl BootSmokeRuntimeDiagnostics {
             arm7tdmi_prepared_effect_block_payload_table_init_count: arm7tdmi_performance_counters.prepared_effect_block_payload_table_init_count(),
             arm7tdmi_prepared_effect_block_payload_table_init_transfer_byte_count: arm7tdmi_performance_counters
                 .prepared_effect_block_payload_table_init_transfer_byte_count(),
+            arm7tdmi_prepared_effect_block_payload_fill_count: arm7tdmi_performance_counters.prepared_effect_block_payload_fill_count(),
+            arm7tdmi_prepared_effect_block_payload_fill_transfer_byte_count: arm7tdmi_performance_counters
+                .prepared_effect_block_payload_fill_transfer_byte_count(),
+            arm7tdmi_prepared_effect_block_payload_copy_count: arm7tdmi_performance_counters.prepared_effect_block_payload_copy_count(),
+            arm7tdmi_prepared_effect_block_payload_copy_transfer_byte_count: arm7tdmi_performance_counters
+                .prepared_effect_block_payload_copy_transfer_byte_count(),
             arm7tdmi_prepared_effect_block_entry_fallback_count: arm7tdmi_performance_counters.prepared_effect_block_entry_fallback_count(),
             arm7tdmi_prepared_effect_block_entry_fallback_reason_counts: named_counter_vec(
                 &[
@@ -2044,12 +2054,16 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             .arm7tdmi_prepared_effect_block_entry_execution_instruction_count
             .saturating_add(runtime_diagnostics.arm7tdmi_generic_cached_dispatch_instruction_count);
         println!(
-            "  perf: headline prepared_payload_bytes={} prepared_payload_runs={} prepared_payload_max_bytes={} table_init_bytes={}/{} dispatch_avoided={} residual_scalar_dispatch={} avoided_vs_residual={} prepared_dispatch_reduction={} prepared_vs_generic_instr={} direct_safe_instr={} bulk_executor_bytes={} prepared_fallback_rate={}",
+            "  perf: headline prepared_payload_bytes={} prepared_payload_runs={} prepared_payload_max_bytes={} payload_breakdown=table_init:{}/{},fill:{}/{},copy:{}/{} dispatch_avoided={} residual_scalar_dispatch={} avoided_vs_residual={} prepared_dispatch_reduction={} prepared_vs_generic_instr={} direct_safe_instr={} bulk_executor_bytes={} prepared_fallback_rate={}",
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_transfer_byte_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_execution_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_max_transfer_byte_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_table_init_transfer_byte_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_table_init_count,
+            runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_fill_transfer_byte_count,
+            runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_fill_count,
+            runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_copy_transfer_byte_count,
+            runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_copy_count,
             prepared_saved_dispatches,
             runtime_diagnostics.arm7tdmi_generic_cached_dispatch_instruction_count,
             format_decimal_ratio(
@@ -2074,12 +2088,16 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             ),
         );
         println!(
-            "  perf: effect_block_kpis payload_bytes={} payload_runs={} payload_max_bytes={} table_init={}/{} prepared_instr={} prepared_runs={} useful_runs={}/{} one_to_one_runs={} run_lengths=[{}]",
+            "  perf: effect_block_kpis payload_bytes={} payload_runs={} payload_max_bytes={} table_init={}/{} fill={}/{} copy={}/{} prepared_instr={} prepared_runs={} useful_runs={}/{} one_to_one_runs={} run_lengths=[{}]",
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_transfer_byte_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_execution_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_max_transfer_byte_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_table_init_transfer_byte_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_table_init_count,
+            runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_fill_transfer_byte_count,
+            runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_fill_count,
+            runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_copy_transfer_byte_count,
+            runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_copy_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_instruction_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_count,
             runtime_diagnostics
@@ -2177,7 +2195,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.effect_graph_refinement_publication_prewarm_candidate_instruction_count,
         );
         println!(
-            "  perf: arm7tdmi_counters={} prepared_entries=lookups:{},hits:{},activation_misses:{} prepared_exec={}/{}/max{} prepared_payload={}/{}/max{} table_init={}/{} prepared_fallbacks={} prepared_fallback_reasons=[{}] generic={} generic_handlers=[{}] thumb_load_store_shapes=[{}] thumb_block_shapes=[{}] active_tail_generic={} runtime_safe_generic={} runtime_safe_stitches={} (register_run={}, instruction={}, direct_safe_instruction={}, generic_instruction={}) direct_safe_run_candidates={}/{}/max{} bulk_plan_probes={}/{} fill:{} copy:{} bytes:{}/max{} guards=pass:{},fail:{} guard_fails=[{}] exec_candidates={}/{}/max{} exec_prepared_fill={} exec_prepared_copy={} exec_fallbacks={} preproved_runtime_safe_cursors={}/{}/max{} preproved_runtime_safe_runs={}/{}/max{} preproved_direct_safe_cursors={}/{}/max{} proof_miss={} preproved_direct_safe_candidates={}/{}/max{} direct_safe_successors=prepared:{},hit:{},miss:{} direct_safe_span_runs={}/{}/max{} preproved_direct_safe_span_runs={}/{}/max{} stops=[{}] register_only={} register_only_runs={}/{} register_only_miss_handlers=[{}] register_only_tls_miss_shapes=[{}] register_only_tbdt_miss_shapes=[{}] direct_safe={} standard_preproved_tail={}/{}/max{} direct_safe_missing_handlers=[{}] direct_safe_tls_missing_shapes=[{}] direct_safe_tls_shape_reasons=[{}] direct_safe_tls_shape_regions=[{}] direct_safe_tls_io=[{}] direct_safe_tbdt_missing_shapes=[{}] direct_safe_tbdt_shape_reasons=[{}] direct_safe_tbdt_shape_regions=[{}] direct_safe_miss_reasons=[{}] direct_safe_miss_regions=[{}] direct_safe_miss_io=[{}] direct_safe_miss_io_offsets=[{}] direct_safe_miss_io_offsets_load=[{}] direct_safe_miss_io_offsets_store=[{}] direct_safe_store_fences=[{}] direct_safe_miss_widths=[{}] quiet_queries={} proven_flushes={}/{} generic_runtime={} generic_sources=no_proof:{},rejected_proof:{},post_dma:{},audio_unsafe:{} post_dma_proof=with:{},without:{} post_dma_dma_effective=[{}] post_dma_dma_aligned=[{}] post_dma_dma_alignment=[{}] post_dma_dma_pending=[{}] post_dma_dma_control=[{}] no_proof_handlers=[{}] no_proof_tls_shapes=[{}] no_proof_tls_shape_regions=[{}] no_proof_tls_io=[{}] no_proof_dma_effective=[{}] no_proof_dma_aligned=[{}] no_proof_dma_alignment=[{}] no_proof_dma_pending=[{}] no_proof_dma_control=[{}] rejected_proof_handlers=[{}] rejected_proof_reasons=[{}] rejected_proof_sources=[{}] exact_runtime={} scheduler_only={} live_reconcile={} live_sources=[{}] decode_cache={}/{} rom_decode_cache={}/{} shared_rom_decode_pages=hit:{},publish:{} block_cache={}/{} rom_block_cache={}/{} block_compile={}/{}/{} rom_block_compile={}/{}/{} tail_cursor={}/{} fallbacks=[{}]",
+            "  perf: arm7tdmi_counters={} prepared_entries=lookups:{},hits:{},activation_misses:{} prepared_exec={}/{}/max{} prepared_payload={}/{}/max{} table_init={}/{} fill={}/{} copy={}/{} prepared_fallbacks={} prepared_fallback_reasons=[{}] generic={} generic_handlers=[{}] thumb_load_store_shapes=[{}] thumb_block_shapes=[{}] active_tail_generic={} runtime_safe_generic={} runtime_safe_stitches={} (register_run={}, instruction={}, direct_safe_instruction={}, generic_instruction={}) direct_safe_run_candidates={}/{}/max{} bulk_plan_probes={}/{} fill:{} copy:{} bytes:{}/max{} guards=pass:{},fail:{} guard_fails=[{}] exec_candidates={}/{}/max{} exec_prepared_fill={} exec_prepared_copy={} exec_fallbacks={} preproved_runtime_safe_cursors={}/{}/max{} preproved_runtime_safe_runs={}/{}/max{} preproved_direct_safe_cursors={}/{}/max{} proof_miss={} preproved_direct_safe_candidates={}/{}/max{} direct_safe_successors=prepared:{},hit:{},miss:{} direct_safe_span_runs={}/{}/max{} preproved_direct_safe_span_runs={}/{}/max{} stops=[{}] register_only={} register_only_runs={}/{} register_only_miss_handlers=[{}] register_only_tls_miss_shapes=[{}] register_only_tbdt_miss_shapes=[{}] direct_safe={} standard_preproved_tail={}/{}/max{} direct_safe_missing_handlers=[{}] direct_safe_tls_missing_shapes=[{}] direct_safe_tls_shape_reasons=[{}] direct_safe_tls_shape_regions=[{}] direct_safe_tls_io=[{}] direct_safe_tbdt_missing_shapes=[{}] direct_safe_tbdt_shape_reasons=[{}] direct_safe_tbdt_shape_regions=[{}] direct_safe_miss_reasons=[{}] direct_safe_miss_regions=[{}] direct_safe_miss_io=[{}] direct_safe_miss_io_offsets=[{}] direct_safe_miss_io_offsets_load=[{}] direct_safe_miss_io_offsets_store=[{}] direct_safe_store_fences=[{}] direct_safe_miss_widths=[{}] quiet_queries={} proven_flushes={}/{} generic_runtime={} generic_sources=no_proof:{},rejected_proof:{},post_dma:{},audio_unsafe:{} post_dma_proof=with:{},without:{} post_dma_dma_effective=[{}] post_dma_dma_aligned=[{}] post_dma_dma_alignment=[{}] post_dma_dma_pending=[{}] post_dma_dma_control=[{}] no_proof_handlers=[{}] no_proof_tls_shapes=[{}] no_proof_tls_shape_regions=[{}] no_proof_tls_io=[{}] no_proof_dma_effective=[{}] no_proof_dma_aligned=[{}] no_proof_dma_alignment=[{}] no_proof_dma_pending=[{}] no_proof_dma_control=[{}] rejected_proof_handlers=[{}] rejected_proof_reasons=[{}] rejected_proof_sources=[{}] exact_runtime={} scheduler_only={} live_reconcile={} live_sources=[{}] decode_cache={}/{} rom_decode_cache={}/{} shared_rom_decode_pages=hit:{},publish:{} block_cache={}/{} rom_block_cache={}/{} block_compile={}/{}/{} rom_block_compile={}/{}/{} tail_cursor={}/{} fallbacks=[{}]",
             runtime_diagnostics.arm7tdmi_performance_counters_enabled,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_lookup_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_hit_count,
@@ -2190,6 +2208,10 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_max_transfer_byte_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_table_init_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_table_init_transfer_byte_count,
+            runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_fill_count,
+            runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_fill_transfer_byte_count,
+            runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_copy_count,
+            runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_copy_transfer_byte_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_fallback_count,
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_fallback_reason_counts, 6),
             runtime_diagnostics.arm7tdmi_generic_cached_dispatch_instruction_count,
@@ -2391,9 +2413,11 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_fallback_reason_counts, 5),
         );
         println!(
-            "  perf: prepared_compression payload_bytes={} payload_runs={} avg_instr_per_run={} useful_runs={}/{} one_to_one_runs={} saved_dispatches={} run_lengths=[{}]",
+            "  perf: prepared_compression payload_bytes={} payload_runs={} fill_bytes={} copy_bytes={} avg_instr_per_run={} useful_runs={}/{} one_to_one_runs={} saved_dispatches={} run_lengths=[{}]",
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_transfer_byte_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_execution_count,
+            runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_fill_transfer_byte_count,
+            runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_copy_transfer_byte_count,
             format_decimal_ratio(
                 runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_instruction_count,
                 runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_count,

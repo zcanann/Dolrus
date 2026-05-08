@@ -353,6 +353,10 @@ fn prepared_dense_memory_entry_executes_imported_bulk_fill_plan() {
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 2);
+    assert_eq!(counters.prepared_effect_block_payload_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_payload_transfer_byte_count(), 8);
+    assert_eq!(counters.prepared_effect_block_payload_fill_count(), 1);
+    assert_eq!(counters.prepared_effect_block_payload_fill_transfer_byte_count(), 8);
     assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_fill_count(), 1);
     assert_eq!(
         counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_transfer_byte_count(),

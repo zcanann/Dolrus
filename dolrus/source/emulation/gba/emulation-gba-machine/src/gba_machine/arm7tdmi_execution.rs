@@ -4992,6 +4992,8 @@ impl GbaMachine {
 
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_entry_execution(executed_instruction_count);
+        self.arm7tdmi_performance_counters
+            .record_prepared_effect_block_payload_fill_execution(prepared_fill.transfer_byte_count());
         Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
             total_cycle_count,
             executed_instruction_count,
@@ -5140,6 +5142,8 @@ impl GbaMachine {
 
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_entry_execution(executed_instruction_count);
+        self.arm7tdmi_performance_counters
+            .record_prepared_effect_block_payload_copy_execution(prepared_copy.transfer_byte_count());
         Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
             total_cycle_count,
             executed_instruction_count,
@@ -5262,6 +5266,8 @@ impl GbaMachine {
             None
         };
 
+        self.arm7tdmi_performance_counters
+            .record_prepared_effect_block_payload_fill_execution(prepared_fill.transfer_byte_count());
         Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
             total_cycle_count,
             executed_instruction_count,
@@ -5435,6 +5441,8 @@ impl GbaMachine {
             None
         };
 
+        self.arm7tdmi_performance_counters
+            .record_prepared_effect_block_payload_copy_execution(prepared_copy.transfer_byte_count());
         Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
             total_cycle_count,
             executed_instruction_count,
