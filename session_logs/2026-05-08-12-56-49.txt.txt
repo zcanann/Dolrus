@@ -1,0 +1,24 @@
+Session: 2026-05-08 12:56:49
+
+Focus:
+- Finish the safe-IO store extraction by moving execution entry points out of arm7tdmi_execution.rs.
+
+Changes:
+- Moved safe-IO ARM halfword store active-tail execution into arm7tdmi_safe_io_store.rs.
+- Moved safe-IO Thumb single-store active-tail execution into arm7tdmi_safe_io_store.rs.
+- Moved safe-IO Thumb block-store active-tail execution into arm7tdmi_safe_io_store.rs.
+- Widened the trusted active-tail cursor consumption helper to gba_machine scope so extracted execution paths can share it.
+
+Result:
+- Safe-IO store planning, eligibility, and active-tail execution now live in one module.
+- arm7tdmi_execution.rs no longer owns the safe-IO store execution bodies.
+- This leaves the main execution file focused more on dispatch and the remaining direct-safe/register-only paths.
+
+Verification:
+- cargo fmt
+- cargo check -p emulation-gba-machine
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Continue extracting direct-safe memory execution helpers or split register-only cached/effect-tape execution into dedicated modules.
