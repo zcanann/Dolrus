@@ -1259,6 +1259,11 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     prepared_effect_block_entry_execution_instruction_count: u64,
     prepared_effect_block_entry_execution_max_instruction_count: u64,
     prepared_effect_block_entry_execution_instruction_bucket_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_RUN_LENGTH_BUCKET_COUNT],
+    prepared_effect_block_payload_execution_count: u64,
+    prepared_effect_block_payload_transfer_byte_count: u64,
+    prepared_effect_block_payload_max_transfer_byte_count: u64,
+    prepared_effect_block_payload_table_init_count: u64,
+    prepared_effect_block_payload_table_init_transfer_byte_count: u64,
     prepared_effect_block_entry_fallback_count: u64,
     prepared_effect_block_entry_fallback_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT],
     active_block_tail_generic_instruction_count: u64,
@@ -1457,6 +1462,26 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         &self
     ) -> &[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_RUN_LENGTH_BUCKET_COUNT] {
         &self.prepared_effect_block_entry_execution_instruction_bucket_counts
+    }
+
+    pub const fn prepared_effect_block_payload_execution_count(self) -> u64 {
+        self.prepared_effect_block_payload_execution_count
+    }
+
+    pub const fn prepared_effect_block_payload_transfer_byte_count(self) -> u64 {
+        self.prepared_effect_block_payload_transfer_byte_count
+    }
+
+    pub const fn prepared_effect_block_payload_max_transfer_byte_count(self) -> u64 {
+        self.prepared_effect_block_payload_max_transfer_byte_count
+    }
+
+    pub const fn prepared_effect_block_payload_table_init_count(self) -> u64 {
+        self.prepared_effect_block_payload_table_init_count
+    }
+
+    pub const fn prepared_effect_block_payload_table_init_transfer_byte_count(self) -> u64 {
+        self.prepared_effect_block_payload_table_init_transfer_byte_count
     }
 
     pub const fn prepared_effect_block_entry_fallback_count(self) -> u64 {
@@ -2252,6 +2277,30 @@ impl GbaMachineArm7tdmiPerformanceCounters {
             let bucket = GbaMachineArm7tdmiPreparedEffectBlockRunLengthBucket::from_instruction_count(instruction_count).index();
             self.prepared_effect_block_entry_execution_instruction_bucket_counts[bucket] =
                 self.prepared_effect_block_entry_execution_instruction_bucket_counts[bucket].saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_prepared_effect_block_payload_table_init_execution(
+        &mut self,
+        transfer_byte_count: u64,
+    ) {
+        if self.enabled && transfer_byte_count != 0 {
+            self.prepared_effect_block_payload_execution_count = self
+                .prepared_effect_block_payload_execution_count
+                .saturating_add(1);
+            self.prepared_effect_block_payload_transfer_byte_count = self
+                .prepared_effect_block_payload_transfer_byte_count
+                .saturating_add(transfer_byte_count);
+            self.prepared_effect_block_payload_max_transfer_byte_count = self
+                .prepared_effect_block_payload_max_transfer_byte_count
+                .max(transfer_byte_count);
+            self.prepared_effect_block_payload_table_init_count = self
+                .prepared_effect_block_payload_table_init_count
+                .saturating_add(1);
+            self.prepared_effect_block_payload_table_init_transfer_byte_count = self
+                .prepared_effect_block_payload_table_init_transfer_byte_count
+                .saturating_add(transfer_byte_count);
         }
     }
 
@@ -3634,6 +3683,29 @@ mod tests {
         assert_eq!(counters.rom_block_cache_lookup_count(), 0);
         assert_eq!(counters.block_compile_attempt_count(), 0);
         assert_eq!(counters.rom_block_compile_attempt_count(), 0);
+    }
+
+    #[test]
+    fn prepared_payload_counters_reset_while_preserving_enabled_flag() {
+        let mut counters = GbaMachineArm7tdmiPerformanceCounters::default();
+        counters.set_enabled(true);
+
+        counters.record_prepared_effect_block_payload_table_init_execution(12);
+
+        assert_eq!(counters.prepared_effect_block_payload_execution_count(), 1);
+        assert_eq!(counters.prepared_effect_block_payload_transfer_byte_count(), 12);
+        assert_eq!(counters.prepared_effect_block_payload_max_transfer_byte_count(), 12);
+        assert_eq!(counters.prepared_effect_block_payload_table_init_count(), 1);
+        assert_eq!(counters.prepared_effect_block_payload_table_init_transfer_byte_count(), 12);
+
+        counters.reset_counts();
+
+        assert!(counters.enabled());
+        assert_eq!(counters.prepared_effect_block_payload_execution_count(), 0);
+        assert_eq!(counters.prepared_effect_block_payload_transfer_byte_count(), 0);
+        assert_eq!(counters.prepared_effect_block_payload_max_transfer_byte_count(), 0);
+        assert_eq!(counters.prepared_effect_block_payload_table_init_count(), 0);
+        assert_eq!(counters.prepared_effect_block_payload_table_init_transfer_byte_count(), 0);
     }
 
     #[test]

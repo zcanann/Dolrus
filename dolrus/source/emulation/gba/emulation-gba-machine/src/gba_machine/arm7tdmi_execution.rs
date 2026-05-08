@@ -4704,8 +4704,11 @@ impl GbaMachine {
         }
 
         let executed_instruction_count = memory_effect_layout.transfer_count();
+        let transfer_byte_count = u64::from(executed_instruction_count).saturating_mul(u64::from(access_byte_width));
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_entry_execution(executed_instruction_count);
+        self.arm7tdmi_performance_counters
+            .record_prepared_effect_block_payload_table_init_execution(transfer_byte_count);
         Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
             total_cycle_count,
             executed_instruction_count,

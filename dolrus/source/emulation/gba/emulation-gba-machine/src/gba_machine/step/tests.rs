@@ -379,6 +379,7 @@ fn prepared_dense_memory_entry_executes_table_init_from_imported_layout() {
             EffectGraphMemoryEffectLayout::table_init(2, (1u16 << 1) | (1u16 << 3), 1 | (3 << 4), 4, 2, 4),
         ),
     ]);
+    machine.set_execution_diagnostics_enabled(false);
     initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
@@ -408,6 +409,11 @@ fn prepared_dense_memory_entry_executes_table_init_from_imported_layout() {
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 2);
+    assert_eq!(counters.prepared_effect_block_payload_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_payload_transfer_byte_count(), 8);
+    assert_eq!(counters.prepared_effect_block_payload_max_transfer_byte_count(), 8);
+    assert_eq!(counters.prepared_effect_block_payload_table_init_count(), 1);
+    assert_eq!(counters.prepared_effect_block_payload_table_init_transfer_byte_count(), 8);
     assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
 }
 

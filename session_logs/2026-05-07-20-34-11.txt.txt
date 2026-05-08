@@ -1,0 +1,26 @@
+Goal:
+- Promote deterministic prepared-effect payload work as a first-class KPI.
+
+Changes:
+- Added prepared effect-block payload counters in `emulation-gba-machine`.
+- The counters track total payload executions, total payload bytes, max bytes per payload run, and table-init-specific runs/bytes.
+- The opcode-free prepared table-init executor now records payload bytes after a successful direct-safe layout execution.
+- Headless boot-smoke reporting now puts `prepared_payload_bytes`, payload runs, max payload bytes, and table-init bytes at the front of the headline KPI line.
+- The existing dispatch-compression counters remain available as supporting diagnostics rather than the primary signal.
+- Tightened the table-init executor coverage so the test disables diagnostics and proves the real layout-driven executor records payload work.
+
+Why:
+- Dispatch reduction alone can look healthy while still leaving most work in scalar instruction execution.
+- Payload bytes are deterministic, host-load-independent, and much closer to the owner-meaningful question: did an analyzed effect block actually do useful memory work?
+- This gives future fill/copy/block-transfer executors a shared KPI surface to move upward.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_dense_memory_entry_executes_table_init_from_imported_layout -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_payload_counters_reset_while_preserving_enabled_flag -- --nocapture`
+- `cargo test -p app-headless boot_smoke_command -- --nocapture`
+- `cargo test --workspace`
+
+Next:
+- Extend payload counters beyond table-init to prepared fill/copy/block-transfer executors.
+- Convert more prepared memory paths away from cached opcode replay and into layout-driven executors.
+- Keep payload bytes/runs as the top KPI, with dispatch savings and wall-clock timing as lower-confidence supporting metrics.
