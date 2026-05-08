@@ -1,0 +1,35 @@
+Session: 2026-05-08 12:15:11
+
+Focus:
+- Continue the GBA effect execution structural rework by shrinking `arm7tdmi_execution.rs`.
+- Keep moving pure helper and diagnostic code into named modules so the future prepared/effect-block backend can reuse small surfaces instead of depending on the monolithic execution file.
+
+Changes:
+- Added `arm7tdmi_direct_safe_load_value.rs` for direct-safe load result normalization:
+  - Thumb register-offset signed load sign extension.
+  - ARM halfword/signed load result handling, including odd-address signed halfword behavior.
+- Added `arm7tdmi_dma_store_target.rs` for DMA register store target classification:
+  - Halfword store target detection.
+  - Word store target detection.
+  - Local `Control` versus `Setup` target enum.
+- Added `arm7tdmi_direct_safe_memory_plan_miss.rs` for direct-safe memory-plan miss diagnostics:
+  - Miss diagnostic value object.
+  - Memory-plan kind to load/store miss-effect classification.
+  - Load/store surface miss region classification.
+- Updated `gba_machine.rs` to register the new modules.
+- Updated `arm7tdmi_execution.rs` to consume those modules and removed the local helper/type blocks.
+
+Result:
+- `arm7tdmi_execution.rs` is less responsible for helper classification and value normalization.
+- Direct-safe helper logic now has clearer homes that fit the ongoing analysis/IR/optimization/execution split.
+- This keeps pressure on the current bottleneck: making the effect/prepared architecture easier to migrate and expand beyond the current tiny prepared-instruction share.
+
+Verification:
+- `cargo check -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Continue splitting direct-safe proof/execution routines by memory-plan family.
+- Consider extracting Thumb load/store operation classification helpers.
+- Consider moving register-only cached execution helper data/op dispatch into named modules before prepared op-tape work.

@@ -49,6 +49,12 @@ use super::arm7tdmi_block_transfer_execution_plan::{
 use super::arm7tdmi_block_transfer_load_proof_set::{empty_direct_safe_arm_block_transfer_load_proofs, empty_direct_safe_thumb_block_transfer_load_proofs};
 use super::arm7tdmi_condition_failed_memory_plan::active_tail_cursor_is_condition_failed_arm_memory_plan;
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind, DecodedMemoryKind};
+use super::arm7tdmi_direct_safe_load_value::{direct_safe_arm_halfword_signed_load_value, direct_safe_thumb_register_offset_load_value};
+use super::arm7tdmi_direct_safe_memory_plan_miss::{
+    GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic, classify_direct_safe_load_plan_surface_miss_reason,
+    classify_direct_safe_store_plan_surface_miss_reason, direct_safe_memory_plan_missing_effect_kind,
+};
+use super::arm7tdmi_dma_store_target::{GbaMachineArm7tdmiDmaRegisterStoreTarget, dma_halfword_store_target, dma_word_store_target};
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
 use super::arm7tdmi_performance_handler_kind::performance_handler_kind;
 use super::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefetchedOpcodeState;
@@ -65,9 +71,7 @@ use super::arm7tdmi_timing::{
 use super::hle_software_interrupt::{decode_hle_arm_software_interrupt, decode_hle_thumb_software_interrupt};
 use super::mmio_ownership::{GbaMachineOwnedMmioHalfwordKind, machine_owned_mmio_halfword_kind};
 use crate::gba_machine_arm7tdmi_instruction_step::{GbaMachineArm7tdmiInstructionExecutionOutcome, GbaMachineArm7tdmiInstructionStep};
-use crate::gba_machine_arm7tdmi_performance_counters::{
-    GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason,
-};
+use crate::gba_machine_arm7tdmi_performance_counters::{GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason};
 
 const ARM_BLOCK_DATA_TRANSFER_CLASS_MASK: u32 = 0x0E00_0000;
 const ARM_BLOCK_DATA_TRANSFER_CLASS_BITS: u32 = 0x0800_0000;
@@ -112,95 +116,6 @@ const THUMB_CONDITIONAL_BRANCH_CONDITION_MASK: u32 = 0x0000_0F00;
 const ARM_PROGRAM_STATUS_TRANSFER_SAVED_STATUS_REGISTER_BIT: u32 = 1 << 22;
 const ARM_PROGRAM_STATUS_TRANSFER_CONTROL_FIELD_BIT: u32 = 1 << 16;
 const ARM_PROGRAM_STATUS_TRANSFER_FLAGS_FIELD_BIT: u32 = 1 << 19;
-const THUMB_REGISTER_OFFSET_LOAD_STORE_CLASS_MASK: u16 = 0xF200;
-const THUMB_REGISTER_OFFSET_HALFWORD_SIGNED_CLASS_BITS: u16 = 0x5200;
-const THUMB_REGISTER_OFFSET_SIGNED_HALFWORD_BIT: u16 = 1 << 11;
-const THUMB_REGISTER_OFFSET_SIGNED_LOAD_BIT: u16 = 1 << 10;
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic {
-    reason: GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason,
-    address: Option<u32>,
-    access_width: Option<Arm7tdmiMemoryAccessWidth>,
-}
-
-impl GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic {
-    const fn new(
-        reason: GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason,
-        address: Option<u32>,
-        access_width: Option<Arm7tdmiMemoryAccessWidth>,
-    ) -> Self {
-        Self { reason, address, access_width }
-    }
-}
-
-fn direct_safe_thumb_register_offset_load_value(
-    opcode_bits: u16,
-    loaded_value: u32,
-) -> u32 {
-    if opcode_bits & THUMB_REGISTER_OFFSET_LOAD_STORE_CLASS_MASK != THUMB_REGISTER_OFFSET_HALFWORD_SIGNED_CLASS_BITS
-        || opcode_bits & THUMB_REGISTER_OFFSET_SIGNED_LOAD_BIT == 0
-    {
-        return loaded_value;
-    }
-
-    if opcode_bits & THUMB_REGISTER_OFFSET_SIGNED_HALFWORD_BIT == 0 {
-        sign_extend_direct_safe_byte(loaded_value as u8)
-    } else {
-        sign_extend_direct_safe_halfword(loaded_value as u16)
-    }
-}
-
-fn direct_safe_arm_halfword_signed_load_value(
-    opcode_bits: u32,
-    load_address: u32,
-    loaded_value: u32,
-) -> Result<u32, DolrusError> {
-    let Some(opcode) = decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(opcode_bits) else {
-        return Err(DolrusError::new(
-            "gba machine direct-safe ARM halfword/signed load plan could not decode during execution",
-        ));
-    };
-    Ok(match opcode {
-        Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadHalfword { .. } => loaded_value,
-        Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedByte { .. } => sign_extend_direct_safe_byte(loaded_value as u8),
-        Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedHalfword { .. } => {
-            if load_address & 1 != 0 {
-                sign_extend_direct_safe_byte(loaded_value as u8)
-            } else {
-                sign_extend_direct_safe_halfword(loaded_value as u16)
-            }
-        }
-        Arm7tdmiArmHalfwordSignedDataTransferOpcode::StoreHalfword { .. } => {
-            return Err(DolrusError::new(
-                "gba machine direct-safe ARM halfword/signed load plan decoded as a store during execution",
-            ));
-        }
-    })
-}
-
-const fn direct_safe_memory_plan_missing_effect_kind(
-    memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind
-) -> Option<GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind> {
-    match memory_plan_kind {
-        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate
-        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset
-        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
-        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset
-        | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
-        | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
-        | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => Some(GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind::Load),
-        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreImmediate
-        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreRegisterOffset
-        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate
-        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset
-        | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset
-        | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset => Some(GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind::Store),
-        GbaMachineArm7tdmiBlockMemoryPlanKind::None
-        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmBlockDataTransfer
-        | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbBlockDataTransfer => None,
-    }
-}
-
 fn condition_failed_branch_execution_outcome(
     cached_decoded_instruction: CachedDecodedInstruction,
     execution_mode: ArmExecutionMode,
@@ -239,14 +154,6 @@ fn thumb_branch_condition_failed(
     }
 
     Ok(!ArmCondition::from_bits(raw_condition_bits)?.is_met(program_status_register))
-}
-
-fn sign_extend_direct_safe_byte(value: u8) -> u32 {
-    i32::from(value as i8) as u32
-}
-
-fn sign_extend_direct_safe_halfword(value: u16) -> u32 {
-    i32::from(value as i16) as u32
 }
 
 const fn interrupt_control_halfword_store_can_execute_in_active_tail(store_address: u32) -> bool {
@@ -316,7 +223,7 @@ fn dma_halfword_store_requires_post_instruction_dma_service(
     let Some((channel_id, target)) = dma_halfword_store_target(store_address) else {
         return false;
     };
-    if target != DmaRegisterStoreTarget::Control {
+    if target != GbaMachineArm7tdmiDmaRegisterStoreTarget::Control {
         return false;
     }
     let stored_control = GbaDmaControl::new(stored_value).masked_for_channel(channel_id);
@@ -330,7 +237,7 @@ fn dma_word_store_requires_post_instruction_dma_service(
     let Some((channel_id, target)) = dma_word_store_target(store_address) else {
         return false;
     };
-    if target != DmaRegisterStoreTarget::Control {
+    if target != GbaMachineArm7tdmiDmaRegisterStoreTarget::Control {
         return false;
     }
     let stored_control = GbaDmaControl::new((stored_value >> 16) as u16).masked_for_channel(channel_id);
@@ -344,7 +251,7 @@ fn dma_halfword_store_requires_runtime_flush_after_store(
     let Some((channel_id, target)) = dma_halfword_store_target(store_address) else {
         return false;
     };
-    if target == DmaRegisterStoreTarget::Setup {
+    if target == GbaMachineArm7tdmiDmaRegisterStoreTarget::Setup {
         return true;
     }
     let stored_control = GbaDmaControl::new(stored_value).masked_for_channel(channel_id);
@@ -358,7 +265,7 @@ fn dma_word_store_requires_runtime_flush_after_store(
     let Some((channel_id, target)) = dma_word_store_target(store_address) else {
         return false;
     };
-    if target == DmaRegisterStoreTarget::Setup {
+    if target == GbaMachineArm7tdmiDmaRegisterStoreTarget::Setup {
         return true;
     }
     let stored_control = GbaDmaControl::new((stored_value >> 16) as u16).masked_for_channel(channel_id);
@@ -3099,13 +3006,13 @@ impl GbaMachine {
             return Ok(false);
         };
         match target {
-            DmaRegisterStoreTarget::Control => {
+            GbaMachineArm7tdmiDmaRegisterStoreTarget::Control => {
                 let stored_control = GbaDmaControl::new(stored_value).masked_for_channel(channel_id);
                 Ok(!stored_control.enabled()
                     || stored_control.timing() == GbaDmaTransferTiming::Immediate
                     || self.dma_delayed_control_store_can_execute_in_active_tail(channel_id)?)
             }
-            DmaRegisterStoreTarget::Setup => self.dma_setup_store_can_execute_in_active_tail(channel_id),
+            GbaMachineArm7tdmiDmaRegisterStoreTarget::Setup => self.dma_setup_store_can_execute_in_active_tail(channel_id),
         }
     }
 
@@ -3122,13 +3029,13 @@ impl GbaMachine {
         };
 
         match target {
-            DmaRegisterStoreTarget::Control => {
+            GbaMachineArm7tdmiDmaRegisterStoreTarget::Control => {
                 let stored_control = GbaDmaControl::new((stored_value >> 16) as u16).masked_for_channel(channel_id);
                 Ok(!stored_control.enabled()
                     || stored_control.timing() == GbaDmaTransferTiming::Immediate
                     || self.dma_delayed_control_store_can_execute_in_active_tail(channel_id)?)
             }
-            DmaRegisterStoreTarget::Setup => self.dma_setup_store_can_execute_in_active_tail(channel_id),
+            GbaMachineArm7tdmiDmaRegisterStoreTarget::Setup => self.dma_setup_store_can_execute_in_active_tail(channel_id),
         }
     }
 
@@ -5144,59 +5051,6 @@ const fn thumb_load_store_operation_is_direct_safe_store(operation: Arm7tdmiThum
     )
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum DmaRegisterStoreTarget {
-    Control,
-    Setup,
-}
-
-fn dma_halfword_store_target(store_address: u32) -> Option<(GbaDmaChannelId, DmaRegisterStoreTarget)> {
-    let register_offset = store_address
-        .checked_sub(GBA_IO_START_ADDRESS)
-        .and_then(|local_address| u16::try_from(local_address).ok())?;
-    for channel_id in GbaDmaChannelId::ALL {
-        if register_offset == channel_id.control_register_offset() {
-            return Some((channel_id, DmaRegisterStoreTarget::Control));
-        }
-
-        let (source_low_offset, source_high_offset) = channel_id.source_register_offsets();
-        let (destination_low_offset, destination_high_offset) = channel_id.destination_register_offsets();
-        if register_offset == source_low_offset
-            || register_offset == source_high_offset
-            || register_offset == destination_low_offset
-            || register_offset == destination_high_offset
-            || register_offset == channel_id.transfer_unit_count_register_offset()
-        {
-            return Some((channel_id, DmaRegisterStoreTarget::Setup));
-        }
-    }
-
-    None
-}
-
-fn dma_word_store_target(store_address: u32) -> Option<(GbaDmaChannelId, DmaRegisterStoreTarget)> {
-    let register_offset = store_address
-        .checked_sub(GBA_IO_START_ADDRESS)
-        .and_then(|local_address| u16::try_from(local_address).ok())?;
-    for channel_id in GbaDmaChannelId::ALL {
-        let (source_low_offset, _) = channel_id.source_register_offsets();
-        if register_offset == source_low_offset {
-            return Some((channel_id, DmaRegisterStoreTarget::Setup));
-        }
-
-        let (destination_low_offset, _) = channel_id.destination_register_offsets();
-        if register_offset == destination_low_offset {
-            return Some((channel_id, DmaRegisterStoreTarget::Setup));
-        }
-
-        if register_offset == channel_id.transfer_unit_count_register_offset() {
-            return Some((channel_id, DmaRegisterStoreTarget::Control));
-        }
-    }
-
-    None
-}
-
 fn direct_safe_arm_indexed_transfer_address(
     base_address: u32,
     offset_value: u32,
@@ -5206,24 +5060,6 @@ fn direct_safe_arm_indexed_transfer_address(
         base_address.wrapping_add(offset_value)
     } else {
         base_address.wrapping_sub(offset_value)
-    }
-}
-
-const fn classify_direct_safe_load_plan_surface_miss_reason(
-    address: u32,
-    _access_width: Arm7tdmiMemoryAccessWidth,
-) -> GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason {
-    match address >> 24 {
-        0x02 | 0x03 => GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::SurfaceUnavailable,
-        0x08..=0x0C => GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::SurfaceUnavailable,
-        _ => GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedRegion,
-    }
-}
-
-const fn classify_direct_safe_store_plan_surface_miss_reason(address: u32) -> GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason {
-    match address >> 24 {
-        0x02 | 0x03 => GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::SurfaceUnavailable,
-        _ => GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason::UnsupportedRegion,
     }
 }
 
