@@ -1268,6 +1268,8 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     prepared_effect_block_payload_fill_transfer_byte_count: u64,
     prepared_effect_block_payload_copy_count: u64,
     prepared_effect_block_payload_copy_transfer_byte_count: u64,
+    prepared_effect_block_payload_block_transfer_count: u64,
+    prepared_effect_block_payload_block_transfer_byte_count: u64,
     prepared_effect_block_entry_fallback_count: u64,
     prepared_effect_block_entry_fallback_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT],
     active_block_tail_generic_instruction_count: u64,
@@ -1502,6 +1504,14 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn prepared_effect_block_payload_copy_transfer_byte_count(self) -> u64 {
         self.prepared_effect_block_payload_copy_transfer_byte_count
+    }
+
+    pub const fn prepared_effect_block_payload_block_transfer_count(self) -> u64 {
+        self.prepared_effect_block_payload_block_transfer_count
+    }
+
+    pub const fn prepared_effect_block_payload_block_transfer_byte_count(self) -> u64 {
+        self.prepared_effect_block_payload_block_transfer_byte_count
     }
 
     pub const fn prepared_effect_block_entry_fallback_count(self) -> u64 {
@@ -2357,6 +2367,21 @@ impl GbaMachineArm7tdmiPerformanceCounters {
             self.prepared_effect_block_payload_copy_count = self.prepared_effect_block_payload_copy_count.saturating_add(1);
             self.prepared_effect_block_payload_copy_transfer_byte_count = self
                 .prepared_effect_block_payload_copy_transfer_byte_count
+                .saturating_add(transfer_byte_count);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_prepared_effect_block_payload_block_transfer_execution(
+        &mut self,
+        transfer_byte_count: u64,
+    ) {
+        if self.record_prepared_effect_block_payload_execution(transfer_byte_count) {
+            self.prepared_effect_block_payload_block_transfer_count = self
+                .prepared_effect_block_payload_block_transfer_count
+                .saturating_add(1);
+            self.prepared_effect_block_payload_block_transfer_byte_count = self
+                .prepared_effect_block_payload_block_transfer_byte_count
                 .saturating_add(transfer_byte_count);
         }
     }
@@ -3750,16 +3775,19 @@ mod tests {
         counters.record_prepared_effect_block_payload_table_init_execution(12);
         counters.record_prepared_effect_block_payload_fill_execution(16);
         counters.record_prepared_effect_block_payload_copy_execution(20);
+        counters.record_prepared_effect_block_payload_block_transfer_execution(24);
 
-        assert_eq!(counters.prepared_effect_block_payload_execution_count(), 3);
-        assert_eq!(counters.prepared_effect_block_payload_transfer_byte_count(), 48);
-        assert_eq!(counters.prepared_effect_block_payload_max_transfer_byte_count(), 20);
+        assert_eq!(counters.prepared_effect_block_payload_execution_count(), 4);
+        assert_eq!(counters.prepared_effect_block_payload_transfer_byte_count(), 72);
+        assert_eq!(counters.prepared_effect_block_payload_max_transfer_byte_count(), 24);
         assert_eq!(counters.prepared_effect_block_payload_table_init_count(), 1);
         assert_eq!(counters.prepared_effect_block_payload_table_init_transfer_byte_count(), 12);
         assert_eq!(counters.prepared_effect_block_payload_fill_count(), 1);
         assert_eq!(counters.prepared_effect_block_payload_fill_transfer_byte_count(), 16);
         assert_eq!(counters.prepared_effect_block_payload_copy_count(), 1);
         assert_eq!(counters.prepared_effect_block_payload_copy_transfer_byte_count(), 20);
+        assert_eq!(counters.prepared_effect_block_payload_block_transfer_count(), 1);
+        assert_eq!(counters.prepared_effect_block_payload_block_transfer_byte_count(), 24);
 
         counters.reset_counts();
 
@@ -3773,6 +3801,8 @@ mod tests {
         assert_eq!(counters.prepared_effect_block_payload_fill_transfer_byte_count(), 0);
         assert_eq!(counters.prepared_effect_block_payload_copy_count(), 0);
         assert_eq!(counters.prepared_effect_block_payload_copy_transfer_byte_count(), 0);
+        assert_eq!(counters.prepared_effect_block_payload_block_transfer_count(), 0);
+        assert_eq!(counters.prepared_effect_block_payload_block_transfer_byte_count(), 0);
     }
 
     #[test]

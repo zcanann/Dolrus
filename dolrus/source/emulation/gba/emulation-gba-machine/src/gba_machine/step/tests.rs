@@ -430,11 +430,16 @@ fn prepared_block_memory_entry_accepts_hot_thumb_store_multiple_shape() {
     rom_bytes[2..4].copy_from_slice(&0xE7FEu16.to_le_bytes());
     let mut machine = GbaMachine::new().unwrap();
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
-    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(
-        ENTRY_ADDRESS,
-        ArmExecutionMode::Thumb,
-        1,
-    )]);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            EffectGraphMemoryEffectLayout::block_memory_with_kind(EffectGraphMemoryEffectKind::BlockWrite, 1, 1, 0, 4, 1),
+        ),
+    ]);
+    machine.set_execution_diagnostics_enabled(false);
     initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
@@ -459,12 +464,11 @@ fn prepared_block_memory_entry_accepts_hot_thumb_store_multiple_shape() {
 
     assert_eq!(prepared_run_step.executed_instruction_count(), 1);
     assert_eq!(read_word(&machine, STORE_ADDRESS), 0x1122_3344);
-    assert_eq!(
-        machine
-            .arm7tdmi_performance_counters()
-            .prepared_effect_block_entry_fallback_count(),
-        0
-    );
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), STORE_ADDRESS + 4);
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_payload_block_transfer_count(), 1);
+    assert_eq!(counters.prepared_effect_block_payload_block_transfer_byte_count(), 4);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
 }
 
 #[test]

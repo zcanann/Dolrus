@@ -1,0 +1,35 @@
+Goal:
+- Execute the first analyzed block-transfer layout through the prepared effect-block front door and include its bytes in the promoted deterministic payload KPI.
+
+Changes:
+- Added a memory-effect mask to `EffectGraphMemoryEffectLayout` so prepared layouts can preserve read/write/block direction instead of only register/address shape.
+- Startup/static block-memory imports now build block layouts with the analyzed `BlockRead`, `BlockWrite`, or `BlockReadWrite` kind.
+- Added a conservative prepared Thumb STMIA layout executor for single-instruction static prepared entries:
+  - diagnostics disabled only.
+  - Thumb mode only.
+  - one block-memory op only.
+  - block write only, word-wide, low-register STMIA shape.
+  - base register shared by source/destination layout, low base register, base not in transfer list.
+  - direct-safe word store surfaces required for the whole transfer.
+  - static exit PC must match after execution.
+- The executor stores materialized register values directly, performs base writeback, invalidates decode cache for each written word, and records the existing prepared-entry execution counter.
+- Added prepared payload block-transfer counters and exposed block-transfer count/bytes in boot-smoke headline/effect-block KPI reporting.
+- Extended focused tests so a warmed prepared Thumb store-multiple layout stores memory, writes back the base register, and increments block-transfer payload bytes.
+
+Why:
+- Fill/copy/table-init already fed the deterministic payload KPI, but block transfers remained visible only as scalar or older direct-safe execution work.
+- This is the next small opcode-free memory-effect executor slice: an analyzed layout now performs useful memory payload work without decoding/replaying the original Thumb block-transfer instruction.
+- The direction mask keeps ZII behavior for zero/default layouts while giving future prepared memory executors enough information to reject the wrong transfer family cheaply.
+
+Verification:
+- `cargo test -p emulation-common-effect-graph block_memory_layout_preserves_ordered_register_list -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_thumb_store_multiple_shape -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_payload_counters_reset_while_preserving_enabled_flag -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_block_memory_entries -- --nocapture`
+- `cargo test -p app-headless boot_smoke_command -- --nocapture`
+- `cargo test --workspace`
+
+Next:
+- Broaden prepared block-transfer execution to Thumb LDMIA/PUSH/POP or ARM block transfers after the layout carries enough addressing/writeback detail to avoid guessing.
+- Add deterministic KPI attribution for prepared block-transfer hits in a real boot-smoke capture once the executor covers a meaningful live shape.
+- Keep collapsing memory-effect execution behind prepared entries instead of adding more foreground cursor-side probes.

@@ -437,7 +437,8 @@ fn classify_block_memory_effect_pattern(block_instructions: &[EffectGraphInstruc
 
         return EffectGraphMemoryEffectClassification::new(
             EffectGraphMemoryEffectPattern::BlockMemoryCandidate,
-            EffectGraphMemoryEffectLayout::block_memory(
+            EffectGraphMemoryEffectLayout::block_memory_with_kind(
+                instruction.memory_effect_kind(),
                 base_register_index,
                 shape.data_register_mask(),
                 shape.ordered_data_register_slots(),
@@ -784,6 +785,9 @@ mod tests {
         assert_eq!(block.memory_effect_pattern(), EffectGraphMemoryEffectPattern::BlockMemoryCandidate);
         assert_eq!(block.memory_effect_register_mask(), (1u16 << 1) | (1u16 << 3) | (1u16 << 4) | (1u16 << 5));
         let layout = block.memory_effect_layout();
+        assert!(layout.is_block_effect());
+        assert!(layout.is_write_effect());
+        assert!(!layout.is_read_effect());
         assert_eq!(layout.destination_base_register_index(), Some(4));
         assert_eq!(layout.data_register_mask(), (1u16 << 1) | (1u16 << 3) | (1u16 << 5));
         assert_eq!(layout.ordered_data_register_index(0), Some(1));

@@ -130,6 +130,7 @@ pub enum EffectGraphMemoryEffectPattern {
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct EffectGraphMemoryEffectLayout {
+    memory_effect_mask: u8,
     source_base_register_plus_one: u8,
     destination_base_register_plus_one: u8,
     data_register_plus_one: u8,
@@ -144,6 +145,7 @@ pub struct EffectGraphMemoryEffectLayout {
 impl EffectGraphMemoryEffectLayout {
     pub const fn none() -> Self {
         Self {
+            memory_effect_mask: 0,
             source_base_register_plus_one: 0,
             destination_base_register_plus_one: 0,
             data_register_plus_one: 0,
@@ -164,6 +166,7 @@ impl EffectGraphMemoryEffectLayout {
         destination_start_offset: u32,
     ) -> Self {
         Self {
+            memory_effect_mask: EffectGraphMemoryEffectKind::Write.effect_mask(),
             source_base_register_plus_one: 0,
             destination_base_register_plus_one: destination_base_register_index.saturating_add(1),
             data_register_plus_one: data_register_index.saturating_add(1),
@@ -185,6 +188,7 @@ impl EffectGraphMemoryEffectLayout {
         destination_start_offset: u32,
     ) -> Self {
         Self {
+            memory_effect_mask: EffectGraphMemoryEffectKind::Write.effect_mask(),
             source_base_register_plus_one: 0,
             destination_base_register_plus_one: destination_base_register_index.saturating_add(1),
             data_register_plus_one: 0,
@@ -207,6 +211,7 @@ impl EffectGraphMemoryEffectLayout {
         destination_start_offset: u32,
     ) -> Self {
         Self {
+            memory_effect_mask: EffectGraphMemoryEffectKind::Read.effect_mask() | EffectGraphMemoryEffectKind::Write.effect_mask(),
             source_base_register_plus_one: source_base_register_index.saturating_add(1),
             destination_base_register_plus_one: destination_base_register_index.saturating_add(1),
             data_register_plus_one: data_register_index.saturating_add(1),
@@ -226,7 +231,26 @@ impl EffectGraphMemoryEffectLayout {
         access_byte_width: u8,
         transfer_count: u32,
     ) -> Self {
+        Self::block_memory_with_kind(
+            EffectGraphMemoryEffectKind::BlockReadWrite,
+            base_register_index,
+            data_register_mask,
+            ordered_data_register_slots,
+            access_byte_width,
+            transfer_count,
+        )
+    }
+
+    pub const fn block_memory_with_kind(
+        memory_effect_kind: EffectGraphMemoryEffectKind,
+        base_register_index: u8,
+        data_register_mask: u16,
+        ordered_data_register_slots: u64,
+        access_byte_width: u8,
+        transfer_count: u32,
+    ) -> Self {
         Self {
+            memory_effect_mask: memory_effect_kind.effect_mask(),
             source_base_register_plus_one: base_register_index.saturating_add(1),
             destination_base_register_plus_one: base_register_index.saturating_add(1),
             data_register_plus_one: 0,
@@ -237,6 +261,22 @@ impl EffectGraphMemoryEffectLayout {
             source_start_offset: 0,
             destination_start_offset: 0,
         }
+    }
+
+    pub const fn memory_effect_mask(self) -> u8 {
+        self.memory_effect_mask
+    }
+
+    pub const fn is_read_effect(self) -> bool {
+        self.memory_effect_mask & EffectGraphMemoryEffectKind::read_mask() != 0
+    }
+
+    pub const fn is_write_effect(self) -> bool {
+        self.memory_effect_mask & EffectGraphMemoryEffectKind::write_mask() != 0
+    }
+
+    pub const fn is_block_effect(self) -> bool {
+        self.memory_effect_mask & EffectGraphMemoryEffectKind::block_mask() != 0
     }
 
     pub const fn source_base_register_index(self) -> Option<u8> {
