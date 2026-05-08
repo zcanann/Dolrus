@@ -1,164 +1,238 @@
 # GBA Effect Execution Architecture
 
-Status: durable target architecture.
+Status: durable architecture handoff.
 
-This is the GBA CPU performance architecture. Anything that does not move execution toward this shape is cleanup, fallback, or dead weight:
+This document is the starting point for agents working on GBA CPU performance. Read it with `README.md`, `docs/architecture/dependency-rules.md`, and the two newest session logs. The active checkpoint log remains `docs/architecture/plans/gba-performance-next-architecture-wins.md`.
+
+## Goal
+
+Move ARM7TDMI foreground execution from instruction-shaped emulation toward executable effect blocks built from analyzed ARM/Thumb code:
 
 ```text
 real guest {pc, mode}
   -> prepared effect entry lookup
-  -> cheap guard check
-  -> execute the effect block
-  -> commit cycles, registers, memory effects, and real guest PC
+  -> cheap guards
+  -> execute summarized effects
+  -> commit cycles, registers, memory, and real guest PC
 ```
 
-The guest PC stays architecturally real. The "fake PC" is an internal execution entry token or handle. The foreground stepper may use that token to mean "run prepared effect block N," but it must not corrupt the guest-visible PC value.
+The speed gain must come from doing less foreground work per guest instruction. A change that increases counters but keeps old-path work and runtime-boundary tax high is not a win.
 
-## Non-Negotiable Shape
+## Current Reality
 
-The foreground path for ROM code should converge on:
+As of the latest checkpoint, the emulator still runs about the same or worse than instruction-by-instruction emulation for the tested GBA path. The metrics now make that obvious.
+
+The latest landed checkpoint is:
+
+```text
+commit 5ce1959b Raise conservative GBA block span cap
+capture captures/gba-boot-smoke-mario-luigi-conservative-block64-2026-05-08.json
+```
+
+Important current KPI block:
+
+```text
+PERF_RELEVANCE verdict=prepared_effects_not_performance_relevant
+PERF_RELEVANCE why=584.40B/frame, 30778.66B/s, prepared_instr_share=1.08%, old_path_instr/frame=12777.15, old_path_instr_per_payload_byte=21.86, runtime_quiet_queries/frame=3859.17
+PERF_RELEVANCE old_path instructions_per_frame=12777.15 register_only_per_frame=8889.18 direct_safe_per_frame=3853.70 residual_generic_per_frame=34.27
+PERF_RELEVANCE runtime_tax quiet_queries_per_frame=3859.17 exact_runtime_boundaries_per_frame=1763.06
+```
+
+Interpretation:
+
+- Prepared effects are being entered, but they are only about 1% of instruction volume.
+- Old-path execution still handles about 12.8k instructions/frame.
+- Runtime-window/quiet-query tax is still thousands of queries/frame.
+- Most old-path work is register-only and direct-safe active-tail execution.
+- Prepared block payload exists, but the backend is still too old-shaped to pay off.
+
+## What Exists
+
+Useful infrastructure already exists:
+
+- Static effect graph analysis in `runtime-gba-session`.
+- PC-keyed static prepared register entries.
+- PC-keyed static prepared block-memory/dense-memory entries.
+- Prepared block-memory layout executors for several ARM/Thumb block transfer shapes.
+- Prepared payload/relevance metrics in `app-headless gba-boot-smoke --step-collection performance-counters`.
+- Runtime quiet-window proof plumbing.
+- Shared ROM block/decode caches.
+- ZII-style handles in common arenas: zero/default handle should yield a dummy no-op object instead of forcing null checks.
+
+Current code locations:
+
+- Effect graph analysis: `dolrus/source/runtime/runtime-gba-session/src/runtime_gba_effect_graph_startup_analysis.rs`
+- Prepared entry lookup/proof source: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/instruction_runtime_proof.rs`
+- Main step loop: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`
+- Active-tail prepared/direct-safe backend: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/active_tail_execution.rs`
+- Prepared/static execution helpers: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- Block cache and warmup: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_block_store.rs`
+- KPI reporting: `dolrus/source/app/app-headless/src/boot_smoke_command.rs`
+
+## What Failed
+
+Do not repeat these unless the underlying backend shape has changed.
+
+### More Tiny Prepared Entries
+
+Adding more one-op or near-minimum prepared rows can make prepared counters look better while runtime speed relevance stays bad or gets worse.
+
+Rejected examples:
+
+- Importing additional analyzed block-transfer rows increased payload but hurt four-GBA live behavior.
+- Importing register-only suffixes after memory effects raised prepared instruction share but worsened old-path/frame and quiet-query/frame.
+- Importing generic memory-effect blocks through the old direct-memory prepared backend raised prepared hits but worsened runtime relevance.
+
+Rule: do not chase prepared hit count alone. Prepared work must reduce old-path instructions/frame or runtime tax/frame.
+
+### Prepared Chaining Through Old Runtime Proofs
+
+Chaining adjacent prepared runs inside the current step loop slightly reduced quiet-window queries, but it blew up rejected runtime proofs and generic runtime work. It was backed out.
+
+Rule: branch/control-flow batching must come from graph summaries lowered to prepared blocks with explicit stop reasons, not from ad hoc step-loop chaining.
+
+### Active-Tail Side Probes
+
+The old shape:
+
+```text
+current PC -> decoded block / active-tail cursor -> optional metadata -> old direct-safe/register helper
+```
+
+is not the target architecture. It has produced large probe counts and little owner-visible payoff.
+
+Rule: a foreground metadata probe is only justified when it selects an executable PC-keyed prepared entry or a cheap fallback. Otherwise delete, demote, or avoid it.
+
+## Target Architecture
+
+Foreground ROM execution should converge on:
 
 ```text
 EffectEntryKey { entry_pc, mode, executable_region_generation }
   -> EffectEntryHandle
   -> PreparedEffectBlock
+  -> RuntimeWindow
+  -> EffectBackend
 ```
 
-For a straight-line block that does not read PC as data, does not write PC, does not branch, and does not touch event-sensitive hardware, execution should be:
+The guest PC remains architecturally real. Internal handles may represent prepared entries, but must not corrupt the guest-visible PC or ARM7TDMI pipeline-biased PC semantics.
 
-```text
-apply summarized register effects
-apply summarized memory effects
-advance cycles for the block
-set guest PC to the block exit PC
-```
-
-That is the win. No instruction-by-instruction loop. No per-op "maybe there is a plan here" query. No active-tail cursor as the primary architecture.
-
-The fallback path is the existing exact interpreter. The fallback may still use decoded blocks, active-tail cursors, or direct-safe single-instruction helpers internally, but those are not the target architecture.
-
-## What Is Forbidden
-
-Do not build more of this as the primary path:
-
-```text
-current PC
-  -> decoded block cursor
-  -> active-tail loop
-  -> ask optional metadata whether a bulk/direct plan exists
-  -> usually get dummy/noop
-  -> continue old instruction-shaped execution
-```
-
-That shape already failed the architecture test. The counter `bulk_plan_probes=256248/0` means the runner asked for an optional bulk plan 256,248 times and found zero usable plans. That is not an effect-block architecture. It is the old architecture with metadata side doors.
-
-Side metadata is allowed only if it feeds a prepared effect entry. A side table that cannot be entered directly from `{pc, mode}` is a temporary migration crutch and should be deleted once the effect entry exists.
-
-## First Valid Effect Block
-
-The first useful effect block should be intentionally boring:
-
-- immutable ROM entry only.
-- ARM or Thumb mode encoded in the key.
-- straight-line block only.
-- no branch, return, exception, or PC write.
-- no PC read as an operand unless the effect explicitly models the architectural PC value.
-- no DMA, IRQ, low-power, serial, timer, PPU/APU boundary, or MMIO side effect.
-- only register effects and direct-safe memory effects.
-- block-sized PC advance at commit.
-
-This block can be small. It only needs to prove the foreground can enter prepared effects first and fallback second.
-
-## PC Rules
-
-Every prepared effect block must state its PC contract:
-
-- `StaticExitPc`: block has one known exit PC. Commit that PC after effects.
-- `DynamicExitPc`: block computes a control-flow target. Commit that target and stop.
-- `InterpreterExit`: unsupported or eventful block. Run interpreter fallback.
-
-For ARM7TDMI, remember that the register-file PC may carry pipeline bias while the instruction address is the real block entry. The effect block must be explicit about which value it reads or writes. If a block reads `r15`, either model the biased value correctly or reject the block.
-
-## Runtime Rules
-
-Foreground execution may do only:
-
-- PC/mode/generation lookup.
-- cheap guard checks.
-- effect execution.
-- fallback dispatch.
-
-Foreground execution may not do:
-
-- graph construction.
-- expensive proof discovery.
-- scanning for profitable spans.
-- repeated per-instruction plan probing.
-- background worker waits.
-
-Startup and background workers may build or refine immutable facts. They publish entries. Foreground machines consume whatever entry is already available.
-
-## Prepared Effect Block Contents
-
-A prepared effect block needs:
+Prepared blocks must state:
 
 - entry PC and mode.
-- executable-region id and generation.
-- effect op arena/range.
-- static exit PC or dynamic exit descriptor.
-- register read/write masks.
+- executable region id/generation.
+- static exit PC, dynamic exit descriptor, or interpreter fallback.
 - PC read/write contract.
-- memory read/write surfaces and generation/poison requirements.
-- runtime-window requirement.
-- fetch/timing/cycle summary.
-- fallback reason for unsupported exits.
+- register read/write masks.
+- memory read/write dependency requirements.
+- runtime-window/cycle requirement.
+- stop reasons: event boundary, DMA, IRQ, low-power, PC load, stale proof, self-modifying write, unsupported side effect.
 
-ZII applies: a zero handle returns a dummy no-op block. That is useful for storage and default behavior, but a dummy handle is not a successful probe and must not be counted as an architecture win.
+ZII applies: a zero prepared-block handle returns a dummy no-op block. A dummy lookup is not a hit and must not be counted as success.
 
-## Effect Backends
+## Backend Direction
 
-Allowed backends, in priority order:
+The next worthwhile backend is not "more entry rows." It is a prepared-owned executor that avoids old per-instruction helper shape.
 
-1. `RegisterBlock`: apply straight-line register effects and commit static exit PC.
-2. `DirectMemoryBlock`: register effects plus direct-safe loads/stores with cheap region guards.
-3. `BulkMemoryBlock`: memcpy/fill/table-init/block-transfer effects when one fat op is cheaper than dispatching the original instructions.
-4. `HardwareBoundary`: an explicit stop/service point for DMA, IRQ, PPU/APU/timer/serial/low-power boundaries.
-5. `InterpreterFallback`: exact original instruction behavior.
+Backend priority:
 
-The interpreter fallback is a backend for unsupported effects. It is not the front door.
+1. `RegisterBlock`: compact straight-line register effects, static exit PC.
+2. `DirectMemoryBlock`: register effects plus direct-safe memory effects with cheap guards.
+3. `BulkMemoryBlock`: memcpy/fill/table-init/block-transfer when one fat op replaces many original instructions.
+4. `RuntimeBoundaryStop`: explicit stop/service point for DMA, IRQ, PPU/APU/timer/serial/low-power boundaries.
+5. `InterpreterFallback`: exact original behavior for unsupported or eventful blocks.
 
-## Migration Plan
+The current prepared direct-memory path still calls old cached/direct-safe helpers. That is why prepared entries do not pay off enough.
 
-1. Add the effect entry key and prepared effect block storage in `emulation-gba-machine`.
-2. Build one startup ROM block entry for a straight-line no-PC block.
-3. Make foreground CPU stepping try `PreparedEffectBlock` before active-tail/interpreter execution.
-4. Add counters that distinguish:
-   - entry lookup attempts.
-   - non-dummy prepared entries.
-   - guard passes.
-   - effect executions.
-   - guard fallbacks.
-   - interpreter fallbacks.
-5. Move existing register-only/direct-safe/bulk helpers behind prepared effect blocks instead of probing them from active-tail.
-6. Delete or demote active-tail metadata paths once an effect block owns the same behavior.
+## Next Work
+
+The next agent should work on a prepared-owned memory/effect executor slice, not another counter-only or import-only change.
+
+Recommended next slice:
+
+1. Pick one hot generic memory-effect summary from Mario & Luigi, preferably a straight-line Thumb memory-read or read/write block reported in `perf: effect_graph hot_summary_shapes`.
+2. Define a compact prepared effect op representation for that block class in `emulation-gba-machine`.
+3. Import/lower that effect op from startup analysis, keyed by `{pc, mode}`.
+4. Execute it from the prepared entry front door without active-tail cursor probing and without per-instruction cached dispatch.
+5. Use a single runtime-window/cycle commit for the run when safe.
+6. Fall back before mutation if any guard fails.
+7. Smoke with `performance-counters` and keep the change only if old-path instructions/frame or runtime quiet queries/frame moves in the right direction.
+
+Minimal acceptable first executor:
+
+- immutable ROM Thumb entry.
+- straight-line only.
+- no PC write.
+- no branch.
+- no MMIO side effects.
+- direct-safe WRAM/VRAM/palette/OAM reads or writes only where existing direct-safe surfaces can cheaply prove safety.
+- static exit PC.
+
+Do not start by supporting every ARM/Thumb memory shape. Start with one hot shape and make the foreground execution shape right.
+
+## Measurement
+
+Use this command shape for isolation:
+
+```text
+cd dolrus
+cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\captures\<name>.json"
+```
+
+Use a four-GBA smoke for production-like sanity:
+
+```text
+cd dolrus
+cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 4 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\captures\<name>.json"
+```
+
+Important KPI lines:
+
+- `PERF_RELEVANCE verdict`
+- `prepared_instr_share`
+- `old_path_instr/frame`
+- `register_only/frame`
+- `direct_safe/frame`
+- `runtime_quiet_queries/frame`
+- `exact_runtime_boundaries/frame`
+- `prepared_payload bytes/frame`
+- `prepared_fallback_rate`
+
+Keep changes that reduce runtime work. Revert changes that only make prepared counters prettier.
+
+Do not report startup/load time as a performance KPI. Work before `T=0` may be expensive if it simplifies foreground runtime.
+
+## Verification
+
+For Rust changes:
+
+```text
+cd dolrus
+cargo test --workspace
+```
+
+For doc-only changes, workspace tests are not required, but say so in the session log or final response.
+
+## Guardrails
+
+- Do not parallelize mutable GBA hardware ordering.
+- Shared/off-CPU work may prepare immutable ROM facts only.
+- Foreground emulation must not wait for background proof work.
+- Keep BIOS, MMIO, save/GPIO/RTC/EEPROM, palette, VRAM, OAM, PC loads, DMA, IRQ, serial/link, audio, low-power wake, and uncertain cartridge behavior conservative.
+- Do not add more narrow direct-safe opcode variants unless they feed prepared-owned execution.
+- Do not spend another session on active-tail/cursor/decode micro-trims unless the change creates or consumes a prepared block and moves runtime KPIs.
+- Shared graph infrastructure belongs in `emulation/emulation-common/*`; GBA-specific lowering/execution belongs in `emulation/gba/*`; runtime publication/import orchestration belongs in `runtime/*`.
 
 ## Success Criteria
 
-Do not claim the architecture is working until production-shaped counters show nonzero foreground effect execution:
+The architecture is paying off only when smoke output shows:
 
 ```text
-effect_entry_lookups > 0
-prepared_effect_entries > 0
-prepared_effect_guard_passes > 0
-prepared_effect_executions > 0
+prepared_instr_share rising materially
+old_path_instr/frame falling materially
+runtime_quiet_queries/frame falling materially
+prepared_fallback_rate near zero
+four-GBA smoke still VisibleProgress
 ```
 
-Then validate against wall-clock and profile movement:
-
-- fewer calls into `execute_next_arm7tdmi_instruction_with_*`.
-- smaller cached-dispatch closure buckets.
-- less per-instruction runtime-boundary service.
-- lower active-tail loop share.
-- better four-GBA live wall-clock behavior.
-
-Counters that only prove metadata was built, warmed, imported, or queried are not success counters.
+The first meaningful target is not 100% prepared execution. It is a visible reduction in old-path register-only/direct-safe instructions and runtime-window tax from a prepared-owned effect executor.

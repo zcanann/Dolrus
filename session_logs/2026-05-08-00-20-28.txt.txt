@@ -1,0 +1,18 @@
+Session: 2026-05-08 00:20:28
+
+Goal:
+- Refresh the durable GBA effect execution architecture document so a future LLM agent can pick up from README plus the doc and know what to work on next.
+
+Work completed:
+- Rewrote `docs/architecture/gba-effect-execution-architecture.md` as a current handoff brief.
+- Added the latest meaningful checkpoint and KPI block from `5ce1959b Raise conservative GBA block span cap`.
+- Documented what exists, what failed, and what should not be repeated without changing the backend shape.
+- Made the next recommended work explicit: build a prepared-owned memory/effect executor for one hot generic memory-effect summary instead of adding more PC-keyed rows through old helpers.
+- Preserved the target architecture shape, ZII handle expectations, measurement commands, guardrails, and success criteria.
+
+Verification:
+- `git diff --check`
+- No Rust tests run because this was a documentation-only change.
+
+Next:
+- Implement the first prepared-owned memory/effect executor slice in `emulation-gba-machine`, fed by startup analysis and entered through the existing PC-keyed prepared front door.
