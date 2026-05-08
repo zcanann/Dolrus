@@ -1,0 +1,38 @@
+Goal:
+- Carry block-transfer addressing/writeback facts through static analysis layouts and widen prepared Thumb block-store execution beyond STMIA.
+
+Changes:
+- Added block-transfer addressing flags to `EffectGraphMemoryOperandShape` and `EffectGraphMemoryEffectLayout`:
+  - increment/decrement direction.
+  - pre/post indexing.
+  - base writeback.
+- Common dense-memory executor contracts now expose the block-transfer addressing flags.
+- Runtime GBA startup analysis now records exact ARM block-transfer increment/pre-index/writeback bits in operand shapes.
+- Runtime GBA startup analysis now records Thumb block-transfer addressing:
+  - STMIA/LDMIA as increment-after.
+  - PUSH as decrement-before.
+  - POP as increment-after.
+  - LDMIA writeback disabled when the base register is loaded.
+- Thumb PUSH register lists now preserve the LR extra-register bit in the analyzed register mask and ordered register slots.
+- The prepared Thumb block-write layout executor now uses the layout's addressing flags to compute start address and writeback instead of assuming start-at-base/writeback-plus-bytes.
+- The prepared executor now accepts direct-safe Thumb PUSH layouts, stores the materialized register values at `SP - bytes`, writes back SP, and records block-transfer payload bytes.
+
+Why:
+- The first prepared block-transfer executor could only safely run STMIA because the shared layout did not know whether a block transfer was increment-after, decrement-before, or writeback-free.
+- Addressing/writeback facts are necessary before widening to PUSH/POP/ARM block transfers without decoding the original opcode at execution time.
+- PUSH is a useful next store shape because it is still a direct materialized memory effect and now fits the same opcode-free prepared payload KPI.
+
+Verification:
+- `cargo test -p emulation-common-effect-graph block_memory_layout_preserves_ordered_register_list -- --nocapture`
+- `cargo test -p emulation-common-effect-graph dense_block_memory_effect_block_keeps_ordered_data_register_slots -- --nocapture`
+- `cargo test -p runtime-gba-session thumb_block_memory_opcode_records_transfer_direction -- --nocapture`
+- `cargo test -p runtime-gba-session arm_block_memory_opcode_records_transfer_direction -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_block_memory_entries -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_thumb_store_multiple_shape -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_thumb_push_shape -- --nocapture`
+- `cargo test --workspace`
+
+Next:
+- Add prepared Thumb load-block execution for LDMIA/POP without PC loads, using direct-safe load proofs and the new writeback flags.
+- Then mirror the same layout-driven path for ARM block stores/loads with condition checks and existing ARM block-transfer address helpers.
+- Capture a real counter smoke once prepared block-transfer coverage is broad enough for `prepared_payload_bytes` and `block` bytes to move outside focused tests.

@@ -1014,7 +1014,15 @@ fn arm_single_transfer_operand_shape(opcode: u32) -> EffectGraphMemoryOperandSha
 
 fn arm_block_memory_operand_shape(opcode: u32) -> EffectGraphMemoryOperandShape {
     let register_list = (opcode & 0xFFFF) as u16;
-    EffectGraphMemoryOperandShape::sequential_register_block(((opcode >> 16) & 0xF) as u8, 4, register_list)
+    let load = opcode & (1 << 20) != 0;
+    let base_register_index = ((opcode >> 16) & 0xF) as u8;
+    let increment_address = opcode & (1 << 23) != 0;
+    let pre_index = opcode & (1 << 24) != 0;
+    let mut writeback = opcode & (1 << 21) != 0;
+    if load && register_list & (1u16 << base_register_index) != 0 {
+        writeback = false;
+    }
+    EffectGraphMemoryOperandShape::sequential_register_block_with_addressing(base_register_index, 4, register_list, increment_address, pre_index, writeback)
 }
 
 fn thumb_block_memory_effect_kind(opcode: u16) -> EffectGraphMemoryEffectKind {
@@ -1026,8 +1034,25 @@ fn thumb_block_memory_effect_kind(opcode: u16) -> EffectGraphMemoryEffectKind {
 }
 
 fn thumb_block_memory_operand_shape(opcode: u16) -> EffectGraphMemoryOperandShape {
-    let base_register_index = if opcode & 0xF000 == 0xC000 { ((opcode >> 8) & 0x7) as u8 } else { 13 };
-    EffectGraphMemoryOperandShape::sequential_register_block(base_register_index, 4, opcode & 0x00FF)
+    let load = opcode & 0x0800 != 0;
+    let is_multiple_transfer = opcode & 0xF000 == 0xC000;
+    let base_register_index = if is_multiple_transfer { ((opcode >> 8) & 0x7) as u8 } else { 13 };
+    let register_list = thumb_block_memory_register_list(opcode);
+    let increment_address = is_multiple_transfer || load;
+    let pre_index = !is_multiple_transfer && !load;
+    let mut writeback = true;
+    if is_multiple_transfer && load && register_list & (1u16 << base_register_index) != 0 {
+        writeback = false;
+    }
+    EffectGraphMemoryOperandShape::sequential_register_block_with_addressing(base_register_index, 4, register_list, increment_address, pre_index, writeback)
+}
+
+fn thumb_block_memory_register_list(opcode: u16) -> u16 {
+    let mut register_list = opcode & 0x00FF;
+    if opcode & 0xF000 != 0xC000 && opcode & 0x0100 != 0 {
+        register_list |= if opcode & 0x0800 != 0 { 1 << 15 } else { 1 << 14 };
+    }
+    register_list
 }
 
 fn thumb_load_store_operand_shape(opcode: u16) -> EffectGraphMemoryOperandShape {
@@ -1116,6 +1141,21 @@ mod tests {
         assert_eq!(store_multiple.memory_operand_shape().access_byte_width(), 4);
         assert_eq!(store_multiple.memory_operand_shape().access_count(), 2);
         assert_eq!(store_multiple.memory_operand_shape().data_register_mask(), 0x0003);
+        assert!(
+            store_multiple
+                .memory_operand_shape()
+                .block_transfer_increments_address()
+        );
+        assert!(
+            !store_multiple
+                .memory_operand_shape()
+                .block_transfer_pre_indexes()
+        );
+        assert!(
+            !store_multiple
+                .memory_operand_shape()
+                .block_transfer_writes_back()
+        );
         assert_eq!(
             store_multiple
                 .memory_operand_shape()
@@ -1136,13 +1176,28 @@ mod tests {
     fn thumb_block_memory_opcode_records_transfer_direction() {
         let store_multiple = classify_thumb_instruction(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, 0xC003);
         let load_multiple = classify_thumb_instruction(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 2, 0xC803);
-        let push = classify_thumb_instruction(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4, 0xB403);
+        let push = classify_thumb_instruction(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4, 0xB503);
         let pop = classify_thumb_instruction(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 6, 0xBC03);
 
         assert_eq!(store_multiple.memory_effect_kind(), EffectGraphMemoryEffectKind::BlockWrite);
         assert_eq!(store_multiple.memory_operand_shape().base_register_index(), Some(0));
         assert_eq!(store_multiple.memory_operand_shape().access_count(), 2);
         assert_eq!(store_multiple.memory_operand_shape().data_register_mask(), 0x0003);
+        assert!(
+            store_multiple
+                .memory_operand_shape()
+                .block_transfer_increments_address()
+        );
+        assert!(
+            !store_multiple
+                .memory_operand_shape()
+                .block_transfer_pre_indexes()
+        );
+        assert!(
+            store_multiple
+                .memory_operand_shape()
+                .block_transfer_writes_back()
+        );
         assert_eq!(
             store_multiple
                 .memory_operand_shape()
@@ -1158,6 +1213,11 @@ mod tests {
         assert_eq!(load_multiple.memory_effect_kind(), EffectGraphMemoryEffectKind::BlockRead);
         assert_eq!(push.memory_effect_kind(), EffectGraphMemoryEffectKind::BlockWrite);
         assert_eq!(push.memory_operand_shape().base_register_index(), Some(13));
+        assert_eq!(push.memory_operand_shape().data_register_mask(), (1 << 14) | 0x0003);
+        assert_eq!(push.memory_operand_shape().ordered_data_register_index(2), Some(14));
+        assert!(!push.memory_operand_shape().block_transfer_increments_address());
+        assert!(push.memory_operand_shape().block_transfer_pre_indexes());
+        assert!(push.memory_operand_shape().block_transfer_writes_back());
         assert_eq!(pop.memory_effect_kind(), EffectGraphMemoryEffectKind::BlockRead);
     }
 
@@ -1323,6 +1383,9 @@ mod tests {
         assert_eq!(layout.data_register_mask(), (1u16 << 1) | (1u16 << 2));
         assert_eq!(layout.ordered_data_register_index(0), Some(1));
         assert_eq!(layout.ordered_data_register_index(1), Some(2));
+        assert!(layout.block_transfer_increments_address());
+        assert!(!layout.block_transfer_pre_indexes());
+        assert!(layout.block_transfer_writes_back());
     }
 
     #[test]

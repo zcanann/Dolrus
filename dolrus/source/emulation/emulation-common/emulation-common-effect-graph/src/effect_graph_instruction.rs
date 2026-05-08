@@ -110,6 +110,7 @@ pub struct EffectGraphMemoryOperandShape {
     base_register_plus_one: u8,
     data_register_plus_one: u8,
     index_register_plus_one: u8,
+    block_transfer_addressing_mask: u8,
     data_register_mask: u16,
     ordered_data_register_slots: u64,
     access_byte_width: u8,
@@ -134,6 +135,7 @@ pub struct EffectGraphMemoryEffectLayout {
     source_base_register_plus_one: u8,
     destination_base_register_plus_one: u8,
     data_register_plus_one: u8,
+    block_transfer_addressing_mask: u8,
     data_register_mask: u16,
     ordered_data_register_slots: u64,
     access_byte_width: u8,
@@ -143,12 +145,17 @@ pub struct EffectGraphMemoryEffectLayout {
 }
 
 impl EffectGraphMemoryEffectLayout {
+    const BLOCK_TRANSFER_INCREMENT_ADDRESS_MASK: u8 = 1;
+    const BLOCK_TRANSFER_PRE_INDEX_MASK: u8 = 1 << 1;
+    const BLOCK_TRANSFER_WRITEBACK_MASK: u8 = 1 << 2;
+
     pub const fn none() -> Self {
         Self {
             memory_effect_mask: 0,
             source_base_register_plus_one: 0,
             destination_base_register_plus_one: 0,
             data_register_plus_one: 0,
+            block_transfer_addressing_mask: 0,
             data_register_mask: 0,
             ordered_data_register_slots: 0,
             access_byte_width: 0,
@@ -170,6 +177,7 @@ impl EffectGraphMemoryEffectLayout {
             source_base_register_plus_one: 0,
             destination_base_register_plus_one: destination_base_register_index.saturating_add(1),
             data_register_plus_one: data_register_index.saturating_add(1),
+            block_transfer_addressing_mask: 0,
             data_register_mask: optional_register_mask(data_register_index.saturating_add(1)),
             ordered_data_register_slots: 0,
             access_byte_width,
@@ -192,6 +200,7 @@ impl EffectGraphMemoryEffectLayout {
             source_base_register_plus_one: 0,
             destination_base_register_plus_one: destination_base_register_index.saturating_add(1),
             data_register_plus_one: 0,
+            block_transfer_addressing_mask: 0,
             data_register_mask,
             ordered_data_register_slots,
             access_byte_width,
@@ -215,6 +224,7 @@ impl EffectGraphMemoryEffectLayout {
             source_base_register_plus_one: source_base_register_index.saturating_add(1),
             destination_base_register_plus_one: destination_base_register_index.saturating_add(1),
             data_register_plus_one: data_register_index.saturating_add(1),
+            block_transfer_addressing_mask: 0,
             data_register_mask: optional_register_mask(data_register_index.saturating_add(1)),
             ordered_data_register_slots: 0,
             access_byte_width,
@@ -249,11 +259,36 @@ impl EffectGraphMemoryEffectLayout {
         access_byte_width: u8,
         transfer_count: u32,
     ) -> Self {
+        Self::block_memory_with_kind_and_addressing(
+            memory_effect_kind,
+            base_register_index,
+            data_register_mask,
+            ordered_data_register_slots,
+            access_byte_width,
+            transfer_count,
+            true,
+            false,
+            true,
+        )
+    }
+
+    pub const fn block_memory_with_kind_and_addressing(
+        memory_effect_kind: EffectGraphMemoryEffectKind,
+        base_register_index: u8,
+        data_register_mask: u16,
+        ordered_data_register_slots: u64,
+        access_byte_width: u8,
+        transfer_count: u32,
+        increment_address: bool,
+        pre_index: bool,
+        writeback: bool,
+    ) -> Self {
         Self {
             memory_effect_mask: memory_effect_kind.effect_mask(),
             source_base_register_plus_one: base_register_index.saturating_add(1),
             destination_base_register_plus_one: base_register_index.saturating_add(1),
             data_register_plus_one: 0,
+            block_transfer_addressing_mask: block_transfer_addressing_mask(increment_address, pre_index, writeback),
             data_register_mask,
             ordered_data_register_slots,
             access_byte_width,
@@ -277,6 +312,18 @@ impl EffectGraphMemoryEffectLayout {
 
     pub const fn is_block_effect(self) -> bool {
         self.memory_effect_mask & EffectGraphMemoryEffectKind::block_mask() != 0
+    }
+
+    pub const fn block_transfer_increments_address(self) -> bool {
+        self.block_transfer_addressing_mask & Self::BLOCK_TRANSFER_INCREMENT_ADDRESS_MASK != 0
+    }
+
+    pub const fn block_transfer_pre_indexes(self) -> bool {
+        self.block_transfer_addressing_mask & Self::BLOCK_TRANSFER_PRE_INDEX_MASK != 0
+    }
+
+    pub const fn block_transfer_writes_back(self) -> bool {
+        self.block_transfer_addressing_mask & Self::BLOCK_TRANSFER_WRITEBACK_MASK != 0
     }
 
     pub const fn source_base_register_index(self) -> Option<u8> {
@@ -336,11 +383,16 @@ impl EffectGraphMemoryEffectLayout {
 }
 
 impl EffectGraphMemoryOperandShape {
+    const BLOCK_TRANSFER_INCREMENT_ADDRESS_MASK: u8 = EffectGraphMemoryEffectLayout::BLOCK_TRANSFER_INCREMENT_ADDRESS_MASK;
+    const BLOCK_TRANSFER_PRE_INDEX_MASK: u8 = EffectGraphMemoryEffectLayout::BLOCK_TRANSFER_PRE_INDEX_MASK;
+    const BLOCK_TRANSFER_WRITEBACK_MASK: u8 = EffectGraphMemoryEffectLayout::BLOCK_TRANSFER_WRITEBACK_MASK;
+
     pub const fn none() -> Self {
         Self {
             base_register_plus_one: 0,
             data_register_plus_one: 0,
             index_register_plus_one: 0,
+            block_transfer_addressing_mask: 0,
             data_register_mask: 0,
             ordered_data_register_slots: 0,
             access_byte_width: 0,
@@ -359,6 +411,7 @@ impl EffectGraphMemoryOperandShape {
             base_register_plus_one: base_register_index.saturating_add(1),
             data_register_plus_one: data_register_index.saturating_add(1),
             index_register_plus_one: 0,
+            block_transfer_addressing_mask: 0,
             data_register_mask: optional_register_mask(data_register_index.saturating_add(1)),
             ordered_data_register_slots: 0,
             access_byte_width,
@@ -377,6 +430,7 @@ impl EffectGraphMemoryOperandShape {
             base_register_plus_one: base_register_index.saturating_add(1),
             data_register_plus_one: data_register_index.saturating_add(1),
             index_register_plus_one: index_register_index.saturating_add(1),
+            block_transfer_addressing_mask: 0,
             data_register_mask: optional_register_mask(data_register_index.saturating_add(1)),
             ordered_data_register_slots: 0,
             access_byte_width,
@@ -394,6 +448,7 @@ impl EffectGraphMemoryOperandShape {
             base_register_plus_one: base_register_index.saturating_add(1),
             data_register_plus_one: 0,
             index_register_plus_one: 0,
+            block_transfer_addressing_mask: 0,
             data_register_mask: 0,
             ordered_data_register_slots: 0,
             access_byte_width,
@@ -407,20 +462,36 @@ impl EffectGraphMemoryOperandShape {
         access_byte_width: u8,
         register_list: u16,
     ) -> Self {
+        Self::sequential_register_block_with_addressing(base_register_index, access_byte_width, register_list, true, false, true)
+    }
+
+    pub fn sequential_register_block_with_addressing(
+        base_register_index: u8,
+        access_byte_width: u8,
+        register_list: u16,
+        increment_address: bool,
+        pre_index: bool,
+        writeback: bool,
+    ) -> Self {
         let access_count = register_list.count_ones().max(1).min(u32::from(u8::MAX)) as u8;
         let mut ordered_data_register_slots = 0u64;
         let mut slot_index = 0u32;
-        for register_index in 0..16 {
-            if register_list & (1u16 << register_index) == 0 {
-                continue;
+        if register_list == 0 {
+            ordered_data_register_slots = 15;
+        } else {
+            for register_index in 0..16 {
+                if register_list & (1u16 << register_index) == 0 {
+                    continue;
+                }
+                ordered_data_register_slots |= (register_index as u64) << (slot_index * 4);
+                slot_index += 1;
             }
-            ordered_data_register_slots |= (register_index as u64) << (slot_index * 4);
-            slot_index += 1;
         }
         Self {
             base_register_plus_one: base_register_index.saturating_add(1),
             data_register_plus_one: 0,
             index_register_plus_one: 0,
+            block_transfer_addressing_mask: block_transfer_addressing_mask(increment_address, pre_index, writeback),
             data_register_mask: register_list,
             ordered_data_register_slots,
             access_byte_width,
@@ -472,6 +543,18 @@ impl EffectGraphMemoryOperandShape {
         self.immediate_offset
     }
 
+    pub const fn block_transfer_increments_address(self) -> bool {
+        self.block_transfer_addressing_mask & Self::BLOCK_TRANSFER_INCREMENT_ADDRESS_MASK != 0
+    }
+
+    pub const fn block_transfer_pre_indexes(self) -> bool {
+        self.block_transfer_addressing_mask & Self::BLOCK_TRANSFER_PRE_INDEX_MASK != 0
+    }
+
+    pub const fn block_transfer_writes_back(self) -> bool {
+        self.block_transfer_addressing_mask & Self::BLOCK_TRANSFER_WRITEBACK_MASK != 0
+    }
+
     pub const fn is_known(self) -> bool {
         self.base_register_plus_one != 0 && self.access_byte_width != 0 && self.access_count != 0
     }
@@ -482,6 +565,26 @@ impl EffectGraphMemoryOperandShape {
             | optional_register_mask(self.index_register_plus_one)
             | self.data_register_mask
     }
+}
+
+const fn block_transfer_addressing_mask(
+    increment_address: bool,
+    pre_index: bool,
+    writeback: bool,
+) -> u8 {
+    (if increment_address {
+        EffectGraphMemoryEffectLayout::BLOCK_TRANSFER_INCREMENT_ADDRESS_MASK
+    } else {
+        0
+    }) | (if pre_index {
+        EffectGraphMemoryEffectLayout::BLOCK_TRANSFER_PRE_INDEX_MASK
+    } else {
+        0
+    }) | (if writeback {
+        EffectGraphMemoryEffectLayout::BLOCK_TRANSFER_WRITEBACK_MASK
+    } else {
+        0
+    })
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

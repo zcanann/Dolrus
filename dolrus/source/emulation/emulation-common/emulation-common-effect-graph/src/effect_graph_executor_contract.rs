@@ -125,6 +125,18 @@ impl EffectGraphDenseMemoryExecutorContract {
         self.memory_effect_layout.destination_start_offset()
     }
 
+    pub const fn block_transfer_increments_address(self) -> bool {
+        self.memory_effect_layout.block_transfer_increments_address()
+    }
+
+    pub const fn block_transfer_pre_indexes(self) -> bool {
+        self.memory_effect_layout.block_transfer_pre_indexes()
+    }
+
+    pub const fn block_transfer_writes_back(self) -> bool {
+        self.memory_effect_layout.block_transfer_writes_back()
+    }
+
     pub const fn entry_address(self) -> u64 {
         self.entry_address
     }
@@ -326,6 +338,9 @@ mod tests {
         assert_eq!(contract.ordered_data_register_index(4), None);
         assert_eq!(contract.access_byte_width(), 4);
         assert_eq!(contract.transfer_count(), 4);
+        assert!(contract.block_transfer_increments_address());
+        assert!(!contract.block_transfer_pre_indexes());
+        assert!(contract.block_transfer_writes_back());
     }
 
     #[test]
