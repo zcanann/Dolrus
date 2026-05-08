@@ -53,7 +53,7 @@ Useful infrastructure already exists:
 - Static effect graph analysis in `runtime-gba-session`.
 - PC-keyed static prepared register entries.
 - PC-keyed static prepared block-memory/dense-memory entries.
-- Prepared block-memory layout executors for several ARM/Thumb block transfer shapes.
+- Prepared backend modules for direct memory, dense/bulk memory, and several ARM/Thumb block transfer shapes.
 - Prepared payload/relevance metrics in `app-headless gba-boot-smoke --step-collection performance-counters`.
 - Runtime quiet-window proof plumbing.
 - Shared ROM block/decode caches.
@@ -64,8 +64,11 @@ Current code locations:
 - Effect graph analysis: `dolrus/source/runtime/runtime-gba-session/src/runtime_gba_effect_graph_startup_analysis.rs`
 - Prepared entry lookup/proof source: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/instruction_runtime_proof.rs`
 - Main step loop: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`
-- Active-tail prepared/direct-safe backend: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/active_tail_execution.rs`
-- Prepared/static execution helpers: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
+- Active-tail direct-safe/register-only fallback execution: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/active_tail_execution.rs`
+- Prepared direct-memory backend: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_direct_memory_backend.rs`
+- Prepared dense/bulk-memory backend: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_dense_memory_backend.rs`
+- Prepared block-memory backend: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_block_memory_backend.rs`
+- Transitional direct-safe helper core: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
 - Block cache and warmup: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_block_store.rs`
 - KPI reporting: `dolrus/source/app/app-headless/src/boot_smoke_command.rs`
 
@@ -142,7 +145,7 @@ Backend priority:
 4. `RuntimeBoundaryStop`: explicit stop/service point for DMA, IRQ, PPU/APU/timer/serial/low-power boundaries.
 5. `InterpreterFallback`: exact original behavior for unsupported or eventful blocks.
 
-The current prepared direct-memory path still calls old cached/direct-safe helpers. That is why prepared entries do not pay off enough.
+The current prepared direct-memory fallback still calls old cached/direct-safe helpers. That is why prepared entries do not pay off enough. The layout-aware direct-memory path and dense/block backends now live outside the ARM7TDMI execution monolith, but the next win is replacing helper-shaped execution with prepared-owned ops.
 
 ## Next Work
 

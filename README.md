@@ -197,6 +197,8 @@ Effect execution pipeline note:
 - Shared analysis, IR, optimization, and executor contract concepts belong in `emulation-common-effect-graph`.
 - Console-specific lowering imports, guard evaluation, hardware timing, and effect backends belong in that console's machine crate.
 - Runtime crates may orchestrate analysis publication and imports, but should not become the permanent home for common effect IR or backend semantics.
+- GBA is currently the proving path: static analysis/publication starts in `runtime-gba-session`, common effect vocabulary lives in `emulation-common-effect-graph`, and executable prepared backends live in `emulation-gba-machine`.
+- The current GBA prepared backend homes are direct memory, dense/bulk memory, and block memory. New prepared execution paths should go into named backend modules instead of back into the ARM7TDMI instruction execution monolith.
 - The intended pipeline shape is:
 
 ```text
@@ -245,10 +247,10 @@ dolrus/
 |   |   |   |-- [CRATE] emulation-common-loader/                       # Shared boot image / metadata abstractions, not console-specific parsing.
 |   |   |   |-- [CRATE] emulation-common-disc/                         # Shared disc optical media containers, blob formats, partition/block readers, and common filesystem views.
 |   |   |   |-- [CRATE] emulation-common-effect-graph/                 # Shared effect execution pipeline: analysis, IR, optimization, dependency records, and executor contracts.
-|   |   |   |   |-- analysis/                                         # Instruction facts to effect blocks and audit summaries.
-|   |   |   |   |-- ir/                                               # Effect instructions, regions, snapshots, dependencies, summaries, and handles.
-|   |   |   |   |-- optimization/                                     # Shared effect classification and bulk/dense memory planning.
-|   |   |   |   `-- contracts/                                      # Console-neutral executor contracts consumed by machine-specific backends.
+|   |   |   |   |-- analysis/                                          # Instruction facts to effect blocks and audit summaries.
+|   |   |   |   |-- ir/                                                # Effect instructions, regions, snapshots, dependencies, summaries, and handles.
+|   |   |   |   |-- optimization/                                      # Shared effect classification and bulk/dense memory planning.
+|   |   |   |   `-- contracts/                                         # Console-neutral executor contracts consumed by machine-specific backends.
 |   |   |   |-- emulation-common-peripherals/                          # Generic abstraction of peripherals for standardized use in higher layers.
 |   |   |   |   |-- [CRATE] emulation-peripherals-traits/              # Shared traits for device attachment, detachment, power states, and hot-swap events.
 |   |   |   |   |-- [CRATE] emulation-peripherals-cartridge/           # GBA cartridge models, save data hooks.
@@ -395,6 +397,10 @@ dolrus/
 |   |       |-- [CRATE] emulation-gba-machine/                         # Top-level lifecycle, reset modes, boot sequencing, scheduler ownership.
 |   |       |   |-- clocking/                                          # Master clock policy, frame/scanline cadence, CPU<->PPU<->APU stepping contracts.
 |   |       |   |-- boot/                                              # BIOS boot, skip-bios path, post-boot register initialization.
+|   |       |   |-- effect-execution/                                  # GBA lowering/import, runtime guards, and prepared effect backend dispatch.
+|   |       |   |   |-- prepared-backends/                             # Direct-memory, dense/bulk-memory, block-memory, and future register-block executors.
+|   |       |   |   |-- active-tail/                                  # Transitional direct-safe/register-only fallback execution until prepared-owned blocks replace it.
+|   |       |   |   `-- proof/                                        # Runtime-window and executable-region proof integration for prepared entries.
 |   |       |   `-- model/                                             # AGB/AGS/Game Boy Player-style model flags and feature toggles.
 |   |       |-- [CRATE] emulation-gba-memory/                          # Bus composition (via common-bus/), address mapping, MMIO routing/dispatch, memory snapshots/introspection.
 |   |       |   |-- bios/                                              # 

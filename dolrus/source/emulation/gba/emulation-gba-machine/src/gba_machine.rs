@@ -18,6 +18,7 @@ mod arm7tdmi_memory;
 mod arm7tdmi_prepared_block_memory_backend;
 mod arm7tdmi_prepared_dense_memory_backend;
 mod arm7tdmi_prepared_direct_memory_backend;
+mod arm7tdmi_prepared_effect_entry_backend;
 mod arm7tdmi_preproved_run;
 mod arm7tdmi_rom_block_warmup;
 mod arm7tdmi_sequential_fetch_queue;

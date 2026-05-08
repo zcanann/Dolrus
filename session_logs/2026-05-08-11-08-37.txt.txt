@@ -1,0 +1,22 @@
+Session: 2026-05-08 11:08:37
+
+Focus
+- Continued the GBA effect execution migration and updated the README/docs so the desired pipeline structure matches the current direction.
+- Kept the scope structural: moving prepared entry ownership out of the ARM7TDMI instruction execution monolith while preserving behavior.
+
+Changes
+- Updated `README.md` to explicitly call out the common effect graph homes (`analysis`, `ir`, `optimization`, `contracts`) and the GBA prepared backend direction.
+- Updated `docs/architecture/gba-effect-execution-architecture.md` so current code locations no longer point prepared/static execution at `arm7tdmi_execution.rs`.
+- Added `arm7tdmi_prepared_effect_entry_backend.rs` for the static prepared register-only and block-memory entry front doors.
+- Left leaf prepared backends in their existing direct-memory, dense-memory, and block-memory modules.
+- Reduced `arm7tdmi_execution.rs` further by moving the prepared entry dispatcher bodies out of it.
+
+Verification
+- `cargo check -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next
+- Continue extracting the transitional direct-safe helper core from `arm7tdmi_execution.rs` into backend-oriented modules.
+- Start replacing helper-shaped prepared fallbacks with prepared-owned op tapes for one hot straight-line memory/register block.
+- Use performance-counter smoke tests before treating coverage changes as real wins.
