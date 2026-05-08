@@ -1,0 +1,24 @@
+Effect execution entry-key checkpoint.
+
+Context:
+- After moving prepared memory entry classification into common effect graph IR, the next shared plumbing gap was the prepared entry lookup key.
+- The target architecture names `{entry_pc, mode, executable_region_generation}` as the prepared front door, but GBA still owned the reusable key concept.
+
+Changes:
+- Added `EffectGraphPreparedEntryKey` to `emulation-common-effect-graph`.
+- The key carries `entry_address`, `instruction_set`, and `executable_region_generation`, with a default dummy key for ZII-style no-op behavior.
+- Updated GBA's executable effect block key wrapper to store the common prepared entry key and map ARM/Thumb execution mode into `EffectInstructionSet` at the machine boundary.
+- Documented the common prepared entry key in `docs/architecture/gba-effect-execution-architecture.md`.
+
+Why:
+- Prepared entry identity is shared effect graph vocabulary, not a GBA-only concept.
+- This moves the code closer to the desired `EffectEntryKey -> EffectEntryHandle -> PreparedEffectBlock` shape before adding executable op payloads.
+- Keeping the GBA wrapper preserves local API shape while shifting the reusable identity contract into common IR.
+
+Verification:
+- `cargo check -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next:
+- Define a shared/common prepared block contract that can carry backend classification plus static exit/op-count facts.
+- Use that as the bridge into a GBA-owned prepared direct-memory/register op payload instead of replaying cached decoded instructions.

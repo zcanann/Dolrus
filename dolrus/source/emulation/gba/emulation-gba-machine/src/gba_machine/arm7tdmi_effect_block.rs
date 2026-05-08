@@ -1,6 +1,8 @@
 use common_types::{Arena, ArenaHandle};
 use emulation_arm_core::ArmExecutionMode;
-use emulation_common_effect_graph::{EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectLayout, EffectGraphPreparedMemoryEntryKind};
+use emulation_common_effect_graph::{
+    EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectLayout, EffectGraphPreparedEntryKey, EffectGraphPreparedMemoryEntryKind, EffectInstructionSet,
+};
 
 pub(super) const GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION: u32 = 0;
 const GBA_ARM7TDMI_STATIC_ROM_BASE_ADDRESS: u32 = 0x0800_0000;
@@ -14,9 +16,7 @@ type GbaMachineArm7tdmiPreparedMemoryEntryPage = Box<[u16; GBA_ARM7TDMI_PREPARED
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockKey {
-    execution_mode_key: u8,
-    instruction_address: u32,
-    executable_region_generation: u32,
+    prepared_entry_key: EffectGraphPreparedEntryKey,
 }
 
 impl GbaMachineArm7tdmiExecutableEffectBlockKey {
@@ -26,9 +26,11 @@ impl GbaMachineArm7tdmiExecutableEffectBlockKey {
         executable_region_generation: u32,
     ) -> Self {
         Self {
-            execution_mode_key: execution_mode_key(execution_mode),
-            instruction_address,
-            executable_region_generation,
+            prepared_entry_key: EffectGraphPreparedEntryKey::new(
+                instruction_address as u64,
+                effect_instruction_set_for_execution_mode(execution_mode),
+                executable_region_generation as u64,
+            ),
         }
     }
 
@@ -603,10 +605,10 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     }
 }
 
-const fn execution_mode_key(execution_mode: ArmExecutionMode) -> u8 {
+const fn effect_instruction_set_for_execution_mode(execution_mode: ArmExecutionMode) -> EffectInstructionSet {
     match execution_mode {
-        ArmExecutionMode::Arm => 0,
-        ArmExecutionMode::Thumb => 1,
+        ArmExecutionMode::Arm => EffectInstructionSet::ARM7TDMI_ARM,
+        ArmExecutionMode::Thumb => EffectInstructionSet::ARM7TDMI_THUMB,
     }
 }
 

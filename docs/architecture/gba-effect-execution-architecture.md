@@ -51,6 +51,7 @@ Interpretation:
 Useful infrastructure already exists:
 
 - Static effect graph analysis in `runtime-gba-session`.
+- Shared prepared entry keys in `emulation-common-effect-graph` via `EffectGraphPreparedEntryKey` for `{entry_address, instruction_set, executable_region_generation}`; GBA maps ARM/Thumb mode into this common key at the machine boundary.
 - Shared prepared-memory entry classification in `emulation-common-effect-graph` via `EffectGraphPreparedMemoryEntryKind`; runtime analysis should use this common vocabulary rather than GBA-local backend enums.
 - PC-keyed static prepared register entries.
 - PC-keyed static prepared block-memory/dense-memory entries.
