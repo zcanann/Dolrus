@@ -1,0 +1,26 @@
+Session: 2026-05-08 12:41:41
+
+Focus:
+- Relentlessly pay down `arm7tdmi_execution.rs` organization debt.
+- Start extracting the safe-IO store cluster by moving pure predicate/fence helpers into a named module.
+
+Changes:
+- Added `arm7tdmi_safe_io_store.rs`.
+- Moved interrupt-control, WAITCNT, and PPU active-tail store predicates out of `arm7tdmi_execution.rs`.
+- Moved safe-IO Thumb store runtime-flush and post-instruction DMA-service predicates out of `arm7tdmi_execution.rs`.
+- Moved DMA store flush/service helper predicates into the safe-IO module.
+- Registered the new module in `gba_machine.rs`.
+
+Result:
+- `arm7tdmi_execution.rs` no longer owns the pure safe-IO store predicate layer.
+- The remaining safe-IO active-tail planning/execution methods now call into a named safe-IO helper module.
+- This is the first checkpoint toward moving the full safe-IO store planning/execution cluster out of the executor.
+
+Verification:
+- `cargo check -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Move safe-IO store planning and execution methods into the new safe-IO store module.
+- After that, attack register-only cached/effect-tape execution as the next large homeless responsibility.

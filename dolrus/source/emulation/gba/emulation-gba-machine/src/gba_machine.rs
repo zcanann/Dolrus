@@ -35,6 +35,7 @@ mod arm7tdmi_prepared_effect_entry_backend;
 mod arm7tdmi_prepared_effect_instruction_filter;
 mod arm7tdmi_preproved_run;
 mod arm7tdmi_rom_block_warmup;
+mod arm7tdmi_safe_io_store;
 mod arm7tdmi_sequential_fetch_queue;
 mod arm7tdmi_standard_execution_source;
 mod arm7tdmi_store_value;
