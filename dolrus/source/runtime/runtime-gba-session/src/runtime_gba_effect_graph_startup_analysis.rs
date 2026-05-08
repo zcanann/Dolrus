@@ -456,7 +456,10 @@ fn collect_static_prepared_block_memory_entry_imports(
     imports: &mut Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
 ) {
     imports.extend(report.blocks().iter().filter_map(|block| {
-        if !block.is_straight_line_optimizable_candidate() || !block.has_memory_effect() {
+        if !block.has_memory_effect() {
+            return None;
+        }
+        if block.memory_effect_pattern() != EffectGraphMemoryEffectPattern::BlockMemoryCandidate && !block.is_straight_line_optimizable_candidate() {
             return None;
         }
         let instruction_address = static_prepared_memory_effect_entry_address(block)?;
@@ -844,9 +847,11 @@ fn classify_thumb_instruction(
     }
 
     if opcode & 0xFF00 == 0xBD00 {
-        return thumb_instruction(
+        return thumb_instruction_with_memory_effect_operand(
             address,
-            EffectGraphInstructionClass::Return,
+            EffectGraphInstructionClass::BlockMemory,
+            EffectGraphMemoryEffectKind::BlockRead,
+            thumb_block_memory_operand_shape(opcode),
             None,
             EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge()),
         );
@@ -1178,6 +1183,7 @@ mod tests {
         let load_multiple = classify_thumb_instruction(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 2, 0xC803);
         let push = classify_thumb_instruction(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4, 0xB503);
         let pop = classify_thumb_instruction(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 6, 0xBC03);
+        let pop_program_counter = classify_thumb_instruction(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 8, 0xBD03);
 
         assert_eq!(store_multiple.memory_effect_kind(), EffectGraphMemoryEffectKind::BlockWrite);
         assert_eq!(store_multiple.memory_operand_shape().base_register_index(), Some(0));
@@ -1219,6 +1225,18 @@ mod tests {
         assert!(push.memory_operand_shape().block_transfer_pre_indexes());
         assert!(push.memory_operand_shape().block_transfer_writes_back());
         assert_eq!(pop.memory_effect_kind(), EffectGraphMemoryEffectKind::BlockRead);
+        assert_eq!(pop_program_counter.class(), EffectGraphInstructionClass::BlockMemory);
+        assert_eq!(pop_program_counter.memory_effect_kind(), EffectGraphMemoryEffectKind::BlockRead);
+        assert_eq!(pop_program_counter.memory_operand_shape().base_register_index(), Some(13));
+        assert_eq!(pop_program_counter.memory_operand_shape().data_register_mask(), (1 << 15) | 0x0003);
+        assert_eq!(
+            pop_program_counter
+                .memory_operand_shape()
+                .ordered_data_register_index(2),
+            Some(15)
+        );
+        assert_eq!(pop_program_counter.edges().len(), 1);
+        assert!(pop_program_counter.fallthrough_address().is_none());
     }
 
     #[test]
@@ -1383,6 +1401,30 @@ mod tests {
         assert_eq!(layout.data_register_mask(), (1u16 << 1) | (1u16 << 2));
         assert_eq!(layout.ordered_data_register_index(0), Some(1));
         assert_eq!(layout.ordered_data_register_index(1), Some(2));
+        assert!(layout.block_transfer_increments_address());
+        assert!(!layout.block_transfer_pre_indexes());
+        assert!(layout.block_transfer_writes_back());
+    }
+
+    #[test]
+    fn startup_analysis_imports_single_thumb_pop_program_counter_block_memory_entry() {
+        let mut rom_bytes = vec![0u8; 2];
+        rom_bytes[0..2].copy_from_slice(&0xBD03u16.to_le_bytes());
+
+        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+        let imports = analysis.static_prepared_block_memory_entry_imports();
+
+        assert_eq!(imports.len(), 1);
+        assert_eq!(imports[0].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32);
+        assert_eq!(imports[0].execution_mode(), ArmExecutionMode::Thumb);
+        assert_eq!(imports[0].kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory);
+        assert_eq!(imports[0].op_count(), 1);
+        let layout = imports[0].memory_effect_layout();
+        assert_eq!(layout.destination_base_register_index(), Some(13));
+        assert_eq!(layout.data_register_mask(), (1u16 << 15) | 0x0003);
+        assert_eq!(layout.ordered_data_register_index(0), Some(0));
+        assert_eq!(layout.ordered_data_register_index(1), Some(1));
+        assert_eq!(layout.ordered_data_register_index(2), Some(15));
         assert!(layout.block_transfer_increments_address());
         assert!(!layout.block_transfer_pre_indexes());
         assert!(layout.block_transfer_writes_back());

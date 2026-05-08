@@ -1,0 +1,40 @@
+Session: 2026-05-07 21:27:02
+
+Focus
+- Continued the prepared block-memory path toward executable effect blocks from analyzed ARM/Thumb code.
+- Targeted the hot Thumb `POP {..., pc}` dynamic-exit gap left after prepared ARM block-transfer layouts.
+
+Changes
+- Added prepared Thumb block-transfer layout matching against cached decoded Thumb block-transfer opcodes.
+- Extended the prepared Thumb load-multiple layout executor to accept stack POP layouts that load PC.
+- For prepared POP-PC layouts, the executor now:
+  - proves all transfer loads through direct-safe load surfaces,
+  - writes the analyzed register list and SP writeback from the effect-graph layout,
+  - performs Thumb control-transfer PC preparation,
+  - accounts control-transfer pipeline refill timing,
+  - clears stale sequential fetch/active cursor state,
+  - skips static-exit validation for the dynamic PC exit.
+- Changed startup analysis so Thumb `POP {..., pc}` is classified as a block-memory read with a return edge instead of a return-only instruction.
+- Let one-instruction block-memory candidates carry analyzed memory-effect layouts, while keeping generic one-instruction memory effects out of the prepared import path.
+- Documented the checkpoint in `docs/architecture/gba-performance-next-architecture-wins.md`.
+
+Tests
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_thumb_pop_program_counter_layout_shape -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts -- --nocapture`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis -- --nocapture`
+- `cargo test --workspace`
+
+Smoke
+- `captures/gba-boot-smoke-mario-luigi-prepared-thumb-pop-pc-layout-2026-05-08.json`
+  - Before analysis/import broadening, focused executor passed but Mario still reported `prepared_payload block=0/0` and `thumb_block_shapes=[pop_pc=293,store_multiple_no_pc=1]`.
+- `captures/gba-boot-smoke-mario-luigi-prepared-thumb-pop-pc-import-2026-05-08.json`
+  - `VisibleProgress`.
+  - `prepared_payload block=2/20/max12`.
+  - `prepared_fallbacks=0`.
+  - `prepared_exec=9238/17443/max4`.
+  - Remaining generic Thumb block-transfer work is still `thumb_block_shapes=[pop_pc=297]`, mostly runtime no-proof sites outside the current static prepared-entry coverage.
+
+Next
+- Continue shrinking the remaining runtime no-proof `POP pc` bucket.
+- Prefer a prepared-owned block-memory/runtime-window contract over adding another standalone direct-safe micro-fast-path.
+- If that is too large for the next slice, first add attribution for the remaining `pop_pc` PCs/regions so the next import/proof target is concrete.

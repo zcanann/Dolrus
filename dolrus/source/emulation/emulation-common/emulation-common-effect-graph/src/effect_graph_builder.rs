@@ -372,7 +372,7 @@ fn build_blocks(
             &instruction_facts[block_start_instruction_slot..block_end_instruction_slot_exclusive],
             has_memory_effect,
             memory_effect_kind_mask,
-            instruction_count > 1 && is_optimizable_candidate,
+            is_optimizable_candidate,
         );
 
         blocks.push(EffectGraphBlock::new(
