@@ -50,6 +50,10 @@ use super::arm7tdmi_block_transfer_load_proof_set::{empty_direct_safe_arm_block_
 use super::arm7tdmi_condition_failed_memory_plan::active_tail_cursor_is_condition_failed_arm_memory_plan;
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind, DecodedMemoryKind};
 use super::arm7tdmi_direct_safe_load_value::{direct_safe_arm_halfword_signed_load_value, direct_safe_thumb_register_offset_load_value};
+use super::arm7tdmi_direct_safe_memory_operation::{
+    direct_safe_arm_indexed_transfer_address, thumb_load_store_operation_access_width, thumb_load_store_operation_is_direct_safe_load,
+    thumb_load_store_operation_is_direct_safe_store,
+};
 use super::arm7tdmi_direct_safe_memory_plan_miss::{
     GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic, classify_direct_safe_load_plan_surface_miss_reason,
     classify_direct_safe_store_plan_surface_miss_reason, direct_safe_memory_plan_missing_effect_kind,
@@ -5019,48 +5023,6 @@ fn instruction_address_for_execution(
     let pipeline_bias = execution_mode.instruction_width_bytes().wrapping_mul(2);
 
     Ok(biased_program_counter.wrapping_sub(pipeline_bias))
-}
-
-const fn thumb_load_store_operation_access_width(operation: Arm7tdmiThumbLoadStoreOperation) -> Arm7tdmiMemoryAccessWidth {
-    match operation {
-        Arm7tdmiThumbLoadStoreOperation::LoadByte | Arm7tdmiThumbLoadStoreOperation::LoadSignedByte | Arm7tdmiThumbLoadStoreOperation::StoreByte => {
-            Arm7tdmiMemoryAccessWidth::Byte
-        }
-        Arm7tdmiThumbLoadStoreOperation::LoadHalfword
-        | Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword
-        | Arm7tdmiThumbLoadStoreOperation::StoreHalfword => Arm7tdmiMemoryAccessWidth::Halfword,
-        Arm7tdmiThumbLoadStoreOperation::LoadWord | Arm7tdmiThumbLoadStoreOperation::StoreWord => Arm7tdmiMemoryAccessWidth::Word,
-    }
-}
-
-const fn thumb_load_store_operation_is_direct_safe_load(operation: Arm7tdmiThumbLoadStoreOperation) -> bool {
-    matches!(
-        operation,
-        Arm7tdmiThumbLoadStoreOperation::LoadWord
-            | Arm7tdmiThumbLoadStoreOperation::LoadByte
-            | Arm7tdmiThumbLoadStoreOperation::LoadHalfword
-            | Arm7tdmiThumbLoadStoreOperation::LoadSignedByte
-            | Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword
-    )
-}
-
-const fn thumb_load_store_operation_is_direct_safe_store(operation: Arm7tdmiThumbLoadStoreOperation) -> bool {
-    matches!(
-        operation,
-        Arm7tdmiThumbLoadStoreOperation::StoreWord | Arm7tdmiThumbLoadStoreOperation::StoreByte | Arm7tdmiThumbLoadStoreOperation::StoreHalfword
-    )
-}
-
-fn direct_safe_arm_indexed_transfer_address(
-    base_address: u32,
-    offset_value: u32,
-    add_offset: bool,
-) -> u32 {
-    if add_offset {
-        base_address.wrapping_add(offset_value)
-    } else {
-        base_address.wrapping_sub(offset_value)
-    }
 }
 
 fn general_register_values_for_diagnostics(register_file: &ArmRegisterFile) -> Result<[u32; ARM_GENERAL_REGISTER_COUNT], DolrusError> {

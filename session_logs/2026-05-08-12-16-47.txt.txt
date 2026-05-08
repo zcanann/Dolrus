@@ -1,0 +1,27 @@
+Session: 2026-05-08 12:16:47
+
+Focus:
+- Continue organizing the GBA effect execution path after the direct-safe helper split.
+- Move another small piece of direct-safe memory policy out of `arm7tdmi_execution.rs`.
+
+Changes:
+- Added `arm7tdmi_direct_safe_memory_operation.rs`.
+- Moved Thumb load/store operation access-width classification into the new module.
+- Moved Thumb load/store direct-safe load/store classification into the new module.
+- Moved ARM indexed direct-safe transfer address calculation into the new module.
+- Updated `arm7tdmi_execution.rs` to import those helpers instead of defining them locally.
+
+Result:
+- Direct-safe memory operation facts now have a named home beside direct-safe load values and memory-plan miss diagnostics.
+- `arm7tdmi_execution.rs` is a little less like a junk drawer and a little more focused on execution orchestration.
+- The new module boundary should make upcoming memory-plan family splits easier, especially for Thumb load/store proof and diagnostic code.
+
+Verification:
+- `cargo check -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Continue splitting direct-safe proof/execution routines by memory-plan family.
+- Thumb load/store direct-safe proof and miss diagnostics are now a likely next extraction target.
+- Register-only cached execution remains a later candidate for module extraction before prepared op tape work.
