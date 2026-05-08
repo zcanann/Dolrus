@@ -12,6 +12,7 @@ pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_SPAN_RUN_STOP_REASON_COUNT: usize = 8
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ACCESS_WIDTH_COUNT: usize = 4;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT: usize = 16;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT: usize = 512;
+pub const GBA_MACHINE_ARM7TDMI_GENERIC_RUNTIME_FLUSH_NO_PROOF_THUMB_BLOCK_PC_SAMPLE_COUNT: usize = 8;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT: usize = 8;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_STORE_FENCE_CLASS_COUNT: usize = 13;
 pub const GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT: usize = 18;
@@ -1351,6 +1352,10 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     generic_runtime_flush_without_proof_thumb_load_store_dma_alignment_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_ALIGNMENT_BUCKET_COUNT],
     generic_runtime_flush_without_proof_thumb_load_store_dma_pending_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_PENDING_BUCKET_COUNT],
     generic_runtime_flush_without_proof_thumb_load_store_dma_control_counts: [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_CONTROL_BUCKET_COUNT],
+    generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_addresses:
+        [u32; GBA_MACHINE_ARM7TDMI_GENERIC_RUNTIME_FLUSH_NO_PROOF_THUMB_BLOCK_PC_SAMPLE_COUNT],
+    generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts:
+        [u64; GBA_MACHINE_ARM7TDMI_GENERIC_RUNTIME_FLUSH_NO_PROOF_THUMB_BLOCK_PC_SAMPLE_COUNT],
     generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_effective_register_counts:
         [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_REGISTER_BUCKET_COUNT],
     generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_aligned_register_counts:
@@ -1844,6 +1849,18 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         self
     ) -> [u64; GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_DMA_CONTROL_BUCKET_COUNT] {
         self.generic_runtime_flush_without_proof_thumb_load_store_dma_control_counts
+    }
+
+    pub const fn generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_addresses(
+        self
+    ) -> [u32; GBA_MACHINE_ARM7TDMI_GENERIC_RUNTIME_FLUSH_NO_PROOF_THUMB_BLOCK_PC_SAMPLE_COUNT] {
+        self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_addresses
+    }
+
+    pub const fn generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_GENERIC_RUNTIME_FLUSH_NO_PROOF_THUMB_BLOCK_PC_SAMPLE_COUNT] {
+        self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts
     }
 
     pub const fn generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_effective_register_counts(
@@ -2810,6 +2827,46 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     }
 
     #[inline]
+    pub(crate) fn record_generic_runtime_flush_without_proof_thumb_block_data_transfer_pc(
+        &mut self,
+        instruction_address: u32,
+    ) {
+        if !self.enabled {
+            return;
+        }
+
+        for sample_index in 0..GBA_MACHINE_ARM7TDMI_GENERIC_RUNTIME_FLUSH_NO_PROOF_THUMB_BLOCK_PC_SAMPLE_COUNT {
+            if self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts[sample_index] != 0
+                && self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_addresses[sample_index] == instruction_address
+            {
+                self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts[sample_index] =
+                    self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts[sample_index].saturating_add(1);
+                return;
+            }
+        }
+
+        for sample_index in 0..GBA_MACHINE_ARM7TDMI_GENERIC_RUNTIME_FLUSH_NO_PROOF_THUMB_BLOCK_PC_SAMPLE_COUNT {
+            if self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts[sample_index] == 0 {
+                self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_addresses[sample_index] = instruction_address;
+                self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts[sample_index] = 1;
+                return;
+            }
+        }
+
+        let mut smallest_sample_index = 0usize;
+        let mut smallest_sample_count = self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts[0];
+        for sample_index in 1..GBA_MACHINE_ARM7TDMI_GENERIC_RUNTIME_FLUSH_NO_PROOF_THUMB_BLOCK_PC_SAMPLE_COUNT {
+            let sample_count = self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts[sample_index];
+            if sample_count < smallest_sample_count {
+                smallest_sample_count = sample_count;
+                smallest_sample_index = sample_index;
+            }
+        }
+        self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_addresses[smallest_sample_index] = instruction_address;
+        self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts[smallest_sample_index] = 1;
+    }
+
+    #[inline]
     pub(crate) fn record_generic_runtime_flush_after_rejected_proof_handler(
         &mut self,
         handler_kind: GbaMachineArm7tdmiPerformanceHandlerKind,
@@ -3447,12 +3504,13 @@ fn thumb_load_store_address_is_dma_io(address: u32) -> bool {
 mod tests {
     use super::{
         GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT, GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT,
-        GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT, GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT,
-        GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth,
-        GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiDirectSafeSpanRunStopReason,
-        GbaMachineArm7tdmiPerformanceCounters, GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket,
-        GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket, GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket, GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket,
-        GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape,
+        GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT, GBA_MACHINE_ARM7TDMI_GENERIC_RUNTIME_FLUSH_NO_PROOF_THUMB_BLOCK_PC_SAMPLE_COUNT,
+        GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT, GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason,
+        GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth, GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind,
+        GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiDirectSafeSpanRunStopReason, GbaMachineArm7tdmiPerformanceCounters,
+        GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket,
+        GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket, GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket,
+        GbaMachineArm7tdmiThumbLoadStoreShape,
     };
     use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
     use emulation_common_effect_graph::EffectGraphBulkMemoryPlan;
@@ -3719,6 +3777,33 @@ mod tests {
             counters.generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_control_counts()
                 [GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket::ImmediateNoPending.index()],
             1
+        );
+    }
+
+    #[test]
+    fn thumb_block_no_proof_pc_samples_keep_counts_by_address() {
+        let mut counters = GbaMachineArm7tdmiPerformanceCounters::default();
+        counters.set_enabled(true);
+
+        counters.record_generic_runtime_flush_without_proof_thumb_block_data_transfer_pc(0x0800_1234);
+        counters.record_generic_runtime_flush_without_proof_thumb_block_data_transfer_pc(0x0800_1234);
+        counters.record_generic_runtime_flush_without_proof_thumb_block_data_transfer_pc(0x0300_0020);
+
+        let addresses = counters.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_addresses();
+        let counts = counters.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts();
+
+        assert_eq!(addresses[0], 0x0800_1234);
+        assert_eq!(counts[0], 2);
+        assert_eq!(addresses[1], 0x0300_0020);
+        assert_eq!(counts[1], 1);
+        assert_eq!(
+            counts
+                .iter()
+                .skip(2)
+                .take(GBA_MACHINE_ARM7TDMI_GENERIC_RUNTIME_FLUSH_NO_PROOF_THUMB_BLOCK_PC_SAMPLE_COUNT - 2)
+                .copied()
+                .sum::<u64>(),
+            0
         );
     }
 

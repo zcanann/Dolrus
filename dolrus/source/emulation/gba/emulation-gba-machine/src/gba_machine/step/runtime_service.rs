@@ -746,7 +746,12 @@ pub(super) fn service_instruction_runtime_boundaries(
             if had_proven_quiet_window {
                 record_generic_runtime_flush_after_post_instruction_dma_diagnostics(machine, thumb_load_store_runtime_flush_diagnostic);
             } else {
-                record_generic_runtime_flush_without_proof_diagnostics(machine, decoded_handler_kind, thumb_load_store_runtime_flush_diagnostic);
+                record_generic_runtime_flush_without_proof_diagnostics(
+                    machine,
+                    decoded_handler_kind,
+                    instruction_step.instruction_address(),
+                    thumb_load_store_runtime_flush_diagnostic,
+                );
             }
             return service_runtime_step_cycles(
                 machine,
@@ -758,7 +763,12 @@ pub(super) fn service_instruction_runtime_boundaries(
             );
         }
         if proven_quiet_window.is_none() {
-            record_generic_runtime_flush_without_proof_diagnostics(machine, decoded_handler_kind, thumb_load_store_runtime_flush_diagnostic);
+            record_generic_runtime_flush_without_proof_diagnostics(
+                machine,
+                decoded_handler_kind,
+                instruction_step.instruction_address(),
+                thumb_load_store_runtime_flush_diagnostic,
+            );
         }
         return service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler(
             machine,
@@ -782,7 +792,12 @@ pub(super) fn service_instruction_runtime_boundaries(
         machine
             .arm7tdmi_performance_counters
             .record_generic_runtime_flush_after_audio_replay_unsafe();
-        record_generic_runtime_flush_without_proof_diagnostics(machine, decoded_handler_kind, thumb_load_store_runtime_flush_diagnostic);
+        record_generic_runtime_flush_without_proof_diagnostics(
+            machine,
+            decoded_handler_kind,
+            instruction_step.instruction_address(),
+            thumb_load_store_runtime_flush_diagnostic,
+        );
         return service_runtime_step_cycles(
             machine,
             step_outcome,
@@ -837,9 +852,15 @@ fn record_generic_runtime_flush_without_proof_handler(
 fn record_generic_runtime_flush_without_proof_diagnostics(
     machine: &mut GbaMachine,
     decoded_handler_kind: Option<DecodedHandlerKind>,
+    instruction_address: u32,
     thumb_load_store_runtime_flush_diagnostic: Option<GbaMachineArm7tdmiThumbLoadStoreRuntimeFlushDiagnostic>,
 ) {
     record_generic_runtime_flush_without_proof_handler(machine, decoded_handler_kind);
+    if decoded_handler_kind == Some(DecodedHandlerKind::ThumbBlockDataTransfer) {
+        machine
+            .arm7tdmi_performance_counters
+            .record_generic_runtime_flush_without_proof_thumb_block_data_transfer_pc(instruction_address);
+    }
     if let Some(thumb_load_store_runtime_flush_diagnostic) = thumb_load_store_runtime_flush_diagnostic {
         machine
             .arm7tdmi_performance_counters

@@ -1,0 +1,27 @@
+Session: 2026-05-07 21:33:40
+
+Focus
+- Continued after the prepared Thumb POP-PC checkpoint by attributing the remaining no-proof Thumb block-transfer runtime flushes.
+
+Changes
+- Added a bounded no-proof Thumb block-transfer PC sampler to `GbaMachineArm7tdmiPerformanceCounters`.
+- Routed instruction addresses from runtime-boundary no-proof diagnostics into that sampler for `ThumbBlockDataTransfer`.
+- Exposed the sampler through `emulation-gba-machine` and boot-smoke JSON/runtime diagnostics.
+- Printed `arm7tdmi_no_proof_tbdt_pcs=[...]` in the performance-counter smoke output.
+- Documented the attribution checkpoint in `docs/architecture/gba-performance-next-architecture-wins.md`.
+
+Tests
+- `cargo test -p emulation-gba-machine thumb_block_no_proof_pc_samples_keep_counts_by_address -- --nocapture`
+- `cargo test -p app-headless top_named_counter_summary_reports_largest_nonzero_counters -- --nocapture`
+- `cargo test --workspace`
+
+Smoke
+- `captures/gba-boot-smoke-mario-luigi-no-proof-pop-pc-attribution-2026-05-08.json`
+  - `VisibleProgress`.
+  - `arm7tdmi_no_proof_tbdt_pcs=[thumb:0819A394=147,thumb:0819A638=147,thumb:0819A43A=3]`.
+  - `thumb_block_shapes=[pop_pc=297,store_multiple_no_pc=1]`.
+  - `prepared_payload block=1/8`, `prepared_fallbacks=0`.
+
+Next
+- Investigate why static/refined prepared block-memory imports are not catching `0819A394`, `0819A638`, and `0819A43A`.
+- Likely targets: static analysis scan coverage, block splitting around these return PCs, or prepared entry replacement/capacity rules for one-instruction dynamic-exit block-memory rows.

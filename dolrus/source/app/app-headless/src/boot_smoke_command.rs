@@ -3,7 +3,8 @@ use anyhow::{Context, Result, bail};
 use emulation_common_effect_graph::{EffectGraphExecutableSpanLoweringClass, EffectGraphMemoryEffectPattern, EffectInstructionSet};
 use emulation_gba_input::GbaKey;
 use emulation_gba_machine::{
-    GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT, GbaMachineArm7tdmiBlockFallbackReason,
+    GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT,
+    GBA_MACHINE_ARM7TDMI_GENERIC_RUNTIME_FLUSH_NO_PROOF_THUMB_BLOCK_PC_SAMPLE_COUNT, GbaMachineArm7tdmiBlockFallbackReason,
     GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason,
     GbaMachineArm7tdmiDirectSafeMemoryPlanMissStoreFenceClass, GbaMachineArm7tdmiDirectSafeSpanRunStopReason, GbaMachineArm7tdmiPerformanceHandlerKind,
     GbaMachineArm7tdmiRejectedProofRuntimeFlushReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushSource, GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource,
@@ -356,6 +357,7 @@ pub struct BootSmokeRuntimeDiagnostics {
     arm7tdmi_generic_runtime_flush_without_proof_thumb_load_store_dma_alignment_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_generic_runtime_flush_without_proof_thumb_load_store_dma_pending_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_generic_runtime_flush_without_proof_thumb_load_store_dma_control_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_effective_register_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_aligned_register_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_alignment_counts: Vec<BootSmokeNamedCounter>,
@@ -895,6 +897,10 @@ impl BootSmokeRuntimeDiagnostics {
                 &arm7tdmi_thumb_load_store_dma_control_labels,
                 &arm7tdmi_performance_counters.generic_runtime_flush_without_proof_thumb_load_store_dma_control_counts(),
             ),
+            arm7tdmi_generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts: thumb_pc_sample_counter_vec(
+                &arm7tdmi_performance_counters.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_addresses(),
+                &arm7tdmi_performance_counters.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts(),
+            ),
             arm7tdmi_generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_effective_register_counts: named_counter_vec(
                 &arm7tdmi_thumb_load_store_dma_register_labels,
                 &arm7tdmi_performance_counters.generic_runtime_flush_after_post_instruction_dma_thumb_load_store_dma_effective_register_counts(),
@@ -1191,6 +1197,22 @@ fn named_counter_vec(
         .zip(counts.iter().copied())
         .map(|(label, count)| BootSmokeNamedCounter {
             label: label.to_string(),
+            count,
+        })
+        .collect()
+}
+
+fn thumb_pc_sample_counter_vec(
+    addresses: &[u32; GBA_MACHINE_ARM7TDMI_GENERIC_RUNTIME_FLUSH_NO_PROOF_THUMB_BLOCK_PC_SAMPLE_COUNT],
+    counts: &[u64; GBA_MACHINE_ARM7TDMI_GENERIC_RUNTIME_FLUSH_NO_PROOF_THUMB_BLOCK_PC_SAMPLE_COUNT],
+) -> Vec<BootSmokeNamedCounter> {
+    addresses
+        .iter()
+        .copied()
+        .zip(counts.iter().copied())
+        .filter(|(_, count)| *count != 0)
+        .map(|(address, count)| BootSmokeNamedCounter {
+            label: format!("thumb:{address:08X}"),
             count,
         })
         .collect()
@@ -2422,6 +2444,13 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.arm7tdmi_active_block_tail_cursor_hit_count,
             runtime_diagnostics.arm7tdmi_active_block_tail_cursor_lookup_count,
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_fallback_reason_counts, 5),
+        );
+        println!(
+            "  perf: arm7tdmi_no_proof_tbdt_pcs=[{}]",
+            top_named_counter_summary(
+                &runtime_diagnostics.arm7tdmi_generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts,
+                8,
+            ),
         );
         println!(
             "  perf: prepared_compression payload_bytes={} payload_runs={} fill_bytes={} copy_bytes={} block_bytes={} avg_instr_per_run={} useful_runs={}/{} one_to_one_runs={} saved_dispatches={} run_lengths=[{}]",
