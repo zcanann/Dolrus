@@ -2,7 +2,7 @@ use common_types::{Arena, ArenaHandle};
 use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph::{
     EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectLayout, EffectGraphPreparedEntryKey, EffectGraphPreparedMemoryEntryContract,
-    EffectGraphPreparedMemoryEntryKind, EffectInstructionSet,
+    EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedRegisterEntryContract, EffectInstructionSet,
 };
 
 pub(super) const GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION: u32 = 0;
@@ -51,9 +51,8 @@ pub(super) enum GbaMachineArm7tdmiExecutableEffectBlockKind {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GbaMachineArm7tdmiPreparedRegisterEntryImport {
-    instruction_address: u32,
     execution_mode: ArmExecutionMode,
-    op_count: u16,
+    contract: EffectGraphPreparedRegisterEntryContract,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -232,15 +231,19 @@ impl GbaMachineArm7tdmiPreparedRegisterEntryImport {
         execution_mode: ArmExecutionMode,
         op_count: u16,
     ) -> Self {
+        let entry_key = EffectGraphPreparedEntryKey::new(
+            instruction_address as u64,
+            effect_instruction_set_for_execution_mode(execution_mode),
+            GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION as u64,
+        );
         Self {
-            instruction_address,
             execution_mode,
-            op_count,
+            contract: EffectGraphPreparedRegisterEntryContract::new(entry_key, op_count),
         }
     }
 
     pub const fn instruction_address(self) -> u32 {
-        self.instruction_address
+        self.contract.entry_key().entry_address() as u32
     }
 
     pub const fn execution_mode(self) -> ArmExecutionMode {
@@ -248,7 +251,7 @@ impl GbaMachineArm7tdmiPreparedRegisterEntryImport {
     }
 
     pub const fn op_count(self) -> u16 {
-        self.op_count
+        self.contract.op_count()
     }
 }
 

@@ -48,6 +48,33 @@ impl EffectGraphPreparedEntryKey {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct EffectGraphPreparedRegisterEntryContract {
+    entry_key: EffectGraphPreparedEntryKey,
+    op_count: u16,
+}
+
+impl EffectGraphPreparedRegisterEntryContract {
+    pub const fn new(
+        entry_key: EffectGraphPreparedEntryKey,
+        op_count: u16,
+    ) -> Self {
+        Self { entry_key, op_count }
+    }
+
+    pub const fn entry_key(self) -> EffectGraphPreparedEntryKey {
+        self.entry_key
+    }
+
+    pub const fn op_count(self) -> u16 {
+        self.op_count
+    }
+
+    pub const fn is_noop(self) -> bool {
+        self.op_count == 0
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum EffectGraphPreparedMemoryEntryKind {
     #[default]
     None,
@@ -152,6 +179,19 @@ mod tests {
         assert!(arm_key < older_thumb_key);
         assert!(older_thumb_key < later_thumb_key);
         assert!(older_thumb_key < newer_thumb_key);
+    }
+
+    #[test]
+    fn prepared_register_entry_contract_uses_zero_op_count_as_noop() {
+        let entry_key = EffectGraphPreparedEntryKey::new(0x0800_0000, EffectInstructionSet::ARM7TDMI_THUMB, 1);
+        let noop_contract = super::EffectGraphPreparedRegisterEntryContract::new(entry_key, 0);
+        let live_contract = super::EffectGraphPreparedRegisterEntryContract::new(entry_key, 3);
+
+        assert!(noop_contract.is_noop());
+        assert_eq!(noop_contract.entry_key(), entry_key);
+        assert_eq!(noop_contract.op_count(), 0);
+        assert!(!live_contract.is_noop());
+        assert_eq!(live_contract.op_count(), 3);
     }
 
     #[test]

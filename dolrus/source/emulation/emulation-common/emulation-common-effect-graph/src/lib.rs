@@ -13,7 +13,9 @@ pub use ir::effect_graph_instruction::{
     EffectGraphEdge, EffectGraphEdgeKind, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind,
     EffectGraphMemoryEffectLayout, EffectGraphMemoryEffectPattern, EffectGraphMemoryOperandShape, EffectInstructionSet,
 };
-pub use ir::effect_graph_prepared_entry::{EffectGraphPreparedEntryKey, EffectGraphPreparedMemoryEntryContract, EffectGraphPreparedMemoryEntryKind};
+pub use ir::effect_graph_prepared_entry::{
+    EffectGraphPreparedEntryKey, EffectGraphPreparedMemoryEntryContract, EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedRegisterEntryContract,
+};
 pub use ir::effect_graph_prepared_summary_bundle::EffectGraphPreparedSummaryBundle;
 pub use ir::effect_graph_region::{EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability, EffectGraphNormalizedRegion, EffectGraphRegionIndex};
 pub use ir::effect_graph_snapshot::EffectGraphExecutionSnapshot;

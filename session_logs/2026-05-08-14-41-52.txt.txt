@@ -1,0 +1,24 @@
+Prepared register contract checkpoint.
+
+Context:
+- Prepared memory imports already wrapped common effect graph contracts.
+- Prepared register-only imports still carried loose GBA-local entry/op fields.
+
+Changes:
+- Added `EffectGraphPreparedRegisterEntryContract` to `emulation-common-effect-graph`.
+- The register contract carries a common prepared entry key plus op count, with zero op count as the ZII no-op.
+- Updated `GbaMachineArm7tdmiPreparedRegisterEntryImport` to wrap the common register contract while preserving its GBA-facing constructor/accessors.
+- Documented the common prepared-register contract in `docs/architecture/gba-effect-execution-architecture.md`.
+
+Why:
+- Register-only prepared entries are the biggest old-path instruction class, so their contract shape needs to be first-class before adding prepared-owned register block payloads.
+- Runtime analysis and GBA machine import now share a named contract instead of another ad hoc field bundle.
+
+Verification:
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-common-effect-graph`
+- `cargo test --workspace`
+
+Next:
+- Add a GBA-owned prepared executable op payload for a narrow register/direct-memory case.
+- Dispatch that payload before falling back to cached per-instruction replay.
