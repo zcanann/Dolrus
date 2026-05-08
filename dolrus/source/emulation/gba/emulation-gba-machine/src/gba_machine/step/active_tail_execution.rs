@@ -1,8 +1,8 @@
+use super::super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::super::arm7tdmi_bulk_memory_plan_execution::GbaMachineArm7tdmiBulkMemoryPlanExecutionResult;
 use super::super::arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardResult;
 use super::super::arm7tdmi_effect_block::GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns;
 use super::super::arm7tdmi_executable_span::{GbaMachineArm7tdmiActiveTailExecutableSpanCandidate, GbaMachineArm7tdmiPreRegisterDirectSafeObservation};
-use super::super::arm7tdmi_execution::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::*;
 
 enum GbaMachineArm7tdmiActiveTailEffectRunDispatch {

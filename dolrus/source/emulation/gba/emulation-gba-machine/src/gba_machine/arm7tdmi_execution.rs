@@ -29,7 +29,7 @@ use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::{
     GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailRun, GbaMachineArm7tdmiActiveBlockTailRunOp,
-    GbaMachineArm7tdmiConsumedActiveBlockTailCursor,
+    GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiConsumedActiveBlockTailCursor,
 };
 use super::arm7tdmi_block_memory_plan::{
     GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies, GbaMachineArm7tdmiDirectSafeBlockMemoryEffect, GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind,
@@ -768,35 +768,6 @@ impl CachedDecodedInstructionExecutionSource {
     }
 }
 
-pub(in crate::gba_machine) fn prepared_static_register_only_decoded_instruction_is_supported(cached_decoded_instruction: CachedDecodedInstruction) -> bool {
-    cached_decoded_instruction.memory_kind == DecodedMemoryKind::RegisterOnly
-        && !cached_decoded_instruction
-            .flags
-            .writes_program_counter_candidate()
-        && !cached_decoded_instruction.flags.control_transfer_candidate()
-        && !cached_decoded_instruction
-            .flags
-            .hle_software_interrupt_candidate()
-        && !cached_decoded_instruction.flags.slow_path_required()
-}
-
-pub(in crate::gba_machine) fn prepared_static_block_memory_decoded_instruction_is_supported(cached_decoded_instruction: CachedDecodedInstruction) -> bool {
-    matches!(
-        cached_decoded_instruction.handler_kind,
-        DecodedHandlerKind::ArmBlockDataTransfer
-            | DecodedHandlerKind::ArmHalfwordSignedDataTransfer
-            | DecodedHandlerKind::ArmSingleDataTransfer
-            | DecodedHandlerKind::ThumbBlockDataTransfer
-            | DecodedHandlerKind::ThumbLoadStore
-    ) && !cached_decoded_instruction
-        .flags
-        .writes_program_counter_candidate()
-        && !cached_decoded_instruction.flags.control_transfer_candidate()
-        && !cached_decoded_instruction
-            .flags
-            .hle_software_interrupt_candidate()
-}
-
 const fn standard_execution_source_from_consumed_active_block_tail_cursor(
     consumed_tail_cursor: GbaMachineArm7tdmiConsumedActiveBlockTailCursor
 ) -> GbaMachineArm7tdmiStandardExecutionSource {
@@ -873,79 +844,6 @@ struct ArmRegisterOnlyEffectTapeOp {
 struct ThumbRegisterOnlyEffectTapeOp {
     run_op: GbaMachineArm7tdmiActiveBlockTailRunOp,
     effect: GbaMachineArm7tdmiThumbRegisterOnlyEffect,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(super) struct GbaMachineArm7tdmiActiveBlockTailRunStep {
-    cycle_count: u32,
-    executed_instruction_count: u32,
-    next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
-    requires_post_instruction_dma_service: bool,
-    requires_runtime_flush_after_read: bool,
-}
-
-impl GbaMachineArm7tdmiActiveBlockTailRunStep {
-    pub(super) const fn new(
-        cycle_count: u32,
-        executed_instruction_count: u32,
-        next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
-    ) -> Self {
-        Self {
-            cycle_count,
-            executed_instruction_count,
-            next_tail_cursor,
-            requires_post_instruction_dma_service: false,
-            requires_runtime_flush_after_read: false,
-        }
-    }
-
-    pub(super) const fn new_with_post_instruction_dma_service(
-        cycle_count: u32,
-        executed_instruction_count: u32,
-        next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
-    ) -> Self {
-        Self {
-            cycle_count,
-            executed_instruction_count,
-            next_tail_cursor,
-            requires_post_instruction_dma_service: true,
-            requires_runtime_flush_after_read: false,
-        }
-    }
-
-    pub(super) const fn new_with_runtime_flush_after_read(
-        cycle_count: u32,
-        executed_instruction_count: u32,
-        next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
-    ) -> Self {
-        Self {
-            cycle_count,
-            executed_instruction_count,
-            next_tail_cursor,
-            requires_post_instruction_dma_service: false,
-            requires_runtime_flush_after_read: true,
-        }
-    }
-
-    pub(super) const fn cycle_count(&self) -> u32 {
-        self.cycle_count
-    }
-
-    pub(super) const fn executed_instruction_count(&self) -> u32 {
-        self.executed_instruction_count
-    }
-
-    pub(super) const fn next_tail_cursor(&self) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
-        self.next_tail_cursor
-    }
-
-    pub(super) const fn requires_runtime_flush_after_read(&self) -> bool {
-        self.requires_runtime_flush_after_read
-    }
-
-    pub(super) const fn requires_post_instruction_dma_service(&self) -> bool {
-        self.requires_post_instruction_dma_service
-    }
 }
 
 impl CachedDecodedInstructionFetchFacts {

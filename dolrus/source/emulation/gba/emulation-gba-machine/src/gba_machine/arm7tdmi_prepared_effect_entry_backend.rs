@@ -2,10 +2,10 @@ use common_errors::DolrusError;
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 use super::GbaMachine;
+use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEntryKind;
-use super::arm7tdmi_execution::{
-    GbaMachineArm7tdmiActiveBlockTailRunStep, prepared_static_block_memory_decoded_instruction_is_supported,
-    prepared_static_register_only_decoded_instruction_is_supported,
+use super::arm7tdmi_prepared_effect_instruction_filter::{
+    prepared_static_block_memory_decoded_instruction_is_supported, prepared_static_register_only_decoded_instruction_is_supported,
 };
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockFallbackReason;
 

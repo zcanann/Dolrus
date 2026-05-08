@@ -4,10 +4,11 @@ use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_R
 use emulation_arm_interpreter::{prepare_program_counter_for_control_transfer, should_execute_arm_opcode};
 
 use super::GbaMachine;
+use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_execution::{
-    GbaMachineArm7tdmiActiveBlockTailRunStep, advance_program_counter_for_sequential_execution, checked_block_transfer_word_address,
-    checked_thumb_block_transfer_word_address, direct_safe_arm_block_transfer_start_address, direct_safe_arm_block_transfer_writeback_value,
-    direct_safe_arm_store_value, empty_direct_safe_arm_block_transfer_load_proofs, prepared_arm_block_transfer_layout_matches_current_instruction,
+    advance_program_counter_for_sequential_execution, checked_block_transfer_word_address, checked_thumb_block_transfer_word_address,
+    direct_safe_arm_block_transfer_start_address, direct_safe_arm_block_transfer_writeback_value, direct_safe_arm_store_value,
+    empty_direct_safe_arm_block_transfer_load_proofs, prepared_arm_block_transfer_layout_matches_current_instruction,
     prepared_thumb_block_transfer_layout_matches_current_instruction, static_instruction_fetch_timing_plan,
 };
 use super::arm7tdmi_timing::{

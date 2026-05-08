@@ -4,15 +4,13 @@ use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_common_effect_graph::{EffectGraphBulkMemoryPlanKind, EffectGraphMemoryEffectLayout};
 
 use super::GbaMachine;
+use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_bulk_memory_plan_execution::{
     GbaMachineArm7tdmiBulkMemoryPlanExecutionResult, GbaMachineArm7tdmiPreparedBulkCopyExecution, GbaMachineArm7tdmiPreparedBulkCopyRunContract,
     GbaMachineArm7tdmiPreparedBulkFillExecution, GbaMachineArm7tdmiPreparedBulkFillRunContract,
 };
 use super::arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardResult;
-use super::arm7tdmi_execution::{
-    GbaMachineArm7tdmiActiveBlockTailRunStep, advance_program_counter_for_sequential_execution, static_instruction_address_for_op,
-    static_instruction_fetch_timing_plan,
-};
+use super::arm7tdmi_execution::{advance_program_counter_for_sequential_execution, static_instruction_address_for_op, static_instruction_fetch_timing_plan};
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, direct_safe_load_materialized_instruction_timing_outcome, direct_safe_store_materialized_instruction_timing_outcome,
 };

@@ -1,0 +1,23 @@
+Focus: keep organizing the GBA effect execution architecture while prepared instruction coverage is still around 1%, prioritizing future prepared-owned execution over immediate perf wins.
+
+Read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-08-11-08-37.txt.txt
+- session_logs/2026-05-08-10-44-16.txt.txt
+
+Changes:
+- Added `arm7tdmi_prepared_effect_instruction_filter.rs` and moved the prepared-static decoded-instruction support predicates out of `arm7tdmi_execution.rs`.
+- Moved `GbaMachineArm7tdmiActiveBlockTailRunStep` into `arm7tdmi_active_block_tail.rs`, keeping active-tail cursor/run metadata with the active-tail model instead of the execution monolith.
+- Updated prepared direct/dense/block/entry backends, executable span, and active-tail step imports to use the new homes.
+- Kept behavior intentionally unchanged; this pass reduces bridge exports from the execution monolith and makes future prepared-owned effect tapes easier to build without pulling more helper logic through `arm7tdmi_execution.rs`.
+
+Verification:
+- `cargo check -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Continue extracting direct-safe helper core into backend-owned modules.
+- Replace helper-shaped prepared fallbacks with prepared-owned op tapes for a hot straight-line block.
+- Use KPI/perf counter smoke before treating prepared coverage changes as meaningful wins.
