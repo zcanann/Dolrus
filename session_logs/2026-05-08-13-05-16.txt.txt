@@ -1,0 +1,24 @@
+Session: 2026-05-08 13:05:16
+
+Focus:
+- Continue reducing arm7tdmi_execution.rs by moving condition-failed branch execution to a named module.
+
+Changes:
+- Added arm7tdmi_condition_failed_branch.rs.
+- Moved condition-failed branch outcome detection and Thumb conditional branch checking into that module.
+- Moved active-tail and cached condition-failed branch execution into that module.
+- Registered the new module and trimmed stale branch imports from arm7tdmi_execution.rs.
+
+Result:
+- Condition-failed branch handling now has an explicit home.
+- arm7tdmi_execution.rs dropped to roughly 3,886 lines.
+- The execution monolith keeps shrinking around named execution concerns.
+
+Verification:
+- cargo fmt
+- cargo check -p emulation-gba-machine
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Continue extracting direct-safe memory/block-transfer execution, or split register-only cached/effect-tape execution into dedicated modules.
