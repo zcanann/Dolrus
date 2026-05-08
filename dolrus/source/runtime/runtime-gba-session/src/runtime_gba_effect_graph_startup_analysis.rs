@@ -483,7 +483,15 @@ fn collect_static_prepared_block_memory_entry_imports(
         {
             return None;
         }
-        let op_count = u16::try_from(instruction_count_from_entry).ok()?;
+        let is_block_memory_candidate = block.memory_effect_pattern() == EffectGraphMemoryEffectPattern::BlockMemoryCandidate;
+        if is_block_memory_candidate && block.memory_effect_layout().transfer_byte_count() < 16 {
+            return None;
+        }
+        let op_count = if is_block_memory_candidate {
+            1
+        } else {
+            u16::try_from(instruction_count_from_entry).ok()?
+        };
         Some(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
             instruction_address,
             execution_mode,
@@ -1469,8 +1477,8 @@ mod tests {
     fn startup_analysis_imports_static_prepared_block_memory_entries() {
         let mut rom_bytes = vec![0u8; 6];
         rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
-        rom_bytes[2..4].copy_from_slice(&0xC306u16.to_le_bytes());
-        rom_bytes[4..6].copy_from_slice(&0xC306u16.to_le_bytes());
+        rom_bytes[2..4].copy_from_slice(&0xC30Fu16.to_le_bytes());
+        rom_bytes[4..6].copy_from_slice(&0xC30Fu16.to_le_bytes());
 
         let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
         let imports = analysis.static_prepared_block_memory_entry_imports();
@@ -1479,12 +1487,12 @@ mod tests {
         assert_eq!(imports[0].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32 + 2);
         assert_eq!(imports[0].execution_mode(), ArmExecutionMode::Thumb);
         assert_eq!(imports[0].kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory);
-        assert_eq!(imports[0].op_count(), 2);
+        assert_eq!(imports[0].op_count(), 1);
         let layout = imports[0].memory_effect_layout();
         assert_eq!(layout.destination_base_register_index(), Some(3));
-        assert_eq!(layout.data_register_mask(), (1u16 << 1) | (1u16 << 2));
-        assert_eq!(layout.ordered_data_register_index(0), Some(1));
-        assert_eq!(layout.ordered_data_register_index(1), Some(2));
+        assert_eq!(layout.data_register_mask(), 0x000F);
+        assert_eq!(layout.ordered_data_register_index(0), Some(0));
+        assert_eq!(layout.ordered_data_register_index(3), Some(3));
         assert!(layout.block_transfer_increments_address());
         assert!(!layout.block_transfer_pre_indexes());
         assert!(layout.block_transfer_writes_back());

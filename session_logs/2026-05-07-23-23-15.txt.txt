@@ -1,0 +1,37 @@
+Session focus:
+- Continued the GBA prepared/effect-block performance loop from docs/architecture/plans/gba-performance-next-architecture-wins.md.
+- Targeted the next prepared payload gap after static POP-PC import lifetime was fixed: analyzed block-memory candidate summaries were not being imported in a shape the prepared block-memory layout executor could own.
+
+Changes:
+- Updated static prepared block-memory import generation so EffectGraph BlockMemoryCandidate summaries publish single-op prepared layout rows.
+- Limited those candidate imports to layouts with at least 16 transfer bytes to avoid flooding the hot path with tiny one-op payload entries.
+- Kept the exact-address Thumb POP-PC import path unchanged, since that path removed the concrete Mario & Luigi no-proof POP-PC bucket.
+- Updated the startup-analysis focused regression to prove a Thumb block-memory candidate imports as a one-op prepared row with the analyzed register layout.
+- Added a checkpoint note to docs/architecture/plans/gba-performance-next-architecture-wins.md.
+
+Measurements:
+- One-GBA Mario & Luigi performance-counter smoke:
+  - capture: captures/gba-boot-smoke-mario-luigi-fat-block-candidate-imports-2026-05-08.json
+  - VisibleProgress
+  - prepared payload: 91772 bytes / 5350 runs
+  - prepared payload rate: 588.28B/frame, 30590.66B/s
+  - average prepared payload: 17.15B/run
+  - prepared fallbacks: 0
+  - verdict: prepared_effects_not_performance_relevant
+  - remaining problem: prepared instruction share is only 1.09%, old path is still 12839.73 instructions/frame, runtime quiet-window tax is still 4034.90 queries/frame.
+- Four-GBA Mario & Luigi live smoke:
+  - capture: captures/gba-boot-smoke-mario-luigi-four-gba-live-fat-block-candidate-imports-2026-05-08.json
+  - VisibleProgress
+  - load_ms=705, first_frame_ms=163, frames=145
+
+Verification:
+- cargo test -p runtime-gba-session startup_analysis_imports -- --nocapture
+- cargo test -p emulation-gba-machine prepared_block_memory_entry -- --nocapture
+- cargo test --workspace
+
+Result:
+- This is a real prepared payload coverage win versus the prior static-import checkpoint, moving from 25.84B/frame to 588.28B/frame without fallbacks.
+- It is still not a speed answer. The KPI block remains intentionally blunt: the old executor and runtime-window tax dominate.
+
+Next:
+- Continue pushing prepared-owned memory execution toward larger mixed memory-effect spans/routine summaries, or collapse runtime-window service around prepared blocks. Tiny block-transfer coverage alone is not enough.
